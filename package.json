@@ -14,7 +14,8 @@
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
     "e2e": "node tests/e2e/courses-e2e.js",
     "physics:validate": "node tools/physics-validation.js",
-    "physics:fit": "node tools/physics-fit.js"
+    "physics:fit": "node tools/physics-fit.js",
+    "balloon:validate": "node tools/balloon-validation.js"
   },
   "repository": {
     "type": "git",
