@@ -181,13 +181,13 @@ async function setupContext(browser, viewport, extraOpts) {
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
+  await page.locator('#tool-paint').click();
   await page.evaluate(function () {
-    setTool('PAINT');
     setPaintMode('POLYGON');
     clearSmartGreen();
   });
   // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
-  await page.click('#builder-dock-collapse-btn');
+  await page.click('#btn-dock-toggle');
   await page.waitForTimeout(300);
   const collapsedState = await page.evaluate(function () {
     const drawer = document.getElementById('builder-dock-drawer');
