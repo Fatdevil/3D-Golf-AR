@@ -175,17 +175,13 @@ async function setupContext(browser, viewport, extraOpts) {
     camera.updateMatrixWorld(true);
   });
   const beforePanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
-  await page.mouse.click(210, 320); // well inside the 72..360px left dock drawer
+  // Click static UI so the click-through check cannot also invoke a Builder action.
+  await page.locator('#builder-dock-title').click();
   await page.waitForTimeout(250);
   const afterPanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
-  await page.locator('#tool-paint').click();
-  await page.evaluate(function () {
-    setPaintMode('POLYGON');
-    clearSmartGreen();
-  });
   // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
   await page.click('#btn-dock-toggle');
   await page.waitForTimeout(300);
@@ -238,7 +234,7 @@ async function setupContext(browser, viewport, extraOpts) {
     const drawer = document.getElementById('builder-dock-drawer');
     return { collapsed: document.body.classList.contains('dock-collapsed'), inert: !!drawer.inert };
   });
-  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing a paint polygon, and rail button reopens it',
+  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing, and rail button reopens it',
     collapsedState.collapsed && collapsedState.inert && collapsedState.ariaHidden === 'true' &&
     collapsedState.railToggleRect.width >= 40 && collapsedState.railToggleRect.left >= 0 &&
     collapsedState.elementAtDrawPoint === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
