@@ -181,6 +181,11 @@ async function setupContext(browser, viewport, extraOpts) {
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
+  await page.evaluate(function () {
+    setTool('PAINT');
+    setPaintMode('POLYGON');
+    clearSmartGreen();
+  });
   // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
   await page.click('#builder-dock-collapse-btn');
   await page.waitForTimeout(300);
@@ -233,7 +238,7 @@ async function setupContext(browser, viewport, extraOpts) {
     const drawer = document.getElementById('builder-dock-drawer');
     return { collapsed: document.body.classList.contains('dock-collapsed'), inert: !!drawer.inert };
   });
-  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing, and rail button reopens it',
+  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing a paint polygon, and rail button reopens it',
     collapsedState.collapsed && collapsedState.inert && collapsedState.ariaHidden === 'true' &&
     collapsedState.railToggleRect.width >= 40 && collapsedState.railToggleRect.left >= 0 &&
     collapsedState.elementAtDrawPoint === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
@@ -243,6 +248,7 @@ async function setupContext(browser, viewport, extraOpts) {
   currentStep = 'desktop-collapsed-studio-drag';
   // Build a green on Hole 2, collapse the dock, position a GreenStudio 3D handle inside the exposed left area (< 360px), and drag it
   await page.evaluate(function () {
+    setTool('SMART_BUILDER');
     if (typeof window.changeHoleTo === 'function') window.changeHoleTo(1);
     if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
     if (typeof clearSmartGreen === 'function') clearSmartGreen();
