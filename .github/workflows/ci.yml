@@ -87,6 +87,8 @@ jobs:
             command: node tests/smoke/shot-shape-smoke.js
           - name: builder
             command: node tests/smoke/blueprint-builder-smoke.js
+          - name: dock
+            command: node tests/smoke/builder-ui-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
           - name: shots-e2e
