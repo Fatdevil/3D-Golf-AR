@@ -45,6 +45,8 @@
             "hub_games_pick": "Mini games for one or two players, with the swing or a launch monitor.",
             "hub_balloons_title": "Balloon Hunt",
             "hub_balloons_desc": "Land the ball in a balloon's ring and pop it. Near, middle or far, five shots each.",
+            "hub_paint_title": "Paint War",
+            "hub_paint_desc": "Paint the field in your colour and take squares from the other player. Most squares wins.",
             
             // Build Page (build.html)
             "build_title": "Course Creator",
@@ -826,6 +828,8 @@
             "hub_games_pick": "Minispel för en eller två spelare, med svingen eller en launch monitor.",
             "hub_balloons_title": "Ballongjakt",
             "hub_balloons_desc": "Landa bollen i ballongens ring och poppa den. Nära, mellan eller långt, fem slag var.",
+            "hub_paint_title": "Färgkriget",
+            "hub_paint_desc": "Måla planen i din färg och ta rutor från den andra. Flest rutor vinner.",
             
             // Build Page (build.html)
             "build_title": "Bygg bana",

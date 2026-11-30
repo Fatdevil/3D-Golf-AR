@@ -373,6 +373,14 @@ body {
          </div>
          <div class="practice-card-go">Play ▶</div>
       </div>
+      <div class="practice-card" role="button" tabindex="0" onclick="playPaintWar()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();playPaintWar();}">
+         <div class="practice-card-icon" aria-hidden="true">🎨</div>
+         <div class="practice-card-text">
+            <div class="practice-card-title" data-i18n="hub_paint_title">Paint War</div>
+            <div class="practice-card-sub" data-i18n="hub_paint_desc">Paint the field in your colour and take squares from the other player. Most squares wins.</div>
+         </div>
+         <div class="practice-card-go">Play ▶</div>
+      </div>
    </div>
 </div>
 
@@ -444,6 +452,11 @@ function playPracticeRange() {
 // Ballongjakt: the ready practice range with the game on top (balloon-play.js); nothing is saved on this device
 function playBalloonHunt() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons";
+}
+
+// Färgkriget: the ready practice range with the game on top (paint-play.js); nothing is saved on this device
+function playPaintWar() {
+    window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=paint";
 }
 
 function playRange(rangeCode) {
