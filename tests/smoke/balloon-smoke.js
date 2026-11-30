@@ -1,0 +1,206 @@
+// Browser smoke test for Ballongjakt (balloon-core.js, balloon-play.js) on the ready practice range: the game starts from the hub's link,
+// the range's own panels are put away, real shots (swing meter and launch monitor) are judged by where they first came down, each shot
+// gives exactly one result and one turn change, the shots are not booked in the range session, two players take turns at their own balloons.
+//   npm --prefix tests install && npm --prefix tests run setup    (once)
+//   node tests/smoke/balloon-smoke.js
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TESTS = path.join(__dirname, '..');
+function need(mod) {
+  try { return require(path.join(TESTS, 'node_modules', mod)); }
+  catch (e) { console.error('Missing "' + mod + '". Run: npm --prefix tests install'); process.exit(2); }
+}
+const { chromium } = need('playwright-core');
+const NM = path.join(TESTS, 'node_modules') + '/';
+const CDN = {
+  'three.min.js': NM + 'three/build/three.min.js',
+  'OrbitControls.js': NM + 'three/examples/js/controls/OrbitControls.js',
+  'GLTFLoader.js': NM + 'three/examples/js/loaders/GLTFLoader.js',
+  'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
+  'pako.min.js': NM + 'pako/dist/pako.min.js',
+};
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary' };
+function chromePath() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  try {
+    const base = '/opt/pw-browsers';
+    const d = fs.readdirSync(base).filter(function (n) { return /^chromium-\d+$/.test(n); }).sort().pop();
+    if (d) return path.join(base, d, 'chrome-linux', 'chrome');
+  } catch (e) { /* none */ }
+  return undefined;
+}
+function serve() {
+  return new Promise(function (resolve) {
+    const srv = http.createServer(function (req, res) {
+      const p = decodeURIComponent(req.url.split('?')[0]);
+      const f = path.join(ROOT, p === '/' ? 'hub.html' : p);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+      fs.createReadStream(f).pipe(res);
+    }).listen(0, '127.0.0.1', function () { resolve(srv); });
+  });
+}
+
+(async function () {
+  const srv = await serve();
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  let browser;
+  try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
+  catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) { /* blocked */ } });
+  await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
+    const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
+    if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
+  });
+  await ctx.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
+
+  // a tap on a button of the game's card (a click in the page: Playwright's own click waits for a still frame, which the software renderer seldom gives)
+  const tap = function (pg, sel) { return pg.evaluate(function (sel) { const b = document.querySelector(sel); if (!b) throw new Error('no ' + sel); b.click(); }, sel); };
+  const checks = [];
+  function check(name, ok, detail) { checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : JSON.stringify(detail) }); }
+  const errors = [];
+  let failed = false;
+  try {
+    // the hub's Games card opens a dialog with Ballongjakt; its link is the practice range with the game on top
+    const hub = await ctx.newPage();
+    await hub.goto(base + '/arcade_hub.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const hubLink = await hub.evaluate(function () {
+      const card = Array.prototype.filter.call(document.querySelectorAll('.tm-card'), function (c) { return /openModal\('modal-games'\)/.test(c.getAttribute('onclick') || ''); })[0];
+      if (card) card.click();
+      const m = document.getElementById('modal-games');
+      const url = window.playBalloonHunt.toString().replace(/"\s*\+\s*Date\.now\(\)\s*\+\s*"/g, '');
+      return { open: !!m && getComputedStyle(m).display !== 'none', url: url, hasCard: !!(m && m.querySelector('[onclick="playBalloonHunt()"]')) };
+    });
+    check('hubben: Games-kortet öppnar en dialog med Ballongjakt som startar övningsrangen med spelet', hubLink.open && hubLink.hasCard && /game=balloons/.test(hubLink.url) && /practice=1&play=1/.test(hubLink.url), hubLink);
+    await hub.close();
+
+    const page = await ctx.newPage();
+    page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    await page.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    const start = await page.evaluate(function () {
+      const vis = function (id) { const e = document.getElementById(id); return e ? getComputedStyle(e).display : 'missing'; };
+      return { card: vis('bh-card'), session: vis('range-session'), practice: vis('range-practice'), mode: appMode, levels: document.querySelectorAll('#bh-card [data-level]').length };
+    });
+    check('startkortet visas med nivåval, rangens egna paneler är undanlagda', start.card === 'flex' && start.levels === 3 && start.session !== 'block' && start.practice !== 'block' && start.mode === 'TEST', start);
+
+    // two players from the card: two rows of levels; pick far for player 2 and start with the button
+    await tap(page, '#bh-card button[data-n="2"]');
+    await tap(page, '#bh-card button[data-p="1"][data-level="far"]');
+    await tap(page, '#bh-card button[data-act="start"]');
+    const two = await page.evaluate(function () {
+      const s = window.BalloonPlay.state(), home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir };
+      const want = window.BalloonCore.targets('near').map(function (t) { return window.RangeSession.fromRangeFrame(tee, t.along, t.across); });
+      const got = window.BalloonPlay.balloonsAt();
+      return { players: s.players.map(function (p) { return p.level; }), card: getComputedStyle(document.getElementById('bh-card')).display, bar: getComputedStyle(document.getElementById('bh-bar')).display,
+               placed: got.length === 3 && got.every(function (b, i) { return Math.hypot(b.x - want[i].x, b.z - want[i].z) < 0.01 && b.visible; }), token: window.BalloonPlay.token() };
+    });
+    check('två spelare med var sin nivå: kortet stängs, raden med tur och stjärnor visas, spelare 1:s tre ballonger står där arenan säger', two.players.join() === 'near,far' && two.card === 'none' && two.bar === 'flex' && two.placed && /:0$/.test(two.token), two);
+
+    // one shot: wait until the ball has stopped and the game has had its say (the turn's token moves on, or does not)
+    const shoot = function (shot) {
+      return page.evaluate(function (shot) {
+        return new Promise(function (res) {
+          const before = window.BalloonPlay.state(), sess = window.RangeSession.shots().length;
+          window.triggerRealShot(shot);
+          const started = window.isBallFlying();
+          setTimeout(function () { if (window.skipFlight) window.skipFlight(); }, 700);
+          const t0 = Date.now();
+          const iv = setInterval(function () {
+            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 30000) return;
+            clearInterval(iv);
+            const after = window.BalloonPlay.state();
+            res({ started: started, before: before, after: after, booked: window.RangeSession.shots().length - sess });
+          }, 50);
+        });
+      }, shot);
+    };
+    const judgeOk = function (r) {
+      // the result the game gave is the rule's for where the ball came down, with the balloons that were up before the shot
+      const C = require(path.join(ROOT, 'balloon-core.js'));
+      const pi = r.before.taken % r.before.players.length, p = r.before.players[pi], q = r.after.players[pi], last = q.shots[q.shots.length - 1];
+      const j = C.judge(C.targets(p.level), p.popped, last);
+      return j && j.hit === last.hit;
+    };
+    const s1 = await shoot({ ballSpeedMph: 45, launchAngleDeg: 30, totalSpinRpm: 7000, spinAxisDeg: 0, azimDeg: 0, isLiveData: false });
+    check('ett svingmätarslag: exakt ett resultat och turen går till spelare 2, slaget bokförs inte i rangesessionen', s1.started && s1.after.taken === 1 && s1.after.players[0].shots.length === 1 && s1.after.players[1].shots.length === 0 && s1.booked === 0, { taken: s1.after.taken, booked: s1.booked });
+    check('beskedet är träffregelns för landningen', judgeOk(s1), s1.after.players[0].shots);
+    await page.waitForTimeout(1500);
+    const rebuilt = await page.evaluate(function () {
+      const home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir }, far = window.BalloonCore.targets('far')[0], w = window.RangeSession.fromRangeFrame(tee, far.along, far.across);
+      const b = window.BalloonPlay.balloonsAt()[0], a = window.aimTarget;
+      return { atFar: Math.hypot(b.x - w.x, b.z - w.z) < 0.01, aimAtRed: Math.hypot(a.x - w.x, a.z - w.z) < 0.01, turn: document.querySelector('#bh-bar .bh-turn').textContent };
+    });
+    check('spelare 2:s tur: spelare 2:s ballonger (långt) visas och siktet går till den närmaste av dem', rebuilt.atFar && rebuilt.aimAtRed && /2/.test(rebuilt.turn), rebuilt);
+
+    const s2 = await shoot({ ballSpeedMph: 95, launchAngleDeg: 22, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
+    check('ett launch monitor-slag går samma väg: ett resultat, tillbaka till spelare 1, inte bokfört', s2.after.taken === 2 && s2.after.players[1].shots.length === 1 && s2.booked === 0 && judgeOk(s2), { taken: s2.after.taken, booked: s2.booked, shots: s2.after.players[1].shots });
+
+    // one player from here: aim at a balloon and find the ball speed that brings the ball down in its zone (the aim points the shot at it)
+    await page.waitForTimeout(1500);
+    await page.evaluate(function () { window.BalloonPlay.start([{ level: 'middle' }]); });
+    const rounds = [];
+    let speed = 50, popped = false;
+    for (let i = 0; i < 5; i++) {
+      const target = await page.evaluate(function () {
+        const s = window.BalloonPlay.state(), p = s.players[0], ts = window.BalloonCore.targets('middle');
+        const t = ts.filter(function (x, i) { return !p.popped[i]; })[0];
+        return { along: t.along, across: t.across, d: Math.hypot(t.along, t.across) };
+      });
+      const r = await shoot({ ballSpeedMph: speed, launchAngleDeg: 24, totalSpinRpm: 6500, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
+      const last = r.after.players[0].shots[r.after.players[0].shots.length - 1];
+      rounds.push({ speed: speed, target: target, last: last, ok: judgeOk(r), taken: r.after.taken });
+      if (last && last.hit !== null) popped = true;
+      // the carry grows about in step with the ball speed at these speeds: aim the next one at the balloon now up
+      const d = last ? Math.hypot(last.along, last.across) : 0;
+      if (last && d > 1) {
+        const next = await page.evaluate(function () { const s = window.BalloonPlay.state(), p = s.players[0], ts = window.BalloonCore.targets('middle'); const t = ts.filter(function (x, i) { return !p.popped[i]; })[0]; return Math.hypot(t.along, t.across); });
+        speed = Math.max(20, Math.min(140, speed * Math.pow(next / d, 0.8)));
+      }
+      await page.waitForTimeout(1500);
+      if (r.after.done) break;
+    }
+    check('fem slag: varje slag ger exakt ett resultat (taken 1..5) och träffregelns besked', rounds.length === 5 && rounds.every(function (x, i) { return x.taken === i + 1 && x.ok; }), rounds);
+    check('ett slag som landar i zonen poppar ballongen (siktet pekar på den, bollfarten letas fram)', popped, rounds.map(function (x) { return { v: Math.round(x.speed), hit: x.last && x.last.hit, at: x.last && [x.last.along, x.last.across], t: [x.target.along, x.target.across] }; }));
+    const end = await page.evaluate(function () {
+      return { card: getComputedStyle(document.getElementById('bh-card')).display, again: !!document.querySelector('#bh-card [data-act="again"]'), token: window.BalloonPlay.token(), bar: getComputedStyle(document.getElementById('bh-bar')).display };
+    });
+    check('efter femte slaget: resultatkortet med Spela igen, raden borta, inget slag räknas längre', end.card === 'flex' && end.again && end.token === null && end.bar === 'none', end);
+    const after = await shoot({ ballSpeedMph: 60, launchAngleDeg: 24, totalSpinRpm: 6500, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
+    check('ett slag efter rundan ger inget resultat', after.after.taken === 5 && after.booked === 0, { taken: after.after.taken, booked: after.booked });
+
+    // a shot with no landing gives no result and the turn stays
+    await tap(page, '#bh-card button[data-act="again"]');
+    const noLand = await page.evaluate(function () {
+      const tok = window.BalloonPlay.token(), r = window.BalloonPlay.landed(tok, { landX: NaN, landZ: 0 }), r2 = window.BalloonPlay.landed('other:0', { landX: 0, landZ: 0 });
+      return { r: r, r2: r2, taken: window.BalloonPlay.state().taken, same: window.BalloonPlay.token() === tok };
+    });
+    check('ett slag utan landning eller med fel token ger inget resultat och turen står kvar', noLand.r === null && noLand.r2 === null && noLand.taken === 0 && noLand.same, noLand);
+    // the turn change is at once: a launch monitor shot that arrived during the flight is played as soon as the ball is back on the tee,
+    // with the next turn's token, so the next player's balloons and aim must already be up (not after the pop's words)
+    const sync = await page.evaluate(function () {
+      window.BalloonPlay.start([{ level: 'near' }, { level: 'far' }]);
+      const home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir };
+      const at = function (lvl, i) { const t = window.BalloonCore.targets(lvl)[i]; return window.RangeSession.fromRangeFrame(tee, t.along, t.across); };
+      const red = at('near', 0), farRed = at('far', 0);
+      const r = window.BalloonPlay.landed(window.BalloonPlay.token(), { landX: red.x, landZ: red.z });
+      const b = window.BalloonPlay.balloonsAt()[0], a = window.aimTarget;
+      return { hit: r && r.hit, token: window.BalloonPlay.token(), balloonsFar: Math.hypot(b.x - farRed.x, b.z - farRed.z) < 0.01, aimFar: Math.hypot(a.x - farRed.x, a.z - farRed.z) < 0.01,
+               turn: document.querySelector('#bh-bar .bh-turn').textContent };
+    });
+    check('turbytet sker direkt: spelare 2:s ballonger, sikte och rad är uppe i samma ögonblick som spelare 1:s slag bedömts', sync.hit === 0 && /:1$/.test(sync.token) && sync.balloonsFar && sync.aimFar && /2/.test(sync.turn), sync);
+    check('inga sidfel', errors.length === 0, errors);
+  } catch (e) {
+    failed = true;
+    console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]);
+  }
+  await browser.close();
+  srv.close();
+  checks.forEach(function (c) { console.log((c.ok ? 'PASS  ' : '❌ FAIL  ') + c.name + (c.ok ? '' : '  ' + c.detail)); if (!c.ok) failed = true; });
+  console.log(failed ? '\nBalloon smoke: FAILED' : '\nBalloon smoke: all ' + checks.length + ' checks passed');
+  process.exit(failed ? 1 : 0);
+})();

@@ -226,6 +226,30 @@
         osc.stop(now + 0.1);
     }
 
+    // POP — a balloon bursting (Ballongjakt): a short bright noise burst over a quick falling tone
+    function playPop() {
+        if (!_ensureCtx()) return;
+        let now = _ctx.currentTime;
+        let src = _ctx.createBufferSource();
+        src.buffer = _noiseBuffer(0.12);
+        let hp = _ctx.createBiquadFilter();
+        hp.type = 'highpass'; hp.frequency.value = 900;
+        let ng = _ctx.createGain();
+        ng.gain.setValueAtTime(0.35, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        src.connect(hp); hp.connect(ng); ng.connect(_masterGain);
+        src.start(now); src.stop(now + 0.12);
+        let osc = _ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(700, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.09);
+        let og = _ctx.createGain();
+        og.gain.setValueAtTime(0.18, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(og); og.connect(_masterGain);
+        osc.start(now); osc.stop(now + 0.11);
+    }
+
     // ---------------------------------------------------------------
     // HOLED — Celebratory sound! Ascending arpeggio + shimmer
     // scoreText hints: 'HOLE IN ONE', 'EAGLE', 'BIRDIE', etc.
@@ -551,6 +575,7 @@
         playHoled,
         playApplause,
         playClick,
+        playPop,
         startAmbient,
         stopAmbient,
         updateAmbientForBiome
