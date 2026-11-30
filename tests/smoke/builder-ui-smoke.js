@@ -1,5 +1,6 @@
-// Browser smoke test for the Unified Left Studio Dock (PR 1: layout, collapse/reopen, no click bleed,
-// Builder -> Test -> Builder transitions, Range Tee visibility, and tablet/mobile responsive layouts).
+// Browser smoke test for the Unified Left Studio Dock (layout, 2-column sub-tool grids, real rail clicks,
+// collapse/reopen, Studio handle dragging with collapsed dock, no click bleed, Builder -> Test -> Builder
+// transitions, Range Tee visibility, and iPad/mobile touch-scroll responsive layouts).
 //   npm run smoke:dock
 const http = require('http');
 const fs = require('fs');
@@ -54,8 +55,8 @@ function check(name, ok, detail) {
   console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (detail ? '  ' + detail : ''));
 }
 
-async function setupContext(browser, viewport) {
-  const ctx = await browser.newContext({ viewport: viewport, serviceWorkers: 'block' });
+async function setupContext(browser, viewport, extraOpts) {
+  const ctx = await browser.newContext(Object.assign({ viewport: viewport, serviceWorkers: 'block' }, extraOpts || {}));
   await ctx.addInitScript(function () {
     try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) {}
   });
@@ -87,7 +88,7 @@ async function setupContext(browser, viewport) {
   const errors = [];
   let currentStep = 'desktop-init';
 
-  // ---- 1. Desktop (1280x800): Unified Left Dock, Collapse/Reopen, No Click Bleed, Free Right Viewport ----
+  // ---- 1. Desktop (1280x800): Real Rail Clicks, 2-Column Grids, Collapse + Studio Handle Drag, No Click Bleed ----
   const ctxDesk = await setupContext(browser, { width: 1280, height: 800 });
   const page = await ctxDesk.newPage();
   page.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
@@ -96,70 +97,134 @@ async function setupContext(browser, viewport) {
   await page.waitForTimeout(1500);
 
   currentStep = 'desktop-tools';
-  // Measure every primary tool: rail + drawer stay <= 362px from left, nothing covers the right half of the course
-  const toolMetrics = await page.evaluate(function () {
-    const tools = ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV'];
-    const out = {};
-    tools.forEach(function (t) {
-      setTool(t);
+  // Click the actual rail buttons (not setTool() directly) and measure dock bounds + 2-column grid layout
+  const railChecks = [
+    { btn: '#tool-smartbuilder', expectedTool: 'SMART_BUILDER', stripId: 'flyout-holes-strip', expectDisplay: 'flex', expectTwoCol: false },
+    { btn: '#tool-sculpt-group', expectedTool: 'SCULPT', stripId: 'flyout-sculpt-strip', expectDisplay: 'grid', expectTwoCol: true },
+    { btn: '#tool-paint', expectedTool: 'PAINT', stripId: null, expectDisplay: null, expectTwoCol: false },
+    { btn: '#tool-water', expectedTool: 'WATER', stripId: null, expectDisplay: null, expectTwoCol: false },
+    { btn: '#tool-objects-group', expectedTool: 'PROPS', stripId: 'flyout-objects-strip', expectDisplay: 'grid', expectTwoCol: true },
+    { btn: '#tool-env-group', expectedTool: 'ENV', stripId: 'flyout-env-strip', expectDisplay: 'grid', expectTwoCol: true }
+  ];
+  const toolMetrics = {};
+  for (let i = 0; i < railChecks.length; i++) {
+    const spec = railChecks[i];
+    await page.click(spec.btn);
+    await page.waitForTimeout(100);
+    toolMetrics[spec.expectedTool] = await page.evaluate(function (s) {
       const rail = document.getElementById('left-toolbar').getBoundingClientRect();
       const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
       const rightTb = document.getElementById('right-toolbar').getBoundingClientRect();
       const flyout = document.getElementById('left-flyout-toolbar');
       const flyVis = getComputedStyle(flyout).display !== 'none';
       const flyRect = flyVis ? flyout.getBoundingClientRect() : null;
-      out[t] = {
+      let stripDisplay = null;
+      let stripInlineDisplay = null;
+      let hasTwoCols = false;
+      if (s.stripId) {
+        const strip = document.getElementById(s.stripId);
+        stripDisplay = strip ? getComputedStyle(strip).display : null;
+        stripInlineDisplay = strip ? strip.style.display : null;
+        if (strip) {
+          const visBtns = Array.prototype.slice.call(strip.querySelectorAll('.flyout-btn'))
+            .filter(function (b) { return getComputedStyle(b).display !== 'none'; })
+            .map(function (b) { return b.getBoundingClientRect(); })
+            .filter(function (r) { return r.width > 0 && r.height > 0; });
+          for (let a = 0; a < visBtns.length && !hasTwoCols; a++) {
+            for (let b = a + 1; b < visBtns.length; b++) {
+              if (Math.abs(visBtns[a].top - visBtns[b].top) <= 3 && Math.abs(visBtns[a].left - visBtns[b].left) >= 60) {
+                hasTwoCols = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      return {
+        tool: currentTool,
         railRight: Math.round(rail.right),
         drawerLeft: Math.round(drawer.left),
         drawerRight: Math.round(drawer.right),
         rightTbRight: Math.round(rightTb.right),
         flyRight: flyRect ? Math.round(flyRect.right) : 0,
-        collapsed: document.body.classList.contains('dock-collapsed')
+        collapsed: document.body.classList.contains('dock-collapsed'),
+        stripDisplay: stripDisplay,
+        stripInlineDisplay: stripInlineDisplay,
+        hasTwoCols: hasTwoCols
       };
-    });
-    return out;
+    }, spec);
+  }
+  const allInsideLeft = railChecks.every(function (spec) {
+    const m = toolMetrics[spec.expectedTool];
+    const boundsOk = m && m.tool === spec.expectedTool && !m.collapsed &&
+      m.railRight <= 74 && m.drawerRight <= 362 && m.rightTbRight <= 362 && m.flyRight <= 362;
+    const stripOk = !spec.stripId || (m.stripDisplay === spec.expectDisplay && m.stripInlineDisplay === '' && (!spec.expectTwoCol || m.hasTwoCols));
+    return boundsOk && stripOk;
   });
-  const allInsideLeft = Object.keys(toolMetrics).every(function (k) {
-    const m = toolMetrics[k];
-    return !m.collapsed && m.railRight <= 74 && m.drawerRight <= 362 && m.rightTbRight <= 362 && m.flyRight <= 362;
-  });
-  check('desktop (1280x800): all builder tools stay docked on the left (<= 360px) with right 3D viewport 100% free', allInsideLeft, JSON.stringify(toolMetrics));
+  check('desktop (1280x800): clicking real rail buttons docks all tools <= 360px and renders Sculpt/Objects/Env in 2-column grids', allInsideLeft, JSON.stringify(toolMetrics));
 
   currentStep = 'desktop-click-guard';
   // Verify clicking inside the open dock panel NEVER places a point on the 3D terrain
+  await page.click('#tool-smartbuilder');
   await page.evaluate(function () {
-    setTool('SMART_BUILDER');
     if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
     if (typeof clearSmartGreen === 'function') clearSmartGreen();
     camera.position.set(0, 90, 90);
     controls.target.set(0, 0, 0);
     controls.update();
+    camera.updateMatrixWorld(true);
   });
   const beforePanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
-  await page.mouse.click(210, 320); // well inside the 72..360px left dock drawer
+  // Click static UI so the click-through check cannot also invoke a Builder action.
+  await page.locator('#builder-dock-title').click();
   await page.waitForTimeout(250);
   const afterPanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
-  // Verify collapse via header button, inert state, drawing near the dock edge (x=120px) after collapse, and reopen via rail button
-  await page.click('#builder-dock-collapse-btn');
+  // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
+  await page.click('#btn-dock-toggle');
   await page.waitForTimeout(300);
   const collapsedState = await page.evaluate(function () {
     const drawer = document.getElementById('builder-dock-drawer');
     const railToggle = document.getElementById('btn-dock-toggle');
-    const hit = document.elementFromPoint(120, 400);
+    // Pick a point over playable terrain in the area previously covered by the dock.
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    let drawPoint = null;
+    for (const y of [500, 460, 420, 540, 580, 620]) {
+      for (const x of [300, 270, 240, 200, 150]) {
+        if (document.elementFromPoint(x, y) !== renderer.domElement) continue;
+        ray.setFromCamera(new THREE.Vector2(
+          (x - rect.left) / rect.width * 2 - 1,
+          1 - (y - rect.top) / rect.height * 2
+        ), camera);
+        if (ray.intersectObject(plane).length) {
+          drawPoint = { x, y };
+          break;
+        }
+      }
+      if (drawPoint) break;
+    }
+    const hit = drawPoint && document.elementFromPoint(drawPoint.x, drawPoint.y);
     return {
       collapsed: document.body.classList.contains('dock-collapsed'),
       inert: !!drawer.inert,
       ariaHidden: drawer.getAttribute('aria-hidden'),
       railToggleRect: railToggle.getBoundingClientRect().toJSON(),
       railToggleText: railToggle.textContent.trim(),
-      elementAt120: hit ? hit.tagName : null
+      drawPoint,
+      tool: currentTool,
+      mode: window.getAppMode(),
+      elementAtDrawPoint: hit ? hit.tagName : null
     };
   });
-  // Place a point right near the dock edge (x=130, y=420) while drawer is collapsed!
-  await page.mouse.click(130, 420);
+  if (collapsedState.drawPoint) {
+    const { x, y } = collapsedState.drawPoint;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await page.mouse.click(x, y);
+  }
   await page.waitForTimeout(300);
   const ptsAfterNearEdgeClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   // Reopen via the rail toggle button
@@ -169,12 +234,97 @@ async function setupContext(browser, viewport) {
     const drawer = document.getElementById('builder-dock-drawer');
     return { collapsed: document.body.classList.contains('dock-collapsed'), inert: !!drawer.inert };
   });
-  check('collapsing dock makes drawer inert, exposes 3D canvas near rail (x=120px) for drawing, and rail button reopens it',
+  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing, and rail button reopens it',
     collapsedState.collapsed && collapsedState.inert && collapsedState.ariaHidden === 'true' &&
     collapsedState.railToggleRect.width >= 40 && collapsedState.railToggleRect.left >= 0 &&
-    collapsedState.elementAt120 === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
+    collapsedState.elementAtDrawPoint === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
     !reopenedState.collapsed && !reopenedState.inert,
     JSON.stringify({ collapsedState, ptsAfterNearEdgeClick, reopenedState }));
+
+  currentStep = 'desktop-collapsed-studio-drag';
+  // Build a green on Hole 2, collapse the dock, position a GreenStudio 3D handle inside the exposed left area (< 360px), and drag it
+  await page.evaluate(function () {
+    setTool('SMART_BUILDER');
+    if (typeof window.changeHoleTo === 'function') window.changeHoleTo(1);
+    if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
+    if (typeof clearSmartGreen === 'function') clearSmartGreen();
+    camera.position.set(0, 75, 75);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    camera.updateMatrixWorld(true);
+  });
+  await page.mouse.click(640, 320);
+  await page.mouse.click(780, 320);
+  await page.mouse.click(780, 440);
+  await page.mouse.click(640, 440);
+  await page.waitForTimeout(200);
+  const buildBtnCenter = await page.evaluate(function () {
+    const b = document.getElementById('gs-build-green-btn');
+    if (b) b.scrollIntoView({ block: 'center' });
+    const r = b ? b.getBoundingClientRect() : null;
+    return r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null;
+  });
+  if (buildBtnCenter) await page.mouse.click(buildBtnCenter.x, buildBtnCenter.y);
+  await page.waitForTimeout(700); // allow 500ms _smartBuildCooldown to clear
+  await page.click('#builder-dock-collapse-btn');
+  await page.waitForTimeout(300);
+  const handleSetup = await page.evaluate(function () {
+    const hole = courseHoles[currentHoleIndex];
+    const gs = window.GreenStudio;
+    if (!hole || !hole.greenData || !gs || !gs.handleMeshes || !gs.handleMeshes.length) {
+      return { ok: false, reason: 'no-green-handles', count: gs && gs.handleMeshes ? gs.handleMeshes.length : 0 };
+    }
+    // Pan camera right of the green so at least one golf-ball handle projects into the newly freed 110..340px left strip
+    const p0 = hole.greenData.points[0];
+    camera.position.set(p0.x + 28, 42, p0.z + 36);
+    controls.target.set(p0.x + 28, 0, p0.z);
+    controls.update();
+    camera.updateMatrixWorld(true);
+    const rect = renderer.domElement.getBoundingClientRect();
+    let chosen = null;
+    for (let i = 0; i < gs.handleMeshes.length; i++) {
+      const m = gs.handleMeshes[i];
+      const wp = new THREE.Vector3();
+      m.getWorldPosition(wp);
+      const proj = wp.clone().project(camera);
+      const sx = rect.left + (proj.x + 1) * 0.5 * rect.width;
+      const sy = rect.top + (-proj.y + 1) * 0.5 * rect.height;
+      if (sx >= 110 && sx <= 350 && sy >= 90 && sy <= rect.height - 90) {
+        const hit = document.elementFromPoint(sx, sy);
+        if (hit && hit.tagName === 'CANVAS') {
+          const idx = m.userData.handleIndex;
+          const pt = hole.greenData.points[idx];
+          chosen = { ok: true, idx: idx, sx: Math.round(sx), sy: Math.round(sy), x0: pt.x, z0: pt.z, collapsed: document.body.classList.contains('dock-collapsed') };
+          break;
+        }
+      }
+    }
+    return chosen || { ok: false, reason: 'no-handle-in-freed-left-zone' };
+  });
+  let handleAfter = null;
+  if (handleSetup.ok) {
+    await page.mouse.move(handleSetup.sx, handleSetup.sy);
+    await page.waitForTimeout(100);
+    await page.mouse.down();
+    await page.mouse.move(handleSetup.sx + 65, handleSetup.sy - 30, { steps: 8 });
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    handleAfter = await page.evaluate(function (setup) {
+      const pt = courseHoles[currentHoleIndex].greenData.points[setup.idx];
+      const moved = Math.hypot(pt.x - setup.x0, pt.z - setup.z0);
+      return { x1: Math.round(pt.x * 10) / 10, z1: Math.round(pt.z * 10) / 10, moved: Math.round(moved * 10) / 10 };
+    }, handleSetup);
+  }
+  await page.click('#btn-dock-toggle');
+  await page.waitForTimeout(250);
+  await page.evaluate(function () {
+    if (typeof window.changeHoleTo === 'function') window.changeHoleTo(0);
+    if (typeof clearSmartGreen === 'function') clearSmartGreen();
+  });
+  check('collapsing dock lets user drag an existing GreenStudio 3D handle inside the exposed left canvas (< 360px)',
+    !!(handleSetup.ok && handleSetup.collapsed && handleSetup.sx < 360 && handleAfter && handleAfter.moved >= 1.5),
+    JSON.stringify({ handleSetup, handleAfter }));
 
   currentStep = 'desktop-mode-transition';
   // Verify Builder -> Test -> Builder transition hides dock cleanly in TEST and restores it cleanly in BUILD
@@ -205,13 +355,14 @@ async function setupContext(browser, viewport) {
     JSON.stringify(modeTransition));
 
   currentStep = 'polygon-draft-preservation';
-  // Regression check: returning to BUILD (from TEST or rejected playtest validation) must preserve PAINT & PROPS polygon drafts
+  // Regression check: returning to BUILD (from TEST or rejected playtest validation) must preserve PAINT & PROPS polygon drafts and 2-column grid
+  await page.click('#tool-paint');
   await page.evaluate(function () {
-    setTool('PAINT');
     if (typeof setPaintMode === 'function') setPaintMode('POLYGON');
     camera.position.set(0, 90, 90);
     controls.target.set(0, 0, 0);
     controls.update();
+    camera.updateMatrixWorld(true);
   });
   await page.mouse.click(760, 360);
   await page.mouse.click(860, 420);
@@ -228,15 +379,16 @@ async function setupContext(browser, viewport) {
       flyout: getComputedStyle(document.getElementById('left-flyout-toolbar')).display
     };
   });
+  await page.click('#tool-objects-group');
   await page.evaluate(function () {
     // Also verify PROPS polygon draft survives validation-rejected setMode('TEST') bounce back to BUILD
     courseHoles[0].tees.yellow = null;
     courseHoles[0].flag = null;
-    setTool('PROPS');
     if (typeof setPropsMode === 'function') setPropsMode('POLYGON');
     camera.position.set(0, 90, 90);
     controls.target.set(0, 0, 0);
     controls.update();
+    camera.updateMatrixWorld(true);
   });
   await page.mouse.click(760, 360);
   await page.mouse.click(860, 420);
@@ -253,94 +405,279 @@ async function setupContext(browser, viewport) {
       objStrip: getComputedStyle(document.getElementById('flyout-objects-strip')).display
     };
   });
-  check('PAINT and PROPS polygon drafts survive BUILD -> TEST -> BUILD and rejected playtest validation while restoring dock/strips',
+  check('PAINT and PROPS polygon drafts survive BUILD -> TEST -> BUILD and rejected playtest validation while restoring dock/grid strips',
     paintDraftCheck.before === 2 && paintDraftCheck.after === 2 && paintDraftCheck.paintPanel === 'flex' && paintDraftCheck.flyout === 'none' &&
     propsDraftCheck.before === 2 && propsDraftCheck.after === 2 && propsDraftCheck.mode === 'BUILD' &&
-    propsDraftCheck.flyout === 'flex' && propsDraftCheck.objStrip === 'flex',
+    propsDraftCheck.flyout === 'flex' && propsDraftCheck.objStrip === 'grid',
     JSON.stringify({ paintDraftCheck, propsDraftCheck }));
 
+  currentStep = 'pr2-topbar-svg-dropdowns';
+  // PR 2: 48px single-row topbar, course name sync, SVG child clicks inside hamburger & Visa dropdowns, active Suddverktyg + Esc
+  const topbarCheck = await page.evaluate(function () {
+    const bar = document.getElementById('top-bar').getBoundingClientRect();
+    const inp = document.getElementById('course-name-input');
+    inp.value = 'Nordic Links Championship 2026';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    const syncedName = document.getElementById('topbar-course-name').textContent.trim();
+
+    // Dispatch click directly on <svg> / <path> child nodes inside #btn-hamburger and #btn-view-menu
+    const hbSvg = document.querySelector('#btn-hamburger svg line') || document.querySelector('#btn-hamburger svg');
+    hbSvg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const hbOpenAfterSvgClick = document.getElementById('dropdown-menu').style.display === 'flex';
+    // Clicking outside closes hamburger menu
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const hbClosedAfterOutside = document.getElementById('dropdown-menu').style.display === 'none';
+
+    const viewSvg = document.querySelector('#btn-view-menu svg circle') || document.querySelector('#btn-view-menu svg');
+    viewSvg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const viewOpenAfterSvgClick = document.getElementById('view-dropdown-menu').style.display === 'flex';
+    // Toggle grid & slope via buttons inside Visa dropdown
+    document.getElementById('btn-grid-toggle').click();
+    const dotAfterGrid = document.getElementById('btn-view-menu').classList.contains('has-active-overlay');
+    document.getElementById('btn-grid-toggle').click(); // turn grid back off
+    const dotAfterOff = document.getElementById('btn-view-menu').classList.contains('has-active-overlay');
+    // Escape closes open dropdown
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const viewClosedAfterEsc = document.getElementById('view-dropdown-menu').style.display === 'none';
+
+    // Suddverktyg active state & Escape cancellation
+    const eraserSvg = document.querySelector('#topbar-btn-eraser svg path') || document.querySelector('#topbar-btn-eraser svg');
+    eraserSvg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const eraserActive = currentTool === 'ERASER' &&
+      document.getElementById('topbar-btn-eraser').classList.contains('is-active') &&
+      document.getElementById('topbar-btn-eraser').getAttribute('aria-pressed') === 'true' &&
+      getComputedStyle(document.querySelector('#topbar-btn-eraser .eraser-active-label')).display !== 'none';
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const eraserCancelled = currentTool === 'INSPECT' &&
+      !document.getElementById('topbar-btn-eraser').classList.contains('is-active') &&
+      document.getElementById('topbar-btn-eraser').getAttribute('aria-pressed') === 'false';
+
+    return {
+      barHeight: Math.round(bar.height),
+      syncedName,
+      hbOpenAfterSvgClick,
+      hbClosedAfterOutside,
+      viewOpenAfterSvgClick,
+      dotAfterGrid,
+      dotAfterOff,
+      viewClosedAfterEsc,
+      eraserActive,
+      eraserCancelled
+    };
+  });
+  check('48px topbar syncs course name, handles SVG child clicks on hamburger/Visa/Suddverktyg, and Escape closes menus & cancels Eraser',
+    topbarCheck.barHeight <= 50 && topbarCheck.syncedName === 'Nordic Links Championship 2026' &&
+    topbarCheck.hbOpenAfterSvgClick && topbarCheck.hbClosedAfterOutside &&
+    topbarCheck.viewOpenAfterSvgClick && topbarCheck.dotAfterGrid && !topbarCheck.dotAfterOff &&
+    topbarCheck.viewClosedAfterEsc && topbarCheck.eraserActive && topbarCheck.eraserCancelled,
+    JSON.stringify(topbarCheck));
+
+  currentStep = 'pr2-svg-class-preservation';
+  // PR 2: Verify JS updates (setTool, toggleProMode, setMode, Studios, updateSmartGreenHUD) never erase .ui-btn-tool, SVG icons, or data-i18n
+  const preserveCheck = await page.evaluate(function () {
+    ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV', 'INSPECT'].forEach(function (t) { setTool(t); });
+    const railButtons = ['tool-inspect', 'tool-smartbuilder', 'tool-sculpt-group', 'tool-paint', 'tool-water', 'tool-objects-group', 'tool-env-group'];
+    const railIntact = railButtons.every(function (id) {
+      const el = document.getElementById(id);
+      return !!(el && el.classList.contains('ui-btn-tool') && el.querySelector('svg') && el.querySelector('.btn-label'));
+    });
+
+    // toggleProMode twice must preserve SVG icon and toggle label cleanly
+    toggleProMode();
+    const proOnHasSvg = !!document.querySelector('#btn-pro-toggle svg') && document.querySelector('#btn-pro-toggle .btn-label').textContent === 'PRO';
+    toggleProMode();
+    const proOffHasSvg = !!document.querySelector('#btn-pro-toggle svg') && document.querySelector('#btn-pro-toggle .btn-label').textContent === 'BASIC';
+
+    // setMode('TEST') -> setMode('BUILD') must preserve SVGs and Course 'Spara & spela'
+    courseHoles[0].tees.yellow = { x: 0, y: 0, z: 0, rot: 0 };
+    courseHoles[0].flag = { x: 0, y: 0, z: -120 };
+    setMode('TEST');
+    const buildBtnHasSvg = !!document.querySelector('#btn-mode-build svg') && !!document.querySelector('#btn-mode-build .btn-label');
+    setMode('BUILD');
+    const playBtn = document.getElementById('btn-mode-play');
+    const playBtnIntact = !!(playBtn && playBtn.classList.contains('ui-btn-primary') && playBtn.querySelector('svg') &&
+      playBtn.querySelector('.btn-label') && playBtn.querySelector('.btn-label').getAttribute('data-i18n') === 'ed_save_play');
+
+    // Syncing all 4 studios + updateSmartGreenHUD must preserve SVGs and .btn-label[data-i18n] on build buttons
+    setTool('SMART_BUILDER');
+    if (window.GreenStudio) window.GreenStudio.sync();
+    if (window.TeeStudio) window.TeeStudio.sync();
+    if (window.BunkerStudio) window.BunkerStudio.sync();
+    if (window.FairwayStudio) window.FairwayStudio.sync();
+    if (typeof window.updateSmartGreenHUD === 'function') window.updateSmartGreenHUD();
+    const studioBuildIds = ['gs-build-green-btn', 'st-build-tee-btn', 'sbk-build-bunker-btn', 'sf-build-fairway-btn'];
+    const studiosIntact = studioBuildIds.every(function (id) {
+      const b = document.getElementById(id);
+      const lbl = b && b.querySelector('.btn-label');
+      return !!(b && b.classList.contains('ui-btn-primary') && b.querySelector('svg') && lbl && lbl.getAttribute('data-i18n'));
+    });
+
+    return { railIntact, proOnHasSvg, proOffHasSvg, buildBtnHasSvg, playBtnIntact, studiosIntact };
+  });
+  check('setTool, toggleProMode, setMode, and all 4 Studios preserve .ui-btn-tool/.ui-btn-primary classes, SVGs, and data-i18n spans',
+    preserveCheck.railIntact && preserveCheck.proOnHasSvg && preserveCheck.proOffHasSvg &&
+    preserveCheck.buildBtnHasSvg && preserveCheck.playBtnIntact && preserveCheck.studiosIntact,
+    JSON.stringify(preserveCheck));
+
   currentStep = 'ipad-portrait';
-  // Verify iPad portrait (768x1024) narrows dock to <= 320px leaving >= 448px free viewport
+  // Verify iPad portrait (768x1024) narrows dock to <= 320px leaving >= 448px free viewport AND topbar stays single-row <= 50px
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.waitForTimeout(300);
   const ipadMetrics = await page.evaluate(function () {
     const rail = document.getElementById('left-toolbar').getBoundingClientRect();
     const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
-    return { railW: Math.round(rail.width), drawerRight: Math.round(drawer.right), freeWidth: Math.round(window.innerWidth - drawer.right) };
+    const bar = document.getElementById('top-bar').getBoundingClientRect();
+    return { railW: Math.round(rail.width), drawerRight: Math.round(drawer.right), freeWidth: Math.round(window.innerWidth - drawer.right), barHeight: Math.round(bar.height) };
   });
-  check('iPad portrait (768x1024): dock narrows to <= 320px leaving >= 440px free 3D viewport',
-    ipadMetrics.railW <= 66 && ipadMetrics.drawerRight <= 322 && ipadMetrics.freeWidth >= 440,
+  check('iPad portrait (768x1024): dock narrows to <= 320px leaving >= 440px free 3D viewport and topbar stays 48px',
+    ipadMetrics.railW <= 66 && ipadMetrics.drawerRight <= 322 && ipadMetrics.freeWidth >= 440 && ipadMetrics.barHeight <= 50,
     JSON.stringify(ipadMetrics));
-
-  currentStep = 'mobile-390';
-  // Verify Mobile (390x844): drawer docks as scrollable bottom sheet (<= 45vh) leaving upper 3D view open for placing points
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(400);
-  const mobMetrics = await page.evaluate(function () {
-    setTool('SMART_BUILDER');
-    if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
-    if (typeof clearSmartGreen === 'function') clearSmartGreen();
-    camera.position.set(0, 90, 90);
-    controls.target.set(0, 0, 0);
-    controls.update();
-    const rail = document.getElementById('left-toolbar').getBoundingClientRect();
-    const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
-    const scrollEl = document.getElementById('builder-dock-scroll');
-    const topCanvasHit = document.elementFromPoint(220, 220);
-    return {
-      railWidth: Math.round(rail.width),
-      drawerTop: Math.round(drawer.top),
-      drawerHeight: Math.round(drawer.height),
-      freeViewportHeight: Math.round(drawer.top - 50),
-      scrollable: scrollEl.scrollHeight >= scrollEl.clientHeight,
-      topCanvasHit: topCanvasHit ? topCanvasHit.tagName : null
-    };
-  });
-  await page.mouse.click(220, 220); // tap in upper free 3D viewport to place point
-  await page.waitForTimeout(250);
-  const mobPts = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
-  check('mobile (390x844): drawer docks as scrollable bottom sheet (<= 45vh) leaving upper 3D view open for placing points',
-    mobMetrics.railWidth <= 60 && mobMetrics.drawerTop >= 440 && mobMetrics.freeViewportHeight >= 380 &&
-    mobMetrics.topCanvasHit === 'CANVAS' && mobPts === 1,
-    JSON.stringify({ mobMetrics, mobPts }));
 
   await page.evaluate(function () { window._pause3D = true; });
   await page.waitForTimeout(100);
   await page.close();
   await ctxDesk.close();
 
+  currentStep = 'mobile-390-touch';
+  // ---- 2. Mobile (390x844, hasTouch + isMobile): touch drawing in upper 3D viewport + native touch scroll to bottom CTA ----
+  const ctxMob = await setupContext(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+  const mpage = await ctxMob.newPage();
+  mpage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
+  await mpage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
+  await mpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await mpage.waitForTimeout(1200);
+  await mpage.locator('#tool-smartbuilder').tap();
+  await mpage.waitForTimeout(200);
+  const mobMetrics = await mpage.evaluate(function () {
+    if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
+    if (typeof clearSmartGreen === 'function') clearSmartGreen();
+    camera.position.set(0, 90, 90);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    camera.updateMatrixWorld(true);
+    const rail = document.getElementById('left-toolbar').getBoundingClientRect();
+    const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
+    const scrollEl = document.getElementById('builder-dock-scroll');
+    const buildBtn = document.getElementById('gs-build-green-btn');
+    const btnBefore = buildBtn ? buildBtn.getBoundingClientRect() : null;
+    const topCanvasHit = document.elementFromPoint(220, 220);
+    return {
+      railWidth: Math.round(rail.width),
+      drawerTop: Math.round(drawer.top),
+      drawerBottom: Math.round(drawer.bottom),
+      drawerHeight: Math.round(drawer.height),
+      freeViewportHeight: Math.round(drawer.top - 50),
+      scrollHeight: Math.round(scrollEl.scrollHeight),
+      clientHeight: Math.round(scrollEl.clientHeight),
+      scrollable: scrollEl.scrollHeight > scrollEl.clientHeight + 20,
+      btnBelowFoldBefore: !!(btnBefore && btnBefore.bottom > drawer.bottom + 5),
+      topCanvasHit: topCanvasHit ? topCanvasHit.tagName : null
+    };
+  });
+  // Tap 4 points in upper free 3D viewport using real touch input
+  await mpage.touchscreen.tap(150, 180);
+  await mpage.touchscreen.tap(290, 180);
+  await mpage.touchscreen.tap(290, 310);
+  await mpage.touchscreen.tap(150, 310);
+  await mpage.waitForTimeout(250);
+  const mobPtsBeforeScroll = await mpage.evaluate(function () { return (window.smartGreenPoints || []).length; });
+
+  // Perform a real touch-scroll gesture inside #builder-dock-scroll to bring the bottom CTA into view
+  const cdpMob = await ctxMob.newCDPSession(mpage);
+  const swipeStart = mobMetrics.drawerBottom - 32;
+  // Keep the entire swipe inside the drawer and send native touch events.
+  for (let swipe = 0; swipe < 2; swipe++) {
+    await cdpMob.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: 220, y: swipeStart }]
+    });
+    for (let step = 1; step <= 12; step++) {
+      await cdpMob.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: 220, y: swipeStart - step * 18 }]
+      });
+    }
+    await cdpMob.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await mpage.waitForFunction(function () {
+    return document.getElementById('builder-dock-scroll').scrollTop > 20;
+  }, null, { timeout: 5000 }).catch(function (error) {
+    if (error.name !== 'TimeoutError') throw error;
+  });
+  const mobAfterScroll = await mpage.evaluate(function () {
+    const scrollEl = document.getElementById('builder-dock-scroll');
+    const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
+    const buildBtn = document.getElementById('gs-build-green-btn');
+    const btnAfter = buildBtn ? buildBtn.getBoundingClientRect() : null;
+    const cx = btnAfter ? Math.round(btnAfter.left + btnAfter.width / 2) : 0;
+    const cy = btnAfter ? Math.round(btnAfter.top + btnAfter.height / 2) : 0;
+    const hitEl = btnAfter ? document.elementFromPoint(cx, cy) : null;
+    return {
+      scrollTop: Math.round(scrollEl.scrollTop),
+      ptsAfterScroll: (window.smartGreenPoints || []).length,
+      btnVisibleInDrawer: !!(btnAfter && btnAfter.top >= drawer.top && btnAfter.bottom <= drawer.bottom + 2),
+      btnHitAtCenter: !!(hitEl && buildBtn && (hitEl === buildBtn || buildBtn.contains(hitEl))),
+      btnCenter: { x: cx, y: cy }
+    };
+  });
+  // Tap the bottom CTA (#gs-build-green-btn) at its real scrolled coordinates (no Playwright auto-scroll)
+  if (mobAfterScroll.btnHitAtCenter) {
+    await mpage.touchscreen.tap(mobAfterScroll.btnCenter.x, mobAfterScroll.btnCenter.y);
+  }
+  await mpage.waitForTimeout(500);
+  const mobGreenBuilt = await mpage.evaluate(function () {
+    const h = courseHoles[currentHoleIndex];
+    return !!(h && h.greenData && h.greenData.points && h.greenData.points.length >= 3);
+  });
+  check('mobile (390x844 touch): bottom sheet <= 45vh allows touch drawing above and native touch-scroll down to tap bottom Create Green CTA',
+    mobMetrics.railWidth <= 60 && mobMetrics.drawerTop >= 440 && mobMetrics.freeViewportHeight >= 380 &&
+    mobMetrics.topCanvasHit === 'CANVAS' && mobMetrics.scrollable && mobMetrics.btnBelowFoldBefore &&
+    mobPtsBeforeScroll === 4 && mobAfterScroll.scrollTop > 20 && mobAfterScroll.ptsAfterScroll === 4 &&
+    mobAfterScroll.btnVisibleInDrawer && mobAfterScroll.btnHitAtCenter && mobGreenBuilt,
+    JSON.stringify({ mobMetrics, mobPtsBeforeScroll, mobAfterScroll, mobGreenBuilt }));
+
+  await mpage.evaluate(function () { window._pause3D = true; });
+  await mpage.waitForTimeout(100);
+  await mpage.close();
+  await ctxMob.close();
+
   currentStep = 'range-mode';
-  // ---- 2. Range Mode: Range Tee panel open in left dock while #left-flyout-toolbar stays display:none ----
+  // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----
   const ctxRange = await setupContext(browser, { width: 1200, height: 750 });
   const rpage = await ctxRange.newPage();
   rpage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
   await rpage.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'load', timeout: 120000 });
   await rpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
   await rpage.waitForTimeout(1200);
+  await rpage.evaluate(function () { setMode('BUILD'); });
+  await rpage.click('#tool-hole');
+  await rpage.waitForTimeout(150);
   const rangeCheck = await rpage.evaluate(function () {
-    setMode('BUILD');
-    document.getElementById('tool-hole').click();
     const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
     const holePanel = document.getElementById('hole-picker-group').getBoundingClientRect();
+    const playBtn = document.getElementById('btn-mode-play');
+    const playLbl = playBtn && playBtn.querySelector('.btn-label');
     return {
       tool: currentTool,
       flyout: getComputedStyle(document.getElementById('left-flyout-toolbar')).display,
       holePanelDisplay: getComputedStyle(document.getElementById('hole-picker-group')).display,
       drawerRight: Math.round(drawer.right),
       holePanelRight: Math.round(holePanel.right),
-      collapsed: document.body.classList.contains('dock-collapsed')
+      collapsed: document.body.classList.contains('dock-collapsed'),
+      rangePlayHasSvg: !!(playBtn && playBtn.querySelector('svg')),
+      rangePlayKey: playLbl ? playLbl.getAttribute('data-i18n') : null,
+      rangeCourseName: document.getElementById('topbar-course-name') ? document.getElementById('topbar-course-name').textContent.trim() : null
     };
   });
-  check('Range Tee opens #hole-picker-group in left dock while #left-flyout-toolbar stays display:none',
+  check('Range Tee opens #hole-picker-group in left dock while #left-flyout-toolbar stays display:none and Testspela CTA keeps SVG',
     rangeCheck.tool === 'HOLE' && rangeCheck.flyout === 'none' && rangeCheck.holePanelDisplay === 'flex' &&
-    !rangeCheck.collapsed && rangeCheck.drawerRight <= 362 && rangeCheck.holePanelRight <= 362,
+    !rangeCheck.collapsed && rangeCheck.drawerRight <= 362 && rangeCheck.holePanelRight <= 362 &&
+    rangeCheck.rangePlayHasSvg && rangeCheck.rangePlayKey === 'ed_test_course' && rangeCheck.rangeCourseName === 'Driving Range',
     JSON.stringify(rangeCheck));
   await rpage.evaluate(function () { window._pause3D = true; });
   await rpage.waitForTimeout(100);
   await rpage.close();
   await ctxRange.close();
 
-  check('no page errors across desktop, iPad, mobile, and range dock checks', errors.length === 0, errors.join(' | '));
+  check('no page errors across desktop, iPad, mobile touch, and range dock checks', errors.length === 0, errors.join(' | '));
 
   await browser.close();
   srv.close();
