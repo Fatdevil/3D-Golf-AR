@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=42">
+<link rel="stylesheet" href="arcade.css?v=43">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -821,7 +821,7 @@
     <!-- PRO UI: FLYOUT UNDERKATEGORIER (Nivå 2) -->
     <div id="left-flyout-toolbar" style="display:none;">
         <!-- OBJECTS FLYOUT STRIP -->
-        <div id="flyout-objects-strip" class="flyout-strip" style="display:none;">
+        <div id="flyout-objects-strip" class="flyout-strip">
             <div class="flyout-header" data-i18n="flyout_objects_header">Objekt & Dekoration</div>
             <button id="flyout-obj-trees" class="flyout-btn active" onclick="selectObjectCategory('TREES', this)"><span>🌲</span> <span data-i18n="flyout_obj_trees">Träd</span></button>
             <button id="flyout-obj-plants" class="flyout-btn" onclick="selectObjectCategory('PLANTS', this)"><span>🌿</span> <span data-i18n="flyout_obj_plants">Buskar & Växter</span></button>
@@ -832,7 +832,7 @@
         </div>
 
         <!-- SCULPT FLYOUT STRIP -->
-        <div id="flyout-sculpt-strip" class="flyout-strip" style="display:none;">
+        <div id="flyout-sculpt-strip" class="flyout-strip">
             <div class="flyout-header" data-i18n="sculpt_tools_header">Forma Terräng</div>
             <button id="flyout-sculpt-sculpt" class="flyout-btn active" onclick="setTool('SCULPT')"><span>⛰️</span> <span data-i18n="sub_sculpt">Forma</span></button>
             <button id="flyout-sculpt-smooth" class="flyout-btn" onclick="setTool('SMOOTH')"><span>🧽</span> <span data-i18n="sub_smooth">Jämna ut</span></button>
@@ -844,7 +844,7 @@
         </div>
 
         <!-- HOLES FLYOUT STRIP -->
-        <div id="flyout-holes-strip" class="flyout-strip" style="display:none;">
+        <div id="flyout-holes-strip" class="flyout-strip">
             <div class="flyout-header" style="display:flex; align-items:center; gap:6px;"><img src="icons/hole_3d.png" style="width:16px; height:16px; object-fit:contain;" alt=""><span data-i18n="flyout_holes_header">Hålbyggare</span></div>
             <button id="flyout-hole-tee" class="flyout-btn" onclick="selectHoleComponent('TEE', this)"><span>🟦</span> <span data-i18n="sb_type_tee">Tee</span><span id="hm-mark-tee" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
             <button id="flyout-hole-green" class="flyout-btn" onclick="selectHoleComponent('GREEN', this)"><span>⛳</span> <span data-i18n="sb_type_green">Green</span><span id="hm-mark-green" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
@@ -854,7 +854,7 @@
         </div>
 
         <!-- ENVIRONMENT FLYOUT STRIP -->
-        <div id="flyout-env-strip" class="flyout-strip" style="display:none;">
+        <div id="flyout-env-strip" class="flyout-strip">
             <div class="flyout-header" data-i18n="flyout_env_header">Miljö & Atmosfär</div>
             <button id="flyout-env-sun" class="flyout-btn active" onclick="selectEnvCategory('SUN', this)"><span>☀️</span> <span data-i18n="flyout_env_sun">Ljus & Tid</span></button>
             <button id="flyout-env-weather" class="flyout-btn" onclick="selectEnvCategory('WEATHER', this)"><span>🌦️</span> <span data-i18n="flyout_env_weather">Väder & Vind</span></button>
@@ -3297,7 +3297,9 @@
 
             leftFlyout.style.display = activeStrip ? 'flex' : 'none';
             [flyoutSculpt, flyoutObj, flyoutEnv, flyoutHoles].forEach(function(strip) {
-                if (strip) strip.style.display = (strip === activeStrip) ? 'flex' : 'none';
+                if (!strip) return;
+                strip.style.display = ''; // CSS owns display:grid vs display:flex via .is-open
+                strip.classList.toggle('is-open', strip === activeStrip);
             });
         }
 
@@ -3379,9 +3381,10 @@
             ['builder-dock-drawer', 'left-toolbar'].forEach(function(id) {
                 const el = document.getElementById(id);
                 if (!el) return;
-                ['pointerdown', 'mousedown', 'touchstart'].forEach(function(evt) {
+                ['pointerdown', 'mousedown'].forEach(function(evt) {
                     el.addEventListener(evt, function(e) { e.stopPropagation(); }, false);
                 });
+                el.addEventListener('touchstart', function(e) { e.stopPropagation(); }, { passive: true });
             });
             syncBuilderDock();
         });
@@ -3392,6 +3395,7 @@
         window.toggleBuilderDock = toggleBuilderDock;
         window.BuilderDock = {
             sync: syncBuilderDock,
+            syncFlyout: syncFlyoutForTool,
             setCollapsed: setBuilderDockCollapsed,
             toggle: toggleBuilderDock,
             isCollapsed: function() { return document.body.classList.contains('dock-collapsed'); }
@@ -12830,21 +12834,15 @@
         let envGroupBtn = document.getElementById('tool-env-group');
         let smartBuilderBtn = document.getElementById('tool-smartbuilder');
         let leftFlyout = document.getElementById('left-flyout-toolbar');
-        let flyoutObjStrip = document.getElementById('flyout-objects-strip');
-        let flyoutSculptStrip = document.getElementById('flyout-sculpt-strip');
-        let flyoutEnvStrip = document.getElementById('flyout-env-strip');
-        let flyoutHolesStrip = document.getElementById('flyout-holes-strip');
+        if (window.BuilderDock && typeof window.BuilderDock.syncFlyout === 'function') {
+            window.BuilderDock.syncFlyout(toolName);
+        }
 
         if (SCULPT_FAMILY.includes(toolName)) {
             if (sculptGroupBtn) sculptGroupBtn.className = 'active';
             if (objectsGroupBtn) objectsGroupBtn.className = '';
             if (envGroupBtn) envGroupBtn.className = '';
             if (smartBuilderBtn) smartBuilderBtn.className = '';
-            if (leftFlyout) leftFlyout.style.display = 'flex';
-            if (flyoutSculptStrip) flyoutSculptStrip.style.display = 'flex';
-            if (flyoutObjStrip) flyoutObjStrip.style.display = 'none';
-            if (flyoutEnvStrip) flyoutEnvStrip.style.display = 'none';
-            if (flyoutHolesStrip) flyoutHolesStrip.style.display = 'none';
 
             // Highlight sub-button in flyout
             document.querySelectorAll('#flyout-sculpt-strip .flyout-btn').forEach(b => b.classList.remove('active'));
@@ -12855,11 +12853,6 @@
             if (sculptGroupBtn) sculptGroupBtn.className = '';
             if (envGroupBtn) envGroupBtn.className = '';
             if (smartBuilderBtn) smartBuilderBtn.className = '';
-            if (leftFlyout) leftFlyout.style.display = 'flex';
-            if (flyoutObjStrip) flyoutObjStrip.style.display = 'flex';
-            if (flyoutSculptStrip) flyoutSculptStrip.style.display = 'none';
-            if (flyoutEnvStrip) flyoutEnvStrip.style.display = 'none';
-            if (flyoutHolesStrip) flyoutHolesStrip.style.display = 'none';
 
             // Highlight sub-button in flyout
             document.querySelectorAll('#flyout-objects-strip .flyout-btn').forEach(b => b.classList.remove('active'));
@@ -12882,11 +12875,6 @@
             if (sculptGroupBtn) sculptGroupBtn.className = '';
             if (objectsGroupBtn) objectsGroupBtn.className = '';
             if (smartBuilderBtn) smartBuilderBtn.className = '';
-            if (leftFlyout) leftFlyout.style.display = 'flex';
-            if (flyoutEnvStrip) flyoutEnvStrip.style.display = 'flex';
-            if (flyoutObjStrip) flyoutObjStrip.style.display = 'none';
-            if (flyoutSculptStrip) flyoutSculptStrip.style.display = 'none';
-            if (flyoutHolesStrip) flyoutHolesStrip.style.display = 'none';
 
             let cat = window._activeEnvCategory || 'SUN';
             if (window.selectEnvCategory) window.selectEnvCategory(cat);
@@ -12899,11 +12887,6 @@
             if (sculptGroupBtn) sculptGroupBtn.className = '';
             if (objectsGroupBtn) objectsGroupBtn.className = '';
             if (envGroupBtn) envGroupBtn.className = '';
-            if (leftFlyout) leftFlyout.style.display = 'flex';
-            if (flyoutHolesStrip) flyoutHolesStrip.style.display = 'flex';
-            if (flyoutSculptStrip) flyoutSculptStrip.style.display = 'none';
-            if (flyoutObjStrip) flyoutObjStrip.style.display = 'none';
-            if (flyoutEnvStrip) flyoutEnvStrip.style.display = 'none';
 
             let curType = window._smartBuilderType || 'GREEN';
             document.querySelectorAll('#flyout-holes-strip .flyout-btn').forEach(b => b.classList.remove('active'));
@@ -12914,7 +12897,6 @@
             if (objectsGroupBtn) objectsGroupBtn.className = '';
             if (envGroupBtn) envGroupBtn.className = '';
             if (smartBuilderBtn) smartBuilderBtn.className = '';
-            if (flyoutHolesStrip) flyoutHolesStrip.style.display = 'none';
             if (leftFlyout) leftFlyout.style.display = 'none';
         }
 
