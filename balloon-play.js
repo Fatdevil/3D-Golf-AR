@@ -245,13 +245,6 @@
         }).join('');
         el.style.display = 'flex';
     }
-    // only the stars on the bar (after a shot, before the turn moves on)
-    function stars() {
-        const el = document.getElementById('bh-bar');
-        if (!el || !state) return;
-        const chips = el.querySelectorAll('.bh-chip');
-        state.players.forEach(function (q, i) { if (chips[i]) chips[i].textContent = '⭐ ' + q.stars; });
-    }
     function word(text, color, ms) {
         let el = document.getElementById('bh-word');
         if (!el) { el = document.createElement('div'); el.id = 'bh-word'; el.setAttribute('aria-live', 'assertive'); document.body.appendChild(el); }
@@ -303,18 +296,21 @@
         } else {
             word(t.miss, '#94a3b8', 1200);
         }
-        // what comes next, once the pop has been seen: a new wave, the other player's balloons, or the result card
-        const roundId = state.id;
+        // The arena, the aim and the bar follow the turn at once: a shot can come in right away (a launch monitor shot that arrived during
+        // the flight is played as soon as the ball is back on the tee), and it carries the next turn's token, so it must fly at and be
+        // judged against the same balloons. The pop and the landing ring are effects of their own and play on; only the words wait.
+        if (!state.done) {
+            if (res.newWave || state.players.length > 1) build();
+            aimAtBalloon();
+        }
+        bar();
+        const roundId = state.id, shotNo = state.taken;
         setTimeout(function () {
-            if (!state || state.id !== roundId) return;
-            if (state.done) { bar(); resultCard(); return; }
+            if (!state || state.id !== roundId || state.taken !== shotNo) return;   // another shot since: its own words
+            if (state.done) { resultCard(); return; }
             if (res.newWave) word(t.wave, '#facc15', 1500);
             else if (state.players.length > 1) word(fill(t.upNext, { p: pname(res.next) }), PCOL[res.next], 1400);
-            if (res.newWave || state.players.length > 1) build();
-            bar();
-            aimAtBalloon();
         }, res.hit !== null ? 1300 : 900);
-        stars();   // the stars at once; whose turn it is once the pop has been seen (above)
         return res;
     };
     // the range's own panels away while the game is up, the start card once the practice range is ready to hit from

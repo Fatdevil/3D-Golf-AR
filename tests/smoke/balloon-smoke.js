@@ -180,6 +180,19 @@ function serve() {
       return { r: r, r2: r2, taken: window.BalloonPlay.state().taken, same: window.BalloonPlay.token() === tok };
     });
     check('ett slag utan landning eller med fel token ger inget resultat och turen står kvar', noLand.r === null && noLand.r2 === null && noLand.taken === 0 && noLand.same, noLand);
+    // the turn change is at once: a launch monitor shot that arrived during the flight is played as soon as the ball is back on the tee,
+    // with the next turn's token, so the next player's balloons and aim must already be up (not after the pop's words)
+    const sync = await page.evaluate(function () {
+      window.BalloonPlay.start([{ level: 'near' }, { level: 'far' }]);
+      const home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir };
+      const at = function (lvl, i) { const t = window.BalloonCore.targets(lvl)[i]; return window.RangeSession.fromRangeFrame(tee, t.along, t.across); };
+      const red = at('near', 0), farRed = at('far', 0);
+      const r = window.BalloonPlay.landed(window.BalloonPlay.token(), { landX: red.x, landZ: red.z });
+      const b = window.BalloonPlay.balloonsAt()[0], a = window.aimTarget;
+      return { hit: r && r.hit, token: window.BalloonPlay.token(), balloonsFar: Math.hypot(b.x - farRed.x, b.z - farRed.z) < 0.01, aimFar: Math.hypot(a.x - farRed.x, a.z - farRed.z) < 0.01,
+               turn: document.querySelector('#bh-bar .bh-turn').textContent };
+    });
+    check('turbytet sker direkt: spelare 2:s ballonger, sikte och rad är uppe i samma ögonblick som spelare 1:s slag bedömts', sync.hit === 0 && /:1$/.test(sync.token) && sync.balloonsFar && sync.aimFar && /2/.test(sync.turn), sync);
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) {
     failed = true;
