@@ -6940,7 +6940,7 @@ window.executeSplineMountain = function() {
         let strip = document.getElementById('flyout-holes-strip');
         let card = document.getElementById('hole-next-card');
         if (!strip || !card || !window.courseHoles) return;
-        if (!force && strip.style.display === 'none') return;
+        if (!force && !strip.classList.contains('is-open') && getComputedStyle(strip).display === 'none') return;
         let hole = window.courseHoles[window.currentHoleIndex];
         if (!hole) return;
         let b = built(hole), par = hole.par || 4;

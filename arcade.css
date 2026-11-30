@@ -302,6 +302,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       box-sizing: border-box;
       scrollbar-width: thin;
       scrollbar-color: #334155 transparent;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
   }
 
   /* SUBCATEGORY STRIPS INSIDE LEFT STUDIO DRAWER (formerly floating Level 2 flyout) */
@@ -329,15 +332,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       animation: none;
   }
   .flyout-strip {
-      display: flex;
+      display: none;
       flex-direction: column;
       gap: 5px;
       width: 100%;
   }
+  .flyout-strip.is-open {
+      display: flex;
+  }
   /* Compact 2-column sub-tool grids inside the fixed 288px drawer */
-  #flyout-sculpt-strip,
-  #flyout-objects-strip,
-  #flyout-env-strip {
+  #flyout-sculpt-strip.is-open,
+  #flyout-objects-strip.is-open,
+  #flyout-env-strip.is-open {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 5px;
