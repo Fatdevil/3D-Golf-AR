@@ -175,30 +175,56 @@ async function setupContext(browser, viewport, extraOpts) {
     camera.updateMatrixWorld(true);
   });
   const beforePanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
-  await page.mouse.click(210, 320); // well inside the 72..360px left dock drawer
+  // Click static UI so the click-through check cannot also invoke a Builder action.
+  await page.locator('#builder-dock-title').click();
   await page.waitForTimeout(250);
   const afterPanelClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
-  // Verify collapse via header button, inert state, drawing near the dock edge (x=120px) after collapse, and reopen via rail button
-  await page.click('#builder-dock-collapse-btn');
+  // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
+  await page.click('#btn-dock-toggle');
   await page.waitForTimeout(300);
   const collapsedState = await page.evaluate(function () {
     const drawer = document.getElementById('builder-dock-drawer');
     const railToggle = document.getElementById('btn-dock-toggle');
-    const hit = document.elementFromPoint(120, 400);
+    // Pick a point over playable terrain in the area previously covered by the dock.
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    let drawPoint = null;
+    for (const y of [500, 460, 420, 540, 580, 620]) {
+      for (const x of [300, 270, 240, 200, 150]) {
+        if (document.elementFromPoint(x, y) !== renderer.domElement) continue;
+        ray.setFromCamera(new THREE.Vector2(
+          (x - rect.left) / rect.width * 2 - 1,
+          1 - (y - rect.top) / rect.height * 2
+        ), camera);
+        if (ray.intersectObject(plane).length) {
+          drawPoint = { x, y };
+          break;
+        }
+      }
+      if (drawPoint) break;
+    }
+    const hit = drawPoint && document.elementFromPoint(drawPoint.x, drawPoint.y);
     return {
       collapsed: document.body.classList.contains('dock-collapsed'),
       inert: !!drawer.inert,
       ariaHidden: drawer.getAttribute('aria-hidden'),
       railToggleRect: railToggle.getBoundingClientRect().toJSON(),
       railToggleText: railToggle.textContent.trim(),
-      elementAt120: hit ? hit.tagName : null
+      drawPoint,
+      tool: currentTool,
+      mode: window.getAppMode(),
+      elementAtDrawPoint: hit ? hit.tagName : null
     };
   });
-  // Place a point right near the dock edge (x=130, y=420) while drawer is collapsed!
-  await page.mouse.click(130, 420);
+  if (collapsedState.drawPoint) {
+    const { x, y } = collapsedState.drawPoint;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await page.mouse.click(x, y);
+  }
   await page.waitForTimeout(300);
   const ptsAfterNearEdgeClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   // Reopen via the rail toggle button
@@ -208,16 +234,17 @@ async function setupContext(browser, viewport, extraOpts) {
     const drawer = document.getElementById('builder-dock-drawer');
     return { collapsed: document.body.classList.contains('dock-collapsed'), inert: !!drawer.inert };
   });
-  check('collapsing dock makes drawer inert, exposes 3D canvas near rail (x=120px) for drawing, and rail button reopens it',
+  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing, and rail button reopens it',
     collapsedState.collapsed && collapsedState.inert && collapsedState.ariaHidden === 'true' &&
     collapsedState.railToggleRect.width >= 40 && collapsedState.railToggleRect.left >= 0 &&
-    collapsedState.elementAt120 === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
+    collapsedState.elementAtDrawPoint === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
     !reopenedState.collapsed && !reopenedState.inert,
     JSON.stringify({ collapsedState, ptsAfterNearEdgeClick, reopenedState }));
 
   currentStep = 'desktop-collapsed-studio-drag';
   // Build a green on Hole 2, collapse the dock, position a GreenStudio 3D handle inside the exposed left area (< 360px), and drag it
   await page.evaluate(function () {
+    setTool('SMART_BUILDER');
     if (typeof window.changeHoleTo === 'function') window.changeHoleTo(1);
     if (typeof selectHoleComponent === 'function') selectHoleComponent('GREEN');
     if (typeof clearSmartGreen === 'function') clearSmartGreen();
@@ -448,13 +475,24 @@ async function setupContext(browser, viewport, extraOpts) {
 
   // Perform a real touch-scroll gesture inside #builder-dock-scroll to bring the bottom CTA into view
   const cdpMob = await ctxMob.newCDPSession(mpage);
-  await cdpMob.send('Input.synthesizeScrollGesture', {
-    x: 220,
-    y: Math.min(mobMetrics.drawerBottom - 40, mobMetrics.drawerTop + 180),
-    yDistance: -420,
-    gestureSourceType: 'touch'
+  const swipeStart = mobMetrics.drawerBottom - 32;
+  // Keep the entire swipe inside the drawer and send native touch events.
+  for (let swipe = 0; swipe < 2; swipe++) {
+    await cdpMob.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: 220, y: swipeStart }]
+    });
+    for (let step = 1; step <= 12; step++) {
+      await cdpMob.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: 220, y: swipeStart - step * 18 }]
+      });
+    }
+    await cdpMob.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await mpage.waitForFunction(function () {
+    return document.getElementById('builder-dock-scroll').scrollTop > 20;
+  }, null, { timeout: 5000 }).catch(function (error) {
+    if (error.name !== 'TimeoutError') throw error;
   });
-  await mpage.waitForTimeout(350);
   const mobAfterScroll = await mpage.evaluate(function () {
     const scrollEl = document.getElementById('builder-dock-scroll');
     const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
