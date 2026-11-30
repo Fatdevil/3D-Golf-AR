@@ -39,9 +39,12 @@
             "hub_build_badge": "Editor",
             "hub_build_title": "Build",
             "hub_build_desc": "Sculpt, build and publish your own custom courses.",
-            "hub_games_badge": "Coming Soon",
+            "hub_games_badge": "New",
             "hub_games_title": "Games",
-            "hub_games_desc": "Neon-putting, moongolf, and party challenges.",
+            "hub_games_desc": "Balloon Hunt and more party games for kids.",
+            "hub_games_pick": "Mini games for one or two players, with the swing or a launch monitor.",
+            "hub_balloons_title": "Balloon Hunt",
+            "hub_balloons_desc": "Land the ball in a balloon's ring and pop it. Near, middle or far, five shots each.",
             
             // Build Page (build.html)
             "build_title": "Course Creator",
@@ -811,9 +814,12 @@
             "hub_build_badge": "Banbyggare",
             "hub_build_title": "Bygg",
             "hub_build_desc": "Skulptera, bygg och publicera dina egna banor.",
-            "hub_games_badge": "Kommer Snart",
+            "hub_games_badge": "Nytt",
             "hub_games_title": "Spel",
-            "hub_games_desc": "Neon-putting, mångolf och partylägen.",
+            "hub_games_desc": "Ballongjakt och fler partyspel för barn.",
+            "hub_games_pick": "Minispel för en eller två spelare, med svingen eller en launch monitor.",
+            "hub_balloons_title": "Ballongjakt",
+            "hub_balloons_desc": "Landa bollen i ballongens ring och poppa den. Nära, mellan eller långt, fem slag var.",
             
             // Build Page (build.html)
             "build_title": "Bygg bana",
