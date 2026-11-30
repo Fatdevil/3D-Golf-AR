@@ -19,12 +19,16 @@
               player: 'Spelare {n}', level: { near: 'Nära', middle: 'Mellan', far: 'Långt' }, start: 'Starta', turn: '{p} · slag {i}/{n}',
               pop: 'POP! +{s} ⭐', wave: 'Alla tre! Nya ballonger 🎈', close: 'Nära! {d} från {c}', miss: 'Miss', colors: ['röda', 'gula', 'blå'],
               over: 'Färdigt!', wins: '{p} vinner! 🏆', draw: 'Oavgjort!', stars: 'stjärnor', pops: 'ballonger', again: 'Spela igen', change: 'Ändra',
-              hub: 'Till menyn', quit: 'Avsluta', confirmQuit: 'Avsluta Ballongjakt?', upNext: '{p}s tur!' },
+              hub: 'Till menyn', quit: 'Avsluta', confirmQuit: 'Avsluta Ballongjakt?', upNext: '{p}s tur!',
+              input: 'Slå med', swing: 'Svingen', lm: 'Launch monitor', lmOn: 'ansluten', lmOff: 'inte ansluten', pressStart: 'Tryck Starta först 🎈',
+              log: '⬇ Mätdata ({n} LM-slag)', clearLog: 'Töm mätdata', confirmClear: 'Tömma mätdatan på den här enheten?' },
         en: { title: 'Balloon Hunt', intro: 'Land the ball inside a balloon\'s ring. Five shots each.', players: 'Players', one: '1 player', two: '2 players',
               player: 'Player {n}', level: { near: 'Near', middle: 'Middle', far: 'Far' }, start: 'Start', turn: '{p} · shot {i}/{n}',
               pop: 'POP! +{s} ⭐', wave: 'All three! New balloons 🎈', close: 'Close! {d} from {c}', miss: 'Miss', colors: ['red', 'yellow', 'blue'],
               over: 'Done!', wins: '{p} wins! 🏆', draw: 'It\'s a draw!', stars: 'stars', pops: 'balloons', again: 'Play again', change: 'Change',
-              hub: 'Menu', quit: 'Quit', confirmQuit: 'Quit Balloon Hunt?', upNext: '{p}, your turn!' }
+              hub: 'Menu', quit: 'Quit', confirmQuit: 'Quit Balloon Hunt?', upNext: '{p}, your turn!',
+              input: 'Hit with', swing: 'The swing', lm: 'Launch monitor', lmOn: 'connected', lmOff: 'not connected', pressStart: 'Press Start first 🎈',
+              log: '⬇ Measurements ({n} LM shots)', clearLog: 'Clear measurements', confirmClear: 'Clear the measurements on this device?' }
     };
     const YD = 1.09361;
     function L() { return (root.getGolfLanguage && root.getGolfLanguage() === 'en') ? TXT.en : TXT.sv; }
@@ -47,6 +51,47 @@
     function sceneRef() { try { return typeof scene !== 'undefined' ? scene : null; } catch (e) { return null; } }   // arcade.html's scene (a top-level let)
     function groundY(x, z, fb) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return s && typeof s.z === 'number' ? s.z : fb; }
     function world(t) { return root.RangeSession.fromRangeFrame(tee, t.along, t.across); }
+
+    // ---- the input and the measurement log ---------------------------------------------------------------------------------------
+    function inputMode() { return root.SwingEngine && root.SwingEngine.getInputMode ? root.SwingEngine.getInputMode() : null; }
+    function lmUp() { return !!root.lmConnected; }
+    // Every launch monitor shot of a round, kept on this device (balloon-validate.js reads the file): the launch values as they came, the aim
+    // it was hit at, where the game brought it down, the level and which balloons were up, and the launch monitor's own carry when it sent one.
+    // Swing shots are not kept: they are the game's own flight, nothing to measure.
+    const LOG_KEY = 'golf_balloon_lm_log', LOG_MAX = 1000;
+    function readLog() { try { const a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function writeLog(a) { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-LOG_MAX))); } catch (e) { /* storage full or blocked: this shot is not kept */ } }
+    function n(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+    function r3(v) { return n(v) === null ? null : Math.round(v * 1000) / 1000; }
+    function logShot(before, res, land, out, input) {
+        if (!input || input.source !== 'LM') return;
+        const p = before.players[res.player], dir = root.shotAimDir;
+        // the aim line of this shot (scene x/z) in the range frame: the frame of the point one metre down it, less the tee's
+        const aim = dir ? root.RangeSession.rangeFrame(tee, tee.x + dir.x, tee.z + dir.z) : null;
+        const ref = input.ref && input.ref.carry && typeof input.ref.carry.value === 'number' ? input.ref.carry : null;
+        const row = {
+            t: Date.now(), round: before.id, level: p.level, player: res.player, shot: res.shot, popped: p.popped.map(function (x) { return x ? '1' : '0'; }).join(''),
+            hit: res.hit === null ? -1 : res.hit, aim_along: aim ? r3(aim.along) : null, aim_across: aim ? r3(aim.across) : null,
+            land_along: r3(land.along), land_across: r3(land.across), game_carry_m: r3(out.carry), game_side_m: r3(out.offline),
+            ball_speed_mph: n(input.ballSpeed), launch_deg: n(input.launch), spin_rpm: n(input.spin), spin_axis_deg: n(input.spinAxis), hla_deg: n(input.hla),
+            club_speed_mph: n(input.clubSpeed), measured: input.raw && Array.isArray(input.raw.measured) ? input.raw.measured.slice() : [],
+            estimated: Array.isArray(input.estimated) ? input.estimated.slice() : [], lm_shot_number: input.raw ? n(input.raw.shotNumber) : null,
+            device: input.device || '', lm_carry_m: ref ? r3(ref.unit === 'yd' ? ref.value / YD : ref.value) : null,
+            physics: root.GolfPhysics && root.GolfPhysics.VERSION ? String(root.GolfPhysics.VERSION) : ''
+        };
+        const a = readLog(); a.push(row); writeLog(a);
+    }
+    function downloadLog() {
+        const rows = readLog();
+        if (!rows.length || !root.BalloonValidate) return;
+        const blob = new Blob(['\uFEFF' + root.BalloonValidate.toCSV(rows)], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'ballongjakt-matning-' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }
+    api.log = readLog;   // for tests
 
     // ---- the balloons in 3D ----------------------------------------------------------------------------
     function clearMeshes() {
@@ -162,6 +207,7 @@
             '#bh-card button small { display: block; font-size: 11px; font-weight: 600; opacity: .75; }',
             '#bh-card button.go { background: #22c55e; border-color: #22c55e; color: #052e16; font-size: 20px; margin-top: 8px; }',
             '#bh-card .bh-res { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; background: #1e293b; margin-bottom: 8px; font-weight: 800; font-size: 18px; }',
+            '#bh-card .bh-log button { min-height: 40px; font-size: 13px; font-weight: 700; color: #94a3b8; }',
             '#bh-card .bh-res span { font-weight: 600; font-size: 13px; color: #94a3b8; }'
         ].join('\n');
         document.head.appendChild(s);
@@ -183,7 +229,7 @@
         const first = el.querySelector('button.go') || el.querySelector('button');
         if (first) try { first.focus({ preventScroll: true }); } catch (err) { /* old browser */ }
     }
-    function hideCard() { const el = document.getElementById('bh-card'); if (el) el.style.display = 'none'; ui.onCard = null; }
+    function hideCard() { const el = document.getElementById('bh-card'); if (el) el.style.display = 'none'; ui.onCard = null; ui.card = null; }
 
     function setupCard() {
         const t = L();
@@ -200,12 +246,20 @@
             });
             h += '</div>';
         }
+        // the swing on the screen, or the launch monitor (with whether its bridge is connected): the same balloons, the same rule
+        const mode = inputMode(), up = lmUp();
+        ui.lmShown = up;
+        h += '<div class="bh-lbl">' + esc(t.input) + '</div><div class="bh-row">' +
+             '<button data-input="SWING" class="' + (mode !== 'LM' ? 'sel' : '') + '">🏌️ ' + esc(t.swing) + '</button>' +
+             '<button data-input="LM" class="' + (mode === 'LM' ? 'sel' : '') + '">📡 ' + esc(t.lm) + '<small style="color:' + (up ? '#4ade80' : '#f87171') + '">' + esc(up ? t.lmOn : t.lmOff) + '</small></button></div>';
         h += '<div class="bh-row"><button class="go" data-act="start">' + esc(t.start) + ' 🎈</button></div>';
         card(h, function (d) {
             if (d.n) { setup.count = Number(d.n); setupCard(); }
             else if (d.level) { setup.levels[Number(d.p)] = d.level; setupCard(); }
+            else if (d.input) { if (root.SwingEngine && root.SwingEngine.setInputMode) root.SwingEngine.setInputMode(d.input); setupCard(); }
             else if (d.act === 'start') start();
         });
+        ui.card = 'setup';
     }
     function resultCard() {
         const t = L(), st = C.standings(state);
@@ -216,11 +270,17 @@
         });
         h += '<div class="bh-row" style="margin-top:12px"><button class="go" data-act="again">' + esc(t.again) + '</button></div>' +
              '<div class="bh-row"><button data-act="change">' + esc(t.change) + '</button><button data-act="hub">' + esc(t.hub) + '</button></div>';
+        // the measurement log (launch monitor shots), for the grown-up checking the game against the launch monitor's own numbers
+        const logged = readLog().length;
+        if (logged) h += '<div class="bh-row bh-log"><button data-act="log">' + esc(fill(t.log, { n: logged })) + '</button><button data-act="clearlog">' + esc(t.clearLog) + '</button></div>';
         card(h, function (d) {
             if (d.act === 'again') start();
             else if (d.act === 'change') { state = null; bar(); setupCard(); }
             else if (d.act === 'hub') root.location.href = 'arcade_hub.html';
+            else if (d.act === 'log') downloadLog();
+            else if (d.act === 'clearlog') { if (!root.confirm || root.confirm(t.confirmClear)) { writeLog([]); resultCard(); } }
         });
+        ui.card = 'result';
     }
     function bar() {
         let el = document.getElementById('bh-bar');
@@ -242,7 +302,7 @@
         el.querySelector('.bh-turn').style.color = PCOL[pi];
         el.querySelector('.bh-score').innerHTML = state.players.map(function (q, i) {
             return '<span class="bh-chip' + (i === pi && state.players.length > 1 ? ' up' : '') + '" style="color:' + PCOL[i] + '">⭐ ' + q.stars + '</span>';
-        }).join('');
+        }).join('') + (inputMode() === 'LM' ? '<span class="bh-chip bh-lm" title="' + esc(t.lm + ': ' + (lmUp() ? t.lmOn : t.lmOff)) + '" style="color:' + (lmUp() ? '#4ade80' : '#f87171') + '">📡</span>' : '');
         el.style.display = 'flex';
     }
     function word(text, color, ms) {
@@ -279,13 +339,16 @@
     // A finished shot (arcade.html, when the ball has stopped on the range): tok the token it was started with, out the flight's result
     // (landX/landZ: where it first came down, scene coordinates). Exactly one result per shot: a shot with no token, another turn's token
     // or no landing gives none, and the turn stays. Returns the result, or null.
-    api.landed = function (tok, out) {
+    api.landed = function (tok, out, input) {
+        // a shot hit while the start card is up (a launch monitor does not wait for the button): no result, and a word on what to do
+        if (ON && ready && !api.active() && !tok && ui.card === 'setup') { word(L().pressStart, '#e2e8f0', 1600); return null; }
         if (!api.active() || !tok || !out || typeof out.landX !== 'number' || typeof out.landZ !== 'number' || !isFinite(out.landX) || !isFinite(out.landZ)) return null;
         const land = root.RangeSession.rangeFrame(tee, out.landX, out.landZ);
         const before = state, r = C.applyShot(state, tok, land);
         if (!r) return null;
         state = r.state;
         const t = L(), res = r.result, ts = C.targets(before.players[res.player].level);
+        logShot(before, res, land, out, input);
         landMark(out.landX, out.landZ);
         if (res.hit !== null) {
             popEffect(res.hit);
@@ -328,6 +391,8 @@
             if (root.RangeSession && root.RangeSession.stop) root.RangeSession.stop();
             root._combineAimDist = null;
             setupCard();
+            // the start card follows the launch monitor's bridge as it connects or drops (it also switches the input to LM by itself)
+            setInterval(function () { if (ui.card === 'setup' && lmUp() !== ui.lmShown) setupCard(); }, 1000);
         }, 200);
     }
     api.start = function (players) {   // for tests: [{ level }, ...]

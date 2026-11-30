@@ -87,6 +87,27 @@ function serve() {
       return { card: vis('bh-card'), session: vis('range-session'), practice: vis('range-practice'), mode: appMode, levels: document.querySelectorAll('#bh-card [data-level]').length };
     });
     check('startkortet visas med nivåval, rangens egna paneler är undanlagda', start.card === 'flex' && start.levels === 3 && start.session !== 'block' && start.practice !== 'block' && start.mode === 'TEST', start);
+    // the input on the start card: the swing or the launch monitor, with whether its bridge is connected (no bridge in the test)
+    await tap(page, '#bh-card button[data-input="LM"]');
+    const input = await page.evaluate(function () {
+      const b = document.querySelector('#bh-card button[data-input="LM"]');
+      return { mode: window.SwingEngine.getInputMode(), sel: b.classList.contains('sel'), status: b.querySelector('small').textContent };
+    });
+    check('startkortet: launch monitor som inmatning väljs här (SwingEngine), med status "inte ansluten" utan brygga', input.mode === 'LM' && input.sel && /inte ansluten/.test(input.status), input);
+    // a launch monitor shot while the start card is up: the ball flies, no round, no result, a word to press Start
+    const early = await page.evaluate(function () {
+      return new Promise(function (res) {
+        window.triggerRealShot({ ballSpeedMph: 40, launchAngleDeg: 25, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
+        setTimeout(function () { if (window.skipFlight) window.skipFlight(); }, 700);
+        const iv = setInterval(function () {
+          if (window.isBallFlying() || playState !== 'ROUND_IDLE') return;
+          clearInterval(iv);
+          const w = document.getElementById('bh-word');
+          res({ state: window.BalloonPlay.state(), word: w ? w.textContent : null, log: window.BalloonPlay.log().length });
+        }, 50);
+      });
+    });
+    check('ett LM-slag medan startkortet är uppe ger inget resultat, inget i mätloggen, och en uppmaning att trycka Starta', early.state === null && /Starta/.test(early.word || '') && early.log === 0, early);
 
     // two players from the card: two rows of levels; pick far for player 2 and start with the button
     await tap(page, '#bh-card button[data-n="2"]');
@@ -139,6 +160,17 @@ function serve() {
 
     const s2 = await shoot({ ballSpeedMph: 95, launchAngleDeg: 22, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
     check('ett launch monitor-slag går samma väg: ett resultat, tillbaka till spelare 1, inte bokfört', s2.after.taken === 2 && s2.after.players[1].shots.length === 1 && s2.booked === 0 && judgeOk(s2), { taken: s2.after.taken, booked: s2.booked, shots: s2.after.players[1].shots });
+    // the measurement log: the launch monitor shot is kept (the swing shot is not), with its launch values, its aim and where the game brought
+    // it down. The aim frame of the log agrees with the game's own carry and offline: the game's landing used as the reference is the same balloon, 0 m apart
+    const logged = await page.evaluate(function () {
+      const log = window.BalloonPlay.log(), row = log[log.length - 1];
+      const back = window.BalloonValidate.parseLog(window.BalloonValidate.toCSV(log)).rows[0];
+      const c = window.BalloonValidate.compare(back, { carry_m: back.game_carry_m, side_m: back.game_side_m });
+      return { n: log.length, row: row, cat: c && c.category, dDown: c && c.dDown, dSide: c && c.dSide, sameHit: c && c.gameHit === (row.hit < 0 ? null : row.hit) };
+    });
+    check('mätloggen: bara LM-slaget sparas, med bollfart, nivå (långt), sikte och landning', logged.n === 1 && logged.row.ball_speed_mph === 95 && logged.row.level === 'far' && logged.row.player === 1 &&
+      typeof logged.row.aim_along === 'number' && typeof logged.row.land_along === 'number' && logged.row.popped === '000', logged.row);
+    check('mätloggens siktram stämmer med spelets egen carry och sidled: samma besked och under 0,2 m isär', /^agree_/.test(logged.cat) && logged.sameHit && Math.abs(logged.dDown) < 0.2 && Math.abs(logged.dSide) < 0.2, logged);
 
     // one player from here: aim at a balloon and find the ball speed that brings the ball down in its zone (the aim points the shot at it)
     await page.waitForTimeout(1500);
@@ -170,6 +202,8 @@ function serve() {
       return { card: getComputedStyle(document.getElementById('bh-card')).display, again: !!document.querySelector('#bh-card [data-act="again"]'), token: window.BalloonPlay.token(), bar: getComputedStyle(document.getElementById('bh-bar')).display };
     });
     check('efter femte slaget: resultatkortet med Spela igen, raden borta, inget slag räknas längre', end.card === 'flex' && end.again && end.token === null && end.bar === 'none', end);
+    const logBtn = await page.evaluate(function () { const b = document.querySelector('#bh-card [data-act="log"]'); return { btn: b ? b.textContent : null, n: window.BalloonPlay.log().length }; });
+    check('resultatkortet: knapp för mätdatan med antalet LM-slag (ett plus de fem i enspelarrundan)', logBtn.n === 6 && /Mätdata \(6 LM-slag\)/.test(logBtn.btn || ''), logBtn);
     const after = await shoot({ ballSpeedMph: 60, launchAngleDeg: 24, totalSpinRpm: 6500, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
     check('ett slag efter rundan ger inget resultat', after.after.taken === 5 && after.booked === 0, { taken: after.after.taken, booked: after.booked });
 
