@@ -181,24 +181,49 @@ async function setupContext(browser, viewport, extraOpts) {
   check('clicking inside the open left dock panel never places a drawing point on the 3D course', beforePanelClick === 0 && afterPanelClick === 0, beforePanelClick + ' -> ' + afterPanelClick);
 
   currentStep = 'desktop-collapse';
-  // Verify collapse via header button, inert state, drawing near the dock edge (x=280px) after collapse, and reopen via rail button
+  // Verify collapse via header button, inert state, drawing near the dock edge after collapse, and reopen via rail button
   await page.click('#builder-dock-collapse-btn');
   await page.waitForTimeout(300);
   const collapsedState = await page.evaluate(function () {
     const drawer = document.getElementById('builder-dock-drawer');
     const railToggle = document.getElementById('btn-dock-toggle');
-    const hit = document.elementFromPoint(280, 440);
+    // Pick a point over playable terrain in the area previously covered by the dock.
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    let drawPoint = null;
+    for (const y of [500, 460, 420, 540, 580, 620]) {
+      for (const x of [300, 270, 240, 200, 150]) {
+        if (document.elementFromPoint(x, y) !== renderer.domElement) continue;
+        ray.setFromCamera(new THREE.Vector2(
+          (x - rect.left) / rect.width * 2 - 1,
+          1 - (y - rect.top) / rect.height * 2
+        ), camera);
+        if (ray.intersectObject(plane).length) {
+          drawPoint = { x, y };
+          break;
+        }
+      }
+      if (drawPoint) break;
+    }
+    const hit = drawPoint && document.elementFromPoint(drawPoint.x, drawPoint.y);
     return {
       collapsed: document.body.classList.contains('dock-collapsed'),
       inert: !!drawer.inert,
       ariaHidden: drawer.getAttribute('aria-hidden'),
       railToggleRect: railToggle.getBoundingClientRect().toJSON(),
       railToggleText: railToggle.textContent.trim(),
+      drawPoint,
+      tool: currentTool,
+      mode: window.getAppMode(),
       elementAtDrawPoint: hit ? hit.tagName : null
     };
   });
-  // Place a point right near the dock edge (x=280, y=440) while drawer is collapsed!
-  await page.mouse.click(280, 440);
+  if (collapsedState.drawPoint) {
+    const { x, y } = collapsedState.drawPoint;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await page.mouse.click(x, y);
+  }
   await page.waitForTimeout(300);
   const ptsAfterNearEdgeClick = await page.evaluate(function () { return (window.smartGreenPoints || []).length; });
   // Reopen via the rail toggle button
@@ -208,7 +233,7 @@ async function setupContext(browser, viewport, extraOpts) {
     const drawer = document.getElementById('builder-dock-drawer');
     return { collapsed: document.body.classList.contains('dock-collapsed'), inert: !!drawer.inert };
   });
-  check('collapsing dock makes drawer inert, exposes 3D canvas near rail (x=280px) for drawing, and rail button reopens it',
+  check('collapsing dock makes drawer inert, exposes 3D canvas near rail for drawing, and rail button reopens it',
     collapsedState.collapsed && collapsedState.inert && collapsedState.ariaHidden === 'true' &&
     collapsedState.railToggleRect.width >= 40 && collapsedState.railToggleRect.left >= 0 &&
     collapsedState.elementAtDrawPoint === 'CANVAS' && ptsAfterNearEdgeClick === 1 &&
