@@ -60,6 +60,10 @@ function serve() {
 
   // a tap on a button of the game's card (a click in the page: Playwright's own click waits for a still frame, which the software renderer seldom gives)
   const tap = function (pg, sel) { return pg.evaluate(function (sel) { const b = document.querySelector(sel); if (!b) throw new Error('no ' + sel); b.click(); }, sel); };
+  // the result card is up (a game shows it after the last shot's words, about a second; a slow machine takes longer): wait for it, never a fixed time
+  const cardUp = function (pg, sel) {
+    return pg.waitForFunction(function (s) { const c = document.getElementById('mg-card'); return !!(c && getComputedStyle(c).display !== 'none' && document.querySelector(s)); }, sel, { timeout: 20000, polling: 100 }).catch(function () { /* the check below reports it */ });
+  };
   const checks = [];
   function check(name, ok, detail) { checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : JSON.stringify(detail) }); }
   const errors = [];
@@ -124,7 +128,7 @@ function serve() {
     const p3 = s3.after.players[0].shots[1];
     check('ett slag långt bortom planen målar inget men förbrukar turen', s3.after.taken === 3 && p3.gained === 0 && p3.along > 45, p3);
     for (let i = 0; i < 7; i++) { await shoot({ ballSpeedMph: 30 + i * 3, launchAngleDeg: 22, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: (i % 3) * 6 - 6, isLiveData: i % 2 === 0 }); }
-    await page.waitForTimeout(1800);
+    await cardUp(page, '#mg-card .mg-res');
     const end = await page.evaluate(function () {
       const s = window.PaintPlay.state(), res = Array.prototype.map.call(document.querySelectorAll('#mg-card .mg-res'), function (r) { return r.textContent; });
       return { taken: s.taken, done: s.done, card: getComputedStyle(document.getElementById('mg-card')).display, rows: res, token: window.MiniGameShell.token(),
@@ -138,7 +142,7 @@ function serve() {
       return { players: window.PaintPlay.state().players.length, token: window.MiniGameShell.token() };
     });
     for (let i = 0; i < 5; i++) await shoot({ ballSpeedMph: 34 + i * 3, launchAngleDeg: 22, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: (i % 3) * 8 - 8, isLiveData: false });
-    await page.waitForTimeout(1800);
+    await cardUp(page, '#mg-card .mg-res');
     const one = await page.evaluate(function () { const p = document.querySelector('#mg-card p'); return { sub: p ? p.textContent : null, done: window.PaintPlay.state().done }; });
     check('ensam: fem slag, resultatkortet visar stjärnor', alone.players === 1 && one.done && /^[⭐☆]{3}$/.test(one.sub || ''), one);
     check('inga sidfel', errors.length === 0, errors);

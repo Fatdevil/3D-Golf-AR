@@ -297,5 +297,7 @@
     api.balloonsAt = function () { return meshes.map(function (m) { return { x: m.group.position.x, z: m.group.position.z, visible: m.group.visible }; }); };
 
     root.BalloonPlay = api;
-    S.register('balloons', { icon: '🎈', start: setupCard, token: api.token, landed: api.landed });
+    // Opened from Build (arcade_hub.html, &build=1): straight to the map editor; closing it shows the start card as usual
+    const BUILD = (function () { try { return new URLSearchParams(root.location.search).get('build') === '1'; } catch (e) { return false; } })();
+    S.register('balloons', { icon: '🎈', start: function () { if (BUILD && root.BalloonEditor) openEditor(); else setupCard(); }, token: api.token, landed: api.landed });
 })(typeof window !== 'undefined' ? window : globalThis);
