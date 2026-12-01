@@ -168,8 +168,19 @@
     // Kept on this device as { v: 1, targets: [{ along, across } x3], updated }: what the editor last held. A copy that breaks a rule of
     // BalloonCore.normalizeArena is not used (the editor then starts from the ready near balloons).
     const ARENA_KEY = 'golf_balloon_arena_v1';
-    function loadArena() { try { return C.normalizeArena(JSON.parse(localStorage.getItem(ARENA_KEY) || 'null')); } catch (e) { return null; } }
-    function saveArena(a) { const n = C.normalizeArena(a); if (!n) return; try { localStorage.setItem(ARENA_KEY, JSON.stringify(Object.assign({ updated: Date.now() }, n))); } catch (e) { /* this page only */ } }
+    // The arena is also held in memory: where the device cannot keep it (storage full or blocked, a private window), what the kid built is
+    // still what Play plays and what the map shows again, for as long as the page is open
+    let memArena = null;
+    function loadArena() {
+        if (memArena) return memArena;
+        try { return C.normalizeArena(JSON.parse(localStorage.getItem(ARENA_KEY) || 'null')); } catch (e) { return null; }
+    }
+    function saveArena(a) {
+        const n = C.normalizeArena(a);
+        if (!n) return;
+        memArena = n;
+        try { localStorage.setItem(ARENA_KEY, JSON.stringify(Object.assign({ updated: Date.now() }, n))); } catch (e) { /* kept in memory only (above) */ }
+    }
     let fromEditor = false;   // the round now was started from the editor's Play: its end (or ✕) goes back to the map
     // The editor over the range, with the balloons the kid left there last (or the ready near ones). Play keeps them and plays them alone at
     // once; afterwards the result card has "Back to the map". Close goes back to the start card.

@@ -297,6 +297,27 @@ function serve() {
     const yellow = tall.arena.targets.filter(function (t) { return Math.abs(t.along - 30) < 1 && Math.abs(t.across - 20) < 1; }).length;
     check('telefon: kartan står upp, och en dragning flyttar ballongen dit', upright === false && yellow === 1, { horiz: upright, arena: tall.arena });
     await ed.close();
+    // a device that cannot keep the arena (storage full or blocked, a private window): what the kid built is still what Play plays
+    const nb = await ctx.newPage();
+    nb.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    await nb.addInitScript(function () {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'golf_balloon_arena_v1') throw new Error('QuotaExceededError'); return set.call(this, k, v); };
+      try { localStorage.removeItem('golf_balloon_arena_v1'); } catch (e) { /* none */ }
+    });
+    await nb.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await nb.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    await nb.evaluate(function () { window.BalloonPlay.openEditor(); });
+    await nb.waitForTimeout(300);
+    const nbFrom = await nb.evaluate(function () { return window.BalloonEditor.screenAt(12, -6); }), nbTo = await nb.evaluate(function () { return window.BalloonEditor.screenAt(14, -15); });
+    await nb.mouse.move(nbFrom.x, nbFrom.y); await nb.mouse.down(); await nb.mouse.move(nbTo.x, nbTo.y, { steps: 6 }); await nb.mouse.up();
+    await tap(nb, '#be-overlay [data-be="play"]');
+    const noStore = await nb.evaluate(function () {
+      const s = window.BalloonPlay.state();
+      return { stored: localStorage.getItem('golf_balloon_arena_v1'), level: s && s.players[0].level, first: s && s.players[0].targets[0] };
+    });
+    check('utan lagring (privat fönster, full lagring): Spela spelar ändå det barnet byggde', noStore.stored === null && noStore.level === 'custom' && noStore.first && Math.abs(noStore.first.along - 14) < 1 && Math.abs(noStore.first.across + 15) < 1, noStore);
+    await nb.close();
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) {
     failed = true;
