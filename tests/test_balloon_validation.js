@@ -69,6 +69,13 @@ check('skrivs och läses tillbaka lika (listor, text med komma, tal)', !back.ref
   back.rows[0].measured.join() === 'ballSpeedMph,launchAngleDeg' && back.rows[0].device === 'Open, Connect' && back.rows[0].lm_carry_m === 14.1 && back.rows[0].lm_shot_number === 7, back);
 check('en annan fil (fel rubriker) avvisas', BV.parseLog('Shot,Carry\n1,2\n').refused === 'not_a_balloon_log' && BV.parseLog('').refused === 'empty_file');
 
+console.log('\n4b. Egen arena och äldre loggar');
+const ownRow = row({ along: 60, across: 10 }, { along: 60, across: 10 }, { level: 'custom', targets: '20:-8;60:10;100:0', hit: 1 });
+c = BV.compare(ownRow, { carry_m: Math.hypot(60, 10), side_m: 0 });
+check('ett slag på en egen arena bedöms mot arenans ballonger (targets-kolumnen): mittballongen', c.category === 'agree_pop' && c.gameHit === 1 && c.refHit === 1, c);
+const oldCsv = BV.COLUMNS.filter(k => k !== 'targets').join(',') + '\n' + BV.COLUMNS.filter(k => k !== 'targets').map(k => k === 'level' ? 'near' : (k === 'popped' ? '000' : '')).join(',') + '\n';
+check('en logg från före karteditorn (utan targets-kolumnen) läses ändå', (() => { const x = BV.parseLog(oldCsv); return !x.refused && x.rows.length === 1 && x.rows[0].level === 'near'; })());
+
 console.log('\n5. Verktyget: loggen mot launch monitorns export');
 const YD = 1.09361;
 const L = (i, o) => Object.assign({ t: i, round: 'bhA', level: 'near', player: 0, shot: i, popped: '000', hit: null, aim_along: 1, aim_across: 0, land_along: 0, land_across: 0, game_carry_m: null, game_side_m: null,

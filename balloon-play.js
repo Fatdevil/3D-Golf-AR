@@ -14,11 +14,11 @@
     const C = root.BalloonCore, S = root.MiniGameShell;
     if (!C || !S) return;
     const TXT = {
-        sv: { title: 'Ballongjakt', intro: 'Slå bollen så att den landar i ballongens ring. Fem slag var.', level: { near: 'Nära', middle: 'Mellan', far: 'Långt' },
+        sv: { title: 'Ballongjakt', intro: 'Slå bollen så att den landar i ballongens ring. Fem slag var.', level: { near: 'Nära', middle: 'Mellan', far: 'Långt', custom: 'Mina 🛠️' }, build: '🛠️ Bygg egna ballonger', edit: '🛠️ Ändra mina ballonger', toMap: '🛠️ Tillbaka till kartan',
               pop: 'POP! +{s} ⭐', wave: 'Alla tre! Nya ballonger 🎈', close: 'Nära! {d} från {c}', miss: 'Miss', colors: ['röda', 'gula', 'blå'],
               stars: 'stjärnor', pops: 'ballonger', confirmQuit: 'Avsluta Ballongjakt?',
               log: '⬇ Mätdata ({n} LM-slag)', clearLog: 'Töm mätdata', confirmClear: 'Tömma mätdatan på den här enheten?' },
-        en: { title: 'Balloon Hunt', intro: 'Land the ball inside a balloon\'s ring. Five shots each.', level: { near: 'Near', middle: 'Middle', far: 'Far' },
+        en: { title: 'Balloon Hunt', intro: 'Land the ball inside a balloon\'s ring. Five shots each.', level: { near: 'Near', middle: 'Middle', far: 'Far', custom: 'Mine 🛠️' }, build: '🛠️ Build your own balloons', edit: '🛠️ Change my balloons', toMap: '🛠️ Back to the map',
               pop: 'POP! +{s} ⭐', wave: 'All three! New balloons 🎈', close: 'Close! {d} from {c}', miss: 'Miss', colors: ['red', 'yellow', 'blue'],
               stars: 'stars', pops: 'balloons', confirmQuit: 'Quit Balloon Hunt?',
               log: '⬇ Measurements ({n} LM shots)', clearLog: 'Clear measurements', confirmClear: 'Clear the measurements on this device?' }
@@ -60,7 +60,9 @@
             club_speed_mph: n(input.clubSpeed), measured: input.raw && Array.isArray(input.raw.measured) ? input.raw.measured.slice() : [],
             estimated: Array.isArray(input.estimated) ? input.estimated.slice() : [], lm_shot_number: input.raw ? n(input.raw.shotNumber) : null,
             device: input.device || '', lm_carry_m: ref ? r3(ref.unit === 'yd' ? ref.value / YD : ref.value) : null,
-            physics: root.GolfPhysics && root.GolfPhysics.VERSION ? String(root.GolfPhysics.VERSION) : ''
+            physics: root.GolfPhysics && root.GolfPhysics.VERSION ? String(root.GolfPhysics.VERSION) : '',
+            // the balloons of an arena of one's own (a ready level is known by its name): along:across of each, near first
+            targets: p.level === 'custom' ? p.targets.map(function (x) { return x.along + ':' + x.across; }).join(';') : ''
         };
         const a = readLog(); a.push(row); writeLog(a);
     }
@@ -89,7 +91,7 @@
         clearMeshes();
         const pi = C.turn(state);
         const p = state.players[pi === null ? 0 : pi];
-        C.targets(p.level).forEach(function (t, i) {
+        p.targets.forEach(function (t, i) {
             const w = world(t), y = S.groundY(w.x, w.z, tee.y), col = new THREE.Color(t.color);
             const g = new THREE.Group();
             g.position.set(w.x, y, w.z);
@@ -162,11 +164,35 @@
     }
 
 
+    // ---- the kid's own balloons (the map editor, balloon-editor.js) --------------------------------------------------------------
+    // Kept on this device as { v: 1, targets: [{ along, across } x3], updated }: what the editor last held. A copy that breaks a rule of
+    // BalloonCore.normalizeArena is not used (the editor then starts from the ready near balloons).
+    const ARENA_KEY = 'golf_balloon_arena_v1';
+    function loadArena() { try { return C.normalizeArena(JSON.parse(localStorage.getItem(ARENA_KEY) || 'null')); } catch (e) { return null; } }
+    function saveArena(a) { const n = C.normalizeArena(a); if (!n) return; try { localStorage.setItem(ARENA_KEY, JSON.stringify(Object.assign({ updated: Date.now() }, n))); } catch (e) { /* this page only */ } }
+    let fromEditor = false;   // the round now was started from the editor's Play: its end (or ✕) goes back to the map
+    // The editor over the range, with the balloons the kid left there last (or the ready near ones). Play keeps them and plays them alone at
+    // once; afterwards the result card has "Back to the map". Close goes back to the start card.
+    function openEditor() {
+        if (!root.BalloonEditor) return;
+        state = null; clearMeshes(); bar(); S.hideCard();
+        root.BalloonEditor.open(loadArena() || C.presetArena('near'), {
+            onChange: saveArena,
+            onPlay: function (a) { saveArena(a); fromEditor = true; setup.count = 1; setup.levels[0] = 'custom'; start(); },
+            onClose: function () { fromEditor = false; setupCard(); }
+        });
+    }
+    api.openEditor = openEditor;   // for tests
+
     // ---- the cards and the bar --------------------------------------------------------------------------
     function setupCard() {
-        const t = L();
-        S.setupCard({ icon: '🎈', title: t.title, intro: t.intro, setup: setup, onStart: start,
-            levels: C.LEVEL_KEYS.map(function (k) { const ts = C.targets(k); return { key: k, label: t.level[k], sub: S.span(ts[0].along, ts[2].along) }; }) });
+        const t = L(), own = loadArena();
+        // a level picked earlier as 'custom' falls back to near when there is no arena of one's own any more
+        setup.levels = setup.levels.map(function (l) { return l === 'custom' && !own ? 'near' : l; });
+        const levels = C.LEVEL_KEYS.map(function (k) { const ts = C.targets(k); return { key: k, label: t.level[k], sub: S.span(ts[0].along, ts[2].along) }; });
+        if (own) { const ts = C.arenaTargets(own); levels.push({ key: 'custom', label: t.level.custom, sub: S.span(ts[0].along, ts[2].along) }); }
+        S.setupCard({ icon: '🎈', title: t.title, intro: t.intro, setup: setup, onStart: start, levels: levels,
+            extra: [{ act: 'build', label: own ? t.edit : t.build }], onAct: function (act) { if (act === 'build') openEditor(); } });
     }
     function resultCard() {
         const t = L(), st = C.standings(state), logged = readLog().length;
@@ -174,10 +200,12 @@
             title: state.players.length > 1 ? (st.winner !== null ? fill(S.t().wins, { p: pname(st.winner) }) : S.t().draw) : S.t().over,
             rows: st.order.map(function (i) { const p = state.players[i]; return { color: PCOL[i], name: pname(i), sub: t.level[p.level], value: '⭐ ' + p.stars, valueSub: t.stars + ' · 🎈 ' + p.pops + ' ' + t.pops }; }),
             // the measurement log (launch monitor shots), for the grown-up checking the game against the launch monitor's own numbers
-            extra: logged ? [{ act: 'log', label: fill(t.log, { n: logged }) }, { act: 'clearlog', label: t.clearLog }] : [],
-            onAgain: start, onChange: function () { state = null; bar(); setupCard(); },
+            extra: (state.players.some(function (p) { return p.level === 'custom'; }) ? [{ act: 'map', label: t.toMap }] : [])
+                .concat(logged ? [{ act: 'log', label: fill(t.log, { n: logged }) }, { act: 'clearlog', label: t.clearLog }] : []),
+            onAgain: start, onChange: function () { state = null; fromEditor = false; bar(); setupCard(); },
             onAct: function (act) {
-                if (act === 'log') downloadLog();
+                if (act === 'map') openEditor();
+                else if (act === 'log') downloadLog();
                 else if (act === 'clearlog') { if (!root.confirm || root.confirm(t.confirmClear)) { writeLog([]); resultCard(); } }
             }
         });
@@ -187,12 +215,12 @@
         const pi = C.turn(state), p = state.players[pi];
         S.bar({ turn: '🎈 ' + fill(S.t().turn, { p: pname(pi), i: p.shots.length + 1, n: state.shotsPerPlayer }), color: PCOL[pi], quitText: L().confirmQuit,
                 chips: state.players.map(function (q, i) { return { text: '⭐ ' + q.stars, color: PCOL[i], up: i === pi && state.players.length > 1 }; }),
-                onQuit: function () { state = null; clearMeshes(); bar(); setupCard(); } });
+                onQuit: function () { state = null; clearMeshes(); bar(); if (fromEditor) openEditor(); else setupCard(); } });
     }
     // the aim of the player up: their nearest balloon still up (the swing meter's shot plan then picks a club for that distance)
     function aimAtBalloon() {
         if (!api.active()) return;
-        const pi = C.turn(state), p = state.players[pi], ts = C.targets(p.level);
+        const pi = C.turn(state), p = state.players[pi], ts = p.targets;
         const t = ts.filter(function (x, i) { return !p.popped[i]; })[0] || ts[0];
         S.aimAt(tee, t.along, t.across);
     }
@@ -201,7 +229,8 @@
     function start() {
         tee = S.tee();
         if (!tee) return;
-        state = C.newRound(setup.levels.slice(0, setup.count).map(function (l) { return { level: l }; }), S.newId('bh'));
+        const own = loadArena();
+        state = C.newRound(setup.levels.slice(0, setup.count).map(function (l) { return l === 'custom' && own ? { level: 'custom', arena: own } : { level: l === 'custom' ? 'near' : l }; }), S.newId('bh'));
         S.hideCard();
         build();
         bar();
@@ -218,7 +247,7 @@
         const before = state, r = C.applyShot(state, tok, land);
         if (!r) return null;
         state = r.state;
-        const t = L(), res = r.result, ts = C.targets(before.players[res.player].level);
+        const t = L(), res = r.result, ts = before.players[res.player].targets;
         logShot(before, res, land, out, input);
         landMark(out.landX, out.landZ);
         if (res.hit !== null) {

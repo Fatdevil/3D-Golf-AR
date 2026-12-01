@@ -77,5 +77,27 @@ check('lika: ingen vinnare', B.standings(Object.assign({}, r.state, { players: [
 check('högst två spelare, okänd nivå blir nära', (() => { const x = B.newRound([{ level: 'x' }, {}, {}], 'r4'); return x.players.length === 2 && x.players[0].level === 'near'; })());
 check('ingen spelare: ingen runda', B.newRound([], 'r5') === null);
 
+console.log('\n6. En egen arena (karteditorn)');
+check('zonens radie efter avståndet: 4 m nära, större längre bort, högst 12 m', B.radiusAt(10) === 4 && B.radiusAt(24) === 5 && B.radiusAt(70) === 8.5 && B.radiusAt(140) === 12 && B.radiusAt(200) === 12);
+const own = { v: 1, targets: [{ along: 60, across: 10 }, { along: 20, across: -8 }, { along: 100, across: 0 }] };
+check('en giltig arena läses, med tre ballonger', B.normalizeArena(own) && B.normalizeArena(own).targets.length === 3);
+const ot = B.arenaTargets(own);
+check('ballongerna sorteras efter avstånd: närmast röd 1 stjärna, längst bort blå 3', ot.map(t => t.along).join() === '20,60,100' && ot.map(t => t.points).join() === '1,2,3' && ot[0].color === B.COLORS[0] && ot[2].r === B.radiusAt(100));
+const pts = own.targets;
+check('en ballong kan inte stå utanför arenan', B.checkPlacement(pts, 0, { along: 150, across: 0 }) === 'outside' && B.checkPlacement(pts, 0, { along: 60, across: 31 }) === 'outside' && B.checkPlacement(pts, 0, { along: 9, across: 0 }) === 'outside');
+check('...eller så nära en annan att zonerna kommer inom 3 m', B.checkPlacement(pts, 0, { along: 25, across: -8 }) === 'close' && B.checkPlacement(pts, 0, { along: 40, across: -8 }) === null);
+check('...och en ballong får stå där den står (den jämförs inte med sig själv)', B.checkPlacement(pts, 1, pts[1]) === null);
+check('zonen når aldrig utslaget: närmast 10 m ut med radie 4 (6 m fritt)', B.checkPlacement([], 0, { along: 10, across: 0 }) === null && 10 - B.radiusAt(10) >= B.TEE_CLEAR);
+check('en arena som bryter mot en regel används inte (två ballonger på varandra, fel antal, inte tal)', B.normalizeArena({ targets: [{ along: 20, across: 0 }, { along: 21, across: 0 }, { along: 90, across: 0 }] }) === null &&
+  B.normalizeArena({ targets: pts.slice(0, 2) }) === null && B.normalizeArena({ targets: [{ along: '20', across: 0 }, pts[1], pts[2]] }) === null && B.normalizeArena(null) === null);
+check('de färdiga nivåerna går att bygga vidare på (giltiga som egna arenor)', B.LEVEL_KEYS.every(l => B.normalizeArena(B.presetArena(l)) !== null));
+s = B.newRound([{ level: 'custom', arena: own }, { level: 'near' }], 'r6');
+check('en runda på egen arena: spelaren har arenans ballonger, den andra sin nivå', s.players[0].level === 'custom' && s.players[0].targets.map(t => t.along).join() === '20,60,100' && s.players[1].targets.length === 3 && s.players[1].level === 'near');
+r = B.applyShot(s, B.token(s), { along: 60, across: 10 });
+check('ett slag i den egna mittballongen poppar den: 2 stjärnor', r.result.hit === 1 && r.result.stars === 2);
+own.targets[1].along = 25;
+check('rundans ballonger står kvar om arenan ändras under rundan', r.state.players[0].targets[0].along === 20);
+check('en ogiltig egen arena blir nära', B.newRound([{ level: 'custom', arena: { targets: [] } }], 'r7').players[0].level === 'near');
+
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
