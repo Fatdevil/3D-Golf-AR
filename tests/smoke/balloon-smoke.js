@@ -60,6 +60,10 @@ function serve() {
 
   // a tap on a button of the game's card (a click in the page: Playwright's own click waits for a still frame, which the software renderer seldom gives)
   const tap = function (pg, sel) { return pg.evaluate(function (sel) { const b = document.querySelector(sel); if (!b) throw new Error('no ' + sel); b.click(); }, sel); };
+  // the result card is up (a game shows it after the last shot's words, about a second; a slow machine takes longer): wait for it, never a fixed time
+  const cardUp = function (pg, sel) {
+    return pg.waitForFunction(function (s) { const c = document.getElementById('mg-card'); return !!(c && getComputedStyle(c).display !== 'none' && document.querySelector(s)); }, sel, { timeout: 20000, polling: 100 }).catch(function () { /* the check below reports it */ });
+  };
   const checks = [];
   function check(name, ok, detail) { checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : JSON.stringify(detail) }); }
   const errors = [];
@@ -193,8 +197,8 @@ function serve() {
         const next = await page.evaluate(function () { const s = window.BalloonPlay.state(), p = s.players[0], ts = window.BalloonCore.targets('middle'); const t = ts.filter(function (x, i) { return !p.popped[i]; })[0]; return Math.hypot(t.along, t.across); });
         speed = Math.max(20, Math.min(140, speed * Math.pow(next / d, 0.8)));
       }
+      if (r.after.done) { await cardUp(page, '#mg-card [data-act="again"]'); break; }
       await page.waitForTimeout(1500);
-      if (r.after.done) break;
     }
     check('fem slag: varje slag ger exakt ett resultat (taken 1..5) och träffregelns besked', rounds.length === 5 && rounds.every(function (x, i) { return x.taken === i + 1 && x.ok; }), rounds);
     check('ett slag som landar i zonen poppar ballongen (siktet pekar på den, bollfarten letas fram)', popped, rounds.map(function (x) { return { v: Math.round(x.speed), hit: x.last && x.last.hit, at: x.last && [x.last.along, x.last.across], t: [x.target.along, x.target.across] }; }));
@@ -278,7 +282,7 @@ function serve() {
     });
     check('Spela: editorn stängs och en runda börjar på de egna ballongerna, där kartan har dem', !played.open && played.players === 1 && played.level === 'custom' && played.placed, played);
     await ed.evaluate(function () { for (let i = 0; i < 5; i++) window.BalloonPlay.landed(window.BalloonPlay.token(), { landX: 0, landZ: 0 }); });
-    await ed.waitForTimeout(1500);
+    await cardUp(ed, '#mg-card [data-act="map"]');
     const backBtn = await ed.evaluate(function () { const b = document.querySelector('#mg-card [data-act="map"]'); return b ? b.textContent : null; });
     check('efter rundan: resultatkortet har "Tillbaka till kartan"', /Tillbaka till kartan/.test(backBtn || ''), backBtn);
     await tap(ed, '#mg-card [data-act="map"]');
