@@ -318,6 +318,23 @@ function serve() {
     });
     check('utan lagring (privat fönster, full lagring): Spela spelar ändå det barnet byggde', noStore.stored === null && noStore.level === 'custom' && noStore.first && Math.abs(noStore.first.along - 14) < 1 && Math.abs(noStore.first.across + 15) < 1, noStore);
     await nb.close();
+    // from Build: the hub's Build dialog has Balloon Hunt, which opens the map editor at once
+    const bh = await ctx.newPage();
+    await bh.goto(base + '/arcade_hub.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const buildLink = await bh.evaluate(function () {
+      const m = document.getElementById('modal-build');
+      return { btn: !!(m && m.querySelector('[onclick="buildBalloonHunt()"]')), url: window.buildBalloonHunt.toString().replace(/"\s*\+\s*Date\.now\(\)\s*\+\s*"/g, '') };
+    });
+    await bh.close();
+    const bp = await ctx.newPage();
+    bp.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    await bp.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons&build=1', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await bp.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready() && window.BalloonEditor.isOpen(); }, null, { timeout: 120000, polling: 500 });
+    await tap(bp, '#be-overlay [data-be="close"]');
+    const afterClose = await bp.evaluate(function () { return { open: window.BalloonEditor.isOpen(), card: getComputedStyle(document.getElementById('mg-card')).display, start: !!document.querySelector('#mg-card [data-act="start"]') }; });
+    check('Build: hubbens Build-dialog har Ballongjakt, som öppnar karteditorn direkt; ✕ visar startkortet', buildLink.btn && /game=balloons/.test(buildLink.url) && /build=1/.test(buildLink.url) &&
+      !afterClose.open && afterClose.card === 'flex' && afterClose.start, { link: buildLink, afterClose: afterClose });
+    await bp.close();
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) {
     failed = true;
