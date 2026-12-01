@@ -84,13 +84,13 @@ function serve() {
     await page.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
     const start = await page.evaluate(function () {
       const vis = function (id) { const e = document.getElementById(id); return e ? getComputedStyle(e).display : 'missing'; };
-      return { card: vis('bh-card'), session: vis('range-session'), practice: vis('range-practice'), mode: appMode, levels: document.querySelectorAll('#bh-card [data-level]').length };
+      return { card: vis('mg-card'), session: vis('range-session'), practice: vis('range-practice'), mode: appMode, levels: document.querySelectorAll('#mg-card [data-level]').length };
     });
     check('startkortet visas med nivåval, rangens egna paneler är undanlagda', start.card === 'flex' && start.levels === 3 && start.session !== 'block' && start.practice !== 'block' && start.mode === 'TEST', start);
     // the input on the start card: the swing or the launch monitor, with whether its bridge is connected (no bridge in the test)
-    await tap(page, '#bh-card button[data-input="LM"]');
+    await tap(page, '#mg-card button[data-input="LM"]');
     const input = await page.evaluate(function () {
-      const b = document.querySelector('#bh-card button[data-input="LM"]');
+      const b = document.querySelector('#mg-card button[data-input="LM"]');
       return { mode: window.SwingEngine.getInputMode(), sel: b.classList.contains('sel'), status: b.querySelector('small').textContent };
     });
     check('startkortet: launch monitor som inmatning väljs här (SwingEngine), med status "inte ansluten" utan brygga', input.mode === 'LM' && input.sel && /inte ansluten/.test(input.status), input);
@@ -102,7 +102,7 @@ function serve() {
         const iv = setInterval(function () {
           if (window.isBallFlying() || playState !== 'ROUND_IDLE') return;
           clearInterval(iv);
-          const w = document.getElementById('bh-word');
+          const w = document.getElementById('mg-word');
           res({ state: window.BalloonPlay.state(), word: w ? w.textContent : null, log: window.BalloonPlay.log().length });
         }, 50);
       });
@@ -110,14 +110,14 @@ function serve() {
     check('ett LM-slag medan startkortet är uppe ger inget resultat, inget i mätloggen, och en uppmaning att trycka Starta', early.state === null && /Starta/.test(early.word || '') && early.log === 0, early);
 
     // two players from the card: two rows of levels; pick far for player 2 and start with the button
-    await tap(page, '#bh-card button[data-n="2"]');
-    await tap(page, '#bh-card button[data-p="1"][data-level="far"]');
-    await tap(page, '#bh-card button[data-act="start"]');
+    await tap(page, '#mg-card button[data-n="2"]');
+    await tap(page, '#mg-card button[data-p="1"][data-level="far"]');
+    await tap(page, '#mg-card button[data-act="start"]');
     const two = await page.evaluate(function () {
       const s = window.BalloonPlay.state(), home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir };
       const want = window.BalloonCore.targets('near').map(function (t) { return window.RangeSession.fromRangeFrame(tee, t.along, t.across); });
       const got = window.BalloonPlay.balloonsAt();
-      return { players: s.players.map(function (p) { return p.level; }), card: getComputedStyle(document.getElementById('bh-card')).display, bar: getComputedStyle(document.getElementById('bh-bar')).display,
+      return { players: s.players.map(function (p) { return p.level; }), card: getComputedStyle(document.getElementById('mg-card')).display, bar: getComputedStyle(document.getElementById('mg-bar')).display,
                placed: got.length === 3 && got.every(function (b, i) { return Math.hypot(b.x - want[i].x, b.z - want[i].z) < 0.01 && b.visible; }), token: window.BalloonPlay.token() };
     });
     check('två spelare med var sin nivå: kortet stängs, raden med tur och stjärnor visas, spelare 1:s tre ballonger står där arenan säger', two.players.join() === 'near,far' && two.card === 'none' && two.bar === 'flex' && two.placed && /:0$/.test(two.token), two);
@@ -154,7 +154,7 @@ function serve() {
     const rebuilt = await page.evaluate(function () {
       const home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir }, far = window.BalloonCore.targets('far')[0], w = window.RangeSession.fromRangeFrame(tee, far.along, far.across);
       const b = window.BalloonPlay.balloonsAt()[0], a = window.aimTarget;
-      return { atFar: Math.hypot(b.x - w.x, b.z - w.z) < 0.01, aimAtRed: Math.hypot(a.x - w.x, a.z - w.z) < 0.01, turn: document.querySelector('#bh-bar .bh-turn').textContent };
+      return { atFar: Math.hypot(b.x - w.x, b.z - w.z) < 0.01, aimAtRed: Math.hypot(a.x - w.x, a.z - w.z) < 0.01, turn: document.querySelector('#mg-bar .mg-turn').textContent };
     });
     check('spelare 2:s tur: spelare 2:s ballonger (långt) visas och siktet går till den närmaste av dem', rebuilt.atFar && rebuilt.aimAtRed && /2/.test(rebuilt.turn), rebuilt);
 
@@ -199,16 +199,16 @@ function serve() {
     check('fem slag: varje slag ger exakt ett resultat (taken 1..5) och träffregelns besked', rounds.length === 5 && rounds.every(function (x, i) { return x.taken === i + 1 && x.ok; }), rounds);
     check('ett slag som landar i zonen poppar ballongen (siktet pekar på den, bollfarten letas fram)', popped, rounds.map(function (x) { return { v: Math.round(x.speed), hit: x.last && x.last.hit, at: x.last && [x.last.along, x.last.across], t: [x.target.along, x.target.across] }; }));
     const end = await page.evaluate(function () {
-      return { card: getComputedStyle(document.getElementById('bh-card')).display, again: !!document.querySelector('#bh-card [data-act="again"]'), token: window.BalloonPlay.token(), bar: getComputedStyle(document.getElementById('bh-bar')).display };
+      return { card: getComputedStyle(document.getElementById('mg-card')).display, again: !!document.querySelector('#mg-card [data-act="again"]'), token: window.BalloonPlay.token(), bar: getComputedStyle(document.getElementById('mg-bar')).display };
     });
     check('efter femte slaget: resultatkortet med Spela igen, raden borta, inget slag räknas längre', end.card === 'flex' && end.again && end.token === null && end.bar === 'none', end);
-    const logBtn = await page.evaluate(function () { const b = document.querySelector('#bh-card [data-act="log"]'); return { btn: b ? b.textContent : null, n: window.BalloonPlay.log().length }; });
+    const logBtn = await page.evaluate(function () { const b = document.querySelector('#mg-card [data-act="log"]'); return { btn: b ? b.textContent : null, n: window.BalloonPlay.log().length }; });
     check('resultatkortet: knapp för mätdatan med antalet LM-slag (ett plus de fem i enspelarrundan)', logBtn.n === 6 && /Mätdata \(6 LM-slag\)/.test(logBtn.btn || ''), logBtn);
     const after = await shoot({ ballSpeedMph: 60, launchAngleDeg: 24, totalSpinRpm: 6500, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
     check('ett slag efter rundan ger inget resultat', after.after.taken === 5 && after.booked === 0, { taken: after.after.taken, booked: after.booked });
 
     // a shot with no landing gives no result and the turn stays
-    await tap(page, '#bh-card button[data-act="again"]');
+    await tap(page, '#mg-card button[data-act="again"]');
     const noLand = await page.evaluate(function () {
       const tok = window.BalloonPlay.token(), r = window.BalloonPlay.landed(tok, { landX: NaN, landZ: 0 }), r2 = window.BalloonPlay.landed('other:0', { landX: 0, landZ: 0 });
       return { r: r, r2: r2, taken: window.BalloonPlay.state().taken, same: window.BalloonPlay.token() === tok };
@@ -224,7 +224,7 @@ function serve() {
       const r = window.BalloonPlay.landed(window.BalloonPlay.token(), { landX: red.x, landZ: red.z });
       const b = window.BalloonPlay.balloonsAt()[0], a = window.aimTarget;
       return { hit: r && r.hit, token: window.BalloonPlay.token(), balloonsFar: Math.hypot(b.x - farRed.x, b.z - farRed.z) < 0.01, aimFar: Math.hypot(a.x - farRed.x, a.z - farRed.z) < 0.01,
-               turn: document.querySelector('#bh-bar .bh-turn').textContent };
+               turn: document.querySelector('#mg-bar .mg-turn').textContent };
     });
     check('turbytet sker direkt: spelare 2:s ballonger, sikte och rad är uppe i samma ögonblick som spelare 1:s slag bedömts', sync.hit === 0 && /:1$/.test(sync.token) && sync.balloonsFar && sync.aimFar && /2/.test(sync.turn), sync);
     check('inga sidfel', errors.length === 0, errors);
