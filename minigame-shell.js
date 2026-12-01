@@ -127,11 +127,15 @@
              '<button data-input="SWING" class="' + (mode !== 'LM' ? 'sel' : '') + '">🏌️ ' + e(t.swing) + '</button>' +
              '<button data-input="LM" class="' + (mode === 'LM' ? 'sel' : '') + '">📡 ' + e(t.lm) + '<small style="color:' + (up ? '#4ade80' : '#f87171') + '">' + e(up ? t.lmOn : t.lmOff) + '</small></button></div>';
         h += '<div class="mg-row"><button class="go" data-act="start">' + e(t.start) + ' ' + o.icon + '</button></div>';
+        // the game's own buttons below Start (o.extra: [{ act, label }], handled by o.onAct): Ballongjakt's map editor
+        const extra = typeof o.extra === 'function' ? o.extra(setup) : o.extra;
+        if (extra && extra.length) h += '<div class="mg-row mg-small">' + extra.map(function (x) { return '<button data-act="' + x.act + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
         S.card(h, function (d) {
             if (d.n) { setup.count = Number(d.n); S.setupCard(o); }
             else if (d.level) { setup.levels[Number(d.p)] = d.level; S.setupCard(o); }
             else if (d.input) { if (root.SwingEngine && root.SwingEngine.setInputMode) root.SwingEngine.setInputMode(d.input); S.setupCard(o); }
             else if (d.act === 'start') o.onStart();
+            else if (d.act && o.onAct) o.onAct(d.act);
         }, 'setup');
         ui.setup = o;
     };

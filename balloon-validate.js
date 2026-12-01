@@ -27,7 +27,9 @@
     const LOW_LAUNCH = 12;
     const COLUMNS = ['t', 'round', 'level', 'player', 'shot', 'popped', 'hit', 'aim_along', 'aim_across', 'land_along', 'land_across',
                      'game_carry_m', 'game_side_m', 'ball_speed_mph', 'launch_deg', 'spin_rpm', 'spin_axis_deg', 'hla_deg', 'club_speed_mph',
-                     'measured', 'estimated', 'lm_shot_number', 'device', 'lm_carry_m', 'physics'];
+                     'measured', 'estimated', 'lm_shot_number', 'device', 'lm_carry_m', 'physics', 'targets'];
+    // a log written before the map editor has no targets column: it is read all the same (its rounds were all on ready levels)
+    const OPTIONAL = { targets: 1 };
 
     function num(v) { return typeof v === 'number' && isFinite(v); }
     function r2(v) { return num(v) ? Math.round(v * 100) / 100 : null; }
@@ -60,8 +62,16 @@
     //   wrong_balloon  both pop, but not the same one   false_pop    the game pops one, the launch monitor's landing none
     //   missed_pop     the launch monitor's landing pops one, the game none
     //   length_only    the reference has no side: only the carry is compared, no balloon
+    // the balloons a logged shot was hit at: a ready level by its name, an arena of one's own from its targets column
+    function targetsOf(row) {
+        if (row && row.level === 'custom') {
+            const t = String(row.targets || '').split(';').map(function (x) { const p = x.split(':'); return { along: Number(p[0]), across: Number(p[1]) }; });
+            return B.arenaTargets({ targets: t });
+        }
+        return row ? B.targets(row.level) : null;
+    }
     function compare(row, ref) {
-        const ts = B.targets(row.level);
+        const ts = targetsOf(row);
         if (!ts || !row || !ref) return null;
         const popped = String(row.popped || '000').split('').map(function (c) { return c === '1'; });
         const game = B.judge(ts, popped, { along: row.land_along, across: row.land_across });
@@ -130,14 +140,14 @@
         out.push(cur);
         return out;
     }
-    const TEXT = { round: 1, level: 1, popped: 1, device: 1, physics: 1 };
+    const TEXT = { round: 1, level: 1, popped: 1, device: 1, physics: 1, targets: 1 };
     const LIST = { measured: 1, estimated: 1 };
     // parseLog(text) -> { rows, refused }: the game's own file, nothing else (its header must be the game's columns)
     function parseLog(text) {
         if (typeof text !== 'string' || !text.trim()) return { rows: [], refused: 'empty_file' };
         const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
         const head = splitLine(lines[0]).map(function (h) { return h.trim(); });
-        if (COLUMNS.some(function (c) { return head.indexOf(c) < 0; })) return { rows: [], refused: 'not_a_balloon_log' };
+        if (COLUMNS.some(function (c) { return !OPTIONAL[c] && head.indexOf(c) < 0; })) return { rows: [], refused: 'not_a_balloon_log' };
         const rows = lines.slice(1).map(function (l, i) {
             const v = splitLine(l), r = { line: i + 2 };
             head.forEach(function (h, k) {

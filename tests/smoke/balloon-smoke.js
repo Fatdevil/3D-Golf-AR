@@ -227,6 +227,97 @@ function serve() {
                turn: document.querySelector('#mg-bar .mg-turn').textContent };
     });
     check('turbytet sker direkt: spelare 2:s ballonger, sikte och rad är uppe i samma ögonblick som spelare 1:s slag bedömts', sync.hit === 0 && /:1$/.test(sync.token) && sync.balloonsFar && sync.aimFar && /2/.test(sync.turn), sync);
+
+    // ---- the map editor: the kid's own balloons -----------------------------------------------------------------------------
+    const ed = await ctx.newPage();
+    ed.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    await ed.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await ed.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    const buildBtn = await ed.evaluate(function () { const b = document.querySelector('#mg-card [data-act="build"]'); return { btn: b ? b.textContent : null, custom: !!document.querySelector('#mg-card [data-level="custom"]') }; });
+    check('startkortet: "Bygg egna ballonger", och inget "Mina" innan något är byggt', /Bygg egna ballonger/.test(buildBtn.btn || '') && !buildBtn.custom, buildBtn);
+    await tap(ed, '#mg-card [data-act="build"]');
+    const opened = await ed.evaluate(function () { return { open: window.BalloonEditor.isOpen(), horiz: window.BalloonEditor.horiz(), arena: window.BalloonEditor.arena(), card: getComputedStyle(document.getElementById('mg-card')).display }; });
+    check('editorn öppnas med de färdiga nära ballongerna (kartan liggande på en bred skärm), startkortet undanlagt', opened.open && opened.horiz && opened.arena.targets.map(function (t) { return t.along; }).join() === '12,24,36' && opened.card === 'none', opened);
+    // a drag with the mouse (pointer events) from one point of the range to another
+    const dragTo = async function (from, to) {
+      const a = await ed.evaluate(function (p) { return window.BalloonEditor.screenAt(p.along, p.across); }, from);
+      const b = await ed.evaluate(function (p) { return window.BalloonEditor.screenAt(p.along, p.across); }, to);
+      await ed.mouse.move(a.x, a.y); await ed.mouse.down();
+      await ed.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+      const mid = await ed.evaluate(function () { return document.querySelector('#be-overlay .be-status').textContent; });
+      await ed.mouse.move(b.x, b.y, { steps: 4 });
+      const over = await ed.evaluate(function () { return document.querySelector('#be-overlay .be-status').textContent; });
+      await ed.mouse.up();
+      return { mid: mid, over: over, arena: await ed.evaluate(function () { return window.BalloonEditor.arena(); }) };
+    };
+    const near1 = function (p, a, c) { return Math.abs(p.along - a) < 1 && Math.abs(p.across - c) < 1; };
+    const bad = await dragTo({ along: 12, across: -6 }, { along: 24, across: 6 });
+    const badStatus = await ed.evaluate(function () { return document.querySelector('#be-overlay .be-status').textContent; });
+    check('dra röd ovanpå gul: medan den dras står "För nära en annan ballong", och släppt där går den tillbaka', /För nära en annan ballong/.test(bad.over) && near1(bad.arena.targets[0], 12, -6) && /tillbaka/.test(badStatus), { bad: bad, status: badStatus });
+    const good = await dragTo({ along: 12, across: -6 }, { along: 14, across: -15 });
+    const saved = await ed.evaluate(function () { return JSON.parse(localStorage.getItem('golf_balloon_arena_v1') || 'null'); });
+    check('dra röd till en ledig plats: den står där, och arenan sparas på enheten', near1(good.arena.targets[0], 14, -15) && saved && near1(saved.targets[0], 14, -15), { arena: good.arena, saved: saved });
+    // a tap on the map moves the picked balloon (red, picked by the drag) there
+    const tapAt = await ed.evaluate(function () { return window.BalloonEditor.screenAt(60, 18); });
+    await ed.mouse.click(tapAt.x, tapAt.y);
+    const tapped = await ed.evaluate(function () { return window.BalloonEditor.arena(); });
+    check('tryck på kartan: den valda ballongen flyttas dit', near1(tapped.targets[0], 60, 18), tapped);
+    const teeAt = await ed.evaluate(function () { return window.BalloonEditor.screenAt(4, 0); });
+    await ed.mouse.click(teeAt.x, teeAt.y);
+    const teeTap = await ed.evaluate(function () { return { arena: window.BalloonEditor.arena(), status: document.querySelector('#be-overlay .be-status').textContent }; });
+    check('tryck vid utslaget: ballongen flyttas inte, och skälet visas', near1(teeTap.arena.targets[0], 60, 18) && /Utanför rangen|För nära utslaget/.test(teeTap.status), teeTap);
+    await tap(ed, '#be-overlay [data-be="undo"]');
+    const undone = await ed.evaluate(function () { return { arena: window.BalloonEditor.arena(), saved: JSON.parse(localStorage.getItem('golf_balloon_arena_v1')) }; });
+    check('Ångra: tillbaka till platsen före trycket, även det sparade', near1(undone.arena.targets[0], 14, -15) && near1(undone.saved.targets[0], 14, -15), undone);
+    await tap(ed, '#be-overlay [data-be="play"]');
+    const played = await ed.evaluate(function () {
+      const s = window.BalloonPlay.state(), home = window.rangeHome(), tee = { x: home.x, z: home.z, rot: home.dir };
+      const want = window.BalloonCore.arenaTargets(JSON.parse(localStorage.getItem('golf_balloon_arena_v1'))).map(function (t) { return window.RangeSession.fromRangeFrame(tee, t.along, t.across); });
+      const got = window.BalloonPlay.balloonsAt();
+      return { open: window.BalloonEditor.isOpen(), players: s.players.length, level: s.players[0].level, placed: got.length === 3 && got.every(function (b, i) { return Math.hypot(b.x - want[i].x, b.z - want[i].z) < 0.01; }) };
+    });
+    check('Spela: editorn stängs och en runda börjar på de egna ballongerna, där kartan har dem', !played.open && played.players === 1 && played.level === 'custom' && played.placed, played);
+    await ed.evaluate(function () { for (let i = 0; i < 5; i++) window.BalloonPlay.landed(window.BalloonPlay.token(), { landX: 0, landZ: 0 }); });
+    await ed.waitForTimeout(1500);
+    const backBtn = await ed.evaluate(function () { const b = document.querySelector('#mg-card [data-act="map"]'); return b ? b.textContent : null; });
+    check('efter rundan: resultatkortet har "Tillbaka till kartan"', /Tillbaka till kartan/.test(backBtn || ''), backBtn);
+    await tap(ed, '#mg-card [data-act="map"]');
+    const back = await ed.evaluate(function () { return { open: window.BalloonEditor.isOpen(), arena: window.BalloonEditor.arena() }; });
+    check('...som öppnar kartan med bygget kvar', back.open && near1(back.arena.targets[0], 14, -15), back);
+    await ed.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+    await ed.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    const reloaded = await ed.evaluate(function () { const b = document.querySelector('#mg-card [data-level="custom"]'), e = document.querySelector('#mg-card [data-act="build"]'); return { custom: b ? b.textContent : null, edit: e ? e.textContent : null }; });
+    check('efter omladdning: "Mina" att välja för varje spelare, och "Ändra mina ballonger"', /Mina/.test(reloaded.custom || '') && /Ändra mina ballonger/.test(reloaded.edit || ''), reloaded);
+    // on a phone the map stands upright (tee at the bottom) and a drag moves a balloon there as well
+    await ed.setViewportSize({ width: 390, height: 844 });
+    await ed.evaluate(function () { window.BalloonPlay.openEditor(); });
+    await ed.waitForTimeout(300);
+    const upright = await ed.evaluate(function () { return window.BalloonEditor.horiz(); });
+    const tall = await dragTo({ along: 24, across: 6 }, { along: 30, across: 20 });
+    const yellow = tall.arena.targets.filter(function (t) { return Math.abs(t.along - 30) < 1 && Math.abs(t.across - 20) < 1; }).length;
+    check('telefon: kartan står upp, och en dragning flyttar ballongen dit', upright === false && yellow === 1, { horiz: upright, arena: tall.arena });
+    await ed.close();
+    // a device that cannot keep the arena (storage full or blocked, a private window): what the kid built is still what Play plays
+    const nb = await ctx.newPage();
+    nb.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    await nb.addInitScript(function () {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'golf_balloon_arena_v1') throw new Error('QuotaExceededError'); return set.call(this, k, v); };
+      try { localStorage.removeItem('golf_balloon_arena_v1'); } catch (e) { /* none */ }
+    });
+    await nb.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await nb.waitForFunction(function () { return window.BalloonPlay && window.BalloonPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    await nb.evaluate(function () { window.BalloonPlay.openEditor(); });
+    await nb.waitForTimeout(300);
+    const nbFrom = await nb.evaluate(function () { return window.BalloonEditor.screenAt(12, -6); }), nbTo = await nb.evaluate(function () { return window.BalloonEditor.screenAt(14, -15); });
+    await nb.mouse.move(nbFrom.x, nbFrom.y); await nb.mouse.down(); await nb.mouse.move(nbTo.x, nbTo.y, { steps: 6 }); await nb.mouse.up();
+    await tap(nb, '#be-overlay [data-be="play"]');
+    const noStore = await nb.evaluate(function () {
+      const s = window.BalloonPlay.state();
+      return { stored: localStorage.getItem('golf_balloon_arena_v1'), level: s && s.players[0].level, first: s && s.players[0].targets[0] };
+    });
+    check('utan lagring (privat fönster, full lagring): Spela spelar ändå det barnet byggde', noStore.stored === null && noStore.level === 'custom' && noStore.first && Math.abs(noStore.first.along - 14) < 1 && Math.abs(noStore.first.across + 15) < 1, noStore);
+    await nb.close();
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) {
     failed = true;

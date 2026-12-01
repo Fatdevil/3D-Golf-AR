@@ -35,6 +35,49 @@
 
     function num(v) { return typeof v === 'number' && isFinite(v); }
 
+    // ---- an arena of one's own (the map editor, balloon-editor.js) -------------------------------------------------------------------
+    // Three balloons anywhere on the range within ARENA, each zone's radius from its distance (radiusAt: a farther balloon is bigger, as on
+    // the ready levels), never over the tee (the zone's near edge at least TEE_CLEAR metres out) and never closer than MIN_GAP metres to
+    // another zone. Stored as { v: 1, targets: [{ along, across }, x3] }; stars go by distance (nearest one star, farthest three).
+    const ARENA = { along: [10, 140], across: [-30, 30] };
+    const TEE_CLEAR = 5;
+    function radiusAt(along) { return Math.min(12, Math.max(4, Math.round((3 + 0.08 * along) * 2) / 2)); }
+    // Why a balloon cannot stand at pos ({ along, across }) with the others (points; index i is the one moved), or null when it can:
+    // outside (off the arena), tee (its zone reaches the tee), close (its zone comes within MIN_GAP of another's)
+    function checkPlacement(points, i, pos) {
+        if (!pos || !num(pos.along) || !num(pos.across)) return 'outside';
+        if (pos.along < ARENA.along[0] || pos.along > ARENA.along[1] || pos.across < ARENA.across[0] || pos.across > ARENA.across[1]) return 'outside';
+        const r = radiusAt(pos.along);
+        if (pos.along - r < TEE_CLEAR) return 'tee';
+        for (let k = 0; k < (points || []).length; k++) {
+            if (k === i || !points[k]) continue;
+            if (Math.hypot(pos.along - points[k].along, pos.across - points[k].across) - r - radiusAt(points[k].along) < MIN_GAP) return 'close';
+        }
+        return null;
+    }
+    // A stored arena as it may be used, or null: three balloons, each where it can stand (an older or edited copy that breaks a rule is not used)
+    function normalizeArena(o) {
+        const t = o && Array.isArray(o.targets) ? o.targets : null;
+        if (!t || t.length !== 3) return null;
+        const pts = t.map(function (p) { return p && num(p.along) && num(p.across) ? { along: Math.round(p.along * 10) / 10, across: Math.round(p.across * 10) / 10 } : null; });
+        if (pts.some(function (p) { return !p; })) return null;
+        if (pts.some(function (p, i) { return checkPlacement(pts, i, p); })) return null;
+        return { v: 1, targets: pts };
+    }
+    // The balloons of an arena, near first, as targets(level) gives them
+    function arenaTargets(arena) {
+        const a = normalizeArena(arena);
+        if (!a) return null;
+        return a.targets.slice().sort(function (x, y) { return x.along - y.along; }).map(function (p, i) {
+            return { index: i, along: p.along, across: p.across, r: radiusAt(p.along), points: POINTS[i], color: COLORS[i] };
+        });
+    }
+    // A ready level as an arena to start building from (its balloons where they stand)
+    function presetArena(level) {
+        const L = LEVELS[level] || LEVELS.near;
+        return { v: 1, targets: L.map(function (t) { return { along: t.along, across: t.across }; }) };
+    }
+
     // The balloons of a level, near first: where, how big a zone, how many stars and which colour
     function targets(level) {
         const L = LEVELS[level];
@@ -58,11 +101,14 @@
         return { hit: hit, nearest: nearest, miss: hit === null && nearest !== null ? nearestOut : 0 };
     }
 
-    // A new round: 1-2 players, each with a level. ids: the round's own id (so that a shot from an earlier round never counts in this one)
+    // A new round: 1-2 players, each with a level, or 'custom' with an arena of one's own ({ level: 'custom', arena }). Each player keeps the
+    // balloons of the round (targets), so a later change to the arena never moves them mid-round. id: the round's own id (so that a shot
+    // from an earlier round never counts in this one)
     function newRound(players, id) {
         const list = (Array.isArray(players) ? players : []).slice(0, MAX_PLAYERS).map(function (p, i) {
-            const level = p && LEVELS[p.level] ? p.level : 'near';
-            return { slot: i, level: level, stars: 0, pops: 0, popped: [false, false, false], wave: 1, shots: [] };
+            const own = p && p.level === 'custom' ? arenaTargets(p.arena) : null;
+            const level = own ? 'custom' : (p && LEVELS[p.level] ? p.level : 'near');
+            return { slot: i, level: level, targets: own || targets(level), stars: 0, pops: 0, popped: [false, false, false], wave: 1, shots: [] };
         });
         if (!list.length) return null;
         return { id: String(id || ('b' + Date.now().toString(36))), players: list, shotsPerPlayer: SHOTS_PER_PLAYER, taken: 0, done: false };
@@ -84,7 +130,7 @@
     function applyShot(state, tok, land) {
         if (!state || state.done || tok !== token(state)) return null;
         const pi = turn(state), p0 = state.players[pi];
-        const ts = targets(p0.level), j = judge(ts, p0.popped, land);
+        const ts = p0.targets || targets(p0.level), j = judge(ts, p0.popped, land);
         if (!j) return null;
         const s = clone(state), p = s.players[pi];
         const stars = j.hit !== null ? ts[j.hit].points : 0;
@@ -120,6 +166,7 @@
     }
 
     const api = { LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, COLORS: COLORS, POINTS: POINTS, SHOTS_PER_PLAYER: SHOTS_PER_PLAYER, MAX_PLAYERS: MAX_PLAYERS, MIN_GAP: MIN_GAP,
+                  ARENA: ARENA, TEE_CLEAR: TEE_CLEAR, radiusAt: radiusAt, checkPlacement: checkPlacement, normalizeArena: normalizeArena, arenaTargets: arenaTargets, presetArena: presetArena,
                   targets: targets, judge: judge, newRound: newRound, turn: turn, token: token, applyShot: applyShot, standings: standings, wellApart: wellApart };
     root.BalloonCore = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
