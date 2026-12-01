@@ -11636,7 +11636,7 @@
             if (e.shiftKey) {
                 if (typeof window.performRedo === 'function') window.performRedo();
             } else {
-                if (currentTool === 'SMART_BUILDER' && window.smartGreenPoints && window.smartGreenPoints.length === 0 && window._discardedSplineDraft && (Date.now() - window._discardedSplineDraft.timestamp < 60000)) {
+                if (currentTool === 'SMART_BUILDER' && window.smartGreenPoints && window.smartGreenPoints.length === 0 && window._discardedSplineDraft && (window._discardedSplineDraft.hole === undefined || window._discardedSplineDraft.hole === currentHoleIndex) && (Date.now() - window._discardedSplineDraft.timestamp < 60000)) {
                     let d = window._discardedSplineDraft;
                     window._discardedSplineDraft = null;
                     if (typeof setSmartBuilderType === 'function') setSmartBuilderType(d.type);
@@ -12926,6 +12926,8 @@
             controls.enabled = true;
         }
 
+        let prevTool = currentTool;
+
         // Reset active sculpting state to prevent phantom painting/sculpting
         finalizeSculptStroke({ save: true });
         
@@ -13241,6 +13243,21 @@
         }
         if(toolName !== 'SMART_BUILDER') {
             safeSetDisplay('smart-green-action-panel', 'none');
+            // An unbuilt hole-builder draft is put aside, not thrown away: it comes back when the hole builder is opened
+            // again on the same hole (e.g. after a quick trip to the eraser), and Ctrl+Z also brings it back
+            if (prevTool === 'SMART_BUILDER' && window.smartGreenPoints && window.smartGreenPoints.length > 0) {
+                window._discardedSplineDraft = {
+                    type: window._smartBuilderType || 'GREEN',
+                    points: window.smartGreenPoints.map(p => ({ x: p.x, y: p.y, z: p.z })),
+                    closed: !!window._smartShapeClosed,
+                    hole: currentHoleIndex,
+                    timestamp: Date.now()
+                };
+                let isSvDraft = (typeof getLang === 'function' ? getLang() : (window.currentLang || 'sv')) !== 'en';
+                if (typeof showBuildToast === 'function') {
+                    showBuildToast(isSvDraft ? '📌 Ej byggda punkter sparas tills du går tillbaka till Hålbyggaren' : '📌 Unbuilt points are kept until you return to the Hole Builder', '#94a3b8');
+                }
+            }
             if(typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
             if(typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
             if(typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
@@ -13248,6 +13265,23 @@
             safeSetDisplay('smart-green-action-panel', 'flex');
             if(typeof updateSBHoleDisplay === 'function') updateSBHoleDisplay();
             if(typeof setSmartBuilderType === 'function') setSmartBuilderType(window._smartBuilderType || 'GREEN');
+            // Back in the hole builder: the draft put aside when it was left returns, if it belongs to this hole and builder step
+            let d = window._discardedSplineDraft;
+            if (prevTool !== 'SMART_BUILDER' && d && d.hole === currentHoleIndex && window.smartGreenPoints && window.smartGreenPoints.length === 0) {
+                let curType = window._smartBuilderType || 'GREEN';
+                let teeGroup = t => t === 'TEE' || t === 'AIM';
+                if (d.type === curType || (teeGroup(d.type) && teeGroup(curType))) {
+                    window._discardedSplineDraft = null;
+                    smartGreenPoints = d.points.map(p => new THREE.Vector3(p.x, p.y, p.z));
+                    window.smartGreenPoints = smartGreenPoints;
+                    window._smartShapeClosed = d.closed;
+                    if (typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
+                    if (curType === 'GREEN' && window.GreenStudio) window.GreenStudio.sync();
+                    else if (curType === 'FAIRWAY' && window.FairwayStudio) window.FairwayStudio.sync();
+                    else if (curType === 'BUNKER' && window.BunkerStudio) window.BunkerStudio.sync();
+                    else if (teeGroup(curType) && window.TeeStudio) window.TeeStudio.sync();
+                }
+            }
             if(typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
             if(typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
         }
@@ -17492,9 +17526,10 @@ window.triggerExplosion = function(x, y, z) {
         }
         
         window.activateAimMode = function() {
-            window._smartBuilderType = 'AIM';
-            if (typeof clearSmartGreen === 'function') clearSmartGreen();
+            // setSmartBuilderType decides what happens to an unbuilt draft: Tee and its aim point are one tool, so the tee
+            // points drawn so far stay (they are built once the aim point is set); a draft from another tool is cleared there
             if (typeof setSmartBuilderType === 'function') setSmartBuilderType('AIM');
+            else window._smartBuilderType = 'AIM';
             let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
             let msg = (curLang === 'en') ? '🎯 Click on terrain or fairway to set Aim Point' : '🎯 Klicka på kartan/fairway där siktpunkten ska vara';
             if (typeof showBuildToast === 'function') showBuildToast(msg, '#f59e0b');
@@ -17762,10 +17797,7 @@ window.triggerExplosion = function(x, y, z) {
             } else {
                 if (window.TeeStudio) window.TeeStudio.hide();
             }
-
-            if(type === 'AIM') {
-                if(typeof clearSmartGreen === 'function') clearSmartGreen();
-            }
+            // AIM keeps the tee points drawn so far (Tee and AIM are one tool, see the draft check at the top)
         }
 
         window.addEventListener('golf_lang_changed', function() {

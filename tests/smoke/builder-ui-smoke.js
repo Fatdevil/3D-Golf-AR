@@ -1,6 +1,7 @@
 // Browser smoke test for the Unified Left Studio Dock (layout, 2-column sub-tool grids, real rail clicks,
 // collapse/reopen, Studio handle dragging with collapsed dock, no click bleed, Builder -> Test -> Builder
-// transitions, Range Tee visibility, and iPad/mobile touch-scroll responsive layouts).
+// transitions, Range Tee visibility, iPad/mobile touch-scroll responsive layouts, clicks on the SVG icons of every
+// topbar and rail button, and unbuilt drafts that survive the aim point, the eraser and Esc).
 //   npm run smoke:dock
 const http = require('http');
 const fs = require('fs');
@@ -518,6 +519,174 @@ async function setupContext(browser, viewport, extraOpts) {
     preserveCheck.railIntact && preserveCheck.proOnHasSvg && preserveCheck.proOffHasSvg &&
     preserveCheck.buildBtnHasSvg && preserveCheck.playBtnIntact && preserveCheck.studiosIntact,
     JSON.stringify(preserveCheck));
+
+  currentStep = 'pr2-svg-child-clicks';
+  // PR 2: a click that lands on the icon (<svg> or its <path>/<line> child) inside the remaining topbar and rail buttons
+  // must still run the button: undo, redo, the course map, publish, and every rail button
+  const svgClicks = await page.evaluate(function () {
+    function clickIcon(sel) {
+      const btn = document.querySelector(sel);
+      const svg = btn && btn.querySelector('svg');
+      if (!svg) return false;
+      const target = svg.querySelector('path, line, polyline, polygon, circle, rect') || svg;
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+      return true;
+    }
+    function iconIntact(sel) {
+      const btn = document.querySelector(sel);
+      return !!(btn && btn.querySelector('svg'));
+    }
+    setTool('SMART_BUILDER');
+    const out = {};
+
+    // Undo / redo: one real undo step, undone and redone through the icons
+    window.saveUndoState();
+    const undoBtn = document.getElementById('topbar-btn-undo');
+    const redoBtn = document.getElementById('topbar-btn-redo');
+    out.undoEnabledBefore = undoBtn.style.opacity === '1';
+    out.undoClicked = clickIcon('#topbar-btn-undo');
+    out.redoEnabledAfterUndo = redoBtn.style.opacity === '1';
+    out.redoClicked = clickIcon('#topbar-btn-redo');
+    out.redoDisabledAfterRedo = redoBtn.style.opacity === '0.4' && undoBtn.style.opacity === '1';
+    out.undoRedoIcons = iconIntact('#topbar-btn-undo') && iconIntact('#topbar-btn-redo');
+
+    // Course map
+    out.mapClicked = clickIcon('#topbar-btn-map');
+    out.mapOpen = !!document.getElementById('bp-overlay') && !!(window.HoleBlueprint && window.HoleBlueprint.state());
+    if (window.HoleBlueprint && window.HoleBlueprint.state()) window.HoleBlueprint.close();
+    out.mapIcon = iconIntact('#topbar-btn-map');
+
+    // Publish
+    const modal = document.getElementById('publish-modal');
+    out.publishClicked = clickIcon('#btn-publish');
+    out.publishOpen = !!modal && modal.style.display === 'flex';
+    if (modal) modal.style.display = 'none';
+    out.publishIcon = iconIntact('#btn-publish');
+
+    // Rail: every tool button through its icon, then the dock toggle and the PRO toggle
+    const rail = [
+      ['#tool-smartbuilder', 'SMART_BUILDER'], ['#tool-sculpt-group', 'SCULPT'], ['#tool-paint', 'PAINT'],
+      ['#tool-water', 'WATER'], ['#tool-objects-group', 'PROPS'], ['#tool-env-group', 'ENV'], ['#tool-inspect', 'INSPECT']
+    ];
+    out.rail = rail.map(function (r) {
+      clickIcon(r[0]);
+      return { btn: r[0], tool: currentTool, ok: currentTool === r[1] && iconIntact(r[0]) };
+    });
+    setTool('SMART_BUILDER');
+    clickIcon('#btn-dock-toggle');
+    out.dockCollapsedByIcon = document.body.classList.contains('dock-collapsed');
+    clickIcon('#btn-dock-toggle');
+    out.dockReopenedByIcon = !document.body.classList.contains('dock-collapsed');
+    const proBefore = document.querySelector('#btn-pro-toggle .btn-label').textContent;
+    clickIcon('#btn-pro-toggle');
+    const proAfter = document.querySelector('#btn-pro-toggle .btn-label').textContent;
+    clickIcon('#btn-pro-toggle');
+    out.proToggledByIcon = proBefore !== proAfter && document.querySelector('#btn-pro-toggle .btn-label').textContent === proBefore && iconIntact('#btn-pro-toggle');
+    return out;
+  });
+  await page.waitForTimeout(300);
+  check('clicks on the SVG icons of undo, redo, map, publish, every rail button, the dock toggle and PRO run their buttons and keep the icons',
+    svgClicks.undoEnabledBefore && svgClicks.undoClicked && svgClicks.redoEnabledAfterUndo && svgClicks.redoClicked &&
+    svgClicks.redoDisabledAfterRedo && svgClicks.undoRedoIcons && svgClicks.mapClicked && svgClicks.mapOpen && svgClicks.mapIcon &&
+    svgClicks.publishClicked && svgClicks.publishOpen && svgClicks.publishIcon &&
+    svgClicks.rail.every(function (r) { return r.ok; }) && svgClicks.dockCollapsedByIcon && svgClicks.dockReopenedByIcon && svgClicks.proToggledByIcon,
+    JSON.stringify(svgClicks));
+
+  currentStep = 'draft-tee-aim';
+  // Bug fix: asking for the aim point keeps the tee points already drawn. A hole without flag, aim point or fairway:
+  // 3 tee points -> Create Tee Box sends the builder to the aim point -> the click on the map sets it -> back on Tee
+  // the same 3 points are there and build the tee box
+  await page.evaluate(function () {
+    setTool('SMART_BUILDER');
+    selectHoleComponent('TEE');
+    clearSmartGreen();
+    const h = courseHoles[currentHoleIndex];
+    h.flag = null; h.aimPoint = null; h.fairways = [];
+    camera.position.set(0, 90, 90);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    camera.updateMatrixWorld(true);
+  });
+  await page.mouse.click(700, 400);
+  await page.mouse.click(790, 400);
+  await page.mouse.click(745, 460);
+  await page.waitForTimeout(200);
+  const teeAim1 = await page.evaluate(function () {
+    const h = courseHoles[currentHoleIndex];
+    const boxes = (h.teeBoxes || []).length;
+    const drawn = window.smartGreenPoints.length;
+    window.executeSmartTee();   // no aim direction yet: asks for the aim point
+    return { boxes, drawn, type: window._smartBuilderType, pts: window.smartGreenPoints.length };
+  });
+  await page.mouse.move(740, 220);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  await page.mouse.click(740, 220);
+  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 });   // the aim click starts the build cooldown
+  const teeAim2 = await page.evaluate(function (boxesBefore) {
+    const h = courseHoles[currentHoleIndex];
+    const out = { type: window._smartBuilderType, aim: !!h.aimPoint, pts: window.smartGreenPoints.length };
+    window.executeSmartTee();
+    out.boxesAfter = (h.teeBoxes || []).length;
+    out.built = out.boxesAfter === boxesBefore + 1;
+    return out;
+  }, teeAim1.boxes);
+  await page.waitForTimeout(600);
+  check('Create Tee Box without an aim direction asks for the aim point and keeps the 3 tee points, which then build the tee box',
+    teeAim1.drawn === 3 && teeAim1.type === 'AIM' && teeAim1.pts === 3 && teeAim2.type === 'TEE' && teeAim2.aim && teeAim2.pts === 3 && teeAim2.built,
+    JSON.stringify({ teeAim1, teeAim2 }));
+
+  currentStep = 'draft-eraser-roundtrip';
+  // Bug fix: a trip to the eraser (or Esc, or another tool) no longer throws away an unbuilt draft: it comes back
+  // when the hole builder is opened again on the same hole and step, but not on another hole
+  await page.evaluate(function () {
+    setTool('SMART_BUILDER');
+    window.changeHoleTo(0);   // the tee box built above may have moved the builder on
+    selectHoleComponent('GREEN');
+    clearSmartGreen();
+    window._discardedSplineDraft = null;
+    // draw away from the tee box just built, so the clicks land on bare ground
+    camera.position.set(0, 90, 90);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    camera.updateMatrixWorld(true);
+  });
+  // the tee box built above started the 500ms build cooldown; timers run late under the software renderer
+  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 });
+  await page.mouse.click(560, 560);
+  await page.mouse.click(660, 560);
+  await page.waitForTimeout(200);
+  const eraserTrip = await page.evaluate(function () {
+    const eraser = document.getElementById('topbar-btn-eraser');
+    const out = { before: window.smartGreenPoints.length };
+    eraser.querySelector('svg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    out.inEraser = currentTool === 'ERASER';
+    out.whileErasing = window.smartGreenPoints.length;
+    eraser.querySelector('svg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    out.backTool = currentTool;
+    out.restoredByEraserToggle = window.smartGreenPoints.length;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    out.afterEsc = { tool: currentTool, pts: window.smartGreenPoints.length };
+    document.getElementById('tool-smartbuilder').click();
+    out.restoredByRail = window.smartGreenPoints.length;
+    out.type = window._smartBuilderType;
+    // a draft put aside on one hole never shows up on another
+    setTool('INSPECT');
+    window.changeHoleTo(1);
+    setTool('SMART_BUILDER');
+    out.otherHole = window.smartGreenPoints.length;
+    setTool('INSPECT');
+    window.changeHoleTo(0);
+    setTool('SMART_BUILDER');
+    out.backOnHole = window.smartGreenPoints.length;
+    clearSmartGreen();
+    window._discardedSplineDraft = null;
+    return out;
+  });
+  check('an unbuilt green draft survives Eraser and back, Esc and the rail button, and stays on its own hole',
+    eraserTrip.before === 2 && eraserTrip.inEraser && eraserTrip.whileErasing === 0 && eraserTrip.backTool === 'SMART_BUILDER' &&
+    eraserTrip.restoredByEraserToggle === 2 && eraserTrip.afterEsc.tool === 'INSPECT' && eraserTrip.afterEsc.pts === 0 &&
+    eraserTrip.restoredByRail === 2 && eraserTrip.type === 'GREEN' && eraserTrip.otherHole === 0 && eraserTrip.backOnHole === 2,
+    JSON.stringify(eraserTrip));
 
   currentStep = 'ipad-portrait';
   // Verify iPad portrait (768x1024) narrows dock to <= 320px leaving >= 448px free viewport AND topbar stays single-row <= 50px
