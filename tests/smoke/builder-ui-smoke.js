@@ -615,8 +615,11 @@ async function setupContext(browser, viewport, extraOpts) {
     const h = courseHoles[currentHoleIndex];
     const boxes = (h.teeBoxes || []).length;
     const drawn = window.smartGreenPoints.length;
+    if (window.TeeStudio) window.TeeStudio.sync();
+    const b = document.getElementById('st-build-tee-btn');
+    const btn = { blocker: b.dataset.blocker, notReady: b.classList.contains('is-disabled') && !b.classList.contains('pulse-green-btn'), label: b.textContent.trim() };
     window.executeSmartTee();   // no aim direction yet: asks for the aim point
-    return { boxes, drawn, type: window._smartBuilderType, pts: window.smartGreenPoints.length };
+    return { boxes, drawn, btn, type: window._smartBuilderType, pts: window.smartGreenPoints.length };
   });
   await page.mouse.move(740, 220);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
@@ -625,6 +628,9 @@ async function setupContext(browser, viewport, extraOpts) {
   const teeAim2 = await page.evaluate(function (boxesBefore) {
     const h = courseHoles[currentHoleIndex];
     const out = { type: window._smartBuilderType, aim: !!h.aimPoint, pts: window.smartGreenPoints.length };
+    if (window.TeeStudio) window.TeeStudio.sync();
+    const b = document.getElementById('st-build-tee-btn');
+    out.btnReady = !b.dataset.blocker && !b.classList.contains('is-disabled') && b.classList.contains('pulse-green-btn');
     window.executeSmartTee();
     out.boxesAfter = (h.teeBoxes || []).length;
     out.built = out.boxesAfter === boxesBefore + 1;
@@ -632,8 +638,57 @@ async function setupContext(browser, viewport, extraOpts) {
   }, teeAim1.boxes);
   await page.waitForTimeout(600);
   check('Create Tee Box without an aim direction asks for the aim point and keeps the 3 tee points, which then build the tee box',
-    teeAim1.drawn === 3 && teeAim1.type === 'AIM' && teeAim1.pts === 3 && teeAim2.type === 'TEE' && teeAim2.aim && teeAim2.pts === 3 && teeAim2.built,
+    teeAim1.drawn === 3 && teeAim1.btn.blocker === 'aim' && teeAim1.btn.notReady && teeAim2.btnReady && teeAim1.type === 'AIM' && teeAim1.pts === 3 && teeAim2.type === 'TEE' && teeAim2.aim && teeAim2.pts === 3 && teeAim2.built,
     JSON.stringify({ teeAim1, teeAim2 }));
+
+  currentStep = 'tee-validation';
+  // Tee validation: the Create Tee Box button is ready only when the box can be built. Without an aim direction it is
+  // not; a flag, an aim point or a fairway each make it ready; a crossing outline and manual colours with none picked do not
+  const teeValid = await page.evaluate(function () {
+    setTool('SMART_BUILDER');
+    selectHoleComponent('TEE');
+    const h = courseHoles[currentHoleIndex];
+    const saved = { flag: h.flag, aimPoint: h.aimPoint, fairways: h.fairways, active: h.activeTeeBoxIndex };
+    h.activeTeeBoxIndex = null;   // drawing a new box, not editing the one built above
+    const b = document.getElementById('st-build-tee-btn');
+    function state(pts) {
+      smartGreenPoints = pts.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); });
+      window.smartGreenPoints = smartGreenPoints;
+      window._smartShapeClosed = false;
+      window.TeeStudio.sync();
+      return { blocker: b.dataset.blocker || null, ready: !b.classList.contains('is-disabled') && b.classList.contains('pulse-green-btn') };
+    }
+    const tri = [[40, 40], [50, 40], [45, 48]];
+    const bow = [[40, 40], [50, 50], [50, 40], [40, 50]];   // a figure eight: the outline crosses itself
+    const out = {};
+    h.flag = null; h.aimPoint = null; h.fairways = [];
+    out.noAim = state(tri);
+    out.two = state(tri.slice(0, 2));
+    h.flag = { x: 0, y: 0, z: -120 };
+    out.flag = state(tri);
+    h.flag = null; h.aimPoint = { x: 0, y: 0, z: -100 };
+    out.aimPoint = state(tri);
+    h.aimPoint = null; h.fairways = [{ points: [{ x: 0, z: -40 }, { x: 10, z: -60 }, { x: -10, z: -60 }] }];
+    out.fairway = state(tri);
+    out.crossing = state(bow);
+    h.teeManualColors = true;
+    window._teePickColors = [];
+    out.noColour = state(tri);
+    window._teePickColors = null;
+    out.colourBack = state(tri);
+    delete h.teeManualColors;
+    h.flag = saved.flag; h.aimPoint = saved.aimPoint; h.fairways = saved.fairways;
+    h.activeTeeBoxIndex = saved.active;
+    clearSmartGreen();
+    window.TeeStudio.sync();
+    return out;
+  });
+  check('Create Tee Box is ready only with an aim direction (flag, aim point or fairway), an outline that does not cross itself and a tee colour',
+    teeValid.noAim.blocker === 'aim' && !teeValid.noAim.ready && teeValid.two.blocker === 'points' && !teeValid.two.ready &&
+    teeValid.flag.ready && teeValid.aimPoint.ready && teeValid.fairway.ready &&
+    teeValid.crossing.blocker === 'crossing' && !teeValid.crossing.ready &&
+    teeValid.noColour.blocker === 'colors' && !teeValid.noColour.ready && teeValid.colourBack.ready,
+    JSON.stringify(teeValid));
 
   currentStep = 'draft-eraser-roundtrip';
   // Bug fix: a trip to the eraser (or Esc, or another tool) no longer throws away an unbuilt draft: it comes back

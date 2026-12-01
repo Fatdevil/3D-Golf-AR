@@ -534,29 +534,42 @@
                     }
                 }
 
-                if (buildBtn) {
-                    let area = this.calculateArea(pts);
-                    let areaText = (pts.length >= 3 && area > 0) ? (' (~' + area + ' m²)') : '';
-                    let tbNextNum = (teeBoxes ? teeBoxes.length + 1 : 1);
-                    let btnLabel = (isSv ? `Skapa Tee Box ${tbNextNum}` : `Create Tee Box ${tbNextNum}`) + areaText;
-                    let lblEl = buildBtn.querySelector('.btn-label') || buildBtn;
-                    lblEl.textContent = btnLabel;
-
-                    if (pts.length >= 3) {
-                        buildBtn.classList.remove('is-disabled');
-                        buildBtn.style.opacity = '1';
-                        buildBtn.style.cursor = 'pointer';
-                        buildBtn.classList.add('pulse-green-btn');
-                    } else {
-                        buildBtn.classList.add('is-disabled');
-                        buildBtn.style.opacity = '';
-                        buildBtn.style.cursor = 'not-allowed';
-                        buildBtn.classList.remove('pulse-green-btn');
-                    }
-                }
+                if (buildBtn) this.syncBuildBtn();
 
                 this.clearHandles();
             }
+        }
+
+        // The "Create Tee Box" button: ready only when the box can really be built (window.teeBuildBlocker in smart-builder.js).
+        // When it is not, the label says what is missing; the button stays clickable, so a click on a missing aim
+        // direction still takes the builder to the aim point.
+        syncBuildBtn() {
+            let buildBtn = document.getElementById('st-build-tee-btn');
+            if (!buildBtn) return;
+            let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
+            let hole = window.courseHoles && window.courseHoles[window.currentHoleIndex];
+            let pts = window.smartGreenPoints || [];
+            let blocker = (typeof window.teeBuildBlocker === 'function') ? window.teeBuildBlocker(hole, pts) : (pts.length >= 3 ? null : 'points');
+
+            let label;
+            if (blocker === 'aim') label = isSv ? 'Sätt flagga eller siktpunkt först' : 'Place a flag or aim point first';
+            else if (blocker === 'crossing') label = isSv ? 'Linjerna korsar varandra' : 'The lines cross each other';
+            else if (blocker === 'colors') label = isSv ? 'Välj minst en teefärg' : 'Pick at least one tee colour';
+            else {
+                let area = this.calculateArea(pts);
+                let areaText = (pts.length >= 3 && area > 0) ? (' (~' + area + ' m²)') : '';
+                let tbNextNum = ((hole && hole.teeBoxes) ? hole.teeBoxes.length + 1 : 1);
+                label = (isSv ? `Skapa Tee Box ${tbNextNum}` : `Create Tee Box ${tbNextNum}`) + areaText;
+            }
+            let lblEl = buildBtn.querySelector('.btn-label') || buildBtn;
+            lblEl.textContent = label;
+            buildBtn.dataset.blocker = blocker || '';
+
+            let ready = !blocker;
+            buildBtn.classList.toggle('is-disabled', !ready);
+            buildBtn.classList.toggle('pulse-green-btn', ready);
+            buildBtn.style.opacity = ready ? '1' : '';
+            buildBtn.style.cursor = ready ? 'pointer' : 'not-allowed';
         }
 
         syncAimStatus(hole, isSv) {
