@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=46">
+<link rel="stylesheet" href="arcade.css?v=47">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -414,6 +414,10 @@
                 <button id="topbar-btn-eraser" type="button" class="ui-btn-icon" onclick="toggleEraserTool()" aria-pressed="false" title="Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)" aria-label="Suddverktyg">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
                     <span class="eraser-active-label" data-i18n="eraser_active">Suddverktyg</span>
+                </button>
+                <!-- the command palette (builder-commands.js): every tool, step, view and action by name -->
+                <button id="topbar-btn-command" type="button" class="ui-btn-icon" onclick="window.BuilderCommands && window.BuilderCommands.open()" title="Sök verktyg och kommandon (Ctrl+K)" aria-label="Sök verktyg och kommandon" aria-keyshortcuts="Control+K Meta+K">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 </button>
             </div>
             <div id="topbar-view-group">
@@ -11581,6 +11585,82 @@
     (function () { const push = undoStack.push; undoStack.push = function () { window._editRev++; return push.apply(this, arguments); }; })();
     const redoStack = [];
 
+    // ---- Undo history: up to UNDO_MAX_STEPS, within a memory budget ----
+    // A state keeps the whole terrain position array (x, y, z per vertex, ~4 MB) and the water heights. x and y never change, so a
+    // state on a stack keeps only z (a third), and water that is one level everywhere as that one number; it is expanded again when
+    // it comes off the stack. The oldest steps go when there are more than UNDO_MAX_STEPS or the stacks hold more than the budget.
+    const UNDO_MAX_STEPS = 100;
+    const UNDO_BUDGET_BYTES = 192 * 1024 * 1024;
+    function compactUndoState(s) {
+        if (!s || s._compact) return s;
+        const base = planeGeo.attributes.position.array;
+        if (s.heights && s.heights.length === base.length) {
+            const n = s.heights.length / 3, z = new Float32Array(n);
+            for (let i = 0; i < n; i++) z[i] = s.heights[i * 3 + 2];
+            s.heightsZ = z;
+            s.heights = null;   // a stroke that still needs the full "before" array keeps its own reference (window._strokePreHeights)
+        }
+        if (s.wHeights && s.wHeights.length) {
+            const w = s.wHeights, v = w[0];
+            let same = true;
+            for (let i = 1; i < w.length; i++) { if (w[i] !== v) { same = false; break; } }
+            if (same) { s.wFill = { v: v, n: w.length }; s.wHeights = null; }
+        }
+        s._compact = true;
+        return s;
+    }
+    function expandUndoState(s) {
+        if (!s || !s._compact) return s;
+        if (s.heightsZ) {
+            const base = planeGeo.attributes.position.array, z = s.heightsZ;
+            const full = new Float32Array(z.length * 3);
+            for (let i = 0; i < z.length; i++) {
+                full[i * 3] = base[i * 3] || 0;
+                full[i * 3 + 1] = base[i * 3 + 1] || 0;
+                full[i * 3 + 2] = z[i];
+            }
+            s.heights = full;
+            s.heightsZ = null;
+        }
+        if (s.wFill) { s.wHeights = new Float32Array(s.wFill.n).fill(s.wFill.v); s.wFill = null; }
+        s._compact = false;
+        return s;
+    }
+    function undoStateBytes(s) {
+        if (!s) return 0;
+        let b = 0;
+        if (s.heightsZ) b += s.heightsZ.byteLength; else if (s.heights) b += s.heights.byteLength;
+        if (s.wHeights) b += s.wHeights.byteLength;
+        if (s.colorCanvas) b += s.colorCanvas.width * s.colorCanvas.height * 4;
+        if (s.texPatch && s.texPatch.img) b += s.texPatch.img.data.length;
+        if (s.texTiles) s.texTiles.forEach(function (t) { if (t && t.img) b += t.img.data.length; });
+        return b + 4096;   // objects, holes and the rest: small
+    }
+    function trimUndoHistory() {
+        while (undoStack.length > UNDO_MAX_STEPS) undoStack.shift();
+        let total = 0;
+        undoStack.forEach(function (s) { total += undoStateBytes(s); });
+        redoStack.forEach(function (s) { total += undoStateBytes(s); });
+        while (undoStack.length > 1 && total > UNDO_BUDGET_BYTES) total -= undoStateBytes(undoStack.shift());
+    }
+    [undoStack, redoStack].forEach(function (stack) {
+        const push = stack.push, pop = stack.pop;
+        stack.push = function () {
+            for (let i = 0; i < arguments.length; i++) compactUndoState(arguments[i]);
+            const r = push.apply(this, arguments);
+            trimUndoHistory();
+            return r;
+        };
+        stack.pop = function () { return expandUndoState(pop.apply(this, arguments)); };
+    });
+    // for the tests and the history count in the UI: steps, and what the stacks hold
+    window.undoHistoryInfo = function () {
+        let bytes = 0;
+        undoStack.forEach(function (s) { bytes += undoStateBytes(s); });
+        redoStack.forEach(function (s) { bytes += undoStateBytes(s); });
+        return { undo: undoStack.length, redo: redoStack.length, max: UNDO_MAX_STEPS, bytes: bytes, budget: UNDO_BUDGET_BYTES };
+    };
+
     function updateUndoRedoUI() {
         let uBtn = document.getElementById('topbar-btn-undo');
         let rBtn = document.getElementById('topbar-btn-redo');
@@ -11943,9 +12023,8 @@
     // state: a state captured before the change, for a click that only becomes an undo step once it has changed something
     function saveUndoState(forceFull = false, state = null) {
         window._serverDirty = true;   // an edit: not on the server until Publish / Save draft (collection-build.js asks before leaving the plate)
-        if (undoStack.length >= 20) undoStack.shift();
+        redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
         undoStack.push(state || captureEditorState(forceFull));
-        redoStack.length = 0; // Clear redo history on new action
         updateUndoRedoUI();
         
         // Update save status indicator to show unsaved changes
@@ -12780,9 +12859,8 @@
 
         // Commit pending undo if not yet committed
         if (strokePendingUndo) {
-            if (undoStack.length >= 20) undoStack.shift();
+            redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
             undoStack.push(strokePendingUndo);
-            redoStack.length = 0;
             updateUndoRedoUI();
             strokePendingUndo = null;
             
@@ -15286,9 +15364,8 @@
             if (updatePos) {
                 strokeHasModified = true;
                 if (strokePendingUndo) {
-                    if (undoStack.length >= 20) undoStack.shift();
+                    redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
                     undoStack.push(strokePendingUndo);
-                    redoStack.length = 0;
                     updateUndoRedoUI();
                     strokePendingUndo = null;
                     let sText = document.getElementById('save-status-text');
@@ -15694,9 +15771,8 @@
         if (updatePos) {
             strokeHasModified = true;
             if (strokePendingUndo) {
-                if (undoStack.length >= 20) undoStack.shift();
+                redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
                 undoStack.push(strokePendingUndo);
-                redoStack.length = 0;
                 updateUndoRedoUI();
                 strokePendingUndo = null;
                 let sText = document.getElementById('save-status-text');
@@ -18507,6 +18583,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=6"></script>
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
+<script src="builder-commands.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
