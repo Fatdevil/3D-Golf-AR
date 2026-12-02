@@ -1420,6 +1420,81 @@ async function setupContext(browser, viewport, extraOpts) {
   await cpage.close();
   await ctxC.close();
 
+  currentStep = 'premium-surface';
+  // ---- PR D: icons instead of emoji in the dock's buttons, hints in one language, readable text, surface samples in Måla ----
+  const ctxP = await setupContext(browser, { width: 1280, height: 800 });
+  const ppage = await ctxP.newPage();
+  ppage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
+  await ppage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
+  await ppage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await ppage.waitForTimeout(1500);
+  const icons = await ppage.evaluate(function () {
+    const btns = Array.prototype.slice.call(document.querySelectorAll('#flyout-objects-strip .flyout-btn, #flyout-sculpt-strip .flyout-btn, #flyout-env-strip .flyout-btn, #flyout-holes-strip .hole-step-head'));
+    const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    return { n: btns.length, withSvg: btns.filter(function (b) { return b.querySelector('svg.flyout-ico'); }).length,
+      withEmoji: btns.filter(function (b) { return emoji.test(b.textContent); }).map(function (b) { return b.id; }) };
+  });
+  check('every button in the dock\'s lists and the hole steps has a line icon, none an emoji', icons.n >= 21 && icons.withSvg === icons.n && icons.withEmoji.length === 0, JSON.stringify(icons));
+
+  // the hints follow the language: Swedish without English words, English without Swedish
+  const hintsIn = function () {
+    return ppage.evaluate(function () {
+      const out = {};
+      ['INSPECT', 'SCULPT', 'SMOOTH', 'FLATTEN', 'PAINT', 'WATER', 'PROPS', 'BLOCK', 'RIDGE', 'NOISE', 'RAMP', 'ERASER', 'COLORIZE', 'SPLINE', 'MEASURE', 'ENV', 'SMART_BUILDER'].forEach(function (t) {
+        setTool(t);
+        out[t] = document.getElementById('tool-hints').textContent;
+      });
+      setTool('INSPECT');
+      return out;
+    });
+  };
+  const sv = await hintsIn();
+  await ppage.evaluate(function () { window.setLanguage('en'); });
+  const en = await hintsIn();
+  await ppage.evaluate(function () { window.setLanguage('sv'); });
+  const svBad = Object.keys(sv).filter(function (k) { return /\b(Hold|Click|Place|Remove|Mouse|Paint|Safe Mode)\b/.test(sv[k]); });
+  const enBad = Object.keys(en).filter(function (k) { return /(Håll|Klick|Placera|Ta bort|Måla|Markera|Jämna)/.test(en[k]); });
+  check('the tool hints are all in the chosen language (Swedish has no English left, English no Swedish)',
+    svBad.length === 0 && enBad.length === 0 && /Måla ytan/.test(sv.PAINT) && /Paint the surface/.test(en.PAINT),
+    JSON.stringify({ svBad, enBad, svPaint: sv.PAINT, enPaint: en.PAINT, svProps: sv.PROPS }));
+
+  // the smallest text in the dock, in every main tool
+  const sizes = await ppage.evaluate(function () {
+    const out = {};
+    ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV'].forEach(function (t) {
+      setTool(t);
+      let min = 99, where = '';
+      document.querySelectorAll('#builder-dock-scroll *').forEach(function (el) {
+        if (!el.offsetParent || !el.childNodes.length) return;
+        const own = Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim().length > 1; });
+        if (!own) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) return;
+        const fs = parseFloat(getComputedStyle(el).fontSize);
+        if (fs < min) { min = fs; where = (el.id || el.className || el.tagName) + ': ' + el.textContent.trim().slice(0, 24); }
+      });
+      out[t] = { min: min, where: where };
+    });
+    return out;
+  });
+  const smallest = Math.min.apply(null, Object.keys(sizes).map(function (k) { return sizes[k].min; }));
+  check('no text in the dock is smaller than 10.5 px in any of the six tools (was 8-10 px)', smallest >= 10.5, JSON.stringify(sizes));
+
+  // Måla's surfaces look like their ground: stripes on green and fairway, grain on rough and sand, ripples on water, hatching on OB
+  const samples = await ppage.evaluate(function () {
+    setTool('PAINT');
+    const bg = function (id) { return getComputedStyle(document.getElementById(id)).backgroundImage; };
+    return { green: bg('sp-green'), rough: bg('sp-rough'), bunker: bg('sp-bunker'), water: bg('sp-water'), ob: bg('sp-ob'), color: getComputedStyle(document.getElementById('sp-green')).backgroundColor };
+  });
+  check('Måla shows surface samples (mown stripes, grass and sand grain, water ripples, OB hatching) over the surface colour',
+    /repeating-linear-gradient/.test(samples.green) && /svg/.test(samples.green) && /svg/.test(samples.rough) && /svg/.test(samples.bunker) &&
+    /radial-gradient/.test(samples.water) && /repeating-linear-gradient/.test(samples.ob) && samples.color !== 'rgba(0, 0, 0, 0)',
+    JSON.stringify({ green: samples.green.slice(0, 60), rough: samples.rough.slice(0, 40), color: samples.color }));
+  await ppage.evaluate(function () { window._pause3D = true; });
+  await ppage.waitForTimeout(100);
+  await ppage.close();
+  await ctxP.close();
+
   currentStep = 'range-mode';
   // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----
   const ctxRange = await setupContext(browser, { width: 1200, height: 750 });
