@@ -72,10 +72,10 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await A.page.evaluate(list => { list.forEach(s => window.ShotSync.enqueue(s)); }, now15.concat(old5, odd));
     await A.page.waitForFunction(() => window.ShotSync.pending() === 0, null, { timeout: 60000 });
     // offlineStd: five more shots wait; the page shows the numbers without them, and says so
+    // The device stays offline the whole time: going online for a moment (as this test once did) fires 'online', and ShotSync then
+    // sends its outbox 100 ms later, so when the network came back slower than that the five shots were already sent and nothing waited
     await A.ctx.setOffline(true);
     await A.page.evaluate(list => { list.forEach(s => window.ShotSync.enqueue(s)); }, offline5);
-    await A.ctx.setOffline(false);
-    await A.ctx.setOffline(true);
     await A.page.evaluate(() => window.TrainingLab.load());
     const offText = await A.page.evaluate(() => document.getElementById('tl-main').textContent);
     check('offlineStd: sidan säger att servern inte nås och att 5 slag väntar', /5 slag väntar/.test(offText) && /Servern går inte att nå/.test(offText), offText.slice(0, 200));

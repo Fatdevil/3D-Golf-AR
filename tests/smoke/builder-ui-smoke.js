@@ -460,6 +460,7 @@ async function setupContext(browser, viewport, extraOpts) {
     const viewClosedAfterEsc = document.getElementById('view-dropdown-menu').style.display === 'none';
 
     // Suddverktyg active state & Escape cancellation
+    const toolBeforeEraser = currentTool;
     const eraserSvg = document.querySelector('#topbar-btn-eraser svg path') || document.querySelector('#topbar-btn-eraser svg');
     eraserSvg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const eraserActive = currentTool === 'ERASER' &&
@@ -467,7 +468,8 @@ async function setupContext(browser, viewport, extraOpts) {
       document.getElementById('topbar-btn-eraser').getAttribute('aria-pressed') === 'true' &&
       getComputedStyle(document.querySelector('#topbar-btn-eraser .eraser-active-label')).display !== 'none';
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    const eraserCancelled = currentTool === 'INSPECT' &&
+    // Esc leaves the eraser the way its button does: back to the tool used before it
+    const eraserCancelled = toolBeforeEraser !== 'ERASER' && currentTool === toolBeforeEraser &&
       !document.getElementById('topbar-btn-eraser').classList.contains('is-active') &&
       document.getElementById('topbar-btn-eraser').getAttribute('aria-pressed') === 'false';
 
@@ -481,10 +483,12 @@ async function setupContext(browser, viewport, extraOpts) {
       dotAfterOff,
       viewClosedAfterEsc,
       eraserActive,
-      eraserCancelled
+      eraserCancelled,
+      toolBeforeEraser,
+      toolAfterEsc: currentTool
     };
   });
-  check('48px topbar syncs course name, handles SVG child clicks on hamburger/Visa/Suddverktyg, and Escape closes menus & cancels Eraser',
+  check('48px topbar syncs course name, handles SVG child clicks on hamburger/Visa/Suddverktyg, and Escape closes menus & returns from Eraser to the tool before it',
     topbarCheck.barHeight <= 50 && topbarCheck.syncedName === 'Nordic Links Championship 2026' &&
     topbarCheck.hbOpenAfterSvgClick && topbarCheck.hbClosedAfterOutside &&
     topbarCheck.viewOpenAfterSvgClick && topbarCheck.dotAfterGrid && !topbarCheck.dotAfterOff &&
@@ -1113,13 +1117,15 @@ async function setupContext(browser, viewport, extraOpts) {
       collapsed: document.body.classList.contains('dock-collapsed'),
       rangePlayHasSvg: !!(playBtn && playBtn.querySelector('svg')),
       rangePlayKey: playLbl ? playLbl.getAttribute('data-i18n') : null,
+      rangePlayTitle: playBtn ? playBtn.title : null,
       rangeCourseName: document.getElementById('topbar-course-name') ? document.getElementById('topbar-course-name').textContent.trim() : null
     };
   });
   check('Range Tee opens #hole-picker-group in left dock while #left-flyout-toolbar stays display:none and Testspela CTA keeps SVG',
     rangeCheck.tool === 'HOLE' && rangeCheck.flyout === 'none' && rangeCheck.holePanelDisplay === 'flex' &&
     !rangeCheck.collapsed && rangeCheck.drawerRight <= 362 && rangeCheck.holePanelRight <= 362 &&
-    rangeCheck.rangePlayHasSvg && rangeCheck.rangePlayKey === 'ed_test_course' && rangeCheck.rangeCourseName === 'Driving Range',
+    rangeCheck.rangePlayHasSvg && rangeCheck.rangePlayKey === 'ed_test_course' &&
+    /rangen|range/i.test(rangeCheck.rangePlayTitle || '') && !/Sparar banan/.test(rangeCheck.rangePlayTitle || '') && rangeCheck.rangeCourseName === 'Driving Range',
     JSON.stringify(rangeCheck));
   await rpage.evaluate(function () { window._pause3D = true; });
   await rpage.waitForTimeout(100);

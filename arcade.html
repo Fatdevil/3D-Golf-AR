@@ -11715,6 +11715,11 @@
                 showBuildToast(curLang === 'en' ? 'Action cancelled' : 'Handling avbruten', '#94a3b8');
                 return;
             }
+            // Esc cancels the eraser the same way its button does: back to the tool used before it, not to Markera
+            if (appMode === 'BUILD' && currentTool === 'ERASER' && typeof window.toggleEraserTool === 'function') {
+                window.toggleEraserTool();
+                return;
+            }
             if (appMode === 'BUILD' && typeof setTool === 'function') {
                 setTool('INSPECT');
             }
@@ -12651,6 +12656,11 @@
                 btnPlay.textContent = testText;
             }
             btnPlay.onclick = rangeEditor ? () => setMode('TEST') : () => window.saveAndPlay();
+            // the tooltip says what the button does here: the range is tried out on the spot, a course is saved first
+            let enTip = (typeof window.getGolfLanguage === 'function' && window.getGolfLanguage() === 'en');
+            btnPlay.title = rangeEditor
+                ? (enTip ? 'Try out the range right here' : 'Testa rangen direkt här')
+                : (enTip ? 'Saves the course and starts playing it' : 'Sparar banan och startar spelet');
         }
         
         safeSetDisplay('btn-quick-save', mode === 'BUILD' ? 'inline-flex' : 'none');
