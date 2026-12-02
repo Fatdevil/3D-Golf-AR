@@ -1391,12 +1391,19 @@ async function setupContext(browser, viewport, extraOpts) {
     const back = { z: pos[iz] - z0, x: pos[v * 3] - x0, y: pos[v * 3 + 1] - y0 };
     window.performRedo(); window.performRedo();
     const redo = Math.round((pos[iz] - z0) * 1000) / 1000;
+    // a new edit after undo drops the redo steps and keeps every undo step
+    window.performUndo(); window.performUndo();
+    const preEdit = window.undoHistoryInfo();
+    window.saveUndoState();
+    const postEdit = window.undoHistoryInfo();
+    const newEdit = { redoBefore: preEdit.redo, redoAfter: postEdit.redo, undoGrew: postEdit.undo - preEdit.undo };
     return { before: before.undo, mid: mid.undo, max: mid.max, perStepMB: Math.round(perStep / 1048576 * 100) / 100, fullMB: Math.round(pos.byteLength / 1048576 * 100) / 100,
-      firstSeen: seen.slice(0, 3), lastSeen: seen.slice(-2), back: back, redo: redo };
+      firstSeen: seen.slice(0, 3), lastSeen: seen.slice(-2), back: back, redo: redo, newEdit: newEdit };
   });
   check('undo keeps 25 steps (old limit 20) at about a third of the old memory per step; each step and redo come back exactly (heights and positions)',
     undo.mid - undo.before === 25 && undo.max === 100 && undo.perStepMB < undo.fullMB * 0.5 &&
-    undo.firstSeen.join() === '24,23,22' && undo.lastSeen.join() === '1,0' && undo.back.z === 0 && undo.back.x === 0 && undo.back.y === 0 && undo.redo === 2,
+    undo.firstSeen.join() === '24,23,22' && undo.lastSeen.join() === '1,0' && undo.back.z === 0 && undo.back.x === 0 && undo.back.y === 0 && undo.redo === 2 &&
+    undo.newEdit.redoBefore > 0 && undo.newEdit.redoAfter === 0 && undo.newEdit.undoGrew === 1,
     JSON.stringify(undo));
   await cpage.evaluate(function () { window._pause3D = true; });
   await cpage.waitForTimeout(100);

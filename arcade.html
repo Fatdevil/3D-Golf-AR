@@ -12023,8 +12023,8 @@
     // state: a state captured before the change, for a click that only becomes an undo step once it has changed something
     function saveUndoState(forceFull = false, state = null) {
         window._serverDirty = true;   // an edit: not on the server until Publish / Save draft (collection-build.js asks before leaving the plate)
+        redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
         undoStack.push(state || captureEditorState(forceFull));
-        redoStack.length = 0; // Clear redo history on new action
         updateUndoRedoUI();
         
         // Update save status indicator to show unsaved changes
@@ -12859,8 +12859,8 @@
 
         // Commit pending undo if not yet committed
         if (strokePendingUndo) {
+            redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
             undoStack.push(strokePendingUndo);
-            redoStack.length = 0;
             updateUndoRedoUI();
             strokePendingUndo = null;
             
@@ -15364,8 +15364,8 @@
             if (updatePos) {
                 strokeHasModified = true;
                 if (strokePendingUndo) {
+                    redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
                     undoStack.push(strokePendingUndo);
-                    redoStack.length = 0;
                     updateUndoRedoUI();
                     strokePendingUndo = null;
                     let sText = document.getElementById('save-status-text');
@@ -15771,8 +15771,8 @@
         if (updatePos) {
             strokeHasModified = true;
             if (strokePendingUndo) {
+                redoStack.length = 0; // a new edit drops the redo steps first, so the history budget only counts what stays
                 undoStack.push(strokePendingUndo);
-                redoStack.length = 0;
                 updateUndoRedoUI();
                 strokePendingUndo = null;
                 let sText = document.getElementById('save-status-text');
