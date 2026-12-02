@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=45">
+<link rel="stylesheet" href="arcade.css?v=46">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=52"></script>
+<script src="i18n.js?v=53"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -438,6 +438,25 @@
                         </span>
                         <span class="kbd-hint">L</span>
                     </button>
+                    <div class="view-menu-sep" role="separator"></div>
+                    <button id="btn-contour-toggle" type="button" class="view-menu-item" role="menuitemcheckbox" aria-checked="true" onclick="cycleContours()" title="Höjdkurvor: Auto (när du formar) ➔ På ➔ Av [H]">
+                        <span class="view-item-left">
+                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17c3-4 6-4 9 0s6 4 9 0"/><path d="M5 11c2.5-3 5-3 7 0s4.5 3 7 0"/><path d="M8 5.5c1.3-1.4 2.7-1.4 4 0s2.7 1.4 4 0"/></svg>
+                            <span data-i18n="view_contours">Höjdkurvor</span>
+                            <span id="contour-btn-state" class="view-item-state">Auto</span>
+                        </span>
+                        <span class="kbd-hint">H</span>
+                    </button>
+                    <button id="btn-course-slope-toggle" type="button" class="view-menu-item" role="menuitemcheckbox" aria-checked="false" onclick="toggleCourseSlopeMap()" title="Lutning på hela banan i procent [K]">
+                        <span class="view-item-left">
+                            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M3 20 14 7l7 13"/><path d="m9 14 2 2 3-4"/></svg>
+                            <span data-i18n="view_course_slope">Banans lutning</span>
+                        </span>
+                        <span class="kbd-hint">K</span>
+                    </button>
+                    <div id="course-slope-legend" class="slope-legend" style="display:none;" aria-label="Lutning i procent">
+                        <span><i style="background:#22c55e"></i>0–3 %</span><span><i style="background:#facc15"></i>3–8 %</span><span><i style="background:#f97316"></i>8–15 %</span><span><i style="background:#ef4444"></i>15 %+</span>
+                    </div>
                 </div>
             </div>
             <button id="btn-mode-build" type="button" class="ui-btn-secondary" onclick="setMode('BUILD')" style="display:none;">
@@ -774,7 +793,8 @@
         window.syncViewMenuIndicator = function() {
             let vb = document.getElementById('btn-view-menu');
             if (!vb) return;
-            let anyOn = (window._builderGridMode > 0) || (window._greenSlopeMode && window._greenSlopeMode !== 'OFF');
+            let anyOn = (window._builderGridMode > 0) || (window._greenSlopeMode && window._greenSlopeMode !== 'OFF') ||
+                window._contourMode === 'ON' || !!window._slopeMapOn;
             vb.classList.toggle('has-active-overlay', !!anyOn);
         };
 
@@ -1048,9 +1068,14 @@
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-top:10px;"><span data-i18n="tb_strength">Styrka</span></label>
                 <input type="range" id="strength-slider" min="1" max="10" value="2" oninput="window.sculptStrength = parseInt(this.value) * 0.01; document.getElementById('strength-val').textContent = this.value + 'x'" style="width:140px; accent-color:#f59e0b; cursor:pointer;" title="Change strength">
                 <span id="strength-val" style="color:#f59e0b; font-size:10px; font-weight:bold;">2x</span>
+                <!-- Hardness: how much of the brush works at full strength before it falls off (0: soft over the whole radius) -->
+                <label for="sculpt-hardness-slider" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-top:10px; display:flex; justify-content:space-between;"><span data-i18n="tb_hardness">Hårdhet</span><span id="sculpt-hardness-val" style="color:#a78bfa;">0 %</span></label>
+                <input type="range" id="sculpt-hardness-slider" min="0" max="90" value="0" step="5" oninput="window.setSculptHardness(this.value / 100)" style="width:100%; accent-color:#a78bfa; cursor:pointer;" title="Mjuk kant – hård kant">
+                <div style="display:flex; justify-content:space-between; color:#64748b; font-size:9px; margin-top:-2px;"><span data-i18n="tb_hard_soft">Mjuk</span><span data-i18n="tb_hard_hard">Hård</span></div>
+                <div style="color:#64748b; font-size:10px; line-height:1.35; margin-top:8px;" data-i18n="tb_brush_keys">Å / ¨ ändrar storleken, Shift + Å / ¨ styrkan. Platta till: Alt-klick tar höjden.</div>
             </div>
             
-            <div id="flatten-hud" style="display:none; color:#38bdf8; font-size:11px; font-weight:bold; margin-top:6px; padding:6px 10px; background:#1e293b; border-radius:6px;">Flatten Target: 0.0m</div>
+            <div id="flatten-hud" style="display:none; color:#38bdf8; font-size:11px; font-weight:bold; margin-top:6px; padding:6px 10px; background:#1e293b; border-radius:6px;">Platta till: 0,0 m</div>
 
         </div>
 
@@ -6033,7 +6058,20 @@
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
-        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6].map(function () { return new THREE.Color(); }) }
+        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6].map(function () { return new THREE.Color(); }) },
+        // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
+        // height contours and the slope map of the whole course
+        uBrushOn: { value: 0.0 },
+        uBrushPos: { value: new THREE.Vector2(0, 0) },
+        uBrushR: { value: 6.0 },
+        uBrushHard: { value: 0.0 },     // 0: falloff over the whole radius (the sculpt default), 1: hard edge
+        uBrushSquare: { value: 0.0 },
+        uBrushFill: { value: 1.0 },     // 1: show the falloff as a fill, 0: only the rim
+        uBrushSoftOut: { value: 0.0 },  // Måla: the soft edge outside the radius (gaussian sigma in metres, like the canvas blur)
+        uBrushCol: { value: new THREE.Color(0x38bdf8) },
+        uContour: { value: 0.0 },       // 0..1 opacity
+        uContourStep: { value: 1.0 },   // metres between lines (every 5th is heavier)
+        uSlopeMap: { value: 0.0 }
     };
     let _gdColsKey = '';
     window.syncGroundDetailColors = function () {
@@ -6067,6 +6105,14 @@
         shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
+        ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
+            shader.uniforms[k] = window.terrainShaderUniforms[k];
+        });
+        // the world position of each ground pixel, for the overlays (height contours, slope, the brush)
+        shader.vertexShader = 'varying vec3 vTerrW;\n' + shader.vertexShader.replace(
+            '#include <project_vertex>',
+            '#include <project_vertex>\n            vTerrW = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
         
         shader.fragmentShader = `
             uniform float uPlayMode;
@@ -6080,6 +6126,18 @@
             uniform float uShoreBlend;
             uniform float uDetail;
             uniform vec3 uGdCols[7];   // rough, deep, semi, foregreen, sand, green, fairway
+            uniform float uBrushOn;
+            uniform vec2 uBrushPos;
+            uniform float uBrushR;
+            uniform float uBrushHard;
+            uniform float uBrushSquare;
+            uniform float uBrushFill;
+            uniform float uBrushSoftOut;
+            uniform vec3 uBrushCol;
+            uniform float uContour;
+            uniform float uContourStep;
+            uniform float uSlopeMap;
+            varying vec3 vTerrW;
 
             // value noise for the ground detail (smooth, 0..1)
             float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -6098,6 +6156,60 @@
             }
             ` + shader.fragmentShader;
             
+        // The builder overlays go on the lit colour, so they read the same in sun and shadow
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <dithering_fragment>',
+            `#include <dithering_fragment>
+            vec3 tw = vTerrW;
+            vec3 sn = normalize(cross(dFdx(tw), dFdy(tw)));
+            // the terrain chunks' skirts (terrain-chunks.js) are vertical walls under the seams: they take the slope map's flat colour
+            // and no lines (contours, brush), or the seams would show as lines. Real ground is never this steep at 1 m triangles.
+            float skirt = abs(sn.y) > 0.08 ? 0.0 : 1.0;
+            if (uPlayMode < 0.5) {
+                // Slope of the whole course (percent), from the surface itself: green flat, yellow, orange, red steep
+                if (uSlopeMap > 0.5) {
+                    float ny = clamp(abs(sn.y), 0.001, 1.0);
+                    float pct = skirt > 0.5 ? 0.0 : sqrt(max(1.0 - ny * ny, 0.0)) / ny * 100.0;
+                    vec3 sc = vec3(0.13, 0.77, 0.37);
+                    sc = mix(sc, vec3(0.98, 0.80, 0.08), smoothstep(3.0, 6.0, pct));
+                    sc = mix(sc, vec3(0.98, 0.45, 0.09), smoothstep(8.0, 12.0, pct));
+                    sc = mix(sc, vec3(0.94, 0.27, 0.27), smoothstep(15.0, 22.0, pct));
+                    // flat ground is only tinted, the steeper the stronger
+                    gl_FragColor.rgb = mix(gl_FragColor.rgb, sc, mix(0.22, 0.5, smoothstep(3.0, 15.0, pct)));
+                }
+                // Height contours: thin lines every uContourStep metres, a heavier one every fifth; none on ground that is flat
+                if (uContour > 0.01 && skirt < 0.5) {
+                    float ch = tw.y / uContourStep;
+                    float cfw = fwidth(ch);
+                    float cd = abs(fract(ch - 0.5) - 0.5);
+                    float cl = 1.0 - smoothstep(0.0, max(cfw, 1e-4) * 1.3, cd);
+                    float chM = ch / 5.0;
+                    float cfwM = fwidth(chM);
+                    float cdM = abs(fract(chM - 0.5) - 0.5);
+                    float clM = 1.0 - smoothstep(0.0, max(cfwM, 1e-4) * 1.8, cdM);
+                    float cVis = smoothstep(0.0, 0.004, cfw) * (1.0 - smoothstep(0.35, 0.6, cfw));
+                    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), max(cl * 0.32, clM * 0.62) * cVis * uContour);
+                }
+                // The brush, draped over the ground: its falloff as a soft fill, a crisp rim, and the hard core when it has one
+                if (uBrushOn > 0.5 && skirt < 0.5) {
+                    vec2 bd = tw.xz - uBrushPos;
+                    float bDist = uBrushSquare > 0.5 ? max(abs(bd.x), abs(bd.y)) : length(bd);
+                    float bFw = max(fwidth(bDist), 0.02);
+                    float bInner = uBrushHard * uBrushR;
+                    float bFall = bDist <= bInner ? 1.0 : cos(clamp((bDist - bInner) / max(uBrushR - bInner, 1e-3), 0.0, 1.0) * 1.5707963);
+                    bFall *= 1.0 - step(uBrushR, bDist);
+                    // Måla covers the whole radius and its softness reaches outside it (the canvas shadow blur): show that
+                    if (uBrushSoftOut > 0.0 && bDist > uBrushR) {
+                        float bo = (bDist - uBrushR) / uBrushSoftOut;
+                        bFall = max(bFall, exp(-0.5 * bo * bo));
+                    }
+                    float bRim = 1.0 - smoothstep(bFw * 0.6, bFw * 2.0, abs(bDist - uBrushR));
+                    float bCore = (uBrushHard > 0.03 && uBrushHard < 0.97) ? (1.0 - smoothstep(bFw * 0.5, bFw * 1.6, abs(bDist - bInner))) * 0.45 : 0.0;
+                    float bA = max(bFall * 0.30 * uBrushFill, max(bRim * 0.95, bCore));
+                    gl_FragColor.rgb = mix(gl_FragColor.rgb, uBrushCol, bA);
+                }
+            }`
+        );
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <map_fragment>`,
             `
@@ -11196,6 +11308,7 @@
         // Update display
         let valEl = document.getElementById('brush-size-val');
         if (valEl) valEl.textContent = (currentBrushSize >= 10 ? Math.round(currentBrushSize) : currentBrushSize.toFixed(1)) + 'm';
+        if (typeof window.flashBrushHud === 'function') window.flashBrushHud();
         if(sculptBrushCursor) {
             sculptBrushCursor.geometry.dispose();
             if(currentBrushShape === 'SQUARE') {
@@ -11247,6 +11360,198 @@
         updateBrushSize();
     };
     
+    // ===================== BRUSH & TERRAIN OVERLAYS =====================
+    // The brush is drawn by the terrain shader (uBrush*): it lies on every slope and shows the same falloff the tool uses.
+    // Height contours and the course slope map are drawn there too. syncTerrainOverlays runs every frame from the render loop.
+    window._sculptHardness = 0;   // 0..0.9: the share of the radius that works at full strength
+    window.brushFalloff = function(dist, radius, hardness) {
+        let inner = (hardness || 0) * radius;
+        if (dist <= inner) return 1.0;
+        let t = Math.min(1, (dist - inner) / Math.max(radius - inner, 1e-3));
+        return Math.cos(t * Math.PI / 2);
+    };
+    window.setSculptHardness = function(h) {
+        window._sculptHardness = Math.max(0, Math.min(0.9, +h || 0));
+        let sl = document.getElementById('sculpt-hardness-slider');
+        if (sl && Math.abs(sl.value / 100 - window._sculptHardness) > 0.001) sl.value = Math.round(window._sculptHardness * 100);
+        let v = document.getElementById('sculpt-hardness-val');
+        if (v) v.textContent = Math.round(window._sculptHardness * 100) + ' %';
+        try { localStorage.setItem('golf_sculpt_hardness', String(window._sculptHardness)); } catch (e) { /* not remembered */ }
+        window.flashBrushHud();
+    };
+    try { let hs = parseFloat(localStorage.getItem('golf_sculpt_hardness')); if (hs >= 0) window._sculptHardness = Math.min(0.9, hs); } catch (e) { /* default */ }
+
+    window._flattenLockY = null;   // Platta till: a height taken with Alt-click
+    window.flattenHudText = function() {
+        let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        let y = (window.sculptAnchorY != null) ? window.sculptAnchorY : (window._flattenLockY || 0);
+        return (sv ? 'Platta till: ' : 'Flatten to: ') + y.toFixed(1).replace('.', sv ? ',' : '.') + ' m' +
+            (window._flattenLockY != null ? (sv ? ' (låst, Alt-klick för ny)' : ' (locked, Alt-click for new)') : '');
+    };
+
+    // which tools draw their brush on the ground (the others keep the ring mesh: objects, splines, stamps, polygons)
+    const SHADER_BRUSH_TOOLS = ['SCULPT', 'SMOOTH', 'FLATTEN', 'RIDGE', 'NOISE', 'RAMP', 'WATER', 'PAINT'];
+    const CONTOUR_AUTO_TOOLS = ['SCULPT', 'SMOOTH', 'FLATTEN', 'RIDGE', 'NOISE', 'RAMP', 'MTN', 'WATER'];
+    function shaderBrushTool() {
+        return SHADER_BRUSH_TOOLS.indexOf(currentTool) >= 0 && !(currentTool === 'PAINT' && window._paintToolMode === 'POLYGON');
+    }
+    function brushColorHex(dir) {
+        if (currentTool === 'PAINT') return (typeof currentBuildColor !== 'undefined') ? currentBuildColor : 0xffffff;
+        if (currentTool === 'WATER') return dir < 0 ? 0xf59e0b : 0x0ea5e9;
+        if (currentTool === 'SMOOTH') return 0xe2e8f0;
+        if (currentTool === 'FLATTEN') return 0xa78bfa;
+        return dir < 0 ? 0xf59e0b : 0x38bdf8;   // raise blue, lower amber
+    }
+    // the direction the next stroke takes: the running one, else Shift / right button / the panel's raise-lower switch
+    function brushDir() {
+        if (isSculpting) return sculptDirection;
+        let base = (window.ipadSculptDir === -1) ? -1 : 1;
+        return window._shiftHeld ? -base : base;
+    }
+
+    // Height contours: 'AUTO' (while shaping the ground), 'ON' or 'OFF'; the course slope map on / off. Both remembered.
+    try { window._contourMode = localStorage.getItem('golf_contours') || 'AUTO'; } catch (e) { window._contourMode = 'AUTO'; }
+    if (['AUTO', 'ON', 'OFF'].indexOf(window._contourMode) < 0) window._contourMode = 'AUTO';
+    window._slopeMapOn = false;
+    window.cycleContours = function() {
+        window._contourMode = window._contourMode === 'AUTO' ? 'ON' : (window._contourMode === 'ON' ? 'OFF' : 'AUTO');
+        try { localStorage.setItem('golf_contours', window._contourMode); } catch (e) { /* not remembered */ }
+        window.syncOverlayMenu();
+        let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        let w = { AUTO: sv ? 'när du formar' : 'while shaping', ON: sv ? 'på' : 'on', OFF: sv ? 'av' : 'off' }[window._contourMode];
+        if (typeof showBuildToast === 'function') showBuildToast((sv ? 'Höjdkurvor: ' : 'Contours: ') + w, '#94a3b8');
+    };
+    window.toggleCourseSlopeMap = function(on) {
+        window._slopeMapOn = (typeof on === 'boolean') ? on : !window._slopeMapOn;
+        window.syncOverlayMenu();
+    };
+    window.syncOverlayMenu = function() {
+        let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        let cb = document.getElementById('btn-contour-toggle');
+        if (cb) {
+            cb.classList.toggle('is-on', window._contourMode !== 'OFF');
+            cb.setAttribute('aria-checked', window._contourMode !== 'OFF' ? 'true' : 'false');
+            let st = document.getElementById('contour-btn-state');
+            if (st) st.textContent = { AUTO: sv ? 'Auto' : 'Auto', ON: sv ? 'På' : 'On', OFF: sv ? 'Av' : 'Off' }[window._contourMode];
+        }
+        let sb = document.getElementById('btn-course-slope-toggle');
+        if (sb) {
+            sb.classList.toggle('is-on', !!window._slopeMapOn);
+            sb.setAttribute('aria-checked', window._slopeMapOn ? 'true' : 'false');
+        }
+        let lg = document.getElementById('course-slope-legend');
+        if (lg) lg.style.display = window._slopeMapOn ? 'flex' : 'none';
+        if (typeof window.syncViewMenuIndicator === 'function') window.syncViewMenuIndicator();
+    };
+
+    // The label by the cursor: size, strength (sculpt tools) and the height under the brush
+    let brushHud = null, brushHudFlashT = 0;
+    function ensureBrushHud() {
+        if (brushHud) return brushHud;
+        brushHud = document.createElement('div');
+        brushHud.id = 'brush-hud';
+        brushHud.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(brushHud);
+        return brushHud;
+    }
+    window.flashBrushHud = function() { brushHudFlashT = performance.now(); };
+    window._pointerOverCanvas = false;
+    window._pointerXY = { x: 0, y: 0 };
+    window.addEventListener('pointermove', function(e) {
+        window._pointerOverCanvas = (e.target === renderer.domElement);
+        window._pointerXY = { x: e.clientX, y: e.clientY };
+        window._penPressure = (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : null;
+    }, { passive: true });
+    window.addEventListener('pointerdown', function(e) {
+        window._penPressure = (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : null;
+    }, { passive: true, capture: true });
+    renderer.domElement.addEventListener('pointerleave', function() { window._pointerOverCanvas = false; });
+    window.addEventListener('keydown', function(e) { if (e.key === 'Shift') window._shiftHeld = true; });
+    window.addEventListener('keyup', function(e) { if (e.key === 'Shift') window._shiftHeld = false; });
+    window.addEventListener('blur', function() { window._shiftHeld = false; });
+
+    function fmtNum(v, dec, sv) { return v.toFixed(dec).replace('.', sv ? ',' : '.'); }
+    window.syncTerrainOverlays = function() {
+        let U = window.terrainShaderUniforms;
+        if (!U || !U.uBrushOn) return;
+        let build = (typeof appMode !== 'undefined' && appMode === 'BUILD');
+        let onGround = build && sculptBrushCursor.visible && shaderBrushTool();
+        // the ring mesh stays the tool's "brush is here" flag; on the ground the shader draws it instead
+        sculptBrushCursor.material.visible = !onGround;
+        U.uBrushOn.value = onGround ? 1.0 : 0.0;
+        let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        if (onGround) {
+            let dir = brushDir();
+            U.uBrushPos.value.set(sculptBrushCursor.position.x, sculptBrushCursor.position.z);
+            U.uBrushR.value = currentBrushSize;
+            U.uBrushSquare.value = currentBrushShape === 'SQUARE' ? 1.0 : 0.0;
+            let hard = window._sculptHardness, softOut = 0;
+            if (currentTool === 'PAINT') {
+                // the paint stamp is opaque to the radius; below full edge hardness it blurs outward by radius·(1 − hardness)
+                let ph = (window.currentBrushHardness !== undefined) ? window.currentBrushHardness : 1.0;
+                hard = 1.0;
+                softOut = ph < 1.0 ? currentBrushSize * (1.0 - ph) : 0;
+            }
+            else if (currentTool === 'WATER') hard = 0;
+            U.uBrushHard.value = hard;
+            U.uBrushSoftOut.value = softOut;
+            U.uBrushFill.value = 1.0;
+            U.uBrushCol.value.setHex(brushColorHex(dir));
+        }
+        // contours: on, or while shaping the ground; their spacing follows the zoom
+        let cOn = build && (window._contourMode === 'ON' || (window._contourMode === 'AUTO' && CONTOUR_AUTO_TOOLS.indexOf(currentTool) >= 0));
+        let cTarget = cOn ? (window._contourMode === 'ON' ? 1.0 : 0.85) : 0.0;
+        U.uContour.value += (cTarget - U.uContour.value) * 0.2;   // fades in and out
+        if (U.uContour.value < 0.01) U.uContour.value = cTarget > 0 ? 0.011 : 0.0;
+        let camD = (typeof controls !== 'undefined' && controls && controls.target) ? camera.position.distanceTo(controls.target) : 100;
+        U.uContourStep.value = camD < 45 ? 0.5 : (camD < 110 ? 1 : (camD < 260 ? 2 : (camD < 600 ? 5 : 10)));
+        U.uSlopeMap.value = (build && window._slopeMapOn) ? 1.0 : 0.0;
+
+        // the label by the cursor
+        let hud = ensureBrushHud();
+        let show = onGround && window._pointerOverCanvas && !(window.matchMedia && window.matchMedia('(hover: none)').matches && !isSculpting);
+        if (!show) { if (hud.style.display !== 'none') hud.style.display = 'none'; return; }
+        let parts = [(currentBrushSize >= 10 ? Math.round(currentBrushSize) : fmtNum(currentBrushSize, 1, sv)) + ' m'];
+        if (currentTool !== 'PAINT' && currentTool !== 'WATER') {
+            let st = document.getElementById('strength-slider');
+            parts.push((sv ? 'styrka ' : 'strength ') + (st ? st.value * 10 : 20) + ' %');
+            if (window._sculptHardness > 0) parts.push((sv ? 'hård ' : 'hard ') + Math.round(window._sculptHardness * 100) + ' %');
+        }
+        if (typeof lastHitPoint !== 'undefined' && lastHitPoint) {
+            let y = (currentTool === 'FLATTEN' && window.sculptAnchorY != null && isSculpting) ? window.sculptAnchorY : lastHitPoint.y;
+            parts.push((y >= 0 ? '+' : '−') + fmtNum(Math.abs(y), 1, sv) + ' m');
+        }
+        if (window._penPressure != null && isSculpting) parts.push((sv ? 'tryck ' : 'pressure ') + Math.round(window._penPressure * 100) + ' %');
+        let txt = parts.join(' · ');
+        if (hud.textContent !== txt) hud.textContent = txt;
+        hud.style.display = 'block';
+        hud.style.transform = 'translate(' + Math.round(window._pointerXY.x + 18) + 'px,' + Math.round(window._pointerXY.y + 18) + 'px)';
+        hud.classList.toggle('is-flash', performance.now() - brushHudFlashT < 450);
+    };
+
+    // Å / ¨ (the [ ] keys): brush size; with Shift the strength. Physical keys, so they sit next to P on every layout.
+    window.addEventListener('keydown', function(e) {
+        if (typeof appMode === 'undefined' || appMode !== 'BUILD') return;
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        let dirKey = (e.code === 'BracketLeft' || e.key === '[') ? -1 : ((e.code === 'BracketRight' || e.key === ']') ? 1 : 0);
+        if (!dirKey) return;
+        if (!shaderBrushTool() && !sculptBrushCursor.visible) return;
+        e.preventDefault();
+        if (e.shiftKey) {
+            let st = document.getElementById('strength-slider');
+            if (st) { st.value = Math.max(+st.min, Math.min(+st.max, +st.value + dirKey)); st.dispatchEvent(new Event('input', { bubbles: true })); }
+        } else {
+            let sl = document.getElementById('brush-slider');
+            if (sl) { sl.value = Math.max(0, Math.min(100, +sl.value + dirKey * 4)); updateBrushSize(); }
+        }
+        window.flashBrushHud();
+    });
+    // the remembered hardness and overlay choices on the panel and in the Visa menu
+    window.setSculptHardness(window._sculptHardness);
+    window.syncOverlayMenu();
+    window.addEventListener('golf_lang_changed', function() { window.syncOverlayMenu(); });
+
     window.setNoisePattern = function(pattern, btn) {
         window.currentNoisePattern = pattern;
         document.querySelectorAll('.noise-pat-btn').forEach(b => { b.style.background = '#334155'; b.style.color = '#94a3b8'; });
@@ -12336,6 +12641,16 @@
             // Legacy handler — no longer reachable from UI
         } else if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && window._propsToolMode === 'BRUSH') || currentTool === 'RAMP') {
             if (e.button !== 0 && e.button !== 2) return; // SF-08: Only Left & Right buttons mutate terrain
+            // Platta till: Alt-click takes the height under the cursor as the level to flatten to, without a stroke
+            if (currentTool === 'FLATTEN' && e.altKey && e.button === 0 && lastHitPoint) {
+                window._flattenLockY = lastHitPoint.y;
+                window.sculptAnchorY = lastHitPoint.y;
+                let fHudPick = document.getElementById('flatten-hud');
+                if (fHudPick) { fHudPick.style.display = 'block'; fHudPick.textContent = window.flattenHudText(); }
+                if (typeof showBuildToast === 'function') showBuildToast(window.flattenHudText(), '#a78bfa');
+                controls.enabled = false;
+                return;
+            }
             if (isSculpting && activeSculptPointerId !== null && e.pointerId !== activeSculptPointerId) return; // a second finger must not restart the running stroke
             activeSculptPointerId = e.pointerId; // SF-09: Bind active pointer
             try {
@@ -12374,7 +12689,8 @@
             
             // SF-02: Lock target height from first click for Flatten
             if (currentTool === 'FLATTEN' && lastHitPoint) {
-                window.sculptAnchorY = lastHitPoint.y;
+                // a height taken with Alt-click (window._flattenLockY) wins over the height where the stroke starts
+                window.sculptAnchorY = (window._flattenLockY != null) ? window._flattenLockY : lastHitPoint.y;
                 if (window.terrainFloorEnabled !== false) {
                     let floorH = (window.terrainFloorLevel != null) ? window.terrainFloorLevel : -2.0;
                     if (window.sculptAnchorY < floorH) window.sculptAnchorY = floorH;
@@ -12382,7 +12698,7 @@
                 let fHud = document.getElementById('flatten-hud');
                 if (fHud) {
                     fHud.style.display = 'block';
-                    fHud.textContent = 'Flatten Target: ' + window.sculptAnchorY.toFixed(1) + 'm';
+                    fHud.textContent = window.flattenHudText();
                 }
             }
             
@@ -12980,6 +13296,7 @@
         }
 
         let prevTool = currentTool;
+        if (toolName !== 'FLATTEN') window._flattenLockY = null;   // an Alt-click height belongs to that one use of Platta till
 
         // Reset active sculpting state to prevent phantom painting/sculpting
         finalizeSculptStroke({ save: true });
@@ -14205,6 +14522,18 @@
             return;
         }
 
+        // Height contours (Auto / On / Off) with 'H', the slope map of the whole course with 'K'
+        if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            if (typeof window.cycleContours === 'function') window.cycleContours();
+            return;
+        }
+        if (e.key.toLowerCase() === 'k' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            e.preventDefault();
+            if (typeof window.toggleCourseSlopeMap === 'function') window.toggleCourseSlopeMap();
+            return;
+        }
+
         // Toggle Green Slope Grid with 'L'
         if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();
@@ -14862,7 +15191,7 @@
             if(fHud) {
                 if(currentTool === 'FLATTEN') {
                     fHud.style.display = 'block';
-                    fHud.textContent = 'Flatten Target: ' + window.sculptAnchorY.toFixed(1) + 'm';
+                    fHud.textContent = window.flattenHudText();
                 } else {
                     fHud.style.display = 'none';
                 }
@@ -14988,7 +15317,11 @@
 
         // SF-07: Match actual radius to visual brush cursor (1:1)
         let radius = currentBrushSize;
-        let strength = (window.sculptStrength || 0.02) * sculptDirection * dtScale; 
+        // a pen presses harder or lighter (Apple Pencil, drawing tablets); mouse and finger always work at full strength
+        let penScale = (window._penPressure != null) ? (0.15 + 0.85 * window._penPressure) : 1.0;
+        // the strength every terrain tool works from (Forma, Jämna ut, Platta till, Ås), with the pen's pressure in it
+        let toolStrength = (window.sculptStrength || 0.02) * penScale;
+        let strength = toolStrength * sculptDirection * dtScale; 
         
         let updatePos = false;
         
@@ -15205,7 +15538,8 @@
 
             
             if (dist < radius) {
-                let falloff = Math.cos((dist/radius) * (Math.PI/2));
+                // the brush falloff, with the hardness of the sculpt brush (water keeps its soft edge); the brush on the ground shows the same
+                let falloff = window.brushFalloff(dist, radius, currentTool === 'WATER' ? 0 : window._sculptHardness);
                 
                 if (currentTool === 'SCULPT') {
                     positions[i*3 + 2] += strength * falloff;
@@ -15228,7 +15562,7 @@
                         let localAvg = nSum / nCount;
                         // SF-14: Strength-controlled smoothing scaled with brush size and dtScale
                         let sizeBoost = Math.max(1, currentBrushSize / 6);
-                        let strVal = window.sculptStrength ? (window.sculptStrength * 15) : 0.3; // baseline 2x = 0.02 * 15 = 0.3
+                        let strVal = toolStrength * 15; // baseline 2x = 0.02 * 15 = 0.3
                         let baseAlpha = Math.min(strVal * sizeBoost * falloff, 0.95);
                         let smoothFactor = 1.0 - Math.pow(Math.max(0, 1.0 - baseAlpha), dtScale);
                         smoothFactor = Math.min(Math.max(smoothFactor, 0), 0.95);
@@ -15295,7 +15629,7 @@
                 } else if (currentTool === 'FLATTEN') {
                     // SF-02 & SF-14: Locked anchor height with dtScale and strength control
                     let targetY = (window.sculptAnchorY !== null && window.sculptAnchorY !== undefined) ? window.sculptAnchorY : p2.y;
-                    let strVal = window.sculptStrength ? (window.sculptStrength * 10) : 0.2; // baseline 2x = 0.02 * 10 = 0.2
+                    let strVal = toolStrength * 10; // baseline 2x = 0.02 * 10 = 0.2
                     let baseRate = Math.min(strVal * falloff, 0.95);
                     let flattenRate = 1.0 - Math.pow(Math.max(0, 1.0 - baseRate), dtScale);
                     flattenRate = Math.min(Math.max(flattenRate, 0), 0.95);
@@ -15314,7 +15648,7 @@
                     let side = Math.sign(dotDiff);
                     let distToLine = Math.abs(dotDiff);
                     let ridgeProfile = Math.min(distToLine / 1.5, 1.0);
-                    let strVal = window.sculptStrength ? (window.sculptStrength * 2.5) : 0.05; // baseline 2x = 0.02 * 2.5 = 0.05
+                    let strVal = toolStrength * 2.5; // baseline 2x = 0.02 * 2.5 = 0.05
                     let ridgeStep = strVal * sculptDirection * dtScale;
                     positions[i*3 + 2] += side * ridgeStep * ridgeProfile * falloff;
                     updatePos = true;
@@ -16108,6 +16442,7 @@ window.triggerExplosion = function(x, y, z) {
         }
 
         applySculpting(dt);
+        if (typeof window.syncTerrainOverlays === 'function') window.syncTerrainOverlays();
         if (isSculpting && sculptBrushCursor && sculptBrushCursor.visible && window.getTerrainHeight) {
             sculptBrushCursor.position.y = window.getTerrainHeight(sculptBrushCursor.position.x, sculptBrushCursor.position.z) + 0.5;
         }
