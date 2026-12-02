@@ -27,6 +27,7 @@
   "CombineCore:object",
   "CombinePlay:object",
   "CourseMap:object",
+  "DockIcons:object",
   "ENABLE_ORGANIC_NOISE:boolean",
   "FEATURE_FLAGS:object",
   "FairwayStudio:object",

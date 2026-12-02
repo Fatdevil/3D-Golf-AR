@@ -1490,6 +1490,53 @@ async function setupContext(browser, viewport, extraOpts) {
     /repeating-linear-gradient/.test(samples.green) && /svg/.test(samples.green) && /svg/.test(samples.rough) && /svg/.test(samples.bunker) &&
     /radial-gradient/.test(samples.water) && /repeating-linear-gradient/.test(samples.ob) && samples.color !== 'rgba(0, 0, 0, 0)',
     JSON.stringify({ green: samples.green.slice(0, 60), rough: samples.rough.slice(0, 40), color: samples.color }));
+  // the dock's emoji are line icons, also in text the scripts write as they run (the hole step's header, the next-step card)
+  const known = await ppage.evaluate(function () { return window.DockIcons.known(); });
+  const iconized = await ppage.evaluate(function (keys) {
+    const out = {};
+    const leftIn = function (root) {
+      const txt = root ? root.innerText : '';
+      return keys.filter(function (k) { return txt.indexOf(k) >= 0; });
+    };
+    ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV'].forEach(function (t) {
+      setTool(t);
+      out[t] = null;
+    });
+    return new Promise(function (res) {
+      setTimeout(function () {
+        ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV'].forEach(function (t) {
+          setTool(t);
+        });
+        // a step switch writes its header icon again (setSmartBuilderType sets ⛳ / 🏖️ as text)
+        setTool('SMART_BUILDER');
+        selectHoleComponent('BUNKER');
+        setTimeout(function () {
+          const dock = document.getElementById('builder-dock-scroll');
+          res({ left: leftIn(dock), icons: dock.querySelectorAll('.dock-ico').length, dots: dock.querySelectorAll('.dock-dot').length,
+            header: document.getElementById('sb-context-icon').querySelector('.dock-ico') ? 'icon' : document.getElementById('sb-context-icon').textContent,
+            hintLeft: leftIn(document.getElementById('tool-hints')) });
+        }, 50);
+      }, 50);
+    });
+  }, known);
+  check('the dock\'s known emoji are line icons, also in text written later (the step header after a switch); none left in the dock or the hint box',
+    iconized.left.length === 0 && iconized.hintLeft.length === 0 && iconized.icons > 20 && iconized.header === 'icon', JSON.stringify(iconized));
+
+  // Objekt: one row of categories; Byggblock is in it for everyone and opens the building blocks catalogue, with the block builder a button there
+  const objects = await ppage.evaluate(function () {
+    if (document.getElementById('left-flyout-toolbar').classList.contains('pro-mode')) toggleProMode();
+    setTool('PROPS');
+    const tabs = getComputedStyle(document.getElementById('props-category-tabs')).display;
+    const btn = document.getElementById('flyout-obj-blocks');
+    const shown = getComputedStyle(btn).display !== 'none' && btn.offsetParent !== null;
+    btn.click();
+    const helper = document.getElementById('props-block-builder-helper');
+    return { tabs: tabs, blocksShownBasic: shown, tool: currentTool, cat: window._activePropsCategory, active: btn.classList.contains('active'),
+      helper: getComputedStyle(helper).display };
+  });
+  check('Objekt has one row of categories; Byggblock is in it in the basic mode and opens the blocks catalogue (the block builder a button there)',
+    objects.tabs === 'none' && objects.blocksShownBasic && objects.tool === 'PROPS' && objects.cat === 'BLOCKS' && objects.active && objects.helper === 'block',
+    JSON.stringify(objects));
   await ppage.evaluate(function () { window._pause3D = true; });
   await ppage.waitForTimeout(100);
   await ppage.close();
