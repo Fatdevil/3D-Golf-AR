@@ -1202,25 +1202,28 @@ async function setupContext(browser, viewport, extraOpts) {
     JSON.stringify({ hillTop, picked, flatSpot, flatAfter }));
   // a light pen works lighter in Platta till too (the pressure scales every terrain tool, not only Forma): two equal flat spots,
   // one stroke held still at full strength and one at 10 % pressure, toward the same locked height
+  // Real pen strokes through Chromium's input (pointerType pen, the pressure as force), each held for the same few frames
+  const tcdp = await ctxT.newCDPSession(tpage);
   const flatPress = async function (x, y, pressure) {
     await tpage.mouse.move(x, y);
     await frames(5);
     const p = await tpage.evaluate(function () { return { x: lastHitPoint.x, z: lastHitPoint.z, y0: window.getTerrainHeight(lastHitPoint.x, lastHitPoint.z) }; });
-    await tpage.mouse.down();
-    // the same number of frames for both strokes (the software renderer's frame times vary too much for a fixed time)
-    await tpage.evaluate(function (pr) {
-      window._penPressure = pr;
-      return new Promise(function (res) { let n = 0; (function f() { if (++n > 4) res(); else requestAnimationFrame(f); })(); });
-    }, pressure);
-    await tpage.mouse.up();
-    return tpage.evaluate(function (q) { return window.getTerrainHeight(q.x, q.z) - q.y0; }, p);
+    await tcdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x, y: y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'pen', force: pressure });
+    const read = await tpage.evaluate(function () {
+      const v = window._penPressure;
+      return new Promise(function (res) { let n = 0; (function f() { if (++n > 3) res(v); else requestAnimationFrame(f); })(); });
+    });
+    await tcdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x, y: y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'pen', force: 0 });
+    const rise = await tpage.evaluate(function (q) { return window.getTerrainHeight(q.x, q.z) - q.y0; }, p);
+    return { rise: rise, read: read };
   };
-  await tpage.evaluate(function () { const st = document.getElementById('strength-slider'); st.value = 3; st.dispatchEvent(new Event('input')); });
-  await flatPress(1240, 250, null);   // a first stroke takes the undo snapshot (a long frame): warm up away from the measured spots
-  const riseFull = await flatPress(1120, 300, null);   // untouched ground, away from the hill and the earlier strokes
-  const riseLight = await flatPress(1230, 330, 0.01);
-  check('pen pressure scales Platta till as well: a light stroke rises much less than a full one toward the same height',
-    riseFull > 0.05 && riseLight > 0 && riseLight < riseFull * 0.6, JSON.stringify({ riseFull, riseLight }));
+  await tpage.evaluate(function () { const st = document.getElementById('strength-slider'); st.value = 1; st.dispatchEvent(new Event('input')); });
+  await flatPress(1240, 250, 1.0);   // a first stroke takes the undo snapshot (a long frame): warm up away from the measured spots
+  const full = await flatPress(1120, 300, 1.0);   // untouched ground, away from the hill and the earlier strokes
+  const light = await flatPress(1230, 330, 0.05);
+  check('pen pressure scales Platta till as well: a light pen stroke rises much less than a full one in the same number of frames',
+    Math.abs(full.read - 1) < 1e-6 && Math.abs(light.read - 0.05) < 1e-6 && full.rise > 0.05 && light.rise > 0 && light.rise < full.rise * 0.6,
+    JSON.stringify({ full, light }));
   await tpage.evaluate(function () { window._penPressure = null; setTool('SCULPT'); });
 
   // a pen's pressure is read (and drives the strength); a mouse clears it
