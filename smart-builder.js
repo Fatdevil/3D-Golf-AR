@@ -6945,14 +6945,21 @@ window.executeSplineMountain = function() {
     let lastSig = '';
 
     function tr(key, fb) { return (window.t && window.t(key) !== key) ? window.t(key) : fb; }
+    function count(arr) { return (arr || []).filter(function(o) { return o && o.points && o.points.length >= 3; }).length; }
     function built(hole) {
-        let has = function(arr) { return (arr || []).some(function(o) { return o && o.points && o.points.length >= 3; }); };
         return {
             tee: !!(hole.tees && (hole.tees.red || hole.tees.yellow || hole.tees.white || hole.tees.black)),
             green: !!(hole.flag || hole.greenData),
-            fairway: has(hole.fairways),
-            bunker: has(hole.bunkers)
+            fairway: count(hole.fairways) > 0,
+            bunker: count(hole.bunkers) > 0
         };
+    }
+    // how many of a step are built, shown as "✓ Klar (2)" when there is more than one
+    function builtCount(hole, k) {
+        if (k === 'fairway') return count(hole.fairways);
+        if (k === 'bunker') return count(hole.bunkers);
+        if (k === 'tee') return Math.max(1, count(hole.teeBoxes));
+        return 1;
     }
 
     window.updateHoleMenu = function(force) {
@@ -6968,7 +6975,8 @@ window.executeSplineMountain = function() {
         let planned = !!(window.hasPlannedGreen && window.hasPlannedGreen());
         let hp = window._hgParts || {};
         let keptPlan = window._bpKeep && window._bpKeep.sketches ? window._bpKeep.sketches.length : 0;   // a map plan not built yet
-        let sig = [lang, window.currentHoleIndex, par, sk, b.tee, b.green, b.fairway, b.bunker, !!hole.aimPoint, planned, keptPlan,
+        let counts = { tee: builtCount(hole, 'tee'), green: 1, fairway: builtCount(hole, 'fairway'), bunker: builtCount(hole, 'bunker') };
+        let sig = [lang, window.currentHoleIndex, par, sk, b.tee, b.green, b.fairway, b.bunker, counts.tee, counts.fairway, counts.bunker, !!hole.aimPoint, planned, keptPlan,
             hp.tee, hp.fairway, hp.green, hp.greenBunkers, hp.fairwayBunkers].join('|');
         if (!force && sig === lastSig) return;
         lastSig = sig;
@@ -6980,14 +6988,18 @@ window.executeSplineMountain = function() {
             fairway: b.fairway ? 'done' : (par >= 4 && !sk ? 'need' : 'opt'),
             bunker: b.bunker ? 'done' : 'opt'
         };
-        let sym = { done: ['✓', '#4ade80'], need: ['●', '#f59e0b'], opt: ['○', '#64748b'] };
+        // the step list: "✓ Klar" (with the count when there are more), "● Behövs" or "○ Valfri"
+        let sym = { done: '✓', need: '●', opt: '○' };
+        let words = { done: tr('hm_done', 'Klar'), need: tr('hm_needed', 'Behövs'), opt: tr('hm_optional', 'Valfri') };
         let titles = { done: tr('hm_built', 'Byggd'), need: tr('hm_needed', 'Behövs'), opt: tr('hm_optional', 'Valfri') };
         ['tee', 'green', 'fairway', 'bunker'].forEach(function(k) {
             let el = document.getElementById('hm-mark-' + k);
             if (!el) return;
-            el.textContent = sym[marks[k]][0];
-            el.style.color = sym[marks[k]][1];
-            el.title = titles[marks[k]];
+            let m = marks[k];
+            el.textContent = sym[m] + ' ' + words[m] + ((m === 'done' && counts[k] > 1) ? ' (' + counts[k] + ')' : '');
+            el.dataset.state = m;
+            el.title = titles[m];
+            el.style.color = '';
         });
 
         let name = { tee: 'Tee', green: 'Green', fairway: 'Fairway', bunker: 'Bunker' };
