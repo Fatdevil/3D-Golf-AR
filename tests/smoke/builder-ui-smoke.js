@@ -1092,6 +1092,170 @@ async function setupContext(browser, viewport, extraOpts) {
   await apage.close();
   await ctxAcc.close();
 
+  currentStep = 'terrain-brush';
+  // ---- The brush on the ground, hardness, the label by the cursor, keys, Alt-click height, pen pressure, contours, course slope ----
+  const ctxT = await setupContext(browser, { width: 1280, height: 800 });
+  const tpage = await ctxT.newPage();
+  tpage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
+  await tpage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
+  await tpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await tpage.waitForTimeout(1500);
+  await tpage.evaluate(function () {
+    try { localStorage.removeItem('golf_contours'); localStorage.removeItem('golf_sculpt_hardness'); } catch (e) {}
+    window._contourMode = 'AUTO';
+    window.setSculptHardness(0);
+    camera.position.set(0, 60, 95);
+    controls.target.set(0, 0, 0);
+    controls.update();
+  });
+  const frames = function (n) { return tpage.evaluate(function (k) { return new Promise(function (res) { let i = 0; (function f() { if (++i >= k) res(); else requestAnimationFrame(f); })(); }); }, n || 20); };
+  await tpage.click('#tool-sculpt-group');
+  await tpage.evaluate(function () {
+    const b = document.getElementById('brush-slider'); b.value = 55; updateBrushSize();
+    const st = document.getElementById('strength-slider'); st.value = 8; st.dispatchEvent(new Event('input'));
+  });
+  // a hill to read: three real strokes
+  for (let r = 0; r < 3; r++) {
+    await tpage.mouse.move(700, 470);
+    await tpage.mouse.down();
+    for (let i = 0; i < 25; i++) { await tpage.mouse.move(690 + (i % 5) * 6, 462 + Math.floor(i / 5) * 4); await tpage.waitForTimeout(40); }
+    await tpage.mouse.up();
+  }
+  await tpage.mouse.move(980, 560);
+  await frames(30);
+  const brush = await tpage.evaluate(function () {
+    const U = window.terrainShaderUniforms, hud = document.getElementById('brush-hud');
+    return { on: U.uBrushOn.value, r: U.uBrushR.value, size: Math.round(currentBrushSize * 10) / 10, ringDrawn: sculptBrushCursor.material.visible,
+      px: Math.round(U.uBrushPos.value.x), cx: Math.round(sculptBrushCursor.position.x), hud: hud ? hud.textContent : null, hudShown: hud ? hud.style.display : null,
+      contour: Math.round(U.uContour.value * 100) / 100, step: U.uContourStep.value };
+  });
+  check('sculpt: the brush is drawn on the ground by the terrain shader (not the ring mesh), at the cursor, with its size; contours fade in while shaping',
+    brush.on === 1 && Math.abs(brush.r - brush.size) < 0.01 && brush.ringDrawn === false && Math.abs(brush.px - brush.cx) <= 1 && brush.contour > 0.6 && brush.step > 0,
+    JSON.stringify(brush));
+  check('the label by the cursor gives size, strength and the height under the brush',
+    brush.hudShown === 'block' && /^\d+ m · styrka 80 % · [+−]\d+,\d m$/.test(brush.hud || ''), brush.hud);
+
+  // Å / ¨ (BracketLeft / BracketRight) change the size, with Shift the strength
+  const sizeBefore = await tpage.evaluate(function () { return currentBrushSize; });
+  await tpage.keyboard.press('BracketRight');
+  await tpage.keyboard.press('BracketRight');
+  const sizeUp = await tpage.evaluate(function () { return currentBrushSize; });
+  await tpage.keyboard.press('BracketLeft');
+  const sizeDown = await tpage.evaluate(function () { return currentBrushSize; });
+  await tpage.keyboard.down('Shift');
+  await tpage.keyboard.press('BracketLeft');
+  await tpage.keyboard.up('Shift');
+  await frames(5);
+  const strengthAfter = await tpage.evaluate(function () { return { slider: +document.getElementById('strength-slider').value, sculpt: window.sculptStrength, hud: document.getElementById('brush-hud').textContent }; });
+  check('Å / ¨ grow and shrink the brush; Shift + Å lowers the strength (slider, tool and label agree)',
+    sizeUp > sizeBefore && sizeDown < sizeUp && sizeDown > sizeBefore && strengthAfter.slider === 7 && Math.abs(strengthAfter.sculpt - 0.07) < 1e-9 && /styrka 70 %/.test(strengthAfter.hud),
+    JSON.stringify({ sizeBefore, sizeUp, sizeDown, strengthAfter }));
+
+  // Hardness: the falloff keeps full strength inside the hard core; the shader gets the same value
+  const hard = await tpage.evaluate(function () {
+    window.setSculptHardness(0.5);
+    const f = window.brushFalloff;
+    return { core: f(4, 10, 0.5), mid: Math.round(f(7.5, 10, 0.5) * 1000) / 1000, edge: Math.round(f(10, 10, 0.5) * 1000) / 1000, soft: Math.round(f(4, 10, 0) * 1000) / 1000,
+      uniform: window.terrainShaderUniforms.uBrushHard.value, label: document.getElementById('sculpt-hardness-val').textContent, slider: +document.getElementById('sculpt-hardness-slider').value };
+  });
+  await frames(3);
+  const hardU = await tpage.evaluate(function () { return window.terrainShaderUniforms.uBrushHard.value; });
+  // a stroke with a hard brush raises its core evenly: two points inside the core rise the same
+  const hardStroke = await tpage.evaluate(function () {
+    const b = document.getElementById('brush-slider'); b.value = 40; updateBrushSize();
+    return { r: currentBrushSize };
+  });
+  await tpage.mouse.move(980, 600);
+  await frames(5);
+  const hit = await tpage.evaluate(function () { return { x: lastHitPoint.x, z: lastHitPoint.z }; });
+  const h0 = await tpage.evaluate(function (p) { return [window.getTerrainHeight(p.x, p.z), window.getTerrainHeight(p.x + 3, p.z)]; }, hit);
+  await tpage.mouse.down();
+  await tpage.waitForTimeout(600);
+  await tpage.mouse.up();
+  const h1 = await tpage.evaluate(function (p) { return [window.getTerrainHeight(p.x, p.z), window.getTerrainHeight(p.x + 3, p.z)]; }, hit);
+  const rise = [h1[0] - h0[0], h1[1] - h0[1]];
+  check('hardness: the falloff keeps full strength in the hard core (also in a real stroke) and the brush on the ground shows the same hardness',
+    hard.core === 1 && hard.mid > 0.6 && hard.mid < 0.8 && hard.edge < 0.001 && hard.soft < 0.9 && hardU === 0.5 && hard.label === '50 %' && hard.slider === 50 &&
+    rise[0] > 0.05 && Math.abs(rise[0] - rise[1]) / rise[0] < 0.15,
+    JSON.stringify({ hard, hardU, r: hardStroke.r, rise }));
+  await tpage.evaluate(function () { window.setSculptHardness(0); });
+
+  // Platta till: Alt-click takes the height (no change to the ground), the next stroke flattens to it
+  const flat = await tpage.evaluate(function () { setTool('FLATTEN'); return { undo: document.getElementById('topbar-btn-undo').style.opacity }; });
+  await tpage.mouse.move(700, 470);
+  await frames(5);
+  const hillTop = await tpage.evaluate(function () { return { y: lastHitPoint.y, hills: window.getTerrainHeight(lastHitPoint.x, lastHitPoint.z) }; });
+  await tpage.keyboard.down('Alt');
+  await tpage.mouse.click(700, 470);
+  await tpage.keyboard.up('Alt');
+  const picked = await tpage.evaluate(function () { return { lock: window._flattenLockY, sculpting: isSculpting, hud: document.getElementById('flatten-hud').textContent, h: window.getTerrainHeight(lastHitPoint.x, lastHitPoint.z) }; });
+  await tpage.mouse.move(1000, 640);
+  await frames(5);
+  const flatSpot = await tpage.evaluate(function () { return { x: lastHitPoint.x, z: lastHitPoint.z, y0: lastHitPoint.y }; });
+  await tpage.mouse.down();
+  for (let i = 0; i < 20; i++) { await tpage.mouse.move(1000 + (i % 3), 640); await tpage.waitForTimeout(40); }
+  await tpage.mouse.up();
+  const flatAfter = await tpage.evaluate(function (p) { return window.getTerrainHeight(p.x, p.z); }, flatSpot);
+  check('Platta till: Alt-click takes the height under the cursor without touching the ground; the next stroke flattens toward that height',
+    picked.lock !== null && Math.abs(picked.lock - hillTop.y) < 0.6 && !picked.sculpting && Math.abs(picked.h - hillTop.hills) < 0.01 &&
+    /Platta till: \d+,\d m \(låst/.test(picked.hud) && flatAfter > flatSpot.y0 + 0.3,
+    JSON.stringify({ hillTop, picked, flatSpot, flatAfter }));
+  await tpage.evaluate(function () { setTool('SCULPT'); });
+
+  // a pen's pressure is read (and drives the strength); a mouse clears it
+  const pen = await tpage.evaluate(function () {
+    const c = renderer.domElement;
+    c.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'pen', pressure: 0.3, clientX: 900, clientY: 500 }));
+    const p1 = window._penPressure;
+    c.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', pressure: 0, clientX: 900, clientY: 500 }));
+    return { pen: p1, mouse: window._penPressure };
+  });
+  check('a pen\'s pressure is read for the stroke strength; a mouse works at full strength', Math.abs(pen.pen - 0.3) < 1e-6 && pen.mouse === null, JSON.stringify(pen));
+
+  // Contours and slope map through the Visa menu (H / K); the pixels on the hill change when they are on
+  await tpage.mouse.move(1260, 780);
+  await tpage.evaluate(function () { setTool('PAINT'); });
+  await frames(40);
+  const hillPx = [700, 430];
+  const pxPaintAuto = await pixelAt(tpage, hillPx[0], hillPx[1]);
+  const autoPaint = await tpage.evaluate(function () { return window.terrainShaderUniforms.uContour.value; });
+  await tpage.keyboard.press('h');   // AUTO -> ON
+  await frames(40);
+  const onState = await tpage.evaluate(function () {
+    return { mode: window._contourMode, u: window.terrainShaderUniforms.uContour.value, btnOn: document.getElementById('btn-contour-toggle').classList.contains('is-on'),
+      state: document.getElementById('contour-btn-state').textContent, dot: document.getElementById('btn-view-menu').classList.contains('has-active-overlay'), saved: localStorage.getItem('golf_contours') };
+  });
+  await tpage.keyboard.press('h');   // ON -> OFF
+  await frames(40);
+  const offState = await tpage.evaluate(function () { return { mode: window._contourMode, u: window.terrainShaderUniforms.uContour.value, dot: document.getElementById('btn-view-menu').classList.contains('has-active-overlay') }; });
+  await tpage.keyboard.press('h');   // OFF -> AUTO
+  check('contours: Auto shows them only while shaping (not in Måla); H turns them on everywhere (Visa shows it, the dot lights, remembered), then off',
+    autoPaint < 0.02 && onState.mode === 'ON' && onState.u > 0.9 && onState.btnOn && onState.state === 'På' && onState.dot && onState.saved === 'ON' &&
+    offState.mode === 'OFF' && offState.u < 0.02 && !offState.dot,
+    JSON.stringify({ autoPaint, onState, offState }));
+  const pxNoSlope = await pixelAt(tpage, hillPx[0], hillPx[1]);
+  await tpage.keyboard.press('k');
+  await frames(10);
+  const slopeOn = await tpage.evaluate(function () { return { u: window.terrainShaderUniforms.uSlopeMap.value, legend: getComputedStyle(document.getElementById('course-slope-legend')).display, on: document.getElementById('btn-course-slope-toggle').getAttribute('aria-checked') }; });
+  const pxSlope = await pixelAt(tpage, hillPx[0], hillPx[1]);
+  await tpage.keyboard.press('k');
+  await frames(10);
+  const slopeOff = await tpage.evaluate(function () { return window.terrainShaderUniforms.uSlopeMap.value; });
+  check('course slope map: K turns it on (Visa item checked, legend shown) and the steep hill turns red-orange on screen; K again turns it off',
+    slopeOn.u === 1 && slopeOn.legend === 'flex' && slopeOn.on === 'true' && pxSlope[0] > pxSlope[1] && colorDist(pxSlope, pxNoSlope) > 25 && slopeOff === 0,
+    JSON.stringify({ slopeOn, pxNoSlope, pxSlope, pxPaintAuto, slopeOff }));
+
+  // a tool without a ground brush (Objekt) keeps the ring mesh and no shader brush
+  await tpage.evaluate(function () { setTool('PROPS'); window._propsToolMode = 'BRUSH'; });
+  await tpage.mouse.move(980, 560);
+  await frames(10);
+  const props = await tpage.evaluate(function () { return { on: window.terrainShaderUniforms.uBrushOn.value, ring: sculptBrushCursor.material.visible, hud: document.getElementById('brush-hud').style.display }; });
+  check('Objekt keeps its ring cursor: no ground brush and no brush label', props.on === 0 && props.ring === true && props.hud === 'none', JSON.stringify(props));
+  await tpage.evaluate(function () { window._pause3D = true; });
+  await tpage.waitForTimeout(100);
+  await tpage.close();
+  await ctxT.close();
+
   currentStep = 'range-mode';
   // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----
   const ctxRange = await setupContext(browser, { width: 1200, height: 750 });
