@@ -1301,6 +1301,108 @@ async function setupContext(browser, viewport, extraOpts) {
   await tpage.close();
   await ctxT.close();
 
+  currentStep = 'commands';
+  // ---- Tool keys 1-6, the command palette (Ctrl+K / ?), and the undo history beyond the old 20 steps ----
+  const ctxC = await setupContext(browser, { width: 1280, height: 800 });
+  const cpage = await ctxC.newPage();
+  cpage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
+  await cpage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
+  await cpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await cpage.waitForTimeout(1500);
+  await cpage.mouse.move(900, 500);
+  const keyTools = [];
+  for (const k of ['1', '2', '3', '4', '5', '6']) {
+    await cpage.keyboard.press(k);
+    await cpage.waitForTimeout(80);
+    keyTools.push(await cpage.evaluate(function () { return currentTool; }));
+  }
+  // digits typed into a field stay text
+  await cpage.evaluate(function () { setTool('SCULPT'); });
+  await cpage.evaluate(function () {
+    const f = document.createElement('input');
+    f.id = 'e2e-text-field'; f.type = 'text';
+    f.style.cssText = 'position:fixed; left:400px; top:120px; z-index:20000; width:200px;';
+    document.body.appendChild(f);
+  });
+  await cpage.focus('#e2e-text-field');
+  await cpage.keyboard.type('Bana 4');
+  const typed = await cpage.evaluate(function () { const f = document.getElementById('e2e-text-field'); const v = f.value; f.remove(); return { v: v, tool: currentTool }; });
+  const railTitle = await cpage.evaluate(function () { return document.getElementById('tool-water').title; });
+  check('keys 1-6 open Hål, Forma, Måla, Vatten, Objekt and Miljö as their rail buttons do; digits in a text field stay text; the rail names its keys',
+    keyTools.join() === 'SMART_BUILDER,SCULPT,PAINT,WATER,PROPS,ENV' && typed.v === 'Bana 4' && typed.tool === 'SCULPT' && /\[4\]$/.test(railTitle),
+    JSON.stringify({ keyTools, typed, railTitle }));
+
+  // Ctrl+K: the palette, a search, Enter runs it and gives the focus back
+  await cpage.evaluate(function () { setTool('INSPECT'); });
+  await cpage.keyboard.press('Control+k');
+  await cpage.waitForTimeout(100);
+  const opened = await cpage.evaluate(function () {
+    const box = document.getElementById('cmd-palette');
+    return { open: !!(box && box.classList.contains('is-open')), focus: document.activeElement && document.activeElement.id, groups: box.querySelectorAll('.cmdp-group').length,
+      items: box.querySelectorAll('.cmdp-item').length, dialog: box.getAttribute('role'), modal: box.getAttribute('aria-modal') };
+  });
+  await cpage.keyboard.type('vatt');
+  const first = await cpage.evaluate(function () { const el = document.querySelector('#cmd-palette .cmdp-item.is-sel .cmdp-label'); return el && el.textContent; });
+  await cpage.keyboard.press('Enter');
+  await cpage.waitForTimeout(150);
+  const ranWater = await cpage.evaluate(function () { return { tool: currentTool, open: window.BuilderCommands.isOpen() }; });
+  check('Ctrl+K opens the palette (dialog, focus in the search, grouped list); "vatt" finds Vatten and Enter runs it and closes',
+    opened.open && opened.focus === 'cmdp-input' && opened.groups >= 4 && opened.items >= 20 && opened.dialog === 'dialog' && opened.modal === 'true' &&
+    first === 'Vatten' && ranWater.tool === 'WATER' && !ranWater.open,
+    JSON.stringify({ opened, first, ranWater }));
+
+  // a hole step by name, arrow keys, Esc closes without running, ? opens it too, and the top bar button
+  await cpage.keyboard.press('Control+k');
+  await cpage.keyboard.type('bunk');
+  await cpage.keyboard.press('Enter');
+  await cpage.waitForTimeout(150);
+  const bunker = await cpage.evaluate(function () { return { tool: currentTool, type: window._smartBuilderType }; });
+  await cpage.keyboard.press('Control+k');
+  await cpage.keyboard.type('hål');
+  const arrow0 = await cpage.evaluate(function () { return document.querySelector('#cmd-palette .cmdp-item.is-sel .cmdp-label').textContent; });
+  await cpage.keyboard.press('ArrowDown');
+  const arrow1 = await cpage.evaluate(function () { return document.querySelector('#cmd-palette .cmdp-item.is-sel .cmdp-label').textContent; });
+  await cpage.keyboard.press('Escape');
+  const afterEsc = await cpage.evaluate(function () { return { open: window.BuilderCommands.isOpen(), tool: currentTool, type: window._smartBuilderType }; });
+  await cpage.keyboard.press('Shift+?');
+  const byQuestion = await cpage.evaluate(function () { const o = window.BuilderCommands.isOpen(); window.BuilderCommands.close(); return o; });
+  await cpage.click('#topbar-btn-command');
+  const byButton = await cpage.evaluate(function () { const o = window.BuilderCommands.isOpen(); window.BuilderCommands.close(); return o; });
+  await cpage.keyboard.press('Control+k');
+  await cpage.keyboard.type('zzqx');
+  const empty = await cpage.evaluate(function () { const e = document.querySelector('#cmd-palette .cmdp-empty'); const t = e && e.textContent; window.BuilderCommands.close(); return t; });
+  check('the palette finds a hole step ("bunk" opens Bunker), arrows move the choice, Esc closes without running, ? and the top bar button open it, no match says what to try',
+    bunker.tool === 'SMART_BUILDER' && bunker.type === 'BUNKER' && arrow0 !== arrow1 && !afterEsc.open && afterEsc.type === 'BUNKER' &&
+    byQuestion && byButton && /Prova/.test(empty || ''),
+    JSON.stringify({ bunker, arrow0, arrow1, afterEsc, byQuestion, byButton, empty }));
+
+  // Undo: 25 steps (the old limit was 20), each state keeps only the heights on the stack, and every step comes back exactly
+  const undo = await cpage.evaluate(function () {
+    setTool('SCULPT');
+    const g = window._arcadePlaneGeo, pos = g.attributes.position.array;
+    const v = 1000, iz = v * 3 + 2;
+    const x0 = pos[v * 3], y0 = pos[v * 3 + 1], z0 = pos[iz];
+    const before = window.undoHistoryInfo();
+    for (let k = 1; k <= 25; k++) { window.saveUndoState(); pos[iz] = z0 + k; }
+    const mid = window.undoHistoryInfo();
+    const perStep = (mid.bytes - before.bytes) / Math.max(1, mid.undo - before.undo);
+    const seen = [];
+    for (let k = 0; k < 25; k++) { window.performUndo(); seen.push(Math.round((pos[iz] - z0) * 1000) / 1000); }
+    const back = { z: pos[iz] - z0, x: pos[v * 3] - x0, y: pos[v * 3 + 1] - y0 };
+    window.performRedo(); window.performRedo();
+    const redo = Math.round((pos[iz] - z0) * 1000) / 1000;
+    return { before: before.undo, mid: mid.undo, max: mid.max, perStepMB: Math.round(perStep / 1048576 * 100) / 100, fullMB: Math.round(pos.byteLength / 1048576 * 100) / 100,
+      firstSeen: seen.slice(0, 3), lastSeen: seen.slice(-2), back: back, redo: redo };
+  });
+  check('undo keeps 25 steps (old limit 20) at about a third of the old memory per step; each step and redo come back exactly (heights and positions)',
+    undo.mid - undo.before === 25 && undo.max === 100 && undo.perStepMB < undo.fullMB * 0.5 &&
+    undo.firstSeen.join() === '24,23,22' && undo.lastSeen.join() === '1,0' && undo.back.z === 0 && undo.back.x === 0 && undo.back.y === 0 && undo.redo === 2,
+    JSON.stringify(undo));
+  await cpage.evaluate(function () { window._pause3D = true; });
+  await cpage.waitForTimeout(100);
+  await cpage.close();
+  await ctxC.close();
+
   currentStep = 'range-mode';
   // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----
   const ctxRange = await setupContext(browser, { width: 1200, height: 750 });
