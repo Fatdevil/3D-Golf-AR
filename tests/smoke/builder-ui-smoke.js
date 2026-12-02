@@ -1,11 +1,13 @@
 // Browser smoke test for the Unified Left Studio Dock (layout, 2-column sub-tool grids, real rail clicks,
 // collapse/reopen, Studio handle dragging with collapsed dock, no click bleed, Builder -> Test -> Builder
 // transitions, Range Tee visibility, iPad/mobile touch-scroll responsive layouts, clicks on the SVG icons of every
-// topbar and rail button, and unbuilt drafts that survive the aim point, the eraser and Esc).
+// topbar and rail button, unbuilt drafts that survive the aim point, the eraser and Esc, Tee validation, and the hole
+// builder steps as an accordion: no points leaking between steps, the step list, Studios in their step, undo, voice).
 //   npm run smoke:dock
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(__dirname, '..');
@@ -49,6 +51,22 @@ function serve() {
     }).listen(0, '127.0.0.1', function () { resolve(srv); });
   });
 }
+
+// The colour of one screen pixel, from a 1x1 PNG screenshot (with no previous row or pixel every PNG filter leaves it as is)
+async function pixelAt(page, x, y) {
+  const png = await page.screenshot({ clip: { x: x, y: y, width: 1, height: 1 } });
+  const idat = [];
+  let colorType = 2;
+  for (let off = 8; off < png.length;) {
+    const len = png.readUInt32BE(off), type = png.toString('ascii', off + 4, off + 8);
+    if (type === 'IHDR') colorType = png[off + 8 + 9];
+    if (type === 'IDAT') idat.push(png.slice(off + 8, off + 8 + len));
+    off += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  return colorType === 6 || colorType === 2 ? [raw[1], raw[2], raw[3]] : [raw[1], raw[1], raw[1]];
+}
+function colorDist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 
 const results = [];
 function check(name, ok, detail) {
@@ -809,17 +827,27 @@ async function setupContext(browser, viewport, extraOpts) {
   // Perform a real touch-scroll gesture inside #builder-dock-scroll to bring the bottom CTA into view
   const cdpMob = await ctxMob.newCDPSession(mpage);
   const swipeStart = mobMetrics.drawerBottom - 32;
-  // Keep the entire swipe inside the drawer and send native touch events.
-  for (let swipe = 0; swipe < 2; swipe++) {
+  // Keep the entire swipe inside the drawer and send native touch events: short swipes until the CTA is in view
+  // (it sits under the open Green step of the accordion, so how far down it is depends on the steps above it)
+  function ctaInView() {
+    return mpage.evaluate(function () {
+      const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
+      const b = document.getElementById('gs-build-green-btn');
+      const r = b && b.getBoundingClientRect();
+      return !!(r && r.top >= drawer.top && r.bottom <= drawer.bottom + 2);
+    });
+  }
+  for (let swipe = 0; swipe < 8 && !(await ctaInView()); swipe++) {
     await cdpMob.send('Input.dispatchTouchEvent', {
       type: 'touchStart', touchPoints: [{ x: 220, y: swipeStart }]
     });
-    for (let step = 1; step <= 12; step++) {
+    for (let step = 1; step <= 6; step++) {
       await cdpMob.send('Input.dispatchTouchEvent', {
         type: 'touchMove', touchPoints: [{ x: 220, y: swipeStart - step * 18 }]
       });
     }
     await cdpMob.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await mpage.waitForTimeout(250);   // let any scroll momentum settle before looking again
   }
   await mpage.waitForFunction(function () {
     return document.getElementById('builder-dock-scroll').scrollTop > 20;
@@ -862,6 +890,203 @@ async function setupContext(browser, viewport, extraOpts) {
   await mpage.waitForTimeout(100);
   await mpage.close();
   await ctxMob.close();
+
+  currentStep = 'pr3-accordion';
+  // ---- PR 3: the hole builder's steps as an accordion, the step list, Studios in one container, undo / hole / voice ----
+  const ctxAcc = await setupContext(browser, { width: 1280, height: 800 });
+  const apage = await ctxAcc.newPage();
+  apage.on('pageerror', function (e) { errors.push('[' + currentStep + '] ' + e.message.slice(0, 140) + ' @ ' + String(e.stack || '').split('\n').slice(1, 2).join('').slice(0, 120)); });
+  await apage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
+  await apage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await apage.waitForTimeout(1500);
+  const accState = function () {
+    return apage.evaluate(function () {
+      const panel = document.getElementById('smart-green-action-panel');
+      return {
+        type: window._smartBuilderType,
+        open: Array.prototype.map.call(document.querySelectorAll('#flyout-holes-strip .hole-step.is-expanded'), function (sec) { return sec.dataset.step; }),
+        expandedHeads: Array.prototype.filter.call(document.querySelectorAll('#flyout-holes-strip .hole-step-head'), function (h) { return h.getAttribute('aria-expanded') === 'true'; }).map(function (h) { return h.id; }),
+        panelIn: panel.parentElement.id,
+        panelShown: getComputedStyle(panel).display !== 'none',
+        pts: (window.smartGreenPoints || []).length,
+        marks: { tee: document.getElementById('hm-mark-tee').textContent, green: document.getElementById('hm-mark-green').textContent,
+                 fairway: document.getElementById('hm-mark-fairway').textContent, bunker: document.getElementById('hm-mark-bunker').textContent }
+      };
+    });
+  };
+  const noCooldown = function () { return apage.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 }); };
+  // the build buttons pulse when ready, so they are clicked at their centre with the mouse (a real click, no wait for "stable")
+  const clickCentre = async function (sel) {
+    const c = await apage.evaluate(function (q) {
+      const b = document.querySelector(q);
+      if (!b) return null;
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, sel);
+    if (c) await apage.mouse.click(c.x, c.y);
+  };
+  const drawAt = async function (pts) { for (const p of pts) await apage.mouse.click(p[0], p[1]); await apage.waitForTimeout(150); };
+  await apage.click('#tool-smartbuilder');
+  await apage.evaluate(function () {
+    camera.position.set(0, 90, 90);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    camera.updateMatrixWorld(true);
+  });
+
+  // 1. Green: 2 points, then the Bunker header: the Green points are gone, Bunker is the open step and holds the panel
+  await apage.click('#flyout-hole-green');
+  await noCooldown();
+  await drawAt([[700, 400], [790, 400]]);
+  const accGreen = await accState();
+  await apage.click('#flyout-hole-bunker');
+  await apage.waitForTimeout(100);
+  const accBunker = await accState();
+  check('accordion: 2 Green points then the Bunker header leaves no points behind, and Bunker opens holding the builder panel',
+    accGreen.pts === 2 && accGreen.open.join() === 'GREEN' && accGreen.panelIn === 'hole-step-body-green' &&
+    accBunker.pts === 0 && accBunker.type === 'BUNKER' && accBunker.open.join() === 'BUNKER' && accBunker.expandedHeads.join() === 'flyout-hole-bunker' &&
+    accBunker.panelIn === 'hole-step-body-bunker' && accBunker.panelShown,
+    JSON.stringify({ accGreen, accBunker }));
+
+  // 2. Tee: 2 points, Set aim point (the button in the Tee Studio), back to the Tee header: the 2 points are still there
+  await apage.click('#flyout-hole-tee');
+  await noCooldown();
+  await drawAt([[700, 400], [790, 400]]);
+  await apage.click('#st-panel-unbuilt button[onclick="activateAimMode()"]');
+  await apage.waitForTimeout(100);
+  const accAim = await accState();
+  await apage.click('#flyout-hole-tee');
+  await apage.waitForTimeout(100);
+  const accTee = await accState();
+  await apage.evaluate(function () { clearSmartGreen(); });
+  check('accordion: 2 Tee points survive Set aim point and the way back to the Tee header; the aim point lives in the Tee step',
+    accAim.type === 'AIM' && accAim.pts === 2 && accAim.open.join() === 'TEE' && accAim.panelIn === 'hole-step-body-tee' &&
+    accTee.type === 'TEE' && accTee.pts === 2 && accTee.open.join() === 'TEE',
+    JSON.stringify({ accAim, accTee }));
+
+  // 3. A green, 2 bunkers and 2 fairways, built with the Studios' own buttons: the step list says "✓ Klar" / "✓ Klar (2)"
+  await apage.click('#flyout-hole-green');
+  await noCooldown();
+  await drawAt([[640, 320], [780, 320], [780, 440], [640, 440]]);
+  await clickCentre('#gs-build-green-btn');
+  await apage.waitForTimeout(300);
+  await noCooldown();
+  const bunkerSpots = [[[420, 560], [480, 560], [480, 610], [420, 610]], [[560, 560], [620, 560], [620, 610], [560, 610]]];
+  for (let i = 0; i < bunkerSpots.length; i++) {
+    await apage.click('#flyout-hole-bunker');
+    if (i > 0) await apage.evaluate(function () { window.startNewBunkerDrawing(); });
+    await noCooldown();
+    await drawAt(bunkerSpots[i]);
+    await clickCentre('#sbk-build-bunker-btn');
+    await apage.waitForTimeout(300);
+    await noCooldown();
+  }
+  const fairwaySpots = [[[870, 260], [950, 260], [950, 640], [870, 640]], [[1010, 260], [1090, 260], [1090, 640], [1010, 640]]];
+  for (let i = 0; i < fairwaySpots.length; i++) {
+    await apage.click('#flyout-hole-fairway');
+    if (i > 0) await apage.evaluate(function () { window.startNewFairwayDrawing(); });
+    await noCooldown();
+    await drawAt(fairwaySpots[i]);
+    await clickCentre('#sf-build-fairway-btn');
+    await apage.waitForTimeout(300);
+    await noCooldown();
+  }
+  await apage.evaluate(function () { window.updateHoleMenu(true); });
+  const built = await apage.evaluate(function () {
+    const h = courseHoles[currentHoleIndex];
+    const count = function (a) { return (a || []).filter(function (o) { return o && o.points && o.points.length >= 3; }).length; };
+    return { green: !!h.greenData, bunkers: count(h.bunkers), fairways: count(h.fairways) };
+  });
+  const accBuilt = await accState();
+  check('step list: a built green reads "✓ Klar", 2 bunkers and 2 fairways read "✓ Klar (2)"',
+    built.green && built.bunkers === 2 && built.fairways === 2 &&
+    accBuilt.marks.green === '✓ Klar' && accBuilt.marks.bunker === '✓ Klar (2)' && accBuilt.marks.fairway === '✓ Klar (2)' && accBuilt.marks.tee === '● Behövs',
+    JSON.stringify({ built, marks: accBuilt.marks }));
+
+  // 4. Each built step opens its Studio (Form / Sluttning / Gräs for the green) inside that step of the dock
+  const studioIn = async function (head, builtPanel, bodyId) {
+    await apage.click(head);
+    await apage.waitForTimeout(150);
+    return apage.evaluate(function (a) {
+      const body = document.getElementById(a.bodyId);
+      const bp = document.getElementById(a.builtPanel);
+      const drawer = document.getElementById('builder-dock-drawer').getBoundingClientRect();
+      const r = bp ? bp.getBoundingClientRect() : null;
+      return { inBody: !!(body && bp && body.contains(bp)), shown: !!(bp && getComputedStyle(bp).display !== 'none' && r.width > 0),
+        insideDock: !!(r && r.left >= drawer.left - 1 && r.right <= drawer.right + 1),
+        tabs: a.builtPanel === 'gs-panel-built' ? ['gs_tab_shape', 'gs_tab_slope', 'gs_tab_grass'].filter(function (k) { return !!bp.querySelector('[data-i18n="' + k + '"]'); }).length : null };
+    }, { builtPanel: builtPanel, bodyId: bodyId });
+  };
+  const studios = {
+    green: await studioIn('#flyout-hole-green', 'gs-panel-built', 'hole-step-body-green'),
+    bunker: await studioIn('#flyout-hole-bunker', 'sbk-panel-built', 'hole-step-body-bunker'),
+    fairway: await studioIn('#flyout-hole-fairway', 'sf-panel-built', 'hole-step-body-fairway')
+  };
+  check('Green (Form / Sluttning / Gräs), Bunker and Fairway Studios open inside their own step in the left dock',
+    ['green', 'bunker', 'fairway'].every(function (k) { return studios[k].inBody && studios[k].shown && studios[k].insideDock; }) && studios.green.tabs === 3,
+    JSON.stringify(studios));
+
+  // 5. Ctrl+Z takes the second fairway away from the 3D course and from the step list at once; changing hole shows that hole
+  const fw2 = [1050, 450], rough = [1180, 450];
+  await apage.evaluate(function () { setTool('INSPECT'); });   // no Studio handles or outlines over the pixels compared
+  await apage.mouse.move(5, 790);
+  await apage.waitForTimeout(400);
+  const beforeUndo = { fw: await pixelAt(apage, fw2[0], fw2[1]), rough: await pixelAt(apage, rough[0], rough[1]) };
+  await apage.click('#tool-smartbuilder');   // Markera folded the dock; the rail opens the hole builder again
+  await apage.click('#flyout-hole-fairway');
+  await apage.evaluate(function () { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });
+  await apage.keyboard.press('Control+z');
+  const afterUndoList = await accState();
+  const afterUndoData = await apage.evaluate(function () {
+    return (courseHoles[currentHoleIndex].fairways || []).filter(function (o) { return o && o.points && o.points.length >= 3; }).length;
+  });
+  await apage.evaluate(function () { setTool('INSPECT'); });
+  await apage.mouse.move(5, 790);
+  await apage.waitForTimeout(600);
+  const afterUndo = { fw: await pixelAt(apage, fw2[0], fw2[1]), rough: await pixelAt(apage, rough[0], rough[1]) };
+  await apage.evaluate(function () { window.changeHoleTo(1); });
+  const otherHole = await accState();
+  await apage.evaluate(function () { window.changeHoleTo(0); });
+  const backHole = await accState();
+  check('Ctrl+Z removes the 2nd fairway from the 3D course and the step list at once; another hole shows its own (empty) steps',
+    beforeUndo.fw && colorDist(beforeUndo.fw, beforeUndo.rough) > 12 && afterUndoData === 1 && afterUndoList.marks.fairway === '✓ Klar' &&
+    colorDist(afterUndo.fw, afterUndo.rough) < colorDist(beforeUndo.fw, beforeUndo.rough) / 2 &&
+    otherHole.marks.green === '● Behövs' && otherHole.marks.bunker === '○ Valfri' &&
+    backHole.marks.green === '✓ Klar' && backHole.marks.bunker === '✓ Klar (2)' && backHole.marks.fairway === '✓ Klar',
+    JSON.stringify({ beforeUndo, afterUndo, afterUndoData, afterUndoMarks: afterUndoList.marks, otherHole: otherHole.marks, backHole: backHole.marks }));
+
+  // 6. A voice command picks the step: the accordion opens it
+  const voice = await apage.evaluate(function () {
+    setTool('SMART_BUILDER');
+    selectHoleComponent('GREEN');
+    const ok = window.VoiceCommands ? window.VoiceCommands.handle(['bunker']) : null;
+    const sec = document.querySelector('#flyout-holes-strip .hole-step.is-expanded');
+    return { ok: ok, type: window._smartBuilderType, open: sec ? sec.dataset.step : null,
+      panelIn: document.getElementById('smart-green-action-panel').parentElement.id };
+  });
+  check('a voice command ("bunker") switches the step and the accordion opens Bunker with the panel',
+    voice.ok === true && voice.type === 'BUNKER' && voice.open === 'BUNKER' && voice.panelIn === 'hole-step-body-bunker',
+    JSON.stringify(voice));
+
+  // 7. The saved course, opened again: the step list and the Green Studio inside its step are there as built
+  await apage.evaluate(function () { return window.saveLevel && window.saveLevel(); });
+  await apage.waitForTimeout(2500);
+  await apage.goto(base + '/arcade.html', { waitUntil: 'load', timeout: 120000 });
+  await apage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+  await apage.waitForTimeout(1500);
+  await apage.click('#tool-smartbuilder');
+  const savedGreen = await studioIn('#flyout-hole-green', 'gs-panel-built', 'hole-step-body-green');
+  await apage.evaluate(function () { window.updateHoleMenu(true); });
+  const savedList = await accState();
+  check('a saved course opened again: the step list shows what is built and the Green Studio opens inside the Green step',
+    savedGreen.inBody && savedGreen.shown && savedGreen.insideDock && savedGreen.tabs === 3 &&
+    savedList.marks.green === '✓ Klar' && savedList.marks.bunker === '✓ Klar (2)' && savedList.open.join() === 'GREEN',
+    JSON.stringify({ savedGreen, marks: savedList.marks, open: savedList.open }));
+  await apage.evaluate(function () { window._pause3D = true; });
+  await apage.waitForTimeout(100);
+  await apage.close();
+  await ctxAcc.close();
 
   currentStep = 'range-mode';
   // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----

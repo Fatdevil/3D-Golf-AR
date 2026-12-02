@@ -499,6 +499,34 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       width: 100%;
   }
   #flyout-holes-strip .flyout-btn { min-width: 0; width: 100%; }
+  /* Hole builder steps as an accordion: the open step holds the builder panel (#smart-green-action-panel) */
+  .hole-step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .hole-step-head .hm-mark {
+      margin-left: auto;
+      padding-left: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #64748b;
+      flex-shrink: 0;
+  }
+  .hole-step-head .hm-mark[data-state="done"] { color: #4ade80; }
+  .hole-step-head .hm-mark[data-state="need"] { color: #f59e0b; }
+  .hole-step-head.active .hm-mark { color: #0f172a; }
+  .hole-step-chevron {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      opacity: 0.7;
+      transition: transform 0.15s ease;
+      pointer-events: none;
+  }
+  .hole-step.is-expanded .hole-step-chevron { transform: rotate(180deg); opacity: 1; }
+  .hole-step-body { display: none; min-width: 0; }
+  .hole-step.is-expanded .hole-step-body { display: flex; flex-direction: column; }
+  .hole-step-body #smart-green-action-panel { padding: 8px; }
+  @media (prefers-reduced-motion: reduce) {
+      .hole-step-chevron { transition: none; }
+  }
   #hole-next-card { white-space: normal; overflow-wrap: anywhere; }
   #hole-next-card button { white-space: normal; line-height: 1.25; }
   .flyout-header {

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=44">
+<link rel="stylesheet" href="arcade.css?v=45">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=51"></script>
+<script src="i18n.js?v=52"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -990,10 +990,22 @@
         <!-- HOLES FLYOUT STRIP -->
         <div id="flyout-holes-strip" class="flyout-strip">
             <div class="flyout-header" style="display:flex; align-items:center; gap:6px;"><img src="icons/hole_3d.png" style="width:16px; height:16px; object-fit:contain;" alt=""><span data-i18n="flyout_holes_header">Hålbyggare</span></div>
-            <button id="flyout-hole-tee" class="flyout-btn" onclick="selectHoleComponent('TEE', this)"><span>🟦</span> <span data-i18n="sb_type_tee">Tee</span><span id="hm-mark-tee" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
-            <button id="flyout-hole-green" class="flyout-btn" onclick="selectHoleComponent('GREEN', this)"><span>⛳</span> <span data-i18n="sb_type_green">Green</span><span id="hm-mark-green" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
-            <button id="flyout-hole-fairway" class="flyout-btn" onclick="selectHoleComponent('FAIRWAY', this)"><span>🏌️</span> <span data-i18n="sb_type_fairway">Fairway</span><span id="hm-mark-fairway" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
-            <button id="flyout-hole-bunker" class="flyout-btn" onclick="selectHoleComponent('BUNKER', this)"><span>🏖️</span> <span data-i18n="sb_type_bunker">Bunker</span><span id="hm-mark-bunker" class="hm-mark" style="margin-left:auto; padding-left:8px; font-size:12px; font-weight:900;"></span></button>
+            <div class="hole-step" data-step="TEE">
+                <button id="flyout-hole-tee" type="button" class="flyout-btn hole-step-head" onclick="selectHoleComponent('TEE', this)" aria-expanded="false" aria-controls="hole-step-body-tee"><span>🟦</span> <span data-i18n="sb_type_tee">Tee</span><span id="hm-mark-tee" class="hm-mark"></span><svg class="hole-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+                <div id="hole-step-body-tee" class="hole-step-body"></div>
+            </div>
+            <div class="hole-step" data-step="GREEN">
+                <button id="flyout-hole-green" type="button" class="flyout-btn hole-step-head" onclick="selectHoleComponent('GREEN', this)" aria-expanded="false" aria-controls="hole-step-body-green"><span>⛳</span> <span data-i18n="sb_type_green">Green</span><span id="hm-mark-green" class="hm-mark"></span><svg class="hole-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+                <div id="hole-step-body-green" class="hole-step-body"></div>
+            </div>
+            <div class="hole-step" data-step="FAIRWAY">
+                <button id="flyout-hole-fairway" type="button" class="flyout-btn hole-step-head" onclick="selectHoleComponent('FAIRWAY', this)" aria-expanded="false" aria-controls="hole-step-body-fairway"><span>🏌️</span> <span data-i18n="sb_type_fairway">Fairway</span><span id="hm-mark-fairway" class="hm-mark"></span><svg class="hole-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+                <div id="hole-step-body-fairway" class="hole-step-body"></div>
+            </div>
+            <div class="hole-step" data-step="BUNKER">
+                <button id="flyout-hole-bunker" type="button" class="flyout-btn hole-step-head" onclick="selectHoleComponent('BUNKER', this)" aria-expanded="false" aria-controls="hole-step-body-bunker"><span>🏖️</span> <span data-i18n="sb_type_bunker">Bunker</span><span id="hm-mark-bunker" class="hm-mark"></span><svg class="hole-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+                <div id="hole-step-body-bunker" class="hole-step-body"></div>
+            </div>
             <div id="hole-next-card" style="margin:6px 4px 2px; padding:8px; background:#1e293b; border:1px solid #334155; border-radius:8px; font-size:11px; color:#cbd5e1; line-height:1.4;"></div>
         </div>
 
@@ -5286,22 +5298,43 @@
     };
 
     window.selectHoleComponent = function(type, el) {
-        window._smartBuilderType = type;
-        document.querySelectorAll('#flyout-holes-strip .flyout-btn').forEach(b => b.classList.remove('active'));
-        if (el) {
-            el.classList.add('active');
-        } else {
-            let btn = document.getElementById('flyout-hole-' + type.toLowerCase());
-            if (btn) btn.classList.add('active');
-        }
-
         if (typeof currentTool !== 'undefined' && currentTool !== 'SMART_BUILDER') {
+            // setTool opens the hole builder on window._smartBuilderType
+            window._smartBuilderType = type;
             setTool('SMART_BUILDER');
+        } else if (typeof setSmartBuilderType === 'function') {
+            // The type is left to setSmartBuilderType: it has to see the old one to throw away a draft of another step
+            // (setting it here first made every switch look like the same step, so Green points leaked into Bunker)
+            setSmartBuilderType(type);
         } else {
-            if (typeof setSmartBuilderType === 'function') {
-                setSmartBuilderType(type);
-            }
+            window._smartBuilderType = type;
         }
+        if (typeof window.syncHoleAccordion === 'function') window.syncHoleAccordion();
+        // A tapped header stays in view with its step opened below it (on a phone the dock is a short bottom sheet)
+        if (el && el.classList && el.classList.contains('hole-step-head') && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ block: 'start', inline: 'nearest' });
+        }
+    };
+
+    // The hole builder's steps (Tee, Green, Fairway, Bunker) are an accordion: the active step is open and holds the one
+    // builder panel (#smart-green-action-panel with its Studios), which moves under that step's header. The aim point
+    // belongs to the Tee step.
+    window.syncHoleAccordion = function() {
+        let panel = document.getElementById('smart-green-action-panel');
+        let type = window._smartBuilderType || 'GREEN';
+        let step = (type === 'AIM') ? 'TEE' : type;
+        let inBuilder = (typeof currentTool !== 'undefined' && currentTool === 'SMART_BUILDER');
+        document.querySelectorAll('#flyout-holes-strip .hole-step').forEach(function(sec) {
+            let open = inBuilder && sec.dataset.step === step;
+            sec.classList.toggle('is-expanded', open);
+            let head = sec.querySelector('.hole-step-head');
+            if (head) {
+                head.classList.toggle('active', open);
+                head.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+            let body = sec.querySelector('.hole-step-body');
+            if (open && body && panel && panel.parentElement !== body) body.appendChild(panel);
+        });
     };
 
     window.buildNatureUI = function() {
@@ -11557,6 +11590,14 @@
         }
     }
 
+    // After undo / redo the step list and the open Studio show the restored hole at once (not on the menu's next poll)
+    function refreshHoleStepsAfterHistory() {
+        if (typeof window.updateHoleMenu === 'function') window.updateHoleMenu(true);
+        if (typeof currentTool !== 'undefined' && currentTool === 'SMART_BUILDER' && typeof setSmartBuilderType === 'function') {
+            setSmartBuilderType(window._smartBuilderType || 'GREEN');
+        }
+    }
+
     window.performUndo = function() {
         if (undoStack.length === 0) return;
         window._editRev++;
@@ -11565,6 +11606,7 @@
         redoStack.push(captureEditorState(false, state.texPatch, { like: state }));
         applyEditorState(state);
         updateUndoRedoUI();
+        refreshHoleStepsAfterHistory();
     };
 
     window.performRedo = function() {
@@ -11574,6 +11616,7 @@
         undoStack.push(captureEditorState(false, state.texPatch, { like: state }));
         applyEditorState(state);
         updateUndoRedoUI();
+        refreshHoleStepsAfterHistory();
     };
 
     window.toggleEraserTool = function() {
@@ -13296,6 +13339,7 @@
         if (toolName !== 'INSPECT' && toolName !== 'ERASER' && toolName !== 'MEASURE') {
             window._lastPanelTool = toolName;
         }
+        if (typeof window.syncHoleAccordion === 'function') window.syncHoleAccordion();
         if (typeof window.syncBuilderDock === 'function') {
             window.syncBuilderDock((toolName !== 'INSPECT' && toolName !== 'ERASER' && toolName !== 'MEASURE') ? { collapsed: false } : undefined);
         }
@@ -13368,6 +13412,7 @@
     
     async function executeClear() {
         window._surroundTouched = false; // the backdrop is back to its defaults
+        window._discardedSplineDraft = null; // a hole-builder draft put aside belongs to the course being cleared
         if (typeof saveUndoState === 'function') saveUndoState(true);
 
         targets.forEach(t => scene.remove(t.mesh));
@@ -17798,6 +17843,7 @@ window.triggerExplosion = function(x, y, z) {
                 if (window.TeeStudio) window.TeeStudio.hide();
             }
             // AIM keeps the tee points drawn so far (Tee and AIM are one tool, see the draft check at the top)
+            if (typeof window.syncHoleAccordion === 'function') window.syncHoleAccordion();
         }
 
         window.addEventListener('golf_lang_changed', function() {
@@ -18114,7 +18160,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=8"></script>
 <script src="bunker-studio.js?v=3"></script>
 <script src="tee-studio.js?v=6"></script>
-<script src="smart-builder.js?v=70"></script>
+<script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>
