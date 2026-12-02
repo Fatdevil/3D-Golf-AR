@@ -150,7 +150,12 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     // the panel opens the bank, then asks the server (the code field is drawn anew meanwhile): typed text must stay through that
     await pageB.waitForSelector('#rs-bank-input', { timeout: 30000 });
     await pageB.waitForSelector('#range-session [data-act="bank-link"]:not([disabled])', { timeout: 30000 });   // the bank has answered
-    await pageB.type('#rs-bank-input', code.slice(0, 4).toLowerCase() + ' ' + code.slice(4), { delay: 30 });
+    // The code goes into a plain DOM field. In CI three pages drew their 3D scene with the CPU (swiftshader) at once, and the keys
+    // waited for frames: step 4 took 61-127 s and the typing ran past its 30 s now and then. The scenes of A and B rest while it is
+    // typed and linked (window._pause3D skips the frame; the pages' code keeps running), and the typing gets a CPU-rendering limit.
+    await pageA.evaluate(() => { window._pause3D = true; });
+    await pageB.evaluate(() => { window._pause3D = true; });
+    await pageB.type('#rs-bank-input', code.slice(0, 4).toLowerCase() + ' ' + code.slice(4), { delay: 30, timeout: 90000 });
     await pageB.evaluate(() => window.RangeSession.render());   // a redraw (a shot coming in) while the code is typed
     const kept = await pageB.evaluate(() => document.querySelector('#rs-bank-input').value);
     check('det inskrivna i kodfältet finns kvar när panelen ritas om', kept === code.slice(0, 4).toLowerCase() + ' ' + code.slice(4), kept);
@@ -158,6 +163,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await pageB.waitForFunction(() => { const m = document.querySelector('#range-session .rs-bank-msg'); return m && /Kopplad|Linked/.test(m.textContent); }, null, { timeout: 15000 }).catch(() => {});
     const msg = await pageB.evaluate(() => (document.querySelector('#range-session .rs-bank-msg') || {}).textContent || '');
     check('B kopplas med koden från A, inskriven i panelen; B:s eget slag följer med', /12/.test(msg) && (await count(idA)) === 12 && (await count(idB)) === 0, JSON.stringify([msg, await count(idA), await count(idB)]));
+    await pageA.evaluate(() => { window._pause3D = false; });
+    await pageB.evaluate(() => { window._pause3D = false; });
     const clubsB = await pageB.evaluate(() => window.PlayerBag.clubs().map(r => r.club + ':' + r.n).join());
     check('B:s bag är nu spelarens: A:s 7-järn och PW, B:s 4-järn', /7i:\d/.test(clubsB) && /PW:3/.test(clubsB) && /4i:1/.test(clubsB), clubsB);
     await hit(pageB, { club: 'Dr', carry: 230, total: 250, ballSpeed: 160, launch: 11, spin: 2600, clubSpeed: 108 });
