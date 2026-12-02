@@ -179,6 +179,9 @@
     }
     function close() {
         if (!box || !box.classList.contains('is-open')) return;
+        // let go of the search field before it is hidden: the browser moves the focus off a hidden field only at its next frame,
+        // and a key pressed before that (on a slow machine) still went to the hidden field and counted as typing
+        if (document.activeElement === input) input.blur();
         box.classList.remove('is-open');
         if (lastFocus && typeof lastFocus.focus === 'function' && document.contains(lastFocus)) { try { lastFocus.focus(); } catch (e) { /* gone */ } }
         lastFocus = null;
@@ -195,7 +198,9 @@
             if (isOpen()) close(); else open();
             return;
         }
-        if (isOpen() || isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+        // (a field inside the closed palette is not typing: it may still hold the focus for a frame after closing)
+        const inClosedPalette = !!(box && e.target && box.contains(e.target));
+        if (isOpen() || (isTyping(e.target) && !inClosedPalette) || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === '?') { e.preventDefault(); e.stopPropagation(); open(); return; }
         for (let i = 0; i < RAIL_KEYS.length; i++) {
             if (e.key === RAIL_KEYS[i].key) {

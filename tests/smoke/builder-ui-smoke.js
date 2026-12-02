@@ -1366,6 +1366,16 @@ async function setupContext(browser, viewport, extraOpts) {
   const afterEsc = await cpage.evaluate(function () { return { open: window.BuilderCommands.isOpen(), tool: currentTool, type: window._smartBuilderType }; });
   await cpage.keyboard.press('Shift+?');
   const byQuestion = await cpage.evaluate(function () { const o = window.BuilderCommands.isOpen(); window.BuilderCommands.close(); return o; });
+  // the same as on a slow machine: ? pressed right after closing, while the hidden search field may still hold the focus
+  const sameFrame = await cpage.evaluate(function () {
+    window.BuilderCommands.open();
+    const field = document.getElementById('cmdp-input');
+    window.BuilderCommands.close();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true, cancelable: true }));
+    const o = window.BuilderCommands.isOpen();
+    window.BuilderCommands.close();
+    return { open: o, focusLeft: document.activeElement !== field };
+  });
   await cpage.click('#topbar-btn-command');
   const byButton = await cpage.evaluate(function () { const o = window.BuilderCommands.isOpen(); window.BuilderCommands.close(); return o; });
   await cpage.keyboard.press('Control+k');
@@ -1373,8 +1383,8 @@ async function setupContext(browser, viewport, extraOpts) {
   const empty = await cpage.evaluate(function () { const e = document.querySelector('#cmd-palette .cmdp-empty'); const t = e && e.textContent; window.BuilderCommands.close(); return t; });
   check('the palette finds a hole step ("bunk" opens Bunker), arrows move the choice, Esc closes without running, ? and the top bar button open it, no match says what to try',
     bunker.tool === 'SMART_BUILDER' && bunker.type === 'BUNKER' && arrow0 !== arrow1 && !afterEsc.open && afterEsc.type === 'BUNKER' &&
-    byQuestion && byButton && /Prova/.test(empty || ''),
-    JSON.stringify({ bunker, arrow0, arrow1, afterEsc, byQuestion, byButton, empty }));
+    byQuestion && sameFrame.open && sameFrame.focusLeft && byButton && /Prova/.test(empty || ''),
+    JSON.stringify({ bunker, arrow0, arrow1, afterEsc, byQuestion, sameFrame, byButton, empty }));
 
   // Undo: 25 steps (the old limit was 20), each state keeps only the heights on the stack, and every step comes back exactly
   const undo = await cpage.evaluate(function () {
