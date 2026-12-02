@@ -4195,6 +4195,7 @@ window.toggleTeePick = function(color) {
     let pick = window.getTeePickColors(hole);
     window._teePickColors = pick.indexOf(color) >= 0 ? pick.filter(function(c) { return c !== color; }) : pick.concat([color]);
     window.renderTeePickCard();
+    if (window.TeeStudio && typeof window.TeeStudio.syncBuildBtn === 'function') window.TeeStudio.syncBuildBtn();   // no colour picked: not ready
 };
 
 window.renderTeePickCard = function() {
@@ -4302,6 +4303,19 @@ function createTeeBoxFromPoints(hole, points, colors, deferApply) {
     if (autoMode) window.autoAssignTeeColors(hole);
     return newTeeBox;
 }
+
+// What stops the drawn tee box from being built, or null when it can be built:
+// 'points' (fewer than 3), 'crossing' (the outline crosses itself), 'aim' (no flag, aim point or fairway to face),
+// 'colors' (manual colours with none picked while some are free). Read by the Tee Studio's build button.
+window.teeBuildBlocker = function(hole, pts) {
+    if (!pts || pts.length < 3) return 'points';
+    if (polylineSelfIntersects(pts, true)) return 'crossing';
+    if (!hole) return 'points';
+    let fwAim = (hole.fairways || []).some(function(f) { return f && f.points && f.points.length >= 3; });
+    if (!hole.aimPoint && !hole.flag && !fwAim) return 'aim';
+    if (!isTeeAutoMode(hole) && window.getTeePickColors(hole).length === 0 && freeTeeColors(hole, null).length > 0) return 'colors';
+    return null;
+};
 
 window.executeSmartTee = function() {
     let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
