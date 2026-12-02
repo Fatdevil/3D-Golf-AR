@@ -6067,6 +6067,7 @@
         uBrushHard: { value: 0.0 },     // 0: falloff over the whole radius (the sculpt default), 1: hard edge
         uBrushSquare: { value: 0.0 },
         uBrushFill: { value: 1.0 },     // 1: show the falloff as a fill, 0: only the rim
+        uBrushSoftOut: { value: 0.0 },  // Måla: the soft edge outside the radius (gaussian sigma in metres, like the canvas blur)
         uBrushCol: { value: new THREE.Color(0x38bdf8) },
         uContour: { value: 0.0 },       // 0..1 opacity
         uContourStep: { value: 1.0 },   // metres between lines (every 5th is heavier)
@@ -6104,7 +6105,7 @@
         shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
-        ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
+        ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
         // the world position of each ground pixel, for the overlays (height contours, slope, the brush)
@@ -6131,6 +6132,7 @@
             uniform float uBrushHard;
             uniform float uBrushSquare;
             uniform float uBrushFill;
+            uniform float uBrushSoftOut;
             uniform vec3 uBrushCol;
             uniform float uContour;
             uniform float uContourStep;
@@ -6196,6 +6198,11 @@
                     float bInner = uBrushHard * uBrushR;
                     float bFall = bDist <= bInner ? 1.0 : cos(clamp((bDist - bInner) / max(uBrushR - bInner, 1e-3), 0.0, 1.0) * 1.5707963);
                     bFall *= 1.0 - step(uBrushR, bDist);
+                    // Måla covers the whole radius and its softness reaches outside it (the canvas shadow blur): show that
+                    if (uBrushSoftOut > 0.0 && bDist > uBrushR) {
+                        float bo = (bDist - uBrushR) / uBrushSoftOut;
+                        bFall = max(bFall, exp(-0.5 * bo * bo));
+                    }
                     float bRim = 1.0 - smoothstep(bFw * 0.6, bFw * 2.0, abs(bDist - uBrushR));
                     float bCore = (uBrushHard > 0.03 && uBrushHard < 0.97) ? (1.0 - smoothstep(bFw * 0.5, bFw * 1.6, abs(bDist - bInner))) * 0.45 : 0.0;
                     float bA = max(bFall * 0.30 * uBrushFill, max(bRim * 0.95, bCore));
@@ -11478,10 +11485,16 @@
             U.uBrushPos.value.set(sculptBrushCursor.position.x, sculptBrushCursor.position.z);
             U.uBrushR.value = currentBrushSize;
             U.uBrushSquare.value = currentBrushShape === 'SQUARE' ? 1.0 : 0.0;
-            let hard = window._sculptHardness;
-            if (currentTool === 'PAINT') { let hs = document.getElementById('hardness-slider'); hard = hs ? Math.min(1, hs.value / 100) : 1; }
+            let hard = window._sculptHardness, softOut = 0;
+            if (currentTool === 'PAINT') {
+                // the paint stamp is opaque to the radius; below full edge hardness it blurs outward by radius·(1 − hardness)
+                let ph = (window.currentBrushHardness !== undefined) ? window.currentBrushHardness : 1.0;
+                hard = 1.0;
+                softOut = ph < 1.0 ? currentBrushSize * (1.0 - ph) : 0;
+            }
             else if (currentTool === 'WATER') hard = 0;
             U.uBrushHard.value = hard;
+            U.uBrushSoftOut.value = softOut;
             U.uBrushFill.value = 1.0;
             U.uBrushCol.value.setHex(brushColorHex(dir));
         }
@@ -15306,7 +15319,9 @@
         let radius = currentBrushSize;
         // a pen presses harder or lighter (Apple Pencil, drawing tablets); mouse and finger always work at full strength
         let penScale = (window._penPressure != null) ? (0.15 + 0.85 * window._penPressure) : 1.0;
-        let strength = (window.sculptStrength || 0.02) * sculptDirection * dtScale * penScale; 
+        // the strength every terrain tool works from (Forma, Jämna ut, Platta till, Ås), with the pen's pressure in it
+        let toolStrength = (window.sculptStrength || 0.02) * penScale;
+        let strength = toolStrength * sculptDirection * dtScale; 
         
         let updatePos = false;
         
@@ -15547,7 +15562,7 @@
                         let localAvg = nSum / nCount;
                         // SF-14: Strength-controlled smoothing scaled with brush size and dtScale
                         let sizeBoost = Math.max(1, currentBrushSize / 6);
-                        let strVal = window.sculptStrength ? (window.sculptStrength * 15) : 0.3; // baseline 2x = 0.02 * 15 = 0.3
+                        let strVal = toolStrength * 15; // baseline 2x = 0.02 * 15 = 0.3
                         let baseAlpha = Math.min(strVal * sizeBoost * falloff, 0.95);
                         let smoothFactor = 1.0 - Math.pow(Math.max(0, 1.0 - baseAlpha), dtScale);
                         smoothFactor = Math.min(Math.max(smoothFactor, 0), 0.95);
@@ -15614,7 +15629,7 @@
                 } else if (currentTool === 'FLATTEN') {
                     // SF-02 & SF-14: Locked anchor height with dtScale and strength control
                     let targetY = (window.sculptAnchorY !== null && window.sculptAnchorY !== undefined) ? window.sculptAnchorY : p2.y;
-                    let strVal = window.sculptStrength ? (window.sculptStrength * 10) : 0.2; // baseline 2x = 0.02 * 10 = 0.2
+                    let strVal = toolStrength * 10; // baseline 2x = 0.02 * 10 = 0.2
                     let baseRate = Math.min(strVal * falloff, 0.95);
                     let flattenRate = 1.0 - Math.pow(Math.max(0, 1.0 - baseRate), dtScale);
                     flattenRate = Math.min(Math.max(flattenRate, 0), 0.95);
@@ -15633,7 +15648,7 @@
                     let side = Math.sign(dotDiff);
                     let distToLine = Math.abs(dotDiff);
                     let ridgeProfile = Math.min(distToLine / 1.5, 1.0);
-                    let strVal = window.sculptStrength ? (window.sculptStrength * 2.5) : 0.05; // baseline 2x = 0.02 * 2.5 = 0.05
+                    let strVal = toolStrength * 2.5; // baseline 2x = 0.02 * 2.5 = 0.05
                     let ridgeStep = strVal * sculptDirection * dtScale;
                     positions[i*3 + 2] += side * ridgeStep * ridgeProfile * falloff;
                     updatePos = true;

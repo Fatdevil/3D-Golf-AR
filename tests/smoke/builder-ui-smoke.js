@@ -1200,7 +1200,28 @@ async function setupContext(browser, viewport, extraOpts) {
     picked.lock !== null && Math.abs(picked.lock - hillTop.y) < 0.6 && !picked.sculpting && Math.abs(picked.h - hillTop.hills) < 0.01 &&
     /Platta till: \d+,\d m \(låst/.test(picked.hud) && flatAfter > flatSpot.y0 + 0.3,
     JSON.stringify({ hillTop, picked, flatSpot, flatAfter }));
-  await tpage.evaluate(function () { setTool('SCULPT'); });
+  // a light pen works lighter in Platta till too (the pressure scales every terrain tool, not only Forma): two equal flat spots,
+  // one stroke held still at full strength and one at 10 % pressure, toward the same locked height
+  const flatPress = async function (x, y, pressure) {
+    await tpage.mouse.move(x, y);
+    await frames(5);
+    const p = await tpage.evaluate(function () { return { x: lastHitPoint.x, z: lastHitPoint.z, y0: window.getTerrainHeight(lastHitPoint.x, lastHitPoint.z) }; });
+    await tpage.mouse.down();
+    // the same number of frames for both strokes (the software renderer's frame times vary too much for a fixed time)
+    await tpage.evaluate(function (pr) {
+      window._penPressure = pr;
+      return new Promise(function (res) { let n = 0; (function f() { if (++n > 4) res(); else requestAnimationFrame(f); })(); });
+    }, pressure);
+    await tpage.mouse.up();
+    return tpage.evaluate(function (q) { return window.getTerrainHeight(q.x, q.z) - q.y0; }, p);
+  };
+  await tpage.evaluate(function () { const st = document.getElementById('strength-slider'); st.value = 3; st.dispatchEvent(new Event('input')); });
+  await flatPress(1240, 250, null);   // a first stroke takes the undo snapshot (a long frame): warm up away from the measured spots
+  const riseFull = await flatPress(1120, 300, null);   // untouched ground, away from the hill and the earlier strokes
+  const riseLight = await flatPress(1230, 330, 0.01);
+  check('pen pressure scales Platta till as well: a light stroke rises much less than a full one toward the same height',
+    riseFull > 0.05 && riseLight > 0 && riseLight < riseFull * 0.6, JSON.stringify({ riseFull, riseLight }));
+  await tpage.evaluate(function () { window._penPressure = null; setTool('SCULPT'); });
 
   // a pen's pressure is read (and drives the strength); a mouse clears it
   const pen = await tpage.evaluate(function () {
@@ -1216,6 +1237,27 @@ async function setupContext(browser, viewport, extraOpts) {
   await tpage.mouse.move(1260, 780);
   await tpage.evaluate(function () { setTool('PAINT'); });
   await frames(40);
+  // Måla: the brush shows the paint stamp: full to the radius, its softness outside (radius · (1 − edge hardness))
+  const paintBrush = await tpage.evaluate(function () {
+    const hs = document.getElementById('hardness-slider');
+    hs.value = 50; hs.dispatchEvent(new Event('input'));
+    return null;
+  });
+  await tpage.mouse.move(980, 560);
+  await frames(5);
+  const paintU = await tpage.evaluate(function () {
+    const U = window.terrainShaderUniforms;
+    const out = { hard: U.uBrushHard.value, soft: Math.round(U.uBrushSoftOut.value * 100) / 100, r: Math.round(currentBrushSize * 100) / 100 };
+    const hs = document.getElementById('hardness-slider');
+    hs.value = 100; hs.dispatchEvent(new Event('input'));
+    return out;
+  });
+  await frames(3);
+  const paintHardU = await tpage.evaluate(function () { return window.terrainShaderUniforms.uBrushSoftOut.value; });
+  check('Måla: the brush covers the whole radius and shows the soft edge outside it, as the paint stamp does (none at full edge hardness)',
+    paintU.hard === 1 && Math.abs(paintU.soft - paintU.r * 0.5) < 0.02 && paintHardU === 0, JSON.stringify({ paintU, paintHardU, unused: paintBrush }));
+  await tpage.mouse.move(1260, 780);
+  await frames(5);
   const hillPx = [700, 430];
   const pxPaintAuto = await pixelAt(tpage, hillPx[0], hillPx[1]);
   const autoPaint = await tpage.evaluate(function () { return window.terrainShaderUniforms.uContour.value; });
