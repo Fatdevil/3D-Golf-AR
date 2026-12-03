@@ -1075,6 +1075,28 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #builder-dock-scroll button[style*="border-radius:5px"],
   #builder-dock-scroll button[style*="border-radius: 5px"] { border-radius: 7px !important; }
 
+  /* ===== FIRST-TIME KEYBOARD TIPS (builder-commands.js), at the top of the dock ===== */
+  #builder-tips-card {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.10), rgba(56, 189, 248, 0.03));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 10px 12px 12px;
+      color: #e2e8f0;
+      font: 500 12px/1.4 'Inter', sans-serif;
+      flex-shrink: 0;
+  }
+  #builder-tips-card .bt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  #builder-tips-card .bt-head strong { font-size: 12.5px; color: #f1f5f9; }
+  #builder-tips-card .bt-close { width: 28px; height: 28px; }
+  #builder-tips-card ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #builder-tips-card li { display: flex; align-items: center; gap: 10px; color: #cbd5e1; }
+  #builder-tips-card .bt-keys { display: inline-flex; gap: 3px; min-width: 64px; flex-shrink: 0; }
+  #builder-tips-card kbd {
+      font: 700 11px/1.3 'Inter', sans-serif; color: #e2e8f0; background: #1e293b;
+      border: 1px solid #334155; border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px;
+  }
+  #builder-tips-card .bt-all { width: 100%; justify-content: center; }
+
   /* ===== COMMAND PALETTE (builder-commands.js, Ctrl+K) ===== */
   #cmd-palette { position: fixed; inset: 0; z-index: 12000; display: none; }
   #cmd-palette.is-open { display: block; }
