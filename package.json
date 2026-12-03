@@ -13,6 +13,7 @@
     "smoke:dock": "node tests/smoke/builder-ui-smoke.js",
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
     "smoke:paint": "node tests/smoke/paint-smoke.js",
+    "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "e2e": "node tests/e2e/courses-e2e.js",
     "physics:validate": "node tools/physics-validation.js",
     "physics:fit": "node tools/physics-fit.js",

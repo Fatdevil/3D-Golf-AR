@@ -57,6 +57,8 @@
         if (!btns) return;
         btns.forEach(btn => {
             const key = btn.getAttribute('data-asset-key') || btn.getAttribute('title');
+            const on = window.propsMixEnabled ? window.selectedNatureTypes.includes(key) : key === window.currentNatureType;
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
             if (window.propsMixEnabled) {
                 if (window.selectedNatureTypes.includes(key)) {
                     btn.classList.add('active');

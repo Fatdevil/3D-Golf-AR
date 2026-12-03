@@ -592,59 +592,175 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       display: none !important;
   }
 
-  /* ASSET GALLERY 2-COLUMN CARDS (Level 3) */
+  /* THE OBJEKT CATALOGUE (buildNatureUI): two cards a row, each with its picture, full name and height */
+  #nature-assets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: max-content;   /* a long list scrolls; it never squeezes the cards to fit the height */
+      align-content: start;
+      gap: 8px;
+      max-height: 420px;
+      overflow-y: auto;
+      padding: 2px;
+      overscroll-behavior: contain;
+  }
   .asset-card {
+      font: inherit;
+      color: inherit;
+      text-align: center;
+      text-transform: none;   /* .palette-btn's uppercase label style is for the colour swatches */
+      letter-spacing: normal;
+      text-shadow: none;
       background: #1e293b;
       border: 2px solid rgba(255,255,255,0.06);
       border-radius: 10px;
-      padding: 6px;
+      padding: 6px 6px 8px;
       display: flex;
       flex-direction: column;
-      align-items: center;
+      align-items: stretch;
+      gap: 2px;
+      min-width: 0;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
       overflow: hidden;
       position: relative;
+      -webkit-tap-highlight-color: transparent;
   }
   .asset-card:hover {
       background: #273549;
-      border-color: #38bdf8;
-      transform: translateY(-2px);
-      box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+      border-color: rgba(56,189,248,0.6);
+  }
+  .asset-card:focus-visible {
+      outline: 2px solid #38bdf8 !important;
+      outline-offset: 2px;
   }
   .asset-card.active {
+      transform: none;
       border-color: #4ade80 !important;
       background: rgba(74, 222, 128, 0.1) !important;
-      box-shadow: 0 0 14px rgba(74, 222, 128, 0.4) !important;
   }
+  .asset-card.is-other-biome .asset-card-thumb { opacity: 0.55; }
   .asset-card-thumb {
       width: 100%;
-      height: 72px;
+      height: 96px;
+      flex: none;
       display: flex;
       align-items: center;
       justify-content: center;
       background: rgba(15,23,42,0.6);
       border-radius: 6px;
       overflow: hidden;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
+      position: relative;
   }
   .asset-card-thumb img {
       width: 100%;
       height: 100%;
       object-fit: contain;
   }
-  .asset-card-title {
-      font-size: 11px;
+  .asset-card-ph { font-size: 30px; opacity: 0.7; }
+  .asset-card-new {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      background: #f59e0b;
+      color: #0f172a;
+      font-size: 10px;
       font-weight: 700;
-      color: #e2e8f0;
-      text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      width: 100%;
-      line-height: 1.2;
+      line-height: 1;
+      padding: 3px 6px;
+      border-radius: 999px;
   }
-  
+  .asset-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e2e8f0;
+      line-height: 1.25;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+  }
+  .asset-card-meta {
+      font-size: 11px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+  }
+  .nature-search {
+      position: relative;
+      margin: 4px 0 8px;
+  }
+  .nature-search svg {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      width: 15px;
+      height: 15px;
+      transform: translateY(-50%);
+      fill: none;
+      stroke: #94a3b8;
+      stroke-width: 2;
+      stroke-linecap: round;
+      pointer-events: none;
+  }
+  .nature-search input {
+      width: 100%;
+      box-sizing: border-box;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #f1f5f9;
+      font-size: 13px;
+      padding: 8px 10px 8px 31px;
+  }
+  .nature-search input:focus { outline: none; border-color: #38bdf8; }
+  .nature-search[hidden], .nature-biome-note[hidden] { display: none; }
+  .nature-biome-note {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+      background: rgba(56,189,248,0.08);
+      border: 1px solid rgba(56,189,248,0.25);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin: 4px 0 8px;
+  }
+  .nature-biome-note button, .nature-empty-btn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      color: #38bdf8;
+      background: transparent;
+      border: 1px solid rgba(56,189,248,0.45);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      white-space: nowrap;
+  }
+  .nature-biome-note button:hover, .nature-empty-btn:hover { background: rgba(56,189,248,0.12); }
+  .nature-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 18px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+  }
+  .nature-empty p {
+      margin: 0;
+      color: #94a3b8;
+      font-size: 12px;
+      line-height: 1.4;
+  }
+  @media (prefers-reduced-motion: reduce) {
+      .asset-card { transition: none; }
+  }
+
   /* SCULPT SUB-TOOL STRIP (legacy hidden) */
   .subtool-btn {
       background: #1e293b;
