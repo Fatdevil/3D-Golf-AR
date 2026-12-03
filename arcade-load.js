@@ -1037,6 +1037,14 @@
                         if (document.getElementById('btn-save-draft')) document.getElementById('btn-save-draft').style.display = data.is_draft === true ? 'block' : 'none';
                         // the owner opens the builder with the builder's own definitions (greens, fairways, bunkers, tee boxes), not the played copy
                         if ((autoRun === 'edit_build' || autoRun === 'build') && data.builder_holes) savedStr.holes = data.builder_holes;
+                        // the plan of unbuilt holes never goes to the server: it comes back from this device's working copy of the same course
+                        if ((autoRun === 'edit_build' || autoRun === 'build') && window.ArcadeStorage && window.ArcadeStorage.loadFullDraft) {
+                            try {
+                                const local = await window.ArcadeStorage.loadFullDraft('quick_draft');
+                                const bp = local && local.edit_code === data.share_code ? local.bp_plan : null;
+                                if (bp && Array.isArray(bp.sketches) && bp.sketches.length && Array.isArray(bp.holes)) window._bpKeep = bp;
+                            } catch (e) { /* no working copy: no plan */ }
+                        }
                     }
                     if(typeof savedStr.holes === 'string') savedStr.holes = JSON.parse(savedStr.holes);
                     if(typeof savedStr.targets === 'string') savedStr.targets = JSON.parse(savedStr.targets);

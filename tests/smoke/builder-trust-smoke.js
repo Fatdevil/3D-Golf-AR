@@ -1,7 +1,8 @@
 // Browser smoke test for what the builder says about the course, and keeps of it:
 //   - the save status: "Sparad lokalt" / "Utkast online" / "Publicerad" (and "Ändrad" while a save is coming), what the server
 //     has surviving a reload, and the status still there on a phone (as its icon)
-//   - the course map's plan of unbuilt holes surviving a reload (the device's working copy), and not following into a new course
+//   - the course map's plan of unbuilt holes surviving a reload (the device's working copy), also when the course is opened from
+//     the server (?edit=), and not following into another or a new course
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Ås, Kupering, Stämpel and Mät
 //   - water reflection and the shore set in one place (Vatten), with the way there from Miljö; the measure bar in Swedish
@@ -181,6 +182,25 @@ const status = function (page) {
     check('after a reload the plan is back, the same holes in the same places', back.kept && back.sig === plan.sig, back.sig + ' vs ' + plan.sig);
     check('the map button shows its badge for the kept plan', back.badge);
     check('after a reload the status still says "Utkast online" (the server flag is kept with the working copy)', back.state === 'online' && back.code === 'TRUST1', JSON.stringify(back));
+
+    // the same course opened from the server (?edit=, as after Spara utkast / Publicera): the plan comes from this device's working
+    // copy of that course; another course does not get it. The server answers with the course as the working copy has it, minus the plan.
+    const course = await page.evaluate(async function () {
+      const d = await window.ArcadeStorage.loadFullDraft('quick_draft');
+      return JSON.stringify(Object.assign({}, d, { share_code: 'TRUST1', is_draft: true, bp_plan: null }));
+    });
+    await ctx.route(/\/api\/courses\/(TRUST1|OTHER1)$/, function (r) {
+      const code = /OTHER1$/.test(r.request().url()) ? 'OTHER1' : 'TRUST1';
+      r.fulfill({ contentType: 'application/json', body: course.replace('"share_code":"TRUST1"', '"share_code":"' + code + '"') });
+    });
+    await page.goto(base + '/arcade.html?autorun=edit_build&edit=TRUST1', { waitUntil: 'load', timeout: 120000 });
+    await loaded(page);
+    let srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
+    check('opened from the server (?edit=): the plan comes back from the working copy of the same course', srvLoad.server && srvLoad.n === 2, JSON.stringify(srvLoad));
+    await page.goto(base + '/arcade.html?autorun=edit_build&edit=OTHER1', { waitUntil: 'load', timeout: 120000 });
+    await loaded(page);
+    srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
+    check('another course from the server does not get that plan', srvLoad.server && srvLoad.n === 0, JSON.stringify(srvLoad));
 
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
