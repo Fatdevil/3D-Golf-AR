@@ -995,6 +995,7 @@
             const url = makeThumbnail(new THREE.Vector3().subVectors(camera.position, controls.target));
             if (!url) { logMsg('Vänta tills modellen har laddats.'); return; }
             setThumbnail(url);
+            markDirty();   // a new picture is a change to publish
         }
         // A large older picture made small (the centre square, where the model is): same look, a tenth of the size
         function shrinkThumbnail(url) {
@@ -1283,7 +1284,6 @@
             fittedProfileUnit = null;
             heightTouched = false;
             applyCategoryDefaults(true);
-            markClean();
             syncEditorTitle();
 
             // Spara MB storlek
@@ -1301,7 +1301,7 @@
                     if (document.getElementById('asset-subcat').value === 'TREES') fitHitbox(); else refreshProfileInfo();
                     setThumbnail(makeThumbnail());   // the picture is taken by itself; "Ny bild" takes another
                     window.resetCamera();
-                    markClean();
+                    formDirty = true;   // a new file is not published yet: switching away asks first
                 });
             };
             reader.readAsDataURL(file);
@@ -2427,7 +2427,7 @@
             });
         });
 
-        document.getElementById('btn-fit-hitbox').addEventListener('click', function() { fitHitbox(); });
+        document.getElementById('btn-fit-hitbox').addEventListener('click', function() { if (fitHitbox()) markDirty(); });   // pressed by hand: a change to publish (the automatic fit on load is not)
         document.getElementById('physics-type').addEventListener('change', function(e) {
             const t = e.target.value;
             document.getElementById('phys-profile-ctrl').style.display = t === 'profile' ? 'block' : 'none';

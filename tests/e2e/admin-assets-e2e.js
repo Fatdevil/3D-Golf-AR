@@ -101,6 +101,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await cat('TREES');
     await upload('palm3.glb', tag + '_palm.glb');
     let s = await state();
+    check('a new file that is not published counts as a change (switching away asks first)', await page.evaluate(() => formDirty) === true);
     check('a new file gets an id and a name from the file name, and no Ta bort (nothing saved yet)', s.id === tag + '_PALM' && s.name === tag + ' palm' && s.del === 'none', JSON.stringify([s.id, s.name, s.del]));
     check('a new tree gets its picture by itself: a small square WebP', /^data:image\/(webp|png);base64,/.test(s.thumb) && s.thumb.length < 40000, s.thumb.slice(0, 30) + ' ' + s.thumb.length);
     check('a new tree starts at the tree height (12 m) with the collision shape fitted to it', s.h === 12 && s.phys === 'profile', JSON.stringify([s.h, s.phys]));
@@ -116,6 +117,12 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const palm = await row(tag + '_PALM');
     check('Publicera saves it with the session alone, with its picture', palm && palm.config.thumbnail === s.thumb && palm.subcategory === 'TREES' && (await state()).del !== 'none', palm ? palm.subcategory : 'no row');
     check('published, the title says it is being edited and the list marks it', (await page.textContent('#imp-title')) === 'Redigerar ' + tag + ' palm' && /publicerad/.test(await page.textContent('#log')) && (await page.getAttribute('#log', 'data-tone')) === 'ok');
+    const dirty = () => page.evaluate(() => formDirty);
+    const afterPublish = await dirty();
+    await page.click('#btn-snap'); const afterSnap = await dirty();
+    await page.evaluate(() => markClean()); await page.click('#btn-fit-hitbox'); const afterFit = await dirty();
+    await page.evaluate(() => markClean());
+    check('published is saved; a new picture or a collision fit by hand is a change to publish', afterPublish === false && afterSnap === true && afterFit === true, JSON.stringify([afterPublish, afterSnap, afterFit]));
 
     // the next file keeps nothing of the palm
     await page.click('#sidebar .imp-step:nth-of-type(3) details.adv > summary');
