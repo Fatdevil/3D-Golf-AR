@@ -1049,6 +1049,32 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #builder-dock-scroll [style*="font-size:10px"],
   #builder-dock-scroll [style*="font-size: 10px"] { font-size: 11px !important; }
 
+  /* ===== LINE ICONS FOR THE DOCK'S EMOJI (dock-icons.js) and one button shape in the dock ===== */
+  .dock-ico {
+      display: inline-flex;
+      width: 1.15em;
+      height: 1.15em;
+      vertical-align: -0.2em;
+      margin-right: 0.15em;
+      flex-shrink: 0;
+  }
+  .dock-ico svg { width: 100%; height: 100%; }
+  .dock-dot {
+      display: inline-block;
+      width: 0.62em;
+      height: 0.62em;
+      border-radius: 50%;
+      margin: 0 0.25em 0 0.05em;
+      vertical-align: 0.02em;
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+      flex-shrink: 0;
+  }
+  #builder-dock-scroll button { font-family: 'Inter', sans-serif; }
+  #builder-dock-scroll button[style*="border-radius:4px"],
+  #builder-dock-scroll button[style*="border-radius: 4px"],
+  #builder-dock-scroll button[style*="border-radius:5px"],
+  #builder-dock-scroll button[style*="border-radius: 5px"] { border-radius: 7px !important; }
+
   /* ===== COMMAND PALETTE (builder-commands.js, Ctrl+K) ===== */
   #cmd-palette { position: fixed; inset: 0; z-index: 12000; display: none; }
   #cmd-palette.is-open { display: block; }

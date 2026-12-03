@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=50">
+<link rel="stylesheet" href="arcade.css?v=51">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -995,7 +995,7 @@
             <button id="flyout-obj-plants" class="flyout-btn" onclick="selectObjectCategory('PLANTS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c0-7 5-12 14-13-1 9-6 13-12 13"/><path d="M5 20l8-8"/></svg> <span data-i18n="flyout_obj_plants">Buskar & Växter</span></button>
             <button id="flyout-obj-rocks" class="flyout-btn" onclick="selectObjectCategory('ROCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 6.5 10l5.5-3.5 6 3.5 3 8z"/><path d="m6.5 10 3.5 4 4-2"/></svg> <span data-i18n="flyout_obj_rocks">Stenar</span></button>
             <button id="flyout-obj-fences" class="flyout-btn" onclick="selectObjectCategory('FENCES', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V6l1.5-2.5L9 6v15"/><path d="M15 21V6l1.5-2.5L18 6v15"/><path d="M3 10h18"/><path d="M3 16h18"/></svg> <span data-i18n="flyout_obj_fences">Staket & Murar</span></button>
-            <button id="flyout-obj-blocks" class="flyout-btn pro-sub" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggblock</span></button>
+            <button id="flyout-obj-blocks" class="flyout-btn" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggblock</span></button>
             <button id="flyout-obj-colorize" class="flyout-btn pro-sub" onclick="selectObjectCategory('COLORIZE', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-1-1-1.6-1-2.6 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg> <span data-i18n="flyout_obj_colorize">Färga</span></button>
         </div>
 
@@ -1491,7 +1491,9 @@
             </div>
             
             <!-- Objekt-kategorier (Category Tabs) -->
-            <div id="props-category-tabs" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:4px; margin-bottom:8px; border-bottom:1px solid #334155; padding-bottom:8px;">
+            <!-- one row of categories: the list at the top of the dock (Träd, Buskar & Växter, Stenar, Staket & Murar, Byggblock) chooses
+                 them; these tabs repeated it and stay only for setPropsCategory's active state -->
+            <div id="props-category-tabs" style="display:none; grid-template-columns: repeat(4, 1fr); gap:4px; margin-bottom:8px; border-bottom:1px solid #334155; padding-bottom:8px;">
                 <button class="props-cat-tab active" data-subcat="TREES" onclick="setPropsCategory('TREES', this)"><span data-i18n="tb_cat_trees">🌲 Träd</span></button>
                 <button class="props-cat-tab" data-subcat="PLANTS" onclick="setPropsCategory('PLANTS', this)"><span data-i18n="tb_cat_plants">🌿 Buskar</span></button>
                 <button class="props-cat-tab" data-subcat="ROCKS" onclick="setPropsCategory('ROCKS', this)"><span data-i18n="tb_cat_rocks">🪨 Stenar</span></button>
@@ -5294,7 +5296,9 @@
         if (cat === 'FENCES') {
             setTool('SPLINE');
         } else if (cat === 'BLOCKS') {
-            setTool('BLOCK');
+            // the building blocks catalogue, for everyone (it was the lower tab row's job); the free-hand block builder (BLOCK)
+            // is a button in that view (#props-block-builder-helper)
+            if (currentTool !== 'PROPS') setTool('PROPS');
             window.setPropsCategory('BLOCKS');
         } else if (cat === 'COLORIZE') {
             setTool('COLORIZE');
@@ -18588,6 +18592,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=2"></script>
+<script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
