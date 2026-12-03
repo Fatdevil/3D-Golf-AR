@@ -322,23 +322,50 @@
     // be overwritten again.
     if (window._courseLoading === undefined) window._courseLoading = true;
 
+    // The top bar's save status says where the course is: 'dirty' (changed, the autosave is coming), 'saving', and once saved
+    // one of three: only on this device (never sent, or changed since), a draft online, or published (as it is now). Shown on a
+    // phone too (as its icon). state: 'dirty' / 'saving' / undefined (work it out from the course).
+    window.saveStatusState = function() {
+        const code = (typeof currentEditCode !== 'undefined' && currentEditCode) ? currentEditCode : null;
+        if (window._serverDirty || !code) return 'local';
+        return window._editIsPublished ? 'published' : 'online';
+    };
+    window.refreshSaveStatus = function(state) {
+        const ind = document.getElementById('save-status-indicator');
+        if (!ind) return;
+        const txt = document.getElementById('save-status-text'), ico = document.getElementById('save-status-icon');
+        const sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        if (!state) state = window._saveDebounceTimer ? 'dirty' : window.saveStatusState();
+        const S = {
+            dirty:     { i: '●', c: '#fbbf24', t: sv ? 'Ändrad' : 'Unsaved',
+                         h: sv ? 'Ändringar som sparas strax på den här enheten. Klicka för att spara nu.' : 'Changes about to be saved on this device. Click to save now.' },
+            saving:    { i: '⏳', c: '#fbbf24', t: sv ? 'Sparar' : 'Saving', h: sv ? 'Sparar på den här enheten…' : 'Saving on this device…' },
+            local:     { i: '✓', c: '#38bdf8', t: sv ? 'Sparad lokalt' : 'Saved locally',
+                         h: window._editIsPublished
+                            ? (sv ? 'Ändringarna är sparade på den här enheten. Den publicerade banan är oförändrad tills du publicerar igen.' : 'Your changes are saved on this device. The published course stays as it was until you publish again.')
+                            : (sv ? 'Sparad på den här enheten. Spara utkast eller Publicera för att ha den online.' : 'Saved on this device. Save draft or Publish to have it online.') },
+            online:    { i: '☁', c: '#4ade80', t: sv ? 'Utkast online' : 'Draft online',
+                         h: sv ? 'Sparad här och som utkast online. Bara du ser den tills du publicerar.' : 'Saved here and as a draft online. Only you see it until you publish.' },
+            published: { i: '✓', c: '#4ade80', t: sv ? 'Publicerad' : 'Published',
+                         h: sv ? 'Publicerad, och det du ser är den publicerade versionen.' : 'Published, and what you see is the published version.' }
+        }[state] || null;
+        if (!S) return;
+        ind.dataset.state = state;
+        if (txt) { txt.textContent = S.t; txt.removeAttribute('data-i18n'); }   // the status writes its own words (i18n.js would put "Sparad" back)
+        if (ico) ico.textContent = S.i;
+        ind.style.color = S.c;
+        ind.style.background = S.c === '#fbbf24' ? 'rgba(251,191,36,0.1)' : S.c === '#38bdf8' ? 'rgba(56,189,248,0.1)' : 'rgba(74,222,128,0.12)';
+        ind.style.borderColor = S.c === '#fbbf24' ? 'rgba(251,191,36,0.3)' : S.c === '#38bdf8' ? 'rgba(56,189,248,0.3)' : 'rgba(74,222,128,0.3)';
+        ind.title = S.h;
+        ind.setAttribute('aria-label', S.t + '. ' + S.h);
+    };
+    window.addEventListener('golf_lang_changed', function() { window.refreshSaveStatus(); });
+
     async function saveLevel(isAuto = false, noEdit = false) {
         if (window._courseLoading) return null; // not now: see above
         if (window._practiceOnly) return null;  // the ready practice range played from the hub: the player's own draft stays as it was
         if (!isAuto && !noEdit) window._editRev = (window._editRev || 0) + 1; // the next-step guide: a direct save (panorama, quick save) means the course changed
-        let sText = document.getElementById('save-status-text');
-        let sIcon = document.getElementById('save-status-icon');
-        let sInd = document.getElementById('save-status-indicator');
-        let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-
-        if (sText) sText.textContent = isSv ? 'Sparar' : 'Saving';
-        if (sIcon) sIcon.textContent = '⏳';
-        if (sInd) {
-            sInd.style.color = '#fbbf24';
-            sInd.style.background = 'rgba(251,191,36,0.12)';
-            sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-            sInd.title = isSv ? 'Sparar banan...' : 'Saving course...';
-        }
+        if (window.refreshSaveStatus) window.refreshSaveStatus('saving');
 
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         let dumpHoles = window.serializeHolesFull();
@@ -384,6 +411,10 @@
             edit_code: (typeof currentEditCode !== 'undefined' && currentEditCode) ? currentEditCode : null,
             edit_is_published: !!window._editIsPublished,
             is_range: !!window._isRangeMode,   // the working copy reopens as a range (see loadLevelBody)
+            // changed since it was last sent to the server: a reload must still say "Sparad lokalt", not "Utkast online"
+            server_dirty: !!window._serverDirty,
+            // the holes planned on the course map but not built yet (blueprint.js): they come back after a reload
+            bp_plan: (window.HoleBlueprint && window.HoleBlueprint.snapshot) ? window.HoleBlueprint.snapshot() : null,
             name: (document.getElementById('course-name-input') && document.getElementById('course-name-input').value) || 'Quick Draft',
             author: (document.getElementById('author-name-input') && document.getElementById('author-name-input').value) || '',
             targets: dumpTargets,
@@ -427,16 +458,7 @@
 
         window.hasUnsavedChanges = false;
 
-        setTimeout(() => {
-            if (sText) sText.textContent = isSv ? 'Sparad' : 'Saved';
-            if (sIcon) sIcon.textContent = '✓';
-            if (sInd) {
-                sInd.style.color = '#4ade80';
-                sInd.style.background = 'rgba(74,222,128,0.12)';
-                sInd.style.borderColor = 'rgba(74,222,128,0.3)';
-                sInd.title = isSv ? 'Banan är sparad (Autosave är aktivt)' : 'Course is saved (Autosave active)';
-            }
-        }, 200);
+        setTimeout(() => { if (window.refreshSaveStatus) window.refreshSaveStatus(); }, 200);
         return fullData;
     }
     window.saveLevel = saveLevel;
@@ -449,18 +471,7 @@
         window._editRev = (window._editRev || 0) + 1; // the next-step guide: the course changed since any playtest
         window.hasUnsavedChanges = true;
         window._serverDirty = true;   // changed since the course was last saved to the server (the local autosave does not clear it)
-        let sText = document.getElementById('save-status-text');
-        let sIcon = document.getElementById('save-status-icon');
-        let sInd = document.getElementById('save-status-indicator');
-        let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-        if (sText) sText.textContent = isSv ? 'Ändrad' : 'Unsaved';
-        if (sIcon) sIcon.textContent = '●';
-        if (sInd) {
-            sInd.style.color = '#fbbf24';
-            sInd.style.background = 'rgba(251,191,36,0.1)';
-            sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-            sInd.title = isSv ? 'Osparade ändringar (Klicka för att spara direkt)' : 'Unsaved changes (Click to save now)';
-        }
+        if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
 
         if (window._saveDebounceTimer) clearTimeout(window._saveDebounceTimer);
         window._saveDebounceTimer = setTimeout(() => {

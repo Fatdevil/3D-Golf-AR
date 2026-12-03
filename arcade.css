@@ -1443,7 +1443,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       body:not(.dock-collapsed):not(.play-ui) #tool-hints {
           bottom: calc(44vh + 10px) !important;
       }
-      #save-status-indicator { display: none !important; }
+      /* the save status stays on a phone, as its icon (the words are in its title and aria-label) */
+      #save-status-indicator { width: 26px; padding: 0; gap: 0; }
+      #save-status-indicator #save-status-text { display: none; }
       #topbar-undo-group .ui-btn-icon { width: 28px; height: 28px; }
   }
   

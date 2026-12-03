@@ -1,7 +1,7 @@
 # The tests of tests/README.md, run on every pull request.
 #   unit     every tests/test_*.js (npm test): physics, rules, handicap, collections, the static checks
 #   api      collections, ratings, approach and shots e2e: the real server.js against a real Postgres, over HTTP, no browser
-#   browser  the browser tests in headless Chromium: the smoke test, the shape smoke test (phone and desktop), the blueprint map in the course builder, Ballongjakt, Färgkriget, the Objekt catalogue, the courses, shot bank, Training Lab, Golf Combine and admin model upload e2e (all five also Postgres)
+#   browser  the browser tests in headless Chromium: the smoke test, the shape smoke test (phone and desktop), the blueprint map in the course builder, Ballongjakt, Färgkriget, the Objekt catalogue, the save status and kept plan, the courses, shot bank, Training Lab, Golf Combine and admin model upload e2e (all five also Postgres)
 #
 # Actions minutes: unit and api take about a minute each, the browser tests about 40 together. So:
 #   - unit and api run on every pull request (and every push to it)
@@ -95,6 +95,8 @@ jobs:
             command: node tests/smoke/paint-smoke.js
           - name: catalog
             command: node tests/smoke/catalog-smoke.js
+          - name: trust
+            command: node tests/smoke/builder-trust-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
           - name: shots-e2e

@@ -990,17 +990,40 @@
     }
     // keepPlan: the holes planned but not built yet are kept (root._bpKeep) and come back when the map opens again (✕, a tab
     // switch, editing a built hole, "Forma marken här"); building or "Börja om" end the plan. quiet: no toast about the kept plan.
+    function keepOf(st) {
+        return {
+            holes: st.holes.slice(), sel: st.sel, mow: st.mow, pending: st.pending || null,
+            // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
+            searching: st.busy && st.searchIdx != null ? st.searchIdx : null,
+            sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading }; })
+        };
+    }
+    // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy
+    // (arcade-save.js): a reload brings it back. null: no plan.
+    function snapshot() {
+        if (root._isRangeMode) return null;
+        const k = S ? (S.sketches.length ? keepOf(S) : null) : root._bpKeep;
+        return k && k.sketches && k.sketches.length ? JSON.parse(JSON.stringify(k)) : null;
+    }
+    // A changed plan is saved on the device a moment after it stops changing (a drag is many changes), like the course's own autosave.
+    // It does not mark the course as changed: the plan is not part of the course on the server.
+    let planSig = null, planSigAt = 0, planSaved = null;
+    function savePlanSoon() {
+        if (root._courseLoading || typeof root.saveQuickDraft !== 'function') return;
+        let k = null;
+        try { k = snapshot(); } catch (e) { return; }
+        const sig = k ? JSON.stringify(k) : '';
+        if (planSaved === null) { planSaved = sig; planSig = sig; return; }   // the plan the page started with is already saved
+        if (sig !== planSig) { planSig = sig; planSigAt = Date.now(); return; }
+        if (sig !== planSaved && Date.now() - planSigAt > 1200) { planSaved = sig; root.saveQuickDraft(true); }
+    }
+    if (typeof setInterval === 'function') setInterval(savePlanSoon, 700);
     function close(fade, keepPlan, quiet) {
         if (!S) return;
         const el = S.dom.overlay;
         const kept = !!(keepPlan && S.sketches.length);
-        if (kept && !quiet) toast(tr('bp_plan_kept', '🗺️ Planen är sparad ({n} hål). Öppna kartan för att fortsätta.').replace('{n}', S.sketches.length), '#38bdf8');
-        root._bpKeep = kept ? {
-            holes: S.holes.slice(), sel: S.sel, mow: S.mow, pending: S.pending || null,
-            // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
-            searching: S.busy && S.searchIdx != null ? S.searchIdx : null,
-            sketches: S.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading }; })
-        } : null;
+        if (kept && !quiet) toast(tr('bp_plan_kept', '🗺️ Planen är sparad på den här enheten ({n} hål). Öppna kartan för att fortsätta.').replace('{n}', S.sketches.length), '#38bdf8');
+        root._bpKeep = kept ? keepOf(S) : null;
         window.removeEventListener('keydown', S.keyHandler, true);
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
         S = null;
@@ -1231,5 +1254,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);
