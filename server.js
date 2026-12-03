@@ -2240,35 +2240,7 @@ app.delete('/api/starter-plates/:id', requireAdmin, async (req, res) => {
 });
 
 // --- ASSET MANAGER API ---
-
-// Hämta alla custom assets (Mindre payload, exkluderar den tunga file_data vid lista)
-app.get('/api/assets', requireDB, async (req, res) => {
-    try {
-        const result = await pool.query(`
-            SELECT id, name, category, subcategory, icon, config, created_at 
-            FROM custom_assets 
-            ORDER BY created_at DESC
-        `);
-        res.json(result.rows);
-    } catch(err) {
-        console.error("Error fetching assets:", err);
-        res.status(500).json({ error: 'Database error' });
-    }
-});
-
-// Hämta en specifik custom asset INKLUSIVE base64-filen
-app.get('/api/assets/:id/download', requireDB, async (req, res) => {
-    try {
-        const result = await pool.query("SELECT file_data FROM custom_assets WHERE id = $1", [req.params.id]);
-        if(result.rows.length === 0) {
-            return res.status(404).json({ error: 'Asset not found' });
-        }
-        res.json({ file_data: result.rows[0].file_data });
-    } catch(err) {
-        console.error("Error downloading asset:", err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
-});
+// (the list and the download are served by the routes further up)
 
 // Spara/Uppdatera en custom asset (kräver admin)
 app.post('/api/assets', requireDB, requireAdmin, async (req, res) => {
@@ -2296,6 +2268,25 @@ app.post('/api/assets', requireDB, requireAdmin, async (req, res) => {
         res.json({ success: true, id: result.rows[0].id });
     } catch(err) {
         console.error("Error saving asset:", err);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+// Byt bara bilden (kräver admin): the admin page shrinks the large PNG thumbnails of older assets without sending the model again
+app.patch('/api/assets/:id/thumbnail', requireDB, requireAdmin, async (req, res) => {
+    try {
+        const thumb = req.body && req.body.thumbnail;
+        if (typeof thumb !== 'string' || !/^data:image\/(webp|png|jpeg);base64,/.test(thumb) || thumb.length > 200000) {
+            return res.status(400).json({ error: 'thumbnail must be a data URL of an image' });
+        }
+        const result = await pool.query(
+            "UPDATE custom_assets SET config = jsonb_set(config, '{thumbnail}', to_jsonb($2::text)) WHERE id = $1 RETURNING id",
+            [req.params.id, thumb]
+        );
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Asset not found' });
+        res.json({ success: true, id: result.rows[0].id });
+    } catch(err) {
+        console.error("Error saving thumbnail:", err);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 });

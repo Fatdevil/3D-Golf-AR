@@ -110,7 +110,7 @@
             
             <div style="display:flex; flex-direction:column; gap:12px; text-align:left;">
                 <label style="font-size:11px; font-weight:700; color:#94a3b8; text-transform:uppercase;">Lösenord</label>
-                <input type="password" id="gate-password" placeholder="golfadmin123" style="width:100%; padding:12px; background:#0f172a; border:1px solid #334155; border-radius:8px; color:white; font-size:14px; outline:none; box-sizing:border-box;" onkeydown="if(event.key==='Enter') submitAdminLogin()">
+                <input type="password" id="gate-password" autocomplete="current-password" style="width:100%; padding:12px; background:#0f172a; border:1px solid #334155; border-radius:8px; color:white; font-size:14px; outline:none; box-sizing:border-box;" onkeydown="if(event.key==='Enter') submitAdminLogin()">
                 <div id="gate-error" style="display:none; color:#ef4444; font-size:12px; font-weight:600; text-align:center;"></div>
                 <button onclick="submitAdminLogin()" id="gate-submit-btn" style="width:100%; padding:12px; background:#38bdf8; color:#0f172a; font-weight:800; border-radius:8px; border:none; cursor:pointer; font-size:14px; margin-top:4px;">Logga in i Admin</button>
                 <button onclick="window.location.href='hub.html'" style="width:100%; padding:8px; background:transparent; border:none; color:#64748b; font-size:12px; cursor:pointer;">Avbryt och återgå till Hub</button>
@@ -473,20 +473,20 @@
 
         <div class="row">
             <div class="form-group">
-                <label>Subcategory</label>
+                <label>Kategori i buildern</label>
                 <select id="asset-subcat">
-                    <option value="TREES">Trees</option>
-                    <option value="ROCKS">Rocks</option>
-                    <option value="PLANTS">Plants & Bushes</option>
-                    <option value="LANDSCAPE">Landscape</option>
-                    <option value="BLOCKS">Blocks / Architecture</option>
+                    <option value="TREES">Träd</option>
+                    <option value="PLANTS">Buskar &amp; växter</option>
+                    <option value="ROCKS">Stenar</option>
+                    <option value="LANDSCAPE">Landskap – stora klippor (visas under Stenar)</option>
+                    <option value="BLOCKS">Byggblock</option>
                 </select>
             </div>
             <div class="form-group" style="align-items:flex-start;">
-                <label>Thumbnail</label>
+                <label>Bild</label>
                 <div style="display:flex; gap:10px; align-items:center;">
                     <img id="thumb-preview" src="" alt="" style="width:40px; height:40px; border-radius:4px; border:1px solid #475569; object-fit:cover; background:#000;">
-                    <button id="btn-snap" onclick="snapThumbnail()" style="margin:0; padding:6px 10px; font-size:12px; border-radius:4px;">📸 CAPTURE</button>
+                    <button id="btn-snap" onclick="snapThumbnail()" title="Tar en ny bild från vinkeln du ser modellen i nu" style="margin:0; padding:6px 10px; font-size:12px; border-radius:4px;">📸 Ny bild</button>
                 </div>
             </div>
         </div>
@@ -556,16 +556,11 @@
             <input type="range" id="sphere-radius" min="0.5" max="15" step="0.1" value="2.0">
         </div>
 
-        <div class="form-group" style="margin-top:20px;">
-            <label>Admin Password</label>
-            <input type="password" id="admin-pass" placeholder="Enter password">
+        <div class="row" style="margin-top:20px;">
+            <button id="btn-save" style="margin-top:0;">Publicera</button>
+            <button id="btn-delete">Ta bort</button>
         </div>
-
-        <div class="row" style="margin-top:10px;">
-            <button id="btn-save" style="margin-top:0;">PUBLISH TO CLOUD</button>
-            <button id="btn-delete">DELETE FROM CLOUD</button>
-        </div>
-        <div id="log">Awaiting file...</div>
+        <div id="log">Välj en .glb-fil.</div>
     </div>
 
     <script>
@@ -584,7 +579,7 @@
         const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 10000);
         camera.position.set(0, 10, 30);
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+        const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
         renderer.setSize(container.clientWidth, container.clientHeight);
         renderer.outputEncoding = THREE.sRGBEncoding;
         container.appendChild(renderer.domElement);
@@ -598,8 +593,8 @@
             let th = 15;
             let el = document.getElementById('target-height');
             if (el && el.value) th = parseFloat(el.value);
-            let dist = Math.max(30, th * 2.5);
-            let h = Math.max(10, th / 2);
+            let dist = Math.max(4, th * 2.5);   // a 1.5 m bush fills the view as well as a 15 m tree
+            let h = Math.max(0.75, th / 2);
             camera.position.set(0, h, dist);
             controls.target.set(0, h, 0);
             controls.update();
@@ -791,22 +786,120 @@
             }
         }
 
-        function snapThumbnail() {
-            // Hide helpers for clean shot
-            grid.visible = false;
-            hitboxGroup.visible = false;
-            
-            // Force a render so it's clean
+        // --- THUMBNAIL ---
+        // A small square picture (256 px WebP, transparent background) with the model framed in it. The builder shows it on the
+        // object's card and loads every picture at start, so it must be small: the old full-canvas PNGs were 130-185 KB each.
+        const THUMB_PX = 256, THUMB_MAX_CHARS = 60000;
+        function encodeThumb(canvas) {
+            let url = canvas.toDataURL('image/webp', 0.82);
+            if (url.indexOf('data:image/webp') !== 0) url = canvas.toDataURL('image/png');   // a browser without a WebP encoder
+            return url;
+        }
+        function makeThumbnail(viewDir) {
+            if (!currentModel || loadedModelToken !== glbSelectionSeq) return null;
+            const box = new THREE.Box3().setFromObject(currentModel);
+            if (box.isEmpty()) return null;
+            const sphere = box.getBoundingSphere(new THREE.Sphere());
+            const W = renderer.domElement.width, H = renderer.domElement.height, side = Math.min(W, H);
+            const cam = new THREE.PerspectiveCamera(30, W / H, 0.01, 100000);
+            const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
+            const half = W >= H ? vHalf : Math.atan(Math.tan(vHalf) * W / H);   // the half angle the square crop spans
+            const dist = sphere.radius / Math.sin(half) * 1.04;
+            const dir = (viewDir && viewDir.lengthSq() > 1e-6 ? viewDir.clone() : new THREE.Vector3(1, 0.55, 1.5)).normalize();
+            cam.position.copy(sphere.center).addScaledVector(dir, dist);
+            cam.lookAt(sphere.center);
+            cam.near = Math.max(0.01, dist - sphere.radius * 2); cam.far = dist + sphere.radius * 2;
+            cam.updateProjectionMatrix();
+            const keep = { grid: grid.visible, hit: hitboxGroup.visible, plane: palettePlane.visible, bg: scene.background };
+            grid.visible = false; hitboxGroup.visible = false; palettePlane.visible = false; scene.background = null;
+            renderer.setClearColor(0x000000, 0);
+            renderer.render(scene, cam);
+            const c = document.createElement('canvas'); c.width = c.height = THUMB_PX;
+            c.getContext('2d').drawImage(renderer.domElement, (W - side) / 2, (H - side) / 2, side, side, 0, 0, THUMB_PX, THUMB_PX);
+            grid.visible = keep.grid; hitboxGroup.visible = keep.hit; palettePlane.visible = keep.plane; scene.background = keep.bg;
             renderer.render(scene, camera);
-            
-            // Capture canvas
-            const dataUrl = renderer.domElement.toDataURL('image/png');
-            thumbnailBase64 = dataUrl;
-            document.getElementById('thumb-preview').src = dataUrl;
-            
-            // Restore helpers
-            grid.visible = true;
-            hitboxGroup.visible = document.getElementById('toggle-hitbox').checked;
+            return encodeThumb(c);
+        }
+        function setThumbnail(url) {
+            thumbnailBase64 = url || null;
+            document.getElementById('thumb-preview').src = url || '';
+        }
+        // The button: a new picture seen from where the camera looks now, framed the same way
+        function snapThumbnail() {
+            const url = makeThumbnail(new THREE.Vector3().subVectors(camera.position, controls.target));
+            if (!url) { logMsg('Vänta tills modellen har laddats.'); return; }
+            setThumbnail(url);
+        }
+        // A large older picture made small (the centre square, where the model is): same look, a tenth of the size
+        function shrinkThumbnail(url) {
+            return new Promise(function(resolve) {
+                const img = new Image();
+                img.onload = function() {
+                    const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+                    c.width = c.height = THUMB_PX;
+                    c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, THUMB_PX, THUMB_PX);
+                    resolve(encodeThumb(c));
+                };
+                img.onerror = function() { resolve(null); };
+                img.src = url;
+            });
+        }
+        // Once per visit, logged in: the large pictures of older objects are replaced by small ones (only the picture is sent)
+        let thumbsShrunk = false;
+        async function shrinkOldThumbnails() {
+            const token = getAdminToken();
+            if (thumbsShrunk || !token) return;
+            thumbsShrunk = true;
+            const big = allLibraryAssets.filter(function(a) { return a.config && typeof a.config.thumbnail === 'string' && a.config.thumbnail.length > THUMB_MAX_CHARS; });
+            let done = 0;
+            for (const a of big) {
+                const small = await shrinkThumbnail(a.config.thumbnail);
+                if (!small || small.length >= a.config.thumbnail.length) continue;
+                try {
+                    const res = await fetch('/api/assets/' + encodeURIComponent(a.id) + '/thumbnail', {
+                        method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+                        body: JSON.stringify({ thumbnail: small })
+                    });
+                    if (res.ok) { a.config.thumbnail = small; done++; }
+                } catch (e) { /* the next visit tries again */ }
+            }
+            if (done) { renderLibrary(); logMsg('Gjorde ' + done + ' gamla bilder mindre, så att buildern startar snabbare.'); }
+        }
+
+        // --- DEFAULTS PER CATEGORY ---
+        // A new file starts from its category's values, never from the previous model's (a 15 m cactus with a 2 m ball once).
+        const CATEGORY_DEFAULTS = {
+            TREES:     { height: 12,  physics: 'profile' },
+            PLANTS:    { height: 1.5, physics: 'sphere' },
+            ROCKS:     { height: 1.5, physics: 'sphere' },
+            LANDSCAPE: { height: 20,  physics: 'sphere' },
+            BLOCKS:    { height: 3,   physics: 'cylinder' }
+        };
+        let heightTouched = false;   // the height typed for this file wins over the category's
+        let loadedAssetId = null;    // the saved object being edited (null: a new file)
+        function setNum(id, v) { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input')); }
+        function applyCategoryDefaults(resetAll) {
+            const d = CATEGORY_DEFAULTS[document.getElementById('asset-subcat').value] || CATEGORY_DEFAULTS.TREES;
+            if (resetAll) {
+                setNum('y-offset', 0);
+                setNum('brightness', 0.1);
+                setNum('tree-trunk', 0.5);
+                setNum('tree-canopy', 3.5);
+            }
+            if (resetAll || !heightTouched) setNum('target-height', d.height);
+            const h = parseFloat(document.getElementById('target-height').value) || d.height;
+            setNum('sphere-radius', Math.min(15, Math.max(0.5, Math.round(h * 0.5 * 10) / 10)));
+            const sel = document.getElementById('physics-type');
+            sel.value = d.physics === 'profile' && !fittedProfileUnit ? 'tree' : d.physics;
+            sel.dispatchEvent(new Event('change'));
+            if (currentModel && window.resetCamera) window.resetCamera();
+        }
+        // An id from the name: capitals, digits and _, never one another object already has
+        function uniqueAssetId(base) {
+            let id = String(base || 'MODELL').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 44) || 'MODELL';
+            const taken = new Set((allLibraryAssets || []).map(function(a) { return a.id; }));
+            if (!taken.has(id)) return id;
+            for (let n = 2; ; n++) if (!taken.has(id + '_' + n)) return id + '_' + n;
         }
 
         // --- EVENT LISTENERS ---
@@ -816,14 +909,20 @@
             const file = e.target.files[0];
             if (!file) return;
 
-            // Autogenerera namn
-            const baseName = file.name.split('.')[0];
-            document.getElementById('asset-id').value = baseName.toUpperCase().replace(/[^A-Z0-9]/g, '_');
-            document.getElementById('asset-name').value = baseName;
+            // A new object: its own name, id, picture and settings (nothing is kept from the previous model)
+            const baseName = file.name.replace(/\.glb$/i, '');
+            loadedAssetId = null;
+            document.getElementById('btn-delete').style.display = 'none';
+            document.getElementById('asset-id').value = uniqueAssetId(baseName);
+            document.getElementById('asset-name').value = baseName.replace(/[_-]+/g, ' ').trim();
+            setThumbnail(null);
+            fittedProfileUnit = null;
+            heightTouched = false;
+            applyCategoryDefaults(true);
 
             // Spara MB storlek
             fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
-            document.getElementById('log').innerText = `Vald fil: ${baseName} (${fileSizeMB} MB)`;
+            document.getElementById('log').innerText = `Vald fil: ${file.name} (${fileSizeMB} MB)`;
 
             const selection = ++glbSelectionSeq;   // a slower read of an earlier file must not overwrite this one
             base64Data = null;   // the previous model must not be published while this one is being read
@@ -832,7 +931,11 @@
                 if (selection !== glbSelectionSeq) return;
                 base64Data = event.target.result;
                 fittedProfileUnit = null;   // the profile of the previous model is not this model's
-                loadModelFromBase64(base64Data, function() { if (document.getElementById('asset-subcat').value === 'TREES') fitHitbox(); else refreshProfileInfo(); });
+                loadModelFromBase64(base64Data, function() {
+                    if (document.getElementById('asset-subcat').value === 'TREES') fitHitbox(); else refreshProfileInfo();
+                    setThumbnail(makeThumbnail());   // the picture is taken by itself; "Ny bild" takes another
+                    window.resetCamera();
+                });
             };
             reader.readAsDataURL(file);
 
@@ -971,6 +1074,7 @@
             if (res.ok && data.success && data.token) {
                 sessionStorage.setItem('golf_admin_token', data.token);
                 document.getElementById('admin-login-modal').style.display = 'none';
+                shrinkOldThumbnails();
                 switchLibTab('PLATES');
             } else {
                 err.innerText = data.error || "Felaktigt administratörslösenord";
@@ -1727,6 +1831,7 @@
                 const res = await fetch('/api/assets');
                 allLibraryAssets = await res.json();
                 renderLibrary();
+                shrinkOldThumbnails();
             } catch(e) {
                 console.error(e);
             }
@@ -1843,21 +1948,21 @@
             document.getElementById('log').innerText = "Downloading " + assetInfo.id + "...";
             try {
                 // Populate Form
+                loadedAssetId = assetInfo.id;
+                heightTouched = true;   // a saved object keeps its own height when the category is changed
                 document.getElementById('asset-id').value = assetInfo.id;
                 document.getElementById('asset-name').value = assetInfo.name;
                 document.getElementById('asset-subcat').value = assetInfo.subcategory || 'TREES';
                 
                 // Populate Config if exists
                 if (assetInfo.config) {
-                    if (assetInfo.config.thumbnail) {
-                        thumbnailBase64 = assetInfo.config.thumbnail;
-                        document.getElementById('thumb-preview').src = thumbnailBase64;
-                    } else {
-                        thumbnailBase64 = null;
-                        document.getElementById('thumb-preview').src = '';
+                    setThumbnail(assetInfo.config.thumbnail || null);
+                    if (thumbnailBase64 && thumbnailBase64.length > THUMB_MAX_CHARS) {   // an older, large picture: saved small next time
+                        const big = thumbnailBase64;
+                        shrinkThumbnail(big).then(function(small) { if (small && thumbnailBase64 === big) setThumbnail(small); });
                     }
-                    if (assetInfo.config.targetHeight) document.getElementById('target-height').value = assetInfo.config.targetHeight;
-                    if (assetInfo.config.yOffset) document.getElementById('y-offset').value = assetInfo.config.yOffset;
+                    document.getElementById('target-height').value = assetInfo.config.targetHeight || (CATEGORY_DEFAULTS[assetInfo.subcategory] || CATEGORY_DEFAULTS.TREES).height;
+                    document.getElementById('y-offset').value = assetInfo.config.yOffset || 0;   // never the previous object's
                     if (assetInfo.config.brightness !== undefined) document.getElementById('brightness').value = assetInfo.config.brightness;
                     
                     fittedProfileUnit = null;   // the profile belongs to the model that was loaded before
@@ -1896,14 +2001,14 @@
                 const selection = ++glbSelectionSeq;   // a library asset is a new selection too: older local reads and older library responses are dropped
                 lastGlbBuffer = null; lastGlbResult = null; glbCheckSeq++;
                 base64Data = null;   // Publish is blocked until this asset has downloaded and been checked
-                const res = await fetch('/api/assets/' + assetInfo.id + '/download');
+                const res = await fetch('/api/assets/' + encodeURIComponent(assetInfo.id) + '/download');
                 const data = await res.json();
                 if (selection !== glbSelectionSeq) return;
                 
                 if (data.file_data) {
                     base64Data = data.file_data;
                     if (isFinite(parseFloat(assetInfo.config?.fileSizeMB))) fileSizeMB = parseFloat(assetInfo.config.fileSizeMB);   // saving this asset again keeps its size in the biome total
-                    loadModelFromBase64(base64Data);
+                    loadModelFromBase64(base64Data, function() { if (!thumbnailBase64) setThumbnail(makeThumbnail()); });
                     try { // the stored file is checked like a new one
                         const bin = atob(base64Data.split(',').pop()), u8 = new Uint8Array(bin.length);
                         for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -1923,6 +2028,9 @@
         // Load library on start
         fetchThemes();
         fetchLibrary();
+
+        // A height typed by hand stays when the category is changed
+        document.getElementById('target-height').addEventListener('input', function(e) { if (e.isTrusted) heightTouched = true; });
 
         // Koppla sliders till uppdatering
         ['target-height', 'y-offset', 'brightness', 'tree-trunk', 'tree-canopy', 'sphere-radius'].forEach(id => {
@@ -1948,16 +2056,10 @@
             updateHitbox();
         });
 
-        // Automatisk ifyllnad: Ändrar du kategori till Rock, så ställs fysiken om till Sphere
+        // A new category brings its collision shape, and its height while the height has not been typed
         document.getElementById('asset-subcat').addEventListener('change', function(e) {
             runGlbCheck();
-            const val = e.target.value;
-            const physSelect = document.getElementById('physics-type');
-            if (val === 'TREES') physSelect.value = fittedProfileUnit ? 'profile' : 'tree';
-            else if (val === 'ROCKS') physSelect.value = 'sphere';
-            else if (val === 'PLANTS') physSelect.value = 'sphere';
-            else if (val === 'LANDSCAPE') physSelect.value = 'sphere';
-            physSelect.dispatchEvent(new Event('change'));
+            applyCategoryDefaults(false);
         });
 
         // Dölj/Visa Hitbox
@@ -1967,10 +2069,21 @@
 
         // --- SPARA TILL BACKEND ---
         document.getElementById('btn-save').addEventListener('click', async () => {
-            if (!base64Data) return alert("Please load a .glb file first (or wait until it has finished loading)!");
-            const pass = document.getElementById('admin-pass').value;
-            if (!pass) return alert("Password required");
+            if (!base64Data) { logMsg('Välj en .glb-fil först (eller vänta tills den har laddats).'); return; }
+            const token = getAdminToken();
+            if (!token) { logMsg('Du är utloggad. Logga in igen och tryck Publicera.'); checkAdminAuth(); return; }
 
+            const idEl = document.getElementById('asset-id');
+            const id = idEl.value.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, '_').slice(0, 50);
+            idEl.value = id;
+            const name = document.getElementById('asset-name').value.trim() || id;
+            const subcat = document.getElementById('asset-subcat').value;
+            if (!id) { logMsg('Ge modellen ett ID.'); return; }
+            // An id another object already has would replace that object
+            const other = (allLibraryAssets || []).find(function(a) { return a.id === id; });
+            if (other && id !== loadedAssetId) {
+                if (!confirm('Det finns redan en modell med ID ' + id + ' ("' + other.name + '").\n\nVill du ersätta den med den här? Annars: ändra ID och tryck Publicera igen.')) return;
+            }
             let seqAtClick;
             do { seqAtClick = glbCheckSeq; await pendingGlbCheck; } while (seqAtClick !== glbCheckSeq);   // wait for the check of the current file and category
             if (lastGlbResult && lastGlbResult.verdict === 'fail') {
@@ -1978,14 +2091,12 @@
                 if (!confirm('GLB-kontrollen hittade fel:\n\n' + bad + '\n\nPublicera ändå?')) return;
             }
 
-            const id = document.getElementById('asset-id').value;
-            const name = document.getElementById('asset-name').value;
-            const subcat = document.getElementById('asset-subcat').value;
+            if (!thumbnailBase64) setThumbnail(makeThumbnail());   // never a card without a picture
             
             const pType = document.getElementById('physics-type').value;
             let physicsConf = { type: pType };
             if (pType === 'profile') {
-                if (!fittedProfileUnit) return alert('Fit the collision shape to the model first (button under Collision Shape), or pick another shape.');
+                if (!fittedProfileUnit) { logMsg('Anpassa kollisionsformen till modellen först (knappen under Collision Shape), eller välj en annan form.'); return; }
                 physicsConf = HitboxFit.scale(fittedProfileUnit, parseFloat(document.getElementById('target-height').value));
             } else if (pType === 'tree') {
                 physicsConf.trunkRadius = parseFloat(document.getElementById('tree-trunk').value);
@@ -2011,10 +2122,9 @@
             };
             if (lastGlbResult && lastGlbResult.facts && isFinite(lastGlbResult.facts.gpuMB)) config.gpuMB = lastGlbResult.facts.gpuMB;   // decoded textures, for the biome texture-memory bar
 
-            document.getElementById('log').innerText = "Uploading to Cloud...";
+            document.getElementById('log').innerText = 'Publicerar ' + name + '...';
 
             try {
-                const token = getAdminToken();
                 const res = await fetch('/api/assets', {
                     method: 'POST',
                     headers: { 
@@ -2022,46 +2132,51 @@
                         'x-admin-token': token
                     },
                     body: JSON.stringify({
-                        id, name, category: 'nature', subcategory: subcat, icon: '', file_data: base64Data, config, password: pass
+                        id, name, category: 'nature', subcategory: subcat, icon: '', file_data: base64Data, config
                     })
                 });
                 
+                if (res.status === 401) { logMsg('Inloggningen har gått ut. Logga in igen och tryck Publicera.'); sessionStorage.removeItem('golf_admin_token'); checkAdminAuth(); return; }
                 const data = await res.json();
                 if (data.success) {
-                    document.getElementById('log').innerText = "✅ Successfully Published: " + id;
+                    loadedAssetId = id;
+                    document.getElementById('log').innerText = '✅ ' + name + ' är publicerad och finns i buildern under ' + document.getElementById('asset-subcat').selectedOptions[0].text.replace(/ \(.*\)$/, '') + '.';
                     document.getElementById('btn-delete').style.display = 'block'; // Show delete now that it exists
                     fetchLibrary(); // Refresh library
                 } else {
-                    document.getElementById('log').innerText = "❌ Error: " + data.error;
+                    document.getElementById('log').innerText = '❌ Kunde inte publicera: ' + data.error;
                 }
             } catch(e) {
-                document.getElementById('log').innerText = "❌ Exception: " + e.message;
+                document.getElementById('log').innerText = '❌ Kunde inte nå servern: ' + e.message;
             }
         });
         
         // --- DELETE FRÅN BACKEND ---
         document.getElementById('btn-delete').addEventListener('click', async () => {
-            const pass = document.getElementById('admin-pass').value;
             const token = getAdminToken();
-            if (!pass && !token) return alert("Password or admin session required to delete");
-            const id = document.getElementById('asset-id').value;
+            if (!token) { logMsg('Du är utloggad. Logga in igen.'); checkAdminAuth(); return; }
+            const id = loadedAssetId;   // the saved object that is open, never a typed id
+            if (!id) return;
+            const name = document.getElementById('asset-name').value || id;
             
-            if (!confirm("Are you sure you want to permanently delete '" + id + "' from the Cloud? This will break any courses using it.")) return;
+            if (!confirm('Ta bort "' + name + '" (' + id + ') för alltid?\n\nBanor där den står ute visar den inte längre.')) return;
             
-            document.getElementById('log').innerText = "Deleting...";
+            document.getElementById('log').innerText = 'Tar bort ' + name + '...';
             try {
-                const res = await fetch('/api/assets/' + id, {
+                const res = await fetch('/api/assets/' + encodeURIComponent(id), {
                     method: 'DELETE',
                     headers: { 
                         'Content-Type': 'application/json',
                         'x-admin-token': token
                     },
-                    body: JSON.stringify({ password: pass })
+                    body: JSON.stringify({})
                 });
+                if (res.status === 401) { logMsg('Inloggningen har gått ut. Logga in igen.'); sessionStorage.removeItem('golf_admin_token'); checkAdminAuth(); return; }
                 
                 const data = await res.json();
                 if (data.success) {
-                    document.getElementById('log').innerText = "✅ Successfully Deleted: " + id;
+                    loadedAssetId = null;
+                    document.getElementById('log').innerText = '✅ ' + name + ' är borttagen.';
                     document.getElementById('btn-delete').style.display = 'none';
                     // Clear 3D view
                     while(modelGroup.children.length > 0) modelGroup.remove(modelGroup.children[0]);
@@ -2070,17 +2185,16 @@
                     // Clear Inputs
                     document.getElementById('asset-id').value = '';
                     document.getElementById('asset-name').value = '';
-                    document.getElementById('thumb-preview').src = '';
-                    thumbnailBase64 = null;
+                    setThumbnail(null);
                     
                     base64Data = null;
                     currentModel = null;
                     fetchLibrary(); // Refresh library
                 } else {
-                    document.getElementById('log').innerText = "❌ Error: " + data.error;
+                    document.getElementById('log').innerText = '❌ Kunde inte ta bort: ' + data.error;
                 }
             } catch(e) {
-                document.getElementById('log').innerText = "❌ Exception: " + e.message;
+                document.getElementById('log').innerText = '❌ Kunde inte nå servern: ' + e.message;
             }
         });
 

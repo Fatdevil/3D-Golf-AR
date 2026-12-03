@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=52">
+<link rel="stylesheet" href="arcade.css?v=53">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -1664,22 +1664,9 @@
             </details>
         </div>
 
-        <!-- POLY.PIZZA LIBRARY MODAL -->
         <style>
         /* Prevent browser pinch-zoom on trackpad/touch — only 3D camera should zoom */
         html, body { touch-action: none; }
-        .poly-model-card { background:rgba(30,41,59,0.7); border-radius:10px; cursor:pointer; overflow:hidden; border: 1px solid rgba(255,255,255,0.05); transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s; }
-        .poly-model-card:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,0.5); border-color: rgba(74,222,128,0.4); }
-        .poly-thumb-wrap { width:100%; height:140px; overflow:hidden; background:#0f172a; }
-        .poly-thumb-wrap img { width:100%; height:100%; object-fit:contain; }
-        .poly-card-info { padding:6px 8px; }
-        .poly-card-title { color:#f8fafc; font-size:11px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .poly-card-meta { color:#64748b; font-size:9px; margin-top:2px; }
-        .poly-cat-chip { display:inline-block; padding:6px 12px; font-size:11px; border-radius:20px; background:rgba(255,255,255,0.05); color:#94a3b8; cursor:pointer; border:1px solid rgba(255,255,255,0.05); margin:2px; transition: all 0.2s; white-space:nowrap; }
-        .poly-cat-chip.active { background:#4ade80; color:#0f172a; font-weight:bold; border-color:#4ade80; }
-        .poly-cat-chip:hover:not(.active) { background:rgba(255,255,255,0.1); color:#fff; }
-        .poly-spinner { width:28px; height:28px; border:3px solid rgba(255,255,255,0.1); border-top:3px solid #4ade80; border-radius:50%; animation:polySpin 0.8s linear infinite; margin:0 auto 12px; }
-        @keyframes polySpin { 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
 
         /* Pulsing build button animation during smart building */
         @keyframes pulseGreenBtn {
@@ -3595,117 +3582,6 @@
     </script>
 
     <!-- 📚 3D LIBRARY MODAL (HIDDEN / RETIRED IN FAVOR OF CURATED ADMIN ASSETS) -->
-    <div id="poly-library-panel" style="display:none !important; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(7,10,18,0.75); backdrop-filter:blur(20px); z-index:10000; align-items:center; justify-content:center; pointer-events:auto; flex-direction:row;">
-        <div style="background:rgba(20, 27, 45, 0.95); padding:30px; border-radius:24px; border:1px solid rgba(255,255,255,0.1); width:900px; max-width:95vw; height:82vh; max-height:920px; display:flex; flex-direction:column; gap:12px; box-shadow:0 25px 50px rgba(0,0,0,0.6); animation:publishIn 0.3s cubic-bezier(0.34,1.56,0.64,1); pointer-events:auto; color:#e2e8f0; position:relative; text-align:left;">
-            <!-- Close Button -->
-            <button onclick="window.closeLibrary()" style="position:absolute; top:20px; right:20px; background:rgba(255,255,255,0.05); border:none; color:#94a3b8; border-radius:50%; width:36px; height:36px; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px; font-weight:bold; transition:all 0.2s; z-index:2;" onmouseover="this.style.background='rgba(255,255,255,0.1)'; this.style.color='#fff';" onmouseout="this.style.background='rgba(255,255,255,0.05)'; this.style.color='#94a3b8';">✕</button>
-
-            <!-- Header -->
-            <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:4px; margin-right:40px;">
-                <h2 style="margin:0; font-size:22px; font-weight:900; background:linear-gradient(135deg, #38bdf8, #818cf8); -webkit-background-clip:text; -webkit-text-fill-color:transparent; display:flex; align-items:center; gap:8px;">📚 3D Library</h2>
-                <div style="color:#64748b; font-size:11px;">Find and manage 3D assets for your courses</div>
-            </div>
-
-            <!-- Tabs -->
-            <div id="library-tabs">
-                <button id="lib-tab-poly" class="active" onclick="switchLibraryTab('POLY')">🍕 Poly.Pizza</button>
-                <button id="lib-tab-cloud" onclick="switchLibraryTab('CLOUD')">☁️ Admin Assets</button>
-                <button id="lib-tab-mine" onclick="switchLibraryTab('MINE')" disabled title="Coming soon">📦 Mine</button>
-            </div>
-            
-            <div style="display:flex; flex:1; gap:20px; min-height:0;">
-                <!-- LEFT COLUMN: Content per tab -->
-                <div style="flex:1.4; display:flex; flex-direction:column; min-width:0;">
-
-                    <!-- TAB: Poly.Pizza -->
-                    <div id="lib-content-poly" style="display:flex; flex-direction:column; gap:12px; flex:1; min-height:0;">
-                        <div style="display:flex; gap:8px;">
-                            <input type="text" id="poly-search-input" placeholder="Search for 3D models (e.g. tree, rock, house)..." style="flex:1; background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.1); color:#e2e8f0; padding:10px 14px; border-radius:10px; font-size:14px; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='rgba(74,222,128,0.5)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'" onkeydown="if(event.key==='Enter'){event.preventDefault(); polySearch(this.value.trim(), window._polyCategory, 0);}">
-                            <button onclick="polySearch(document.getElementById('poly-search-input').value.trim(), window._polyCategory, 0)" style="background:#4ade80; color:#0f172a; border:none; padding:10px 20px; border-radius:10px; font-weight:bold; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:6px; transition:transform 0.1s;" onmousedown="this.style.transform='scale(0.97)'" onmouseup="this.style.transform='scale(1)'">🔍 Search</button>
-                        </div>
-                        <div id="poly-cats-wrap" style="display:flex; flex-wrap:wrap; gap:4px; max-height:90px; overflow-y:auto; padding-bottom:4px; border-bottom:1px solid rgba(255,255,255,0.05);"></div>
-                        <div id="poly-results-grid" style="display:grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows:min-content; align-content:start; gap:12px; overflow-y:auto; flex:1; padding-right:5px;">
-                            <div style="grid-column:1/-1; text-align:center; padding:50px 20px; color:#64748b; font-size:13px;">Search for 3D models or pick a category above 👆</div>
-                        </div>
-                        <div style="display:flex; align-items:center; justify-content:space-between; border-top:1px solid rgba(255,255,255,0.05); padding-top:10px;">
-                            <button id="poly-prev-btn" onclick="polyPrevPage()" disabled style="background:rgba(255,255,255,0.05); color:#94a3b8; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:bold; transition:all 0.2s;">◄ Previous</button>
-                            <span id="poly-page-info" style="color:#64748b; font-size:12px;">Page 1</span>
-                            <button id="poly-next-btn" onclick="polyNextPage()" style="background:rgba(255,255,255,0.05); color:#94a3b8; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:bold; transition:all 0.2s;">Next ►</button>
-                        </div>
-                    </div>
-
-                    <!-- TAB: Cloud / Admin Assets -->
-                    <div id="lib-content-cloud" style="display:none; flex-direction:column; gap:12px; flex:1; min-height:0;">
-                        <div style="display:flex; gap:8px;">
-                            <input type="text" id="cloud-search-input" placeholder="Search admin assets..." style="flex:1; background:rgba(15,23,42,0.6); border:1px solid rgba(255,255,255,0.1); color:#e2e8f0; padding:10px 14px; border-radius:10px; font-size:14px; outline:none; transition:border-color 0.2s;" onfocus="this.style.borderColor='rgba(56,189,248,0.5)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'" oninput="renderCloudLibrary(this.value.trim())">
-                        </div>
-                        <div id="cloud-cats-wrap" style="display:flex; flex-wrap:wrap; gap:4px; padding-bottom:4px; border-bottom:1px solid rgba(255,255,255,0.05);"></div>
-                        <div id="cloud-results-grid" style="display:grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows:min-content; align-content:start; gap:12px; overflow-y:auto; flex:1; padding-right:5px;">
-                            <div style="grid-column:1/-1; text-align:center; padding:50px 20px; color:#64748b; font-size:13px;">Loading admin assets...</div>
-                        </div>
-                    </div>
-
-                    <!-- TAB: Mina (placeholder) -->
-                    <div id="lib-content-mine" style="display:none; flex-direction:column; align-items:center; justify-content:center; flex:1; gap:16px;">
-                        <span style="font-size:48px;">📦</span>
-                        <div style="color:#64748b; font-size:14px; text-align:center; max-width:300px;">
-                            <strong style="color:#94a3b8;">My Uploads</strong><br>
-                            Coming soon! Upload and manage your own 3D models here.
-                        </div>
-                    </div>
-
-                </div>
-                
-                <!-- RIGHT COLUMN: Detail + Preset selector -->
-                <div style="flex:1; display:flex; flex-direction:column; background:rgba(15,23,42,0.4); border-radius:16px; border:1px solid rgba(255,255,255,0.05); padding:16px; min-width:0; justify-content:space-between;">
-                    <div id="poly-model-detail-placeholder" style="display:flex; flex-direction:column; align-items:center; justify-content:center; flex:1; color:#64748b; font-size:13px; text-align:center; gap:10px;">
-                        <span style="font-size:32px;">📚</span>
-                        Select a model to view details and add to your backpack
-                    </div>
-                    
-                    <div id="poly-model-detail" style="display:none; flex-direction:column; gap:12px; flex:1; min-height:0;">
-                        <div id="poly-detail-thumb-container" style="width:100%; height:180px; border-radius:10px; overflow:hidden; background:#0f172a; border:1px solid rgba(255,255,255,0.1);">
-                            <img id="poly-detail-thumb" src="" style="width:100%; height:100%; object-fit:contain;">
-                        </div>
-                        <div style="display:flex; flex-direction:column; gap:4px;">
-                            <div id="poly-detail-title" style="color:#e2e8f0; font-size:18px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
-                            <div id="poly-detail-creator" style="color:#94a3b8; font-size:12px;"></div>
-                            <div id="poly-detail-tris" style="color:#64748b; font-size:11px;"></div>
-                        </div>
-                        
-                        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between;">
-                                <label style="color:#94a3b8; font-size:12px; font-weight:bold;">📐 Höjd (meter):</label>
-                                <span id="poly-scale-value" style="color:#4ade80; font-size:12px; font-weight:bold;">4.0m</span>
-                            </div>
-                            <input type="range" id="poly-scale-slider" min="0.5" max="50.0" step="0.5" value="4.0" oninput="document.getElementById('poly-scale-value').textContent=parseFloat(this.value).toFixed(1)+'m'" style="width:100%; accent-color:#4ade80; cursor:pointer;">
-                        </div>
-
-                        <!-- Preset selector -->
-                        <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.05);">
-                            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Add to preset:</label>
-                            <div style="display:flex; gap:4px;">
-                                <select id="lib-preset-dropdown" style="flex:1; background:#1e293b; color:#e2e8f0; border:1px solid #475569; padding:6px 8px; border-radius:6px; font-size:11px; cursor:pointer;">
-                                    <option value="_backpack">🎒 Backpack (temporary)</option>
-                                </select>
-                                <button onclick="promptNewPresetFromLibrary()" title="New preset" style="background:#334155; color:#94a3b8; border:none; width:28px; height:28px; border-radius:6px; cursor:pointer; font-size:14px; transition:all 0.2s;" onmouseover="this.style.color='#e2e8f0'" onmouseout="this.style.color='#94a3b8'">+</button>
-                            </div>
-                        </div>
-                        
-                        <div style="flex:1;"></div>
-                        
-                        <div style="display:flex; flex-direction:column; gap:8px;">
-                            <button id="poly-place-btn" onclick="libraryAddToPreset()" style="width:100%; padding:14px; background:linear-gradient(135deg, #4ade80, #22c55e); color:#0f172a; border:none; border-radius:10px; font-weight:900; font-size:14px; cursor:pointer; box-shadow:0 4px 15px rgba(74,222,128,0.3); transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap:8px;" onmouseover="this.style.filter='brightness(1.1)'" onmouseout="this.style.filter='none'">
-                                <span>📥 Add to Backpack</span>
-                            </button>
-                            <div style="color:#475569; font-size:10px; text-align:center;">Provided under Creative Commons Attribution.<br>Poly.Pizza & creators credited automatically.</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- Tool hint i botten -->
     <div id="tool-hints">
         Hold Left: <b>Raise Ground</b> | Hold Right: <b>Lower Ground</b>
@@ -5431,7 +5307,7 @@
     };
 
 </script>
-<script src="arcade-library.js?v=2"></script>
+<script src="arcade-library.js?v=3"></script>
 <script>
     
     window.fetchCloudAssets = async function() {

@@ -667,54 +667,6 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #sculpt-subtool-strip:not(.pro-mode) .pro-sub { display: none !important; }
   #objects-subtool-strip:not(.pro-mode) .pro-sub { display: none !important; }
   
-  /* Library tabs */
-  #library-tabs {
-      display: flex;
-      background: rgba(15,23,42,0.6);
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid rgba(255,255,255,0.05);
-      margin-bottom: 12px;
-  }
-  #library-tabs button {
-      flex: 1;
-      padding: 10px 0;
-      border: none;
-      font-size: 12px;
-      font-weight: bold;
-      cursor: pointer;
-      transition: all 0.2s;
-      background: transparent;
-      color: #94a3b8;
-  }
-  #library-tabs button.active {
-      background: #38bdf8;
-      color: #0f172a;
-  }
-  #library-tabs button:hover:not(.active):not(:disabled) {
-      background: rgba(56,189,248,0.15);
-      color: #e2e8f0;
-  }
-  #library-tabs button:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-  }
-
-  /* Cloud asset cards (same style as poly) */
-  .cloud-asset-card {
-      background: rgba(30,41,59,0.7);
-      border-radius: 10px;
-      cursor: pointer;
-      border: 1px solid rgba(255,255,255,0.05);
-      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
-      overflow: hidden;
-  }
-  .cloud-asset-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
-      border-color: rgba(56,189,248,0.3);
-  }
-  
   /* TOOL PROPERTIES STACK (lives inside #builder-dock-scroll — never covers the right side of the course) */
   #right-toolbar {
       position: static;
