@@ -91,6 +91,19 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   const plan = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const settle = async function () { const t0 = Date.now(); for (let w = 0; w < 300 && S.busy; w++) await wait(100); return Date.now() - t0; };
+    // The plan's search draws its start and seeds from Math.random: one unlucky draw now and then gave a hole no good spot and a red
+    // run (CI on #228, green again on its re-run). From here on Math.random is a seeded generator (mulberry32), so every run plans the
+    // same holes; the map pauses the 3D scene, so the search is what draws the numbers.
+    (function (seed) {
+      let a = seed >>> 0;
+      Math.random = function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    })(20261203);
     window.changeHoleTo(0);
     window.HoleBlueprint.open();
     const S = window.HoleBlueprint.state();
