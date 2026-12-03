@@ -2072,6 +2072,7 @@
             if (!base64Data) { logMsg('Välj en .glb-fil först (eller vänta tills den har laddats).'); return; }
             const token = getAdminToken();
             if (!token) { logMsg('Du är utloggad. Logga in igen och tryck Publicera.'); checkAdminAuth(); return; }
+            const selectionAtClick = glbSelectionSeq;   // the model this click publishes: another file or library model chosen meanwhile stops it
 
             const idEl = document.getElementById('asset-id');
             const id = idEl.value.trim().toUpperCase().replace(/[^A-Z0-9_]+/g, '_').slice(0, 50);
@@ -2086,6 +2087,7 @@
             }
             let seqAtClick;
             do { seqAtClick = glbCheckSeq; await pendingGlbCheck; } while (seqAtClick !== glbCheckSeq);   // wait for the check of the current file and category
+            if (selectionAtClick !== glbSelectionSeq || !base64Data) { logMsg('Du valde en annan modell medan kontrollen pågick. Inget publicerades: tryck Publicera igen.'); return; }
             if (lastGlbResult && lastGlbResult.verdict === 'fail') {
                 const bad = lastGlbResult.checks.filter(function(c) { return c.level === 'fail'; }).map(function(c) { return '- ' + c.message; }).join('\n');
                 if (!confirm('GLB-kontrollen hittade fel:\n\n' + bad + '\n\nPublicera ändå?')) return;

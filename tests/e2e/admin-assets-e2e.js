@@ -2,7 +2,7 @@
 //   E2E_DATABASE_URL=postgres://user@127.0.0.1:5432/golf_test node tests/e2e/admin-assets-e2e.js
 // Covers: the login shows no password and the form asks for none (the session is enough); a new file gets its own small picture
 // (a square WebP) and its category's settings, nothing from the model before it; an id another model has is not replaced without a
-// yes; the same file name twice gets a new id; the large pictures of older models are made small once the admin logs in; the picture
+// yes; the same file name twice gets a new id; a model chosen while Publicera waits for the check stops that publish; the large pictures of older models are made small once the admin logs in; the picture
 // route needs the admin and an image; Ta bort removes the open model. It only touches rows of its own (ids that start with the tag).
 const fs = require('fs');
 const path = require('path');
@@ -121,6 +121,15 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.evaluate(() => fetchLibrary()); await wait(800);
     await upload('palm3.glb', tag + '_palm.glb');
     check('the same file name again gets a new id (nothing is replaced by mistake)', (await state()).id === tag + '_PALM_2', (await state()).id);
+
+    // another model chosen while Publicera waits for the GLB check: nothing is published
+    await page.evaluate(() => { pendingGlbCheck = new Promise(r => { window._releaseCheck = r; }); });
+    await page.click('#btn-save');
+    await upload('cactus_1.glb', tag + '_switch.glb');
+    await page.evaluate(() => window._releaseCheck());
+    await page.waitForFunction(() => /annan modell/.test(document.getElementById('log').textContent), null, { timeout: 30000 }).catch(() => {});
+    check('choosing another model while Publicera waits publishes neither (the click belongs to the first model)',
+      /annan modell/.test(await page.textContent('#log')) && !(await row(tag + '_PALM_2')) && !(await row(tag + '_SWITCH')), await page.textContent('#log'));
 
     // the picture route
     const patch = async (id, body, token) => { const r = await fetch(BASE + '/api/assets/' + id + '/thumbnail', { method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { 'x-admin-token': token } : {}), body: JSON.stringify(body) }); return r.status; };
