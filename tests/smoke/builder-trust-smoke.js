@@ -310,6 +310,21 @@ const status = function (page) {
       });
       if (bad.length) unreachable.push(w + ':' + bad.join(','));
     }
+    // a phone on its side: the menu with its four extra items stays inside the screen and its last item can be reached
+    await ppage.setViewportSize({ width: 568, height: 320 });
+    await ppage.waitForTimeout(150);
+    const land = await ppage.evaluate(function () {
+      window.toggleMenu();
+      const m = document.getElementById('dropdown-menu'), r = m.getBoundingClientRect();
+      const items = Array.prototype.filter.call(m.children, function (c) { return c.tagName === 'BUTTON' && c.getBoundingClientRect().height > 0; });
+      const last = items[items.length - 1];
+      last.scrollIntoView({ block: 'nearest' });
+      const b = last.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const out = { bottom: Math.round(r.bottom), h: innerHeight, scrolls: m.scrollHeight > m.clientHeight, lastReached: !!hit && (hit === last || last.contains(hit)), pageScroll: document.scrollingElement.scrollTop };
+      window.toggleMenu();
+      return out;
+    });
+    check('phone on its side (568×320): the menu stays on screen and scrolls to its last item', land.bottom <= land.h && land.lastReached && land.pageScroll === 0, JSON.stringify(land));
     const playAlways = await ppage.evaluate(function () { const e = document.getElementById('btn-mode-play'); return !!e.offsetParent; });
     check('top bar: nothing overlaps or runs off at ' + widths[0] + '–' + widths[widths.length - 1] + ' px, Spara & spela there', unreachable.length === 0 && playAlways, unreachable.join(' | '));
     await pctx.close();
