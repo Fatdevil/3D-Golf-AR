@@ -280,6 +280,38 @@ const status = function (page) {
     s = await status(ppage);
     const textShown = await ppage.evaluate(function () { return getComputedStyle(document.getElementById('save-status-text')).display !== 'none'; });
     check('phone: the save status is there as its icon, with its words in the label', s.visible && s.w <= 30 && !textShown && s.state === 'local', JSON.stringify(s));
+
+    // 7. the top bar: every control on it can be reached, from an iPhone SE to a desktop, and what leaves it is in the menu
+    const phone = await ppage.evaluate(function () {
+      window.toggleMenu();
+      const items = Array.prototype.filter.call(document.querySelectorAll('#dropdown-menu button.menu-phone-only'), function (b) { return b.getBoundingClientRect().width > 0; }).length;
+      window.toggleMenu();
+      const par = document.getElementById('topbar-hole-par');
+      const before = par.textContent.trim();
+      par.click();
+      return { items: items, before: before, after: par.textContent.trim(), role: par.getAttribute('role') };
+    });
+    check('phone: Gör om, Sudd, Sök verktyg and Publicera are in the menu', phone.items === 4, JSON.stringify(phone));
+    check('phone: tapping the par steps it (the +/- have no room)', phone.role === 'button' && phone.before !== phone.after, JSON.stringify(phone));
+    const widths = [320, 360, 390, 600, 700, 740, 768, 820, 900, 960, 1024, 1100, 1180, 1280];
+    const unreachable = [];
+    for (const w of widths) {
+      await ppage.setViewportSize({ width: w, height: w < 700 ? 844 : 900 });
+      await ppage.waitForTimeout(150);
+      const bad = await ppage.evaluate(function () {
+        const ids = ['btn-hamburger', 'save-status-indicator', 'topbar-btn-undo', 'topbar-btn-eraser', 'topbar-btn-command', 'btn-view-menu',
+          'topbar-hole-par', 'topbar-btn-map', 'btn-publish', 'btn-mode-play', 'btn-home'];
+        return ids.filter(function (id) {
+          const e = document.getElementById(id);
+          if (!e || !e.offsetParent) return false;
+          const b = e.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return b.right > innerWidth || b.left < 0 || !(hit && (hit === e || e.contains(hit)));
+        });
+      });
+      if (bad.length) unreachable.push(w + ':' + bad.join(','));
+    }
+    const playAlways = await ppage.evaluate(function () { const e = document.getElementById('btn-mode-play'); return !!e.offsetParent; });
+    check('top bar: nothing overlaps or runs off at ' + widths[0] + '–' + widths[widths.length - 1] + ' px, Spara & spela there', unreachable.length === 0 && playAlways, unreachable.join(' | '));
     await pctx.close();
   } catch (e) {
     check('ran without an exception', false, e.message.split('\n')[0]);
