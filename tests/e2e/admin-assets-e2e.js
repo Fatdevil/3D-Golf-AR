@@ -66,6 +66,13 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       }
     })();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
+    // waits until `n` questions have been asked and answered (the box is closed again): no fixed sleeps on a slow machine
+    const asked = async n => {
+      for (let i = 0; i < 200; i++) {
+        if (dialogs.length >= n && await page.evaluate(() => document.getElementById('ask-modal').hidden)) { await wait(150); return; }
+        await wait(100);
+      }
+    };
 
     // an older model with a large picture (a full-canvas PNG, as the page used to save them)
     await page.goto(BASE + '/admin_assets.html', { waitUntil: 'load' });
@@ -142,7 +149,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     // the id of the palm: not replaced without a yes
     await page.fill('#asset-id', tag + '_PALM');
     dialogs.length = 0; answer = false;
-    await page.click('#btn-save'); await wait(1500);
+    await page.click('#btn-save'); await asked(1);
     const palmAfter = await row(tag + '_PALM');
     check('an id another model has asks first, and a no leaves that model as it was', dialogs.length === 1 && /^Ersätta .*palm\?/.test(dialogs[0]) && /finns redan/.test(dialogs[0]) && palmAfter.subcategory === 'TREES' && palmAfter.config.thumbnail === palm.config.thumbnail, JSON.stringify(dialogs.map(d => d.slice(0, 40))));
     answer = true;
@@ -186,10 +193,10 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.waitForFunction(id => document.getElementById('asset-id').value === id && !!base64Data, tag + '_CACTUS', { timeout: 30000 });
     await page.fill('#asset-name', 'Ändrad kaktus');
     dialogs.length = 0; answer = false;
-    await page.click('#btn-new-asset'); await wait(600);
+    await page.click('#btn-new-asset'); await asked(1);
     const stayed = await page.inputValue('#asset-name');
     answer = true;
-    await page.click('#btn-new-asset'); await wait(600);
+    await page.click('#btn-new-asset'); await asked(2);
     const fresh = await page.evaluate(() => ({ name: document.getElementById('asset-name').value, title: document.getElementById('imp-title').textContent, file: document.getElementById('dz-main').textContent, light: document.getElementById('glb-light').className, del: getComputedStyle(document.getElementById('btn-delete')).display, model: !!base64Data }));
     check('+ Ny modell asks before dropping changes (Stanna kvar keeps them), then starts an empty guide',
       dialogs.length === 2 && stayed === 'Ändrad kaktus' && fresh.name === '' && fresh.title === 'Ny 3D-modell' && /Släpp/.test(fresh.file) && /light-idle/.test(fresh.light) && fresh.del === 'none' && !fresh.model, JSON.stringify([dialogs.length, stayed, fresh]));
