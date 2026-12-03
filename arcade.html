@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=53">
+<link rel="stylesheet" href="arcade.css?v=54">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=53"></script>
+<script src="i18n.js?v=54"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -1512,8 +1512,13 @@
                 </button>
             </div>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_objects">Objekt</span></label>
-            <div id="nature-assets-grid" style="display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; max-height:380px; overflow-y:auto; padding:2px;">
-                <!-- Populated dynamically -->
+            <div id="nature-search-wrap" class="nature-search" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="nature-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="nat_search_ph" placeholder="Sök på namn" aria-label="Sök bland objekten" data-i18n-title="nat_search_ph" oninput="window.setNatureSearch(this.value)" onkeydown="if(event.key==='Escape'&&this.value){this.value='';window.setNatureSearch('');event.stopPropagation();}">
+            </div>
+            <div id="nature-biome-note" class="nature-biome-note" hidden><span></span><button type="button" onclick="window.showOnlyActiveBiome()"></button></div>
+            <div id="nature-assets-grid" aria-live="polite">
+                <!-- Populated dynamically (buildNatureUI) -->
             </div>
             <label style="color:#4ade80; font-size:10px; font-weight:bold; display:flex; align-items:center; gap:5px; margin-top:8px; cursor:pointer;" title="Forest tool skips fairway, green, tee and bunker areas">
                 <input type="checkbox" id="forest-respect-cb" checked onchange="window.forestRespectBiomes = this.checked" style="accent-color:#4ade80; cursor:pointer;">
@@ -1683,22 +1688,6 @@
         #smart-green-action-panel::-webkit-scrollbar-track { background: transparent; }
         #smart-green-action-panel::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
         #smart-green-action-panel::-webkit-scrollbar-thumb:hover { background: #475569; }
-
-        /* Fix stretched sidebar bug for props */
-        #nature-assets-grid .palette-btn {
-            width: 60px !important;
-            height: 60px !important;
-            aspect-ratio: 1 / 1 !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            overflow: hidden !important;
-            box-sizing: border-box !important;
-        }
-        #nature-assets-grid .palette-btn img {
-            width: 100% !important;
-            height: 100% !important;
-            object-fit: cover !important;
-        }
 
         /* Category tabs in Objekt (Props) */
         .props-cat-tab {
@@ -5246,73 +5235,206 @@
         });
     };
 
+    // The Objekt catalogue: one card per model in the chosen category that fits the active environment (miljö), with its picture,
+    // its full name and its height. A search field comes with a long list; an empty list says why and offers a way out
+    // (show the models of every environment, clear the search, try the download again).
+    window._natureSearch = '';
+    window._natureAllBiomesFor = null;   // the environment for which "Visa alla miljöer" was chosen (a new one starts filtered again)
+    const NATURE_SEARCH_MIN = 13;        // the search field shows from this many models in a category
+    const NATURE_NEW_DAYS = 14;          // a model published this recently carries a "Ny" badge
+    const NATURE_BIOME_NAMES = {
+        sv: { GLOBAL: 'Sommar', ALL: 'Sommar', AUTUMN: 'Höst', WINTER: 'Vinter', SNOW: 'Vinter', DESERT: 'Ökensommar', DESERT_AUTUMN: 'Ökenhöst',
+              DESERT_WINTER: 'Ökenvinter', DESERT_SUNSET: 'Ökenhöst', DESERT_COLD: 'Ökenvinter', MOON: 'Månen', CUSTOM: 'Egen' },
+        en: { GLOBAL: 'Summer', ALL: 'Summer', AUTUMN: 'Autumn', WINTER: 'Winter', SNOW: 'Winter', DESERT: 'Desert Summer', DESERT_AUTUMN: 'Desert Autumn',
+              DESERT_WINTER: 'Desert Winter', DESERT_SUNSET: 'Desert Autumn', DESERT_COLD: 'Desert Winter', MOON: 'Moon', CUSTOM: 'Custom' }
+    };
+    function natT(key, fallback) {
+        let v = (typeof window.t === 'function') ? window.t(key) : key;
+        return (v && v !== key) ? v : fallback;
+    }
+    function natLang() { return (typeof window.getGolfLanguage === 'function' && window.getGolfLanguage() === 'en') ? 'en' : 'sv'; }
+    function natBiomeName(b) { let m = NATURE_BIOME_NAMES[natLang()]; return m[b] || String(b || '').toLowerCase(); }
+    // Old models were named after their id ("CACTUS_1"): show those as "Cactus 1"; a name typed in the admin page stays as it is
+    window.natureDisplayName = function(asset, key) {
+        let n = String((asset && asset.name) || key || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+        if (n && n === n.toUpperCase() && /[A-ZÅÄÖ]/.test(n)) n = n.charAt(0) + n.slice(1).toLowerCase();
+        return n || String(key || '');
+    };
+    function natHeight(h) {
+        h = Number(h);
+        if (!isFinite(h) || h <= 0) return '';
+        let txt = (h >= 10 || Math.abs(h - Math.round(h)) < 0.05) ? String(Math.round(h)) : h.toFixed(1);
+        if (natLang() === 'sv') txt = txt.replace('.', ',');
+        return txt + ' m';
+    }
+    function natIsNew(asset) {
+        let t = asset && asset.createdAt ? Date.parse(asset.createdAt) : NaN;
+        return isFinite(t) && (Date.now() - t) < NATURE_NEW_DAYS * 86400000 && (Date.now() - t) > -86400000;
+    }
+    function natMatchesCategory(sub, catFilter) {
+        if (catFilter === 'TREES') return (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES'].includes(sub)));
+        if (catFilter === 'PLANTS') return (sub === 'PLANTS' || sub === 'BUSHES' || sub === 'FLOWERS');
+        if (catFilter === 'ROCKS') return (sub === 'ROCKS' || sub === 'LANDSCAPE');
+        if (catFilter === 'BLOCKS') return (sub === 'BLOCKS' || sub === 'ARCHITECTURE' || sub === 'STRUCTURES' || sub === 'PROPS');
+        return false;
+    }
+    function natFold(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
     window.buildNatureUI = function() {
         const natureGroup = document.getElementById('nature-assets-grid');
         if (!natureGroup) return;
-        natureGroup.innerHTML = '';
-        let firstKey = null;
-        let count = 0;
         const catFilter = window._activePropsCategory || 'TREES';
+        const biome = window.ACTIVE_BIOME;
+        if (window._natureAllBiomesFor !== null && window._natureAllBiomesFor !== biome) window._natureAllBiomesFor = null;
+        const allBiomes = (window._natureAllBiomesFor === biome);
 
+        // every model of the category, then those of this environment, then those that match the search
+        let inCat = [];
         for (let key in window.ASSET_REGISTRY) {
             let asset = window.ASSET_REGISTRY[key];
-            if (asset.cat === 'nature') {
-                // one rule for the library, the 2D trees and the backdrop shelf (arcade-biomes.js)
-                if (!window.assetFitsBiome(asset.biomes, window.ACTIVE_BIOME)) continue;
+            if (asset.cat !== 'nature') continue;
+            if (natMatchesCategory((asset.subcat || 'TREES').toUpperCase(), catFilter)) inCat.push(key);
+        }
+        let inBiome = inCat.filter(k => window.assetFitsBiome(window.ASSET_REGISTRY[k].biomes, biome));
+        let shown = allBiomes ? inCat : inBiome;
+        let q = natFold(window._natureSearch).trim();
+        let hits = q ? shown.filter(k => natFold(window.natureDisplayName(window.ASSET_REGISTRY[k], k)).indexOf(q) >= 0) : shown;
+        // newest first is the server's order; keep it, but put the models of this environment first when all are shown
+        if (allBiomes) hits = hits.filter(k => inBiome.includes(k)).concat(hits.filter(k => !inBiome.includes(k)));
 
-                const sub = (asset.subcat || 'TREES').toUpperCase();
-                let matchesCategory = false;
-                if (catFilter === 'TREES') {
-                    matchesCategory = (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES'].includes(sub)));
-                } else if (catFilter === 'PLANTS') {
-                    matchesCategory = (sub === 'PLANTS' || sub === 'BUSHES' || sub === 'FLOWERS');
-                } else if (catFilter === 'ROCKS') {
-                    matchesCategory = (sub === 'ROCKS' || sub === 'LANDSCAPE');
-                } else if (catFilter === 'BLOCKS') {
-                    matchesCategory = (sub === 'BLOCKS' || sub === 'ARCHITECTURE' || sub === 'STRUCTURES' || sub === 'PROPS');
-                }
-
-                if (matchesCategory) {
-                    if (!firstKey) firstKey = key;
-                    let displayName = asset.name || key.replace(/_/g, ' ');
-                    let thumbHtml = asset.thumbnail 
-                        ? `<img src="${asset.thumbnail}" alt="${displayName}" loading="lazy">` 
-                        : `<span style="font-size:28px;">${catFilter === 'ROCKS' ? '🪨' : catFilter === 'PLANTS' ? '🌿' : catFilter === 'BLOCKS' ? '🧱' : '🌲'}</span>`;
-                    natureGroup.innerHTML += `
-                        <div class="asset-card palette-btn" data-asset-key="${key}" onclick="setNatureType('${key}', this)" title="${displayName}">
-                            <div class="asset-card-thumb">${thumbHtml}</div>
-                            <div class="asset-card-title">${displayName}</div>
-                        </div>`;
-                    count++;
-                }
+        // the search field: only with a long list (or while a search is typed, so it never vanishes under the cursor)
+        let search = document.getElementById('nature-search-wrap');
+        if (search) {
+            search.hidden = !(shown.length >= NATURE_SEARCH_MIN || q);
+            let inp = document.getElementById('nature-search');
+            if (inp && inp.value !== window._natureSearch) inp.value = window._natureSearch;
+        }
+        // a line that says the list is widened, with the way back
+        let note = document.getElementById('nature-biome-note');
+        if (note) {
+            note.hidden = !allBiomes;
+            if (allBiomes) {
+                note.querySelector('span').textContent = natT('nat_all_biomes_note', 'Visar modeller från alla miljöer.');
+                let back = note.querySelector('button');
+                back.textContent = natT('nat_only_biome', 'Bara {b}').replace('{b}', natBiomeName(biome));
             }
         }
-        if (count === 0) {
-            let emptyLabel = 'Inga objekt i denna kategori.';
-            if (catFilter === 'TREES') emptyLabel = 'Inga träd för denna säsong.';
-            else if (catFilter === 'PLANTS') emptyLabel = 'Inga buskar/blommor för denna säsong.';
-            else if (catFilter === 'ROCKS') emptyLabel = 'Inga stenar för denna säsong.';
-            else if (catFilter === 'BLOCKS') emptyLabel = 'Inga 3D-block i denna säsong.';
-            natureGroup.innerHTML = `<div style="color:#64748b; font-size:11px; grid-column:1/-1; text-align:center; padding:15px 10px;">${emptyLabel}</div>`;
+
+        natureGroup.textContent = '';
+        natureGroup.setAttribute('aria-busy', window._cloudAssetsState === 'loading' ? 'true' : 'false');
+        if (!hits.length) {
+            natureGroup.appendChild(natEmptyState(catFilter, inCat.length, inBiome.length, q, biome));
         }
-        
+        hits.forEach(function(key) {
+            let asset = window.ASSET_REGISTRY[key];
+            let name = window.natureDisplayName(asset, key);
+            let card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'asset-card palette-btn';
+            card.setAttribute('data-asset-key', key);
+            card.title = name;
+            card.onclick = function() { window.setNatureType(key, card); };
+            let thumb = document.createElement('div');
+            thumb.className = 'asset-card-thumb';
+            if (asset.thumbnail) {
+                let img = document.createElement('img');
+                img.src = asset.thumbnail; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+                thumb.appendChild(img);
+            } else {
+                let ph = document.createElement('span');
+                ph.className = 'asset-card-ph';
+                ph.textContent = catFilter === 'ROCKS' ? '🪨' : catFilter === 'PLANTS' ? '🌿' : catFilter === 'BLOCKS' ? '🧱' : '🌲';
+                thumb.appendChild(ph);
+            }
+            if (natIsNew(asset)) {
+                let badge = document.createElement('span');
+                badge.className = 'asset-card-new';
+                badge.textContent = natT('nat_new', 'Ny');
+                thumb.appendChild(badge);
+            }
+            if (allBiomes && !inBiome.includes(key)) card.classList.add('is-other-biome');
+            let title = document.createElement('span');
+            title.className = 'asset-card-title';
+            title.textContent = name;
+            card.appendChild(thumb);
+            card.appendChild(title);
+            let h = natHeight(asset.targetHeight);
+            if (h) {
+                let meta = document.createElement('span');
+                meta.className = 'asset-card-meta';
+                meta.textContent = h;
+                card.appendChild(meta);
+            }
+            natureGroup.appendChild(card);
+        });
+
         // Ensure some selection exists
+        let firstKey = hits[0] || null;
         if (firstKey && (!window.currentNatureType || !window.selectedNatureTypes.includes(window.currentNatureType))) {
             window.currentNatureType = firstKey;
             window.selectedNatureTypes = [firstKey];
         }
-        
+
         // Synchronize active outlines
-        window.updateNatureUIActiveStates();
+        if (typeof window.updateNatureUIActiveStates === 'function') window.updateNatureUIActiveStates();
+    };
+
+    // Why the list is empty, in words, and the one button that helps
+    function natEmptyState(catFilter, nCat, nBiome, q, biome) {
+        let box = document.createElement('div');
+        box.className = 'nature-empty';
+        let msg = document.createElement('p');
+        let btn = null;
+        let catWord = {
+            TREES: natT('nat_cat_trees', 'träd'), PLANTS: natT('nat_cat_plants', 'buskar eller växter'),
+            ROCKS: natT('nat_cat_rocks', 'stenar'), BLOCKS: natT('nat_cat_blocks', 'byggblock')
+        }[catFilter] || natT('nat_cat_any', 'modeller');
+        if (window._cloudAssetsState === 'loading') {
+            msg.textContent = natT('nat_loading', 'Hämtar modellerna…');
+        } else if (window._cloudAssetsState === 'error') {
+            msg.textContent = natT('nat_error', 'Modellerna kunde inte hämtas. Kontrollera anslutningen.');
+            btn = [natT('nat_retry', 'Försök igen'), function() { window.fetchCloudAssets(); }];
+        } else if (q) {
+            msg.textContent = natT('nat_no_hits', 'Inga {c} heter något med ”{q}”.').replace('{c}', catWord).replace('{q}', window._natureSearch.trim());
+            btn = [natT('nat_clear_search', 'Rensa sökningen'), function() { window._natureSearch = ''; window.buildNatureUI(); let i = document.getElementById('nature-search'); if (i) i.focus(); }];
+        } else if (nCat > 0 && nBiome === 0) {
+            msg.textContent = natT('nat_none_in_biome', 'Inga {c} passar miljön {b}.').replace('{c}', catWord).replace('{b}', natBiomeName(biome));
+            btn = [natT('nat_show_all', 'Visa alla miljöer'), function() { window._natureAllBiomesFor = window.ACTIVE_BIOME; window.buildNatureUI(); }];
+        } else {
+            msg.textContent = natT('nat_none_at_all', 'Det finns inga {c} än. De laddas upp på adminsidan under Modeller.').replace('{c}', catWord);
+        }
+        box.appendChild(msg);
+        if (btn) {
+            let b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'nature-empty-btn';
+            b.textContent = btn[0];
+            b.onclick = btn[1];
+            box.appendChild(b);
+        }
+        return box;
+    }
+
+    window.addEventListener('golf_lang_changed', function() { window.buildNatureUI(); });
+    window.setNatureSearch = function(v) {
+        window._natureSearch = String(v || '');
+        window.buildNatureUI();
+    };
+    window.showOnlyActiveBiome = function() {
+        window._natureAllBiomesFor = null;
+        window.buildNatureUI();
     };
 
 </script>
-<script src="arcade-library.js?v=3"></script>
+<script src="arcade-library.js?v=4"></script>
 <script>
     
+    window._cloudAssetsState = 'loading';   // 'loading' | 'ready' | 'error': the catalogue's empty state tells them apart
     window.fetchCloudAssets = async function() {
         try {
+            if (window._cloudAssetsState !== 'ready') { window._cloudAssetsState = 'loading'; if (typeof window.buildNatureUI === 'function') window.buildNatureUI(); }
             let assets = await ArcadeAPI.getAssets();
+            if (!Array.isArray(assets)) throw new Error('no asset list');
             window._cloudAssetsCache = assets;
             console.log('☁️ Loaded', assets ? assets.length : 0, 'cloud assets from server');
             
@@ -5344,11 +5466,13 @@
                         brightness: conf.brightness !== undefined ? conf.brightness : 0.0,
                         physics: conf.physics || { type: 'sphere', radius: 1.0 },
                         biomes: conf.biomes || ['GLOBAL'],
-                        fileSizeMB: conf.fileSizeMB || 0.5
+                        fileSizeMB: conf.fileSizeMB || 0.5,
+                        createdAt: asset.created_at || null
                     };
                 });
             }
 
+            window._cloudAssetsState = 'ready';
             if (typeof window.buildNatureUI === 'function') {
                 window.buildNatureUI();
             }
@@ -5356,6 +5480,9 @@
             if (window.SurroundVeg) window.SurroundVeg.schedule();
         } catch(e) {
             console.error("Failed to load cloud assets", e);
+            // a library already loaded stays; only an empty one shows the error with "Försök igen"
+            if (window._cloudAssetsState !== 'ready') window._cloudAssetsState = 'error';
+            if (typeof window.buildNatureUI === 'function') window.buildNatureUI();
         }
     };
 
