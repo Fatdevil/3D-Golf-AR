@@ -883,6 +883,8 @@ async function setupContext(browser, viewport, extraOpts) {
     const h = courseHoles[currentHoleIndex];
     return !!(h && h.greenData && h.greenData.points && h.greenData.points.length >= 3);
   });
+  const mobTips = await mpage.evaluate(function () { return { card: !!document.getElementById('builder-tips-card'), would: window.BuilderCommands.showTips() }; });
+  check('a touch screen gets no keyboard tips card (it has no keys to use)', !mobTips.card && mobTips.would === false, JSON.stringify(mobTips));
   check('mobile (390x844 touch): bottom sheet <= 45vh allows touch drawing above and native touch-scroll down to tap bottom Create Green CTA',
     mobMetrics.railWidth <= 60 && mobMetrics.drawerTop >= 440 && mobMetrics.freeViewportHeight >= 380 &&
     mobMetrics.topCanvasHit === 'CANVAS' && mobMetrics.scrollable && mobMetrics.btnBelowFoldBefore &&
@@ -1309,6 +1311,37 @@ async function setupContext(browser, viewport, extraOpts) {
   await cpage.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
   await cpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
   await cpage.waitForTimeout(1500);
+  // the first time in the builder: a card at the top of the dock with the keys that matter, closed once and gone for good
+  const tipsShown = await cpage.waitForSelector('#builder-tips-card', { timeout: 15000 }).then(function () { return true; }, function () { return false; });
+  const tips = await cpage.evaluate(function () {
+    const card = document.getElementById('builder-tips-card');
+    if (!card) return null;
+    const dock = document.getElementById('builder-dock-scroll');
+    return { first: dock.firstElementChild === card, keys: Array.prototype.map.call(card.querySelectorAll('kbd'), function (k) { return k.textContent; }).join(' '),
+      rows: card.querySelectorAll('li').length, role: card.getAttribute('role'), text: card.textContent };
+  });
+  await cpage.click('#builder-tips-card [data-act="close"]');
+  const tipsAfter = await cpage.evaluate(function () {
+    return { gone: !document.getElementById('builder-tips-card'), saved: localStorage.getItem('golf_builder_tips_seen'), again: window.BuilderCommands.showTips() };
+  });
+  // no time limit: the 1 s check has stopped (the card was shown), yet a user who has not closed it gets it on the switch into the
+  // builder (setMode('BUILD') -> builder_mode_changed), however long the load or a stay in TEST took
+  const tipsOnSwitch = await cpage.evaluate(function () {
+    localStorage.removeItem('golf_builder_tips_seen');
+    setMode('BUILD');
+    return new Promise(function (res) {
+      setTimeout(function () {
+        const shown = !!document.getElementById('builder-tips-card');
+        window.BuilderCommands.closeTips();
+        res({ shown: shown, gone: !document.getElementById('builder-tips-card') });
+      }, 150);
+    });
+  });
+  check('the first time in the builder a tips card at the top of the dock names the keys (1-6, Ctrl+K, Å ¨, H K, Ctrl+Z); closed, it stays away',
+    tipsShown && tips && tips.first && tips.rows === 5 && tips.role === 'note' && /Ctrl K/.test(tips.keys) && /Å ¨/.test(tips.keys) && /byt verktyg/.test(tips.text) &&
+    tipsAfter.gone && tipsAfter.saved === '1' && tipsAfter.again === false && tipsOnSwitch.shown && tipsOnSwitch.gone,
+    JSON.stringify({ tipsShown, tips, tipsAfter, tipsOnSwitch }));
+
   await cpage.mouse.move(900, 500);
   const keyTools = [];
   for (const k of ['1', '2', '3', '4', '5', '6']) {

@@ -163,6 +163,9 @@
     }
     function open(q) {
         if (!inBuild()) return false;
+        markTipsSeen();   // the palette lists every key: the first-time card has done its job
+        const tips = document.getElementById('builder-tips-card');
+        if (tips) tips.remove();
         build();
         lastFocus = document.activeElement;
         input.placeholder = sv() ? 'Sök verktyg, steg och kommandon…' : 'Search tools, steps and commands…';
@@ -222,5 +225,66 @@
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markRail); else markRail();
 
-    root.BuilderCommands = { open: open, close: close, isOpen: isOpen, list: function () { return commands().map(function (c) { return { label: c.label, group: c.group, keys: c.keys || null }; }); } };
+    // ---- the first time in the builder: a short card at the top of the dock with the keys that matter ----
+    // Only where there is a keyboard and a mouse (a touch screen has no use for keys), and only until it is closed once
+    // (or the palette is opened, which shows every key anyway). It sits in the dock, never over the course.
+    const TIPS_KEY = 'golf_builder_tips_seen';
+    function tipsSeen() { try { return localStorage.getItem(TIPS_KEY) === '1'; } catch (e) { return true; } }
+    function markTipsSeen() { try { localStorage.setItem(TIPS_KEY, '1'); } catch (e) { /* not remembered */ } }
+    function hasKeyboard() { return !(root.matchMedia && root.matchMedia('(hover: none)').matches); }
+    function closeTips() {
+        markTipsSeen();
+        const card = document.getElementById('builder-tips-card');
+        if (card) card.remove();
+    }
+    function tipsHtml() {
+        const S = sv();
+        const row = function (keys, text) { return '<li><span class="bt-keys">' + keys.map(function (k) { return '<kbd>' + esc(k) + '</kbd>'; }).join('') + '</span><span>' + esc(text) + '</span></li>'; };
+        const mod = isMac ? '⌘' : 'Ctrl';
+        return '<div class="bt-head"><strong>' + (S ? 'Snabbare med tangentbordet' : 'Faster with the keyboard') + '</strong>' +
+            '<button type="button" class="ui-btn-icon bt-close" data-act="close" aria-label="' + (S ? 'Stäng tipsen' : 'Close the tips') + '" title="' + (S ? 'Stäng' : 'Close') + '">' +
+            '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>' +
+            '<ul>' +
+                row(['1', '–', '6'], S ? 'byt verktyg' : 'switch tool') +
+                row([mod, 'K'], S ? 'sök verktyg och kommandon' : 'search tools and commands') +
+                row(['Å', '¨'], S ? 'penselns storlek (med Shift: styrka)' : 'brush size (with Shift: strength)') +
+                row(['H', 'K'], S ? 'höjdkurvor · banans lutning' : 'contours · course slope') +
+                row([mod, 'Z'], S ? 'ångra' : 'undo') +
+            '</ul>' +
+            '<button type="button" class="ui-btn-secondary bt-all" data-act="palette">' + (S ? 'Visa alla kommandon' : 'Show all commands') + '</button>';
+    }
+    function showTips() {
+        if (tipsSeen() || !hasKeyboard() || !inBuild() || root._courseLoading !== false || document.getElementById('builder-tips-card')) return false;
+        const dock = document.getElementById('builder-dock-scroll');
+        if (!dock) return false;
+        const card = document.createElement('section');
+        card.id = 'builder-tips-card';
+        card.setAttribute('role', 'note');
+        card.setAttribute('aria-label', sv() ? 'Kortkommandon' : 'Keyboard shortcuts');
+        card.innerHTML = tipsHtml();
+        card.addEventListener('click', function (e) {
+            const b = e.target.closest && e.target.closest('[data-act]');
+            if (!b) return;
+            if (b.dataset.act === 'palette') { closeTips(); open(); }
+            else closeTips();
+        });
+        dock.insertBefore(card, dock.firstChild);
+        return true;
+    }
+    // Shown when the builder is ready: the page loaded and in BUILD. There is no time limit (a slow load, or a range opened in TEST
+    // and only later switched to the builder, still gets it): setMode('BUILD') asks at once, and a light check each second covers the
+    // end of loading; both stop for good once the card has been shown or closed.
+    const tipsTimer = setInterval(function () {
+        if (tipsSeen() || document.getElementById('builder-tips-card')) { clearInterval(tipsTimer); return; }
+        showTips();
+    }, 1000);
+    root.addEventListener('builder_mode_changed', function (e) {
+        if (e && e.detail && e.detail.mode === 'BUILD') setTimeout(showTips, 0);
+    });
+    root.addEventListener('golf_lang_changed', function () {
+        const card = document.getElementById('builder-tips-card');
+        if (card) card.innerHTML = tipsHtml();
+    });
+
+    root.BuilderCommands = { open: open, close: close, isOpen: isOpen, showTips: showTips, closeTips: closeTips, list: function () { return commands().map(function (c) { return { label: c.label, group: c.group, keys: c.keys || null }; }); } };
 })(typeof window !== 'undefined' ? window : globalThis);
