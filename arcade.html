@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=54">
+<link rel="stylesheet" href="arcade.css?v=55">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=54"></script>
+<script src="i18n.js?v=55"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -386,8 +386,8 @@
     <div id="measure-hud" style="display:none; font-family:'Inter', sans-serif; position:fixed; top:65px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.95); color:#fbbf24; border:2px solid #fbbf24; padding:10px 30px; border-radius:15px; font-weight:900; font-size:18px; z-index:9999; box-shadow:0 10px 30px rgba(0,0,0,0.5); white-space:nowrap; align-items:center; gap:10px;">
         <span id="measure-hud-text">0.0m</span>
         <span id="measure-hud-count" style="font-size:12px; color:#94a3b8;"></span>
-        <button onclick="undoLastMeasure()" style="background:#f59e0b; color:#0f172a; border:none; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer; pointer-events:auto;">UNDO LAST</button>
-        <button onclick="clearAllMeasures()" style="background:#ef4444; color:#fff; border:none; padding:4px 10px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer; pointer-events:auto;">CLEAR ALL</button>
+        <button type="button" onclick="undoLastMeasure()" style="background:#f59e0b; color:#0f172a; border:none; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; pointer-events:auto;" data-i18n="measure_undo">Ångra senaste</button>
+        <button type="button" onclick="clearAllMeasures()" style="background:#ef4444; color:#fff; border:none; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; pointer-events:auto;" data-i18n="measure_clear">Rensa alla</button>
     </div>
     
     <!-- UNIFIED 48PX TOP BAR: 3 zones (left / center / right) -->
@@ -1444,6 +1444,8 @@
             <script>
                 window._propsToolMode = 'SINGLE';
                 function setPropsMode(mode) {
+                    // a second tap on Polygon keeps the points drawn (only switching to Polygon from another mode starts a new sketch)
+                    var wasPolygon = window._propsToolMode === 'POLYGON';
                     window._propsToolMode = mode;
                     document.getElementById('props-mode-single').style.background = mode === 'SINGLE' ? '#4ade80' : '#334155';
                     document.getElementById('props-mode-single').style.color = mode === 'SINGLE' ? '#0f172a' : '#94a3b8';
@@ -1453,7 +1455,7 @@
                     document.getElementById('props-mode-polygon').style.color = mode === 'POLYGON' ? '#0f172a' : '#94a3b8';
                     
                     document.getElementById('props-polygon-actions').style.display = mode === 'POLYGON' ? 'block' : 'none';
-                    if(mode === 'POLYGON' && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
+                    if(mode === 'POLYGON' && !wasPolygon && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
                 }
             </script>
             <button type="button" onclick="openBackdropMap()" data-i18n="bd_button" style="width:100%; margin-bottom:6px; background:#1e293b; color:#e2e8f0; border:1px solid #f59e0b; border-radius:6px; padding:6px 8px; font-weight:bold; font-size:11px; cursor:pointer;">🏔️ Bakgrund (berg, hav, båtar)</button>
@@ -1773,6 +1775,8 @@
                     }
                 };
                 function setPaintMode(mode) {
+                    // a second tap on Polygon keeps the points drawn (only switching to Polygon from another mode starts a new sketch)
+                    var wasPolygon = window._paintToolMode === 'POLYGON';
                     window._paintToolMode = mode;
                     var btnFh = document.getElementById('paint-mode-freehand');
                     if (btnFh) {
@@ -1798,7 +1802,7 @@
                         safeSetDisplay('sculpt-settings-group', (currentTool === 'PAINT' && mode !== 'POLYGON') ? 'flex' : 'none');
                     }
                     
-                    if (mode === 'POLYGON' && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
+                    if (mode === 'POLYGON' && !wasPolygon && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
                     
                     var hex = window._smartPaintColor || '#9acb67';
                     if (window.setBrushColor) {
@@ -2087,27 +2091,10 @@
                 </div>
             </div>
 
-            <!-- Vattenspegling & Strandkant i Miljö-modalen -->
-            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🪞 <span data-i18n="env_water_reflection">VATTENSPEGLING & VÅGOR</span></label>
-                    <span id="env-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;">MED (Himmel)</span>
-                </div>
-                <div style="display:grid; grid-template-columns: 1fr 1.3fr 1.1fr; gap:4px;">
-                    <button id="env-refl-btn-off" onclick="setWaterQuality('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off">Av</span></button>
-                    <button id="env-refl-btn-med" onclick="setWaterQuality('MED')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_sky_gloss">💧 Himmel/Glans</span></button>
-                    <button id="env-refl-btn-high" onclick="setWaterQuality('HIGH')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_true_mirror">🪞 Äkta spegel</span></button>
-                </div>
-            </div>
-
-            <div style="margin-top:6px; padding-top:8px; border-top:1px solid #334155;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:4px; display:block;">🏖️ <span data-i18n="env_shore_style">STRANDKANT RUNT VATTEN</span></label>
-                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap:3px;">
-                    <button id="env-shore-btn-sand" onclick="setShoreStyle('SAND')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_sand">🏖️ Sand</span></button>
-                    <button id="env-shore-btn-mud" onclick="setShoreStyle('MUD')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_mud">🍂 Lera</span></button>
-                    <button id="env-shore-btn-stone" onclick="setShoreStyle('STONE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_stone">🪨 Sten</span></button>
-                    <button id="env-shore-btn-off" onclick="setShoreStyle('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off_x">❌ Av</span></button>
-                </div>
+            <!-- water reflection and the shore are set in one place, the Vatten tool (they were also repeated here) -->
+            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span style="color:#94a3b8; font-size:12px;" data-i18n="env_water_moved">Vattenspegling och strandkant ställer du in under Vatten.</span>
+                <button type="button" onclick="var b=document.getElementById('tool-water'); if(b) b.click();" style="flex:none; background:transparent; color:#38bdf8; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;" data-i18n="env_water_go">Till Vatten</button>
             </div>
         </div>
 
@@ -9333,13 +9320,13 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=11"></script>
+<script src="arcade-save.js?v=12"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=16"></script>
+<script src="arcade-load.js?v=17"></script>
 <script>
     
     let isFlying = false;
@@ -12034,18 +12021,7 @@
         undoStack.push(state || captureEditorState(forceFull));
         updateUndoRedoUI();
         
-        // Update save status indicator to show unsaved changes
-        let sText = document.getElementById('save-status-text');
-        let sIcon = document.getElementById('save-status-icon');
-        let sInd = document.getElementById('save-status-indicator');
-        if (sText) sText.textContent = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Ändrad' : 'Unsaved';
-        if (sIcon) sIcon.textContent = '●';
-        if (sInd) {
-            sInd.style.color = '#fbbf24';
-            sInd.style.background = 'rgba(251,191,36,0.1)';
-            sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-            sInd.title = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Osparade ändringar (Klicka för att spara direkt)' : 'Unsaved changes (Click to save now)';
-        }
+        if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
         if (window._globalGreenGridEnabled && typeof window.buildGreenGrid === 'function') {
             let h = (typeof courseHoles !== 'undefined' && courseHoles) ? courseHoles[window.currentHoleIndex] : null;
             if (h && h.greenData && h.greenData.points && h.greenData.points.length >= 3) {
@@ -12871,17 +12847,7 @@
             updateUndoRedoUI();
             strokePendingUndo = null;
             
-            let sText = document.getElementById('save-status-text');
-            let sIcon = document.getElementById('save-status-icon');
-            let sInd = document.getElementById('save-status-indicator');
-            if (sText) sText.textContent = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Ändrad' : 'Unsaved';
-            if (sIcon) sIcon.textContent = '●';
-            if (sInd) {
-                sInd.style.color = '#fbbf24';
-                sInd.style.background = 'rgba(251,191,36,0.1)';
-                sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-                sInd.title = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Osparade ändringar (Klicka för att spara direkt)' : 'Unsaved changes (Click to save now)';
-            }
+            if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
         }
         
         window.rampSnapshotHeights = null;
@@ -15381,16 +15347,7 @@
                     undoStack.push(strokePendingUndo);
                     updateUndoRedoUI();
                     strokePendingUndo = null;
-                    let sText = document.getElementById('save-status-text');
-                    let sIcon = document.getElementById('save-status-icon');
-                    let sInd = document.getElementById('save-status-indicator');
-                    if (sText) sText.textContent = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Ändrad' : 'Unsaved';
-                    if (sIcon) sIcon.textContent = '●';
-                    if (sInd) {
-                        sInd.style.color = '#fbbf24';
-                        sInd.style.background = 'rgba(251,191,36,0.1)';
-                        sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-                    }
+                    if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
                 }
                 planeGeo.attributes.position.needsUpdate = true;
                 // computeVertexNormals is intentionally omitted here to prevent severe lag.
@@ -15788,16 +15745,7 @@
                 undoStack.push(strokePendingUndo);
                 updateUndoRedoUI();
                 strokePendingUndo = null;
-                let sText = document.getElementById('save-status-text');
-                let sIcon = document.getElementById('save-status-icon');
-                let sInd = document.getElementById('save-status-indicator');
-                if (sText) sText.textContent = (window.getGolfLanguage && window.getGolfLanguage() === 'sv') ? 'Ändrad' : 'Unsaved';
-                if (sIcon) sIcon.textContent = '●';
-                if (sInd) {
-                    sInd.style.color = '#fbbf24';
-                    sInd.style.background = 'rgba(251,191,36,0.1)';
-                    sInd.style.borderColor = 'rgba(251,191,36,0.3)';
-                }
+                if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
             }
             planeGeo.attributes.position.needsUpdate = true;
             // Sync chunk positions (fast, normals deferred to mouseup)
@@ -18596,13 +18544,13 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=6"></script>
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=4"></script>
+<script src="builder-commands.js?v=5"></script>
 <script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="course-map.js?v=4"></script>
-<script src="blueprint.js?v=25"></script>
+<script src="blueprint.js?v=26"></script>
 <script src="backdrop.js?v=17"></script>
 <script src="guide.js?v=18"></script>
 <script src="arcade-lm-bridge.js"></script>

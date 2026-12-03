@@ -797,6 +797,8 @@
         window._courseLoading = true;
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
+        window._restoredServerDirty = undefined;
+        window._bpKeep = null;   // a plan belongs to the course it was made on: only that course's working copy brings it back
         try {
             await loadLevelBody();
         } finally {
@@ -805,6 +807,8 @@
         // the course as the server has it (opened with ?edit= / ?course=): nothing to lose by leaving it yet (collection-build.js asks
         // before switching plate only when _serverDirty); a new course or a working copy continued from the device is not on the server
         if (window._loadedServerCopy) window._serverDirty = false;
+        else if (window._restoredServerDirty !== undefined) window._serverDirty = window._restoredServerDirty;
+        if (window.refreshSaveStatus) window.refreshSaveStatus();
         if (startsNew && typeof saveLevel === 'function') saveLevel(true, true);
         window._levelLoadedAt = Date.now();   // the course is in place: what comes on top of it (collection-build.js) waits for this
     }
@@ -1090,6 +1094,11 @@
                             window._editIsPublished = !!fullDraft.edit_is_published;
                             if (document.getElementById('btn-save-draft')) document.getElementById('btn-save-draft').style.display = window._editIsPublished ? 'none' : 'block';
                         }
+                        // what the server has: an older draft without the flag counts as changed (it may be), so it says "Sparad lokalt"
+                        window._restoredServerDirty = fullDraft.server_dirty !== false;
+                        // the holes planned on the course map but not built yet come back (blueprint.js checks them against the course)
+                        const bp = fullDraft.bp_plan;
+                        window._bpKeep = (bp && Array.isArray(bp.sketches) && bp.sketches.length && Array.isArray(bp.holes)) ? bp : null;
                         console.log('✅ Loaded FULL course draft from IndexedDB (terrain + textures + objects)');
                     }
                 } catch(e) {

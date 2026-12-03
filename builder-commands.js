@@ -37,6 +37,14 @@
             { group: L('Verktyg', 'Tools'), label: L('Jämna ut', 'Smooth'), kw: 'jämna smooth slät', run: call('setTool', 'SMOOTH') },
             { group: L('Verktyg', 'Tools'), label: L('Platta till', 'Flatten'), kw: 'platta flatten plan nivå level', run: call('setTool', 'FLATTEN') },
             { group: L('Verktyg', 'Tools'), label: L('Berg', 'Mountain'), kw: 'berg mountain kulle hill', run: call('setTool', 'MTN') },
+            { group: L('Verktyg', 'Tools'), label: L('Ramp', 'Ramp'), kw: 'ramp slänt slope backe lutning', run: call('setTool', 'RAMP') },
+            { group: L('Verktyg', 'Tools'), label: L('Ås', 'Ridge'), kw: 'ås ridge rygg vall kam', run: call('setTool', 'RIDGE') },
+            { group: L('Verktyg', 'Tools'), label: L('Kupering', 'Bumps'), kw: 'kupering ojämnheter bumps noise gropar knölar', run: call('setTool', 'NOISE') },
+            { group: L('Verktyg', 'Tools'), label: L('Stämpel', 'Stamp'), kw: 'stämpel stamp kopiera copy klistra paste terräng', run: function () {
+                if (typeof root.setTool === 'function') root.setTool('MTN');
+                if (typeof root.setMtnMode === 'function') root.setMtnMode('STAMP');
+            } },
+            { group: L('Verktyg', 'Tools'), label: L('Mät avstånd', 'Measure'), kw: 'mät measure avstånd distance meter längd', run: call('setTool', 'MEASURE') },
             { group: L('Verktyg', 'Tools'), label: L('Måla yta', 'Paint surface'), kw: 'måla paint färg color yta surface sand ruff rough', keys: '3', run: function () { click('tool-paint'); } },
             { group: L('Verktyg', 'Tools'), label: L('Vatten', 'Water'), kw: 'vatten water sjö lake hav sea dam', keys: '4', run: function () { click('tool-water'); } },
             { group: L('Verktyg', 'Tools'), label: L('Objekt & dekoration', 'Objects & decoration'), kw: 'objekt objects träd trees buskar stenar rocks staket fence', keys: '5', run: function () { click('tool-objects-group'); } },
