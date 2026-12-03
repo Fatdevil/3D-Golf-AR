@@ -39,6 +39,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
   const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), DATABASE_URL: URL_DB, ADMIN_PASSWORD: PW, RATE_LIMIT_WRITES: '100000', RATE_LIMIT_REGISTER: '100000' }), stdio: 'ignore' });
   const tag = 'E2X' + require('crypto').randomBytes(3).toString('hex').toUpperCase();
   let browser = null;
+  let polling = true, poller = null;   // the loop that answers the page's own questions (see below)
   async function cleanup() {
     try { await pool.query('DELETE FROM custom_assets WHERE id LIKE $1', [tag + '%']); } catch (e) { /* none */ }
     try { if (browser) await browser.close(); } catch (e) { /* none */ }
@@ -52,8 +53,18 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, r => { const k = Object.keys(CDN).find(n => r.request().url().split('?')[0].endsWith(n)); if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort(); });
     await page.route(/^https:\/\/(?!cdn)/, r => r.abort());
-    let answer = true; const dialogs = [];
-    page.on('dialog', d => { dialogs.push(d.message()); (typeof answer === 'function' ? answer(d.message()) : answer) ? d.accept() : d.dismiss(); });
+    // the page asks in a box of its own (#ask-modal): answered here by `answer`, each question kept in `dialogs` (title | text)
+    let answer = true; const dialogs = [], browserDialogs = [];
+    page.on('dialog', d => { browserDialogs.push(d.message()); d.dismiss(); });
+    poller = (async () => {
+      while (polling) {
+        try {
+          const q = await page.evaluate(() => { const m = document.getElementById('ask-modal'); return m && !m.hidden ? document.getElementById('ask-title').textContent + ' | ' + document.getElementById('ask-body').textContent : null; });
+          if (q) { dialogs.push(q); await page.click((typeof answer === 'function' ? answer(q) : answer) ? '#ask-ok' : '#ask-cancel'); }
+        } catch (e) { /* the page is navigating */ }
+        await wait(120);
+      }
+    })();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
 
     // an older model with a large picture (a full-canvas PNG, as the page used to save them)
@@ -77,39 +88,56 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const state = () => page.evaluate(() => ({ id: document.getElementById('asset-id').value, name: document.getElementById('asset-name').value, cat: document.getElementById('asset-subcat').value,
       h: parseFloat(document.getElementById('target-height').value), y: parseFloat(document.getElementById('y-offset').value), phys: document.getElementById('physics-type').value,
       r: parseFloat(document.getElementById('sphere-radius').value), thumb: thumbnailBase64 || '', del: getComputedStyle(document.getElementById('btn-delete')).display }));
-    const loaded = () => page.waitForFunction(() => loadedModelToken === glbSelectionSeq && !!thumbnailBase64, null, { timeout: 60000 });
-    const upload = async (file, name) => { await page.setInputFiles('#file-input', { name: name, mimeType: 'model/gltf-binary', buffer: fs.readFileSync(path.join(ROOT, file)) }); await loaded(); await wait(300); };
+    // a file is in once its selection is newer than before (a question about unsaved changes comes first) and it has loaded
+    const upload = async (file, name) => {
+      const before = await page.evaluate(() => glbSelectionSeq);
+      await page.setInputFiles('#file-input', { name: name, mimeType: 'model/gltf-binary', buffer: fs.readFileSync(path.join(ROOT, file)) });
+      await page.waitForFunction(b => glbSelectionSeq > b && loadedModelToken === glbSelectionSeq && !!thumbnailBase64, before, { timeout: 60000 });
+      await wait(300);
+    };
 
     // a new tree
-    await page.selectOption('#asset-subcat', 'TREES');
+    const cat = c => page.click('.cat-btn[data-cat="' + c + '"]');
+    await cat('TREES');
     await upload('palm3.glb', tag + '_palm.glb');
     let s = await state();
     check('a new file gets an id and a name from the file name, and no Ta bort (nothing saved yet)', s.id === tag + '_PALM' && s.name === tag + ' palm' && s.del === 'none', JSON.stringify([s.id, s.name, s.del]));
     check('a new tree gets its picture by itself: a small square WebP', /^data:image\/(webp|png);base64,/.test(s.thumb) && s.thumb.length < 40000, s.thumb.slice(0, 30) + ' ' + s.thumb.length);
     check('a new tree starts at the tree height (12 m) with the collision shape fitted to it', s.h === 12 && s.phys === 'profile', JSON.stringify([s.h, s.phys]));
+    const guide = await page.evaluate(() => ({ file: document.getElementById('dz-main').textContent, light: document.getElementById('glb-light').className, head: document.getElementById('glb-light-head').textContent,
+      details: !document.getElementById('glb-details').hidden, title: document.getElementById('imp-title').textContent, btn: document.getElementById('btn-save').textContent,
+      catOn: Array.from(document.querySelectorAll('.cat-btn[aria-checked="true"]')).map(b => b.dataset.cat), golfer: golfer.visible, phys: document.getElementById('phys-summary').textContent }));
+    check('the guide shows the file, the check as a light with one headline and the full list folded away',
+      guide.file === tag + '_palm.glb' && /light-(ok|warn|fail)/.test(guide.light) && guide.head.length > 5 && guide.details, JSON.stringify(guide));
+    check('the title says a new model, the button says Publicera with the name, one category is chosen, the 1.8 m figure stands next to it',
+      guide.title === 'Ny 3D-modell' && guide.btn === 'Publicera · ' + tag + ' palm' && guide.catOn.join() === 'TREES' && guide.golfer && /Anpassad efter modellen/.test(guide.phys), JSON.stringify(guide));
     await page.click('#btn-save');
     await page.waitForFunction(() => /publicerad/.test(document.getElementById('log').textContent), null, { timeout: 30000 });
     const palm = await row(tag + '_PALM');
     check('Publicera saves it with the session alone, with its picture', palm && palm.config.thumbnail === s.thumb && palm.subcategory === 'TREES' && (await state()).del !== 'none', palm ? palm.subcategory : 'no row');
+    check('published, the title says it is being edited and the list marks it', (await page.textContent('#imp-title')) === 'Redigerar ' + tag + ' palm' && /publicerad/.test(await page.textContent('#log')) && (await page.getAttribute('#log', 'data-tone')) === 'ok');
 
     // the next file keeps nothing of the palm
-    await page.fill('#y-offset', '-3'); await page.dispatchEvent('#y-offset', 'input');
+    await page.click('#sidebar .imp-step:nth-of-type(3) details.adv > summary');
+    await page.fill('#y-offset', '-3');
+    dialogs.length = 0; answer = true;
     await upload('cactus_1.glb', tag + '_cactus.glb');
+    check('a changed model that is not published is asked about before another file replaces it', dialogs.length === 1 && /inte publicerade/.test(dialogs[0]), JSON.stringify(dialogs));
     s = await state();
     check('the next file has its own picture and none of the settings before it (Y offset back to 0)', s.thumb && s.thumb !== palm.config.thumbnail && s.y === 0 && s.id === tag + '_CACTUS', JSON.stringify([s.y, s.id, s.thumb === palm.config.thumbnail]));
-    await page.selectOption('#asset-subcat', 'PLANTS'); await wait(200);
+    await cat('PLANTS'); await wait(200);
     s = await state();
     check('a bush gets the bush height (1.5 m) and a ball of about its size', s.h === 1.5 && s.phys === 'sphere' && s.r > 0.5 && s.r < 1.5, JSON.stringify([s.h, s.phys, s.r]));
-    await page.fill('#target-height', '4'); await page.selectOption('#asset-subcat', 'ROCKS'); await wait(200);
+    await page.fill('#target-height', '4'); await cat('ROCKS'); await wait(200);
     check('a height typed by hand stays when the category changes', (await state()).h === 4);
-    await page.selectOption('#asset-subcat', 'PLANTS');
+    await cat('PLANTS');
 
     // the id of the palm: not replaced without a yes
     await page.fill('#asset-id', tag + '_PALM');
     dialogs.length = 0; answer = false;
     await page.click('#btn-save'); await wait(1500);
     const palmAfter = await row(tag + '_PALM');
-    check('an id another model has asks first, and a no leaves that model as it was', dialogs.length === 1 && /finns redan/.test(dialogs[0]) && palmAfter.subcategory === 'TREES' && palmAfter.config.thumbnail === palm.config.thumbnail, JSON.stringify(dialogs.map(d => d.slice(0, 40))));
+    check('an id another model has asks first, and a no leaves that model as it was', dialogs.length === 1 && /^Ersätta .*palm\?/.test(dialogs[0]) && /finns redan/.test(dialogs[0]) && palmAfter.subcategory === 'TREES' && palmAfter.config.thumbnail === palm.config.thumbnail, JSON.stringify(dialogs.map(d => d.slice(0, 40))));
     answer = true;
     await page.fill('#asset-id', tag + '_CACTUS');
     await page.click('#btn-save');
@@ -144,13 +172,34 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     dialogs.length = 0;
     await page.click('#btn-delete');
     await page.waitForFunction(() => /borttagen/.test(document.getElementById('log').textContent), null, { timeout: 30000 });
-    check('Ta bort names the model and removes only it', !(await row(tag + '_PALM')) && !!(await row(tag + '_CACTUS')) && /Ta bort ".*palm"/.test(dialogs[0] || ''), dialogs[0]);
+    check('Ta bort names the model and removes only it', !(await row(tag + '_PALM')) && !!(await row(tag + '_CACTUS')) && /^Ta bort .*palm\?/.test(dialogs[0] || ''), dialogs[0]);
+
+    // + Ny modell: asks about unsaved changes, then an empty guide
+    await page.click('.lib-item:has-text("' + tag + '_CACTUS"), .lib-item:has-text("' + tag + ' cactus")');
+    await page.waitForFunction(id => document.getElementById('asset-id').value === id && !!base64Data, tag + '_CACTUS', { timeout: 30000 });
+    await page.fill('#asset-name', 'Ändrad kaktus');
+    dialogs.length = 0; answer = false;
+    await page.click('#btn-new-asset'); await wait(600);
+    const stayed = await page.inputValue('#asset-name');
+    answer = true;
+    await page.click('#btn-new-asset'); await wait(600);
+    const fresh = await page.evaluate(() => ({ name: document.getElementById('asset-name').value, title: document.getElementById('imp-title').textContent, file: document.getElementById('dz-main').textContent, light: document.getElementById('glb-light').className, del: getComputedStyle(document.getElementById('btn-delete')).display, model: !!base64Data }));
+    check('+ Ny modell asks before dropping changes (Stanna kvar keeps them), then starts an empty guide',
+      dialogs.length === 2 && stayed === 'Ändrad kaktus' && fresh.name === '' && fresh.title === 'Ny 3D-modell' && /Släpp/.test(fresh.file) && /light-idle/.test(fresh.light) && fresh.del === 'none' && !fresh.model, JSON.stringify([dialogs.length, stayed, fresh]));
+    check('the questions are the page\'s own (no browser boxes)', browserDialogs.length === 0, browserDialogs.join(' | '));
+
+    // a phone gets a note, not a cut-off form
+    await page.setViewportSize({ width: 390, height: 844 });
+    check('on a phone the page says to use a computer', await page.isVisible('#desktop-only'));
 
     check('no script errors on the page', errors.length === 0, errors.join(' | '));
   } catch (e) {
     console.error(e); failed++;
   }
+  polling = false;
+  try { await poller; } catch (e) { /* none */ }
   await cleanup();
   if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
   console.log('Admin assets e2e passed');
+  process.exit(0);
 })();

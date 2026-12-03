@@ -31,6 +31,8 @@
         #log { font-size: 12px; padding: 10px; background: #000; border-radius: 4px; min-height: 20px; color: #4ade80; }
         
         /* Library Styles */
+        button.lib-item { margin: 0; width: 100%; text-align: left; font: inherit; color: inherit; font-weight: normal; }
+        button.lib-item:hover { background: #0f172a; }
         .lib-item { background: #0f172a; padding: 10px; border-radius: 6px; cursor: pointer; border: 1px solid #334155; display: flex; align-items: center; gap: 10px; transition: border-color 0.2s; }
         .lib-item:hover { border-color: #38bdf8; }
         .lib-item .icon { font-size: 20px; }
@@ -97,6 +99,107 @@
         .pill-desert { background: rgba(234, 179, 8, 0.2); color: #facc15; }
         .pill-moon { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
         .pill-blank { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+
+        /* ---- The upload guide (right panel): four steps, one primary action ---- */
+        :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --muted:#94a3b8; --text:#f8fafc; --accent:#38bdf8; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+        .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        #sidebar { gap: 0; padding: 0; }
+        #sidebar .imp-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:18px 20px 14px; border-bottom:1px solid var(--line); }
+        #sidebar .imp-title { margin:0; padding:0; border:none; font-size:17px; letter-spacing:0; text-transform:none; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #sidebar .imp-sub { font-size:12px; color:var(--muted); margin-top:4px; }
+        #sidebar .imp-step { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:12px; }
+        #sidebar .step-h { margin:0; font-size:13px; font-weight:700; color:var(--text); display:flex; align-items:center; gap:8px; }
+        #sidebar .step-n { width:20px; height:20px; border-radius:50%; background:var(--line); color:var(--text); font-size:11px; display:inline-flex; align-items:center; justify-content:center; }
+        #sidebar label, #sidebar .lbl { font-size:12px; font-weight:600; color:#cbd5e1; text-transform:none; }
+        #sidebar .hint { font-size:11px; color:var(--muted); line-height:1.4; }
+        #sidebar input[type="text"], #sidebar input[type="number"], #sidebar select { font-size:14px; padding:8px 10px; border-radius:6px; background:var(--bg); border:1px solid var(--line); color:var(--text); }
+        #sidebar input:focus-visible, #sidebar select:focus-visible, #sidebar button:focus-visible, #sidebar summary:focus-visible, .dropzone:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+        #sidebar button, .ask-box button { margin:0; transition:background .15s, border-color .15s, color .15s; }
+        .btn-primary { background:var(--accent); color:#0f172a; border:none; border-radius:8px; padding:10px 16px; font-weight:700; font-size:14px; cursor:pointer; }
+        .btn-primary:hover { background:#7dd3fc; }
+        .btn-primary.danger { background:#ef4444; color:#fff; }
+        .btn-primary.danger:hover { background:#dc2626; }
+        .btn-ghost { background:transparent; color:#e2e8f0; border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap; }
+        .btn-ghost:hover { background:var(--line); }
+        .btn-danger-ghost { background:transparent; color:var(--bad); border:1px solid rgba(248,113,113,.4); border-radius:8px; padding:10px 14px; font-weight:600; font-size:14px; cursor:pointer; }
+        .btn-danger-ghost:hover { background:rgba(248,113,113,.12); }
+        #sidebar #btn-delete { display:none; margin:0; }
+        /* the file */
+        .dropzone { display:flex; flex-direction:column; align-items:center; gap:4px; padding:20px 12px; border:1.5px dashed #475569; border-radius:10px; cursor:pointer; text-align:center; color:var(--muted); transition:border-color .15s, background .15s; }
+        .dropzone:hover, .dropzone.is-over { border-color:var(--accent); background:rgba(56,189,248,.06); color:var(--text); }
+        .dropzone.has-file { border-style:solid; padding:12px; }
+        .dropzone .dz-icon { color:var(--accent); }
+        .dropzone .dz-main { font-size:14px; font-weight:600; color:var(--text); word-break:break-all; }
+        .dropzone .dz-hint { font-size:12px; }
+        /* the check as a traffic light */
+        .light { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); }
+        .light-dot { width:10px; height:10px; border-radius:50%; margin-top:4px; flex:0 0 10px; background:#475569; }
+        .light-head { font-size:13px; font-weight:700; color:var(--text); }
+        .light-text { font-size:12px; color:var(--muted); line-height:1.45; margin-top:2px; }
+        .light-ok { border-color:rgba(74,222,128,.35); } .light-ok .light-dot { background:var(--ok); }
+        .light-warn { border-color:rgba(251,191,36,.4); } .light-warn .light-dot { background:var(--warn); }
+        .light-fail { border-color:rgba(248,113,113,.45); } .light-fail .light-dot { background:var(--bad); }
+        .light-busy .light-dot { background:var(--accent); animation:lightPulse 1s ease-in-out infinite; }
+        @keyframes lightPulse { 50% { opacity:.35; } }
+        @media (prefers-reduced-motion: reduce) { .light-busy .light-dot { animation:none; } }
+        #glb-report { font-size:11px; line-height:1.45; margin-top:8px; max-height:220px; overflow:auto; }
+        /* details: one look for every "more" */
+        .adv > summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--muted); list-style:none; padding:2px 0; }
+        .adv > summary::-webkit-details-marker { display:none; }
+        .adv > summary::before { content:'›'; display:inline-block; width:12px; transition:transform .15s; }
+        .adv[open] > summary::before { transform:rotate(90deg); }
+        .adv[open] > summary { margin-bottom:10px; }
+        .adv > .row, .adv > .form-group { margin-bottom:10px; }
+        /* category and biomes */
+        .cat-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+        .cat-btn { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; background:var(--bg); color:#e2e8f0; border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; font-size:13px; }
+        .cat-btn span { font-size:11px; font-weight:400; color:var(--muted); }
+        .cat-btn:hover { border-color:#64748b; }
+        .cat-btn[aria-checked="true"] { border-color:var(--accent); background:rgba(56,189,248,.1); }
+        .cat-btn[aria-checked="true"] b { color:var(--accent); }
+        .chips { display:flex; flex-wrap:wrap; gap:6px; }
+        .chip { position:relative; cursor:pointer; }
+        .chip input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+        .chip span { display:inline-block; padding:6px 12px; border-radius:999px; border:1px solid var(--line); font-size:12px; font-weight:600; color:#cbd5e1; background:var(--bg); }
+        .chip input:checked + span { border-color:var(--accent); background:rgba(56,189,248,.12); color:var(--accent); }
+        .chip input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+        .thumb-row { display:flex; align-items:center; gap:10px; }
+        #thumb-preview { width:56px; height:56px; border-radius:8px; border:1px solid var(--line); object-fit:contain; background:var(--bg); }
+        #thumb-preview[src=""] { visibility:hidden; }
+        .slider-row { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted); }
+        .slider-row input { flex:1; }
+        /* collision */
+        .phys-sum { font-size:12px; color:#cbd5e1; line-height:1.45; }
+        .phys-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+        #sidebar .toggle { display:flex; align-items:center; gap:6px; font-weight:500; color:var(--muted); cursor:pointer; }
+        /* the one action, always in view */
+        .imp-foot { position:sticky; bottom:0; margin-top:auto; padding:14px 20px; background:var(--panel); border-top:1px solid var(--line); display:flex; flex-direction:column; gap:10px; }
+        .imp-foot .foot-btns { display:flex; gap:8px; justify-content:flex-end; }
+        .imp-foot #btn-save { flex:1; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #sidebar #log { background:transparent; color:var(--muted); padding:0; min-height:0; font-size:12px; line-height:1.4; }
+        #sidebar #log[data-tone="ok"] { color:var(--ok); }
+        #sidebar #log[data-tone="err"] { color:var(--bad); }
+        /* the in-page question */
+        .ask-backdrop { position:fixed; inset:0; background:rgba(2,6,23,.7); display:flex; align-items:center; justify-content:center; z-index:1000000; }
+        .ask-backdrop[hidden] { display:none; }
+        .ask-box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; width:420px; max-width:calc(100vw - 32px); box-shadow:0 20px 50px rgba(0,0,0,.5); }
+        .ask-box h2 { margin:0 0 8px; font-size:16px; color:var(--text); }
+        #ask-body { font-size:13px; color:#cbd5e1; line-height:1.5; white-space:pre-line; max-height:50vh; overflow:auto; }
+        .ask-btns { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+        /* the library list */
+        #lib-search { width:100%; box-sizing:border-box; margin-bottom:10px; }
+        .lib-item.is-open { border-color:var(--accent); background:rgba(56,189,248,.08); }
+        .lib-item img { width:40px; height:40px; object-fit:contain; border-radius:6px; background:#0b1120; flex:0 0 40px; }
+        .lib-item .subcat { text-transform:none; font-size:11px; }
+        .lib-item .warn { margin-left:auto; color:var(--warn); font-size:12px; }
+        /* a phone: a note instead of a cut-off form */
+        #desktop-only { display:none; }
+        @media (max-width: 760px) {
+            #desktop-only { display:flex; position:fixed; inset:0; z-index:2000000; background:var(--bg); align-items:center; justify-content:center; padding:24px; text-align:center; }
+            #desktop-only h2 { margin:0 0 8px; font-size:20px; }
+            #desktop-only p { color:var(--muted); font-size:14px; line-height:1.5; margin:0 0 16px; }
+            #desktop-only a { color:var(--accent); font-weight:600; }
+        }
     </style>
 </head>
 <body>
@@ -120,17 +223,17 @@
 
     <div id="library-sidebar">
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #334155; padding-bottom: 10px; margin-bottom: 10px;">
-            <h1 style="margin:0; border:none; padding:0; font-size:17px;">Admin Console</h1>
+            <h1 style="margin:0; border:none; padding:0; font-size:17px;">Admin</h1>
             <div style="display:flex; gap:6px;">
-                <button onclick="logoutAdmin()" title="Logga ut" style="margin:0; padding:6px 8px; background:#ef4444; color:#fff; font-size:11px; border-radius:4px; cursor:pointer;">🚪</button>
-                <button onclick="window.location.href='hub.html'" style="margin:0; padding:6px 10px; background:#475569; color:#f8fafc; font-size:11px; border-radius:4px; cursor:pointer;">⬅ HUB</button>
+                <button onclick="logoutAdmin()" title="Logga ut" aria-label="Logga ut" style="margin:0; padding:6px 8px; background:#ef4444; color:#fff; font-size:11px; border-radius:4px; cursor:pointer;">🚪</button>
+                <button onclick="window.location.href='hub.html'" style="margin:0; padding:6px 10px; background:#475569; color:#f8fafc; font-size:11px; border-radius:4px; cursor:pointer;">← Hub</button>
             </div>
         </div>
         
         <div style="display:flex; gap:6px; margin-bottom:10px;">
-            <button id="tab-btn-plates" onclick="switchLibTab('PLATES')" style="flex:1; margin:0; padding:8px 4px; background:#38bdf8; color:#0f172a; font-size:11px; font-weight:bold; border-radius:4px;">📐 Plates</button>
-            <button id="tab-btn-assets" onclick="switchLibTab('ASSETS')" style="flex:1; margin:0; padding:8px 4px; background:#334155; color:#94a3b8; font-size:11px; font-weight:bold; border-radius:4px;">📦 Assets</button>
-            <button id="tab-btn-themes" onclick="switchLibTab('THEMES')" style="flex:1; margin:0; padding:8px 4px; background:#334155; color:#94a3b8; font-size:11px; font-weight:bold; border-radius:4px;">🎨 Themes</button>
+            <button id="tab-btn-plates" onclick="switchLibTab('PLATES')" style="flex:1; margin:0; padding:8px 4px; background:#38bdf8; color:#0f172a; font-size:11px; font-weight:bold; border-radius:4px;">📐 Plattor</button>
+            <button id="tab-btn-assets" onclick="switchLibTab('ASSETS')" style="flex:1; margin:0; padding:8px 4px; background:#334155; color:#94a3b8; font-size:11px; font-weight:bold; border-radius:4px;">📦 Modeller</button>
+            <button id="tab-btn-themes" onclick="switchLibTab('THEMES')" style="flex:1; margin:0; padding:8px 4px; background:#334155; color:#94a3b8; font-size:11px; font-weight:bold; border-radius:4px;">🎨 Teman</button>
         </div>
 
         <!-- PLATES SIDEBAR TAB -->
@@ -161,12 +264,13 @@
         <!-- ASSET TAB -->
         <div id="tab-content-assets" style="display:flex; flex-direction:column;">
             <select id="lib-biome-filter" style="margin-bottom:10px; width:100%;" onchange="renderLibrary()">
-                <option value="ALL">All Biomes</option>
-                <option value="GLOBAL">Global</option>
-                <option value="DESERT">Desert</option>
-                <option value="SNOW">Snow / Winter</option>
-                <option value="AUTUMN">Autumn</option>
+                <option value="ALL">Alla modeller</option>
+                <option value="GLOBAL">I alla miljöer</option>
+                <option value="DESERT">Öken</option>
+                <option value="SNOW">Vinter</option>
+                <option value="AUTUMN">Höst</option>
             </select>
+            <input type="search" id="lib-search" placeholder="Sök modell" aria-label="Sök modell" oninput="renderLibrary()">
             
             <!-- BIOME WEIGHT CALCULATOR -->
             <div id="biome-weight-calc" style="background:#0f172a; padding:10px; border-radius:6px; margin-bottom:10px; font-size:11px; border:1px solid #475569; display:none;">
@@ -193,7 +297,7 @@
             </div>
 
             <div id="library-list" style="display:flex; flex-direction:column; gap:8px;">
-                <div style="color:#94a3b8; font-size:12px;">Loading assets...</div>
+                <div style="color:#94a3b8; font-size:12px;">Laddar modeller...</div>
             </div>
         </div>
 
@@ -302,10 +406,11 @@
     <div id="canvas-container">
         <!-- Overlay HUD for 3D view -->
         <div id="canvas-hud" style="position:absolute; top:10px; left:10px; background:rgba(0,0,0,0.5); padding:10px; border-radius:6px; pointer-events:none; z-index:10;">
-            <div>Grid = 1x1 Meter</div>
-            <div>Red Wireframe = Hitbox</div>
+            <div>Rutnät: 1 × 1 m</div>
+            <div>Figur: 1,8 m</div>
+            <div>Gult och rött: kollision</div>
         </div>
-        <button id="btn-reset-cam" onclick="resetCamera()" style="position:absolute; top:70px; left:10px; padding:6px 12px; background:#475569; border-radius:4px; border:none; color:white; cursor:pointer; z-index:10;">Reset Camera</button>
+        <button id="btn-reset-cam" onclick="resetCamera()" style="position:absolute; top:94px; left:10px; padding:6px 12px; background:#475569; border-radius:4px; border:none; color:white; cursor:pointer; z-index:10;">Återställ vy</button>
 
         <!-- STARTER PLATES DASHBOARD (Shown when PLATES tab is active) -->
         <div id="plates-dashboard" style="position:absolute; inset:0; background:#0b1120; z-index:20; overflow-y:auto; padding:28px 36px; display:flex; flex-direction:column; gap:24px;">
@@ -452,115 +557,174 @@
     </div>
 
     <div id="sidebar">
-        <h1>Asset Importer</h1>
-        
-        <div class="form-group">
-            <label>GLB File</label>
-            <input type="file" id="file-input" accept=".glb">
-            <div id="glb-report" style="display:none; margin-top:8px; font-size:11px; line-height:1.45; border:1px solid #334155; border-radius:6px; padding:8px; max-height:260px; overflow:auto;"></div>
+        <div class="imp-head">
+            <div style="min-width:0;">
+                <h1 class="imp-title" id="imp-title">Ny 3D-modell</h1>
+                <div class="imp-sub" id="imp-sub">Fyra steg: fil, kontroll, uppgifter och kollision.</div>
+            </div>
+            <button id="btn-new-asset" class="btn-ghost" type="button" title="Börja om med en tom modell">+ Ny modell</button>
         </div>
 
-        <div class="row">
-            <div class="form-group">
-                <label>Asset ID</label>
-                <input type="text" id="asset-id" placeholder="Ex: PINE_TALL">
-            </div>
-            <div class="form-group">
-                <label>Name</label>
-                <input type="text" id="asset-name" placeholder="Ex: Tall Pine">
-            </div>
-        </div>
+        <section class="imp-step" aria-labelledby="step1-h">
+            <h2 class="step-h" id="step1-h"><span class="step-n">1</span>Fil</h2>
+            <label id="dropzone" class="dropzone" for="file-input">
+                <input type="file" id="file-input" accept=".glb" class="sr-only">
+                <svg class="dz-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="dz-main" id="dz-main">Släpp en .glb-fil här</span>
+                <span class="dz-hint" id="dz-hint">eller klicka för att välja</span>
+            </label>
+        </section>
 
-        <div class="row">
+        <section class="imp-step" aria-labelledby="step2-h">
+            <h2 class="step-h" id="step2-h"><span class="step-n">2</span>Kontroll</h2>
+            <div id="glb-light" class="light light-idle">
+                <span class="light-dot" aria-hidden="true"></span>
+                <div style="min-width:0;">
+                    <div class="light-head" id="glb-light-head">Väntar på en fil</div>
+                    <div class="light-text" id="glb-light-text">Storlek, trianglar och texturer kontrolleras mot vad spelet orkar.</div>
+                </div>
+            </div>
+            <details id="glb-details" class="adv" hidden>
+                <summary>Visa alla kontroller</summary>
+                <div id="glb-report"></div>
+            </details>
+        </section>
+
+        <section class="imp-step" aria-labelledby="step3-h">
+            <h2 class="step-h" id="step3-h"><span class="step-n">3</span>Om modellen</h2>
             <div class="form-group">
-                <label>Kategori i buildern</label>
-                <select id="asset-subcat">
+                <label for="asset-name">Namn</label>
+                <input type="text" id="asset-name" placeholder="t.ex. Hög tall" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <span class="lbl" id="cat-label">Kategori i buildern</span>
+                <div class="cat-grid" id="cat-grid" role="radiogroup" aria-labelledby="cat-label">
+                    <button type="button" class="cat-btn" role="radio" data-cat="TREES"><b>Träd</b><span>12 m</span></button>
+                    <button type="button" class="cat-btn" role="radio" data-cat="PLANTS"><b>Buskar &amp; växter</b><span>1,5 m</span></button>
+                    <button type="button" class="cat-btn" role="radio" data-cat="ROCKS"><b>Stenar</b><span>1,5 m</span></button>
+                    <button type="button" class="cat-btn" role="radio" data-cat="LANDSCAPE"><b>Landskap</b><span>stora klippor · under Stenar</span></button>
+                    <button type="button" class="cat-btn" role="radio" data-cat="BLOCKS"><b>Byggblock</b><span>3 m</span></button>
+                </div>
+                <select id="asset-subcat" hidden aria-hidden="true" tabindex="-1">
                     <option value="TREES">Träd</option>
                     <option value="PLANTS">Buskar &amp; växter</option>
                     <option value="ROCKS">Stenar</option>
-                    <option value="LANDSCAPE">Landskap – stora klippor (visas under Stenar)</option>
+                    <option value="LANDSCAPE">Landskap (visas under Stenar)</option>
                     <option value="BLOCKS">Byggblock</option>
                 </select>
             </div>
-            <div class="form-group" style="align-items:flex-start;">
-                <label>Bild</label>
-                <div style="display:flex; gap:10px; align-items:center;">
-                    <img id="thumb-preview" src="" alt="" style="width:40px; height:40px; border-radius:4px; border:1px solid #475569; object-fit:cover; background:#000;">
-                    <button id="btn-snap" onclick="snapThumbnail()" title="Tar en ny bild från vinkeln du ser modellen i nu" style="margin:0; padding:6px 10px; font-size:12px; border-radius:4px;">📸 Ny bild</button>
+            <div class="form-group">
+                <span class="lbl" id="biome-label">Miljöer</span>
+                <div class="chips" role="group" aria-labelledby="biome-label">
+                    <label class="chip"><input type="checkbox" class="biome-cb" value="GLOBAL" checked><span>Alla miljöer</span></label>
+                    <label class="chip"><input type="checkbox" class="biome-cb" value="DESERT"><span>Öken</span></label>
+                    <label class="chip"><input type="checkbox" class="biome-cb" value="SNOW"><span>Vinter</span></label>
+                    <label class="chip"><input type="checkbox" class="biome-cb" value="AUTUMN"><span>Höst</span></label>
+                    <label class="chip" style="display:none;"><input type="checkbox" class="biome-cb" value="MOON"><span>Månen</span></label>
                 </div>
             </div>
-        </div>
-
-        <h1 style="margin-top: 15px; font-size: 14px;">Biomes (Miljöer)</h1>
-        <div class="form-group" style="flex-direction:row; flex-wrap:wrap; gap:10px;">
-            <label style="display:flex; align-items:center; gap:4px; font-size:12px; text-transform:none; cursor:pointer;"><input type="checkbox" class="biome-cb" value="GLOBAL" checked> Global</label>
-            <label style="display:flex; align-items:center; gap:4px; font-size:12px; text-transform:none; cursor:pointer;"><input type="checkbox" class="biome-cb" value="DESERT"> Desert</label>
-            <label style="display:flex; align-items:center; gap:4px; font-size:12px; text-transform:none; cursor:pointer;"><input type="checkbox" class="biome-cb" value="SNOW"> Snow / Winter</label>
-            <label style="display:flex; align-items:center; gap:4px; font-size:12px; text-transform:none; cursor:pointer;"><input type="checkbox" class="biome-cb" value="AUTUMN"> Autumn</label>
-            <label style="display:none; align-items:center; gap:4px; font-size:12px; text-transform:none; cursor:pointer;"><input type="checkbox" class="biome-cb" value="MOON"> Moon</label>
-        </div>
-
-        <div class="row">
-            <div class="form-group">
-                <label>Target Height (m) <span id="val-height">15.0</span></label>
-                <input type="number" id="target-height" min="0.1" step="1" value="15.0" style="width:100%; padding:5px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;" oninput="document.getElementById('val-height').innerText=parseFloat(this.value||0).toFixed(1); updateModelScale();">
+            <div class="row">
+                <div class="form-group">
+                    <label for="target-height">Höjd i spelet (m)<span id="val-height" hidden>15.0</span></label>
+                    <input type="number" id="target-height" min="0.1" step="0.5" value="15.0">
+                    <span class="hint">Figuren bredvid modellen är 1,8 m.</span>
+                </div>
+                <div class="form-group">
+                    <span class="lbl">Bild</span>
+                    <div class="thumb-row">
+                        <img id="thumb-preview" src="" alt="Modellens bild i buildern">
+                        <button id="btn-snap" type="button" class="btn-ghost" onclick="snapThumbnail()" title="Tar en ny bild från vinkeln du ser modellen i nu">Ny bild</button>
+                    </div>
+                </div>
             </div>
             <div class="form-group">
-                <label>Y Offset (m) <span id="val-offset">0.0</span></label>
-                <input type="number" id="y-offset" min="-500" max="500" step="1" value="0.0" style="width:100%; padding:5px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:4px;" oninput="document.getElementById('val-offset').innerText=parseFloat(this.value||0).toFixed(1); updateModelScale();">
-                <span style="color:#64748b; font-size:10px; margin-top:2px; display:block;">Negativt = sjunker under marken</span>
+                <label for="brightness">Ljus<span id="val-brightness" hidden>0.1</span></label>
+                <div class="slider-row"><span>Mörkare</span><input type="range" id="brightness" min="-0.5" max="1.0" step="0.05" value="0.1"><span>Ljusare</span></div>
+            </div>
+            <details class="adv">
+                <summary>Avancerat</summary>
+                <div class="row">
+                    <div class="form-group">
+                        <label for="asset-id">ID</label>
+                        <input type="text" id="asset-id" autocomplete="off" spellcheck="false">
+                        <span class="hint">Skapas av namnet. Banorna hittar modellen med det.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="y-offset">Höjd över marken (m)<span id="val-offset" hidden>0.0</span></label>
+                        <input type="number" id="y-offset" min="-500" max="500" step="0.1" value="0.0">
+                        <span class="hint">Negativt = sjunker ner i marken.</span>
+                    </div>
+                </div>
+            </details>
+        </section>
+
+        <section class="imp-step" aria-labelledby="step4-h">
+            <h2 class="step-h" id="step4-h"><span class="step-n">4</span>Kollision</h2>
+            <div class="phys-sum" id="phys-summary">Formen som bollen studsar mot visas i 3D-vyn när modellen har laddats.</div>
+            <div class="phys-actions">
+                <button id="btn-fit-hitbox" type="button" class="btn-ghost">Anpassa efter modellen</button>
+                <label class="toggle"><input type="checkbox" id="toggle-hitbox" checked> Visa i 3D-vyn</label>
+            </div>
+            <details class="adv">
+                <summary>Avancerat: välj form själv</summary>
+                <div class="form-group">
+                    <label for="physics-type">Form</label>
+                    <select id="physics-type">
+                        <option value="profile">Anpassad efter modellen</option>
+                        <option value="tree">Träd (stam + krona)</option>
+                        <option value="sphere">Klot (sten, buske)</option>
+                        <option value="cylinder">Cylinder (kaktus, stolpe, block)</option>
+                    </select>
+                </div>
+                <div id="phys-profile-ctrl" class="hint" style="display:none;">
+                    <div id="profile-info">Inte anpassad än: tryck Anpassa efter modellen.</div>
+                    <div style="margin-top:4px;"><span style="color:#fbbf24;">Gul</span> = stam (bollen studsar), <span style="color:#f87171;">röd</span> = krona och kropp (bollen bromsas).</div>
+                </div>
+                <div id="phys-tree-ctrl" class="row">
+                    <div class="form-group">
+                        <label for="tree-trunk">Stammens radie <span id="val-trunk">0.5</span> m</label>
+                        <input type="range" id="tree-trunk" min="0.1" max="5" step="0.1" value="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="tree-canopy">Kronans radie <span id="val-canopy">3.5</span> m</label>
+                        <input type="range" id="tree-canopy" min="0.5" max="15" step="0.5" value="3.5">
+                    </div>
+                </div>
+                <div id="phys-sphere-ctrl" class="form-group" style="display:none;">
+                    <label for="sphere-radius">Radie <span id="val-radius">2.0</span> m</label>
+                    <input type="range" id="sphere-radius" min="0.1" max="15" step="0.1" value="2.0">
+                </div>
+            </details>
+        </section>
+
+        <div class="imp-foot">
+            <div id="log" role="status" aria-live="polite">Välj en .glb-fil.</div>
+            <div class="foot-btns">
+                <button id="btn-delete" type="button" class="btn-danger-ghost">Ta bort</button>
+                <button id="btn-save" type="button" class="btn-primary">Publicera</button>
             </div>
         </div>
-        
-        <div class="form-group">
-            <label>Brightness Boost <span id="val-brightness">0.1</span></label>
-            <input type="range" id="brightness" min="-0.5" max="1.0" step="0.05" value="0.1">
-        </div>
+    </div>
 
-        <h1 style="margin-top: 20px; font-size: 16px; display:flex; justify-content:space-between; align-items:center;">
-            Physics Hitbox
-            <label style="font-size:10px; font-weight:normal; cursor:pointer; color:#cbd5e1; text-transform:none;">
-                <input type="checkbox" id="toggle-hitbox" checked style="vertical-align:middle;"> Show Wireframe
-            </label>
-        </h1>
-        <div class="form-group">
-            <label>Collision Shape</label>
-            <select id="physics-type">
-                <option value="profile">Profile (fitted to the model)</option>
-                <option value="tree">Tree (Trunk + Canopy)</option>
-                <option value="sphere">Sphere (Rock/Bush)</option>
-                <option value="cylinder">Cylinder (Cactus/Pole)</option>
-            </select>
-        </div>
-
-        <div id="phys-profile-ctrl" style="display:none; font-size:11px; line-height:1.45; color:#94a3b8; margin-bottom:6px;">
-            <div id="profile-info">No profile yet. Press the button below.</div>
-            <div style="margin-top:4px;"><span style="color:#fbbf24;">Yellow</span> = trunk (the ball bounces off it), <span style="color:#f87171;">red</span> = crown and body (the ball is slowed).</div>
-        </div>
-        <button id="btn-fit-hitbox" type="button" style="margin-top:0; margin-bottom:8px; background:#334155; color:#e2e8f0; padding:8px; font-size:12px;">Fit collision shape to the model</button>
-
-        <!-- Dynamic Physics Controls -->
-        <div id="phys-tree-ctrl" class="row">
-            <div class="form-group">
-                <label>Trunk Rad <span id="val-trunk">0.5</span></label>
-                <input type="range" id="tree-trunk" min="0.1" max="5" step="0.1" value="0.5">
-            </div>
-            <div class="form-group">
-                <label>Canopy Rad <span id="val-canopy">3.5</span></label>
-                <input type="range" id="tree-canopy" min="0.5" max="15" step="0.5" value="3.5">
+    <!-- A question in the page (not the browser's own box): publish anyway, replace, delete, leave unsaved changes -->
+    <div id="ask-modal" class="ask-backdrop" hidden>
+        <div class="ask-box" role="dialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-body">
+            <h2 id="ask-title"></h2>
+            <div id="ask-body"></div>
+            <div class="ask-btns">
+                <button type="button" id="ask-cancel" class="btn-ghost">Avbryt</button>
+                <button type="button" id="ask-ok" class="btn-primary"></button>
             </div>
         </div>
+    </div>
 
-        <div id="phys-sphere-ctrl" class="form-group" style="display:none;">
-            <label>Radius (m) <span id="val-radius">2.0</span></label>
-            <input type="range" id="sphere-radius" min="0.5" max="15" step="0.1" value="2.0">
+    <!-- The admin page needs a big screen: a phone gets a short note instead of a cut-off form -->
+    <div id="desktop-only">
+        <div>
+            <h2>Använd en dator</h2>
+            <p>Admin-sidan har en 3D-vy och en uppladdning som behöver en större skärm.</p>
+            <a href="hub.html">Tillbaka till Hub</a>
         </div>
-
-        <div class="row" style="margin-top:20px;">
-            <button id="btn-save" style="margin-top:0;">Publicera</button>
-            <button id="btn-delete">Ta bort</button>
-        </div>
-        <div id="log">Välj en .glb-fil.</div>
     </div>
 
     <script>
@@ -663,27 +827,28 @@
             const el = document.getElementById('profile-info');
             if (!el) return;
             const tH = parseFloat(document.getElementById('target-height').value) || 1;
-            el.textContent = fittedProfileUnit ? HitboxFit.describe(HitboxFit.scale(fittedProfileUnit, tH)) : 'No profile yet. Press the button below.';
+            el.textContent = fittedProfileUnit ? HitboxFit.describe(HitboxFit.scale(fittedProfileUnit, tH)) : 'Inte anpassad än: tryck Anpassa efter modellen.';
         }
 
         // Fits the collision shape to the loaded model and switches the shape to "profile"
         function fitHitbox() {
             const log = document.getElementById('log');
-            if (!window.HitboxFit) { log.innerText = 'hitbox-fit.js did not load.'; return false; }
-            if (loadedModelToken !== glbSelectionSeq) { log.innerText = currentModel ? 'Wait until the new model has loaded.' : 'Load a model first.'; return false; }   // currentModel is still the previous model while a new one is parsed
+            if (!window.HitboxFit) { log.innerText = '❌ hitbox-fit.js laddades inte.'; return false; }
+            if (loadedModelToken !== glbSelectionSeq) { log.innerText = currentModel ? 'Vänta tills den nya modellen har laddats.' : 'Välj en modell först.'; return false; }   // currentModel is still the previous model while a new one is parsed
             const mesh = collectModelMesh();
-            if (!mesh) { log.innerText = 'Load a model first.'; return false; }
+            if (!mesh) { log.innerText = 'Välj en modell först.'; return false; }
             try {
                 fittedProfileUnit = HitboxFit.fit(mesh, { targetHeight: 1, bbox: mesh.bbox });
-            } catch (e) { log.innerText = 'Could not fit the collision shape: ' + e.message; return false; }
+            } catch (e) { log.innerText = '❌ Kunde inte anpassa kollisionsformen: ' + e.message; return false; }
             const sel = document.getElementById('physics-type');
             sel.value = 'profile';
             sel.dispatchEvent(new Event('change'));
-            log.innerText = 'Collision shape fitted to the model (' + fittedProfileUnit.triangles + ' triangles).';
+            log.innerText = 'Kollisionsformen är anpassad efter modellen.';
             return true;
         }
 
         function updateHitbox() {
+            updatePhysSummary();
             // Rensa gamla hitboxen
             while(hitboxGroup.children.length > 0) {
                 hitboxGroup.remove(hitboxGroup.children[0]);
@@ -779,6 +944,7 @@
             });
 
             updateHitbox();
+            placeGolfer();
             
             // Auto-frame the camera if the object is huge
             if (tHeight > 100 && window.resetCamera) {
@@ -810,13 +976,13 @@
             cam.lookAt(sphere.center);
             cam.near = Math.max(0.01, dist - sphere.radius * 2); cam.far = dist + sphere.radius * 2;
             cam.updateProjectionMatrix();
-            const keep = { grid: grid.visible, hit: hitboxGroup.visible, plane: palettePlane.visible, bg: scene.background };
-            grid.visible = false; hitboxGroup.visible = false; palettePlane.visible = false; scene.background = null;
+            const keep = { grid: grid.visible, hit: hitboxGroup.visible, plane: palettePlane.visible, golfer: golfer.visible, bg: scene.background };
+            grid.visible = false; hitboxGroup.visible = false; palettePlane.visible = false; golfer.visible = false; scene.background = null;
             renderer.setClearColor(0x000000, 0);
             renderer.render(scene, cam);
             const c = document.createElement('canvas'); c.width = c.height = THUMB_PX;
             c.getContext('2d').drawImage(renderer.domElement, (W - side) / 2, (H - side) / 2, side, side, 0, 0, THUMB_PX, THUMB_PX);
-            grid.visible = keep.grid; hitboxGroup.visible = keep.hit; palettePlane.visible = keep.plane; scene.background = keep.bg;
+            grid.visible = keep.grid; hitboxGroup.visible = keep.hit; palettePlane.visible = keep.plane; golfer.visible = keep.golfer; scene.background = keep.bg;
             renderer.render(scene, camera);
             return encodeThumb(c);
         }
@@ -866,6 +1032,202 @@
             if (done) { renderLibrary(); logMsg('Gjorde ' + done + ' gamla bilder mindre, så att buildern startar snabbare.'); }
         }
 
+        // --- THE UPLOAD GUIDE: what the four steps show ---
+        const CAT_LABEL = { TREES: 'Träd', PLANTS: 'Buskar & växter', ROCKS: 'Stenar', LANDSCAPE: 'Landskap', BLOCKS: 'Byggblock' };
+
+        // Step 1: the chosen file in the drop area
+        function showFileName(name, bytes) {
+            const dz = document.getElementById('dropzone');
+            dz.classList.toggle('has-file', !!name);
+            document.getElementById('dz-main').textContent = name || 'Släpp en .glb-fil här';
+            document.getElementById('dz-hint').textContent = name ? (bytes ? (bytes / 1048576).toFixed(2).replace('.', ',') + ' MB · klicka för att byta fil' : 'klicka för att byta fil') : 'eller klicka för att välja';
+        }
+        (function() {
+            const dz = document.getElementById('dropzone'), input = document.getElementById('file-input');
+            ['dragenter', 'dragover'].forEach(function(t) { dz.addEventListener(t, function(e) { e.preventDefault(); dz.classList.add('is-over'); }); });
+            ['dragleave', 'drop'].forEach(function(t) { dz.addEventListener(t, function() { dz.classList.remove('is-over'); }); });
+            dz.addEventListener('drop', function(e) {
+                e.preventDefault();
+                const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+                if (!f) return;
+                if (!/\.glb$/i.test(f.name)) { logMsg('❌ ' + f.name + ' är inte en .glb-fil. Exportera modellen som glTF binär (.glb).'); return; }
+                const dt = new DataTransfer(); dt.items.add(f); input.files = dt.files;
+                input.dispatchEvent(new Event('change'));
+            });
+            // a page dropped outside the area would open the file in the tab and lose the form
+            window.addEventListener('dragover', function(e) { e.preventDefault(); });
+            window.addEventListener('drop', function(e) { e.preventDefault(); });
+        })();
+
+        // Step 2: the GLB check as one light, one sentence and one piece of advice; the full list folds out
+        const GLB_ADVICE = {
+            tris: 'Minska trianglarna, t.ex. med Decimate i Blender.',
+            scene: 'Minska trianglarna, t.ex. med Decimate i Blender.',
+            gpu: 'Minska texturerna till högst 1024 px.',
+            texsize: 'Minska texturerna till högst 1024 px.',
+            file: 'Gör filen mindre: mindre texturer eller Draco-komprimering när du exporterar.',
+            deadmaps: 'Ta bort metall/råhets-texturen när du exporterar.',
+            binary: 'Exportera om som .glb (glTF binär) med allt inbäddat.',
+            external: 'Exportera om som .glb (glTF binär) med allt inbäddat.',
+            empty: 'Filen har ingen modell i sig. Exportera om den.'
+        };
+        function setGlbLight(r, kind) {
+            const el = document.getElementById('glb-light'), head = document.getElementById('glb-light-head'), text = document.getElementById('glb-light-text');
+            const det = document.getElementById('glb-details');
+            if (r === 'busy') { el.className = 'light light-busy'; head.textContent = 'Kontrollerar...'; text.textContent = 'Storlek, trianglar och texturer.'; return; }
+            if (!r) { el.className = 'light light-idle'; head.textContent = 'Väntar på en fil'; text.textContent = 'Storlek, trianglar och texturer kontrolleras mot vad spelet orkar.'; det.hidden = true; return; }
+            const worst = r.checks.filter(function(c) { return c.level === r.verdict; });
+            const first = worst[0];
+            const advice = first ? (GLB_ADVICE[first.id] || (/^ext-/.test(first.id) ? 'Exportera utan den komprimeringen: spelet kan inte läsa den.' : '')) : '';
+            el.className = 'light light-' + r.verdict;
+            head.textContent = { ok: 'Klar att publicera', warn: 'Fungerar, men är tung på ' + (worst.length === 1 ? 'en punkt' : worst.length + ' punkter'), fail: 'För tung eller går inte att läsa' }[r.verdict];
+            text.textContent = r.verdict === 'ok' ? 'Inom spelets gränser för ' + (CAT_LABEL[document.getElementById('asset-subcat').value] || 'kategorin').toLowerCase() + '.'
+                : first.message.split(/\. /)[0].replace(/\.$/, '') + '.' + (advice ? ' ' + advice : '');
+            det.hidden = false;
+            det.querySelector('summary').textContent = 'Visa alla kontroller (' + r.checks.length + ')';
+        }
+
+        // Step 3: the category as buttons (the hidden select keeps the value the rest of the page reads)
+        function setCategory(cat, silent) {
+            const sel = document.getElementById('asset-subcat');
+            if (!sel.querySelector('option[value="' + cat + '"]')) cat = 'TREES';
+            const changed = sel.value !== cat;
+            sel.value = cat;
+            document.querySelectorAll('#cat-grid .cat-btn').forEach(function(b) {
+                const on = b.dataset.cat === cat;
+                b.setAttribute('aria-checked', on ? 'true' : 'false');
+                b.tabIndex = on ? 0 : -1;
+            });
+            if (changed && !silent) sel.dispatchEvent(new Event('change'));
+        }
+        document.querySelectorAll('#cat-grid .cat-btn').forEach(function(b) {
+            b.addEventListener('click', function() { setCategory(b.dataset.cat); markDirty(); });
+            b.addEventListener('keydown', function(e) {   // arrows move within the group, as in any radio group
+                const all = Array.from(document.querySelectorAll('#cat-grid .cat-btn')), i = all.indexOf(b);
+                const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+                if (!step) return;
+                e.preventDefault();
+                const next = all[(i + step + all.length) % all.length];
+                next.focus(); next.click();
+            });
+        });
+        setCategory(document.getElementById('asset-subcat').value, true);
+        document.getElementById('asset-subcat').addEventListener('change', function(e) { setCategory(e.target.value, true); });
+
+        // The title says what is open, the button says what it does
+        function syncEditorTitle() {
+            const name = document.getElementById('asset-name').value.trim();
+            document.getElementById('imp-title').textContent = loadedAssetId ? 'Redigerar ' + (name || loadedAssetId) : 'Ny 3D-modell';
+            document.getElementById('imp-sub').textContent = loadedAssetId ? 'Ändringar syns i buildern när du publicerar.' : 'Fyra steg: fil, kontroll, uppgifter och kollision.';
+            document.getElementById('btn-save').textContent = (loadedAssetId ? 'Publicera ändringar' : 'Publicera') + (name ? ' · ' + name : '');
+        }
+        document.getElementById('asset-name').addEventListener('input', syncEditorTitle);
+
+        // Step 4: what the collision shape is, in one sentence
+        function updatePhysSummary() {
+            const el = document.getElementById('phys-summary');
+            if (!el) return;
+            const t = document.getElementById('physics-type').value, r = parseFloat(document.getElementById('sphere-radius').value);
+            const m = function(v) { return String(Math.round(v * 10) / 10).replace('.', ',') + ' m'; };
+            if (!currentModel) { el.textContent = 'Formen som bollen studsar mot visas i 3D-vyn när modellen har laddats.'; return; }
+            el.textContent = t === 'profile' ? (fittedProfileUnit ? 'Anpassad efter modellen: bollen studsar mot stammen (gul) och bromsas i kronan (röd).' : 'Inte anpassad än: tryck Anpassa efter modellen.')
+                : t === 'tree' ? 'Stam och krona: stammen ' + m(parseFloat(document.getElementById('tree-trunk').value)) + ', kronan ' + m(parseFloat(document.getElementById('tree-canopy').value)) + ' i radie.'
+                : t === 'sphere' ? 'Ett klot med radien ' + m(r) + '. Passar stenar och buskar.'
+                : 'En cylinder med radien ' + m(r) + ', lika hög som modellen.';
+        }
+
+        // The answer of the status line in colour: done in green, a problem in red
+        (function() {
+            const log = document.getElementById('log');
+            const tone = function() { const t = log.textContent || ''; log.dataset.tone = /^✅/.test(t) ? 'ok' : /^❌/.test(t) ? 'err' : ''; };
+            new MutationObserver(tone).observe(log, { childList: true, characterData: true, subtree: true });
+        })();
+
+        // A question in the page instead of the browser's own box. Resolves true for the main button.
+        function askConfirm(o) {
+            return new Promise(function(resolve) {
+                const modal = document.getElementById('ask-modal'), ok = document.getElementById('ask-ok'), cancel = document.getElementById('ask-cancel');
+                const back = document.activeElement;
+                document.getElementById('ask-title').textContent = o.title;
+                document.getElementById('ask-body').textContent = o.body || '';
+                ok.textContent = o.ok || 'OK';
+                ok.className = 'btn-primary' + (o.danger ? ' danger' : '');
+                cancel.textContent = o.cancel || 'Avbryt';
+                modal.hidden = false;
+                (o.danger ? cancel : ok).focus();   // a step that cannot be undone needs a deliberate press
+                function done(v) {
+                    modal.hidden = true;
+                    ok.onclick = cancel.onclick = modal.onclick = null;
+                    document.removeEventListener('keydown', key, true);
+                    if (back && back.focus) back.focus();
+                    resolve(v);
+                }
+                function key(e) {
+                    if (e.key === 'Escape') { e.preventDefault(); done(false); }
+                    else if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === ok ? cancel : ok).focus(); }   // focus stays in the box
+                }
+                ok.onclick = function() { done(true); };
+                cancel.onclick = function() { done(false); };
+                modal.onclick = function(e) { if (e.target === modal) done(false); };
+                document.addEventListener('keydown', key, true);
+            });
+        }
+
+        // Unsaved changes: asked about before another model replaces them
+        let formDirty = false;
+        function markDirty() { if (base64Data) formDirty = true; }
+        function markClean() { formDirty = false; }
+        ['input', 'change'].forEach(function(t) {
+            document.getElementById('sidebar').addEventListener(t, function(e) {
+                if (!e.isTrusted || !e.target || e.target.id === 'file-input' || e.target.id === 'toggle-hitbox') return;
+                markDirty();
+            });
+        });
+        async function okToLeave() {
+            if (!formDirty) return true;
+            const name = document.getElementById('asset-name').value.trim() || 'modellen';
+            const go = await askConfirm({ title: 'Ändringarna är inte publicerade', body: 'Det du ändrat på ' + name + ' försvinner om du byter modell.', ok: 'Byt ändå', cancel: 'Stanna kvar', danger: true });
+            if (go) markClean();
+            return go;
+        }
+        window.addEventListener('beforeunload', function(e) { if (formDirty) { e.preventDefault(); e.returnValue = ''; } });
+
+        // + Ny modell: an empty guide
+        document.getElementById('btn-new-asset').addEventListener('click', async function() {
+            if (!(await okToLeave())) return;
+            glbSelectionSeq++;   // a file or library model still loading is dropped
+            loadedAssetId = null; base64Data = null; currentModel = null; fittedProfileUnit = null;
+            lastGlbBuffer = null; lastGlbResult = null; glbCheckSeq++;
+            while (modelGroup.children.length) modelGroup.remove(modelGroup.children[0]);
+            while (hitboxGroup.children.length) hitboxGroup.remove(hitboxGroup.children[0]);
+            document.getElementById('file-input').value = '';
+            document.getElementById('asset-name').value = '';
+            document.getElementById('asset-id').value = '';
+            document.getElementById('btn-delete').style.display = 'none';
+            document.getElementById('glb-report').innerHTML = '';
+            setThumbnail(null); showFileName(null); setGlbLight(null);
+            heightTouched = false; applyCategoryDefaults(true);
+            golfer.visible = false;
+            markClean(); syncEditorTitle(); renderLibrary();
+            logMsg('Välj en .glb-fil.');
+        });
+
+        // A 1.8 m golfer next to the model: the size is seen at a glance
+        const golfer = (function() {
+            const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.42, 16), mat); body.position.y = 0.71; g.add(body);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), mat); head.position.y = 1.63; g.add(head);
+            g.visible = false;
+            scene.add(g);
+            return g;
+        })();
+        function placeGolfer() {
+            if (!currentModel) { golfer.visible = false; return; }
+            const box = new THREE.Box3().setFromObject(currentModel);
+            golfer.position.set(box.min.x - 0.6, 0, (box.min.z + box.max.z) / 2);
+            golfer.visible = true;
+        }
+
         // --- DEFAULTS PER CATEGORY ---
         // A new file starts from its category's values, never from the previous model's (a 15 m cactus with a 2 m ball once).
         const CATEGORY_DEFAULTS = {
@@ -905,9 +1267,11 @@
         // --- EVENT LISTENERS ---
         let fileSizeMB = 0;
 
-        document.getElementById('file-input').addEventListener('change', function(e) {
+        document.getElementById('file-input').addEventListener('change', async function(e) {
             const file = e.target.files[0];
             if (!file) return;
+            if (!(await okToLeave())) { e.target.value = ''; return; }
+            showFileName(file.name, file.size);
 
             // A new object: its own name, id, picture and settings (nothing is kept from the previous model)
             const baseName = file.name.replace(/\.glb$/i, '');
@@ -919,6 +1283,8 @@
             fittedProfileUnit = null;
             heightTouched = false;
             applyCategoryDefaults(true);
+            markClean();
+            syncEditorTitle();
 
             // Spara MB storlek
             fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
@@ -935,6 +1301,7 @@
                     if (document.getElementById('asset-subcat').value === 'TREES') fitHitbox(); else refreshProfileInfo();
                     setThumbnail(makeThumbnail());   // the picture is taken by itself; "Ny bild" takes another
                     window.resetCamera();
+                    markClean();
                 });
             };
             reader.readAsDataURL(file);
@@ -957,7 +1324,8 @@
         function runGlbCheck() {
             const box = document.getElementById('glb-report'), seq = ++glbCheckSeq;
             lastGlbResult = null;   // the old verdict belongs to an old file/category
-            if (!lastGlbBuffer || !window.GlbCheck) { box.style.display = 'none'; pendingGlbCheck = Promise.resolve(); return pendingGlbCheck; }
+            if (!lastGlbBuffer || !window.GlbCheck) { box.style.display = 'none'; setGlbLight(null); pendingGlbCheck = Promise.resolve(); return pendingGlbCheck; }
+            setGlbLight('busy');
             const kind = GlbCheck.KIND_OF_SUBCAT[document.getElementById('asset-subcat').value] || 'tree';
             pendingGlbCheck = GlbCheck.check(new Uint8Array(lastGlbBuffer), { kind: kind, sampleImage: sampleImage }).then(function(r) {
                 if (seq !== glbCheckSeq) return;   // a newer check has started
@@ -969,7 +1337,8 @@
                 box.innerHTML = '<div style="font-weight:800; color:' + col[r.verdict] + '; margin-bottom:4px;">' + head + ' (' + kind + ')</div>' +
                     r.checks.map(function(c) { return '<div style="color:' + col[c.level] + ';">' + mark[c.level] + ' ' + esc(c.message) + '</div>'; }).join('');
                 box.style.display = 'block';
-            }).catch(function(e) { if (seq === glbCheckSeq) { box.style.display = 'block'; box.textContent = 'Kontrollen kraschade: ' + e.message; } });
+                setGlbLight(r, kind);
+            }).catch(function(e) { if (seq === glbCheckSeq) { box.style.display = 'block'; box.textContent = 'Kontrollen kraschade: ' + e.message; setGlbLight({ verdict: 'fail', checks: [{ id: 'binary', level: 'fail', message: e.message }] }); } });
             return pendingGlbCheck;
         }
 
@@ -1011,7 +1380,7 @@
 
                 modelGroup.add(currentModel);
                 updateModelScale();
-                document.getElementById('log').innerText = "Model loaded successfully.";
+                document.getElementById('log').innerText = 'Modellen är laddad.';
                 if (typeof onLoaded === 'function') onLoaded();
             });
         }
@@ -1149,7 +1518,7 @@
             if (sidebar) sidebar.style.display = 'flex';
             if (canvasHud) canvasHud.style.display = 'block';
             if (resetCamBtn) resetCamBtn.style.display = 'block';
-            logMsg("Switched to Asset Library.");
+            logMsg(base64Data ? 'Modellen är öppen.' : 'Välj en .glb-fil.');
         } else {
             if (btnThemes) { btnThemes.style.background = '#38bdf8'; btnThemes.style.color = '#0f172a'; }
             if (contentThemes) contentThemes.style.display = 'flex';
@@ -1842,7 +2211,7 @@
             list.innerHTML = '';
             
             if (allLibraryAssets.length === 0) {
-                list.innerHTML = '<div style="color:#94a3b8; font-size:12px;">No custom assets found.</div>';
+                list.innerHTML = '<div style="color:#94a3b8; font-size:12px; line-height:1.5;">Inga modeller än. Släpp en .glb-fil i steg 1 till höger.</div>';
                 document.getElementById('biome-weight-calc').style.display = 'none';
                 return;
             }
@@ -1914,45 +2283,53 @@
             }
             // -------------------------
 
+            const q = ((document.getElementById('lib-search') || {}).value || '').trim().toLowerCase();
             const filteredAssets = allLibraryAssets.filter(a => {
+                if (q && !((a.name || '') + ' ' + a.id).toLowerCase().includes(q)) return false;
                 if (filter === 'ALL') return true;
                 if (!a.config || !a.config.biomes) return false;
                 return a.config.biomes.includes(filter);
             });
             
             if (filteredAssets.length === 0) {
-                list.innerHTML = '<div style="color:#94a3b8; font-size:12px;">No assets in this biome.</div>';
+                list.innerHTML = '<div style="color:#94a3b8; font-size:12px;">' + (q ? 'Ingen modell heter så.' : 'Inga modeller i den här miljön.') + '</div>';
                 return;
             }
             
             filteredAssets.forEach(a => {
-                    const div = document.createElement('div');
-                    div.className = 'lib-item';
-                    const thumbHtml = (a.config && a.config.thumbnail) 
-                        ? `<img src="${a.config.thumbnail}" style="width:30px; height:30px; object-fit:cover; border-radius:4px;">` 
-                        : `<div class="icon">📦</div>`;
-                    
-                    div.innerHTML = `
-                        ${thumbHtml}
-                        <div class="details">
-                            <span class="name">${a.name}</span>
-                            <span class="subcat">${a.subcategory || a.category}</span>
-                        </div>
-                    `;
+                    const div = document.createElement('button');
+                    div.type = 'button';
+                    div.className = 'lib-item' + (a.id === loadedAssetId ? ' is-open' : '');
+                    if (a.id === loadedAssetId) div.setAttribute('aria-current', 'true');
+                    const img = document.createElement('img');
+                    img.alt = ''; if (a.config && a.config.thumbnail) img.src = a.config.thumbnail;
+                    const details = document.createElement('span'); details.className = 'details';
+                    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = a.name || a.id;
+                    const sub = document.createElement('span'); sub.className = 'subcat';
+                    const mb = parseFloat(a.config && a.config.fileSizeMB);
+                    sub.textContent = (CAT_LABEL[a.subcategory] || a.subcategory || '') + (isFinite(mb) ? ' · ' + mb.toFixed(1).replace('.', ',') + ' MB' : '');
+                    details.appendChild(nm); details.appendChild(sub);
+                    div.appendChild(img); div.appendChild(details);
+                    const gpu = parseFloat(a.config && a.config.gpuMB);
+                    if ((isFinite(mb) && mb > 5) || (isFinite(gpu) && gpu > 24)) {   // over the GLB check's error limits of any kind
+                        const w = document.createElement('span'); w.className = 'warn'; w.textContent = '⚠'; w.title = 'Tung modell: öppna den och se steg 2'; div.appendChild(w);
+                    }
                     div.onclick = () => loadAssetFromLibrary(a);
                     list.appendChild(div);
                 });
         }
         
         async function loadAssetFromLibrary(assetInfo) {
-            document.getElementById('log').innerText = "Downloading " + assetInfo.id + "...";
+            if (!(await okToLeave())) return;
+            showFileName(null);
+            document.getElementById('log').innerText = 'Öppnar ' + (assetInfo.name || assetInfo.id) + '...';
             try {
                 // Populate Form
                 loadedAssetId = assetInfo.id;
                 heightTouched = true;   // a saved object keeps its own height when the category is changed
                 document.getElementById('asset-id').value = assetInfo.id;
                 document.getElementById('asset-name').value = assetInfo.name;
-                document.getElementById('asset-subcat').value = assetInfo.subcategory || 'TREES';
+                setCategory(assetInfo.subcategory || 'TREES', true);
                 
                 // Populate Config if exists
                 if (assetInfo.config) {
@@ -1991,6 +2368,8 @@
                 
                 // Show Delete button
                 document.getElementById('btn-delete').style.display = 'block';
+                syncEditorTitle();
+                renderLibrary();
                 
                 // Update Value Labels
                 ['target-height', 'y-offset', 'brightness', 'tree-trunk', 'tree-canopy', 'sphere-radius'].forEach(id => {
@@ -2015,13 +2394,14 @@
                         fileSizeMB = (u8.length / (1024 * 1024)).toFixed(2);   // the real size of the stored file
                         lastGlbBuffer = u8.buffer; pendingGlbCheck = runGlbCheck();
                     } catch (e) { lastGlbBuffer = null; lastGlbResult = null; }
-                    document.getElementById('log').innerText = "Loaded from Cloud: " + assetInfo.name;
+                    document.getElementById('log').innerText = 'Öppnade ' + assetInfo.name + '.';
+                    markClean();
                 } else {
-                    document.getElementById('log').innerText = "❌ Missing 3D data";
+                    document.getElementById('log').innerText = '❌ Modellens 3D-fil saknas på servern.';
                 }
             } catch(e) {
                 console.error(e);
-                document.getElementById('log').innerText = "❌ Failed to load asset";
+                document.getElementById('log').innerText = '❌ Kunde inte öppna modellen.';
             }
         }
         
@@ -2083,14 +2463,14 @@
             // An id another object already has would replace that object
             const other = (allLibraryAssets || []).find(function(a) { return a.id === id; });
             if (other && id !== loadedAssetId) {
-                if (!confirm('Det finns redan en modell med ID ' + id + ' ("' + other.name + '").\n\nVill du ersätta den med den här? Annars: ändra ID och tryck Publicera igen.')) return;
+                if (!(await askConfirm({ title: 'Ersätta ' + other.name + '?', body: 'Det finns redan en modell med ID ' + id + ' ("' + other.name + '"). Publicerar du ersätts den, på alla banor där den står.\n\nVill du behålla den: välj Avbryt och ändra ID under Avancerat.', ok: 'Ersätt ' + other.name, danger: true }))) return;
             }
             let seqAtClick;
             do { seqAtClick = glbCheckSeq; await pendingGlbCheck; } while (seqAtClick !== glbCheckSeq);   // wait for the check of the current file and category
             if (selectionAtClick !== glbSelectionSeq || !base64Data) { logMsg('Du valde en annan modell medan kontrollen pågick. Inget publicerades: tryck Publicera igen.'); return; }
             if (lastGlbResult && lastGlbResult.verdict === 'fail') {
                 const bad = lastGlbResult.checks.filter(function(c) { return c.level === 'fail'; }).map(function(c) { return '- ' + c.message; }).join('\n');
-                if (!confirm('GLB-kontrollen hittade fel:\n\n' + bad + '\n\nPublicera ändå?')) return;
+                if (!(await askConfirm({ title: 'Modellen är för tung', body: 'Kontrollen hittade:\n' + bad + '\n\nDen kan göra banorna långsamma på telefoner.', ok: 'Publicera ändå', danger: true }))) return;
             }
 
             if (!thumbnailBase64) setThumbnail(makeThumbnail());   // never a card without a picture
@@ -2142,6 +2522,8 @@
                 const data = await res.json();
                 if (data.success) {
                     loadedAssetId = id;
+                    markClean();
+                    syncEditorTitle();
                     document.getElementById('log').innerText = '✅ ' + name + ' är publicerad och finns i buildern under ' + document.getElementById('asset-subcat').selectedOptions[0].text.replace(/ \(.*\)$/, '') + '.';
                     document.getElementById('btn-delete').style.display = 'block'; // Show delete now that it exists
                     fetchLibrary(); // Refresh library
@@ -2161,7 +2543,7 @@
             if (!id) return;
             const name = document.getElementById('asset-name').value || id;
             
-            if (!confirm('Ta bort "' + name + '" (' + id + ') för alltid?\n\nBanor där den står ute visar den inte längre.')) return;
+            if (!(await askConfirm({ title: 'Ta bort ' + name + '?', body: 'Modellen (' + id + ') tas bort för alltid. Banor där den står ute visar den inte längre.', ok: 'Ta bort ' + name, danger: true }))) return;
             
             document.getElementById('log').innerText = 'Tar bort ' + name + '...';
             try {
@@ -2178,6 +2560,9 @@
                 const data = await res.json();
                 if (data.success) {
                     loadedAssetId = null;
+                    markClean();
+                    showFileName(null);
+                    setGlbLight(null);
                     document.getElementById('log').innerText = '✅ ' + name + ' är borttagen.';
                     document.getElementById('btn-delete').style.display = 'none';
                     // Clear 3D view
@@ -2188,6 +2573,7 @@
                     document.getElementById('asset-id').value = '';
                     document.getElementById('asset-name').value = '';
                     setThumbnail(null);
+                    syncEditorTitle();
                     
                     base64Data = null;
                     currentModel = null;
