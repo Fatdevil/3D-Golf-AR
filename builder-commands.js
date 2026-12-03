@@ -254,7 +254,7 @@
             '<button type="button" class="ui-btn-secondary bt-all" data-act="palette">' + (S ? 'Visa alla kommandon' : 'Show all commands') + '</button>';
     }
     function showTips() {
-        if (tipsSeen() || !hasKeyboard() || !inBuild() || document.getElementById('builder-tips-card')) return false;
+        if (tipsSeen() || !hasKeyboard() || !inBuild() || root._courseLoading !== false || document.getElementById('builder-tips-card')) return false;
         const dock = document.getElementById('builder-dock-scroll');
         if (!dock) return false;
         const card = document.createElement('section');
@@ -271,13 +271,16 @@
         dock.insertBefore(card, dock.firstChild);
         return true;
     }
-    // shown once the page has settled in the builder (it ends there after loading)
-    let tipsTries = 0;
+    // Shown when the builder is ready: the page loaded and in BUILD. There is no time limit (a slow load, or a range opened in TEST
+    // and only later switched to the builder, still gets it): setMode('BUILD') asks at once, and a light check each second covers the
+    // end of loading; both stop for good once the card has been shown or closed.
     const tipsTimer = setInterval(function () {
-        tipsTries++;
-        if (tipsSeen() || tipsTries > 60) { clearInterval(tipsTimer); return; }
-        if (root._courseLoading === false && inBuild() && showTips()) clearInterval(tipsTimer);
+        if (tipsSeen() || document.getElementById('builder-tips-card')) { clearInterval(tipsTimer); return; }
+        showTips();
     }, 1000);
+    root.addEventListener('builder_mode_changed', function (e) {
+        if (e && e.detail && e.detail.mode === 'BUILD') setTimeout(showTips, 0);
+    });
     root.addEventListener('golf_lang_changed', function () {
         const card = document.getElementById('builder-tips-card');
         if (card) card.innerHTML = tipsHtml();

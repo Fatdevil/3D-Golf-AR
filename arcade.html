@@ -13080,6 +13080,8 @@
         safeSetDisplay('hb-input-mode', mode === 'BUILD' ? 'none' : 'block');
 
         if (mode !== 'BUILD') safeSetDisplay('left-flyout-toolbar', 'none');
+        // other parts that wait for the builder (the first-time keyboard tips, builder-commands.js) hear of the switch
+        try { window.dispatchEvent(new CustomEvent('builder_mode_changed', { detail: { mode: mode } })); } catch (e) { /* no CustomEvent */ }
         if (typeof window.syncBuilderDock === 'function') {
             window.syncBuilderDock();
         } else {
@@ -18591,7 +18593,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=6"></script>
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=3"></script>
+<script src="builder-commands.js?v=4"></script>
 <script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>

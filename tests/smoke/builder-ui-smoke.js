@@ -1324,10 +1324,23 @@ async function setupContext(browser, viewport, extraOpts) {
   const tipsAfter = await cpage.evaluate(function () {
     return { gone: !document.getElementById('builder-tips-card'), saved: localStorage.getItem('golf_builder_tips_seen'), again: window.BuilderCommands.showTips() };
   });
+  // no time limit: the 1 s check has stopped (the card was shown), yet a user who has not closed it gets it on the switch into the
+  // builder (setMode('BUILD') -> builder_mode_changed), however long the load or a stay in TEST took
+  const tipsOnSwitch = await cpage.evaluate(function () {
+    localStorage.removeItem('golf_builder_tips_seen');
+    setMode('BUILD');
+    return new Promise(function (res) {
+      setTimeout(function () {
+        const shown = !!document.getElementById('builder-tips-card');
+        window.BuilderCommands.closeTips();
+        res({ shown: shown, gone: !document.getElementById('builder-tips-card') });
+      }, 150);
+    });
+  });
   check('the first time in the builder a tips card at the top of the dock names the keys (1-6, Ctrl+K, Å ¨, H K, Ctrl+Z); closed, it stays away',
     tipsShown && tips && tips.first && tips.rows === 5 && tips.role === 'note' && /Ctrl K/.test(tips.keys) && /Å ¨/.test(tips.keys) && /byt verktyg/.test(tips.text) &&
-    tipsAfter.gone && tipsAfter.saved === '1' && tipsAfter.again === false,
-    JSON.stringify({ tipsShown, tips, tipsAfter }));
+    tipsAfter.gone && tipsAfter.saved === '1' && tipsAfter.again === false && tipsOnSwitch.shown && tipsOnSwitch.gone,
+    JSON.stringify({ tipsShown, tips, tipsAfter, tipsOnSwitch }));
 
   await cpage.mouse.move(900, 500);
   const keyTools = [];
