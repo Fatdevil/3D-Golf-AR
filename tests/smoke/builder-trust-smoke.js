@@ -269,6 +269,79 @@ const status = function (page) {
     });
     check('water reflection and the shore only under Vatten', !water.dup && water.inWater, JSON.stringify(water));
     check('Miljö points the way: "Till Vatten" opens the water tool', water.go && water.tool === 'WATER', JSON.stringify(water));
+    // 8. Testputt in the Green Studio: balls put on the green with real clicks are putted to the flag with the game's physics
+    await page.evaluate(function () {
+      const h = courseHoles[currentHoleIndex];
+      setTool('SMART_BUILDER'); window.setSmartBuilderType('GREEN');
+      const cx = 0, cz = -150;
+      smartGreenPoints.length = 0;
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; smartGreenPoints.push(new THREE.Vector3(cx + Math.cos(a) * 14, 0, cz + Math.sin(a) * 11)); }
+      window._smartShapeClosed = true;
+      window.executeSplineSmartGreen();
+      h.greenData.difficulty = 'MED'; h.greenData.tiltPct = 0.03; h.greenData.tiltToFlag = false;
+      window.applyGreenPipeline(h, false, false);
+      window.GreenStudio.sync();
+      window.GreenStudio.setTiltDirection(90);
+      window.GreenStudio.setTab('lutning');
+      if (window.GreenStudio.focusCameraOnGreen) window.GreenStudio.focusCameraOnGreen();
+    });
+    await page.waitForTimeout(1500);
+    await page.evaluate(function () { document.getElementById('gs-testputt-btn').scrollIntoView({ block: 'center' }); });
+    await page.click('#gs-testputt-btn');
+    const spots = await page.evaluate(function () {
+      const h = courseHoles[currentHoleIndex], r = renderer.domElement.getBoundingClientRect();
+      return [[h.flag.x - 8, h.flag.z + 3], [h.flag.x + 6, h.flag.z + 4]].map(function (xz) {
+        const v = new THREE.Vector3(xz[0], window.getTerrainHeight(xz[0], xz[1]), xz[1]).project(camera);
+        return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+      });
+    });
+    for (const xy of spots) { await page.mouse.move(xy[0], xy[1]); await page.waitForTimeout(80); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(120); }
+    const settled = function () { return page.waitForFunction(function () { const g = window.GreenTestPutt; return !g.busy && g.putts.length > 0 && g.putts.every(function (p) { return !p.busy; }); }, null, { timeout: 60000 }); };
+    await settled();
+    const tp = await page.evaluate(function () {
+      const h = courseHoles[currentHoleIndex];
+      return {
+        putts: window.GreenTestPutt.putts.map(function (p) { const rd = window.puttRead(p.x, p.z, h.flag.x, h.flag.z); return { dist: +p.res.dist.toFixed(2), holed: p.res.holed, brk: +p.res.brk.toFixed(3), cross: rd ? +rd.crossPct.toFixed(2) : null }; }),
+        rows: Array.prototype.map.call(document.querySelectorAll('.gs-testputt-row .gs-testputt-text'), function (r) { return r.textContent; }),
+        shown: scene.getObjectByName('testPutts').visible, roundStimp: window.matchSettings ? window.matchSettings.greenStimp : null
+      };
+    });
+    check('Testputt: two clicks on the green put two balls there, each putted to the flag and told in the panel',
+      tp.putts.length === 2 && tp.putts.every(function (p) { return p.dist > 4 && p.dist < 12; }) && tp.rows.length === 2 && /m ·/.test(tp.rows[0]) && tp.shown, JSON.stringify(tp));
+    check('Testputt: the break goes the way the green falls (the same side as the game\'s own green read)',
+      tp.putts.every(function (p) { return Math.abs(p.cross) < 0.3 || Math.abs(p.brk) < 0.05 || Math.sign(p.brk) === Math.sign(p.cross); }) && tp.putts.some(function (p) { return Math.abs(p.brk) >= 0.05; }), JSON.stringify(tp.putts));
+    let runs = await page.evaluate(function () { return window.GreenTestPutt.runs; });
+    await page.evaluate(function () { window.GreenStudio.setTiltDirection(270); });   // the slope turned round
+    await page.waitForFunction(function (n) { return window.GreenTestPutt.runs > n && !window.GreenTestPutt.busy; }, runs, { timeout: 60000 });
+    const turned = await page.evaluate(function () { return window.GreenTestPutt.putts.map(function (p) { return +p.res.brk.toFixed(3); }); });
+    check('Testputt: turning the slope plays the putts again (they break differently)',
+      turned.length === 2 && turned.some(function (b, i) { return Math.abs(b - tp.putts[i].brk) > 0.05; }), JSON.stringify({ before: tp.putts.map(function (p) { return p.brk; }), after: turned }));
+    runs = await page.evaluate(function () { return window.GreenTestPutt.runs; });
+    await page.click('#gs-testputt-stimp button[data-stimp="13"]');
+    await page.waitForFunction(function (n) { return window.GreenTestPutt.runs > n && !window.GreenTestPutt.busy; }, runs, { timeout: 60000 });
+    const fast = await page.evaluate(function () { return { brk: window.GreenTestPutt.putts.map(function (p) { return +p.res.brk.toFixed(3); }), stimp: window.GreenTestPutt.stimp, roundStimp: window.matchSettings ? window.matchSettings.greenStimp : null, gs: window.GREEN_STIMP }; });
+    check('Testputt: a faster green (stimp 13) breaks more, and the round\'s own green speed is left alone',
+      fast.stimp === 13 && fast.brk.every(function (b, i) { return Math.abs(b) >= Math.abs(turned[i]) - 0.02; }) && fast.roundStimp === tp.roundStimp && fast.gs !== 13, JSON.stringify(fast));
+    const elsewhere = await page.evaluate(function () {
+      window.GreenStudio.setTab('form');
+      return new Promise(function (res) { setTimeout(function () { const inForm = scene.getObjectByName('testPutts').visible; window.GreenStudio.setTab('lutning'); res({ inForm: inForm }); }, 200); });
+    });
+    await page.waitForTimeout(200);
+    const backInLutning = await page.evaluate(function () { return scene.getObjectByName("testPutts").visible; });
+    await page.evaluate(function () { window.changeHoleTo(1); });
+    await page.waitForTimeout(300);
+    const otherHole = await page.evaluate(function () { return { n: window.GreenTestPutt.putts.length, on: window.GreenTestPutt.on, rows: document.querySelectorAll('.gs-testputt-row').length }; });
+    check('Testputt: the balls show only in Lutning, and another hole starts with none',
+      !elsewhere.inForm && backInLutning && otherHole.n === 0 && !otherHole.on && otherHole.rows === 0, JSON.stringify({ elsewhere: elsewhere, back: backInLutning, otherHole: otherHole }));
+    await page.evaluate(function () { window.changeHoleTo(0); });
+    await page.waitForTimeout(300);
+    await page.evaluate(function () { window.BuilderCommands.open(); });
+    await page.fill('#cmdp-input', 'testputt');
+    await page.press('#cmdp-input', 'Enter');
+    await page.waitForTimeout(400);
+    const viaSearch = await page.evaluate(function () { return { found: true, tab: window.GreenStudio.activeTab, on: window.GreenTestPutt.on, open: window.GreenStudio.isOpen }; });
+    check('Testputt from the search: the Green step opens on Lutning with the balls ready to be placed', viaSearch.found && viaSearch.open && viaSearch.tab === 'lutning' && viaSearch.on, JSON.stringify(viaSearch));
+
     await ctx.close();
 
     // 6. a phone keeps the status, as its icon

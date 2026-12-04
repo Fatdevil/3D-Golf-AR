@@ -699,7 +699,8 @@
         const start = [ballX, -ballZ, physicsTerrainAt(ballX, -ballZ).z + 0.022];
         const dist = Math.hypot(cup[0] - start[0], cup[1] - start[1]);
         const baseAz = Math.atan2(cup[0] - start[0], cup[1] - start[1]) * 180 / Math.PI;
-        window.GREEN_STIMP = (window.matchSettings && window.matchSettings.greenStimp) ? window.matchSettings.greenStimp : 10.0;
+        // the builder's Testputt plays its putts at the green speed chosen there (green-testputt.js), not the round's
+        window.GREEN_STIMP = window._puttStimpOverride || ((window.matchSettings && window.matchSettings.greenStimp) ? window.matchSettings.greenStimp : 10.0);
         const env = { getTerrainAt: physicsTerrainAt, wind: [0, 0, 0], cupPositionLocal: cup };
         const cfgAt = function (azOff) {
             return { startPos: start, ballSpeedMph: 3, launchAngleDeg: 1.5, totalSpinRpm: 300, spinAxisDeg: 0,
