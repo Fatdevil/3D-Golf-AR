@@ -178,6 +178,48 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     const ofRow = (await pool.query("SELECT theme_data->>'_playCopyOf' AS src FROM courses WHERE share_code = $1", [copy && copy.share_code])).rows[0];
     check('Save & play: the play copy remembers which course it belongs to', ofRow && ofRow.src === code, JSON.stringify(ofRow));
+    // 7b. "Testa hålet": from the published course's builder one hole is played on its own, and "Tillbaka till bygget" opens the
+    //     course itself (not the copy it was played from) at the same hole step, Green Studio tab and camera
+    await open('autorun=edit_build&edit=' + code, 6000);
+    // Spara & spela above kept where the builder was; opened afresh (not on the way back from that round) the course opens as always
+    const fresh = await page.evaluate(function () { return { kept: sessionStorage.getItem('golfBuilderReturn'), restored: !!window.TestHole.restored }; });
+    check('Testa hålet: a course opened afresh after an earlier round does not jump back to where the builder was then', fresh.kept === null && !fresh.restored, JSON.stringify(fresh));
+    // an edit that is not published: it is tested on the play copy and must still be in the builder afterwards
+    const edited = await page.evaluate(function () { const p0 = courseHoles[0].par; window.changeHolePar(p0 >= 6 ? -1 : 1); return { from: p0, to: courseHoles[0].par, dirty: !!window._serverDirty }; });
+    const where = await page.evaluate(function () {
+      window.selectHoleComponent('GREEN');
+      window.GreenStudio.setTab('lutning');
+      window.GreenStudio.camEasing = null;
+      camera.position.set(31, 47, 12); controls.target.set(4, 0, -60); controls.update();
+      return { p: [camera.position.x, camera.position.y, camera.position.z], t: [controls.target.x, controls.target.y, controls.target.z] };
+    });
+    await page.evaluate(function () { window.testThisHole(); });
+    await page.waitForURL(/test=1&hole=1/, { timeout: 60000 });
+    await page.waitForFunction(function () { return window._courseLoading === false && window.players && window.players.length > 0; }, null, { timeout: 120000 });
+    await wait(1500);
+    const round = await page.evaluate(function () {
+      return { hole: window.playingHoleIndex, popup: document.getElementById('settings-modal').style.display, search: location.search, players: window.players.length, test: window.TestHole.active };
+    });
+    check('Testa hålet: the round starts on that hole at once (no setup popup), from the play copy', round.test && round.hole === 0 && round.popup === 'none' && round.search.indexOf('edit=' + code) < 0, JSON.stringify(round));
+    await page.evaluate(function () { window.players.forEach(function (p) { p.strokes = 4; p.penaltyStrokes = 0; p.holedOut = true; }); window.evaluateNextTurn(); });
+    await page.waitForFunction(function () { const c = document.getElementById('test-hole-done'); return c && c.style.display === 'flex'; }, null, { timeout: 30000 });
+    const done = await page.evaluate(function () { const c = document.getElementById('test-hole-done'); return { text: c.textContent, scorecard: document.getElementById('scorecard-modal').style.display }; });
+    check('Testa hålet: when the hole is played out a card says how it went (no round summary)', /Hål 1 klart/.test(done.text) && /4 slag/.test(done.text) && done.scorecard !== 'flex', JSON.stringify(done));
+    await page.click('#thd-back');
+    await page.waitForURL(/autorun=edit_build/, { timeout: 60000 });
+    await page.waitForFunction(function () { return window._courseLoading === false && !!(window.TestHole && window.TestHole.restored); }, null, { timeout: 120000 });
+    await wait(500);
+    const back = await page.evaluate(function () {
+      return { code: currentEditCode, published: !!window._editIsPublished, par: courseHoles[0].par, dirty: !!window._serverDirty, search: location.search, sb: window._smartBuilderType, tab: window.GreenStudio.activeTab, open: window.GreenStudio.isOpen,
+               p: [camera.position.x, camera.position.y, camera.position.z], t: [controls.target.x, controls.target.y, controls.target.z] };
+    });
+    const near = function (a, b) { return a.every(function (v, i) { return Math.abs(v - b[i]) < 0.5; }); };
+    const afterRow = (await pool.query('SELECT version, is_draft FROM courses WHERE share_code = $1', [code])).rows[0];
+    check('Tillbaka till bygget: the published course itself opens (not its play copy), with the edit just tested still there and not published',
+      back.code === code && back.published && back.par === edited.to && edited.to !== edited.from && back.dirty && afterRow.version === 3 && afterRow.is_draft === false,
+      JSON.stringify({ edited: edited, back: { code: back.code, published: back.published, par: back.par, dirty: back.dirty, search: back.search }, row: afterRow }));
+    check('Tillbaka till bygget: the same hole step, Green Studio tab and camera as before the test', back.sb === 'GREEN' && back.open && back.tab === 'lutning' && near(back.p, where.p) && near(back.t, where.t), JSON.stringify([where, back]));
+
     // deleting a course takes its play copy with it (and leaves other courses' copies alone)
     const dp = tag + '-DP', dc = tag + '-DC', dk = tag + '-DK';
     await pool.query("INSERT INTO courses (share_code, name, author, holes, is_draft, owner_id, theme_data) VALUES ($1,'Del','o','[]'::jsonb,false,$4,'{}'::jsonb), ($2,'Del copy','o','[]'::jsonb,true,$4,$5::jsonb), ($3,'Other copy','o','[]'::jsonb,true,$4,$6::jsonb)", [dp, dc, dk, deviceId, JSON.stringify({ _playCopy: true, _playCopyOf: dp }), JSON.stringify({ _playCopy: true, _playCopyOf: code })]);

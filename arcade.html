@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=58">
+<link rel="stylesheet" href="arcade.css?v=59">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=57"></script>
+<script src="i18n.js?v=58"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -516,6 +516,12 @@
     </div>
     
     <div id="dropdown-menu">
+        <!-- Testa hålet (builder-test-hole.js): the current hole played on its own, then back here -->
+        <button type="button" id="menu-btn-test-hole" onclick="toggleMenu(); window.testThisHole && window.testThisHole();">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/><polygon points="14 15 20 18 14 21 14 15" fill="currentColor"/></svg>
+            <span class="btn-label" data-i18n="menu_test_hole">Testa det här hålet</span>
+        </button>
+        <div class="menu-sep menu-test-sep" role="separator"></div>
         <!-- on a phone the top bar has no room for these: they sit here instead (arcade.css shows them at 600 px and below) -->
         <button type="button" class="menu-phone-only" id="menu-btn-redo" onclick="toggleMenu(); performRedo();">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
@@ -9379,13 +9385,13 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=12"></script>
+<script src="arcade-save.js?v=15"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=18"></script>
+<script src="arcade-load.js?v=19"></script>
 <script>
     
     let isFlying = false;
@@ -9668,6 +9674,11 @@
             if (window._loadedCoursePar) _parts.push('Par ' + window._loadedCoursePar);
             if (window._loadedCourseAuthor) _parts.push('by ' + window._loadedCourseAuthor);
             _ci.textContent = _parts.join(' · ');
+        }
+        // "Testa hålet" from the builder (builder-test-hole.js): one hole with the default settings, no popup
+        if (window.TestHole && window.TestHole.skipSetup()) {
+            window.commitSettingsAndStart();
+            return;
         }
         // a configuration chosen before (the next plate of a collection round): the same settings, no popup
         if (window._pendingRoundConfig && window.fillSetupForm && window.fillSetupForm(window._pendingRoundConfig)) {
@@ -9975,6 +9986,7 @@
                 break;
             }
         }
+        if (window.TestHole) firstPlayableHole = window.TestHole.startHole(firstPlayableHole);   // "Testa hålet": that hole
         playingHoleIndex = firstPlayableHole;
         window.playingHoleIndex = playingHoleIndex;
         
@@ -10062,6 +10074,17 @@
     }
     
     function startNextHole() {
+        // "Testa hålet" (builder-test-hole.js): the one hole is played out; how it went, and back to the builder. Not a round.
+        if (window.TestHole && window.TestHole.active) {
+            playState = 'ROUND_COMPLETE';
+            document.getElementById('player-banner').style.display = 'none';
+            document.getElementById('play-tools').style.display = 'none';
+            let tMap = document.getElementById('minimap-container'); if (tMap) tMap.style.display = 'none';
+            let tLie = document.getElementById('lie-conditions-hud'); if (tLie) tLie.style.display = 'none';
+            let tHole = courseHoles[playingHoleIndex];
+            window.TestHole.holeDone(window.players, tHole ? (tHole.par || 4) : 4);
+            return;
+        }
         let nextPlayableHole = -1;
         for (let i = playingHoleIndex + 1; i < MAX_HOLES; i++) {
             let hole = courseHoles[i];
@@ -18601,12 +18624,13 @@ window.triggerExplosion = function(x, y, z) {
 
 <script src="green-studio.js?v=34"></script>
 <script src="green-testputt.js?v=2"></script>
+<script src="builder-test-hole.js?v=3"></script>
 <script src="fairway-studio.js?v=8"></script>
 <script src="bunker-studio.js?v=3"></script>
 <script src="tee-studio.js?v=6"></script>
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=6"></script>
+<script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>

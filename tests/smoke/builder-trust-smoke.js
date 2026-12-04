@@ -269,6 +269,16 @@ const status = function (page) {
     });
     check('water reflection and the shore only under Vatten', !water.dup && water.inWater, JSON.stringify(water));
     check('Miljö points the way: "Till Vatten" opens the water tool', water.go && water.tool === 'WATER', JSON.stringify(water));
+    // 9. Testa hålet: in the menu and the search; a hole without a tee and a flag is not opened as a round
+    const th = await page.evaluate(function () {
+      const before = location.href;
+      const ok = window.testThisHole();
+      const menu = document.getElementById('menu-btn-test-hole');
+      return { ok: ok, stayed: location.href === before, menu: !!menu, inSearch: window.BuilderCommands.list().some(function (c) { return c.label === 'Testa hålet'; }) };
+    });
+    await page.waitForTimeout(300);
+    check('Testa hålet: in the menu and the search, and a hole without tee and flag says so instead of opening a round', th.menu && th.inSearch && th.ok === false && th.stayed, JSON.stringify(th));
+
     // 8. Testputt in the Green Studio: balls put on the green with real clicks are putted to the flag with the game's physics
     await page.evaluate(function () {
       const h = courseHoles[currentHoleIndex];
