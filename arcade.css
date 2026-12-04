@@ -842,7 +842,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid #1e293b;
-      display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+      /* the sides are never narrower than what they hold: on a narrow screen they used to run in under the hole navigation
+         (Ångra, Sudd, Sök, Visa covered; Spara & spela off the screen). Narrower screens fold things away below instead. */
+      display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center;
       gap: 8px; pointer-events: auto; z-index: 102;
       box-sizing: border-box;
       white-space: nowrap;
@@ -1310,11 +1312,11 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   @media (max-width: 1220px) {
       #topbar-course-name { max-width: 105px; }
   }
-  @media (max-width: 1060px) {
+  @media (max-width: 1160px) {
       #topbar-course-name,
       .topbar-name-sep { display: none !important; }
   }
-  @media (max-width: 880px) {
+  @media (max-width: 1100px) {
       #save-status-text,
       #btn-publish .btn-label,
       #btn-view-menu .btn-label { display: none; }
@@ -1322,12 +1324,49 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       #btn-view-menu { padding: 0 8px; }
       #top-bar { gap: 4px; padding: 0 6px; }
   }
+  /* an iPad on its side's narrow end: Home is in the menu ("Tillbaka till Hub"), the distance is in the course map */
+  @media (max-width: 1100px) {
+      #btn-home, #topbar-hole-dist, .hole-nav-dist-sep { display: none !important; }
+  }
   @media (max-width: 680px) {
       #topbar-hole-dist,
       .hole-nav-dist-sep,
       #btn-home { display: none !important; }
       #btn-mode-play { padding: 0 10px; font-size: 12px; }
       #topbar-hole-nav { gap: 4px; padding: 0 4px; }
+  }
+  /* a phone: Spara & spela as its icon (its name in aria-label), the hole navigation without its flag and first dot;
+     Gör om, Sudd, Sök and Publicera move into the menu (#dropdown-menu .menu-phone-only) at 767 px and below
+     (a phone on its side and the iPad's split view included) */
+  #dropdown-menu .menu-phone-only { display: none; }
+  #dropdown-menu .menu-sep { height: 1px; background: #334155; margin: 2px 4px; }
+  @media (max-width: 767px) {
+      #btn-mode-play .btn-label { display: none; }
+      #btn-mode-play { padding: 0 9px; }
+      #topbar-hole-nav > div > svg:first-child,
+      #topbar-hole-nav > div > svg:first-child + span + span { display: none; }
+  }
+  @media (max-width: 767px) {
+      #topbar-btn-redo, #topbar-btn-eraser, #topbar-btn-command, #topbar-undo-group .topbar-divider { display: none !important; }
+      #dropdown-menu button.menu-phone-only { display: flex; }
+      #dropdown-menu div.menu-phone-only { display: block; }
+      #top-bar .top-left, #top-bar .top-center, #top-bar .top-right { gap: 4px; }
+      #btn-publish { display: none !important; }
+      #btn-view-menu { padding: 0 6px; }
+      #btn-view-menu > svg:last-of-type { display: none; }   /* the eye alone; the chevron has no room */
+      #topbar-hole-nav { padding: 0 2px !important; gap: 2px; }
+      #topbar-hole-nav .hole-par-btn { display: none; }
+      #topbar-hole-nav .hole-par-pill { padding: 0; }
+      #topbar-hole-par { min-width: 0 !important; padding: 6px 8px; cursor: pointer; border-radius: 999px; }
+  }
+  /* the smallest phones: Visa's toggles are in the search (Rutnät, Höjdkurvor, Banans lutning, Greenlutning) */
+  @media (max-width: 380px) {
+      #topbar-view-group { display: none !important; }
+      #top-bar { padding: 0 4px; gap: 4px; }
+  }
+  /* an iPhone SE (320 px): the course map is in the search (Sök verktyg → Banans karta) */
+  @media (max-width: 340px) {
+      #topbar-btn-map { display: none !important; }
   }
   
   .sys-btn {
@@ -1344,7 +1383,12 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       border: 1px solid #334155; border-radius: 10px; padding: 8px;
       display: none; flex-direction: column; gap: 4px; pointer-events: auto;
       box-shadow: 0 12px 32px rgba(0,0,0,0.55); z-index: 950; min-width: 195px;
+      /* a phone on its side (568×320): the menu scrolls inside the screen, the page itself never does */
+      max-height: calc(100vh - var(--builder-topbar-h) - 16px);
+      max-height: calc(100dvh - var(--builder-topbar-h) - 16px);
+      overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; box-sizing: border-box;
   }
+  #dropdown-menu > * { flex-shrink: 0; }
   #dropdown-menu button {
       background: transparent; border: none; color: #e2e8f0; text-align: left;
       padding: 9px 12px; border-radius: 7px; font-weight: 700; font-size: 12.5px; cursor: pointer;
