@@ -503,7 +503,15 @@ const status = function (page) {
       const quick = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 200 }));
       const held = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 700 }));
       gs.onPointerUp({ timeStamp: t + 200, pointerType: 'touch' });
-      return new Promise(function (res) { setTimeout(function () { res({ quick: quick, held: held, n: h.greenData.points.length, dragging: gs.draggingHandleIndex }); }, 1200); });
+      // a press the system cuts short (pointercancel) or the window losing focus: nothing is taken away
+      gs.draggingHandleIndex = 2;
+      gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
+      renderer.domElement.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 7 }));
+      const cancelled = !gs._longPressDue;
+      gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
+      window.dispatchEvent(new Event('blur'));
+      const blurred = !gs._longPressDue;
+      return new Promise(function (res) { setTimeout(function () { gs.onPointerUp({ timeStamp: performance.now() + 1, pointerType: 'touch' }); res({ quick: quick, held: held, cancelled: cancelled, blurred: blurred, n: h.greenData.points.length, dragging: gs.draggingHandleIndex }); }, 1200); });
     });
     let xy = await ballXY(2);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xy.x, y: xy.y }] });
@@ -512,8 +520,8 @@ const status = function (page) {
     await tpage.waitForTimeout(800);
     const afterHold = await npts();
     const formTip = await tpage.evaluate(function () { return document.getElementById('gs-form-tip-text').textContent + ' | ' + document.getElementById('tool-hints').textContent; });
-    check('Green Studio (iPad): holding a ball takes it away (a tap does not), and the hints say so instead of asking for a mouse',
-      !afterTap.quick && afterTap.held && afterTap.n === 8 && afterTap.dragging === -1 && afterHold === 7 && /håll kvar/i.test(formTip) && !/mus/.test(formTip), JSON.stringify({ afterTap: afterTap, afterHold: afterHold, formTip: formTip.slice(0, 220) }));
+    check('Green Studio (iPad): holding a ball takes it away (a tap or a cancelled touch does not), and the hints say so instead of asking for a mouse',
+      !afterTap.quick && afterTap.held && afterTap.cancelled && afterTap.blurred && afterTap.n === 8 && afterTap.dragging === -1 && afterHold === 7 && /håll kvar/i.test(formTip) && !/mus/.test(formTip), JSON.stringify({ afterTap: afterTap, afterHold: afterHold, formTip: formTip.slice(0, 220) }));
     // Sluttning: the measured slope, the cards, and where the flag can stand
     await tpage.click('#gs-tab-lutning');
     await tpage.click('#gs-slope-card-med');

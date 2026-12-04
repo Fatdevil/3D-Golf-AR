@@ -1210,6 +1210,7 @@
         }
 
         cancelWholeDrag(e) {
+            this._cancelLongPress();   // a touch cut short (pointercancel, the window losing focus) never takes a ball away
             if (!this.draggingWhole) return;
             if (e && !this._isDragPointer(e)) return;
             this.draggingWhole = null;
