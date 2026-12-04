@@ -304,8 +304,8 @@
 
             if (this.activeTab === 'form') {
                 th.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de vita golfbollarna</b> för att justera formen • <b>Dra ringen</b> för att flytta hela greenen<br>Tryck på linjen för ny punkt • Ta bort en boll kräver mus (högerklick)" : "💡 <b>Dra de vita golfbollarna</b> för att justera formen • <b>Dra ringen</b> för att flytta hela greenen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag golf balls</b> to adjust shape • <b>Drag the ring</b> to move the whole green<br>Tap the line to add a point • Removing a ball needs a mouse (right-click)" : "💡 <b>Drag golf balls</b> to adjust shape • <b>Drag the ring</b> to move the whole green<br>Click line to add point • Right-click ball to remove");
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de vita golfbollarna</b> för att justera formen • <b>Dra ringen</b> för att flytta hela greenen<br>Tryck på linjen för ny punkt • <b>Håll kvar</b> på en boll för att ta bort den" : "💡 <b>Dra de vita golfbollarna</b> för att justera formen • <b>Dra ringen</b> för att flytta hela greenen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag golf balls</b> to adjust shape • <b>Drag the ring</b> to move the whole green<br>Tap the line to add a point • <b>Press and hold</b> a ball to remove it" : "💡 <b>Drag golf balls</b> to adjust shape • <b>Drag the ring</b> to move the whole green<br>Click line to add point • Right-click ball to remove");
             } else if (this.activeTab === 'lutning') {
                 th.innerHTML = isSv
                     ? "💡 <b>Välj hur brant</b> och åt vilket håll greenen lutar, eller dra pilen i 3D<br>Golfbollarna kan dras för att anpassa formen samtidigt"
@@ -351,8 +351,8 @@
             let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
             if (tipEl) {
                 tipEl.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? '💡 <b>Dra</b> de vita golfbollarna för att ändra form. <b>Dra ringen i mitten</b> för att flytta hela greenen. <b>Tryck på linjen</b> för ny punkt. Att ta bort en enskild punkt kräver mus (högerklick).' : '💡 <b>Dra</b> de vita golfbollarna för att ändra form. <b>Dra ringen i mitten</b> för att flytta hela greenen. <b>Klicka på linjen</b> för ny punkt, <b>högerklicka</b> för att ta bort.')
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? '💡 <b>Drag</b> golf balls to shape. <b>Drag the centre ring</b> to move the whole green. <b>Tap the line</b> to add a point. Removing one point needs a mouse (right-click).' : '💡 <b>Drag</b> golf balls to shape. <b>Drag the centre ring</b> to move the whole green. <b>Click spline</b> to add a point, <b>right-click</b> to delete one.');
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? '💡 <b>Dra</b> de vita golfbollarna för att ändra form. <b>Dra ringen i mitten</b> för att flytta hela greenen. <b>Tryck på linjen</b> för ny punkt, <b>håll kvar</b> på en boll för att ta bort den.' : '💡 <b>Dra</b> de vita golfbollarna för att ändra form. <b>Dra ringen i mitten</b> för att flytta hela greenen. <b>Klicka på linjen</b> för ny punkt, <b>högerklicka</b> för att ta bort.')
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? '💡 <b>Drag</b> golf balls to shape. <b>Drag the centre ring</b> to move the whole green. <b>Tap the line</b> to add a point, <b>press and hold</b> a ball to remove it.' : '💡 <b>Drag</b> golf balls to shape. <b>Drag the centre ring</b> to move the whole green. <b>Click spline</b> to add a point, <b>right-click</b> to delete one.');
             }
             this.updateVisibility();
         }
@@ -394,6 +394,8 @@
 
                 // Sync bottom hint
                 this.updateBottomHints();
+                if (window.GreenPinZones) window.GreenPinZones.refresh();   // the measured slope and the pin spots of this green
+                if (this.activeTab === 'form') this.setFormMode(this.activeFormMode);   // the tip for a finger or for a mouse
 
                 // Ensure existing green uses inward foregreen model
                 if (hole.greenData && !hole.greenData._inwardForegreen && typeof window.applyGreenPipeline === 'function') {
@@ -486,6 +488,7 @@
         hide() {
             this.cancelWholeDrag();   // leaving the studio mid-drag must not commit a move later
             if (this.group) this.group.visible = false;
+            if (window.GreenPinZones) window.GreenPinZones.clear();
             this.clearHandles();
             let isPlaying = (typeof playState !== 'undefined' && playState === 'ROUND_IDLE');
             let isGlobalSlope = !!window._globalGreenGridEnabled;
@@ -669,18 +672,14 @@
 
             this.arrowGroup.position.set(cx, cy + 0.25, cz);
 
-            // Calculate tilt angle
-            let angle = 0;
-            if (gd.tiltToFlag !== false && hole.flag) {
-                let fx = hole.flag.x !== undefined ? hole.flag.x : hole.flag.position.x;
-                let fz = hole.flag.z !== undefined ? hole.flag.z : hole.flag.position.z;
-                let dx = fx - cx;
-                let dz = fz - cz;
-                angle = Math.atan2(dx, dz);
-                gd.tiltAngle = angle;
-            } else if (gd.tiltAngle !== undefined) {
-                angle = gd.tiltAngle;
-            }
+            // The direction the green falls: the sculpt's own (greenTiltAngle, about the same middle as applyGreenPipeline uses)
+            let dense = gd.densePts && gd.densePts.length >= 3 ? gd.densePts : null;
+            let tcx = cx, tcz = cz;
+            if (dense) { tcx = 0; tcz = 0; for (let p of dense) { tcx += p.x; tcz += p.z; } tcx /= dense.length; tcz /= dense.length; }
+            let ta = window.greenTiltAngle ? window.greenTiltAngle(hole, tcx, tcz) : { angle: gd.tiltAngle || 0, source: 'compass' };
+            let angle = ta.angle;
+            if (ta.source === 'flag') gd.tiltAngle = angle;   // unticking Mot flaggan starts from where it pointed
+            this.tiltSource = ta.source;
 
             this.arrowGroup.rotation.y = angle;
 
@@ -692,6 +691,14 @@
             if (degText) {
                 let card = this.getCardinalName(deg);
                 degText.textContent = `${deg}° ${card}`;
+                // Mot flaggan with the flag in the middle of the green: it cannot point anywhere, so say which way it falls instead
+                let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+                let why = (gd.tiltToFlag !== false && this.tiltSource !== 'flag')
+                    ? (this.tiltSource === 'tee' ? (sv ? 'Flaggan står i mitten: lutar från tee' : 'Flag in the middle: tilts from the tee')
+                       : (sv ? 'Flaggan står i mitten: välj riktning' : 'Flag in the middle: pick a direction'))
+                    : '';
+                let whyEl = document.getElementById('gs-compass-why');
+                if (whyEl) { whyEl.textContent = why; whyEl.style.display = why ? 'block' : 'none'; }
             }
         }
 
@@ -803,6 +810,7 @@
         // ====================================================================
         update(dt) {
             if (window.GreenTestPutt) window.GreenTestPutt.tick();
+            if (window.GreenPinZones) window.GreenPinZones.tick();
             // 1. Camera easing
             if (this.camEasing) {
                 let elapsed = performance.now() - this.camEasing.startTime;
@@ -849,7 +857,7 @@
                                 window._smartShapeClosed = true;
                                 let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
                                 if (typeof window.showBuildToast === 'function') {
-                                    window.showBuildToast(isSv ? '🔒 Greenformen är stängd! Klicka på [Bygg Green] för att skapa.' : '🔒 Green shape closed! Click [Build Green] to create.', '#4ade80');
+                                    window.showBuildToast(isSv ? '🔒 Greenformen är stängd! Tryck på Skapa green.' : '🔒 Green shape closed! Press Create green.', '#4ade80');
                                 }
                                 if (typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
                                 if (window.controls) window.controls.enabled = false;
@@ -942,6 +950,7 @@
                         if (window.controls) window.controls.enabled = false;
                         hitMesh.material = this.materials.ballActive || this.materials.ballHover;
                         hitMesh.scale.set(1.25, 1.25, 1.25);
+                        if (hole && hole.greenData && hole.greenData.points) this._startLongPress(e, hole, handleIdx);
                         return true;
                     }
                 }
@@ -1208,6 +1217,9 @@
         }
 
         onPointerUp(e) {
+            let due = this._longPressDue ? this._longPressDue(e) : null;
+            if (due) due();   // taken away: the drag it began has ended with it
+            this._cancelLongPress();
             let wasDragging = (this.draggingHandleIndex >= 0 || this.draggingArrow || this.draggingDrawNodeIndex >= 0 || !!this.draggingWhole);
 
             // Dropped the centre ring: move the green (flag, pins and terrain follow) unless it barely moved
@@ -1285,6 +1297,77 @@
             document.body.style.cursor = 'default';
         }
 
+        // One golf ball of a built green taken away (right-click, or a long press on touch): at least 3 stay
+        deleteHandle(hole, handleIdx) {
+            if (!hole || !hole.greenData || !hole.greenData.points) return false;
+            let pts = hole.greenData.points;
+            let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
+
+            if (pts.length <= 3) {
+                window.showBuildToast(isSv ? '⚠️ Minst 3 punkter krävs för en green!' : '⚠️ Minimum 3 points required for green!', '#ef4444');
+                return false;
+            }
+
+            window.saveUndoState();
+            let oldGd = { ...hole.greenData, points: (hole.greenData.lastBuiltPoints || hole.greenData.points) };
+            window.restoreGreenBase(hole, true, oldGd);
+
+            pts.splice(handleIdx, 1);
+
+            let snap = window.captureGreenSnapshot(hole, pts, 25);
+            hole.greenData.baseElevation = snap.baseElevation;
+            hole.greenData.bbox = snap.bbox;
+            hole.greenData.origHeights = snap.origHeights;
+            hole.greenData.origCanvasPixels = snap.origCanvasPixels;
+
+            window.applyGreenPipeline(hole, false, true);
+            this.rebuildHandles(hole);
+            if (this.activeTab === 'lutning' || window._globalGreenGridEnabled) {
+                this.rebuildSlopeViz(hole);
+            }
+            window.showBuildToast(isSv ? '🗑️ Punkt raderad' : '🗑️ Point deleted', '#f87171');
+            if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
+            if (typeof window.updateSBGreenControls === 'function') window.updateSBGreenControls();
+            return true;
+        }
+
+        // Touch and pen have no right-click: holding a golf ball still (LONG_PRESS_MS) takes it away. The drag the press started is
+        // dropped first; a finger that moves the ball more than a little is a drag, not a press.
+        _startLongPress(e, hole, handleIdx) {
+            this._cancelLongPress();
+            if (!e || e.pointerType === 'mouse' || e.pointerType === undefined) return;
+            const start = hole.greenData.points.map(p => ({ x: p.x, z: p.z }));
+            const t0 = e.timeStamp;   // when the finger came down, not when this ran
+            const fire = () => {
+                this._cancelLongPress();
+                if (this.draggingHandleIndex !== handleIdx || window.courseHoles[window.currentHoleIndex] !== hole) return;
+                const pts = hole.greenData.points;
+                if (!pts[handleIdx] || Math.hypot(pts[handleIdx].x - start[handleIdx].x, pts[handleIdx].z - start[handleIdx].z) > 0.6) return;
+                // let go of the drag where it began, then take the ball away
+                pts.forEach((p, i) => { if (start[i]) { p.x = start[i].x; p.z = start[i].z; } });
+                const mesh = this.handleMeshes[handleIdx];
+                if (mesh) { mesh.material = this.materials.ball; mesh.scale.set(1, 1, 1); }
+                this.draggingHandleIndex = -1;
+                this._dragUndoSaved = false;
+                this._pendingRebuild = false;
+                this.dragStartPoints = null;
+                if (window.controls) window.controls.enabled = true;
+                if (!this.deleteHandle(hole, handleIdx)) { this.rebuildHandles(hole); this.updateSplineOnly && this.updateSplineOnly(hole); }
+            };
+            // A busy page can run the timer and the lift in either order: the press is measured by the two events' own times, so one
+            // held long enough still counts; and the timer waits for the next frame, by when a lift already made has been handled
+            const due = (up) => (up && up.timeStamp - t0 >= GreenStudioEngine.LONG_PRESS_MS ? fire : null);
+            this._longPressDue = due;
+            this._longPress = setTimeout(() => {
+                this._longPress = null;
+                requestAnimationFrame(() => { if (this._longPressDue === due) fire(); });
+            }, GreenStudioEngine.LONG_PRESS_MS);
+        }
+        _cancelLongPress() {
+            if (this._longPress) { clearTimeout(this._longPress); this._longPress = null; }
+            this._longPressDue = null;
+        }
+
         onRightClick(e, lastHitPoint, raycaster) {
             let curTool = window.currentTool || (typeof currentTool !== 'undefined' ? currentTool : null);
             let isSmartGreen = (curTool === 'SMART_BUILDER' && window._smartBuilderType === 'GREEN');
@@ -1330,32 +1413,7 @@
                 if (intersects.length > 0) {
                     let hitMesh = intersects[0].object;
                     let handleIdx = hitMesh.userData.handleIndex;
-                    let pts = hole.greenData.points;
-                    let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-
-                    if (pts.length <= 3) {
-                        window.showBuildToast(isSv ? '⚠️ Minst 3 punkter krävs för en green!' : '⚠️ Minimum 3 points required for green!', '#ef4444');
-                        return true;
-                    }
-
-                    window.saveUndoState();
-                    let oldGd = { ...hole.greenData, points: (hole.greenData.lastBuiltPoints || hole.greenData.points) };
-                    window.restoreGreenBase(hole, true, oldGd);
-
-                    pts.splice(handleIdx, 1);
-
-                    let snap = window.captureGreenSnapshot(hole, pts, 25);
-                    hole.greenData.baseElevation = snap.baseElevation;
-                    hole.greenData.bbox = snap.bbox;
-                    hole.greenData.origHeights = snap.origHeights;
-                    hole.greenData.origCanvasPixels = snap.origCanvasPixels;
-
-                    window.applyGreenPipeline(hole, false, true);
-                    this.rebuildHandles(hole);
-                    if (this.activeTab === 'lutning' || window._globalGreenGridEnabled) {
-                        this.rebuildSlopeViz(hole);
-                    }
-                    window.showBuildToast(isSv ? '🗑️ Punkt raderad' : '🗑️ Point deleted', '#f87171');
+                    this.deleteHandle(hole, handleIdx);
                     return true;
                 }
             }
@@ -1405,9 +1463,11 @@
                 let t = chk && window.pinSlopeText(chk, window.getGolfLanguage && window.getGolfLanguage() === 'sv');
                 pinEl.style.display = t ? 'block' : 'none';
                 if (t) {
-                    pinEl.textContent = t.text;
-                    pinEl.style.color = t.color;
+                    let txt = document.getElementById('gs-pin-check-text') || pinEl;
+                    txt.textContent = t.text;
+                    txt.style.color = t.color;
                     pinEl.style.borderColor = chk.level === 'OK' ? '#1e293b' : t.color;
+                    pinEl.dataset.level = chk.level;   // a pin that is not fair offers to move it (arcade.css)
                 }
             }
 
@@ -1440,12 +1500,15 @@
             if (tiltSlider && document.activeElement !== tiltSlider) tiltSlider.value = tiltPct;
             if (tiltVal) tiltVal.textContent = tiltPct.toFixed(1) + '%';
 
-            // Slope preset cards highlight
+            // Slope preset cards highlight: the card whose waves and tilt the green has (none after the slider has been moved off it)
             let curDiff = gd.difficulty || 'FLAT';
+            const PRESET_TILT = { flat: 0.005, easy: 0.015, med: 0.025, hard: 0.04 };
+            let curTilt = gd.tiltPct !== undefined ? gd.tiltPct : 0.02;
             ['flat', 'easy', 'med', 'hard'].forEach(d => {
                 let btn = document.getElementById('gs-slope-card-' + d);
                 if (btn) {
-                    let match = (d.toUpperCase() === curDiff.toUpperCase());
+                    let match = (d.toUpperCase() === curDiff.toUpperCase()) && Math.abs(curTilt - PRESET_TILT[d]) < 0.0005;
+                    btn.setAttribute('aria-pressed', match ? 'true' : 'false');
                     btn.style.background = match ? 'rgba(56, 189, 248, 0.25)' : '#1e293b';
                     btn.style.borderColor = match ? '#38bdf8' : '#334155';
                     btn.style.color = match ? '#38bdf8' : '#94a3b8';
@@ -1488,6 +1551,7 @@
     }
 
     // Instantiate and expose globally
+    GreenStudioEngine.LONG_PRESS_MS = 600;
     window.GreenStudio = new GreenStudioEngine();
 
     // Helper functions for UI clicks
