@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=59">
+<link rel="stylesheet" href="arcade.css?v=61">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -4626,6 +4626,14 @@
     // -- CUSTOM 3D MODELS INJECTION & ASSET REGISTRY --
     window.customModels = {};
     window.ASSET_REGISTRY = {}; // All assets loaded dynamically from cloud via fetchCloudAssets()
+    // Built-in models (files in the repository, not in the cloud: fetchCloudAssets only removes cloud ones). hybrid_oak: an oak made in
+    // Blender by tools/trees/build_hybrid_tree.py, a 3D trunk and branches and a crown of leaf cards (about 3 200 triangles, a tenth of
+    // Oaktree.glb, under the admin check's 5 000), 3D from every side so it holds up with the ball at the trunk. Its hitbox is the profile hitbox-fit.js makes from it.
+    window.ASSET_REGISTRY.hybrid_oak = {
+        icon: '🌳', name: 'Ek (detaljerad)', cat: 'nature', subcat: 'TREES', file: 'trees/hybrid-oak.glb?v=1', thumbnail: 'trees/hybrid-oak-thumb.webp?v=1',
+        targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.0, createdAt: '2026-12-04',
+        physics: {"type":"profile","height":11,"reach":7.689,"crownY":1.833,"trunk":{"r":0.715,"cx":-0.105,"cz":-0.473,"h":1.833,"guessed":false},"slices":[{"y0":0,"y1":0.917,"r":1.035,"cx":-0.09,"cz":-0.467},{"y0":0.917,"y1":1.833,"r":0.396,"cx":-0.119,"cz":-0.478},{"y0":1.833,"y1":2.75,"r":2.914,"cx":-1.772,"cz":1.534},{"y0":2.75,"y1":3.667,"r":4.742,"cx":-0.206,"cz":1.01},{"y0":3.667,"y1":4.583,"r":5.69,"cx":0.104,"cz":1.901},{"y0":4.583,"y1":5.5,"r":5.85,"cx":-0.581,"cz":1.049},{"y0":5.5,"y1":6.417,"r":7.039,"cx":-0.635,"cz":-0.137},{"y0":6.417,"y1":7.333,"r":6.859,"cx":-0.669,"cz":0.244},{"y0":7.333,"y1":8.25,"r":6.801,"cx":-0.594,"cz":0.521},{"y0":8.25,"y1":9.167,"r":6.372,"cx":-0.321,"cz":-0.187},{"y0":9.167,"y1":10.083,"r":5.579,"cx":0.01,"cz":-1.868},{"y0":10.083,"y1":11,"r":3.986,"cx":-1.004,"cz":-1.946}]}
+    };
     
 
 </script>
@@ -5384,6 +5392,12 @@
         natureGroup.setAttribute('aria-busy', window._cloudAssetsState === 'loading' ? 'true' : 'false');
         if (!hits.length) {
             natureGroup.appendChild(natEmptyState(catFilter, inCat.length, inBiome.length, q, biome));
+        } else if (window._cloudAssetsState === 'error' || window._cloudAssetsState === 'loading') {
+            // only the built-in models are listed (hybrid_oak): the library is still on its way or could not be fetched, said above
+            // them (with "Försök igen"), so a short list never looks like all there is
+            let st = natEmptyState(catFilter, inCat.length, inBiome.length, '', biome);
+            st.classList.add('nature-status');
+            natureGroup.appendChild(st);
         }
         hits.forEach(function(key) {
             let asset = window.ASSET_REGISTRY[key];

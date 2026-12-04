@@ -24,7 +24,7 @@ const CDN = {
   'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
   'pako.min.js': NM + 'pako/dist/pako.min.js',
 };
-const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary' };
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 
 function chromePath() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
@@ -137,6 +137,10 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     let s = await state();
     check('failed download: says the models could not be fetched', /kunde inte hämtas/.test(s.empty || ''), JSON.stringify(s.empty));
     check('failed download: offers "Försök igen"', s.emptyBtn === 'Försök igen', s.emptyBtn);
+    // the built-in models (files in the repository: the hybrid oak) are listed anyway, under that line
+    check('failed download: the built-in hybrid oak is still listed, under the message', s.cards.length === 1 && s.cards[0].key === 'hybrid_oak' && s.cards[0].img, JSON.stringify(s.cards.map(function (c) { return c.key; })));
+    // the rest of this test counts the mocked library: the built-in models are taken out
+    await page.evaluate(function () { delete window.ASSET_REGISTRY.hybrid_oak; window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');
     await page.waitForFunction(function () { return window._cloudAssetsState === 'ready'; }, null, { timeout: 20000 });
 
