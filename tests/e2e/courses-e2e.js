@@ -181,6 +181,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     // 7b. "Testa hålet": from the published course's builder one hole is played on its own, and "Tillbaka till bygget" opens the
     //     course itself (not the copy it was played from) at the same hole step, Green Studio tab and camera
     await open('autorun=edit_build&edit=' + code, 6000);
+    // Spara & spela above kept where the builder was; opened afresh (not on the way back from that round) the course opens as always
+    const fresh = await page.evaluate(function () { return { kept: sessionStorage.getItem('golfBuilderReturn'), restored: !!window.TestHole.restored }; });
+    check('Testa hålet: a course opened afresh after an earlier round does not jump back to where the builder was then', fresh.kept === null && !fresh.restored, JSON.stringify(fresh));
     // an edit that is not published: it is tested on the play copy and must still be in the builder afterwards
     const edited = await page.evaluate(function () { const p0 = courseHoles[0].par; window.changeHolePar(p0 >= 6 ? -1 : 1); return { from: p0, to: courseHoles[0].par, dirty: !!window._serverDirty }; });
     const where = await page.evaluate(function () {

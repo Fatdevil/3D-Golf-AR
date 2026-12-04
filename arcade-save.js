@@ -670,10 +670,10 @@
             let local = null;
             try { local = window.ArcadeStorage && window.ArcadeStorage.loadFullDraft ? await window.ArcadeStorage.loadFullDraft('quick_draft') : null; } catch (e) { local = null; }
             const mine = !!(local && local._fullSave && local.edit_code === orig);
-            window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&' + (mine ? 'resume=' : 'edit=') + encodeURIComponent(orig);
+            window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&' + (mine ? 'resume=' : 'edit=') + encodeURIComponent(orig) + '&back=1';
             return;
         }
-        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + window._loadedShareCode;
+        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + window._loadedShareCode + '&back=1';   // back=1: come back where the builder was (builder-test-hole.js)
     };
     window.refreshBuilderButtons = function () {
         const can = window.canEditLoadedCourse() && !!window._loadedShareCode && !window._isRangeMode;

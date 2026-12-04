@@ -8,7 +8,9 @@
  *   In the round: the setup popup is skipped (the defaults), the round starts on that hole, and when the hole is played out a card says
  *   how it went, with "Tillbaka till bygget" and "Spela hålet igen". The test round is not a round: nothing is saved as one.
  *
- *   Back in the builder (autorun=edit_build for the same course, within RETURN_TTL): the hole, the tool and the camera are put back.
+ *   Back in the builder (autorun=edit_build&back=1 for the same course, within RETURN_TTL): the hole, the tool and the camera are put back.
+ *   Only on the way back from the round (back=1, arcade-save.js openBuilderForLoadedCourse): the course opened some other way later
+ *   (the list, a link) opens as it always does, and what was kept is dropped.
  */
 (function (root) {
     'use strict';
@@ -179,7 +181,13 @@
     // Back in the builder: once the course is loaded, put things back where they were
     const autorun = params.get('autorun');
     const editCode = params.get('edit') || params.get('resume');   // resume: the working copy of that course (arcade-save.js)
-    if ((autorun === 'edit_build' || autorun === 'build') && editCode) {
+    if (params.get('back') === '1') {
+        try { const u = new URL(root.location.href); u.searchParams.delete('back'); root.history.replaceState(root.history.state, '', u.toString()); } catch (e) {}
+    }
+    if ((autorun === 'edit_build' || autorun === 'build') && editCode && params.get('back') !== '1') {
+        const s = store();
+        try { if (s) s.removeItem(KEY); } catch (e) {}   // a course opened afresh: where the builder was before the last round no longer applies
+    } else if ((autorun === 'edit_build' || autorun === 'build') && editCode) {
         const r = api.pending(editCode);
         if (r) {
             let tries = 0;
