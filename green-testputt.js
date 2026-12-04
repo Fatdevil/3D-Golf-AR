@@ -43,8 +43,10 @@
         [p.line, p.ball].forEach(function (m) {
             if (!m) return;
             if (m.parent) m.parent.remove(m);
-            if (m.geometry) m.geometry.dispose();
-            if (m.material) m.material.dispose();
+            m.traverse(function (o) {   // the ball carries its coloured ring as a child
+                if (o.geometry) o.geometry.dispose();
+                if (o.material) o.material.dispose();
+            });
         });
         p.line = null; p.ball = null;
     }
@@ -176,16 +178,19 @@
         const h = hole();
         if (!h || !h.flag || !state.putts.length) { render(); return; }
         const seq = ++state.seq;
-        state.putts.forEach(function (p) { p.busy = true; });
+        // the putts as they are now: a ball removed meanwhile is skipped, the others keep their own place (and colour)
+        const todo = state.putts.slice();
+        todo.forEach(function (p) { p.busy = true; });
         render();
         let i = 0;
         const next = function () {
             if (seq !== state.seq) return;
-            if (i >= state.putts.length) { state.running = false; state.runs++; render(); return; }
-            const p = state.putts[i];
+            while (i < todo.length && state.putts.indexOf(todo[i]) < 0) i++;
+            if (i >= todo.length) { state.running = false; state.runs++; render(); return; }
+            const p = todo[i];
             p.res = play(p, h);
             p.busy = false;
-            draw(p, i);
+            draw(p, state.putts.indexOf(p));
             i++;
             render();
             setTimeout(next, 0);

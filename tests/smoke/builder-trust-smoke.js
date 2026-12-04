@@ -322,6 +322,37 @@ const status = function (page) {
     const fast = await page.evaluate(function () { return { brk: window.GreenTestPutt.putts.map(function (p) { return +p.res.brk.toFixed(3); }), stimp: window.GreenTestPutt.stimp, roundStimp: window.matchSettings ? window.matchSettings.greenStimp : null, gs: window.GREEN_STIMP }; });
     check('Testputt: a faster green (stimp 13) breaks more, and the round\'s own green speed is left alone',
       fast.stimp === 13 && fast.brk.every(function (b, i) { return Math.abs(b) >= Math.abs(turned[i]) - 0.02; }) && fast.roundStimp === tp.roundStimp && fast.gs !== 13, JSON.stringify(fast));
+    // removing a ball while the putts are being played again: the other ball is still played, nothing is left "Räknar…"
+    const removed = await page.evaluate(function () {
+      const g = window.GreenTestPutt, n0 = g.runs, orig = window.puttBreakPath;
+      let calls = 0;
+      // right after the first ball has been played, before the second one is: remove the first ball
+      window.puttBreakPath = function () { const r = orig.apply(this, arguments); if (++calls === 1) queueMicrotask(function () { g.remove(0); }); return r; };
+      g.setStimp(11.5);
+      return new Promise(function (res) {
+        const wait = setInterval(function () {
+          if (g.runs > n0 && !g.busy) {
+            clearInterval(wait);
+            window.puttBreakPath = orig;
+            res({ calls: calls, n: g.putts.length, busy: g.putts.map(function (p) { return p.busy; }), played: !!(g.putts[0] && g.putts[0].res),
+                  rows: Array.prototype.map.call(document.querySelectorAll('.gs-testputt-row .gs-testputt-text'), function (r) { return r.textContent; }) });
+          }
+        }, 50);
+        setTimeout(function () { clearInterval(wait); window.puttBreakPath = orig; res({ timeout: true, calls: calls, n: g.putts.length, busy: g.putts.map(function (p) { return p.busy; }) }); }, 30000);
+      });
+    });
+    check('Testputt: a ball removed while the putts are played again leaves the other one played, none stuck on "Räknar…"',
+      removed.n === 1 && removed.played && removed.busy.join() === 'false' && !/Räknar/.test(removed.rows.join()), JSON.stringify(removed));
+    // playing the putts again many times does not pile up meshes on the GPU (the ball's ring is freed with it)
+    const geos = await page.evaluate(async function () {
+      const g = window.GreenTestPutt, wait = function (n) { return new Promise(function (r) { const t = setInterval(function () { if (g.runs > n && !g.busy) { clearInterval(t); r(); } }, 30); }); };
+      let n = g.runs; g.setStimp(10); await wait(n);
+      const before = renderer.info.memory.geometries;
+      for (let k = 0; k < 4; k++) { n = g.runs; g.setStimp(k % 2 ? 10 : 8.5); await wait(n); }
+      await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
+      return { before: before, after: renderer.info.memory.geometries };
+    });
+    check('Testputt: playing the putts again does not leak geometry', geos.after <= geos.before + 1, JSON.stringify(geos));
     const elsewhere = await page.evaluate(function () {
       window.GreenStudio.setTab('form');
       return new Promise(function (res) { setTimeout(function () { const inForm = scene.getObjectByName('testPutts').visible; window.GreenStudio.setTab('lutning'); res({ inForm: inForm }); }, 200); });
