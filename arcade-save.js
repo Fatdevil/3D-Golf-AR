@@ -662,7 +662,9 @@
         if (!window.canEditLoadedCourse() || !window._loadedShareCode) return;
         const tr = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
         if (ask && !confirm(tr('sp_leave_round', 'Lämna rundan och gå till byggaren?'))) return;
-        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + window._loadedShareCode;
+        // the copy a published course is played from (saveAndPlay) is not what is built on: back to the course itself
+        const code = window._loadedPlayCopyOf || window._loadedShareCode;
+        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + code;
     };
     window.refreshBuilderButtons = function () {
         const can = window.canEditLoadedCourse() && !!window._loadedShareCode && !window._isRangeMode;
@@ -671,7 +673,9 @@
     };
 
     // ── Save & play: the course is saved as a draft and played from that copy (what a player will see) ──
-    window.saveAndPlay = async function () {
+    // opts.testHole: "Testa hålet" (builder-test-hole.js) – the round is that hole only
+    window.saveAndPlay = async function (opts) {
+        opts = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts : {};
         if (window._savingForPlay) return;
         const tr = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
         let ok = courseHoles.some(h => h && h.flag && h.tees && (h.tees.yellow || h.tees.white || h.tees.red || h.tees.black));
@@ -703,7 +707,11 @@
             return;
         }
         window.hasUnsavedChanges = false;
-        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=setup&edit=' + playCode;
+        // where the builder is goes with it: back from the round, the builder opens at the same hole, tool and camera
+        // (a published course comes back to itself, not to the copy it was played from)
+        if (window.TestHole) window.TestHole.remember(published ? origCode : playCode);
+        const test = (typeof opts.testHole === 'number' && opts.testHole >= 0) ? '&test=1&hole=' + (opts.testHole + 1) : '';
+        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=setup&edit=' + playCode + test;
     };
 
     // ── Preview: populate stats when modal opens ──

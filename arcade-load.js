@@ -1050,6 +1050,8 @@
                     if(typeof savedStr.targets === 'string') savedStr.targets = JSON.parse(savedStr.targets);
                     if(typeof savedStr.trees === 'string') savedStr.trees = JSON.parse(savedStr.trees);
                     if(typeof savedStr.theme_data === 'string') savedStr.theme_data = JSON.parse(savedStr.theme_data);
+                    // the copy a published course is played from (arcade-save.js saveAndPlay): its builder is the course's own
+                    window._loadedPlayCopyOf = (savedStr.theme_data && savedStr.theme_data._playCopy && savedStr.theme_data._playCopyOf) || null;
                 } else {
                     console.error("Course not found!");
                 }

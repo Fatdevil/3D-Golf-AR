@@ -53,6 +53,7 @@
             { group: L('Verktyg', 'Tools'), label: L('Suddverktyg', 'Eraser'), kw: 'sudd radera eraser delete ta bort', run: function () { click('topbar-btn-eraser'); } },
             { group: L('Hålets steg', 'Hole steps'), label: 'Tee', kw: 'tee utslag teebox', when: !range, run: call('selectHoleComponent', 'TEE') },
             { group: L('Hålets steg', 'Hole steps'), label: 'Green', kw: 'green flagga flag', when: !range, run: call('selectHoleComponent', 'GREEN') },
+            { group: L('Hålets steg', 'Hole steps'), label: L('Testa hålet', 'Test the hole'), kw: 'testa spela hål prova test play hole try', when: !range, run: call('testThisHole') },
             { group: L('Hålets steg', 'Hole steps'), label: L('Testputt', 'Test putt'), kw: 'testputt putt putta test boll ball break', when: !range, run: call('openTestPutt') },
             { group: L('Hålets steg', 'Hole steps'), label: 'Fairway', kw: 'fairway', when: !range, run: call('selectHoleComponent', 'FAIRWAY') },
             { group: L('Hålets steg', 'Hole steps'), label: 'Bunker', kw: 'bunker sand', when: !range, run: call('selectHoleComponent', 'BUNKER') },
