@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=57">
+<link rel="stylesheet" href="arcade.css?v=58">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=56"></script>
+<script src="i18n.js?v=57"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -2483,6 +2483,26 @@
 
                         </div>
                         </details>
+
+                        <!-- Testputt (green-testputt.js): putts played with the game's physics while the green is shaped -->
+                        <div id="gs-testputt" class="gs-testputt-card">
+                            <div class="gs-testputt-head">
+                                <span class="gs-testputt-title" data-i18n="gs_tp_title">Testputt</span>
+                                <span id="gs-testputt-stimp" class="gs-testputt-stimp" role="group" aria-label="Greenhastighet (stimp)">
+                                    <button type="button" data-stimp="8.5" onclick="window.GreenTestPutt.setStimp(8.5)" title="Mjuk green" data-i18n-title="gs_tp_soft">8,5</button>
+                                    <button type="button" data-stimp="10" onclick="window.GreenTestPutt.setStimp(10)" title="Klubbgreen" data-i18n-title="gs_tp_club">10</button>
+                                    <button type="button" data-stimp="11.5" onclick="window.GreenTestPutt.setStimp(11.5)" title="Snabb green" data-i18n-title="gs_tp_fast">11,5</button>
+                                    <button type="button" data-stimp="13" onclick="window.GreenTestPutt.setStimp(13)" title="Tourgreen" data-i18n-title="gs_tp_tour">13</button>
+                                </span>
+                            </div>
+                            <div id="gs-testputt-hint" class="gs-testputt-hint">Se hur putten rullar mot flaggan medan du formar greenen.</div>
+                            <button type="button" id="gs-testputt-btn" class="ui-btn-secondary gs-testputt-btn" aria-pressed="false" onclick="window.GreenTestPutt.toggle()">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="17" r="3"/><path d="M10 15c3-2 5-6 6-11"/><path d="M16 4l4 2-4 2"/></svg>
+                                <span class="btn-label">Lägg ut bollar</span>
+                            </button>
+                            <div id="gs-testputt-list" class="gs-testputt-list" aria-live="polite"></div>
+                            <button type="button" id="gs-testputt-clear" class="gs-testputt-clear" style="display:none;" onclick="window.GreenTestPutt.clear()" data-i18n="gs_tp_clear">Ta bort alla bollar</button>
+                        </div>
 
                         <!-- Lutning Footer: Reset -->
                         <div style="margin-bottom:8px;">
@@ -7538,7 +7558,7 @@
     };
 
 </script>
-<script src="arcade-green-viz.js?v=4"></script>
+<script src="arcade-green-viz.js?v=5"></script>
 <script>
     
     const brushGeo = new THREE.RingGeometry(3.5, 4.0, 32);
@@ -18579,13 +18599,14 @@ window.triggerExplosion = function(x, y, z) {
 
     </script>
 
-<script src="green-studio.js?v=33"></script>
+<script src="green-studio.js?v=34"></script>
+<script src="green-testputt.js?v=2"></script>
 <script src="fairway-studio.js?v=8"></script>
 <script src="bunker-studio.js?v=3"></script>
 <script src="tee-studio.js?v=6"></script>
 <script src="smart-builder.js?v=71"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=5"></script>
+<script src="builder-commands.js?v=6"></script>
 <script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
 <script src="hole-generator.js?v=34"></script>

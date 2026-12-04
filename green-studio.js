@@ -802,6 +802,7 @@
         // ANIMATION LOOP UPDATE (called from animate())
         // ====================================================================
         update(dt) {
+            if (window.GreenTestPutt) window.GreenTestPutt.tick();
             // 1. Camera easing
             if (this.camEasing) {
                 let elapsed = performance.now() - this.camEasing.startTime;
@@ -943,6 +944,12 @@
                         hitMesh.scale.set(1.25, 1.25, 1.25);
                         return true;
                     }
+                }
+
+                // Testputt (green-testputt.js): with "Lägg ut bollar" on, a tap on the green in Lutning puts a ball there
+                if (this.activeTab === 'lutning' && window.GreenTestPutt && window.GreenTestPutt.onPointerDown(e, lastHitPoint)) {
+                    if (window.controls) window.controls.enabled = false;
+                    return true;
                 }
 
                 // Check if clicking spline to insert a new node
