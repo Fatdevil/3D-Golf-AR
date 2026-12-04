@@ -5170,7 +5170,8 @@ window.repaintGreenTextureOnly = function(hole) {
 //   'compass' the direction set in the compass (tiltAngle), also kept when Mot flaggan has a flag in the middle
 //   'aim'     an old green tilted at the aim point
 //   'tee'     up towards the back of the green, seen from the tee (the usual back-to-front slope)
-//   'default' none of these (a green drawn before any tee, its flag in the middle): north, so a new green is never flat by accident
+//   'none'    none of these (a green drawn before any tee, its flag in the middle): no direction, so the green stays flat (angle null)
+//             and the studio says so; the hole generator builds its greens this way
 window.greenTiltAngle = function(hole, cx, cz) {
     let gd = (hole && hole.greenData) || {};
     if (gd.tiltToFlag !== false && hole && hole.flag) {
@@ -5183,7 +5184,7 @@ window.greenTiltAngle = function(hole, cx, cz) {
     if (gd.tiltAngle !== undefined) return { angle: gd.tiltAngle, source: 'compass' };
     let tee = hole && hole.tees && (hole.tees.black || hole.tees.white || hole.tees.yellow || hole.tees.red);
     if (tee && Math.hypot(cx - tee.x, cz - tee.z) > 1e-6) return { angle: Math.atan2(cx - tee.x, cz - tee.z), source: 'tee' };
-    return { angle: 0, source: 'default' };
+    return { angle: null, source: 'none' };
 };
 
 // Apply full green pipeline (Painting + Sculpting + Flag update)
@@ -5236,8 +5237,8 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
     let tiltEnabled = (gd.tiltPct !== undefined && gd.tiltPct > 0);
     if (tiltEnabled) {
         let ta = window.greenTiltAngle(hole, polyCentX, polyCentZ);
-        tiltDirX = Math.sin(ta.angle);
-        tiltDirZ = Math.cos(ta.angle);
+        if (ta.angle === null) tiltEnabled = false;   // no direction yet: flat
+        else { tiltDirX = Math.sin(ta.angle); tiltDirZ = Math.cos(ta.angle); }
         let len = Math.sqrt(tiltDirX * tiltDirX + tiltDirZ * tiltDirZ);
         if (len > 0) { tiltDirX /= len; tiltDirZ /= len; }
         tiltMaxDist = 0;

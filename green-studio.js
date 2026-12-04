@@ -520,7 +520,7 @@
 
             // Arrow visibility
             if (this.arrowGroup) {
-                this.arrowGroup.visible = (this.activeTab === 'lutning');
+                this.arrowGroup.visible = (this.activeTab === 'lutning') && this.tiltSource !== 'none';
             }
 
             // Contour lines visibility
@@ -677,9 +677,10 @@
             let tcx = cx, tcz = cz;
             if (dense) { tcx = 0; tcz = 0; for (let p of dense) { tcx += p.x; tcz += p.z; } tcx /= dense.length; tcz /= dense.length; }
             let ta = window.greenTiltAngle ? window.greenTiltAngle(hole, tcx, tcz) : { angle: gd.tiltAngle || 0, source: 'compass' };
-            let angle = ta.angle;
+            let angle = ta.angle === null ? 0 : ta.angle;
             if (ta.source === 'flag') gd.tiltAngle = angle;   // unticking Mot flaggan starts from where it pointed
             this.tiltSource = ta.source;
+            if (this.arrowGroup) this.arrowGroup.visible = this.activeTab === 'lutning' && ta.source !== 'none';   // no direction: no arrow
 
             this.arrowGroup.rotation.y = angle;
 
@@ -690,12 +691,13 @@
             if (needle) needle.style.transform = `rotate(${deg}deg)`;
             if (degText) {
                 let card = this.getCardinalName(deg);
-                degText.textContent = `${deg}° ${card}`;
+                degText.textContent = this.tiltSource === 'none' ? '–' : `${deg}° ${card}`;
                 // Mot flaggan with the flag in the middle of the green: it cannot point anywhere, so say which way it falls instead
                 let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
                 let why = (gd.tiltToFlag !== false && this.tiltSource !== 'flag')
                     ? (this.tiltSource === 'tee' ? (sv ? 'Flaggan står i mitten: lutar från tee' : 'Flag in the middle: tilts from the tee')
-                       : (sv ? 'Flaggan står i mitten: välj riktning' : 'Flag in the middle: pick a direction'))
+                       : this.tiltSource === 'none' ? (sv ? 'Ingen riktning än, så greenen är platt. Välj ett väderstreck eller flytta flaggan från mitten.' : 'No direction yet, so the green is flat. Pick a direction or move the flag off the middle.')
+                       : (sv ? 'Flaggan står i mitten: lutar åt ' + card.toLowerCase() : 'Flag in the middle: tilts ' + card.toLowerCase()))
                     : '';
                 let whyEl = document.getElementById('gs-compass-why');
                 if (whyEl) { whyEl.textContent = why; whyEl.style.display = why ? 'block' : 'none'; }

@@ -462,19 +462,32 @@ const status = function (page) {
       drawn.n === 8 && drawn.closed && /Yta: ~\d+ m²/.test(drawn.hud) && /Omkrets \d+ m/.test(drawn.hud) && /8 punkter/.test(drawn.hud) && /Tryck/.test(drawn.hint) && !/klick/i.test(drawn.hint), JSON.stringify(drawn));
     await tpage.click('#gs-build-green-btn', { force: true });
     await tpage.waitForTimeout(1200);
-    const built = await tpage.evaluate(function () {
-      const h = courseHoles[currentHoleIndex], gd = h.greenData, d = gd.densePts;
-      let cx = 0, cz = 0; d.forEach(function (p) { cx += p.x; cz += p.z; }); cx /= d.length; cz /= d.length;
-      const g = terrainSlopeAt(cx, cz), m = Math.hypot(g.dhdx, g.dhdz);
-      const a = window.GreenStudio.arrowGroup.rotation.y;
-      // the ground rises along the arrow: the gradient points the way the arrow does
-      const along = m > 0 ? (g.dhdx * Math.sin(a) + g.dhdz * Math.cos(a)) / m : 0;
-      return { pct: +(m * 100).toFixed(2), tilt: gd.tiltPct, along: +along.toFixed(3), flagNear: Math.hypot(h.flag.x - cx, h.flag.z - cz) < 1.5,
-               why: document.getElementById('gs-compass-why').textContent, pressed: Array.prototype.filter.call(document.querySelectorAll('[id^="gs-slope-card-"]'), function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.id; }) };
-    });
-    check('Green Studio: a new green (no tee, its flag in the middle) tilts as the panel says, the way the arrow points',
-      Math.abs(built.pct - built.tilt * 100) < 0.3 && Math.abs(Math.abs(built.along) - 1) < 0.05 && built.flagNear && /Flaggan står i mitten/.test(built.why), JSON.stringify(built));
+    const slopeNow = function () {
+      return tpage.evaluate(function () {
+        const h = courseHoles[currentHoleIndex], gd = h.greenData, d = gd.densePts;
+        let cx = 0, cz = 0; d.forEach(function (p) { cx += p.x; cz += p.z; }); cx /= d.length; cz /= d.length;
+        const g = terrainSlopeAt(cx, cz), m = Math.hypot(g.dhdx, g.dhdz);
+        const a = window.GreenStudio.arrowGroup.rotation.y;
+        // the ground rises along the arrow: the gradient points the way the arrow does
+        const along = m > 0 ? (g.dhdx * Math.sin(a) + g.dhdz * Math.cos(a)) / m : 0;
+        return { pct: +(m * 100).toFixed(2), tilt: gd.tiltPct, along: +along.toFixed(3), flagNear: Math.hypot(h.flag.x - cx, h.flag.z - cz) < 1.5, arrow: window.GreenStudio.arrowGroup.visible,
+                 why: document.getElementById('gs-compass-why').textContent, deg: document.getElementById('gs-compass-deg').textContent,
+                 pressed: Array.prototype.filter.call(document.querySelectorAll('[id^="gs-slope-card-"]'), function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.id; }) };
+      });
+    };
+    await tpage.click('#gs-tab-lutning');
+    await tpage.waitForTimeout(300);
+    const built = await slopeNow();
+    check('Green Studio: a new green with no direction yet (no tee, its flag in the middle) is flat, and the studio says so (no arrow, no compass degree)',
+      built.pct < 0.1 && built.flagNear && /greenen är platt/.test(built.why) && !built.arrow && built.deg === '–', JSON.stringify(built));
     check('Green Studio: no slope card is lit when the slope is not one of them (2 % is none of 0,5 / 1,5 / 2,5 / 4)', built.pressed.length === 0, JSON.stringify(built.pressed));
+    await tpage.click('#gs-compass-deg ~ div button:first-child');   // N
+    await tpage.waitForTimeout(500);
+    const north = await slopeNow();
+    check('Green Studio: a direction picked, the green tilts as much as the panel says, the way the arrow points',
+      Math.abs(north.pct - north.tilt * 100) < 0.3 && Math.abs(north.along - 1) < 0.05 && north.arrow && /Nord/.test(north.deg) && north.why === '', JSON.stringify(north));
+    await tpage.click('#gs-tab-form');
+    await tpage.waitForTimeout(300);
     // a long press on a ball takes it away; a short tap does not
     const ballXY = function (i) {
       return tpage.evaluate(function (k) { const m = GreenStudio.handleMeshes[k]; const v = m.getWorldPosition(new THREE.Vector3()).project(camera); const r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }, i);
