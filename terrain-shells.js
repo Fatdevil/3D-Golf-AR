@@ -514,6 +514,116 @@
         return tex;
     }
 
+    // ─── Flowers: meadow flowers on crossed quads in the rough, near the camera ─────────────
+    // The pictures are rendered in Blender (tools/flowers/build_flower_atlas.py -> flowers/flower-atlas.webp): four flowers (poppy,
+    // cornflower, oxeye daisy, buttercup), two of each, seen from the side (the upper 3/4 of a column) and the head from above (the
+    // lower 1/4). Each flower is three upright quads at 60 degrees (the side picture) and one flat quad at the head (the picture from
+    // above, so the flowers still read from the golf camera's height): 8 triangles, one draw call per 16 m chunk.
+    // They grow in patches on rough and deep rough (not semi-rough, not right at the fairway's edge), each patch mostly of one kind,
+    // only in the green worlds (not autumn, winter, desert, moon, volcano). Built like the 2D grass: chunks around the camera.
+    const FLOWER_VERT = WIND_GLSL + `
+        attribute vec3 iBase;     // root (world)
+        attribute vec4 iParam;    // size, yaw, atlas column, shade
+        attribute float aTop;     // 0 the upright quads, 1 the flat quad of the head
+        uniform vec4 uCell[8];    // per column: card height, head height, size of the head picture (m), -
+        uniform vec2 uHead[8];    // per column: the head's offset from the root (x, z) in m
+        uniform float uCols;
+        uniform float uSize;
+        uniform float uWorld;
+        #ifdef CARD_WATER_VERTEX
+        uniform sampler2D uWaterMap;
+        #endif
+        varying vec2 vUv;
+        varying float vDist;
+        varying float vShade;
+        varying vec2 vWaterUv;
+        void main() {
+            vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
+            #ifdef CARD_WATER_VERTEX
+            if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            #endif
+            int ci = int(iParam.z + 0.5);
+            vec4 cell = uCell[ci];
+            vec2 ho = uHead[ci];
+            float s = iParam.x * uSize, H = cell.x * s, t;
+            vec3 l;
+            if (aTop < 0.5) {
+                l = vec3(position.x * H / 3.0, position.y * H, position.z * H / 3.0);   // the side picture is 1 wide : 3 high
+                t = position.y;
+                vUv = vec2((iParam.z + uv.x) / uCols, 0.25 + uv.y * 0.75);
+            } else {
+                float ts = cell.z * s;
+                l = vec3(ho.x * s + position.x * ts, cell.y * s + 0.004 * s, ho.y * s + position.z * ts);
+                t = cell.y / cell.x;
+                vUv = vec2((iParam.z + uv.x) / uCols, uv.y * 0.25);
+            }
+            float c = cos(iParam.y), sn = sin(iParam.y);
+            vec3 wp = iBase + vec3(l.x * c + l.z * sn, l.y, -l.x * sn + l.z * c);
+            float bend = windLean(iBase.xz) * t * t * H * 0.5;   // a stem bends less than a grass blade
+            wp.xz += uWindDir * bend;
+            wp.y -= 0.5 * bend * bend / max(H, 0.01);
+            vShade = iParam.w;
+            vDist = distance(wp, cameraPosition);
+            gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }
+    `;
+    const FLOWER_FRAG = `
+        uniform sampler2D uAtlas;
+        uniform sampler2D uWaterMap;
+        uniform float uMaxDist;
+        uniform vec3 uLightDir;
+        uniform vec3 uDirColor;
+        uniform vec3 uAmbColor;
+        varying vec2 vUv;
+        varying float vDist;
+        varying float vShade;
+        varying vec2 vWaterUv;
+        float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        void main() {
+            if (vDist > uMaxDist) discard;
+            vec4 a = texture2D(uAtlas, vUv);
+            if (a.a < 0.42) discard;
+            #ifndef CARD_WATER_VERTEX
+            if (texture2D(uWaterMap, vWaterUv).r > 0.05) discard;
+            #endif
+            float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
+            if (hash2(gl_FragCoord.xy) > fade) discard;
+            // the pictures are lit softly already: the scene's light scales them like the grass beside them
+            vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
+            gl_FragColor = vec4(a.rgb * vShade * light * 0.9, 1.0);
+        }
+    `;
+    const FLOWER_URL = 'flowers/flower-atlas.webp?v=1', FLOWER_URL_SM = 'flowers/flower-atlas-sm.webp?v=1';
+    const FLOWER_COLS = 8;
+    const FLOWER_KINDS = 4;      // two columns per kind
+    // per column, from flowers/flower-atlas.json: card height, head height, head picture size, head offset x, head offset y (Blender)
+    const FLOWER_CELLS = [
+        [0.536, 0.4471, 0.1148, -0.0107, 0.0033], [0.5373, 0.4485, 0.1148, -0.0111, 0.0018],
+        [0.5695, 0.4899, 0.1013, 0.01, 0.0169], [0.6171, 0.5375, 0.1013, 0.0207, -0.0056],
+        [0.4923, 0.4007, 0.1188, 0.012, 0.0009], [0.4963, 0.4046, 0.1188, 0.0107, 0.0057],
+        [0.4194, 0.3629, 0.0675, -0.0159, 0.0148], [0.4349, 0.3784, 0.0675, -0.0146, -0.0174]
+    ];
+    // per level: reach (m, a phone gets 70 %) and flowers per m² at the heart of a patch (amount 100 %)
+    const FLOWERS = {
+        LOW:  { radius: 28, density: 1.0 },
+        MED:  { radius: 42, density: 1.5 },
+        HIGH: { radius: 65, density: 2.0 }
+    };
+    const FLOWER_CHUNK = 16;
+    const FLOWER_AMOUNT_MIN = 0, FLOWER_AMOUNT_MAX = 3, FLOWER_SIZE_MIN = 0.5, FLOWER_SIZE_MAX = 2;
+    function clampFlowerAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(FLOWER_AMOUNT_MAX, Math.max(FLOWER_AMOUNT_MIN, a)) : 1; }
+    function clampFlowerSize(s) { s = parseFloat(s); return isFinite(s) ? Math.min(FLOWER_SIZE_MAX, Math.max(FLOWER_SIZE_MIN, s)) : 1; }
+    // the worlds without meadow flowers
+    function flowerBiome(b) { return !/^(AUTUMN|WINTER|SNOW|DESERT|MOON|VOLCANO)/.test(String(b || 'ALL')); }
+    // smooth value noise for the patches (0..1), from a hash of the integer grid
+    function flowerHash(x, z) { let h = Math.imul(x + 101, 374761393) ^ Math.imul(z + 7919, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+    function flowerNoise(x, z) {
+        const ix = Math.floor(x), iz = Math.floor(z);
+        let fx = x - ix, fz = z - iz; fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+        const a = flowerHash(ix, iz), b = flowerHash(ix + 1, iz), c = flowerHash(ix, iz + 1), d = flowerHash(ix + 1, iz + 1);
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+    }
+
     // ─── Manager ─────────────────────────────────────────────────
 
     class TerrainShellManager {
@@ -583,6 +693,23 @@
                 }
                 if (localStorage.getItem('golf_grass_cards_semi') === '0') this.cardSemi = false;
             } catch (e) { /* storage blocked: the defaults */ }
+            // Flowers: on by default; ?flowers=0 turns them off (and remembers it), ?flowers=1 on again. Amount 0-300 %, size 50-200 %.
+            let flowerFlag = null;
+            try {
+                const fq = new URLSearchParams(window.location.search).get('flowers');
+                if (fq !== null) localStorage.setItem('golf_flowers', fq === '0' ? '0' : '1');
+                flowerFlag = localStorage.getItem('golf_flowers');
+            } catch (e) { /* storage blocked: stays on */ }
+            this.flowersOn = flowerFlag !== '0';
+            this.flowerAmount = 1; this.flowerSize = 1;
+            try {
+                const fa = localStorage.getItem('golf_flowers_amount'), fs = localStorage.getItem('golf_flowers_size');
+                if (fa !== null) this.flowerAmount = clampFlowerAmount(fa);
+                if (fs !== null) this.flowerSize = clampFlowerSize(fs);
+            } catch (e) { /* storage blocked */ }
+            this.flowers = new Map();   // chunk key -> { mesh, count }
+            this._flowerMat = null;
+            this._flowerBiome = null;
             this.cards = new Map();  // chunk key -> { mesh, count }
             this._cardMat = null;
             this._cardAtlas = null;
@@ -633,7 +760,7 @@
 
         update(time, camera) {
             // (the 2D grass runs on its own: with the 3D grass off it still needs the light, wind and colours below)
-            if (this.shells.length === 0 && !this.cardsOn) return;
+            if (this.shells.length === 0 && !this.cardsOn && !this.flowersOn) return;
 
             // Track and update colors if CURRENT_BIOME_CONFIG changed (for Autumn, Winter, custom color picker)
             let cfg = window.CURRENT_BIOME_CONFIG || {};
@@ -684,6 +811,7 @@
             this.updateWind();
             this._updateBlades(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
             this._updateCards(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
+            this._updateFlowers(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
 
             let curWaterTex = this.waterTex || (typeof window !== 'undefined' ? window.waterTex : null) || this._dummyWaterTex;
 
@@ -1222,6 +1350,7 @@
         _clearCards() {
             for (const c of this.cards.values()) this._dropCardChunk(c);
             this.cards.clear();
+            this._clearFlowers();   // they are placed from the same class map and ground: whatever rebuilds the cards rebuilds them
         }
 
         // The chunks share the template's position and uv attributes: disposing a chunk as it is would delete those GPU
@@ -1353,11 +1482,187 @@
             for (let k = 0; k < want.length && k < 2; k++) this.cards.set(want[k].key, this._buildCardChunk(want[k].i, want[k].j, preset));
         }
 
+        // ── Flowers ──
+        setFlowers(on) {
+            this.flowersOn = !!on;
+            // placed from the class map, like the 2D grass: build it if it was skipped or is out of date
+            if (this.flowersOn && (!this._cls || window._roughMaskDirty)) this._edgeStale = true;
+            if (this.flowersOn) this._ensureEdgeMap();
+            else this._clearFlowers();
+        }
+
+        // amount (0-300 %): the chunks are built again; size (50-200 %): a uniform, live
+        setFlowerTuning(kind, value) {
+            if (kind === 'amount') {
+                const a = clampFlowerAmount(value);
+                if (a !== this.flowerAmount) { this.flowerAmount = a; this._clearFlowers(); }
+            } else if (kind === 'size') {
+                const s = clampFlowerSize(value);
+                if (s !== this.flowerSize) { this.flowerSize = s; this._clearFlowers(); }   // the chunks' bounds grow with the size
+            }
+        }
+
+        // the level: the automatic graphics level's 2D grass cap holds them down too; else MED on a phone, HIGH on a computer
+        flowerLevel() {
+            const order = ['LOW', 'MED', 'HIGH'], q = _isMobile ? 'MED' : 'HIGH', cap = this.cardCap;
+            return cap && order.indexOf(cap) >= 0 && order.indexOf(q) > order.indexOf(cap) ? cap : q;
+        }
+
+        _clearFlowers() {
+            if (!this.flowers) return;
+            for (const c of this.flowers.values()) this._dropFlowerChunk(c);
+            this.flowers.clear();
+        }
+
+        _dropFlowerChunk(c) {   // the template's attributes are shared by every chunk: only the chunk's own are freed
+            if (!c.mesh) return;
+            if (c.mesh.parent) this.scene.remove(c.mesh);
+            const g = c.mesh.geometry;
+            g.deleteAttribute('position'); g.deleteAttribute('uv'); g.deleteAttribute('aTop');
+            g.dispose();
+        }
+
+        _flowerTemplate() {
+            if (this._flowerTpl) return this._flowerTpl;
+            // three upright quads at 0, 60 and 120 degrees (x across -0.5..0.5, y 0 root .. 1 top) and the flat quad of the head
+            // (x, z -0.5..0.5; its picture's top edge towards -z, as it was rendered)
+            const pos = [], uv = [], top = [], idx = [];
+            for (let q = 0; q < 3; q++) {
+                const a = q * Math.PI / 3, c = Math.cos(a), s = Math.sin(a), o = pos.length / 3;
+                [[-0.5, 0], [0.5, 0], [-0.5, 1], [0.5, 1]].forEach(function (p) { pos.push(p[0] * c, p[1], -p[0] * s); uv.push(p[0] + 0.5, p[1]); top.push(0); });
+                idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+            }
+            const o = pos.length / 3;
+            [[-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]].forEach(function (p) { pos.push(p[0], 0, p[1]); uv.push(p[0] + 0.5, 0.5 - p[1]); top.push(1); });
+            idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+            this._flowerTpl = {
+                pos: new THREE.BufferAttribute(new Float32Array(pos), 3), uv: new THREE.BufferAttribute(new Float32Array(uv), 2),
+                top: new THREE.BufferAttribute(new Float32Array(top), 1), idx: idx
+            };
+            return this._flowerTpl;
+        }
+
+        // One chunk of flowers: deterministic per chunk (the same flowers when it is built again)
+        _buildFlowerChunk(ix, iz, preset) {
+            const n = 1024, cls = this._cls, edge = this._edgeData, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
+            const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
+            const tries = Math.round(preset.density * this.flowerAmount * FLOWER_CHUNK * FLOWER_CHUNK);
+            if (tries <= 0) return { mesh: null, count: 0 };
+            const x0 = ix * FLOWER_CHUNK - half, z0 = iz * FLOWER_CHUNK - half;
+            const ck = ix * 4099 + iz + 1234567;
+            const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+            const base = [], param = [];
+            let minY = 1e9, maxY = -1e9;
+            for (let k = 0; k < tries; k++) {
+                const wx = x0 + rnd(k * 9) * FLOWER_CHUNK, wz = z0 + rnd(k * 9 + 1) * FLOWER_CHUNK;
+                // patches: dense where the noise is high, a rare single flower elsewhere
+                const p = flowerNoise(wx / 15 + 31.7, wz / 15 - 12.3) * 0.75 + flowerNoise(wx / 5 - 3.1, wz / 5 + 8.9) * 0.25;
+                const keep = Math.max(0, Math.min(1, (p - 0.6) / 0.15)) + 0.006;
+                if (rnd(k * 9 + 2) >= keep) continue;
+                const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
+                if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
+                const c = cls[cz * n + cx];
+                if (c !== 1 && c !== 2) continue;                                     // rough and deep rough only
+                if (edge && edge[(n - 1 - cz) * n + cx] > 165) continue;               // not within ~2 m of the fairway, green or sand
+                // each patch mostly of one kind (from a coarser grid), a few of the others mixed in
+                const main = Math.floor(flowerHash(Math.floor(wx / 14), Math.floor(wz / 14) + 77) * FLOWER_KINDS);
+                const kind = rnd(k * 9 + 3) < 0.75 ? main : Math.floor(rnd(k * 9 + 4) * FLOWER_KINDS);
+                const col = kind * 2 + (rnd(k * 9 + 5) < 0.5 ? 0 : 1);
+                const y = gh ? gh(wx, wz) : 0;
+                base.push(wx, y, wz);
+                param.push(0.78 + rnd(k * 9 + 6) * 0.4, rnd(k * 9 + 7) * Math.PI * 2, col, 0.88 + rnd(k * 9 + 8) * 0.2);
+                if (y < minY) minY = y; if (y > maxY) maxY = y;
+            }
+            const count = base.length / 3;
+            if (!count) return { mesh: null, count: 0 };
+            const tpl = this._flowerTemplate();
+            const geo = new THREE.InstancedBufferGeometry();
+            geo.setAttribute('position', tpl.pos);
+            geo.setAttribute('uv', tpl.uv);
+            geo.setAttribute('aTop', tpl.top);
+            geo.setIndex(tpl.idx);
+            geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
+            geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(new Float32Array(param), 4));
+            geo.instanceCount = count;
+            const tall = 0.65 * 1.2 * this.flowerSize;
+            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + FLOWER_CHUNK / 2, (minY + maxY) / 2, z0 + FLOWER_CHUNK / 2), FLOWER_CHUNK * 0.71 + (maxY - minY) + tall + 1);
+            const mesh = new THREE.Mesh(geo, this._flowerMat);
+            mesh.frustumCulled = true;
+            mesh.renderOrder = 121;
+            this.scene.add(mesh);
+            return { mesh: mesh, count: count };
+        }
+
+        _flowerMaterial() {
+            if (this._flowerMat) return this._flowerMat;
+            const tex = new THREE.TextureLoader().load(_isMobile ? FLOWER_URL_SM : FLOWER_URL, () => { this._flowerTexReady = true; });
+            tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+            tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+            tex.generateMipmaps = true;
+            const cells = [], heads = [];
+            for (let i = 0; i < FLOWER_COLS; i++) {
+                const c = FLOWER_CELLS[i];
+                cells.push(new THREE.Vector4(c[0], c[1], c[2], 0));
+                heads.push(new THREE.Vector2(c[3], -c[4]));   // Blender's y is the game's -z
+            }
+            this._flowerMat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uAtlas: { value: tex }, uCols: { value: FLOWER_COLS }, uSize: { value: this.flowerSize }, uWorld: { value: window.TERRAIN_SIZE || 600 },
+                    uCell: { value: cells }, uHead: { value: heads },
+                    uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: 40 },
+                    uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
+                    uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }
+                },
+                vertexShader: FLOWER_VERT, fragmentShader: FLOWER_FRAG, side: THREE.DoubleSide,
+                defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
+            });
+            return this._flowerMat;
+        }
+
+        // the chunks within reach of the camera exist (at most two new ones per frame); the rest are dropped
+        _updateFlowers(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB) {
+            const biome = window.ACTIVE_BIOME || 'ALL';
+            if (biome !== this._flowerBiome) { this._flowerBiome = biome; this._clearFlowers(); }
+            const p = FLOWERS[this.flowerLevel()];
+            if (!this.flowersOn || !p || !this._cls || !camera || !flowerBiome(biome) || this.flowerAmount <= 0) { if (this.flowers.size) this._clearFlowers(); return; }
+            const preset = { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density };
+            const u = this._flowerMaterial().uniforms;
+            u.uTime.value = time; u.uWindStr.value = this._windStr; u.uWindDir.value.copy(this._windDir);
+            u.uWaterMap.value = this.waterTex || window.waterTex || this._dummyWaterTex;
+            u.uWorld.value = window.TERRAIN_SIZE || 600;
+            u.uMaxDist.value = preset.radius;
+            u.uSize.value = this.flowerSize;
+            u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
+            if (!this._flowerTexReady) return;   // nothing is drawn until the picture is here (no white squares meanwhile)
+
+            const world = window.TERRAIN_SIZE || 600, half = world / 2, perAxis = Math.ceil(world / FLOWER_CHUNK);
+            const cp = camera.position, reach = preset.radius + FLOWER_CHUNK * 0.71;
+            const want = [], keep = new Set();
+            const i0 = Math.max(0, Math.floor((cp.x - reach + half) / FLOWER_CHUNK)), i1 = Math.min(perAxis - 1, Math.floor((cp.x + reach + half) / FLOWER_CHUNK));
+            const j0 = Math.max(0, Math.floor((cp.z - reach + half) / FLOWER_CHUNK)), j1 = Math.min(perAxis - 1, Math.floor((cp.z + reach + half) / FLOWER_CHUNK));
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+                const d = Math.hypot((i + 0.5) * FLOWER_CHUNK - half - cp.x, (j + 0.5) * FLOWER_CHUNK - half - cp.z);
+                if (d > reach) continue;
+                const key = i * perAxis + j;
+                keep.add(key);
+                if (!this.flowers.has(key)) want.push({ i: i, j: j, key: key, d: d });
+            }
+            for (const [key, c] of this.flowers) if (!keep.has(key)) { this._dropFlowerChunk(c); this.flowers.delete(key); }
+            want.sort(function (a, b) { return a.d - b.d; });
+            for (let k = 0; k < want.length && k < 2; k++) this.flowers.set(want[k].key, this._buildFlowerChunk(want[k].i, want[k].j, preset));
+        }
+
+        flowerCount() {
+            let n = 0;
+            if (this.flowers) for (const c of this.flowers.values()) n += c.count || 0;
+            return n;
+        }
+
         // maskRGBA: the rough mask (srcSize x srcSize, R=rough G=deep B=semi). Builds a coarse "closeness to a border" map:
         // 1 on and next to a border with anything that is not shell grass (fairway, green, sand), fading to 0 over edgeWidth.
         setEdgeMapFromMask(maskRGBA, srcSize) {
             // the map costs several 1024x1024 passes: only built while a feature that uses it is on (else on demand, see _ensureEdgeMap)
-            if (!this.edgeWeighted && !this.bladesOn && !this.cardsOn) { this._edgeStale = true; return; }
+            if (!this.edgeWeighted && !this.bladesOn && !this.cardsOn && !this.flowersOn) { this._edgeStale = true; return; }
             this._edgeStale = false;
             const n = 1024, step = Math.max(1, Math.floor(srcSize / n)), half = step >> 1;
             const worldSize = window.TERRAIN_SIZE || 600;

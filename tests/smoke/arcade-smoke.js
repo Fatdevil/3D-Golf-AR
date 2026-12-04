@@ -25,7 +25,7 @@ const CDN = {
   'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
   'pako.min.js': NM + 'pako/dist/pako.min.js',
 };
-const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary' };
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 
 function chromePath() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
@@ -1520,11 +1520,12 @@ function serve() {
     // the closeness-to-border map the edge-weighted shells use: 1 at a fairway edge, 0 well inside the grass, and the switch reaches the shaders
     const edge = await pp.evaluate(async function () {
       const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
+      const flowersWas = sh.flowersOn; sh.setFlowers(false);   // the flowers use the map too (on by default): off for the lazy check
       window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
       window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       window._roughMaskDirty = false; window.rebuildRoughMask();
-      // with both edge features off (the default) the map is not built; switching one on builds it
+      // with every feature that uses it off the map is not rebuilt (stale; it may exist from the flowers at load); switching one on builds it
       const lazy = { stale: sh._edgeStale === true, w: sh._edgeTex.image.width };
       const off = sh.shells[0].mat.uniforms.uEdgeOn.value; sh.setEdgeWeighted(true);
       lazy.built = sh._edgeTex.image.width === 1024;
@@ -1552,9 +1553,27 @@ function serve() {
       }
       stripInfo.boundsFollow = boundsFollow;
       sh.setEdgeWeighted(false); const back = sh.shells.every(function (q) { return q.mesh.geometry === sh.customGeo; });
+      sh.setFlowers(flowersWas);
       return { lazy: lazy, stripInfo: stripInfo, back: back, size: n, nextToEdge: at(0.3), mid: at(1.5), far: at(20), onFairway: at(-10), off: off, on: on, defaultOff: sh.edgeWeighted === false };
     });
-    checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass; the edge switch reaches the shaders', ok: edge.lazy.stale && edge.lazy.w === 1 && edge.lazy.built && edge.size === 1024 && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0 && edge.onFairway === 255 && edge.off === 0 && edge.on === 1 && edge.defaultOff, detail: JSON.stringify(edge) });
+    checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass; the edge switch reaches the shaders', ok: edge.lazy.stale && (edge.lazy.w === 1 || edge.lazy.w === 1024) && edge.lazy.built && edge.size === 1024 && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0 && edge.onFairway === 255 && edge.off === 0 && edge.on === 1 && edge.defaultOff, detail: JSON.stringify(edge) });
+    // the flowers: built in chunks around the camera on the rough (the right half above), never on the fairway, not in winter
+    const flowers = await pp.evaluate(async function () {
+      const sh = window._terrainShells, biomeWas = window.ACTIVE_BIOME, cam = new THREE.PerspectiveCamera();
+      const defaultOn = sh.flowersOn === true;
+      const run = function (x) { cam.position.set(x, 2, 0); for (let i = 0; i < 80; i++) sh._updateFlowers(cam, 0, 0, 1, 0, 1, 1, 1, 0.5, 0.5, 0.5); };
+      run(150);
+      for (let i = 0; i < 100 && !sh._flowerTexReady; i++) await new Promise(function (r) { setTimeout(r, 100); });
+      sh._clearFlowers(); run(150);
+      const rough = sh.flowerCount();
+      let onFairway = 0, tris = 0;
+      for (const c of sh.flowers.values()) if (c.mesh) { const a = c.mesh.geometry.attributes.iBase.array; for (let i = 0; i < a.length; i += 3) if (a[i] < 0) onFairway++; tris = c.mesh.geometry.index.count / 3; }
+      sh._clearFlowers(); run(-150); const fairway = sh.flowerCount();
+      window.ACTIVE_BIOME = 'WINTER'; run(150); const winter = sh.flowerCount();
+      window.ACTIVE_BIOME = biomeWas; sh._clearFlowers();
+      return { defaultOn: defaultOn, tex: !!sh._flowerTexReady, rough: rough, onFairway: onFairway, fairway: fairway, winter: winter, tris: tris };
+    });
+    checks.push({ name: 'flowers: on by default, 8 triangles each, in patches on the rough only (none on the fairway, none in winter)', ok: flowers.defaultOn && flowers.tex && flowers.rough > 50 && flowers.onFairway === 0 && flowers.fairway === 0 && flowers.winter === 0 && flowers.tris === 8, detail: JSON.stringify(flowers) });
     const si = edge.stripInfo;
     checks.push({ name: 'edge strip: the upper shells only draw the border strip (few triangles, same vertices), the lowest one the whole grid; switching off restores all', ok: si.canopy.every(Boolean) && si.upper > 0 && si.upper < si.shells && si.lowestFull && si.sharesVerts && si.strip > 0 && si.strip < si.full * 0.15 && si.maxAbsX < 16 && si.boundsFollow && edge.back, detail: JSON.stringify(edge.stripInfo) });
     // edge blades: off by default; on, they stand along all four sides of a fairway rectangle (both axes), at the border

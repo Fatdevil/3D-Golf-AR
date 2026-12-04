@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=58"></script>
+<script src="i18n.js?v=59"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=1"></script>
@@ -35,8 +35,8 @@
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
-<script src="terrain-shells.js?v=56"></script>
-<script src="arcade-perf-hud.js?v=2"></script>
+<script src="terrain-shells.js?v=57"></script>
+<script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=12"></script>
 <script src="arcade-tracer-engine.js"></script>
@@ -2178,6 +2178,17 @@
                         <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px;"><button id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
                     </div>
                 </div>
+                <!-- Flowers: meadow flowers in patches in the rough (rendered in Blender: tools/flowers), near the camera; not in autumn, winter, desert -->
+                <div id="flowers-section" style="margin-top:10px; padding-top:8px; border-top:1px solid #334155;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
+                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                    <div id="flowers-tuning" style="display:none; margin-top:6px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_flowers_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: mängd</span><span id="flowers-amount-val" style="color:#4ade80; font-size:9px; font-weight:bold;">100%</span></div>
+                        <input type="range" id="flowers-amount" min="0" max="3" step="0.25" value="1" oninput="setFlowerTuning('amount', this.value, false)" onchange="setFlowerTuning('amount', this.value, true)" style="width:100%; accent-color:#4ade80; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_flowers_size" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: storlek</span><span id="flowers-size-val" style="color:#4ade80; font-size:9px; font-weight:bold;">100%</span></div>
+                        <input type="range" id="flowers-size" min="0.5" max="2" step="0.05" value="1" oninput="setFlowerTuning('size', this.value, false)" onchange="setFlowerTuning('size', this.value, true)" style="width:100%; accent-color:#4ade80; cursor:pointer;">
+                    </div>
+                </div>
             </div>
 
             <!-- light and colour after the picture is drawn (arcade-post.js): off, grade, grade + bloom -->
@@ -3333,7 +3344,7 @@
             const sh = window._terrainShells; if (!sh) return;
             const lift = document.getElementById('grass-tex-lift'), liftVal = document.getElementById('grass-tex-lift-val');
             if (lift && typeof sh.grassTexLift === 'number') { lift.value = String(sh.grassTexLift); if (liftVal) liftVal.textContent = Math.round(sh.grassTexLift * 100) + '%'; }
-            const cur = { edge: sh.edgeWeighted ? '1' : '0', blades: sh.bladesOn ? '1' : '0', cards: sh.cardsOn ? '1' : '0', tex: sh.grassTexOn ? String(sh.grassTexVariant === 2 ? 2 : 1) : '0' };
+            const cur = { edge: sh.edgeWeighted ? '1' : '0', blades: sh.bladesOn ? '1' : '0', cards: sh.cardsOn ? '1' : '0', flowers: sh.flowersOn ? '1' : '0', tex: sh.grassTexOn ? String(sh.grassTexVariant === 2 ? 2 : 1) : '0' };
             // the 2D grass's sliders: shown while it is on, at its values
             const tune = document.getElementById('grass-cards-tuning');
             if (tune) tune.style.display = sh.cardsOn ? 'block' : 'none';
@@ -3353,7 +3364,14 @@
                 const on = sh.cardSemi === b[1];
                 el.style.background = on ? '#4ade80' : '#334155'; el.style.color = on ? '#0f172a' : '#94a3b8';
             });
-            ['edge', 'blades', 'cards', 'tex'].forEach(function(kind) {
+            // the flowers' sliders: shown while they are on
+            const ftune = document.getElementById('flowers-tuning');
+            if (ftune) ftune.style.display = sh.flowersOn ? 'block' : 'none';
+            [['amount', sh.flowerAmount], ['size', sh.flowerSize]].forEach(function(f) {
+                const el = document.getElementById('flowers-' + f[0]), val = document.getElementById('flowers-' + f[0] + '-val');
+                if (el && typeof f[1] === 'number') { el.value = String(f[1]); if (val) val.textContent = Math.round(f[1] * 100) + '%'; }
+            });
+            ['edge', 'blades', 'cards', 'flowers', 'tex'].forEach(function(kind) {
                 ['0', '1', '2'].forEach(function(v) {
                     const b = document.getElementById('grass-x-' + kind + '-' + v); if (!b) return;
                     const on = cur[kind] === v;
@@ -3391,6 +3409,16 @@
             try { localStorage.setItem('golf_grass_cards_' + cls + '_' + kind, String(sh.cardTune[cls][kind])); } catch (e) { /* storage blocked: not remembered */ }
         };
 
+        // The flowers' amount (0-300 %) and size (50-200 %): the label follows the slider, the value is applied when it is let go
+        // (both rebuild the flowers around the camera). Kept in localStorage.
+        window.setFlowerTuning = function(kind, v, apply) {
+            const val = document.getElementById('flowers-' + kind + '-val');
+            if (val) val.textContent = Math.round(parseFloat(v) * 100) + '%';
+            const sh = window._terrainShells; if (!sh || !apply || typeof sh.setFlowerTuning !== 'function') return;
+            sh.setFlowerTuning(kind, v);
+            try { localStorage.setItem('golf_flowers_' + kind, String(kind === 'amount' ? sh.flowerAmount : sh.flowerSize)); } catch (e) { /* storage blocked: not remembered */ }
+        };
+
         // 2D grass on semi-rough or not (on, it takes the rough's amount and height): kept in localStorage
         window.setGrassCardSemi = function(on) {
             const sh = window._terrainShells; if (!sh || typeof sh.setCardSemi !== 'function') return;
@@ -3406,6 +3434,7 @@
                 if (kind === 'edge') { sh.setEdgeWeighted(v === '1'); localStorage.setItem('golf_grass_edge', v === '1' ? '1' : '0'); }
                 else if (kind === 'blades') { sh.setBlades(v === '1'); localStorage.setItem('golf_grass_blades', v === '1' ? '1' : '0'); }
                 else if (kind === 'cards') { if (v === '1' && (window._roughMaskDirty || !window.terrainBiomeData) && window.pCtx) window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data; sh.setCards(v === '1'); localStorage.setItem('golf_grass_cards', v === '1' ? '1' : '0'); }
+                else if (kind === 'flowers') { if (v === '1' && (window._roughMaskDirty || !window.terrainBiomeData) && window.pCtx) window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data; if (typeof sh.setFlowers === 'function') sh.setFlowers(v === '1'); localStorage.setItem('golf_flowers', v === '1' ? '1' : '0'); }
                 else if (kind === 'tex') { sh.setGrassTex(v !== '0', v === '2' ? 2 : 1); localStorage.setItem('golf_grass_tex', v === '2' ? '2' : (v === '1' ? '1' : '0')); }
             } catch (e) { /* storage blocked: the mode still switches, it is just not remembered */ }
             window.syncGrassExtraUI();
@@ -5953,7 +5982,7 @@
     window.rebuildRoughMask = function() {
         if (!window.terrainBiomeData) return;
         // CODEX H3 FIX: If 3D grass is OFF, skip the 16.8M pixel CPU loop and mark dirty (not while the 2D grass is on: it is placed from this mask)
-        if (!window._terrainShells || (window._terrainShells.quality === 'OFF' && !window._terrainShells.cardsOn)) {
+        if (!window._terrainShells || (window._terrainShells.quality === 'OFF' && !window._terrainShells.cardsOn && !window._terrainShells.flowersOn)) {
             window._roughMaskDirty = true;
             return;
         }
