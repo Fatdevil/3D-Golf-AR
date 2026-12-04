@@ -178,7 +178,7 @@
 
     // Back in the builder: once the course is loaded, put things back where they were
     const autorun = params.get('autorun');
-    const editCode = params.get('edit');
+    const editCode = params.get('edit') || params.get('resume');   // resume: the working copy of that course (arcade-save.js)
     if ((autorun === 'edit_build' || autorun === 'build') && editCode) {
         const r = api.pending(editCode);
         if (r) {

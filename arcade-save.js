@@ -658,13 +658,22 @@
     window.canEditLoadedCourse = function () {
         return window._loadedCanEdit === true;   // the server says whether the course is yours (its owner's id is not sent)
     };
-    window.openBuilderForLoadedCourse = function (ask) {
+    window.openBuilderForLoadedCourse = async function (ask) {
         if (!window.canEditLoadedCourse() || !window._loadedShareCode) return;
         const tr = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
         if (ask && !confirm(tr('sp_leave_round', 'Lämna rundan och gå till byggaren?'))) return;
-        // the copy a published course is played from (saveAndPlay) is not what is built on: back to the course itself
-        const code = window._loadedPlayCopyOf || window._loadedShareCode;
-        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + code;
+        // the copy a published course is played from (saveAndPlay) is not what is built on: back to the course itself. Its edits that are
+        // not published yet are in this device's working copy (saveAndPlay brought it up to date): when that copy is the course's, the
+        // builder opens it (autorun=edit_build with no edit code loads the working copy); otherwise the course as it is on the server.
+        const orig = window._loadedPlayCopyOf;
+        if (orig) {
+            let local = null;
+            try { local = window.ArcadeStorage && window.ArcadeStorage.loadFullDraft ? await window.ArcadeStorage.loadFullDraft('quick_draft') : null; } catch (e) { local = null; }
+            const mine = !!(local && local._fullSave && local.edit_code === orig);
+            window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&' + (mine ? 'resume=' : 'edit=') + encodeURIComponent(orig);
+            return;
+        }
+        window.location.href = 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + window._loadedShareCode;
     };
     window.refreshBuilderButtons = function () {
         const can = window.canEditLoadedCourse() && !!window._loadedShareCode && !window._isRangeMode;
@@ -698,6 +707,9 @@
             currentEditCode = origCode;
             window._editIsPublished = true; // publishCourse's own bookkeeping must not turn the original into a draft
             if (saved && playCode) { try { localStorage.setItem('golfPlayCopy_' + origCode, playCode); } catch (e) {} }
+            // the edits not yet published live in this device's working copy of the course (the play copy is only played):
+            // it is brought up to date now, under the course's own code, so the builder comes back to them after the round
+            if (saved && typeof window.saveQuickDraft === 'function') { try { await window.saveQuickDraft(true); } catch (e) {} }
         }
         window._savingForPlay = false;
         window._savingPlayCopy = false;

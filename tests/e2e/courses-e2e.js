@@ -181,6 +181,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     // 7b. "Testa hålet": from the published course's builder one hole is played on its own, and "Tillbaka till bygget" opens the
     //     course itself (not the copy it was played from) at the same hole step, Green Studio tab and camera
     await open('autorun=edit_build&edit=' + code, 6000);
+    // an edit that is not published: it is tested on the play copy and must still be in the builder afterwards
+    const edited = await page.evaluate(function () { const p0 = courseHoles[0].par; window.changeHolePar(p0 >= 6 ? -1 : 1); return { from: p0, to: courseHoles[0].par, dirty: !!window._serverDirty }; });
     const where = await page.evaluate(function () {
       window.selectHoleComponent('GREEN');
       window.GreenStudio.setTab('lutning');
@@ -205,11 +207,14 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.waitForFunction(function () { return window._courseLoading === false && !!(window.TestHole && window.TestHole.restored); }, null, { timeout: 120000 });
     await wait(500);
     const back = await page.evaluate(function () {
-      return { search: location.search, sb: window._smartBuilderType, tab: window.GreenStudio.activeTab, open: window.GreenStudio.isOpen,
+      return { code: currentEditCode, published: !!window._editIsPublished, par: courseHoles[0].par, dirty: !!window._serverDirty, search: location.search, sb: window._smartBuilderType, tab: window.GreenStudio.activeTab, open: window.GreenStudio.isOpen,
                p: [camera.position.x, camera.position.y, camera.position.z], t: [controls.target.x, controls.target.y, controls.target.z] };
     });
     const near = function (a, b) { return a.every(function (v, i) { return Math.abs(v - b[i]) < 0.5; }); };
-    check('Tillbaka till bygget: the published course itself opens, not its play copy', back.search.indexOf('edit=' + code) > 0, back.search);
+    const afterRow = (await pool.query('SELECT version, is_draft FROM courses WHERE share_code = $1', [code])).rows[0];
+    check('Tillbaka till bygget: the published course itself opens (not its play copy), with the edit just tested still there and not published',
+      back.code === code && back.published && back.par === edited.to && edited.to !== edited.from && back.dirty && afterRow.version === 3 && afterRow.is_draft === false,
+      JSON.stringify({ edited: edited, back: { code: back.code, published: back.published, par: back.par, dirty: back.dirty, search: back.search }, row: afterRow }));
     check('Tillbaka till bygget: the same hole step, Green Studio tab and camera as before the test', back.sb === 'GREEN' && back.open && back.tab === 'lutning' && near(back.p, where.p) && near(back.t, where.t), JSON.stringify([where, back]));
 
     // deleting a course takes its play copy with it (and leaves other courses' copies alone)
