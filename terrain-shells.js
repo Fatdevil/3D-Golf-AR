@@ -179,8 +179,9 @@
     // cornflower, oxeye daisy, buttercup), two of each, seen from the side (the upper 3/4 of a column) and the head from above (the
     // lower 1/4). Each flower is three upright quads at 60 degrees (the side picture) and one flat quad at the head (the picture from
     // above, so the flowers still read from the golf camera's height): 8 triangles, one draw call per 16 m chunk.
-    // They grow in patches on rough and deep rough (not semi-rough, not right at the fairway's edge), each patch mostly of one kind,
-    // only in the green worlds (not autumn, winter, desert, moon, volcano). Built like the 2D grass: chunks around the camera.
+    // They grow only where the course's designer painted them with the flower brush (window.flowerMask, 1024 x 1024: 0 none, 1 mixed,
+    // 2-5 one kind), on grass (not on fairway, green, sand or tee), only in the green worlds (not autumn, winter, desert, moon,
+    // volcano). A course without painted flowers has none. Built like the 2D grass: chunks around the camera.
     const FLOWER_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // root (world)
         attribute vec4 iParam;    // size, yaw, atlas column, shade
@@ -275,14 +276,8 @@
     function clampFlowerSize(s) { s = parseFloat(s); return isFinite(s) ? Math.min(FLOWER_SIZE_MAX, Math.max(FLOWER_SIZE_MIN, s)) : 1; }
     // the worlds without meadow flowers
     function flowerBiome(b) { return !/^(AUTUMN|WINTER|SNOW|DESERT|MOON|VOLCANO)/.test(String(b || 'ALL')); }
-    // smooth value noise for the patches (0..1), from a hash of the integer grid
+    // a hash of the integer grid (0..1): the main kind of a mixed patch
     function flowerHash(x, z) { let h = Math.imul(x + 101, 374761393) ^ Math.imul(z + 7919, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-    function flowerNoise(x, z) {
-        const ix = Math.floor(x), iz = Math.floor(z);
-        let fx = x - ix, fz = z - iz; fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
-        const a = flowerHash(ix, iz), b = flowerHash(ix + 1, iz), c = flowerHash(ix, iz + 1), d = flowerHash(ix + 1, iz + 1);
-        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
-    }
 
 
     // ─── Manager ─────────────────────────────────────────────────
@@ -658,6 +653,19 @@
             this.flowers.clear();
         }
 
+        // the painted flowers changed in a box (world x0..x1, z0..z1): only the chunks it touches are built again
+        flowersChanged(x0, z0, x1, z1) {
+            if (!this.flowers) return;
+            if (x0 === undefined) { this._clearFlowers(); return; }
+            const world = window.TERRAIN_SIZE || 600, half = world / 2, perAxis = Math.ceil(world / FLOWER_CHUNK);
+            const i0 = Math.floor((x0 - 1 + half) / FLOWER_CHUNK), i1 = Math.floor((x1 + 1 + half) / FLOWER_CHUNK);
+            const j0 = Math.floor((z0 - 1 + half) / FLOWER_CHUNK), j1 = Math.floor((z1 + 1 + half) / FLOWER_CHUNK);
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+                const key = i * perAxis + j, c = this.flowers.get(key);
+                if (c) { this._dropFlowerChunk(c); this.flowers.delete(key); }
+            }
+        }
+
         _dropFlowerChunk(c) {   // the template's attributes are shared by every chunk: only the chunk's own are freed
             if (!c.mesh) return;
             if (c.mesh.parent) this.scene.remove(c.mesh);
@@ -688,29 +696,46 @@
 
         // One chunk of flowers: deterministic per chunk (the same flowers when it is built again)
         _buildFlowerChunk(ix, iz, preset) {
-            const n = 1024, cls = this._cls, edge = this._edgeData, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
+            const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
+            // where the flowers grow is painted by the course's designer (window.flowerMask, the flower brush in the builder): a course
+            // without painted flowers has none
+            const fm = window.flowerMask, fd = fm && fm.data, fn = fm && fm.n;
+            if (!fd || !fm.painted) return { mesh: null, count: 0 };
+            const fcell = world / fn;
             const tries = Math.round(preset.density * this.flowerAmount * FLOWER_CHUNK * FLOWER_CHUNK);
             if (tries <= 0) return { mesh: null, count: 0 };
             const x0 = ix * FLOWER_CHUNK - half, z0 = iz * FLOWER_CHUNK - half;
+            // nothing painted in this chunk (with the edge jitter's margin): no tries at all
+            {
+                let any = false;
+                const a0 = Math.max(0, Math.floor((x0 - 1 + half) / fcell)), a1 = Math.min(fn - 1, Math.floor((x0 + FLOWER_CHUNK + 1 + half) / fcell));
+                const b0 = Math.max(0, Math.floor((z0 - 1 + half) / fcell)), b1 = Math.min(fn - 1, Math.floor((z0 + FLOWER_CHUNK + 1 + half) / fcell));
+                for (let b = b0; b <= b1 && !any; b++) for (let a = a0; a <= a1; a++) if (fd[b * fn + a]) { any = true; break; }
+                if (!any) return { mesh: null, count: 0 };
+            }
             const ck = ix * 4099 + iz + 1234567;
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [];
             let minY = 1e9, maxY = -1e9;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 9) * FLOWER_CHUNK, wz = z0 + rnd(k * 9 + 1) * FLOWER_CHUNK;
-                // patches: dense where the noise is high, a rare single flower elsewhere
-                const p = flowerNoise(wx / 15 + 31.7, wz / 15 - 12.3) * 0.75 + flowerNoise(wx / 5 - 3.1, wz / 5 + 8.9) * 0.25;
-                const keep = Math.max(0, Math.min(1, (p - 0.6) / 0.15)) + 0.006;
-                if (rnd(k * 9 + 2) >= keep) continue;
+                // the painted mask, read a little off the spot (up to 0.7 m) so the painted edge is ragged, not a row of cells
+                const jx = wx + (rnd(k * 9 + 2) - 0.5) * 1.4, jz = wz + (flowerHash(k, ck) - 0.5) * 1.4;
+                const mx = Math.floor((jx + half) / fcell), mz = Math.floor((jz + half) / fcell);
+                if (mx < 0 || mz < 0 || mx >= fn || mz >= fn) continue;
+                const v = fd[mz * fn + mx];
+                if (!v) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
-                const c = cls[cz * n + cx];
-                if (c !== 1 && c !== 2) continue;                                     // rough and deep rough only
-                if (edge && edge[(n - 1 - cz) * n + cx] > 165) continue;               // not within ~2 m of the fairway, green or sand
-                // each patch mostly of one kind (from a coarser grid), a few of the others mixed in
-                const main = Math.floor(flowerHash(Math.floor(wx / 14), Math.floor(wz / 14) + 77) * FLOWER_KINDS);
-                const kind = rnd(k * 9 + 3) < 0.75 ? main : Math.floor(rnd(k * 9 + 4) * FLOWER_KINDS);
+                if (!cls[cz * n + cx]) continue;   // on grass only (rough, deep rough, semi-rough): never on fairway, green, sand or tee
+                // v 1: mixed (each patch mostly of one kind, from a coarser grid, a few others mixed in); v 2-5: that kind only
+                let kind;
+                if (v >= 2) kind = Math.min(FLOWER_KINDS - 1, v - 2);
+                else {
+                    const main = Math.floor(flowerHash(Math.floor(wx / 14), Math.floor(wz / 14) + 77) * FLOWER_KINDS);
+                    kind = rnd(k * 9 + 3) < 0.75 ? main : Math.floor(rnd(k * 9 + 4) * FLOWER_KINDS);
+                }
                 const col = kind * 2 + (rnd(k * 9 + 5) < 0.5 ? 0 : 1);
                 const y = gh ? gh(wx, wz) : 0;
                 base.push(wx, y, wz);
@@ -768,7 +793,7 @@
             const biome = window.ACTIVE_BIOME || 'ALL';
             if (biome !== this._flowerBiome) { this._flowerBiome = biome; this._clearFlowers(); }
             const p = FLOWERS[this.flowerLevel()];
-            if (!this.flowersOn || !p || !this._cls || !camera || !flowerBiome(biome) || this.flowerAmount <= 0) { if (this.flowers.size) this._clearFlowers(); return; }
+            if (!this.flowersOn || !p || !this._cls || !camera || !flowerBiome(biome) || this.flowerAmount <= 0 || !window.flowerMask || !window.flowerMask.painted) { if (this.flowers.size) this._clearFlowers(); return; }
             const preset = { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density };
             const u = this._flowerMaterial().uniforms;
             u.uTime.value = time; u.uWindStr.value = this._windStr; u.uWindDir.value.copy(this._windDir);

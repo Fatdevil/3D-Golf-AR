@@ -20,9 +20,10 @@
 
     // every hole with all of its editable definitions (greens, fairways, bunkers, tee boxes): what the builder needs to open it again
     window.serializeHolesFull = function () {
-        return courseHoles.map(h => ({
+        return courseHoles.map((h, hi) => ({
             par: h.par, 
             tees: h.tees,
+            flowers: hi === 0 && window.FlowerPaint ? window.FlowerPaint.encode() : null,   // the painted flowers (arcade-flowers.js), once, on the first hole
             flag: h.flag ? {x: h.flag.x, y: h.flag.y, z: h.flag.z} : null,
             aimPoint: h.aimPoint ? {x: h.aimPoint.x, y: h.aimPoint.y, z: h.aimPoint.z} : null,
             plannedGreen: h.plannedGreen ? {x: h.plannedGreen.x, z: h.plannedGreen.z, r: h.plannedGreen.r} : null,
@@ -836,8 +837,9 @@
         
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         // a draft is opened in the builder again, so it keeps every editable definition; a published course only needs what is played
-        let dumpHoles = options.isDraft ? window.serializeHolesFull() : courseHoles.map(h => ({
+        let dumpHoles = options.isDraft ? window.serializeHolesFull() : courseHoles.map((h, hi) => ({
             par: h.par, tees: h.tees, flag: h.flag ? {x: h.flag.x, y: h.flag.y, z: h.flag.z} : null,
+            flowers: hi === 0 && window.FlowerPaint ? window.FlowerPaint.encode() : null,
             panorama: h.panorama || null,
             surrounding: h.surrounding || null,
             surroundConfig: h.surroundConfig || null,

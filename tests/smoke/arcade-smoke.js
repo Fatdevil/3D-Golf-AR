@@ -1534,11 +1534,15 @@ function serve() {
       return out;
     });
     checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass', ok: edge.lazy.built && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0, detail: JSON.stringify(edge) });
-    // the flowers: built in chunks around the camera on the rough (the right half above), never on the fairway, not in winter
+    // the flowers grow only where they are painted (arcade-flowers.js): none on a course without painted flowers; painted on the rough (the
+    // right half above) they are built in chunks around the camera, painted over the fairway (the left half) none grow, nor in winter
     const flowers = await pp.evaluate(async function () {
       const sh = window._terrainShells, biomeWas = window.ACTIVE_BIOME, cam = new THREE.PerspectiveCamera();
       const defaultOn = sh.flowersOn === true;
       const run = function (x) { cam.position.set(x, 2, 0); for (let i = 0; i < 80; i++) sh._updateFlowers(cam, 0, 0, 1, 0, 1, 1, 1, 0.5, 0.5, 0.5); };
+      const FP = window.FlowerPaint, maskWas = FP.encode();
+      FP.clear(); run(150); const unpainted = sh.flowerCount();
+      FP.paint(150, 0, 25, 1); FP.paint(-150, 0, 25, 2);
       run(150);
       for (let i = 0; i < 100 && !sh._flowerTexReady; i++) await new Promise(function (r) { setTimeout(r, 100); });
       sh._clearFlowers(); run(150);
@@ -1548,9 +1552,14 @@ function serve() {
       sh._clearFlowers(); run(-150); const fairway = sh.flowerCount();
       window.ACTIVE_BIOME = 'WINTER'; run(150); const winter = sh.flowerCount();
       window.ACTIVE_BIOME = biomeWas; sh._clearFlowers();
-      return { defaultOn: defaultOn, tex: !!sh._flowerTexReady, rough: rough, onFairway: onFairway, fairway: fairway, winter: winter, tris: tris };
+      // outside the painted disc: none
+      let outside = 0; run(150); for (const c of sh.flowers.values()) if (c.mesh) { const a = c.mesh.geometry.attributes.iBase.array; for (let i = 0; i < a.length; i += 3) if (Math.hypot(a[i] - 150, a[i + 2]) > 26.5) outside++; }
+      // erased: gone again (only the chunks the brush touched are built again)
+      FP.paint(150, 0, 26, 0); run(150); const erased = sh.flowerCount();
+      FP.decode(maskWas); sh._clearFlowers();
+      return { defaultOn: defaultOn, tex: !!sh._flowerTexReady, unpainted: unpainted, rough: rough, onFairway: onFairway, fairway: fairway, winter: winter, tris: tris, outside: outside, erased: erased };
     });
-    checks.push({ name: 'flowers: on by default, 8 triangles each, in patches on the rough only (none on the fairway, none in winter)', ok: flowers.defaultOn && flowers.tex && flowers.rough > 50 && flowers.onFairway === 0 && flowers.fairway === 0 && flowers.winter === 0 && flowers.tris === 8, detail: JSON.stringify(flowers) });
+    checks.push({ name: 'flowers: only where painted (none on an unpainted course, none outside the painted disc, gone when erased), 8 triangles each, on grass only (none on the fairway, none in winter)', ok: flowers.defaultOn && flowers.tex && flowers.unpainted === 0 && flowers.rough > 50 && flowers.outside === 0 && flowers.erased === 0 && flowers.onFairway === 0 && flowers.fairway === 0 && flowers.winter === 0 && flowers.tris === 8, detail: JSON.stringify(flowers) });
     // painted tufts: on by default; chunks of tufts stand on the grass (the right half, the left is fairway) around the camera, the painted
     // atlas from Blender loads (shade, straw, ink, coverage), the shader compiles, dropping a chunk keeps the shared template buffers, and
     // the menu buttons switch and remember them

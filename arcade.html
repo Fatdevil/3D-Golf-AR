@@ -35,7 +35,8 @@
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
-<script src="terrain-shells.js?v=57"></script>
+<script src="arcade-flowers.js?v=1"></script>
+<script src="terrain-shells.js?v=58"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=12"></script>
@@ -1479,16 +1480,68 @@
                     document.getElementById('props-mode-polygon').style.color = mode === 'POLYGON' ? '#0f172a' : '#94a3b8';
                     
                     document.getElementById('props-polygon-actions').style.display = mode === 'POLYGON' ? 'block' : 'none';
+                    var fb = document.getElementById('props-mode-flowers');
+                    if (fb) { fb.style.background = mode === 'FLOWERS' ? '#f472b6' : '#334155'; fb.style.color = mode === 'FLOWERS' ? '#0f172a' : '#94a3b8'; }
+                    var fa = document.getElementById('props-flowers-actions');
+                    if (fa) fa.style.display = mode === 'FLOWERS' ? 'block' : 'none';
+                    if (mode === 'FLOWERS' && typeof window.syncFlowerBrushUI === 'function') window.syncFlowerBrushUI();
+                    // the brush size and its circle on the ground: the same as the other brushes
+                    var sg = document.getElementById('sculpt-settings-group');
+                    if (sg && typeof currentTool !== 'undefined' && currentTool === 'PROPS') sg.style.display = (mode === 'BRUSH' || mode === 'FLOWERS') ? 'flex' : 'none';
                     if(mode === 'POLYGON' && !wasPolygon && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
                 }
+                // the flower brush's panel (arcade-flowers.js): the kind (1 mixed, 2 poppy, 3 cornflower, 4 oxeye daisy, 5 buttercup), paint or erase
+                var FLOWER_NAMES = { 1: ['Blandat', 'Mixed'], 2: ['Vallmo', 'Poppy'], 3: ['Blåklint', 'Cornflower'], 4: ['Prästkrage', 'Oxeye daisy'], 5: ['Smörblomma', 'Buttercup'] };
+                function flowerSv() { return !(window.getGolfLanguage && window.getGolfLanguage() === 'en'); }
+                window.syncFlowerBrushUI = function () {
+                    var FP = window.FlowerPaint; if (!FP) return;
+                    for (var k = 1; k <= 5; k++) { var b = document.getElementById('flower-kind-' + k); if (b) { b.style.background = FP.kind === k && !FP.erase ? '#f472b6' : '#334155'; } }
+                    var lab = document.getElementById('flower-kind-label');
+                    if (lab) lab.textContent = FP.erase ? (flowerSv() ? 'Suddar blommor' : 'Erasing flowers') : FLOWER_NAMES[FP.kind][flowerSv() ? 0 : 1];
+                    var p = document.getElementById('flower-mode-paint'), e = document.getElementById('flower-mode-erase');
+                    if (p) { p.style.background = FP.erase ? '#334155' : '#4ade80'; p.style.color = FP.erase ? '#94a3b8' : '#0f172a'; }
+                    if (e) { e.style.background = FP.erase ? '#ef4444' : '#334155'; e.style.color = FP.erase ? '#fff' : '#94a3b8'; }
+                    var cnt = document.getElementById('flower-count');
+                    if (cnt) { var m2 = Math.round(FP.count() * Math.pow((window.TERRAIN_SIZE || 600) / FP.N, 2)); cnt.textContent = m2 ? (flowerSv() ? 'Blommor på ca ' : 'Flowers on about ') + m2 + ' m²' : (flowerSv() ? 'Inga blommor på banan' : 'No flowers on the course'); }
+                };
+                window.setFlowerBrush = function (kind) { if (!window.FlowerPaint) return; window.FlowerPaint.kind = kind; window.FlowerPaint.erase = false; window.syncFlowerBrushUI(); };
+                window.setFlowerErase = function (on) { if (!window.FlowerPaint) return; window.FlowerPaint.erase = !!on; window.syncFlowerBrushUI(); };
+                // every painted flower off the course: one undo step
+                window.clearAllFlowers = function () {
+                    var FP = window.FlowerPaint; if (!FP || !FP.count()) return;
+                    if (typeof window.saveUndoState === 'function') window.saveUndoState();
+                    FP.clear();
+                    window.syncFlowerBrushUI();
+                    if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1000);
+                };
             </script>
             <button type="button" onclick="openBackdropMap()" data-i18n="bd_button" style="width:100%; margin-bottom:6px; background:#1e293b; color:#e2e8f0; border:1px solid #f59e0b; border-radius:6px; padding:6px 8px; font-weight:bold; font-size:11px; cursor:pointer;">🏔️ Bakgrund (berg, hav, båtar)</button>
             <div style="display:flex; gap:4px; margin-bottom:6px;">
                 <button id="props-mode-single" onclick="setPropsMode('SINGLE')" style="flex:1; background:#4ade80; color:#0f172a; border:none; padding:6px 4px; font-size:10px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_single">🖱️ ENSKILD</span></button>
                 <button id="props-mode-brush" onclick="setPropsMode('BRUSH')" style="display:none; flex:1; background:#334155; color:#94a3b8; border:none; padding:6px 4px; font-size:10px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_brushmode">🖌️ PENSEL</span></button>
                 <button id="props-mode-polygon" onclick="setPropsMode('POLYGON')" style="flex:1; background:#334155; color:#94a3b8; border:none; padding:6px 4px; font-size:10px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_polygon">📐 POLYGON</span></button>
+                <button id="props-mode-flowers" onclick="setPropsMode('FLOWERS')" style="flex:1; background:#334155; color:#94a3b8; border:none; padding:6px 4px; font-size:10px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_flowers">🌼 Blommor</span></button>
             </div>
             
+            <!-- the flower brush (arcade-flowers.js): paints where the meadow flowers grow, on grass only; right-click or Sudda erases -->
+            <div id="props-flowers-actions" style="display:none; margin-bottom:6px;">
+                <div data-i18n="tb_flowers_hint" style="color:#94a3b8; font-size:9px; margin-bottom:6px;">Måla var blommorna ska växa (bara på gräs). Högerklick suddar. Penselns storlek ställs nedan.</div>
+                <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:3px; margin-bottom:6px;">
+                    <button id="flower-kind-1" onclick="setFlowerBrush(1)" data-i18n-title="tb_flower_mixed" title="Blandat" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">💐</button>
+                    <button id="flower-kind-2" onclick="setFlowerBrush(2)" data-i18n-title="tb_flower_poppy" title="Vallmo" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌺</button>
+                    <button id="flower-kind-3" onclick="setFlowerBrush(3)" data-i18n-title="tb_flower_cornflower" title="Blåklint" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">💠</button>
+                    <button id="flower-kind-4" onclick="setFlowerBrush(4)" data-i18n-title="tb_flower_daisy" title="Prästkrage" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌼</button>
+                    <button id="flower-kind-5" onclick="setFlowerBrush(5)" data-i18n-title="tb_flower_buttercup" title="Smörblomma" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌕</button>
+                </div>
+                <div id="flower-kind-label" style="color:#4ade80; font-size:10px; font-weight:bold; margin-bottom:6px;"></div>
+                <div style="display:flex; gap:4px; margin-bottom:4px;">
+                    <button id="flower-mode-paint" onclick="setFlowerErase(false)" style="flex:1; background:#4ade80; color:#0f172a; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_paint">Måla</span></button>
+                    <button id="flower-mode-erase" onclick="setFlowerErase(true)" style="flex:1; background:#334155; color:#94a3b8; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_erase">Sudda</span></button>
+                </div>
+                <button id="flower-clear-all" onclick="clearAllFlowers()" style="width:100%; background:#7f1d1d; color:#fecaca; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_clear">Ta bort alla blommor</span></button>
+                <div id="flower-count" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
+            </div>
+
             <div id="props-polygon-actions" style="display:none; margin-bottom:6px;">
                 <div style="display:flex; gap:4px; margin-bottom:4px;">
                     <button onclick="if(window.undoPolygonPoint) window.undoPolygonPoint();" style="flex:1; background:#334155; color:#94a3b8; border:none; padding:8px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_undopoint">↩️ Ångra punkt</span></button>
@@ -11919,12 +11972,14 @@
             texTiles: texTiles,
             blocks: blocksCopy, 
             trees: treesCopy,
-            holes: holesCopy
+            holes: holesCopy,
+            flowers: window.FlowerPaint ? window.FlowerPaint.encode() : null   // the painted flowers (arcade-flowers.js), as runs
         };
     }
 
     function applyEditorState(state) {
         if (!state) return;
+        if ('flowers' in state && window.FlowerPaint) { window.FlowerPaint.decode(state.flowers); if (typeof window.syncFlowerBrushUI === 'function') window.syncFlowerBrushUI(); }
         window._terrainRevision = (window._terrainRevision || 0) + 1;   // undo/redo can bring back other ground: the slope view rebuilds
         // Cancel any pending hole auto-advance timer immediately
         if (window._autoAdvanceTimer) {
@@ -12807,7 +12862,7 @@
             controls.enabled = false;
         } else if(currentTool === 'TEST_PUTT') {
             // Legacy handler — no longer reachable from UI
-        } else if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && window._propsToolMode === 'BRUSH') || currentTool === 'RAMP') {
+        } else if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || currentTool === 'RAMP') {
             if (e.button !== 0 && e.button !== 2) return; // SF-08: Only Left & Right buttons mutate terrain
             // Platta till: Alt-click takes the height under the cursor as the level to flatten to, without a stroke
             if (currentTool === 'FLATTEN' && e.altKey && e.button === 0 && lastHitPoint) {
@@ -12959,7 +13014,7 @@
         window.rampSnapshotHeights = null;
         window.rampStartPt = null;
         
-        if (currentTool === 'COLORIZE' || (currentTool === 'PROPS' && window._propsToolMode === 'BRUSH')) {
+        if (currentTool === 'COLORIZE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS'))) {
             if (options.save) debounceSaveCourse(1500);
         } else if (currentTool === 'PAINT') {
             if (typeof pCtx !== 'undefined') window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -13619,7 +13674,7 @@
         safeSetDisplay('smart-green-action-panel', (toolName === 'SMART_BUILDER') ? 'flex' : 'none');
         
         safeSetDisplay('putt-settings-group', (toolName === 'TEST_PUTT') ? 'flex' : 'none');
-        safeSetDisplay('sculpt-settings-group', (toolName === 'SCULPT' || toolName === 'SMOOTH' || toolName === 'FLATTEN' || (toolName === 'PAINT' && window._paintToolMode !== 'POLYGON') || toolName === 'WATER' || toolName === 'RIDGE' || toolName === 'NOISE' || (toolName === 'PROPS' && window._propsToolMode === 'BRUSH') || toolName === 'RAMP' || toolName === 'COLORIZE') ? 'flex' : 'none');
+        safeSetDisplay('sculpt-settings-group', (toolName === 'SCULPT' || toolName === 'SMOOTH' || toolName === 'FLATTEN' || (toolName === 'PAINT' && window._paintToolMode !== 'POLYGON') || toolName === 'WATER' || toolName === 'RIDGE' || toolName === 'NOISE' || (toolName === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || toolName === 'RAMP' || toolName === 'COLORIZE') ? 'flex' : 'none');
         
         safeSetDisplay('ramp-settings', (toolName === 'RAMP') ? 'flex' : 'none');
         safeSetDisplay('noise-pattern-group', (toolName === 'NOISE') ? 'flex' : 'none');
@@ -13947,6 +14002,7 @@
             h.surrounding = null;
             h.surroundConfig = null;
             h.surroundVeg = null;
+            if (i === 0 && window.FlowerPaint) window.FlowerPaint.clear();   // a new course has no painted flowers
             if (h.envObjects) {
                 h.envObjects.forEach(obj => { if(obj && obj.mesh) scene.remove(obj.mesh); });
                 h.envObjects = [];
@@ -14341,7 +14397,7 @@
                     poolsToRebuild.forEach(type => rebuildInstancePool(type));
                 }
                 
-                if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && window._propsToolMode === 'BRUSH') || currentTool === 'RAMP' || currentTool === 'SPLINE' || currentTool === 'COLORIZE') {
+                if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || currentTool === 'RAMP' || currentTool === 'SPLINE' || currentTool === 'COLORIZE') {
                     sculptBrushCursor.visible = true;
                     sculptBrushCursor.position.copy(intersects[0].point);
                     sculptBrushCursor.position.y += 0.5;
@@ -15331,6 +15387,19 @@
     function applySculpting(dt = 0.01667) {
         if (!isSculpting || !lastHitPoint) {
             previousFrameHitPoint = null;
+            return;
+        }
+        // the flower brush (arcade-flowers.js): a disc along the stroke, from the last point to this one; right-click (or Sudda) erases
+        if (currentTool === 'PROPS' && window._propsToolMode === 'FLOWERS') {
+            const FP = window.FlowerPaint;
+            if (!FP) return;
+            const fa = previousFrameHitPoint || lastHitPoint, fb = lastHitPoint, fr = currentBrushSize;
+            const fv = (sculptDirection === -1 || FP.erase) ? 0 : FP.kind;
+            const steps = Math.max(1, Math.ceil(Math.hypot(fb.x - fa.x, fb.z - fa.z) / Math.max(0.3, fr * 0.4)));
+            let ch = false;
+            for (let k = 1; k <= steps; k++) { const t = k / steps; if (FP.paint(fa.x + (fb.x - fa.x) * t, fa.z + (fb.z - fa.z) * t, fr, fv)) ch = true; }
+            previousFrameHitPoint = lastHitPoint.clone();
+            if (ch) { strokeHasModified = true; if (typeof window.syncFlowerBrushUI === 'function') window.syncFlowerBrushUI(); }
             return;
         }
         if (currentTool !== 'SCULPT' && currentTool !== 'SMOOTH' && currentTool !== 'FLATTEN' && currentTool !== 'PAINT' && currentTool !== 'WATER' && currentTool !== 'RIDGE' && currentTool !== 'NOISE' && currentTool !== 'FOREST' && currentTool !== 'RAMP') return;
