@@ -899,7 +899,7 @@
     // The check as one line for the panel and the toast: { text, color }
     window.pinSlopeText = function(chk, sv) {
         if (!chk) return null;
-        const pct = function (v) { return (Math.round(v * 10) / 10).toFixed(1) + ' %'; };
+        const pct = function (v) { const t = (Math.round(v * 10) / 10).toFixed(1); return (sv ? t.replace('.', ',') : t) + ' %'; };
         if (chk.level === 'OK') return { text: (sv ? '⛳ Flaggan: ' : '⛳ Flag: ') + pct(chk.maxPct) + ' ✓', color: '#4ade80' };
         if (chk.level === 'STEEP') return { text: (sv ? '⚠️ Brant flaggplacering: ' + pct(chk.maxPct) + ' inom 1 m (över 3 %)' : '⚠️ Steep pin: ' + pct(chk.maxPct) + ' within 1 m (over 3 %)'), color: '#fbbf24' };
         return { text: (sv ? '⛔ Bollen stannar inte vid flaggan: ' + pct(chk.maxPct) + ' (gräns ' + pct(chk.limitPct) + ' vid stimp ' + chk.stimp + ')'

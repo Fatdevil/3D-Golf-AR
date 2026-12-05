@@ -56,9 +56,9 @@ const ok = win.pinSlopeText({ level: 'OK', maxPct: 2.14, limitPct: 7.84, stimp: 
 const st = win.pinSlopeText({ level: 'STEEP', maxPct: 4.26, limitPct: 7.84, stimp: 10 }, true);
 const nr = win.pinSlopeText({ level: 'NO_REST', maxPct: 8.33, limitPct: 7.84, stimp: 10 }, true);
 const nrEn = win.pinSlopeText({ level: 'NO_REST', maxPct: 8.33, limitPct: 7.84, stimp: 10 }, false);
-check('OK', ok.text === '⛳ Flaggan: 2.1 % ✓' && ok.color === '#4ade80', ok.text);
-check('brant', st.text === '⚠️ Brant flaggplacering: 4.3 % inom 1 m (över 3 %)' && st.color === '#fbbf24', st.text);
-check('stannar inte', nr.text === '⛔ Bollen stannar inte vid flaggan: 8.3 % (gräns 7.8 % vid stimp 10)' && nr.color === '#f87171', nr.text);
+check('OK', ok.text === '⛳ Flaggan: 2,1 % ✓' && ok.color === '#4ade80', ok.text);
+check('brant', st.text === '⚠️ Brant flaggplacering: 4,3 % inom 1 m (över 3 %)' && st.color === '#fbbf24', st.text);
+check('stannar inte', nr.text === '⛔ Bollen stannar inte vid flaggan: 8,3 % (gräns 7,8 % vid stimp 10)' && nr.color === '#f87171', nr.text);
 check('på engelska', nrEn.text === "⛔ The ball won't stop at the flag: 8.3 % (limit 7.8 % at stimp 10)", nrEn.text);
 
 console.log('\n3. Varningen och kopplingen');
