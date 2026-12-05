@@ -32,7 +32,7 @@ TMP = os.environ.get('TREE_TMP') or tempfile.mkdtemp(prefix='tree_')
 os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
-NAME = 'hybrid-' + SPECIES
+NAME = 'toon-oak' if SPECIES == 'toonoak' else 'hybrid-' + SPECIES
 
 
 def srgb2lin(c):
@@ -1046,6 +1046,137 @@ def palm_fronds(trunk, rnd):
     return V, F, UV, N
 
 
+
+# ─── a cartoon oak (--species=toonoak → toon-oak.glb) ─────────────────────────────────────────────
+# The painted look: no single leaves, the crown is big clumps, each a dome of brush dabs in three flat tones (light from above), with
+# jagged edges where the dabs stick out. The clumps are rendered unlit (emission), so the tones are exactly the ones written here; the
+# game's tint keeps the steps (it recolours by luminance). The trunk and branches are the oak's, the bark flat brown with a few strokes.
+TOON_TONES = ('#2c5a26', '#4a8634', '#78b447', '#a4d462')   # shadow, mid, light, highlight
+
+
+def emission_vc_material(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    at = nt.nodes.new('ShaderNodeAttribute')
+    at.attribute_name = 'Col'
+    em = nt.nodes.new('ShaderNodeEmission')
+    em.inputs['Strength'].default_value = 1.0
+    nt.links.new(at.outputs['Color'], em.inputs['Color'])
+    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    return m
+
+
+def render_toon_clump(variant, path):
+    reset((0, 0, 0), 0.0)
+    mat = emission_vc_material('dabs')
+    rnd = random.Random(5000 + variant)
+    tones = [hexc(h) for h in TOON_TONES]
+    circles = [(Vector((rnd.uniform(-0.03, 0.03), -0.03, 0)), 0.29)]
+    for k in range(2 + rnd.randint(0, 2)):
+        a = rnd.uniform(0, 6.28)
+        r = rnd.uniform(0.14, 0.2)
+        off = rnd.uniform(0.17, 0.24)
+        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.85 - 0.02, 0)), r))
+    L = Vector((-0.35, 0.75, 0.55)).normalized()
+    V, F, C = [], [], []
+
+    def dome(x, y):
+        best = None
+        for c, r in circles:
+            d2 = (x - c.x) ** 2 + (y - c.y) ** 2
+            if d2 < r * r:
+                h = math.sqrt(r * r - d2) + 0.6 * r      # (the smaller lobes sit a little in front of the main one, not under it)
+                if best is None or h > best[0]:
+                    best = (h, c, r, math.sqrt(d2))
+        return best
+    n = 0
+    tries = 0
+    while n < 1100 and tries < 20000:
+        tries += 1
+        x, y = rnd.uniform(-0.47, 0.47), rnd.uniform(-0.47, 0.47)
+        b = dome(x, y)
+        if not b:
+            continue
+        h, c, r, dist = b
+        nrm = Vector(((x - c.x) / r, (y - c.y) / r, max(0.0, math.sqrt(max(0.0, 1 - (dist / r) ** 2)))))
+        lit = nrm.dot(L) + rnd.uniform(-0.08, 0.08)
+        tone = tones[0] if lit < 0.22 else (tones[1] if lit < 0.6 else tones[2])
+        if lit > 0.86 and rnd.random() < 0.35:
+            tone = tones[3]
+        edge = dist / r
+        if edge > 0.82:                                  # the rim: dabs pointing outwards, a jagged silhouette
+            ang = math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.35, 0.35)
+            size = rnd.uniform(0.08, 0.13)
+        else:                                            # inside: dabs falling down and out, like painted leaves
+            ang = -math.pi / 2 + 1.1 * (x - c.x) / r + rnd.uniform(-0.45, 0.45)
+            size = rnd.uniform(0.055, 0.09)
+        x0 = Vector((x, y, h + rnd.uniform(0, 0.004)))
+        dirv = Vector((math.cos(ang), math.sin(ang), 0))
+        leaf = strip_leaf(size, lambda u, s=size: s * 0.34 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.8 * (1.15 - 0.5 * u),
+                          lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
+        place_leaf(V, F, C, leaf, x0 - dirv * size * 0.35, dirv, 0.0)
+        n += 1
+    mesh_object('dabs', V, F, mat, cols=C)
+    render_ortho(path, 1.0, 1024, 1024)
+
+
+def make_toon_bark():
+    """Flat brown with a few long darker and lighter strokes along the trunk (v runs along it)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(21)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.48, 0.32, 0.21], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    streak = vn(24, 3)
+    dark = streak < 0.3
+    light = streak > 0.74
+    img[dark] = base * 0.74
+    img[light] = base * 1.18
+    return save_bark(img, 'toonoak')
+
+
+def toon_cards(tips, rnd):
+    """Few, big clump cards, the picture's top kept up (its light comes from above); low in the crown they face out, high up they tip
+    towards the sky so the crown still reads as clumps from the golfer's raised camera."""
+    V, F, UV, N = [], [], [], []
+    c = crown_centre(tips, 0.6)
+    up = Vector((0, 0, 1))
+    zs = [t[0].z for t in tips]
+    zmin, zmax = min(zs), max(zs)
+    for p, d, w in tips:
+        if w < 1.0 and rnd.random() < 0.3:
+            continue
+        s = rnd.uniform(2.5, 3.3) * (0.85 + 0.15 * w)
+        q = p + d * 0.3 + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.6))) * 0.4
+        out = q - c
+        oh = Vector((out.x, out.y, 0))
+        oh = oh.normalized() if oh.length > 1e-3 else Vector((1, 0, 0))
+        oh = rot_about(oh, up, rnd.uniform(-0.6, 0.6))
+        hz = (q.z - zmin) / max(1e-3, zmax - zmin)
+        tilt = math.radians(22 + 45 * hz) + rnd.uniform(-0.15, 0.2)    # never edge-on to a camera above (thin streaks)
+        nrm = (oh * math.cos(tilt) + up * math.sin(tilt)).normalized()
+        b = (up - nrm * up.dot(nrm)).normalized()
+        a = b.cross(nrm)
+        push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), (out.normalized() * 0.75 + up * 0.45).normalized())
+    return V, F, UV, N
+
+
+def build_toon_oak(leaf_png, bark_jpg):
+    reset()
+    T, tips = grow()                                     # the oak's trunk and branches (same seed)
+    rnd = random.Random(SEED * 53)
+    bark = image_material('toonoak_bark', bark_jpg, rough=1.0)
+    leaves = image_material('toonoak_leaves', leaf_png, alpha_clip=True, rough=1.0)
+    trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    V, F, UV, N = toon_cards(tips, rnd)
+    crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
+    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
+    return trunk, crown, tri, len(F) // 2
+
 SPECIES_DEF = {
     'birch': dict(render=render_birch_cluster, layout='grid', bark=make_birch_bark, grow=grow_birch, cards=birch_cards, H=13.0),
     'pine': dict(render=render_pine_cluster, layout='grid', bark=make_pine_bark, grow=grow_pine, cards=pine_cards, H=16.0),
@@ -1114,6 +1245,11 @@ def main():
         bark = make_bark()
         trunk, crown, tri, cards = build_tree(leaf, bark)
         H = 11.0
+    elif SPECIES == 'toonoak':
+        leaf = make_atlas_generic(render_toon_clump, 'toonoak', 'grid')
+        bark = make_toon_bark()
+        trunk, crown, tri, cards = build_toon_oak(leaf, bark)
+        H = 11.0
     elif SPECIES in SPECIES_DEF:
         D = SPECIES_DEF[SPECIES]
         leaf = make_atlas_generic(D['render'], SPECIES, D['layout'])
@@ -1121,13 +1257,23 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
     print('triangles trunk %d, crown %d (%d cards), total %d' % (tri[0], tri[1], cards, tri[0] + tri[1]))
     print('materials', [(m.get('name'), m.get('alphaMode'), m.get('doubleSided')) for m in js.get('materials', [])])
     print('glb', glb, os.path.getsize(glb), 'bytes')
+    if SPECIES == 'toonoak':
+        # the previews only: Cycles shades the cards one by one (dark), the game lights the crown as a whole; show the painted clumps
+        # as they are (the file is already written)
+        for m in bpy.data.materials:
+            if m.name == 'toonoak_leaves':
+                nt = m.node_tree
+                pb = nt.nodes['Principled BSDF']
+                tx = [n for n in nt.nodes if n.type == 'TEX_IMAGE'][0]
+                nt.links.new(tx.outputs['Color'], pb.inputs['Emission Color'])
+                pb.inputs['Emission Strength'].default_value = 0.85
     views = render_views(NAME, H)
     # the catalogue's picture: cropped to the tree, a little brighter than Cycles' shaded crown (the game lights it more evenly)
     from PIL import ImageEnhance
@@ -1137,7 +1283,7 @@ def main():
     side = int(max(th.size) * 1.08)
     sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
     sq.paste(th, ((side - th.width) // 2, side - th.height - (side - th.height) // 4))
-    rgb = ImageEnhance.Brightness(sq.convert('RGB')).enhance(1.45)
+    rgb = ImageEnhance.Brightness(sq.convert('RGB')).enhance(1.15 if SPECIES == 'toonoak' else 1.45)
     rgb = ImageEnhance.Color(rgb).enhance(1.15)
     sq = Image.merge('RGBA', (*rgb.split(), sq.getchannel('A')))
     sq.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, NAME + '-thumb.webp'), quality=85)

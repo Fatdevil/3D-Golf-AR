@@ -137,10 +137,10 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     let s = await state();
     check('failed download: says the models could not be fetched', /kunde inte hämtas/.test(s.empty || ''), JSON.stringify(s.empty));
     check('failed download: offers "Försök igen"', s.emptyBtn === 'Försök igen', s.emptyBtn);
-    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm) are listed anyway, under that line
-    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 4 && s.cards.every(function (c) { return /^hybrid_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
+    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm and the cartoon oak) are listed anyway, under that line
+    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 5 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
     // the rest of this test counts the mocked library: the built-in models are taken out
-    await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^hybrid_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
+    await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');
     await page.waitForFunction(function () { return window._cloudAssetsState === 'ready'; }, null, { timeout: 20000 });
 

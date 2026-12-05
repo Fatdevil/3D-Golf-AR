@@ -25,7 +25,8 @@ const SPECIES = [
   ['hybrid_oak', 'hybrid-oak', 'oak', 2000],
   ['hybrid_birch', 'hybrid-birch', 'birch', 1500],
   ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
-  ['hybrid_palm', 'hybrid-palm', 'palm', 800]
+  ['hybrid_palm', 'hybrid-palm', 'palm', 800],
+  ['toon_oak', 'toon-oak', 'toonoak', 1500]       // the cartoon oak (painted clumps)
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
