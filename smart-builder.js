@@ -1499,7 +1499,7 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
         window._arcadePlaneGeo.computeBoundingSphere();
     }
     if (window._terrainChunks) window._terrainChunks.syncAll();
-    if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+    if (window._terrainShells) window._terrainShells.syncHeights();
     window.snapObjectsToGround();
 
     if (wPosArray && window.rebuildWaterMask) {
@@ -2924,7 +2924,7 @@ window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFai
             window._arcadePlaneGeo.computeBoundingSphere();
         }
         if (window._terrainChunks) window._terrainChunks.syncAll();
-        if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+        if (window._terrainShells) window._terrainShells.syncHeights();
         window.snapObjectsToGround();
 
         if(window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
@@ -3039,7 +3039,7 @@ window.deleteSmartFairway = function(holeIndex, fairwayIndex) {
     if (window._terrainChunks) {
         window._terrainChunks.syncAll();
     }
-    if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+    if (window._terrainShells) window._terrainShells.syncHeights();
     window.snapObjectsToGround();
 
     if (window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();

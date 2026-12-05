@@ -327,8 +327,13 @@ function serve() {
             JSON.stringify(after) === JSON.stringify(before) && JSON.stringify(withBox) !== JSON.stringify(before), JSON.stringify({ before: before, withBox: withBox, after: after }));
     })();
     // ground detail (the terrain shader's noise): on, the ground close to the camera varies; off, it is as painted. Remembered.
+    // (measured with the realistic light: in the painted style, the default, the green is kept clean on purpose)
     (function () {
-      const gl = renderer.getContext(), was = window.terrainShaderUniforms.uDetail.value, pf = window.PostFX.level();
+      const gl = renderer.getContext(), was = window.terrainShaderUniforms.uDetail.value, pf = window.PostFX.level(), toonWas = window.toonWorldUniform.value;
+      window.toonWorldUniform.value = 0;
+      // the painted tufts and flowers (on by default) would stand in the measured block: hidden while measuring
+      const shG = window._terrainShells, grassVis = [];
+      if (shG) [shG.cards, shG.flowers].forEach(function (m) { if (m) for (const v of m.values()) if (v.mesh) { grassVis.push([v.mesh, v.mesh.visible]); v.mesh.visible = false; } });
       const camWas = { p: camera.position.clone(), q: camera.quaternion.clone() };
       window.PostFX.setLevel('OFF');
       camera.position.set(0, window.getTerrainHeight(0, 0) + 2, 0); camera.lookAt(0, window.getTerrainHeight(0, -6), -6); camera.updateMatrixWorld();
@@ -341,7 +346,7 @@ function serve() {
       window.setGroundDetail(false, false); const off = spread();
       window.setGroundDetail(true, false); const on = spread();
       window.setGroundDetail(false); const stored = (function () { try { return localStorage.getItem('golf_ground_detail'); } catch (e) { return null; } })();
-      window.setGroundDetail(was > 0.5);
+      window.setGroundDetail(was > 0.5); window.toonWorldUniform.value = toonWas; grassVis.forEach(function (e) { e[0].visible = e[1]; });
       camera.position.copy(camWas.p); camera.quaternion.copy(camWas.q); camera.updateMatrixWorld(); window.PostFX.setLevel(pf);
       check('ground detail: on, the ground close to the camera varies more than painted; off is remembered', on >= off + 3 && stored === '0', 'green spread off ' + off + ', on ' + on + ', stored ' + stored);
     })();
@@ -375,26 +380,23 @@ function serve() {
             up === 4 && mine === 'LOW' && fixed === fixedAt && renderer.getPixelRatio() === prWas,
             JSON.stringify({ at1: at1, one: one, low: low, up: up, mine: mine, fixedAt: fixedAt, fixed: fixed, pr: renderer.getPixelRatio(), prWas: prWas }));
     })();
-    // the automatic graphics level caps the grass (not the player's choice, which stays stored and comes back) and brings the trees'
-    // cards closer; the 2D grass is never turned on by it
+    // the automatic graphics level caps the painted tufts (not the player's choice, which stays stored and comes back) and brings the
+    // trees' cards closer; the tufts are never turned on by it (the layered 3D grass is gone: setGrassQuality does nothing)
     (function () {
       const A = window.AutoQuality, sh = window._terrainShells, lvWas = A.level();
-      const storedQ = localStorage.getItem('golf_grass_quality'), chosenWas = window._grassChosen || sh.quality;
       const cardsOnWas = sh.cardsOn, cardQWas = sh.cardQuality;
-      window.setGrassQuality('MED', true); sh.setCardQuality('HIGH');
-      A.setLevel(1); const l1 = { q: sh.quality, cards: sh.cardLevel(), far: window._autoCardFar };
-      A.setLevel(4); const l4 = { q: sh.quality, cards: sh.cardLevel(), far: window._autoCardFar, chosen: window._grassChosen, label: (document.getElementById('grass-quality-label') || {}).textContent };
-      A.setLevel(5); const l5 = { q: sh.quality, cards: sh.cardLevel(), far: window._autoCardFar, cardsOn: sh.cardsOn, stored: localStorage.getItem('golf_grass_quality') };
-      A.setLevel(1); const back = { q: sh.quality, cards: sh.cardLevel(), far: window._autoCardFar };
-      // a choice made while capped is stored as the choice, and drawn capped
-      A.setLevel(5); window.setGrassQuality('HIGH', true); const capped = { q: sh.quality, chosen: window._grassChosen };
-      A.setLevel(lvWas); window.setGrassQuality(chosenWas, true); sh.setCardQuality(cardQWas); sh.setCards(cardsOnWas);
-      if (storedQ === null) localStorage.removeItem('golf_grass_quality'); else localStorage.setItem('golf_grass_quality', storedQ);
-      check('automatic graphics: level 4 caps the 3D and 2D grass at LOW and brings the tree cards to 70 % of the distance, level 5 turns the 3D grass off and the cards to 50 %; the chosen level stays and comes back at level 1; the 2D grass is not turned on',
-            l1.q === 'MED' && l1.cards === 'HIGH' && l1.far === 1 && l4.q === 'LOW' && l4.cards === 'LOW' && l4.far === 0.7 && l4.chosen === 'MED' && /MED.*LOW/.test(l4.label || '') &&
-            l5.q === 'OFF' && l5.cards === 'LOW' && l5.far === 0.5 && l5.cardsOn === cardsOnWas && l5.stored === storedQ &&
-            back.q === 'MED' && back.cards === 'HIGH' && back.far === 1 && capped.q === 'OFF' && capped.chosen === 'HIGH',
-            JSON.stringify({ l1: l1, l4: l4, l5: l5, back: back, capped: capped }));
+      sh.setCardQuality('HIGH');
+      A.setLevel(1); const l1 = { cards: sh.cardLevel(), far: window._autoCardFar };
+      A.setLevel(4); const l4 = { cards: sh.cardLevel(), far: window._autoCardFar, chosen: sh.cardQuality };
+      A.setLevel(5); const l5 = { cards: sh.cardLevel(), far: window._autoCardFar, cardsOn: sh.cardsOn };
+      A.setLevel(1); const back = { cards: sh.cardLevel(), far: window._autoCardFar };
+      window.setGrassQuality('HIGH'); const noop = { q: sh.quality, shells: sh.shells.length };
+      A.setLevel(lvWas); sh.setCardQuality(cardQWas); sh.setCards(cardsOnWas);
+      check('automatic graphics: level 4 caps the painted tufts at LOW and brings the tree cards to 70 % of the distance, level 5 the cards to 50 %; the chosen level stays and comes back at level 1; the tufts are not turned on; the old 3D grass level does nothing',
+            l1.cards === 'HIGH' && l1.far === 1 && l4.cards === 'LOW' && l4.far === 0.7 && l4.chosen === 'HIGH' &&
+            l5.cards === 'LOW' && l5.far === 0.5 && l5.cardsOn === cardsOnWas &&
+            back.cards === 'HIGH' && back.far === 1 && noop.q === 'OFF' && noop.shells === 0,
+            JSON.stringify({ l1: l1, l4: l4, l5: l5, back: back, noop: noop }));
     })();
     // vegetation in the surroundings (arcade-surround-veg.js): AUTO follows the ground of each side (deep rough a forest, waste palms,
     // ocean nothing); the trees stand outside the plate on the side they belong to, take no click, and the setting is saved on the holes
@@ -1498,65 +1500,40 @@ function serve() {
     checks.push({ name: 'a prop under the pointer is picked in single mode but does not swallow a click in the brush mode', ok: inBrush == null && inSingle.sel === inSingle.last, detail: JSON.stringify([modes, inBrush, inSingle]) });
     checks.push({ name: 'a prop buried under the ground is not hovered, and a click does not open the edit panel', ok: setup.ok && buried.raw > 0 && buried.hover == null && buried.direct === -1 && afterClick.pointerdowns === 1 && afterClick.sel == null && afterClick.panel === 'none', detail: JSON.stringify([setup, buried, afterClick]) });
     checks.push({ name: 'a prop standing on the ground is still picked', ok: above.idx === above.expect, detail: JSON.stringify(above) });
-    // the 3D grass shells compile (a shader that does not compile draws no grass at all, without any page error) and the semi-rough has grass of its own
+    // the grass is the painted tufts and the flowers (the layered 3D grass is gone): no shells, the old level does nothing, semi-rough is
+    // lower than rough and deep rough, and the game's wind reaches the grass (downwind = sin/-cos of the direction), a breeze when calm,
+    // none with Wind Sway off
     const grass = await pp.evaluate(async function () {
-      const errs = []; const oe = console.error; console.error = function () { errs.push(String(arguments[0]).slice(0, 160) + ' ' + String(arguments[arguments.length - 1]).slice(0, 200)); oe.apply(console, arguments); };
-      window.setGrassQuality('MED');
-      await new Promise(function (r) { setTimeout(r, 1500); });
-      console.error = oe;
       const sh = window._terrainShells;
-      // wind: the shells follow the game's wind (downwind = sin/-cos of the direction), a breeze when calm, none with Wind Sway off
-      const m0 = window.currentWindMph, d0 = window.currentWindDir, u0 = sh.shells[0].mat.uniforms;
-      window.currentWindMph = 0; sh.update(1, camera); const calm = u0.uWindStr.value;
+      window.setGrassQuality('MED');
+      const m0 = window.currentWindMph, d0 = window.currentWindDir;
+      window.currentWindMph = 0; sh.update(1, camera); const calm = sh._windStr;
       window.currentWindMph = 35; window.currentWindDir = 90; sh.update(2, camera);
-      const wind = { calm: calm, storm: u0.uWindStr.value, dir: [u0.uWindDir.value.x, u0.uWindDir.value.y], time: u0.uTime.value };
-      if (window.WindSway) { window.WindSway.setEnabled(false); sh.update(3, camera); wind.swayOff = u0.uWindStr.value; window.WindSway.setEnabled(true); }
+      const wind = { calm: calm, storm: sh._windStr, dir: [sh._windDir.x, sh._windDir.y] };
+      if (window.WindSway) { window.WindSway.setEnabled(false); sh.update(3, camera); wind.swayOff = sh._windStr; window.WindSway.setEnabled(true); }
       window.currentWindMph = m0; window.currentWindDir = d0;
-      const nt = u0.uNoiseTex.value, nd = nt && nt.image.data;
-      let nMin = 255, nMax = 0; if (nd) for (let i = 0; i < nd.length; i++) { nMin = Math.min(nMin, nd[i]); nMax = Math.max(nMax, nd[i]); }
-      const noise = { w: nt && nt.image.width, min: nMin, max: nMax, shared: sh.shells.every(function (q) { return q.mat.uniforms.uNoiseTex.value === nt; }), touch: typeof window.isTouchDevice === 'function' && window.isTouchDevice() === false };
-      return { errs: errs.filter(function (e) { return /shader|WebGLProgram/i.test(e); }), shells: sh.shells.length, semi: sh.semiHeight, rough: sh.roughHeight, deep: sh.deepHeight, u: sh.shells[0] && sh.shells[0].mat.uniforms.uSemiH.value, wind: wind, noise: noise };
+      return { shells: sh.shells.length, quality: sh.quality, semi: sh.semiHeight, rough: sh.roughHeight, deep: sh.deepHeight, wind: wind,
+               touch: typeof window.isTouchDevice === 'function' && window.isTouchDevice() === false, oldUi: !!document.getElementById('grass-q-med') || !!document.getElementById('grass-x-edge-1') };
     });
-    // the closeness-to-border map the edge-weighted shells use: 1 at a fairway edge, 0 well inside the grass, and the switch reaches the shaders
+    // the closeness-to-border map (flowers keep off the fairway's edge): 1 next to a fairway edge, 0 far inside the grass; built only
+    // while something uses it
     const edge = await pp.evaluate(async function () {
       const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
-      const flowersWas = sh.flowersOn; sh.setFlowers(false);   // the flowers use the map too (on by default): off for the lazy check
+      const flowersWas = sh.flowersOn, cardsWas = sh.cardsOn; sh.setFlowers(false); sh.setCards(false);
       window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
       window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       window._roughMaskDirty = false; window.rebuildRoughMask();
-      // with every feature that uses it off the map is not rebuilt (stale; it may exist from the flowers at load); switching one on builds it
-      const lazy = { stale: sh._edgeStale === true, w: sh._edgeTex.image.width };
-      const off = sh.shells[0].mat.uniforms.uEdgeOn.value; sh.setEdgeWeighted(true);
-      lazy.built = sh._edgeTex.image.width === 1024;
-      const t = sh._edgeTex, n = t.image.width, at = function (x) { return t.image.data[512 * n + Math.round((x / 600 + 0.5) * n)]; };
-      const on = sh.shells[0].mat.uniforms.uEdgeOn.value;
-      // the upper shells only have geometry in the border strip; the lowest one keeps the whole grid
-      const full = sh.customGeo.index.count / 3, strip = sh.shells.filter(function (q) { return q.mesh.geometry !== sh.customGeo; });
-      const g = strip[0] && strip[0].mesh.geometry, ix = g ? g.index.array : [], pos = sh.customGeo.attributes.position.array;
-      let maxAbsX = 0; for (let i = 0; i < ix.length; i++) maxAbsX = Math.max(maxAbsX, Math.abs(pos[ix[i] * 3]));   // plane x = world x
-      // every biome (rough and deep) has an interior shell as its canopy, within a shell step below its height, whatever the sliders say
-      const canopy = []; for (const hs of [[0.30, 0.60], [0.20, 0.50], [0.45, 0.45], [0.35, 0.50]]) {
-        sh.setHeights(hs[0], hs[1]); const mh = Math.max(hs[0], hs[1], sh.semiHeight);
-        for (const h of [hs[0], hs[1]]) canopy.push(sh.shells.some(function (q) { const hh = q.layer / q.mat.uniforms.uLayers.value * mh; return q.mat.uniforms.uInterior.value > 0.5 && hh <= h * 1.0001 && hh >= h * 0.6; }));
-      }
-      sh.setHeights(0.30, 0.60);
-      const stripInfo = { canopy: canopy, full: full, strip: g ? g.index.count / 3 : -1, upper: strip.length, shells: sh.shells.length, lowestFull: sh.shells[0].mesh.geometry === sh.customGeo, maxAbsX: maxAbsX, sharesVerts: !!g && g.attributes.position === sh.customGeo.attributes.position };
-      // the terrain is sculpted: the strip's culling bounds follow the shared vertices (else the upper shells vanish on a new mountain)
-      let boundsFollow = false;
-      if (g && sh.masterGeo) {
-        const mp = sh.masterGeo.attributes.position, before = g.boundingSphere ? g.boundingSphere.center.z : null, saved = mp.array.slice();
-        for (let i = 2; i < mp.array.length; i += 3) mp.array[i] += 80;   // plane local z is the height
-        sh.syncHeights();
-        boundsFollow = g.boundingSphere && Math.abs(g.boundingSphere.center.z - sh.customGeo.boundingSphere.center.z) < 1e-6 && (before === null || g.boundingSphere.center.z > before + 40);
-        mp.array.set(saved); sh.syncHeights();
-      }
-      stripInfo.boundsFollow = boundsFollow;
-      sh.setEdgeWeighted(false); const back = sh.shells.every(function (q) { return q.mesh.geometry === sh.customGeo; });
-      sh.setFlowers(flowersWas);
-      return { lazy: lazy, stripInfo: stripInfo, back: back, size: n, nextToEdge: at(0.3), mid: at(1.5), far: at(20), onFairway: at(-10), off: off, on: on, defaultOff: sh.edgeWeighted === false };
+      const lazy = {};
+      sh.setFlowers(true);
+      if (typeof sh._ensureEdgeMap === 'function') sh._ensureEdgeMap();
+      const t = sh._edgeTex, n = t && t.image.width, at = function (x) { return t.image.data[512 * n + Math.round((x / 600 + 0.5) * n)]; };
+      lazy.built = n === 1024;
+      const out = { lazy: lazy, nextToEdge: n ? at(0.3) : -1, mid: n ? at(1.5) : -1, far: n ? at(20) : -1, onFairway: n ? at(-10) : -1 };
+      sh.setFlowers(flowersWas); sh.setCards(cardsWas);
+      return out;
     });
-    checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass; the edge switch reaches the shaders', ok: edge.lazy.stale && (edge.lazy.w === 1 || edge.lazy.w === 1024) && edge.lazy.built && edge.size === 1024 && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0 && edge.onFairway === 255 && edge.off === 0 && edge.on === 1 && edge.defaultOff, detail: JSON.stringify(edge) });
+    checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass', ok: edge.lazy.built && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0, detail: JSON.stringify(edge) });
     // the flowers: built in chunks around the camera on the rough (the right half above), never on the fairway, not in winter
     const flowers = await pp.evaluate(async function () {
       const sh = window._terrainShells, biomeWas = window.ACTIVE_BIOME, cam = new THREE.PerspectiveCamera();
@@ -1574,120 +1551,14 @@ function serve() {
       return { defaultOn: defaultOn, tex: !!sh._flowerTexReady, rough: rough, onFairway: onFairway, fairway: fairway, winter: winter, tris: tris };
     });
     checks.push({ name: 'flowers: on by default, 8 triangles each, in patches on the rough only (none on the fairway, none in winter)', ok: flowers.defaultOn && flowers.tex && flowers.rough > 50 && flowers.onFairway === 0 && flowers.fairway === 0 && flowers.winter === 0 && flowers.tris === 8, detail: JSON.stringify(flowers) });
-    const si = edge.stripInfo;
-    checks.push({ name: 'edge strip: the upper shells only draw the border strip (few triangles, same vertices), the lowest one the whole grid; switching off restores all', ok: si.canopy.every(Boolean) && si.upper > 0 && si.upper < si.shells && si.lowestFull && si.sharesVerts && si.strip > 0 && si.strip < si.full * 0.15 && si.maxAbsX < 16 && si.boundsFollow && edge.back, detail: JSON.stringify(edge.stripInfo) });
-    // edge blades: off by default; on, they stand along all four sides of a fairway rectangle (both axes), at the border
-    const bl = await pp.evaluate(async function () {
-      const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); }, pz = function (z) { return Math.round((z / 600 + 0.5) * 4096); };
-      const defaultOff = sh.bladesOn === false && sh.blades.length === 0;
-      window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-20), pz(-60), px(20) - px(-20), pz(-8) - pz(-60));
-      window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
-      window._roughMaskDirty = false; window.rebuildRoughMask();
-      sh.setBlades(true);
-      let n = 0, outside = 0, worst = 0, deepest = 0; const sides = { left: 0, right: 0, near: 0, far: 0 };
-      for (const b of sh.blades) {
-        const a = b.mesh.geometry.attributes.iBase.array;
-        for (let i = 0; i < b.count; i++) {
-          const x = a[i * 3], z = a[i * 3 + 2];
-          const dx = Math.max(-20 - x, 0, x - 20), dz = Math.max(-60 - z, 0, z + 8), dist = Math.hypot(dx, dz);
-          const depth = dist > 0 ? 0 : Math.min(x + 20, 20 - x, z + 60, -8 - z);   // how far inside the fairway rectangle
-          n++; if (dist > 0) outside++; worst = Math.max(worst, dist); deepest = Math.max(deepest, depth);
-          if (dist < 1.5 && x > -20.5 && x < 20.5 && z > -60.5 && z < -7.5 || dist < 1.5) {
-            if (dx > 0 && x < 0) sides.left++; else if (dx > 0) sides.right++; else if (dz > 0 && z > -30) sides.near++; else if (dz > 0) sides.far++;
-          }
-        }
-      }
-      // the height sliders reach the blades that are already built
-      const maxPer = function () { const m = [0, 0, 0]; for (const b of sh.blades) { const P = b.mesh.geometry.attributes.iParam.array, C = b.mesh.geometry.attributes.iClass.array; for (let i = 0; i < b.count; i++) m[C[i]] = Math.max(m[C[i]], P[i * 4]); } return m; };
-      const h0 = [sh.roughHeight, sh.deepHeight], m0 = maxPer();
-      sh.setHeights(h0[0] * 1.5, h0[1] * 0.5); const m1 = maxPer(); sh.setHeights(h0[0], h0[1]);
-      const heightRatio = m0.map(function (v, i) { return v ? +(m1[i] / v).toFixed(2) : -1; });
-      // the terrain was raised: the roots move up and so does the culling sphere (else the blades vanish on a new hill)
-      const realH = window.getTerrainHeight, y0 = sh.blades[0].mesh.geometry.boundingSphere.center.y;
-      window.getTerrainHeight = function () { return 50; };
-      sh._scheduleBladeHeights(); await new Promise(function (r) { setTimeout(r, 500); });
-      window.getTerrainHeight = realH;
-      const y1 = sh.blades[0].mesh.geometry.boundingSphere.center.y;
-      const edgeFormat = sh._edgeTex.format === THREE.LuminanceFormat;   // WebGL1 has no RED texture format
-      // the blades see the water map like the shells do (no grass in water)
-      const fakeWater = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1, THREE.RGBAFormat), keepWater = sh.waterTex;
-      sh.waterTex = fakeWater; sh._updateBlades(null, 0, 1, 0, 1, 1, 1, 0.5, 0.5, 0.5); const waterWired = sh._bladeMat.uniforms.uWaterMap.value === fakeWater && sh._bladeMat.uniforms.uWorld.value > 0;
-      sh.waterTex = keepWater;
-      // a mask repaint followed by a shell refresh (what every load / undo / paint does) builds the blades once, not twice
-      let builds = 0; const ob = sh._buildBlades; sh._buildBlades = function () { builds++; return ob.apply(this, arguments); };
-      window._roughMaskDirty = false; window.rebuildRoughMask(); sh.refresh(); await new Promise(function (r) { setTimeout(r, 100); });
-      sh._buildBlades = ob;
-      const rebuiltBlades = sh.blades.length;
-      const chunks = sh.blades.length, vis = sh.blades.filter(function (b) { return b.mesh.visible; }).length;
-      sh.setBlades(false); const cleared = sh.blades.length === 0;
-      return { defaultOff: defaultOff, n: n, outsideShare: n ? outside / n : 0, worst: +worst.toFixed(2), deepest: +deepest.toFixed(2), sides: sides, chunks: chunks, cleared: cleared, heightRatio: heightRatio, y0: +y0.toFixed(1), y1: +y1.toFixed(1), edgeFormat: edgeFormat, builds: builds, rebuiltBlades: rebuiltBlades, waterWired: waterWired };
-    });
-    checks.push({ name: 'edge blades: off by default; on, they stand at the border along all four fairway sides, not out on the fairway', ok: bl.defaultOff && bl.n > 500 && bl.worst < 1.5 && bl.deepest < 0.45 && bl.sides.left > 50 && bl.sides.right > 50 && bl.sides.near > 50 && bl.sides.far > 50 && bl.cleared && bl.heightRatio[0] === 1.5 && bl.y1 > bl.y0 + 40 && bl.edgeFormat && bl.builds === 1 && bl.waterWired && bl.rebuiltBlades > 0, detail: JSON.stringify(bl) });
-    // the blade texture on the deep rough: off by default, loads when switched on and reaches every shell; no shader errors
-    const gt = await pp.evaluate(async function () {
-      const sh = window._terrainShells, errs = []; const oe = console.error; console.error = function () { errs.push(String(arguments[0]).slice(0, 160)); oe.apply(console, arguments); };
-      const defaultOff = sh.grassTexOn === false && sh.shells.every(function (q) { return q.mat.uniforms.uTexOn.value === 0; });
-      sh.setGrassTex(true);
-      for (let i = 0; i < 50 && !sh._grassTexReady; i++) await new Promise(function (r) { setTimeout(r, 100); });
-      await new Promise(function (r) { setTimeout(r, 600); });
-      const on = sh._grassTexReady && sh.shells.every(function (q) { return q.mat.uniforms.uTexOn.value === 1 && q.mat.uniforms.uGrassTex.value === sh._grassTex; });
-      const w = sh._grassTex && sh._grassTex.image && sh._grassTex.image.width;
-      // the second tile: loads on its own and replaces the first on the shells
-      const firstTex = sh._grassTex; sh.setGrassTex(true, 2);
-      for (let i = 0; i < 50 && !sh._grassTexReady; i++) await new Promise(function (r) { setTimeout(r, 100); });
-      const second = sh._grassTexReady && sh._grassTex !== firstTex && sh._grassTex.image.width === 1024 && sh.shells.every(function (q) { return q.mat.uniforms.uGrassTex.value === sh._grassTex; });
-      sh.setGrassTex(true, 1);
-      const backToFirst = sh._grassTex === firstTex;
-      // the brightness slider: a live uniform on every shell, kept over a rebuild, back to 1 afterwards
-      sh.setGrassTexLift(1.4);
-      const liftLive = sh.shells.every(function (q) { return q.mat.uniforms.uTexLift.value === 1.4; });
-      sh.refresh();
-      const liftKept = sh.shells.length > 0 && sh.shells.every(function (q) { return q.mat.uniforms.uTexLift.value === 1.4; });
-      sh.setGrassTexLift(1.0);
-      sh.setGrassTex(false); sh.refresh();   // a rebuild after switching off must not bring the texture back
-      const off = sh.shells.length > 0 && sh.shells.every(function (q) { return q.mat.uniforms.uTexOn.value === 0; });
-      console.error = oe;
-      return { liftLive: liftLive, liftKept: liftKept, second: second, backToFirst: backToFirst, defaultOff: defaultOff, on: on, off: off, w: w, errs: errs.filter(function (e) { return /shader|WebGLProgram/i.test(e); }) };
-    });
-    // sculpting: the 3D grass follows the ground while the stroke is going on, not only on release (else it sinks into a rising hill)
-    const live = await pp.evaluate(async function () {
-      const sh = window._terrainShells, mp = sh.masterGeo.attributes.position.array, cp = sh.customGeo.attributes.position.array, saved = mp.slice();
-      const shellH = function (x, z) { const segs = sh.customGeo.parameters.widthSegments, size = window.TERRAIN_SIZE || 600, st = size / segs; const j = Math.round((x + size / 2) / st), i = Math.round((size / 2 + z) / st); return cp[(i * (segs + 1) + j) * 3 + 2]; };
-      const before = shellH(40, -40);
-      for (let i = 0; i < mp.length; i += 3) { const d = Math.hypot(mp[i] - 40, -mp[i + 1] + 40); if (d < 25) mp[i + 2] += 3 * Math.pow(Math.cos(d / 25 * Math.PI / 2), 2); }
-      sh.masterGeo.attributes.position.needsUpdate = true;
-      sh.queueRegionSync(40, -40, 25);
-      await new Promise(function (r) { setTimeout(r, 300); });
-      const during = shellH(40, -40), ground = window.getTerrainHeight(40, -40);
-      // a fast drag: only the far end of the corridor is queued as a box, both ends must follow
-      const farBefore = shellH(40, -64);
-      for (let i = 0; i < mp.length; i += 3) { if (Math.abs(mp[i] - 40) < 4 && Math.abs(-mp[i + 1] + 64) < 4) mp[i + 2] += 2; }
-      sh.queueRegionBounds(36, 44, -68, -36);
-      await new Promise(function (r) { setTimeout(r, 300); });
-      const farAfter = shellH(40, -64);
-      mp.set(saved); sh.syncHeights();
-      return { before: +before.toFixed(2), during: +during.toFixed(2), ground: +ground.toFixed(2), farRise: +(farAfter - farBefore).toFixed(2) };
-    });
-    checks.push({ name: 'sculpt: the 3D grass follows the ground during the stroke (not only on release)', ok: live.during > live.before + 2.5 && Math.abs(live.during - live.ground) < 0.3 && live.farRise > 1, detail: JSON.stringify(live) });
-    checks.push({ name: 'grass texture on the deep rough: off by default, loads and reaches all shells when switched on, switches off again', ok: gt.defaultOff && gt.on && gt.second && gt.backToFirst && gt.liftLive && gt.liftKept && gt.off && gt.w === 1024 && gt.errs.length === 0, detail: JSON.stringify(gt) });
-    // rebuilding the edge strip must not make the renderer delete the vertex buffers it shares with the full-grid shells
-    // (the grass then stopped following the sculpted ground after a page reload)
-    const sd = await pp.evaluate(async function () {
-      const sh = window._terrainShells; sh.setEdgeWeighted(true);
-      const old = sh._stripGeo; if (!old) return { hadStrip: false };
-      let attrsAtDispose = -1; old.addEventListener('dispose', function () { attrsAtDispose = Object.keys(old.attributes).length; });
-      sh._buildStrip();
-      return { hadStrip: true, attrsAtDispose: attrsAtDispose, replaced: sh._stripGeo !== old, newStripOk: !!sh._stripGeo && sh._stripGeo.attributes.position === sh.customGeo.attributes.position };
-    });
-    checks.push({ name: 'edge strip: rebuilding it does not dispose the vertex buffers shared with the full-grid shells', ok: sd.hadStrip && sd.attrsAtDispose === 0 && sd.replaced && sd.newStripOk, detail: JSON.stringify(sd) });
-    // 2D grass cards: off by default; on, chunks of tufts stand on the grass (the right half, the left is fairway) around the camera,
-    // the shader compiles, dropping a chunk keeps the shared template buffers, and the menu buttons switch and remember them
+    // painted tufts: on by default; chunks of tufts stand on the grass (the right half, the left is fairway) around the camera, the painted
+    // atlas from Blender loads (shade, straw, ink, coverage), the shader compiles, dropping a chunk keeps the shared template buffers, and
+    // the menu buttons switch and remember them
     const cards = await pp.evaluate(async function () {
       const sh = window._terrainShells, errs = [], oe = console.error;
       console.error = function () { errs.push(String(arguments[0]).slice(0, 160)); oe.apply(console, arguments); };
-      const out = { defaultOff: sh.cardsOn === false && sh.cards.size === 0 };
-      if (sh.quality === 'OFF') window.setGrassQuality('MED');
+      const out = { defaultOn: sh.cardsOn === true };
+      window.setGrassExtra('cards', '0');
       const px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
       window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
       window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
@@ -1709,6 +1580,9 @@ function serve() {
         }
       }
       Object.assign(out, { n: n, chunks: sh.cards.size, onFairway: onFairway, far: far, badClass: badClass });
+      for (let i = 0; i < 100 && !sh._tuftTex; i++) await new Promise(function (r) { setTimeout(r, 100); });
+      const tt = sh._tuftTex;
+      out.atlas = { loaded: !!tt && !!tt.image && tt.image.width === 1024 && tt.image.height === 256, used: !!tt && sh._cardMat.uniforms.uAtlas.value === tt };
       renderer.render(scene, cam);
       // dropping a chunk frees only its own data: the shared template attributes are taken off before dispose
       const first = Array.from(sh.cards.values()).find(function (c) { return c.mesh; });
@@ -1733,14 +1607,15 @@ function serve() {
       out.water = { vertex: !!(sh._cardMat.defines && 'CARD_WATER_VERTEX' in sh._cardMat.defines), vertexTextures: window._vertexTextures, dry: await wetPx(tex(0)), wet: await wetPx(tex(255)) };
       const btn = document.getElementById('grass-x-cards-1');
       out.shown = !!btn && btn.style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
-      out.stored = localStorage.getItem('golf_grass_cards') === '1';
+      out.stored = localStorage.getItem('golf_grass_cards_v2') === '1';
       window.setGrassExtra('cards', '0');
-      out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards') === '0';
+      out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards_v2') === '0';
+      window.setGrassExtra('cards', '1'); localStorage.removeItem('golf_grass_cards_v2');
       console.error = oe;
       out.errs = errs.filter(function (e) { return /shader|WebGLProgram/i.test(e); });
       return out;
     });
-    checks.push({ name: '2D grass cards: off by default; on, tufts stand on the grass around the camera (not on the fairway), compile, keep the shared template on a drop, hide in water (tested per corner where the GPU can), and the buttons switch and remember them', ok: cards.water.dry > 200 && cards.water.wet === 0 && cards.water.vertex === (cards.water.vertexTextures === true) && cards.defaultOff && cards.n > 500 && cards.onFairway === 0 && cards.far === 0 && cards.badClass === 0 && cards.attrsAtDispose === 0 && cards.tplKept && cards.rebuilt && cards.shown && cards.stored && cards.off && cards.errs.length === 0, detail: JSON.stringify(cards) });
+    checks.push({ name: 'painted tufts: on by default; tufts stand on the grass around the camera (not on the fairway), the painted atlas loads and is used, they compile, keep the shared template on a drop, hide in water (tested per corner where the GPU can), and the buttons switch and remember them', ok: cards.water.dry > 200 && cards.water.wet === 0 && cards.water.vertex === (cards.water.vertexTextures === true) && cards.defaultOn && cards.atlas.loaded && cards.atlas.used && cards.n > 500 && cards.onFairway === 0 && cards.far === 0 && cards.badClass === 0 && cards.attrsAtDispose === 0 && cards.tplKept && cards.rebuilt && cards.shown && cards.stored && cards.off && cards.errs.length === 0, detail: JSON.stringify(cards) });
     // the 2D grass's own sliders, per class: shown while it is on; rough and deep rough each their amount (0-600 %, rebuilt on release)
     // and height (a live uniform per class, nothing rebuilt), semi-rough on / off (then as the rough); clamped and remembered.
     // A class map with three 10 m bands (rough, deep rough, semi-rough) makes each class countable on its own.
@@ -1758,6 +1633,10 @@ function serve() {
       for (let cx = 0; cx < 1024; cx++) { const x = (cx + 0.5) / 1024 * 600 - 300, c = x >= 0 && x < 10 ? 1 : (x >= 10 && x < 20 ? 2 : (x >= 20 && x < 30 ? 3 : 0)); if (c) for (let cz = 0; cz < 1024; cz++) cls[cz * 1024 + cx] = c; }
       sh._cls = cls; sh._clearCards();
       const n1 = build();
+      // the tufts each class may show: semi-rough only the low clump, deep rough the tall straw tuft among others
+      const cellsOf = [new Set(), new Set(), new Set()];
+      for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, pr = g.attributes.iParam.array; for (let i = 0; i < c.count; i++) cellsOf[k[i]].add(pr[i * 4 + 2]); }
+      out.cells = cellsOf.map(function (x) { return Array.from(x).sort().join(''); });
       window.setGrassCardTuning('deep', 'amount', '6', false);
       out.labelOnly = sh.cardTune.deep.amount === 1 && document.getElementById('grass-cards-deep-amount-val').textContent === '600%';
       window.setGrassCardTuning('deep', 'amount', '6', true);
@@ -1786,32 +1665,31 @@ function serve() {
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: '2D grass sliders per class: shown while it is on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > 300 && ct.n1[2] > 300 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
-    // the 2D grass runs without the 3D grass: its own level (AUTO = the 3D grass's, MED while that is off), the class map is built for
-    // it with the 3D grass off, and its menu section shows while the 3D grass controls are hidden
+    checks.push({ name: 'painted tufts per class: the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); sliders shown while on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
+    // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
+    // their menu section shows
     const dc = await pp.evaluate(async function () {
       const sh = window._terrainShells, out = {};
       const cam = new THREE.PerspectiveCamera(55, 1.5, 0.05, 2000); cam.position.set(6, 2, 0); cam.lookAt(12, 0, -6); cam.updateMatrixWorld(true);
       const count = function () { let n = 0; for (const c of sh.cards.values()) n += c.count; return n; };
-      const qWas = sh.quality;
-      window.setGrassQuality('OFF');
-      sh._cls = null;   // as on a page that never had the 3D grass on
+      window.setGrassExtra('cards', '0');
+      sh._cls = null;   // as on a page that never built the class map
       window.setGrassExtra('cards', '1');
       out.shells = sh.shells.length;
       out.classMap = !!sh._cls;
       for (let i = 0; i < 80; i++) sh.update(i / 30, cam);
       out.autoLevel = sh.cardLevel();
       out.nOff = count();
-      // (the Environment panel itself is closed here: the section is outside the 3D grass controls, which are hidden, and not hidden itself)
-      const sec = document.getElementById('grass-cards-section'), hc = document.getElementById('grass-height-controls');
-      out.section = !!sec && sec.style.display !== 'none' && !hc.contains(sec) && hc.style.display === 'none' && document.getElementById('grass-cards-tuning').style.display === 'block';
+      // (the Environment panel itself is closed here: the section is not hidden itself)
+      const sec = document.getElementById('grass-cards-section');
+      out.section = !!sec && sec.style.display !== 'none' && !document.getElementById('grass-height-controls') && document.getElementById('grass-cards-tuning').style.display === 'block';
       window.setGrassCardQuality('LOW');
       out.dropped = sh.cards.size === 0;
       for (let i = 0; i < 80; i++) sh.update(i / 30, cam);
       out.lowLevel = sh.cardLevel(); out.nLow = count();
       out.stored = localStorage.getItem('golf_grass_cards_q') === 'LOW';
       out.btn = document.getElementById('grass-cq-LOW').style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
-      // sculpting with the 3D grass off: the stroke's syncHeights rebuilds the tufts from the new ground
+      // sculpting: the stroke's syncHeights rebuilds the tufts from the new ground
       // (the chunks are dropped 300 ms after the last change; the page's own render loop builds them again around its camera at once, so
       // the drop is watched, not an empty map: wait for it, at most 3 s on a slow machine)
       let drops = 0; const clr = sh._clearCards; sh._clearCards = function () { drops++; return clr.apply(this, arguments); };
@@ -1819,40 +1697,20 @@ function serve() {
       for (let w = 0; w < 30 && !drops; w++) await new Promise(function (r) { setTimeout(r, 100); });
       sh._clearCards = clr;
       out.sculptRebuild = drops > 0;
-      // repainted while both grass modes were off: switching the 2D grass on again rebuilds the class map from the fresh mask
+      // repainted while the tufts and flowers were off: switching the tufts on again rebuilds the class map from the fresh mask
       window.setGrassExtra('cards', '0');
       let rebuilt = 0; const rb = window.rebuildRoughMask; window.rebuildRoughMask = function () { rebuilt++; return rb.apply(this, arguments); };
       window._roughMaskDirty = true;
       window.setGrassExtra('cards', '1');
       window.rebuildRoughMask = rb;
       out.repaintRebuild = rebuilt === 1 && window._roughMaskDirty === false;
-      window.setGrassCardQuality('AUTO'); window.setGrassQuality('HIGH');
+      window.setGrassCardQuality('AUTO');
       out.followsHigh = sh.cardLevel() === 'HIGH';
       renderer.render(scene, cam);
-      window.setGrassExtra('cards', '0'); localStorage.removeItem('golf_grass_cards_q');
-      window.setGrassQuality(qWas);
+      localStorage.removeItem('golf_grass_cards_q'); localStorage.removeItem('golf_grass_cards_v2');
       return out;
     });
-    checks.push({ name: '2D grass without the 3D grass: tufts are built from a class map made for it, its level follows the 3D grass (MED while off) or its own (LOW: fewer tufts, remembered), it follows a sculpt and a repaint made while it was off, and its menu section shows', ok: dc.shells === 0 && dc.classMap && dc.autoLevel === 'MED' && dc.nOff > 500 && dc.section && dc.dropped && dc.lowLevel === 'LOW' && dc.nLow > 0 && dc.nLow < dc.nOff && dc.stored && dc.btn && dc.sculptRebuild && dc.repaintRebuild && dc.followsHigh, detail: JSON.stringify(dc) });
-    // the three extra grass modes have buttons in Environment > 3D Grass, which switch the mode, show it and remember it
-    const gx = await pp.evaluate(async function () {
-      const sh = window._terrainShells, st = function (k, v) { const b = document.getElementById('grass-x-' + k + '-' + v); return !!b && b.style.background.replace(/\s/g, '') === 'rgb(74,222,128)'; };
-      const out = { hasButtons: !!document.getElementById('grass-x-edge-1') && !!document.getElementById('grass-x-blades-1') && !!document.getElementById('grass-x-tex-2') };
-      // the option labels follow the language
-      const prevLang = localStorage.getItem('golf_os_lang') || 'en';
-      window.setGolfLanguage('en'); out.en = document.getElementById('grass-x-edge-0').textContent + '/' + document.getElementById('grass-x-edge-1').textContent + '/' + document.getElementById('grass-x-tex-2').textContent;
-      window.setGolfLanguage('sv'); out.sv = document.getElementById('grass-x-edge-0').textContent + '/' + document.getElementById('grass-x-edge-1').textContent + '/' + document.getElementById('grass-x-tex-2').textContent;
-      window.setGolfLanguage(prevLang);
-      window.setGrassExtra('edge', '1'); window.setGrassExtra('blades', '1'); window.setGrassExtra('tex', '2');
-      out.on = sh.edgeWeighted === true && sh.bladesOn === true && sh.grassTexOn === true && sh.grassTexVariant === 2;
-      out.shown = st('edge', '1') && st('blades', '1') && st('tex', '2') && !st('edge', '0') && !st('tex', '0');
-      out.stored = localStorage.getItem('golf_grass_edge') === '1' && localStorage.getItem('golf_grass_blades') === '1' && localStorage.getItem('golf_grass_tex') === '2';
-      window.setGrassExtra('edge', '0'); window.setGrassExtra('blades', '0'); window.setGrassExtra('tex', '0');
-      out.off = sh.edgeWeighted === false && sh.bladesOn === false && sh.grassTexOn === false && st('edge', '0') && st('blades', '0') && st('tex', '0');
-      out.storedOff = localStorage.getItem('golf_grass_edge') === '0' && localStorage.getItem('golf_grass_blades') === '0' && localStorage.getItem('golf_grass_tex') === '0';
-      return out;
-    });
-    checks.push({ name: 'grass menu: buttons for edge layers, edge blades and grass pattern switch the mode, show it and remember it', ok: gx.hasButtons && gx.en === 'Off/On/Pattern 2' && gx.sv === 'Av/På/Mönster 2' && gx.on && gx.shown && gx.stored && gx.off && gx.storedOff, detail: JSON.stringify(gx) });
+    checks.push({ name: 'painted tufts on their own: built from a class map made for them, AUTO is HIGH on a computer, or their own level (LOW: fewer tufts, remembered), it follows a sculpt and a repaint made while it was off, and its menu section shows', ok: dc.shells === 0 && dc.classMap && dc.autoLevel === 'HIGH' && dc.nOff > 500 && dc.section && dc.dropped && dc.lowLevel === 'LOW' && dc.nLow > 0 && dc.nLow < dc.nOff && dc.stored && dc.btn && dc.sculptRebuild && dc.repaintRebuild && dc.followsHigh, detail: JSON.stringify(dc) });
     // seasons and weather: each season picks its own particles (the desert ones are sand dust, not the leaves or snow the name match found),
     // and overcast is not the same as clear (a little haze, dimmer light)
     const sw = await pp.evaluate(async function () {
@@ -1898,8 +1756,7 @@ function serve() {
       return { autumn: autumn, back: back, builtin: [window.BUILTIN_BIOMES.GLOBAL.horizonColor, window.BUILTIN_BIOMES.GLOBAL.oceanColor], hasCopy: !!window.BUILTIN_BIOMES };
     });
     checks.push({ name: 'biome rows: a database row without ocean and horizon colours gets the built-in ones (summer after autumn is summer again)', ok: rowFill.hasCopy && rowFill.autumn[0] !== rowFill.back[0] && rowFill.back.join() === rowFill.builtin.join(), detail: JSON.stringify(rowFill) });
-    checks.push({ name: '3D grass: the turf noise is a baked texture shared by all shells; the wind (and a calm breeze) reaches them, Wind Sway off stills them; a desktop is not a touch device', ok: grass.noise.w === 256 && grass.noise.min < 40 && grass.noise.max > 215 && grass.noise.shared && grass.noise.touch && Math.abs(grass.wind.calm - 0.12) < 1e-6 && Math.abs(grass.wind.storm - 0.8) < 1e-6 && Math.abs(grass.wind.dir[0] - 1) < 1e-6 && Math.abs(grass.wind.dir[1]) < 1e-6 && grass.wind.time === 2 && grass.wind.swayOff === 0, detail: JSON.stringify({ wind: grass.wind, noise: grass.noise }) });
-    checks.push({ name: '3D grass shells compile, and semi-rough is lower than rough and deep rough', ok: grass.errs.length === 0 && grass.shells === 5 && grass.semi > 0 && grass.semi < grass.rough && grass.rough < grass.deep && grass.u === grass.semi, detail: JSON.stringify(grass) });
+    checks.push({ name: 'grass: no layered 3D grass any more (no shells, the old level does nothing, its menu is gone); semi-rough lower than rough and deep rough; the wind (and a calm breeze) reaches the grass, Wind Sway off stills it; a desktop is not a touch device', ok: grass.shells === 0 && grass.quality === 'OFF' && !grass.oldUi && grass.semi > 0 && grass.semi < grass.rough && grass.rough < grass.deep && grass.touch && Math.abs(grass.wind.calm - 0.12) < 1e-6 && Math.abs(grass.wind.storm - 0.8) < 1e-6 && Math.abs(grass.wind.dir[0] - 1) < 1e-6 && Math.abs(grass.wind.dir[1]) < 1e-6 && grass.wind.swayOff === 0, detail: JSON.stringify(grass) });
     await pp.close();
 
   } catch (e) { checks.push({ name: 'quick draft reopen check ran', ok: false, detail: 'step ' + reopenStep + ': ' + String(e.message).split('\n')[0].slice(0, 160) }); }

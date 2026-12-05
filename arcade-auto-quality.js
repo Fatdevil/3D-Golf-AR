@@ -8,7 +8,7 @@
  *   4  ground detail off, the 2D trees thinned to 60 %, the 3D grass at most LOW, the 2D grass at most LOW, the trees on the plate
  *      drawn as cards from 105 m instead of 150 m
  *   5  pixel ratio 1, the 2D trees at 40 %, the 3D grass off, the trees on the plate as cards from 75 m
- * The grass levels are caps on the player's choice, not a choice of their own: the player's grass level stays stored and comes back
+ * (the 3D grass level, grass, is kept in the table but no longer drawn: the layered grass was removed.) The tuft level is a cap on the player's choice, not a choice of its own: the player's level stays stored and comes back
  * when the level goes up again (setGrassAutoCap, terrain-shells.js setCardCap). The 2D grass is never turned on by this.
  * Bloom (PostFX HIGH) is never chosen by it: it is the player's. An option the player has set (golf_post_q, golf_ground_detail in
  * localStorage, as the buttons store them) is theirs and is left as it is; the other levers still move. The first start begins at level 1

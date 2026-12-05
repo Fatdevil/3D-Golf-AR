@@ -46,7 +46,7 @@
             cards = lvl + ' ' + cl('R', t.rough) + ' ' + cl('D', t.deep) + ' semi ' + (sh.cardSemi === false ? 'av' : 'på') + ' (' + n + ' tuvor)';
         }
         const fl = sh.flowersOn ? (typeof sh.flowerCount === 'function' ? sh.flowerCount() : 0) + ' st' : 'av';
-        return '3D ' + (sh.quality || '?') + ' · 2D ' + cards + ' · blommor ' + fl;
+        return 'gräs ' + cards + ' · blommor ' + fl;
     }
 
     function tick(now) {

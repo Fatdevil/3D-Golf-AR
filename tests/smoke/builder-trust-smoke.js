@@ -357,10 +357,12 @@ const status = function (page) {
     const geos = await page.evaluate(async function () {
       const g = window.GreenTestPutt, wait = function (n) { return new Promise(function (r) { const t = setInterval(function () { if (g.runs > n && !g.busy) { clearInterval(t); r(); } }, 30); }); };
       let n = g.runs; g.setStimp(10); await wait(n);
-      const before = renderer.info.memory.geometries;
+      // the painted tufts and flowers build their chunks around the camera a few per frame (on by default): they are not the putts'
+      const grassGeos = function () { const sh = window._terrainShells; let c = 0; if (sh) [sh.cards, sh.flowers].forEach(function (m) { if (m) for (const v of m.values()) if (v.mesh) c++; }); return c; };
+      const before = renderer.info.memory.geometries - grassGeos();
       for (let k = 0; k < 4; k++) { n = g.runs; g.setStimp(k % 2 ? 10 : 8.5); await wait(n); }
       await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
-      return { before: before, after: renderer.info.memory.geometries };
+      return { before: before, after: renderer.info.memory.geometries - grassGeos() };
     });
     check('Testputt: playing the putts again does not leak geometry', geos.after <= geos.before + 1, JSON.stringify(geos));
     const elsewhere = await page.evaluate(function () {
