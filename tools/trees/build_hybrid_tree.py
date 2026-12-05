@@ -1119,6 +1119,50 @@ def render_toon_clump(variant, path):
                           lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
         place_leaf(V, F, C, leaf, x0 - dirv * size * 0.35, dirv, 0.0)
         n += 1
+    # painted oak leaves with a dark outline: sticking out of the silhouette and lying on the lit top. From afar the clump's shape carries
+    # the style (single leaves turn to noise there), up close these give the clump real leaves.
+    ink = hexc('#22441d')
+
+    def leaf_at(base, dirv, L, z, tone):
+        lv, lf, _ = oak_leaf(L, rnd)
+        lv = [Vector((q.x, q.y, 0)) for q in lv]
+        mid = Vector((L * 0.5, 0, 0))
+        out = [mid + Vector(((q.x - mid.x) * 1.07, q.y * 1.18 + (0.0028 if q.y >= 0 else -0.0028), 0)) for q in lv]
+        place_leaf(V, F, C, (out, lf, [ink] * len(out)), base + Vector((0, 0, z - 0.004)), dirv, 0.0)
+        place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), base + Vector((0, 0, z)), dirv, 0.0)
+        rib = strip_leaf(L * 0.75, lambda u: 0.0035 * (1 - u), lambda u, v: ink, nu=2, nv=1, cup=0.0)
+        place_leaf(V, F, C, rib, base + Vector((0, 0, z + 0.002)), dirv, 0.0)
+
+    def tone_for(nrm):
+        lit = nrm.normalized().dot(L)
+        return tones[0] if lit < 0.22 else (tones[1] if lit < 0.6 else tones[2])
+    for c, r in circles:                                 # the silhouette: only where this circle's rim is outside every other one
+        for k in range(14):
+            a = 2 * math.pi * (k + rnd.random() * 0.6) / 14
+            dv = Vector((math.cos(a), math.sin(a), 0))
+            base = c + dv * r * 0.86
+            if dome(base.x + dv.x * 0.12, base.y + dv.y * 0.12) or rnd.random() < 0.3:
+                continue
+            if abs(base.x) > 0.36 or abs(base.y) > 0.36:
+                continue
+            b = dome(base.x, base.y)
+            if not b:
+                continue
+            L_ = rnd.uniform(0.1, 0.14)
+            dirv = (dv + Vector((0, -0.35, 0)) + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
+            leaf_at(base - dirv * L_ * 0.25, dirv, L_, b[0] + 0.03, tone_for(Vector((dv.x, dv.y, 0.35))))
+    for k in range(40):                                  # the lit top
+        x, y = rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35)
+        b = dome(x, y)
+        if not b:
+            continue
+        h, c, r, dist = b
+        nrm = Vector(((x - c.x) / r, (y - c.y) / r, math.sqrt(max(0.0, 1 - (dist / r) ** 2))))
+        if nrm.dot(L) < 0.55 or dist / r > 0.75 or rnd.random() < 0.5:
+            continue
+        ang = -math.pi / 2 + 1.0 * (x - c.x) / r + rnd.uniform(-0.6, 0.6)
+        dirv = Vector((math.cos(ang), math.sin(ang), 0))
+        leaf_at(Vector((x, y, 0)), dirv, rnd.uniform(0.085, 0.11), h + 0.03, tones[3] if rnd.random() < 0.4 else tones[2])
     mesh_object('dabs', V, F, mat, cols=C)
     render_ortho(path, 1.0, 1024, 1024)
 
