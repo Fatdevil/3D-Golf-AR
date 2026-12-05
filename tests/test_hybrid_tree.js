@@ -66,6 +66,13 @@ SPECIES.forEach(function (sp) {
     if (r.verdict !== 'pass') console.log('     glb-check: ' + r.verdict + ' ' + JSON.stringify(r.checks.filter(function (c) { return c.level !== 'pass'; }).map(function (c) { return c.id + ': ' + c.message; })));
   }));
 });
+// the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
+// declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
+console.log('toon style:');
+check('the cartoon oak is marked style: \'toon\'', /window\.ASSET_REGISTRY\.toon_oak = \{[^}]*style: 'toon'/.test(html));
+const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
+check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
+check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));
 Promise.all(pending).then(done);
 function done() {
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
