@@ -4318,6 +4318,11 @@ window.teeBuildBlocker = function(hole, pts) {
     return null;
 };
 
+// The outline of a tee box being drawn, as text: a build asked for before the aim point applies to this outline only
+window.teeDraftKey = function(pts) {
+    return (pts || []).map(function(p) { return p.x.toFixed(2) + ',' + p.z.toFixed(2); }).join(';');
+};
+
 window.executeSmartTee = function() {
     let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
     if (!smartGreenPoints || smartGreenPoints.length < 3) {
@@ -4336,11 +4341,12 @@ window.executeSmartTee = function() {
     let fwAim = (hole.fairways || []).some(function(f) { return f && f.points && f.points.length >= 3; });
     if (!hole.aimPoint && !hole.flag && !fwAim) {
         window.showBuildToast(isSv ? '🎯 Sätt en flagga eller siktpunkt först! Klicka på "Sätt siktpunkt" i Tee-panelen.' : '🎯 Place a flag or set an Aim Point first! Click "Set Aim Point" in the Tee panel.', '#ef4444');
-        window._teeBuildAfterAim = true;   // the tee box drawn is built as soon as the aim point is set
+        // the tee box drawn is built as soon as the aim point is set: this outline on this hole, not a later one
+        window._teeBuildAfterAim = { hole: window.currentHoleIndex, outline: window.teeDraftKey(smartGreenPoints) };
         if (typeof window.activateAimMode === 'function') window.activateAimMode();
         return;
     }
-    window._teeBuildAfterAim = false;
+    window._teeBuildAfterAim = null;
 
     let colors = window.getTeePickColors(hole);
     if (!isTeeAutoMode(hole) && colors.length === 0 && freeTeeColors(hole, null).length > 0) {

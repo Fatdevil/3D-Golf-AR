@@ -630,11 +630,19 @@ const status = function (page) {
       if (st.type === 'TEE') {
         // no flag and no fairway yet: the builder asks where the tee aims, and builds the tee box once it is set
         const ask = await spage.evaluate(function () { const t = document.getElementById('build-toast'); return t ? t.textContent : ''; });
+        // a draft changed after the request (here: one ball moved) is not built by setting the aim point; Skapa builds it then
+        await spage.evaluate(function () { smartGreenPoints[0].x += 2; updateSmartGreenPreview(); });
+        await spage.touchscreen.tap(vp.width * 0.8, vp.height * 0.3);
+        await spage.waitForTimeout(1200);
+        const notYet = await spage.evaluate(function () { return (courseHoles[currentHoleIndex].teeBoxes || []).length; });
+        await spage.evaluate(function () { smartGreenPoints[0].x -= 2; updateSmartGreenPreview(); courseHoles[currentHoleIndex].aimPoint = null; });
+        await spage.click(st.build, { force: true });
+        await spage.waitForTimeout(1200);
         await spage.touchscreen.tap(vp.width * 0.8, vp.height * 0.3);
         await spage.waitForTimeout(1500);
         const after = await spage.evaluate(function () { const h = courseHoles[currentHoleIndex]; return { boxes: (h.teeBoxes || []).length, aim: !!h.aimPoint, left: smartGreenPoints.length }; });
-        check('Tee (iPad): with no flag yet, Skapa tee box asks to tap where the tee aims, and the tee box is built right after',
-          /Tryck på banan där teen ska sikta/.test(ask) && after.boxes === 1 && after.aim && after.left === 0, JSON.stringify({ ask: ask, after: after }));
+        check('Tee (iPad): with no flag yet, Skapa tee box asks to tap where the tee aims, and that tee box (not one changed since) is built right after',
+          /Tryck på banan där teen ska sikta/.test(ask) && notYet === 0 && after.boxes === 1 && after.aim && after.left === 0, JSON.stringify({ ask: ask, notYet: notYet, after: after }));
       }
       const n0 = await spage.evaluate(function (e) { return (0, eval)(e).points.length; }, st.pts);
       await holdAt(await onScreen(st.studio + '.handleMeshes[1]'), 900);

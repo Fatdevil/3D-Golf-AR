@@ -12551,8 +12551,11 @@
                     if (typeof window.updateTopbarHoleDistance === 'function') window.updateTopbarHoleDistance();
                     controls.enabled = false;
                     // Skapa tee box asked for the aim point first: the tee box drawn is built now, without a second press
-                    if (window._teeBuildAfterAim && smartGreenPoints.length >= 3 && typeof window.executeSmartTee === 'function') {
-                        window._teeBuildAfterAim = false;
+                    // (only the outline it was asked for, on the same hole: a draft started over or redrawn since is not built)
+                    let pend = window._teeBuildAfterAim;
+                    window._teeBuildAfterAim = null;
+                    if (pend && pend.hole === currentHoleIndex && smartGreenPoints.length >= 3 && typeof window.executeSmartTee === 'function'
+                        && pend.outline === window.teeDraftKey(smartGreenPoints)) {
                         window.executeSmartTee();
                     }
                     return;
@@ -18655,7 +18658,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=9"></script>
 <script src="bunker-studio.js?v=4"></script>
 <script src="tee-studio.js?v=7"></script>
-<script src="smart-builder.js?v=73"></script>
+<script src="smart-builder.js?v=74"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
