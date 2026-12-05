@@ -3,7 +3,9 @@ Hybrid oak for the game (trees/hybrid-oak.glb): a real 3D trunk and branches wit
 leaf cards, each a picture of a cluster of oak leaves on a twig rendered by this script. It stays 3D from every side (the crown has
 real volume, only each leaf cluster is flat), so the ball can lie at the trunk, at a tenth of the triangles of Oaktree.glb.
 
-    python tools/trees/build_hybrid_tree.py [outdir]          (pip install bpy pillow numpy)
+    python tools/trees/build_hybrid_tree.py [outdir] [--species=oak|birch|pine|palm]     (pip install bpy pillow numpy)
+The same recipe makes a birch (hanging cards, white bark), a Scots pine (flat pads of needles on whorls high up a bare trunk) and a
+palm (folded frond strips on arching midribs) into hybrid-<species>.glb; without --species (or TREE_SPECIES) it makes the oak.
     blender -b -P tools/trees/build_hybrid_tree.py -- [outdir]
 Writes into outdir (default trees/ at the repository root):
     hybrid-oak.glb          the tree (metres, about 11 m tall; +y up as glTF has it)
@@ -19,13 +21,18 @@ from mathutils import Vector, Matrix
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+SPECIES = os.environ.get('TREE_SPECIES', 'oak')
+for a in argv:
+    if a.startswith('--species='):
+        SPECIES = a.split('=', 1)[1]
+argv = [a for a in argv if not a.startswith('--')]
 OUT = os.path.abspath(argv[0]) if argv else os.path.join(ROOT, 'trees')
 os.makedirs(OUT, exist_ok=True)
 TMP = os.environ.get('TREE_TMP') or tempfile.mkdtemp(prefix='tree_')
 os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
-NAME = 'hybrid-oak'
+NAME = 'hybrid-' + SPECIES
 
 
 def srgb2lin(c):
@@ -492,11 +499,11 @@ def glb_fix_alpha(path):
     js = json.loads(data[20:20 + jl].decode('utf8'))
     rest = data[20 + jl:]
     for m in js.get('materials', []):
-        if m.get('name') == 'oak_leaves':
+        if str(m.get('name', '')).endswith('_leaves'):
             m['alphaMode'] = 'MASK'
             m['alphaCutoff'] = 0.5
             m['doubleSided'] = False
-        if m.get('name') == 'oak_bark':
+        if str(m.get('name', '')).endswith('_bark'):
             m.pop('alphaMode', None)
             m['doubleSided'] = False
     jb = json.dumps(js, separators=(',', ':')).encode('utf8')
@@ -508,6 +515,7 @@ def glb_fix_alpha(path):
 
 
 def build_tree(leaf_png, bark_jpg):
+    """The oak (kept as it was first made: its hitbox in arcade.html is fitted to that file)."""
     reset()
     T, tips = grow()
     rnd = random.Random(SEED * 31)
@@ -529,7 +537,537 @@ def export(path):
         bpy.ops.export_scene.gltf(**kw)
 
 
-def render_views(prefix):
+# ─── more species: birch, Scots pine, palm ────────────────────────────────────────────────────────
+# The same recipe as the oak with other leaf pictures, bark and growth. The game's tint (PROP_TINT_GLSL) decides how each picture is
+# coloured: green texels take the biome's canopy colour, brown and dark grey ones the trunk colour, near-white neutral ones (r, g, b
+# > 0.85, within 0.04 of each other) are left alone and anything else light takes the canopy colour. So the birch's white bark is a
+# warm white (snow to the shader) with brown-black marks (trunk colour), never a light neutral grey (that would turn green).
+
+def place_leaf(V, F, C, leaf, p, x, roll):
+    """Put a leaf made along +x (verts, faces, cols) at p pointing along x, rolled about x."""
+    lv, lf, lc = leaf
+    x = x.normalized()
+    y = Vector((0, 0, 1)).cross(x)
+    if y.length < 1e-4:
+        y = Vector((0, 1, 0))
+    y.normalize()
+    z = x.cross(y)
+    y, z = y * math.cos(roll) + z * math.sin(roll), z * math.cos(roll) - y * math.sin(roll)
+    M = Matrix(((x.x, y.x, z.x, p.x), (x.y, y.y, z.y, p.y), (x.z, y.z, z.z, p.z), (0, 0, 0, 1)))
+    o = len(V)
+    V.extend([M @ q for q in lv])
+    C.extend(lc)
+    F.extend([tuple(a + o for a in q) for q in lf])
+
+
+def strip_leaf(L, width, cols, nu=12, nv=2, cup=0.06, droop=0.0, rnd=None):
+    """A generic leaf, needle or leaflet: a grid along +x, width(u) half-width, cols(u, v) colour; cupped across, drooping along."""
+    verts, cl, faces = [], [], []
+    for i in range(nu + 1):
+        u = i / nu
+        w = width(u)
+        for j in range(nv + 1):
+            v = -1 + 2 * j / nv
+            verts.append(Vector((L * u, v * w, cup * L * v * v - droop * L * u * u)))
+            cl.append(cols(u, v))
+    for i in range(nu):
+        for j in range(nv):
+            a = i * (nv + 1) + j
+            faces.append((a, a + 1, a + nv + 2, a + nv + 1))
+    return verts, faces, cl
+
+
+def twig_tube(TV, TF, pts, r0, r1, ring=5):
+    v, f = tube_simple(pts, [r0 + (r1 - r0) * i / (len(pts) - 1) for i in range(len(pts))], ring)
+    o = len(TV)
+    TV.extend(v)
+    TF.extend([tuple(x + o for x in q) for q in f])
+
+
+def curve_pts(p0, d, length, bend, n=9):
+    side = Vector((-d.y, d.x, 0))
+    return [p0 + d * length * (i / (n - 1)) + side * bend * length * (i / (n - 1)) ** 2 for i in range(n)]
+
+
+def at(pts, t):
+    t = min(max(t, 0.0), 1.0) * (len(pts) - 1)
+    i = min(len(pts) - 2, int(t))
+    return pts[i].lerp(pts[i + 1], t - i), (pts[i + 1] - pts[i]).normalized()
+
+
+def render_ortho(path, scale, rx, ry):
+    sc = bpy.context.scene
+    cd = bpy.data.cameras.new('Cam')
+    cd.type = 'ORTHO'
+    cd.ortho_scale = scale
+    co = bpy.data.objects.new('Cam', cd)
+    co.location = (0, 0, 3)
+    sc.collection.objects.link(co)
+    sc.camera = co
+    sc.render.resolution_x, sc.render.resolution_y = rx, ry
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def cluster_scene():
+    reset((0.85, 0.9, 0.95), 0.9)
+    add_sun((math.radians(25), math.radians(15), 0), 3.0)
+    return vc_material('leaf', 0.55, 0.25), vc_material('twig', 0.8, 0.0)
+
+
+# birch: small, serrated, triangular-ovate leaves on thin hanging twigs (the picture's top is where the twig hangs from)
+def birch_leaf(L, rnd):
+    base = hexc('#3f6c1a').lerp(hexc('#6fa22f'), rnd.random() * 0.75)
+    def width(u):
+        if u < 0.14:
+            return L * 0.02
+        uu = (u - 0.14) / 0.86
+        env = math.sin(math.pi * min(1.0, uu * 1.05)) ** 0.65 * (1.35 - 0.8 * uu)
+        return L * 0.3 * env * (1 - 0.13 * abs(math.sin(math.pi * uu * 10)))
+    return strip_leaf(L, width, lambda u, v: base * (0.85 + 0.25 * u) + Vector((0.03, 0.04, 0)) * (1 - abs(v)) ** 10,
+                      nu=24, nv=4, cup=0.07, droop=0.05)
+
+
+def render_birch_cluster(variant, path):
+    leafm, barkm = cluster_scene()
+    rnd = random.Random(2000 + variant)
+    V, F, C, TV, TF = [], [], [], [], []
+
+    def twig(p0, d, length, r0, depth):
+        pts = curve_pts(p0, d, length, (rnd.random() - 0.5) * 0.35)
+        twig_tube(TV, TF, pts, r0, r0 * 0.35)
+        n = 15 + rnd.randint(0, 3) if depth == 0 else 9 + rnd.randint(0, 2)
+        for k in range(n):
+            t = 0.1 + 0.9 * k / max(1, n - 1)
+            p, dd = at(pts, t)
+            side = Vector((-dd.y, dd.x, 0))
+            s = 1 if k % 2 == 0 else -1
+            x = (dd * 0.45 + side * s * 0.85 + Vector((0, -0.3, 0))).normalized()
+            x.z = 0.08 + rnd.random() * 0.2
+            place_leaf(V, F, C, birch_leaf((0.11 + rnd.random() * 0.035) * (1 - 0.25 * t), rnd), p, x, (rnd.random() - 0.5) * 0.9)
+        if depth == 0:
+            for k in range(4):
+                t = 0.14 + 0.16 * k
+                p, dd = at(pts, t)
+                s = 1 if k % 2 == 0 else -1
+                side = Vector((-dd.y, dd.x, 0))
+                nd = (dd + side * s * (0.55 + rnd.random() * 0.35)).normalized()
+                twig(p, nd, length * (0.42 + rnd.random() * 0.15) * (1 - 0.3 * t), r0 * 0.6, 1)
+    a = rnd.uniform(-0.18, 0.18)
+    twig(Vector((rnd.uniform(-0.05, 0.05), 0.47, 0)), Vector((math.sin(a), -math.cos(a), 0)), 0.88, 0.006, 0)
+    mesh_object('leaves', V, F, leafm, cols=C)
+    mesh_object('twig', TV, TF, barkm, cols=[hexc('#3e2c22')] * len(TV))
+    render_ortho(path, 1.0, 1024, 1024)
+
+
+# Scots pine: tufts of paired needles round a twig, bottle-brush, seen from above (the picture's twig runs up from the bottom edge)
+def render_pine_cluster(variant, path):
+    leafm, barkm = cluster_scene()
+    rnd = random.Random(3000 + variant)
+    V, F, C, TV, TF = [], [], [], [], []
+
+    def needle(L):
+        base = hexc('#2b4a22').lerp(hexc('#5d7d38'), rnd.random() * 0.8)
+        return strip_leaf(L, lambda u: 0.0062 * (1 - 0.6 * u), lambda u, v: base * (0.8 + 0.4 * u), nu=4, nv=1, cup=0.0,
+                          droop=0.12 * rnd.random())
+
+    def twig(p0, d, length, r0, depth):
+        pts = curve_pts(p0, d, length, (rnd.random() - 0.5) * 0.25)
+        twig_tube(TV, TF, pts, r0, r0 * 0.55)
+        n = 150 if depth == 0 else 90
+        side0 = Vector((-d.y, d.x, 0))
+        for k in range(n):
+            t = 0.08 + 0.92 * (k / (n - 1)) ** 0.85
+            p, dd = at(pts, t)
+            sd = Vector((-dd.y, dd.x, 0))
+            phi = k * 2.39996 + rnd.random() * 0.4
+            radial = sd * math.cos(phi) + Vector((0, 0, 1)) * math.sin(phi)
+            for pair in (-0.12, 0.12):
+                x = (dd * (0.5 + 0.25 * t) + radial * 0.85 + sd * pair).normalized()
+                place_leaf(V, F, C, needle((0.13 + rnd.random() * 0.04) * (1 - 0.25 * t)), p, x, rnd.random() * 6.28)
+        p, dd = at(pts, 1.0)
+        for k in range(40):   # the tip's rosette round the bud
+            phi = k * 2.39996
+            radial = Vector((-dd.y, dd.x, 0)) * math.cos(phi) + Vector((0, 0, 1)) * math.sin(phi)
+            place_leaf(V, F, C, needle(0.08 + rnd.random() * 0.03), p, (dd * 0.9 + radial * 0.6).normalized(), rnd.random() * 6.28)
+        if depth == 0:
+            for k in range(4):
+                t = 0.3 + 0.15 * k
+                p, dd = at(pts, t)
+                s = 1 if k % 2 == 0 else -1
+                nd = (dd + Vector((-dd.y, dd.x, 0)) * s * (0.9 + rnd.random() * 0.3)).normalized()
+                twig(p, nd, length * (0.42 + rnd.random() * 0.12), r0 * 0.6, 1)
+    a = rnd.uniform(-0.15, 0.15)
+    twig(Vector((rnd.uniform(-0.04, 0.04), -0.47, 0)), Vector((math.sin(a), math.cos(a), 0)), 0.72, 0.011, 0)
+    mesh_object('leaves', V, F, leafm, cols=C)
+    mesh_object('twig', TV, TF, barkm, cols=[hexc('#6b4a30')] * len(TV))
+    render_ortho(path, 1.0, 1024, 1024)
+
+
+# palm: one whole frond per picture, 1 x 4 (the rachis from the bottom edge to the tip at the top); the fourth is a dead, brown frond
+def render_palm_frond(variant, path):
+    leafm, barkm = cluster_scene()
+    rnd = random.Random(4000 + variant)
+    dead = variant == 3
+    V, F, C, TV, TF = [], [], [], [], []
+    pts = [Vector((0.05 * math.sin(i / 24 * 2.5 + variant) * (i / 24), -1.96 + 3.88 * i / 24, 0)) for i in range(25)]
+    twig_tube(TV, TF, pts, 0.032, 0.005, 6)
+    n = 44
+    for k in range(n):
+        t = 0.05 + 0.93 * k / (n - 1)
+        p, dd = at(pts, t)
+        side = Vector((-dd.y, dd.x, 0))
+        for s in (-1, 1):
+            if dead and rnd.random() < 0.25:
+                continue
+            L = 0.6 * math.sin(math.pi * (0.06 + 0.9 * t)) ** 0.55 * (1.05 - 0.45 * t) * (0.6 if dead else 1.0)
+            L *= 0.92 + rnd.random() * 0.12
+            ang = math.radians(58 - 22 * t + rnd.uniform(-4, 4))
+            x = dd * math.cos(ang) + side * s * math.sin(ang)
+            x.z = -0.2 - rnd.random() * 0.15
+            if dead:
+                base = hexc('#7b5b33').lerp(hexc('#5a4227'), rnd.random())
+            else:
+                base = hexc('#3d6b20').lerp(hexc('#6e9c35'), rnd.random() * 0.8)
+            w = 0.026 + 0.01 * rnd.random()
+            leaf = strip_leaf(L, lambda u, w=w: w * math.sin(math.pi * min(1.0, 0.08 + u)) ** 0.5 * (1 - 0.6 * u),
+                              lambda u, v, b=base: b * (0.8 + 0.35 * u) * (0.85 + 0.15 * abs(v)), nu=10, nv=2, cup=-0.04,
+                              droop=0.18 if dead else 0.08)
+            place_leaf(V, F, C, leaf, p, x, s * 0.25)
+    mesh_object('leaves', V, F, leafm, cols=C)
+    mesh_object('twig', TV, TF, barkm, cols=[hexc('#7a6a3a') if not dead else hexc('#5e4528')] * len(TV))
+    render_ortho(path, 4.0, 384, 1536)
+
+
+def green_floor(img):
+    """Shaded needles and leaves get so dark that the tint takes them for grey (and paints them the trunk's colour, a red-brown crown
+    from afar where the mipmaps average them): every texel that is not plainly brown keeps green above red."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(img).astype(np.float32) / 255.0
+    r, g = a[..., 0], a[..., 1]
+    leafy = g >= r - 0.02
+    a[..., 1] = np.where(leafy, np.maximum(g, r + 0.035), g)
+    return Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype('uint8'), 'RGBA')
+
+
+def make_atlas_generic(render_fn, prefix, layout):
+    """layout 'grid': 2 x 2 square cells; 'cols': 4 columns of 1 x 4."""
+    from PIL import Image
+    atlas = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
+    for v in range(4):
+        p = os.path.join(TMP, '%s_cluster_%d.png' % (prefix, v))
+        render_fn(v, p)
+        im = Image.open(p).convert('RGBA')
+        if layout == 'grid':
+            atlas.paste(im.resize((512, 512), Image.LANCZOS), ((v % 2) * 512, (v // 2) * 512))
+        else:
+            atlas.paste(im.resize((256, 1024), Image.LANCZOS), (v * 256, 0))
+    atlas = green_floor(bleed(atlas, (1, 2, 4, 8)))
+    path = os.path.join(TMP, prefix + '-leaves.png')
+    atlas.save(path, optimize=True)
+    return path
+
+
+def vnoise_maker(n, rng):
+    from PIL import Image
+    import numpy as np
+
+    def vnoise(gx, gy):
+        g = np.tile(rng.random((gy, gx)), (3, 3))
+        im = Image.fromarray((g * 255).astype('uint8')).resize((n * 3, n * 3), Image.BICUBIC)
+        return np.asarray(im).astype(np.float32)[n:2 * n, n:2 * n] / 255.0
+    return vnoise
+
+
+def save_bark(img, name):
+    import numpy as np
+    from PIL import Image
+    path = os.path.join(TMP, name + '-bark.jpg')
+    Image.fromarray((np.clip(img, 0, 1) * 255).astype('uint8'), 'RGB').save(path, quality=88)
+    return path
+
+
+def make_birch_bark():
+    """Warm white with short black horizontal lenticels and a few dark scars. No light neutral greys (see above)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(11)
+    vn = vnoise_maker(n, rng)
+    white = 0.915 + 0.05 * vn(8, 32)
+    dark = np.zeros((n, n), np.float32)
+    for _ in range(170):           # lenticels: short horizontal dashes (u runs round the trunk, v along it)
+        w, h = int(rng.integers(10, 60)), int(rng.integers(2, 6))
+        x, y = int(rng.integers(0, n)), int(rng.integers(0, n))
+        xs, ys = np.arange(x, x + w) % n, np.arange(y, y + h) % n
+        dark[np.ix_(ys, xs)] = np.maximum(dark[np.ix_(ys, xs)], 0.75 + 0.25 * rng.random())
+    scars = np.clip((vn(6, 10) - 0.72) * 9, 0, 1) * np.clip((vn(24, 40) - 0.35) * 4, 0, 1)
+    dark = np.maximum(dark, (scars > 0.5) * 0.9)
+    dv = 0.18 + 0.12 * vn(64, 64)
+    m = dark[..., None] > 0.5          # hard edges: no in-between greys in the picture itself
+    w3 = np.stack([white, white - 0.012, white - 0.03], -1)   # every channel > 0.85, within 0.04: "snow" to the tint
+    d3 = np.stack([dv * 1.25, dv * 1.0, dv * 0.85], -1)
+    return save_bark(np.where(m, d3, w3), 'birch')
+
+
+def make_pine_bark():
+    """Scots pine: red-brown plates split by dark fissures, with orange flakes."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(5)
+    vn = vnoise_maker(n, rng)
+    plates = vn(10, 4) * 0.6 + vn(20, 8) * 0.3 + vn(40, 16) * 0.1
+    fiss = np.clip(1 - np.abs(plates - 0.5) / 0.05, 0, 1) ** 1.4
+    flakes = np.clip((vn(48, 24) - 0.6) * 4, 0, 1)
+    v = np.clip(0.62 + 0.25 * (plates - 0.5) + 0.1 * (vn(128, 128) - 0.5) - 0.55 * fiss, 0.06, 1)
+    img = np.stack([0.55 * v + 0.04 + 0.2 * flakes * v, 0.33 * v + 0.01 + 0.07 * flakes * v, 0.22 * v + 0.01], -1)
+    return save_bark(img, 'pine')
+
+
+def make_palm_bark():
+    """Palm trunk: rings of old leaf bases (dark lines across the trunk), grey-brown, fibrous."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(9)
+    vn = vnoise_maker(n, rng)
+    y = np.arange(n, dtype=np.float32)[:, None] / n * np.ones((1, n), np.float32)
+    phase = (y * 8 + 0.18 * (vn(6, 2) - 0.5)) % 1.0
+    line = np.clip(1 - np.abs(phase - 0.08) / 0.05, 0, 1) ** 1.2
+    fib = vn(160, 12) * 0.6 + vn(64, 6) * 0.4
+    v = (0.55 + 0.25 * np.sin(np.pi * phase) ** 0.5) * (0.82 + 0.3 * (fib - 0.5)) - 0.38 * line
+    v = np.clip(v, 0.07, 1)
+    img = np.stack([0.5 * v + 0.03, 0.43 * v + 0.012, 0.35 * v], -1)
+    return save_bark(img, 'palm')
+
+
+def taper(pts, r0, r1, flare=0.0, fz=0.3):
+    out = []
+    for i, p in enumerate(pts):
+        t = i / (len(pts) - 1)
+        out.append((r0 + (r1 - r0) * t) * (1 + flare * math.exp(-max(0, p.z) / fz)))
+    return out
+
+
+def grow_birch(rnd):
+    T = Tubes()
+    T.BARK_M = 1.2
+    tips = []
+    H = 13.0
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.5
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.35)), Vector((0, 0, H * 0.7)) + lean * 0.6, Vector((0, 0, H)) + lean, 14)
+    T.add(trunk, taper(trunk, 0.21, 0.03, 0.5, 0.35), 9)
+    nb = 28
+    for k in range(nb):
+        t = k / (nb - 1)
+        z = 3.4 + (H - 4.0) * t
+        tz = z / H
+        p, dd = at(trunk, tz)
+        az = k * 2.39996 + rnd.uniform(-0.3, 0.3)
+        el = math.radians(32 + 28 * t + rnd.uniform(-6, 6))
+        d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+        BL = (1.3 + 4.4 * math.sin(math.pi * min(1.0, 0.3 + 0.7 * (1 - t))) ** 0.9) * rnd.uniform(0.85, 1.12)
+        up = Vector((0, 0, 1))
+        bp = bez(p, p + d * BL * 0.35 + up * BL * 0.12, p + d * BL * 0.7 + up * BL * 0.05, p + d * BL - up * BL * (0.25 + 0.1 * rnd.random()), 6)
+        r0 = 0.02 + 0.055 * (1 - t)
+        T.add([bp[0], bp[2], bp[4], bp[6]], [r0, r0 * 0.7, r0 * 0.45, r0 * 0.25], 4 if r0 > 0.045 else 3, cap=False)
+        horiz = Vector((d.x, d.y, 0)).normalized()
+        for m in range(5):
+            tt = 0.3 + 0.7 * m / 4
+            q, qd = at(bp, tt)
+            side = horiz.cross(up) * (1 if m % 2 == 0 else -1)
+            hang = (side * 0.5 + horiz * 0.3 + Vector((0, 0, -0.8))).normalized()
+            tips.append((q + side * 0.25, hang, 1.0 if m >= 2 else 0.7))
+        tips.append((bp[-1], (bp[-1] - bp[-2]).normalized(), 1.1))
+    tips.append((trunk[-1], Vector((0, 0, 1)), 1.0))
+    return T, tips
+
+
+def grow_pine(rnd):
+    T = Tubes()
+    T.BARK_M = 1.5
+    tips = []
+    H = 16.0
+    wob = [Vector((0.25 * math.sin(i * 0.9 + 1.3), 0.2 * math.sin(i * 0.7), 0)) for i in range(4)]
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.33)) + wob[1], Vector((0, 0, H * 0.66)) + wob[2], Vector((0, 0, H)) + wob[3] * 1.5, 16)
+    T.add(trunk, taper(trunk, 0.3, 0.035, 0.35, 0.4), 8)
+    up = Vector((0, 0, 1))
+    for k in range(7):    # dead stubs on the bare lower trunk (something to look at from the ball)
+        z = 2.2 + 0.75 * k + rnd.uniform(-0.2, 0.2)
+        p, _ = at(trunk, z / H)
+        az = k * 2.39996
+        d = Vector((math.cos(az), math.sin(az), -0.1)).normalized()
+        T.add([p, p + d * rnd.uniform(0.25, 0.55)], [0.035, 0.012], 3)
+    z0 = 7.6
+    nw = 11
+    for w in range(nw):
+        t = w / (nw - 1)
+        z = z0 + (H - 0.7 - z0) * t
+        p, _ = at(trunk, z / H)
+        for b in range(4 if t < 0.85 else 3):
+            az = w * 1.3 + b * 2 * math.pi / 4 + rnd.uniform(-0.35, 0.35)
+            el = math.radians(-6 + 34 * t + rnd.uniform(-6, 6))
+            d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+            BL = (0.7 + 2.9 * (1 - t) ** 0.7) * rnd.uniform(0.75, 1.15)
+            bp = bez(p, p + d * BL * 0.4, p + d * BL * 0.75 + up * BL * 0.05, p + d * BL + up * BL * 0.14, 6)
+            r0 = 0.03 + 0.07 * (1 - t)
+            T.add([bp[0], bp[2], bp[4], bp[6]], [r0, r0 * 0.7, r0 * 0.45, r0 * 0.25], 4 if r0 > 0.05 else 3, cap=False)
+            horiz = Vector((d.x, d.y, 0)).normalized()
+            side = horiz.cross(up)
+            tips.append((bp[-1], (bp[-1] - bp[-2]).normalized(), 1.2))
+            for m, tt in enumerate((0.55, 0.72, 0.88)):
+                q, qd = at(bp, tt)
+                s = 1 if m % 2 == 0 else -1
+                sd = (qd + side * s * 0.9 + up * 0.15).normalized()
+                tips.append((q + sd * 0.45, sd, 1.0 if BL > 1.5 else 0.8))
+    tips.append((trunk[-1], up, 1.2))
+    return T, tips
+
+
+def crown_centre(tips, dz=0.6):
+    pts = [t[0] for t in tips]
+    c = sum(pts, Vector()) / len(pts)
+    c.z -= dz
+    return c
+
+
+def push_card(V, F, UV, N, q, a, b, s, cell, sn, cols=2):
+    """One card (twice, front and back) centred at q spanning a and b (unit), s metres; cell of a 2 x 2 atlas."""
+    u0, v0 = (cell % 2) * 0.5, 0.5 - (cell // 2) * 0.5
+    for side in (1, -1):
+        o = len(V)
+        for cx, cy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            V.append(q + a * cx * s / 2 + b * cy * s / 2)
+            UV.append((u0 + (cx + 1) / 4, v0 + (cy + 1) / 4))
+            N.append(sn)
+        F.append((o, o + 1, o + 2, o + 3) if side == 1 else (o, o + 3, o + 2, o + 1))
+
+
+def birch_cards(tips, rnd):
+    """Hanging cards: the picture's top (where its twig hangs from) at the tip, mostly upright; the bigger tips get two crossed cards."""
+    V, F, UV, N = [], [], [], []
+    c = crown_centre(tips, 0.8)
+    up = Vector((0, 0, 1))
+    for p, d, w in tips:
+        az0 = rnd.uniform(0, 6.28)
+        for k in range(2 if w >= 1.0 else 1):
+            s = rnd.uniform(1.6, 2.2) * (0.85 + 0.2 * w)
+            az = az0 + k * math.pi / 2
+            a = Vector((math.cos(az), math.sin(az), 0))
+            nrm = up.cross(a)
+            tilt = rnd.uniform(-0.5, 0.5)
+            b = (up * math.cos(tilt) + nrm * math.sin(tilt)).normalized()
+            q = p + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.3, 0.3))) * 0.3 - b * s * 0.42
+            out = (q - c).normalized()
+            push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), (out * 0.75 + up * 0.45).normalized())
+    return V, F, UV, N
+
+
+def pine_cards(tips, rnd):
+    """Pads: cards lying mostly flat along the branch (the picture's twig along it), two per bigger tip, a little apart."""
+    V, F, UV, N = [], [], [], []
+    c = crown_centre(tips, 0.8)
+    up = Vector((0, 0, 1))
+    for p, d, w in tips:
+        for k in range(3 if w >= 1.1 else (2 if w >= 0.8 else 1)):
+            s = rnd.uniform(1.8, 2.4) * (0.8 + 0.25 * w)
+            out = (p - c)
+            out.z = 0
+            out = out.normalized() if out.length > 1e-3 else Vector((1, 0, 0))
+            nrm = (up * 0.8 + out * 0.3 + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.3, 0.3))) * 0.35).normalized()
+            b = (d - nrm * d.dot(nrm))
+            b = b.normalized() if b.length > 1e-3 else nrm.cross(Vector((1, 0, 0))).normalized()
+            b = rot_about(b, nrm, rnd.uniform(-0.4, 0.4))
+            a = b.cross(nrm)
+            q = p + b * s * 0.3 + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.5))) * 0.25 + up * 0.18 * k
+            push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), ((p - c).normalized() * 0.6 + up * 0.6).normalized())
+    return V, F, UV, N
+
+
+def grow_palm(rnd):
+    T = Tubes()
+    T.BARK_M = 1.6
+    H = 9.5
+    trunk = bez(Vector((0, 0, 0)), Vector((0.0, 0.0, 2.6)), Vector((1.3, 0.2, 6.2)), Vector((2.1, 0.45, H)), 20)   # upright at the foot (no ring below the ground)
+    rad = []
+    for i, p in enumerate(trunk):
+        t = i / (len(trunk) - 1)
+        r = 0.21 - 0.06 * t + 0.16 * math.exp(-max(0, p.z) / 0.35) + 0.05 * math.exp(-((t - 1) / 0.04) ** 2)
+        rad.append(r)
+    T.add(trunk, rad, 10)
+    return T, trunk
+
+
+def palm_fronds(trunk, rnd):
+    """Each frond a strip along an arching rachis, folded along the middle (a V seen end on), the picture of a frond along it."""
+    V, F, UV, N = [], [], [], []
+    top = trunk[-1]
+    up = Vector((0, 0, 1))
+    fr = []
+    n = 16
+    for k in range(n):
+        f = k / (n - 1)
+        fr.append((k * 2.39996 + rnd.uniform(-0.2, 0.2), math.radians(62 - 88 * f + rnd.uniform(-7, 7)), rnd.uniform(4.2, 5.0) * (0.9 + 0.15 * f),
+                   rnd.randint(0, 2), math.radians(7 + 6 * f)))
+    for k in range(4):   # old dead fronds hanging against the trunk
+        fr.append((k * 1.7 + 0.4, math.radians(rnd.uniform(-72, -62)), rnd.uniform(2.8, 3.4), 3, math.radians(3)))
+    for az, el, L, col, bend in fr:
+        d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+        horiz = Vector((math.cos(az), math.sin(az), 0))
+        side = horiz.cross(up)
+        W = 1.2 if col < 3 else 0.9
+        seg = 8
+        p = top + horiz * 0.15 - up * 0.1
+        u0 = col * 0.25
+        o = len(V)
+        for i in range(seg + 1):
+            if i:
+                p = p + d * (L / seg)
+                d = rot_about(d, side, -bend)          # gravity: the rachis arches down towards the tip
+            nrm = side.cross(d).normalized()
+            if nrm.z < 0:
+                nrm = -nrm
+            fold = W * (0.16 if col < 3 else 0.05) * (1 - 0.5 * i / seg)
+            sn = (horiz * 0.55 + up * 0.7).normalized()
+            for j, (cx, lift) in enumerate(((-1, fold), (0, 0.0), (1, fold))):
+                V.append(p + side * cx * W / 2 + nrm * lift)
+                UV.append((u0 + (cx + 1) * 0.125, i / seg))
+                N.append(sn)
+        nv = len(V) - o
+        # the back faces: the same vertices again
+        V.extend(V[o:o + nv])
+        UV.extend(UV[o:o + nv])
+        N.extend(N[o:o + nv])
+        for i in range(seg):
+            for j in range(2):
+                a0 = o + i * 3 + j
+                F.append((a0, a0 + 1, a0 + 4, a0 + 3))
+                b0 = a0 + nv
+                F.append((b0, b0 + 3, b0 + 4, b0 + 1))
+    return V, F, UV, N
+
+
+SPECIES_DEF = {
+    'birch': dict(render=render_birch_cluster, layout='grid', bark=make_birch_bark, grow=grow_birch, cards=birch_cards, H=13.0),
+    'pine': dict(render=render_pine_cluster, layout='grid', bark=make_pine_bark, grow=grow_pine, cards=pine_cards, H=16.0),
+    'palm': dict(render=render_palm_frond, layout='cols', bark=make_palm_bark, grow=grow_palm, cards=None, H=9.5),
+}
+
+
+def build_species(sp, leaf_png, bark_jpg):
+    reset()
+    D = SPECIES_DEF[sp]
+    rnd = random.Random(SEED * 17 + len(sp))
+    T, extra = D['grow'](rnd)
+    bark = image_material(sp + '_bark', bark_jpg, rough=1.0)
+    leaves = image_material(sp + '_leaves', leaf_png, alpha_clip=True, rough=1.0)
+    trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    V, F, UV, N = palm_fronds(extra, rnd) if sp == 'palm' else D['cards'](extra, rnd)
+    crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
+    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
+    return trunk, crown, tri, len(F) // 2
+
+
+def render_views(prefix, H=11.0):
     """Previews: the whole tree, and from the ball's spot at the trunk looking up into the crown."""
     sc = bpy.context.scene
     add_sun((math.radians(50), 0, math.radians(30)), 3.2, 3)
@@ -543,7 +1081,9 @@ def render_views(prefix):
     go = bpy.data.objects.new('ground', ground)
     sc.collection.objects.link(go)
     sc.render.film_transparent = False
-    views = {'full': ((17, -17, 6), (0, 0, 5)), 'ball': ((2.2, -1.6, 0.25), (-0.5, 1.2, 4.5)), 'thumb': ((15, -15, 7), (0, 0, 5))}
+    k_ = H / 11.0
+    views = {'full': ((17 * k_, -17 * k_, 6 * k_), (0, 0, 5 * k_)), 'ball': ((2.2, -1.6, 0.25), (-0.5, 1.2, 4.5 * k_)),
+             'thumb': ((15 * k_, -15 * k_, 7 * k_), (0, 0, 5 * k_))}
     out = {}
     for k, (loc, tgt) in views.items():
         cd = bpy.data.cameras.new('C' + k)
@@ -569,16 +1109,26 @@ def render_views(prefix):
 
 def main():
     from PIL import Image
-    leaf = make_leaf_atlas()
-    bark = make_bark()
-    trunk, crown, tri, cards = build_tree(leaf, bark)
+    if SPECIES == 'oak':
+        leaf = make_leaf_atlas()
+        bark = make_bark()
+        trunk, crown, tri, cards = build_tree(leaf, bark)
+        H = 11.0
+    elif SPECIES in SPECIES_DEF:
+        D = SPECIES_DEF[SPECIES]
+        leaf = make_atlas_generic(D['render'], SPECIES, D['layout'])
+        bark = D['bark']()
+        trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
+        H = D['H']
+    else:
+        raise SystemExit('unknown species %r (oak, birch, pine, palm)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
     print('triangles trunk %d, crown %d (%d cards), total %d' % (tri[0], tri[1], cards, tri[0] + tri[1]))
     print('materials', [(m.get('name'), m.get('alphaMode'), m.get('doubleSided')) for m in js.get('materials', [])])
     print('glb', glb, os.path.getsize(glb), 'bytes')
-    views = render_views(NAME)
+    views = render_views(NAME, H)
     # the catalogue's picture: cropped to the tree, a little brighter than Cycles' shaded crown (the game lights it more evenly)
     from PIL import ImageEnhance
     th = Image.open(views['thumb']).convert('RGBA')
