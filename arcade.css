@@ -2089,26 +2089,33 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   }
 
 
-  /* Green Studio, readable on a tablet: the panel's small inline labels (8-10 px) come up to 11.5-12 px */
-  #builder-dock-scroll #sb-green-controls [style*="font-size:8px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size:8.5px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size:9px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size: 9px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size: 8.5px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size:9.5px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size: 9.5px"] { font-size: 11.5px !important; }
-  #builder-dock-scroll #sb-green-controls [style*="font-size:10px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size: 10px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size:10.5px"],
-  #builder-dock-scroll #sb-green-controls [style*="font-size: 10.5px"] { font-size: 12px !important; }
+  /* The shape studios (Green, Tee, Bunker, Fairway), readable on a tablet: the panels' small inline labels (7-10 px) come up to
+     11.5-12 px */
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:7px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:7.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:8px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:8.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:9px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:9.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 7px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 7.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 8px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 8.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 9px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 9.5px"] { font-size: 11.5px !important; }
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:10px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size:10.5px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 10px"],
+  #builder-dock-scroll :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) [style*="font-size: 10.5px"] { font-size: 12px !important; }
   /* the three tabs stay on one line each */
   #builder-dock-scroll #sb-green-controls #gs-tab-form,
   #builder-dock-scroll #sb-green-controls #gs-tab-lutning,
-  #builder-dock-scroll #sb-green-controls #gs-tab-klippning { font-size: 11px !important; white-space: nowrap; letter-spacing: -0.1px; padding-left: 1px !important; padding-right: 1px !important; }
+  #builder-dock-scroll #sb-green-controls #gs-tab-klippning,
+  #builder-dock-scroll [id^="st-tab-"], #builder-dock-scroll [id^="sbk-tab-"], #builder-dock-scroll [id^="sf-tab-"] { font-size: 11px !important; white-space: nowrap; letter-spacing: -0.1px; padding-left: 1px !important; padding-right: 1px !important; }
   @media (pointer: coarse) {
       /* a finger, not a cursor: the studio's buttons at least 40 px tall */
-      #sb-green-controls button { min-height: 40px; }
-      #sb-green-controls input[type="range"] { height: 28px; }
+      :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) button { min-height: 40px; }
+      :is(#sb-green-controls, #sb-tee-controls, #sb-bunker-controls, #sb-fairway-controls) input[type="range"] { height: 28px; }
   }
 
   /* The flag check, with where the flag can stand (green-pin-zones.js) */

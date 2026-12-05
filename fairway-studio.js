@@ -152,15 +152,15 @@
 
             if (!isBuilt) {
                 th.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "Tryck: <b>Placera punkt</b><br>Knappen Ångra punkt: <b>tar bort den senaste</b><br>Sätt ut minst 3 punkter och tryck Skapa fairway" : "Vänsterklick: <b>Placera punkt</b><br>Högerklick: <b>Ångra punkt</b><br>Sätt ut minst 3 punkter och klicka Skapa fairway")
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? "Tap: <b>Place Point</b><br>The Undo point button: <b>removes the last one</b><br>Define shape, then Build Fairway" : "Left Click: <b>Place Point</b><br>Right Click: <b>Remove Last Point</b><br>Define shape, then Build Fairway");
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "Tryck: <b>Placera punkt</b> • Håll kvar på en boll: <b>ta bort den</b><br>Knappen Ångra punkt: <b>tar bort den senaste</b><br>Sätt ut minst 3 punkter och tryck Skapa fairway" : "Vänsterklick: <b>Placera punkt</b><br>Högerklick: <b>Ångra punkt</b><br>Sätt ut minst 3 punkter och klicka Skapa fairway")
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? "Tap: <b>Place a point</b> • Hold a ball: <b>remove it</b><br>The Undo point button: <b>removes the last one</b><br>Define shape, then Build Fairway" : "Left Click: <b>Place Point</b><br>Right Click: <b>Remove Last Point</b><br>Define shape, then Build Fairway");
                 return;
             }
 
             if (this.activeTab === 'form') {
                 th.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de vita golfbollarna</b> för att justera formen<br>Tryck på linjen för ny punkt • Ta bort en boll kräver mus (högerklick)" : "💡 <b>Dra de vita golfbollarna</b> för att justera formen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag golf balls</b> to adjust shape<br>Tap the line to add a point • Removing a ball needs a mouse (right-click)" : "💡 <b>Drag golf balls</b> to adjust shape<br>Click line to add point • Right-click ball to remove");
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de vita golfbollarna</b> för att justera formen<br>Tryck på linjen för ny punkt • Håll kvar på en boll för att ta bort den" : "💡 <b>Dra de vita golfbollarna</b> för att justera formen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag golf balls</b> to adjust shape<br>Tap the line to add a point • Hold a ball to remove it" : "💡 <b>Drag golf balls</b> to adjust shape<br>Click line to add point • Right-click ball to remove");
             } else if (this.activeTab === 'bredd') {
                 th.innerHTML = isSv
                     ? "💡 <b>Justera semi-rough och rough</b> med reglagen<br>Välj markens böljande profil bland de 4 terrängkorten"
@@ -486,6 +486,7 @@
                                 return true;
                             }
                             this.draggingDrawNodeIndex = ptIdx;
+                            if (window.StudioLongPress) window.StudioLongPress.drawBall(e, this, ptIdx, () => { if (typeof window.updateSBFairwayControls === 'function') window.updateSBFairwayControls(); if (this.sync && this.isOpen !== false) this.sync(); });
                             if (window.controls) window.controls.enabled = false;
                             let ball = window.smartGreenSpheres[ptIdx];
                             if (ball) {
@@ -555,6 +556,8 @@
                     if (handleIdx !== undefined) {
                         this.draggingHandleIndex = handleIdx;
                         this.dragStartPoints = activeFd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
+                        if (window.StudioLongPress) window.StudioLongPress.handle(e, this, handleIdx, () => activeFd.points,
+                            (i) => this.deleteHandle(hole, activeFd, i), () => { this.rebuildHandles(hole, activeFd); });
                         if (window.controls) window.controls.enabled = false;
                         hitMesh.material = this.materials.ballActive || this.materials.ballHover;
                         hitMesh.scale.set(1.25, 1.25, 1.25);
@@ -755,6 +758,7 @@
         }
 
         onPointerUp(e) {
+            if (window.StudioLongPress) window.StudioLongPress.release(e);   // a press held long enough takes its ball away and ends the drag
             let wasDragging = (this.draggingHandleIndex >= 0 || this.draggingDrawNodeIndex >= 0);
 
             // Mode 1: Finished dragging a draw node
@@ -861,44 +865,52 @@
                 if (intersects.length > 0) {
                     let hitMesh = intersects[0].object;
                     let handleIdx = hitMesh.userData.handleIndex;
-                    let pts = activeFd.points;
-                    let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-
-                    if (pts.length <= 3) {
-                        window.showBuildToast(isSv ? '⚠️ Minst 3 punkter krävs för en fairway!' : '⚠️ Minimum 3 points required for fairway!', '#ef4444');
-                        return true;
-                    }
-
-                    window.saveUndoState();
-                    let _layers = window.beginUpperLayerEdit ? window.beginUpperLayerEdit(hole) : false;
-                    let oldFd = { ...activeFd, points: pts.map(p => ({ ...p })) };
-                    if (typeof window.restoreFairwayBase === 'function') {
-                        window.restoreFairwayBase(hole, true, oldFd);
-                    }
-
-                    pts.splice(handleIdx, 1);
-                    activeFd.edgeSharpness = 100;
-
-                    let margin = (activeFd.semiRoughWidth || 2.0) + (activeFd.roughEnabled !== false ? (activeFd.roughWidth || 5.0) : 0) + 12;
-                    let snap = window.captureFairwaySnapshot(hole, pts, margin);
-                    activeFd.baseElevation = snap.baseElevation;
-                    activeFd.bbox = snap.bbox;
-                    activeFd.origHeights = snap.origHeights;
-                    activeFd.origCanvasPixels = snap.origCanvasPixels;
-
-                    if (typeof window.applyFairwayPipeline === 'function') {
-                        window.applyFairwayPipeline(hole, false, true, activeFd);
-                    }
-                    if (window.endUpperLayerEdit) window.endUpperLayerEdit(hole, _layers);
-                    this.rebuildHandles(hole, activeFd);
-                    this.syncUIValues(hole, activeFd);
-
-                    window.showBuildToast(isSv ? '🗑️ Punkt raderad' : '🗑️ Point deleted', '#f87171');
+                    if (handleIdx !== undefined) this.deleteHandle(hole, activeFd, handleIdx);
                     return true;
                 }
             }
 
             return false;
+        }
+
+        // One golf ball of the built fairway taken away (right-click, or a long press on touch): at least 3 stay
+        deleteHandle(hole, activeFd, handleIdx) {
+            if (!activeFd || !activeFd.points || !activeFd.points[handleIdx]) return false;
+            let pts = activeFd.points;
+            let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
+
+            if (pts.length <= 3) {
+                window.showBuildToast(isSv ? '⚠️ Minst 3 punkter krävs för en fairway!' : '⚠️ Minimum 3 points required for fairway!', '#ef4444');
+                return false;
+            }
+
+            window.saveUndoState();
+            let _layers = window.beginUpperLayerEdit ? window.beginUpperLayerEdit(hole) : false;
+            let oldFd = { ...activeFd, points: pts.map(p => ({ ...p })) };
+            if (typeof window.restoreFairwayBase === 'function') {
+                window.restoreFairwayBase(hole, true, oldFd);
+            }
+
+            pts.splice(handleIdx, 1);
+            activeFd.edgeSharpness = 100;
+
+            let margin = (activeFd.semiRoughWidth || 2.0) + (activeFd.roughEnabled !== false ? (activeFd.roughWidth || 5.0) : 0) + 12;
+            let snap = window.captureFairwaySnapshot(hole, pts, margin);
+            activeFd.baseElevation = snap.baseElevation;
+            activeFd.bbox = snap.bbox;
+            activeFd.origHeights = snap.origHeights;
+            activeFd.origCanvasPixels = snap.origCanvasPixels;
+
+            if (typeof window.applyFairwayPipeline === 'function') {
+                window.applyFairwayPipeline(hole, false, true, activeFd);
+            }
+            if (window.endUpperLayerEdit) window.endUpperLayerEdit(hole, _layers);
+            this.rebuildHandles(hole, activeFd);
+            this.syncUIValues(hole, activeFd);
+
+            window.showBuildToast(isSv ? '🗑️ Punkt borttagen' : '🗑️ Point removed', '#f87171');
+            if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
+            return true;
         }
 
         clearHover() {
