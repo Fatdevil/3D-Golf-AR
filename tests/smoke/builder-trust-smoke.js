@@ -444,6 +444,139 @@ const status = function (page) {
     const playAlways = await ppage.evaluate(function () { const e = document.getElementById('btn-mode-play'); return !!e.offsetParent; });
     check('top bar: nothing overlaps or runs off at ' + widths[0] + '–' + widths[widths.length - 1] + ' px, Spara & spela there', unreachable.length === 0 && playAlways, unreachable.join(' | '));
     await pctx.close();
+
+    // 10. Green Studio on an iPad, from the first point to where the flag can stand
+    const tctx = await setupContext(browser, Object.assign({}, require(path.join(TESTS, 'node_modules', 'playwright-core')).devices['iPad Pro 11 landscape']));
+    const tpage = await tctx.newPage();
+    tpage.on('pageerror', function (e) { errors.push('[ipad] ' + e.message.slice(0, 160)); });
+    await tpage.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+    await loaded(tpage);
+    await tpage.evaluate(function () { selectHoleComponent('GREEN'); });
+    await tpage.waitForTimeout(400);
+    const vp = tpage.viewportSize(), gcx = vp.width * 0.62, gcy = vp.height * 0.55;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; await tpage.touchscreen.tap(gcx + Math.cos(a) * 110, gcy + Math.sin(a) * 70); await tpage.waitForTimeout(200); }
+    await tpage.touchscreen.tap(gcx + 110, gcy);   // the first ball again closes the shape
+    await tpage.waitForTimeout(300);
+    const drawn = await tpage.evaluate(function () {
+      return { n: smartGreenPoints.length, closed: !!window._smartShapeClosed, hud: document.getElementById('sb-measure-hud').textContent, hint: document.getElementById('tool-hints').textContent };
+    });
+    check('Green Studio (iPad): taps put the balls down, the first one again closes the shape, and the measurements are in Swedish',
+      drawn.n === 8 && drawn.closed && /Yta: ~\d+ m²/.test(drawn.hud) && /Omkrets \d+ m/.test(drawn.hud) && /8 punkter/.test(drawn.hud) && /Tryck/.test(drawn.hint) && !/klick/i.test(drawn.hint), JSON.stringify(drawn));
+    await tpage.click('#gs-build-green-btn', { force: true });
+    await tpage.waitForTimeout(1200);
+    const slopeNow = function () {
+      return tpage.evaluate(function () {
+        const h = courseHoles[currentHoleIndex], gd = h.greenData, d = gd.densePts;
+        let cx = 0, cz = 0; d.forEach(function (p) { cx += p.x; cz += p.z; }); cx /= d.length; cz /= d.length;
+        const g = terrainSlopeAt(cx, cz), m = Math.hypot(g.dhdx, g.dhdz);
+        const a = window.GreenStudio.arrowGroup.rotation.y;
+        // the ground rises along the arrow: the gradient points the way the arrow does
+        const along = m > 0 ? (g.dhdx * Math.sin(a) + g.dhdz * Math.cos(a)) / m : 0;
+        return { pct: +(m * 100).toFixed(2), tilt: gd.tiltPct, along: +along.toFixed(3), flagNear: Math.hypot(h.flag.x - cx, h.flag.z - cz) < 1.5, arrow: window.GreenStudio.arrowGroup.visible,
+                 why: document.getElementById('gs-compass-why').textContent, deg: document.getElementById('gs-compass-deg').textContent,
+                 pressed: Array.prototype.filter.call(document.querySelectorAll('[id^="gs-slope-card-"]'), function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.id; }) };
+      });
+    };
+    await tpage.click('#gs-tab-lutning');
+    await tpage.waitForTimeout(300);
+    const built = await slopeNow();
+    check('Green Studio: a new green with no direction yet (no tee, its flag in the middle) is flat, and the studio says so (no arrow, no compass degree)',
+      built.pct < 0.1 && built.flagNear && /greenen är platt/.test(built.why) && !built.arrow && built.deg === '–', JSON.stringify(built));
+    check('Green Studio: no slope card is lit when the slope is not one of them (2 % is none of 0,5 / 1,5 / 2,5 / 4)', built.pressed.length === 0, JSON.stringify(built.pressed));
+    await tpage.click('#gs-compass-deg ~ div button:first-child');   // N
+    await tpage.waitForTimeout(500);
+    const north = await slopeNow();
+    check('Green Studio: a direction picked, the green tilts as much as the panel says, the way the arrow points',
+      Math.abs(north.pct - north.tilt * 100) < 0.3 && Math.abs(north.along - 1) < 0.05 && north.arrow && /Nord/.test(north.deg) && north.why === '', JSON.stringify(north));
+    await tpage.click('#gs-tab-form');
+    await tpage.waitForTimeout(300);
+    // a long press on a ball takes it away; a short tap does not
+    const ballXY = function (i) {
+      return tpage.evaluate(function (k) { const m = GreenStudio.handleMeshes[k]; const v = m.getWorldPosition(new THREE.Vector3()).project(camera); const r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }, i);
+    };
+    const npts = function () { return tpage.evaluate(function () { return courseHoles[currentHoleIndex].greenData.points.length; }); };
+    const cdp = await tctx.newCDPSession(tpage);
+    // a quick tap (lifted 200 ms after it came down, by the events' own times) does not take the ball away: a software-rendered
+    // test page is far too slow for a real quick tap, so the press is played with set times
+    const afterTap = await tpage.evaluate(function () {
+      const gs = GreenStudio, h = courseHoles[currentHoleIndex], t = performance.now();
+      gs.draggingHandleIndex = 2;
+      gs._startLongPress({ pointerType: 'touch', timeStamp: t }, h, 2);
+      const quick = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 200 }));
+      const held = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 700 }));
+      gs.onPointerUp({ timeStamp: t + 200, pointerType: 'touch' });
+      // a press the system cuts short (pointercancel) or the window losing focus: nothing is taken away
+      gs.draggingHandleIndex = 2;
+      gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
+      renderer.domElement.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 7 }));
+      const cancelled = !gs._longPressDue;
+      gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
+      window.dispatchEvent(new Event('blur'));
+      const blurred = !gs._longPressDue;
+      return new Promise(function (res) { setTimeout(function () { gs.onPointerUp({ timeStamp: performance.now() + 1, pointerType: 'touch' }); res({ quick: quick, held: held, cancelled: cancelled, blurred: blurred, n: h.greenData.points.length, dragging: gs.draggingHandleIndex }); }, 1200); });
+    });
+    let xy = await ballXY(2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xy.x, y: xy.y }] });
+    await tpage.waitForTimeout(900);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await tpage.waitForTimeout(800);
+    const afterHold = await npts();
+    const formTip = await tpage.evaluate(function () { return document.getElementById('gs-form-tip-text').textContent + ' | ' + document.getElementById('tool-hints').textContent; });
+    check('Green Studio (iPad): holding a ball takes it away (a tap or a cancelled touch does not), and the hints say so instead of asking for a mouse',
+      !afterTap.quick && afterTap.held && afterTap.cancelled && afterTap.blurred && afterTap.n === 8 && afterTap.dragging === -1 && afterHold === 7 && /håll kvar/i.test(formTip) && !/mus/.test(formTip), JSON.stringify({ afterTap: afterTap, afterHold: afterHold, formTip: formTip.slice(0, 220) }));
+    // Sluttning: the measured slope, the cards, and where the flag can stand
+    await tpage.click('#gs-tab-lutning');
+    await tpage.click('#gs-slope-card-med');
+    await tpage.waitForFunction(function () { return /Uppmätt på greenen/.test(document.getElementById('gs-slope-measured').textContent); }, null, { timeout: 10000 });
+    await tpage.waitForTimeout(500);
+    const meas = await tpage.evaluate(function () {
+      const st = GreenPinZones.stats, t = document.getElementById('gs-slope-measured').textContent;
+      const nums = (t.match(/(\d+,\d) %/g) || []).map(function (x) { return parseFloat(x.replace(',', '.')); });
+      return { t: t, nums: nums, usual: +st.usual.toFixed(1), steepest: +st.steepest.toFixed(1),
+               pressed: Array.prototype.filter.call(document.querySelectorAll('[id^="gs-slope-card-"]'), function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.id; }) };
+    });
+    check('Sluttning: Medel is lit, and the panel says what the green measures (mostly / steepest, on the sculpted surface)',
+      meas.pressed.join() === 'gs-slope-card-med' && meas.nums.length === 2 && meas.nums[0] === meas.usual && meas.nums[1] === meas.steepest && meas.steepest >= meas.usual, JSON.stringify(meas));
+    await tpage.click('#gs-pin-zones-btn');
+    await tpage.waitForTimeout(600);
+    const zones = await tpage.evaluate(function () {
+      const z = GreenPinZones, st = z.stats, m = scene.getObjectByName('pinZones');
+      // every dot is coloured with the flag's own check at that spot
+      let agree = 0;
+      st.spots.forEach(function (sp) { const c = window.pinSlopeCheck({ flag: { x: sp.x, z: sp.z } }); if (c && c.level === sp.level) agree++; });
+      const ok = st.spots.filter(function (sp) { return sp.level === 'OK'; }).length;
+      return { n: st.spots.length, drawn: m ? m.count : 0, visible: !!(m && m.visible), agree: agree, okPct: Math.round(ok / Math.max(1, st.spots.length) * 100),
+               legend: document.getElementById('gs-pin-zones-legend').textContent, pressed: document.getElementById('gs-pin-zones-btn').getAttribute('aria-pressed'), label: document.getElementById('gs-pin-zones-btn').textContent.trim() };
+    });
+    check('Flaggplatser: a dot on every spot a cup could go, coloured by the flag check there, and the share that is fair',
+      zones.n > 20 && zones.drawn === zones.n && zones.visible && zones.agree === zones.n && zones.legend.indexOf('rättvist på ' + zones.okPct + ' %') >= 0 && zones.pressed === 'true' && zones.label === 'Dölj flaggplatser', JSON.stringify(zones));
+    const runs0 = await tpage.evaluate(function () { return GreenPinZones.runs; });
+    await tpage.click('#gs-slope-card-hard');
+    await tpage.waitForFunction(function (n) { return GreenPinZones.runs > n; }, runs0, { timeout: 10000 });
+    await tpage.waitForTimeout(400);
+    const followed = await tpage.evaluate(function () { const st = GreenPinZones.stats, m = scene.getObjectByName('pinZones'); return { drawn: m ? m.count : 0, n: st.spots.length, steepest: +st.steepest.toFixed(1), t: document.getElementById('gs-slope-measured').textContent }; });
+    check('Flaggplatser and the measured slope follow a change of the green', followed.drawn === followed.n && followed.t.indexOf((followed.steepest.toFixed(1)).replace('.', ',') + ' %') >= 0, JSON.stringify(followed));
+    const small = await tpage.evaluate(function () {
+      const out = [];
+      document.querySelectorAll('#sb-green-controls *').forEach(function (el) {
+        if (!el.offsetParent) return;
+        const own = Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+        if (own && parseFloat(getComputedStyle(el).fontSize) < 11) out.push((el.id || el.tagName) + ' ' + getComputedStyle(el).fontSize);
+      });
+      const tabs = ['form', 'lutning', 'klippning'].map(function (t) { const b = document.getElementById('gs-tab-' + t); return b.scrollWidth <= b.clientWidth; });
+      return { small: out, tabsFit: tabs.every(Boolean) };
+    });
+    check('Green Studio (iPad): no text under 11 px, and each tab name fits on its tab', small.small.length === 0 && small.tabsFit, JSON.stringify(small));
+    // moving the flag shows the spots by itself; leaving the studio takes them away
+    await tpage.click('#gs-pin-zones-btn');   // off again
+    await tpage.evaluate(function () { window.activateMoveFlagMode(); });
+    await tpage.waitForTimeout(400);
+    const moving = await tpage.evaluate(function () { const m = scene.getObjectByName('pinZones'); return { on: GreenPinZones.on, drawn: !!(m && m.visible) }; });
+    await tpage.evaluate(function () { window._movingFlagMode = false; setTool('INSPECT'); });
+    await tpage.waitForTimeout(400);
+    const left = await tpage.evaluate(function () { const m = scene.getObjectByName('pinZones'); return { on: GreenPinZones.on, shown: !!(m && m.visible) }; });
+    check('Flytta flagga shows where it can stand; leaving the Green Studio takes the dots away', moving.on && moving.drawn && !left.on && !left.shown, JSON.stringify({ moving: moving, left: left }));
+    await tctx.close();
   } catch (e) {
     check('ran without an exception', false, e.message.split('\n')[0]);
   }

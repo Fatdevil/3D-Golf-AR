@@ -575,9 +575,10 @@ function updateSmartGreenHUD() {
             lastSeg = Math.sqrt((b.x-a.x)*(b.x-a.x) + (b.z-a.z)*(b.z-a.z));
         }
         measEl.style.display = 'block';
-        measEl.innerHTML = '<span style="color:#fbbf24">📐 ' + Math.round(w) + 'm × ' + Math.round(h) + 'm</span>' +
-            '<span style="color:#94a3b8; margin-left:6px">Area: ~' + Math.round(area) + 'm²</span>' +
-            '<br><span style="color:#64748b; font-size:9px">Perimeter: ' + Math.round(perim) + 'm · Last: ' + lastSeg.toFixed(1) + 'm · Points: ' + pts.length + '</span>';
+        let svM = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
+        measEl.innerHTML = '<span style="color:#fbbf24">📐 ' + Math.round(w) + ' m × ' + Math.round(h) + ' m</span>' +
+            '<span style="color:#94a3b8; margin-left:6px">' + (svM ? 'Yta' : 'Area') + ': ~' + Math.round(area) + ' m²</span>' +
+            '<br><span style="color:#64748b; font-size:9px">' + (svM ? 'Omkrets ' : 'Perimeter ') + Math.round(perim) + ' m · ' + (svM ? 'Senaste ' : 'Last ') + (svM ? lastSeg.toFixed(1).replace('.', ',') : lastSeg.toFixed(1)) + ' m · ' + pts.length + (svM ? ' punkter' : ' points') + '</span>';
 
         let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
         let gsBuildBtn = document.getElementById('gs-build-green-btn');
@@ -5163,6 +5164,30 @@ window.repaintGreenTextureOnly = function(hole) {
     ctx.restore();
 };
 
+// The direction a green tilts (radians, atan2(dx, dz)), and where it comes from. One rule for the sculpt (applyGreenPipeline) and
+// for what the Green Studio shows (the 3D arrow and the compass), so the two never disagree:
+//   'flag'    Mot flaggan, with the flag at least 1.5 m from the middle (nearer, the direction would flip with every centimetre)
+//   'compass' the direction set in the compass (tiltAngle), also kept when Mot flaggan has a flag in the middle
+//   'aim'     an old green tilted at the aim point
+//   'tee'     up towards the back of the green, seen from the tee (the usual back-to-front slope)
+//   'none'    none of these (a green drawn before any tee, its flag in the middle): no direction, so the green stays flat (angle null)
+//             and the studio says so (the hole generator gives its greens a direction before the tees exist: tiltAngle up away
+//             from the planned tee, hole-generator.js)
+window.greenTiltAngle = function(hole, cx, cz) {
+    let gd = (hole && hole.greenData) || {};
+    if (gd.tiltToFlag !== false && hole && hole.flag) {
+        let fx = hole.flag.x !== undefined ? hole.flag.x : hole.flag.position.x;
+        let fz = hole.flag.z !== undefined ? hole.flag.z : hole.flag.position.z;
+        if (Math.hypot(fx - cx, fz - cz) >= 1.5) return { angle: Math.atan2(fx - cx, fz - cz), source: 'flag' };
+    } else if (gd.tiltAngle === undefined && gd.tiltAim && hole && hole.aimPoint && Math.hypot(hole.aimPoint.x - cx, hole.aimPoint.z - cz) > 1e-6) {
+        return { angle: Math.atan2(hole.aimPoint.x - cx, hole.aimPoint.z - cz), source: 'aim' };
+    }
+    if (gd.tiltAngle !== undefined) return { angle: gd.tiltAngle, source: 'compass' };
+    let tee = hole && hole.tees && (hole.tees.black || hole.tees.white || hole.tees.yellow || hole.tees.red);
+    if (tee && Math.hypot(cx - tee.x, cz - tee.z) > 1e-6) return { angle: Math.atan2(cx - tee.x, cz - tee.z), source: 'tee' };
+    return { angle: null, source: 'none' };
+};
+
 // Apply full green pipeline (Painting + Sculpting + Flag update)
 window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
     if (!hole || !hole.greenData) return;
@@ -5208,37 +5233,13 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
     for (let p of densePts) { polyCentX += p.x; polyCentZ += p.z; }
     polyCentX /= densePts.length; polyCentZ /= densePts.length;
 
-    // Tilt calculation
+    // Tilt calculation: the direction the green falls, the same one the Green Studio's arrow and compass show (greenTiltAngle)
     let tiltDirX = 0, tiltDirZ = 0, tiltMaxDist = 1;
     let tiltEnabled = (gd.tiltPct !== undefined && gd.tiltPct > 0);
     if (tiltEnabled) {
-        if (gd.tiltToFlag !== false && hole.flag) {
-            let fx = hole.flag.x !== undefined ? hole.flag.x : hole.flag.position.x;
-            let fz = hole.flag.z !== undefined ? hole.flag.z : hole.flag.position.z;
-            tiltDirX = fx - polyCentX;
-            tiltDirZ = fz - polyCentZ;
-            // A flag within ~1.5 m of the centroid (the default placement) gives no meaningful
-            // direction: before, tilt was 0 (flag exactly at the centroid) or pointed in a random
-            // direction that flipped with every centimetre the flag moved.
-            if (Math.hypot(tiltDirX, tiltDirZ) < 1.5) { tiltDirX = 0; tiltDirZ = 0; }
-        } else if (gd.tiltAngle !== undefined) {
-            tiltDirX = Math.sin(gd.tiltAngle);
-            tiltDirZ = Math.cos(gd.tiltAngle);
-        } else if (gd.tiltAim && hole.aimPoint) {
-            tiltDirX = hole.aimPoint.x - polyCentX;
-            tiltDirZ = hole.aimPoint.z - polyCentZ;
-        }
-        // Fallback: slope up towards the back of the green (direction tee -> green), the usual
-        // back-to-front slope, so a freshly built green is not perfectly flat.
-        if (Math.hypot(tiltDirX, tiltDirZ) < 1e-6) {
-            if (gd.tiltAngle !== undefined) {
-                tiltDirX = Math.sin(gd.tiltAngle);
-                tiltDirZ = Math.cos(gd.tiltAngle);
-            } else if (hole.tees) {
-                let tee = hole.tees.black || hole.tees.white || hole.tees.yellow || hole.tees.red;
-                if (tee) { tiltDirX = polyCentX - tee.x; tiltDirZ = polyCentZ - tee.z; }
-            }
-        }
+        let ta = window.greenTiltAngle(hole, polyCentX, polyCentZ);
+        if (ta.angle === null) tiltEnabled = false;   // no direction yet: flat
+        else { tiltDirX = Math.sin(ta.angle); tiltDirZ = Math.cos(ta.angle); }
         let len = Math.sqrt(tiltDirX * tiltDirX + tiltDirZ * tiltDirZ);
         if (len > 0) { tiltDirX /= len; tiltDirZ /= len; }
         tiltMaxDist = 0;
@@ -5765,7 +5766,9 @@ window.activateMoveFlagMode = function() {
     window._movingFlagMode = true;
     window._movingGreenMode = false;
     let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-    window.showBuildToast(isSv ? '⛳ Klicka på greenen där flaggan ska stå (Esc för att avbryta)' : '⛳ Click on green where flag should stand (Esc to cancel)', '#f59e0b');
+    let touchF = !!(window.isTouchDevice && window.isTouchDevice());
+    window.showBuildToast(isSv ? (touchF ? '⛳ Tryck på greenen där flaggan ska stå (gröna prickar = rättvis plats)' : '⛳ Klicka på greenen där flaggan ska stå – gröna prickar är rättvisa platser (Esc avbryter)')
+        : (touchF ? '⛳ Tap the green where the flag should stand (green dots = a fair spot)' : '⛳ Click on the green where the flag should stand – green dots are fair spots (Esc to cancel)'), '#f59e0b');
 };
 
 // Adopt pre-existing green (from older saves with flag but no greenData) into Live Studio

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=61">
+<link rel="stylesheet" href="arcade.css?v=62">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -2339,7 +2339,14 @@
                 <!-- ========================================== -->
                 <div id="gs-panel-built" style="display:none;">
                     <!-- Flag placement check: the slope within 1 m of the cup (filled by GreenStudio.syncUIValues, pinSlopeCheck) -->
-                    <div id="gs-pin-check" style="display:none; background:#0b1120; border:1px solid #1e293b; border-radius:8px; padding:5px 8px; margin-bottom:8px; font-size:10px; font-weight:700; line-height:1.35;"></div>
+                    <div id="gs-pin-check" style="display:none;">
+                        <div id="gs-pin-check-text"></div>
+                        <div class="gs-pin-actions">
+                            <button type="button" id="gs-pin-zones-btn" class="gs-pin-btn" onclick="window.GreenPinZones && window.GreenPinZones.toggle()" aria-pressed="false"><span data-i18n="gs_pin_zones">Visa flaggplatser</span></button>
+                            <button type="button" id="gs-pin-move-btn" class="gs-pin-btn gs-pin-btn-move" onclick="window.activateMoveFlagMode()"><span data-i18n="gs_move_flag">Flytta flagga</span></button>
+                        </div>
+                        <div id="gs-pin-zones-legend" class="gs-pin-legend" style="display:none;"></div>
+                    </div>
                     <!-- 3-Tab Workflow Bar (1. Form, 2. Lutning, 3. Klippning) -->
                     <div style="display:flex; background:#0b1120; border:1px solid #1e293b; border-radius:10px; padding:3px; margin-bottom:10px; gap:4px;">
                         <button type="button" id="gs-tab-form" onclick="window.GreenStudio.setTab('form')" style="flex:1; background:#4ade80; color:#0f172a; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 2px 8px rgba(74,222,128,0.3);">
@@ -2414,6 +2421,8 @@
                                 <span id="gs-tilt-val" style="color:#38bdf8; font-weight:700; font-size:9.5px;">2.0%</span>
                             </div>
                             <input type="range" id="gs-tilt-slider" min="0.5" max="5.0" value="2.0" step="0.1" oninput="let hole=window.courseHoles[window.currentHoleIndex]; if(hole&&hole.greenData){ hole.greenData.tiltPct = parseFloat(this.value)/100; window.applyGreenPipeline(hole, false, false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="width:100%; accent-color:#38bdf8; cursor:pointer;">
+                            <!-- What the green really is now, measured on the sculpted surface (green-pin-zones.js): tilt plus the waves of Medel/Svår -->
+                            <div id="gs-slope-measured" class="gs-note" aria-live="polite"></div>
                         </div>
 
                         <!-- Riktning (Compass Rose + Mot flaggan) -->
@@ -2462,6 +2471,7 @@
                                         <button type="button" onclick="if(window.GreenStudio) window.GreenStudio.setTiltDirection(180)" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:3px 0; font-size:8px; font-weight:700; cursor:pointer;" data-i18n="gs_dir_s">S</button>
                                         <button type="button" onclick="if(window.GreenStudio) window.GreenStudio.setTiltDirection(270)" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:3px 0; font-size:8px; font-weight:700; cursor:pointer;" data-i18n="gs_dir_w">V</button>
                                     </div>
+                                    <div id="gs-compass-why" class="gs-note" style="display:none;"></div>
                                 </div>
                             </div>
                         </div>
@@ -7680,7 +7690,7 @@
     };
 
 </script>
-<script src="arcade-green-viz.js?v=5"></script>
+<script src="arcade-green-viz.js?v=6"></script>
 <script>
     
     const brushGeo = new THREE.RingGeometry(3.5, 4.0, 32);
@@ -18758,13 +18768,14 @@ window.triggerExplosion = function(x, y, z) {
 
     </script>
 
-<script src="green-studio.js?v=34"></script>
+<script src="green-studio.js?v=36"></script>
 <script src="green-testputt.js?v=2"></script>
+<script src="green-pin-zones.js?v=1"></script>
 <script src="builder-test-hole.js?v=3"></script>
 <script src="fairway-studio.js?v=8"></script>
 <script src="bunker-studio.js?v=3"></script>
 <script src="tee-studio.js?v=6"></script>
-<script src="smart-builder.js?v=71"></script>
+<script src="smart-builder.js?v=72"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
