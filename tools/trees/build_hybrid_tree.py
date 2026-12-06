@@ -32,7 +32,7 @@ TMP = os.environ.get('TREE_TMP') or tempfile.mkdtemp(prefix='tree_')
 os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
-NAME = 'toon-oak' if SPECIES == 'toonoak' else 'hybrid-' + SPECIES
+NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -1221,6 +1221,287 @@ def build_toon_oak(leaf_png, bark_jpg):
     tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
     return trunk, crown, tri, len(F) // 2
 
+# ─── a cartoon birch and a cartoon spruce (--species=toonbirch / toonspruce → toon-birch.glb / toon-spruce.glb) ───────────────
+# The cartoon oak's recipe with other shapes: each card is a clump of brush dabs in three flat tones with the light from above, rendered
+# unlit, a jagged rim where the dabs stick out, and a few painted leaves with a dark outline. The birch: light yellow-green clumps that
+# hang from its thin branches (a column of lobes, its dabs falling down, small triangular leaves), white bark with bold black dashes.
+# The spruce (Norway spruce): a narrow cone of drooping boughs in whorls up a straight trunk, each bough a dark blue-green wedge, wide at
+# the trunk and pointed at its tip, its dabs laid like needles in a herringbone along the twig; seen from the side the boughs make tiers.
+TOON_BIRCH_TONES = ('#345e2c', '#548a3a', '#7fae4c', '#a8c96a')   # a little olive: not lime against the rough
+TOON_SPRUCE_TONES = ('#163a2d', '#24553c', '#38714a', '#58925a')
+
+
+def painted_clump(path, rnd, circles, tones, ink, dabs, stroke, leaves=None, light=(-0.35, 0.75, 0.55), dab_w=0.34):
+    """One painted clump into path: circles [(centre, r)] the lobes (later ones lie on top); stroke(x, y, c, r, edge, rnd) -> (angle,
+    size) of a dab; leaves(add_leaf, dome, tone_for) adds outlined leaves; tones shadow, mid, light, highlight; rendered unlit."""
+    reset((0, 0, 0), 0.0)
+    mat = emission_vc_material('dabs')
+    tones = [hexc(h) for h in tones]
+    L = Vector(light).normalized()
+    V, F, C = [], [], []
+
+    def dome(x, y):
+        best = None
+        for c, r in circles:
+            d2 = (x - c.x) ** 2 + (y - c.y) ** 2
+            if d2 < r * r:
+                h = math.sqrt(r * r - d2) + 0.6 * r
+                if best is None or h > best[0]:
+                    best = (h, c, r, math.sqrt(d2))
+        return best
+
+    def tone_for(nrm, jitter=0.0):
+        lit = nrm.normalized().dot(L) + jitter
+        t = tones[0] if lit < 0.22 else (tones[1] if lit < 0.6 else tones[2])
+        return tones[3] if lit > 0.86 and rnd.random() < 0.35 else t
+    n = tries = 0
+    while n < dabs and tries < 30000:
+        tries += 1
+        x, y = rnd.uniform(-0.47, 0.47), rnd.uniform(-0.47, 0.47)
+        b = dome(x, y)
+        if not b:
+            continue
+        h, c, r, dist = b
+        nrm = Vector(((x - c.x) / r, (y - c.y) / r, math.sqrt(max(0.0, 1 - (dist / r) ** 2))))
+        tone = tone_for(nrm, rnd.uniform(-0.08, 0.08))
+        ang, size = stroke(x, y, c, r, dist / r, rnd)
+        dirv = Vector((math.cos(ang), math.sin(ang), 0))
+        leaf = strip_leaf(size, lambda u, s=size: s * dab_w * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.8 * (1.15 - 0.5 * u),
+                          lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
+        place_leaf(V, F, C, leaf, Vector((x, y, h + rnd.uniform(0, 0.004))) - dirv * size * 0.35, dirv, 0.0)
+        n += 1
+    ink = hexc(ink)
+
+    def add_leaf(shape, base, dirv, z, tone, rib=True):
+        lv, lf = shape
+        lv = [Vector((q.x, q.y, 0)) for q in lv]
+        Lx = max(q.x for q in lv)
+        mid = Vector((Lx * 0.5, 0, 0))
+        out = [mid + Vector(((q.x - mid.x) * 1.08, q.y * 1.2 + (0.0028 if q.y >= 0 else -0.0028), 0)) for q in lv]
+        place_leaf(V, F, C, (out, lf, [ink] * len(out)), base + Vector((0, 0, z - 0.004)), dirv, 0.0)
+        place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), base + Vector((0, 0, z)), dirv, 0.0)
+        if rib:
+            rb = strip_leaf(Lx * 0.75, lambda u: 0.003 * (1 - u), lambda u, v: ink, nu=2, nv=1, cup=0.0)
+            place_leaf(V, F, C, rb, base + Vector((0, 0, z + 0.002)), dirv, 0.0)
+    if leaves:
+        leaves(add_leaf, dome, tone_for, V, F, C, ink)
+    mesh_object('dabs', V, F, mat, cols=C)
+    render_ortho(path, 1.0, 1024, 1024)
+
+
+def birch_leaf_shape(L, rnd):
+    """A birch leaf in outline: triangular-ovate, pointed, finely toothed (flat; the painted fill and the ink round it)."""
+    def width(u):
+        if u < 0.1:
+            return L * 0.03
+        uu = (u - 0.1) / 0.9
+        return L * 0.34 * math.sin(math.pi * min(1.0, uu * 1.04)) ** 0.7 * (1.3 - 0.75 * uu) * (1 - 0.1 * abs(math.sin(math.pi * uu * 7)))
+    v, f, _ = strip_leaf(L, width, lambda u, w: hexc('#000000'), nu=14, nv=2, cup=0.0)
+    return v, f
+
+
+def render_toon_birch_clump(variant, path):
+    """A hanging clump: its twig at the top edge, a column of lobes swaying down, wider in the middle, dabs falling down and out."""
+    rnd = random.Random(6000 + variant)
+    sway = rnd.uniform(-0.08, 0.08)
+    circles = []
+    for k, (y, r) in enumerate(((0.3, 0.12), (0.1, 0.19), (-0.12, 0.2), (-0.32, 0.14))):
+        circles.append((Vector((sway * (k / 3.0) ** 1.5 * 2 + rnd.uniform(-0.03, 0.03), y + rnd.uniform(-0.02, 0.02), 0)), r * rnd.uniform(0.9, 1.08)))
+    for k in range(1 + rnd.randint(0, 2)):              # a side lobe or two
+        y = rnd.uniform(-0.2, 0.15)
+        side = 1 if rnd.random() < 0.5 else -1
+        circles.append((Vector((side * rnd.uniform(0.17, 0.24), y, 0)), rnd.uniform(0.1, 0.14)))
+
+    def stroke(x, y, c, r, edge, rnd):
+        if edge > 0.82:
+            return math.atan2(y - c.y, x - c.x) * 0.6 - math.pi / 2 * 0.4 + rnd.uniform(-0.35, 0.35), rnd.uniform(0.06, 0.1)
+        return -math.pi / 2 + 0.7 * (x - c.x) / r + rnd.uniform(-0.4, 0.4), rnd.uniform(0.045, 0.07)
+
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        for k in range(26):                          # small leaves hanging out of the rim and lying on the lit side
+            x, y = rnd.uniform(-0.38, 0.38), rnd.uniform(-0.44, 0.3)
+            b = dome(x, y)
+            if not b:
+                continue
+            h, c, r, dist = b
+            if dist / r < 0.6 and rnd.random() < 0.6:
+                continue
+            dv = Vector((x - c.x, y - c.y, 0)).normalized() if dist > 1e-3 else Vector((0, -1, 0))
+            dirv = (dv * 0.5 + Vector((0, -1, 0)) + Vector((rnd.uniform(-0.3, 0.3), 0, 0))).normalized()
+            Lf = rnd.uniform(0.06, 0.085)
+            add_leaf(birch_leaf_shape(Lf, rnd), Vector((x, y, 0)) - dirv * Lf * 0.2, dirv, h + 0.03, tone_for(Vector((dv.x, dv.y, 0.5))), rib=False)
+        tw = strip_leaf(0.2, lambda u: 0.006 * (1 - 0.6 * u), lambda u, v: ink, nu=4, nv=1, cup=0.0)   # the twig it hangs from
+        place_leaf(V, F, C, tw, circles[0][0] + Vector((0, 0.19, 0.5)), Vector((sway * 0.3, -1, 0)), 0.0)
+    painted_clump(path, rnd, circles, TOON_BIRCH_TONES, '#26461c', 1000, stroke, leaves)
+
+
+def render_toon_spruce_bough(variant, path):
+    """A bough from above: the trunk end at the bottom edge, its tip at the top; a wedge of lobes, wide at the trunk, pointed at the tip;
+    dabs like needles, slanting out and forward from the twig in the middle (a herringbone); a dark twig down the middle."""
+    rnd = random.Random(7000 + variant)
+    bend = rnd.uniform(-0.05, 0.05)
+    circles = []
+    for k, (y, r) in enumerate(((-0.3, 0.17), (-0.1, 0.15), (0.09, 0.12), (0.25, 0.085), (0.38, 0.055))):
+        circles.append((Vector((bend * (k / 4.0) ** 2 * 2 + rnd.uniform(-0.015, 0.015), y, 0)), r * rnd.uniform(0.92, 1.08)))
+    for k in range(4):                                  # side shoots, slanting forward, longer near the trunk end
+        side = -1 if k % 2 == 0 else 1
+        y = -0.3 + 0.17 * (k // 2) + rnd.uniform(-0.03, 0.03)
+        circles.append((Vector((side * rnd.uniform(0.17, 0.23) * (1 - 0.25 * (k // 2)), y + 0.06, 0)), rnd.uniform(0.08, 0.11) * (1 - 0.2 * (k // 2))))
+
+    def stroke(x, y, c, r, edge, rnd):
+        side = 1 if x >= c.x else -1
+        ang = math.pi / 2 - side * rnd.uniform(0.7, 1.0)            # forward and out from the middle
+        if edge > 0.72:                                  # the rim: long thin needle strokes sticking out, a spiky silhouette
+            out = math.atan2(y - c.y, x - c.x)
+            return 0.5 * ang + 0.5 * out + rnd.uniform(-0.2, 0.2), rnd.uniform(0.09, 0.14)
+        return ang + rnd.uniform(-0.15, 0.15), rnd.uniform(0.06, 0.09)
+    painted_clump(path, rnd, circles, TOON_SPRUCE_TONES, '#0f2a20', 1700, stroke, None, dab_w=0.17)
+
+
+def make_toon_birch_bark():
+    """Painted birch: flat warm white, bold black dashes across the trunk and a few dark patches (white within the tint's 'snow')."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(31)
+    vn = vnoise_maker(n, rng)
+    dark = np.zeros((n, n), bool)
+    for _ in range(60):
+        w, h = int(rng.integers(30, 110)), int(rng.integers(6, 14))
+        x, y = int(rng.integers(0, n)), int(rng.integers(0, n))
+        xx, yy = np.meshgrid(np.arange(w), np.arange(h))
+        shape = ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 < 1        # a lens: thick in the middle, pointed ends
+        ys, xs = (y + yy) % n, (x + xx) % n
+        dark[ys[shape], xs[shape]] = True
+    dark |= (vn(5, 8) > 0.8) & (vn(30, 30) > 0.45)
+    white = np.stack([np.full((n, n), 0.95), np.full((n, n), 0.94), np.full((n, n), 0.915)], -1)
+    ink = np.stack([np.full((n, n), 0.16), np.full((n, n), 0.13), np.full((n, n), 0.11)], -1)
+    return save_bark(np.where(dark[..., None], ink, white), 'toonbirch')
+
+
+def make_toon_spruce_bark():
+    """Flat grey-brown with a few long darker and lighter strokes (v runs along the trunk)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(41)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.4, 0.29, 0.22], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    streak = vn(28, 3)
+    img[streak < 0.3] = base * 0.72
+    img[streak > 0.75] = base * 1.16
+    return save_bark(img, 'toonspruce')
+
+
+def push_card_rect(V, F, UV, N, q, a, b, sa, sb, cell, sn):
+    """push_card with its own width (along a) and length (along b)."""
+    u0, v0 = (cell % 2) * 0.5, 0.5 - (cell // 2) * 0.5
+    for side in (1, -1):
+        o = len(V)
+        for cx, cy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            V.append(q + a * cx * sa / 2 + b * cy * sb / 2)
+            UV.append((u0 + (cx + 1) / 4, v0 + (cy + 1) / 4))
+            N.append(sn)
+        F.append((o, o + 1, o + 2, o + 3) if side == 1 else (o, o + 3, o + 2, o + 1))
+
+
+def toon_birch_cards(tips, rnd):
+    """Hanging clumps: the picture's top (its twig) at the tip, mostly upright; the bigger tips get two crossed cards."""
+    V, F, UV, N = [], [], [], []
+    c = crown_centre(tips, 0.8)
+    up = Vector((0, 0, 1))
+    for p, d, w in tips:
+        if w < 1.0 and rnd.random() < 0.35:
+            continue
+        az0 = rnd.uniform(0, 6.28)
+        for k in range(2 if w >= 1.0 else 1):
+            s = rnd.uniform(2.0, 2.7) * (0.85 + 0.2 * w)
+            az = az0 + k * math.pi / 2
+            a = Vector((math.cos(az), math.sin(az), 0))
+            nrm = up.cross(a)
+            tilt = rnd.uniform(-0.45, 0.45)
+            b = (up * math.cos(tilt) + nrm * math.sin(tilt)).normalized()
+            q = p + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.3, 0.3))) * 0.3 - b * s * 0.4
+            out = (q - c).normalized()
+            push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), (out * 0.75 + up * 0.45).normalized())
+    return V, F, UV, N
+
+
+def grow_spruce(rnd):
+    """A straight trunk and whorls of drooping boughs, long at the foot and short at the top (a narrow cone). Returns the boughs."""
+    T = Tubes()
+    T.BARK_M = 1.4
+    H = 15.0
+    up = Vector((0, 0, 1))
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.33)), Vector((0.05, 0.03, H * 0.66)), Vector((0.08, 0.05, H)), 16)
+    T.add(trunk, taper(trunk, 0.27, 0.03, 0.4, 0.4), 8)
+    boughs = []
+    z0, nw = 1.3, 32
+    for w in range(nw):
+        t = w / (nw - 1)
+        z = z0 + (H - 0.9 - z0) * t
+        p, _ = at(trunk, z / H)
+        nb = 7 if t < 0.6 else (6 if t < 0.85 else 5)
+        for k in range(nb):
+            az = w * 2.39996 + k * 2 * math.pi / nb + rnd.uniform(-0.25, 0.25)
+            horiz = Vector((math.cos(az), math.sin(az), 0))
+            droop = math.radians(40 - 14 * t + rnd.uniform(-5, 5))   # the low boughs hang more; none flat (edge-on from the side)
+            BL = (0.45 + 3.7 * (1 - t) ** 0.95) * rnd.uniform(0.85, 1.1)
+            droop = min(droop, math.asin(min(1.0, max(0.0, z - 0.6) / (BL * 1.3))))   # the lowest ones end just above the ground
+            d = (horiz * math.cos(droop) - up * math.sin(droop)).normalized()
+            if t < 0.5:                                  # the low branches as wood, seen from under the tree
+                e = p + d * BL * 0.8 + up * BL * 0.06
+                T.add([p, p.lerp(e, 0.5) + up * 0.05, e], [0.05 * (1 - t) + 0.015, 0.03 * (1 - t) + 0.01, 0.01], 3, cap=False)
+            boughs.append((p, d, horiz, BL))
+    return T, (boughs, trunk[-1])
+
+
+def toon_spruce_cards(extra, rnd):
+    """Each bough a card lying along it (the picture's bottom at the trunk, its tip outwards), drooping, so from the side the boughs
+    show as tiers and from the golfer's raised camera they show their painted tops; the long low ones get a second card a little
+    turned and lower. A small upright card makes the leader at the top."""
+    boughs, top = extra
+    V, F, UV, N = [], [], [], []
+    up = Vector((0, 0, 1))
+    for p, d, horiz, BL in boughs:
+        for k in range(2 if BL > 1.4 else 1):
+            dd = d
+            if k:
+                dd = rot_about(d, up, rnd.uniform(0.35, 0.55) * (1 if rnd.random() < 0.5 else -1))
+                dd = (dd - up * 0.12).normalized()
+            a = up.cross(dd).normalized()
+            sn = (Vector((dd.x, dd.y, 0)).normalized() * 0.55 + up * 0.75).normalized()
+            sb = BL * 1.12
+            sa = sb * rnd.uniform(0.82, 0.95)
+            q = p + dd * (sb * 0.5 - 0.15) - up * 0.05 * k
+            push_card_rect(V, F, UV, N, q, a, dd, sa, sb, rnd.randint(0, 3), sn)
+    for k in range(2):                                   # the leader: two crossed upright cards
+        a = Vector((math.cos(k * math.pi / 2 + 0.4), math.sin(k * math.pi / 2 + 0.4), 0))
+        push_card_rect(V, F, UV, N, top + up * 0.35, a, up, 0.7, 1.4, rnd.randint(0, 3), (up * 0.6 + up.cross(a) * 0.4).normalized())
+    return V, F, UV, N
+
+
+def build_toon_species(sp, leaf_png, bark_jpg):
+    reset()
+    rnd = random.Random(SEED * 61 + len(sp))
+    if sp == 'toonbirch':
+        T, extra = grow_birch(random.Random(SEED * 17 + len('birch')))     # the birch's trunk and branches
+        cards = toon_birch_cards
+    else:
+        T, extra = grow_spruce(rnd)
+        cards = toon_spruce_cards
+    bark = image_material(sp + '_bark', bark_jpg, rough=1.0)
+    leaves = image_material(sp + '_leaves', leaf_png, alpha_clip=True, rough=1.0)
+    trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    V, F, UV, N = cards(extra, rnd)
+    crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
+    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
+    return trunk, crown, tri, len(F) // 2
+
+TOON_DEF = {
+    'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
+    'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
+}
+
 SPECIES_DEF = {
     'birch': dict(render=render_birch_cluster, layout='grid', bark=make_birch_bark, grow=grow_birch, cards=birch_cards, H=13.0),
     'pine': dict(render=render_pine_cluster, layout='grid', bark=make_pine_bark, grow=grow_pine, cards=pine_cards, H=16.0),
@@ -1294,6 +1575,12 @@ def main():
         bark = make_toon_bark()
         trunk, crown, tri, cards = build_toon_oak(leaf, bark)
         H = 11.0
+    elif SPECIES in TOON_DEF:
+        D = TOON_DEF[SPECIES]
+        leaf = make_atlas_generic(D['render'], SPECIES, 'grid')
+        bark = D['bark']()
+        trunk, crown, tri, cards = build_toon_species(SPECIES, leaf, bark)
+        H = D['H']
     elif SPECIES in SPECIES_DEF:
         D = SPECIES_DEF[SPECIES]
         leaf = make_atlas_generic(D['render'], SPECIES, D['layout'])
@@ -1301,18 +1588,18 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
     print('triangles trunk %d, crown %d (%d cards), total %d' % (tri[0], tri[1], cards, tri[0] + tri[1]))
     print('materials', [(m.get('name'), m.get('alphaMode'), m.get('doubleSided')) for m in js.get('materials', [])])
     print('glb', glb, os.path.getsize(glb), 'bytes')
-    if SPECIES == 'toonoak':
+    if SPECIES.startswith('toon'):
         # the previews only: Cycles shades the cards one by one (dark), the game lights the crown as a whole; show the painted clumps
         # as they are (the file is already written)
         for m in bpy.data.materials:
-            if m.name == 'toonoak_leaves':
+            if m.name == SPECIES + '_leaves':
                 nt = m.node_tree
                 pb = nt.nodes['Principled BSDF']
                 tx = [n for n in nt.nodes if n.type == 'TEX_IMAGE'][0]
@@ -1327,7 +1614,7 @@ def main():
     side = int(max(th.size) * 1.08)
     sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
     sq.paste(th, ((side - th.width) // 2, side - th.height - (side - th.height) // 4))
-    rgb = ImageEnhance.Brightness(sq.convert('RGB')).enhance(1.15 if SPECIES == 'toonoak' else 1.45)
+    rgb = ImageEnhance.Brightness(sq.convert('RGB')).enhance(1.15 if SPECIES.startswith('toon') else 1.45)
     rgb = ImageEnhance.Color(rgb).enhance(1.15)
     sq = Image.merge('RGBA', (*rgb.split(), sq.getchannel('A')))
     sq.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, NAME + '-thumb.webp'), quality=85)

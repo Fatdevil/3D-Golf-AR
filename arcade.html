@@ -4606,6 +4606,19 @@
         targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.5, createdAt: '2026-12-05', autoVeg: false, style: 'toon',
         physics: {"type":"profile","height":11,"reach":8.821,"crownY":1.833,"trunk":{"r":0.739,"cx":0.057,"cz":-0.682,"h":1.833,"guessed":false},"slices":[{"y0":0,"y1":0.917,"r":1.068,"cx":0.07,"cz":-0.676},{"y0":0.917,"y1":1.833,"r":0.409,"cx":0.044,"cz":-0.687},{"y0":1.833,"y1":2.75,"r":3.019,"cx":-1.965,"cz":1.111},{"y0":2.75,"y1":3.667,"r":3.606,"cx":-2.07,"cz":1.272},{"y0":3.667,"y1":4.583,"r":6.849,"cx":-0.021,"cz":1.972},{"y0":4.583,"y1":5.5,"r":7.269,"cx":-0.711,"cz":-0.065},{"y0":5.5,"y1":6.417,"r":7.341,"cx":-1.183,"cz":-0.649},{"y0":6.417,"y1":7.333,"r":7.227,"cx":-0.205,"cz":0.201},{"y0":7.333,"y1":8.25,"r":7.347,"cx":-0.212,"cz":-0.051},{"y0":8.25,"y1":9.167,"r":6.714,"cx":-0.868,"cz":-0.641},{"y0":9.167,"y1":10.083,"r":5.738,"cx":-1.001,"cz":-1.342},{"y0":10.083,"y1":11,"r":3.769,"cx":-1.658,"cz":-1.498}]}
     };
+    // A cartoon birch and spruce in the oak's painted style (--species=toonbirch / toonspruce): the birch's trunk and branches with hanging
+    // painted clumps and white bark with bold black dashes; a Norway spruce, a narrow cone of drooping boughs in whorls, each a dark blue-green
+    // painted wedge. Like the oak: autoVeg false (not in the automatic forest), used when picked or placed.
+    window.ASSET_REGISTRY.toon_birch = {
+        icon: '🌳', name: 'Björk (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-birch.glb?v=1', thumbnail: 'trees/toon-birch-thumb.webp?v=1',
+        targetHeight: 13, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.50, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        physics: {"type":"profile","height":13,"reach":4.788,"crownY":1.083,"trunk":{"r":0.266,"cx":-0.204,"cz":0.235,"h":1.083,"guessed":false},"slices":[{"y0":0,"y1":1.083,"r":0.266,"cx":-0.204,"cz":0.235},{"y0":1.083,"y1":2.167,"r":2.295,"cx":-0.053,"cz":-0.271},{"y0":2.167,"y1":3.25,"r":3.124,"cx":-0.163,"cz":0.284},{"y0":3.25,"y1":4.333,"r":3.631,"cx":-0.122,"cz":-0.151},{"y0":4.333,"y1":5.417,"r":3.972,"cx":-0.05,"cz":-0.038},{"y0":5.417,"y1":6.5,"r":4.185,"cx":-0.083,"cz":0.591},{"y0":6.5,"y1":7.583,"r":4.363,"cx":-0.035,"cz":0.063},{"y0":7.583,"y1":8.667,"r":4.494,"cx":-0.039,"cz":0.292},{"y0":8.667,"y1":9.75,"r":4.581,"cx":-0.159,"cz":0.103},{"y0":9.75,"y1":10.833,"r":4.408,"cx":0.142,"cz":0.061},{"y0":10.833,"y1":11.917,"r":4.026,"cx":-0.032,"cz":-0.246},{"y0":11.917,"y1":13,"r":3.674,"cx":0.198,"cz":0.66}]}
+    };
+    window.ASSET_REGISTRY.toon_spruce = {
+        icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=1', thumbnail: 'trees/toon-spruce-thumb.webp?v=1',
+        targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.53, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        physics: {"type":"profile","height":15,"reach":4.6,"crownY":0,"trunk":{"r":0.551,"cx":-0.01,"cz":-0.004,"h":6,"guessed":true},"slices":[{"y0":0,"y1":1.25,"r":4.589,"cx":-0.01,"cz":-0.004},{"y0":1.25,"y1":2.5,"r":3.478,"cx":-0.077,"cz":-0.078},{"y0":2.5,"y1":3.75,"r":3.244,"cx":-0.013,"cz":-0.109},{"y0":3.75,"y1":5,"r":2.855,"cx":-0.048,"cz":0.005},{"y0":5,"y1":6.25,"r":2.567,"cx":0.027,"cz":-0.056},{"y0":6.25,"y1":7.5,"r":2.103,"cx":-0.037,"cz":-0.117},{"y0":7.5,"y1":8.75,"r":1.789,"cx":-0.028,"cz":-0.1},{"y0":8.75,"y1":10,"r":1.637,"cx":0.022,"cz":-0.167},{"y0":10,"y1":11.25,"r":1.196,"cx":-0.012,"cz":-0.122},{"y0":11.25,"y1":12.5,"r":0.821,"cx":-0.022,"cz":-0.15},{"y0":12.5,"y1":13.75,"r":0.535,"cx":0.001,"cz":-0.11},{"y0":13.75,"y1":15,"r":0.327,"cx":0.003,"cz":-0.117}]}
+    };
     
 
 </script>

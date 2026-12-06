@@ -26,7 +26,9 @@ const SPECIES = [
   ['hybrid_birch', 'hybrid-birch', 'birch', 1500],
   ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
   ['hybrid_palm', 'hybrid-palm', 'palm', 800],
-  ['toon_oak', 'toon-oak', 'toonoak', 1500]       // the cartoon oak (painted clumps)
+  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (painted clumps)
+  ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (hanging painted clumps)
+  ['toon_spruce', 'toon-spruce', 'toonspruce', 800]  // the cartoon spruce (painted boughs in whorls)
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -69,7 +71,7 @@ SPECIES.forEach(function (sp) {
 // the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
 // declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
 console.log('toon style:');
-check('the cartoon oak is marked style: \'toon\'', /window\.ASSET_REGISTRY\.toon_oak = \{[^}]*style: 'toon'/.test(html));
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));
