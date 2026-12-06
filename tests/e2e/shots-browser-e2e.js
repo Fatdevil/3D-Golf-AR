@@ -177,7 +177,13 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     console.log('\n5. Någon annans id');
     const ctxC = await device({ golf_os_device_id: idA });   // A's id, but this browser has its own token
+    // a third page loads while A and B draw their 3D scenes with the CPU (swiftshader): in CI its load ran past 120 s now and then, as the
+    // typing in step 4 did. A's and B's scenes rest while it opens (window._pause3D skips the frame; the pages' code keeps running)
+    await pageA.evaluate(() => { window._pause3D = true; });
+    await pageB.evaluate(() => { window._pause3D = true; });
     const pageC = await open(ctxC);
+    await pageA.evaluate(() => { window._pause3D = false; });
+    await pageB.evaluate(() => { window._pause3D = false; });
     await hit(pageC, { club: 'SW', carry: 70, total: 72 });
     // the page sends it as soon as it can (a slow machine: give it time), and the server refuses it
     await pageC.waitForFunction(() => window.ShotSync.status().blocked === true, null, { timeout: 60000 }).catch(() => {});
