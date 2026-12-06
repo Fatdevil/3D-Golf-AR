@@ -4608,7 +4608,9 @@
     };
     // A cartoon birch and spruce in the oak's painted style (--species=toonbirch / toonspruce): the birch's trunk and branches with hanging
     // painted clumps and white bark with bold black dashes; a Norway spruce, a narrow cone of drooping boughs in whorls, each a dark blue-green
-    // painted wedge. Like the oak: autoVeg false (not in the automatic forest), used when picked or placed.
+    // painted wedge. The spruce comes in three: A (toon_spruce, dense and even), B (taller, slender and sparser, a few gaps between the whorls,
+    // longer boughs on one side) and C (older and broader, thinner up high, the leader bent and split in two); picking the spruce places one
+    // of the three at random (variants / variantOf: getPlacementParams), and the catalogue shows only A. Like the oak: autoVeg false (not in the automatic forest), used when picked or placed.
     window.ASSET_REGISTRY.toon_birch = {
         icon: '🌳', name: 'Björk (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-birch.glb?v=1', thumbnail: 'trees/toon-birch-thumb.webp?v=1',
         targetHeight: 13, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.50, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
@@ -4617,7 +4619,20 @@
     window.ASSET_REGISTRY.toon_spruce = {
         icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=2', thumbnail: 'trees/toon-spruce-thumb.webp?v=2',
         targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.53, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        variants: ['toon_spruce_b', 'toon_spruce_c'],
         physics: {"type":"profile","height":15,"reach":4.922,"crownY":0,"trunk":{"r":0.589,"cx":-0.011,"cz":-0.004,"h":6,"guessed":true},"slices":[{"y0":0,"y1":1.25,"r":4.91,"cx":-0.011,"cz":-0.004},{"y0":1.25,"y1":2.5,"r":3.856,"cx":-0.139,"cz":-0.119},{"y0":2.5,"y1":3.75,"r":3.625,"cx":-0.055,"cz":-0.106},{"y0":3.75,"y1":5,"r":3.055,"cx":-0.051,"cz":0.005},{"y0":5,"y1":6.25,"r":2.747,"cx":0.029,"cz":-0.06},{"y0":6.25,"y1":7.5,"r":2.465,"cx":-0.052,"cz":-0.058},{"y0":7.5,"y1":8.75,"r":2.086,"cx":-0.06,"cz":-0.134},{"y0":8.75,"y1":10,"r":1.819,"cx":-0.043,"cz":-0.099},{"y0":10,"y1":11.25,"r":1.504,"cx":0.031,"cz":-0.079},{"y0":11.25,"y1":12.5,"r":1.093,"cx":-0.044,"cz":-0.098},{"y0":12.5,"y1":13.75,"r":0.795,"cx":-0.022,"cz":-0.145},{"y0":13.75,"y1":15,"r":0.625,"cx":0.003,"cz":-0.125}]}
+    };
+    window.ASSET_REGISTRY.toon_spruce_b = {
+        icon: '🌲', name: 'Gran B (tecknad, smal)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-b.glb?v=1', thumbnail: 'trees/toon-spruce-b-thumb.webp?v=1',
+        targetHeight: 16.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.53, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        variantOf: 'toon_spruce',
+        physics: {"type":"profile","height":16.5,"reach":5.071,"crownY":0,"trunk":{"r":0.578,"cx":0.195,"cz":-0.168,"h":6.6,"guessed":true},"slices":[{"y0":0,"y1":1.375,"r":4.813,"cx":0.195,"cz":-0.168},{"y0":1.375,"y1":2.75,"r":3.274,"cx":-0.009,"cz":-0.293},{"y0":2.75,"y1":4.125,"r":2.967,"cx":-0.055,"cz":-0.211},{"y0":4.125,"y1":5.5,"r":2.555,"cx":-0.143,"cz":-0.197},{"y0":5.5,"y1":6.875,"r":2.366,"cx":-0.328,"cz":-0.439},{"y0":6.875,"y1":8.25,"r":2.087,"cx":-0.387,"cz":-0.343},{"y0":8.25,"y1":9.625,"r":1.804,"cx":-0.307,"cz":-0.373},{"y0":9.625,"y1":11,"r":1.391,"cx":-0.24,"cz":-0.356},{"y0":11,"y1":12.375,"r":1.2,"cx":-0.253,"cz":-0.45},{"y0":12.375,"y1":13.75,"r":0.902,"cx":-0.444,"cz":-0.42},{"y0":13.75,"y1":15.125,"r":0.657,"cx":-0.404,"cz":-0.455},{"y0":15.125,"y1":16.5,"r":0.625,"cx":-0.438,"cz":-0.463}]}
+    };
+    window.ASSET_REGISTRY.toon_spruce_c = {
+        icon: '🌲', name: 'Gran C (tecknad, bred)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-c.glb?v=1', thumbnail: 'trees/toon-spruce-c-thumb.webp?v=1',
+        targetHeight: 13.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.59, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        variantOf: 'toon_spruce',
+        physics: {"type":"profile","height":13.5,"reach":6.62,"crownY":0,"trunk":{"r":0.783,"cx":0.064,"cz":0.066,"h":5.4,"guessed":true},"slices":[{"y0":0,"y1":1.125,"r":6.528,"cx":0.064,"cz":0.066},{"y0":1.125,"y1":2.25,"r":5.483,"cx":0.216,"cz":0.113},{"y0":2.25,"y1":3.375,"r":4.269,"cx":0.21,"cz":-0.039},{"y0":3.375,"y1":4.5,"r":3.901,"cx":0.197,"cz":-0.069},{"y0":4.5,"y1":5.625,"r":3.388,"cx":0.286,"cz":-0.028},{"y0":5.625,"y1":6.75,"r":2.533,"cx":0.438,"cz":-0.058},{"y0":6.75,"y1":7.875,"r":2.21,"cx":0.371,"cz":-0.103},{"y0":7.875,"y1":9,"r":1.888,"cx":0.537,"cz":-0.161},{"y0":9,"y1":10.125,"r":1.507,"cx":0.522,"cz":-0.159},{"y0":10.125,"y1":11.25,"r":1.34,"cx":0.388,"cz":-0.106},{"y0":11.25,"y1":12.375,"r":1.277,"cx":0.303,"cz":-0.141},{"y0":12.375,"y1":13.5,"r":0.625,"cx":0.787,"cz":-0.231}]}
     };
     
 
@@ -5346,6 +5361,7 @@
         for (let key in window.ASSET_REGISTRY) {
             let asset = window.ASSET_REGISTRY[key];
             if (asset.cat !== 'nature') continue;
+            if (asset.variantOf) continue;   // a variant (the spruce's B and C) is placed through its model, not picked on its own
             if (natMatchesCategory((asset.subcat || 'TREES').toUpperCase(), catFilter)) inCat.push(key);
         }
         let inBiome = inCat.filter(k => window.assetFitsBiome(window.ASSET_REGISTRY[k].biomes, biome));
@@ -5485,7 +5501,7 @@
     };
 
 </script>
-<script src="arcade-library.js?v=4"></script>
+<script src="arcade-library.js?v=5"></script>
 <script>
     
     window._cloudAssetsState = 'loading';   // 'loading' | 'ready' | 'error': the catalogue's empty state tells them apart

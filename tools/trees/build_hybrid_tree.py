@@ -32,7 +32,8 @@ TMP = os.environ.get('TREE_TMP') or tempfile.mkdtemp(prefix='tree_')
 os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
-NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce'}.get(SPECIES, 'hybrid-' + SPECIES)
+NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
+        'toonsprucec': 'toon-spruce-c'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -1426,43 +1427,71 @@ def toon_birch_cards(tips, rnd):
     return V, F, UV, N
 
 
-def grow_spruce(rnd):
+# The three spruces: A the dense, even cone; B taller and slender, sparser, with a few gaps between the whorls and longer boughs on one
+# side (the side that had the light); C older and broader, heavy at the foot and thinner up high, its leader bent and split in two.
+SPRUCE_VAR = {
+    'toonspruce': dict(H=15.0, nw=32, nb=(7, 6, 5), bl=1.0, exp=0.95, gaps=0, side=0.0, upper=1.0, lean=(0.08, 0.05), top2=False),
+    'toonspruceb': dict(H=16.5, nw=30, nb=(6, 5, 4), bl=0.80, exp=1.05, gaps=4, side=0.28, upper=1.0, lean=(0.10, -0.06), top2=False),
+    'toonsprucec': dict(H=13.5, nw=28, nb=(8, 6, 4), bl=1.22, exp=0.75, gaps=0, side=0.0, upper=0.72, lean=(0.75, 0.30), top2=True, floor=0.8),
+}
+
+
+def grow_spruce(rnd, sp='toonspruce'):
     """A straight trunk and whorls of drooping boughs, long at the foot and short at the top (a narrow cone). Returns the boughs."""
+    V_ = SPRUCE_VAR[sp]
     T = Tubes()
     T.BARK_M = 1.4
-    H = 15.0
+    H = V_['H']
     up = Vector((0, 0, 1))
-    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.33)), Vector((0.05, 0.03, H * 0.66)), Vector((0.08, 0.05, H)), 16)
-    # the wood stops at 8 m: higher up the boughs are short and the trunk showed between them as a red-brown stick and specks; the
-    # boughs' cards start at the trunk's axis, so the crown stays closed without it
-    wood = [at(trunk, 8.0 / H * i / 15)[0] for i in range(16)]
-    T.add(wood, taper(wood, 0.27, 0.09, 0.4, 0.4), 8)
+    lx, ly = V_['lean']
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.33)), Vector((lx * 0.625, ly * 0.6, H * 0.66)), Vector((lx, ly, H)), 16)
+    # the wood stops at 8 m of 15 (the same share of a taller or shorter tree): higher up the boughs are short and the trunk showed between
+    # them as a red-brown stick and specks; the boughs' cards start at the trunk's axis, so the crown stays closed without it
+    wood = [at(trunk, 8.0 / 15.0 * i / 15)[0] for i in range(16)]
+    T.add(wood, taper(wood, 0.27 * H / 15, 0.09 * H / 15, 0.4, 0.4), 8)
     boughs = []
-    z0, nw = 1.3, 32
+    z0, nw = 1.3, V_['nw']
+    skip = set()
+    while len(skip) < V_['gaps']:                        # B: a few whorls missing in the middle of the crown, so it can be seen through
+        g = rnd.randint(int(nw * 0.22), int(nw * 0.62))   # (not high up, where the boughs are short and a gap left the top floating)
+        if g - 1 not in skip and g + 1 not in skip:
+            skip.add(g)
+    light = rnd.uniform(0, 6.28) if V_['side'] else 0.0   # B: the side with the longer boughs
     for w in range(nw):
+        if w in skip:
+            continue
         t = w / (nw - 1)
         z = z0 + (H - 0.9 - z0) * t
         p, _ = at(trunk, z / H)
-        nb = 7 if t < 0.6 else (6 if t < 0.85 else 5)
+        n1, n2, n3 = V_['nb']
+        nb = n1 if t < 0.6 else (n2 if t < 0.85 else n3)
         for k in range(nb):
             az = w * 2.39996 + k * 2 * math.pi / nb + rnd.uniform(-0.25, 0.25)
             horiz = Vector((math.cos(az), math.sin(az), 0))
             droop = math.radians(40 - 14 * t + rnd.uniform(-5, 5))   # the low boughs hang more; none flat (edge-on from the side)
-            BL = (0.45 + 3.7 * (1 - t) ** 0.95) * rnd.uniform(0.85, 1.1)
-            droop = min(droop, math.asin(min(1.0, max(0.0, z - 0.6) / (BL * 1.3))))   # the lowest ones end just above the ground
+            BL = (0.45 + 3.7 * (1 - t) ** V_['exp']) * rnd.uniform(0.85, 1.1) * V_['bl']
+            BL *= 1 + V_['side'] * math.cos(az - light)
+            if t > 0.5:
+                BL *= V_['upper']
+            droop = min(droop, math.asin(min(1.0, max(0.0, z - V_.get('floor', 0.6)) / (BL * 1.3))))   # the lowest ones end just above the ground
             d = (horiz * math.cos(droop) - up * math.sin(droop)).normalized()
             if t < 0.5:                                  # the low branches as wood, seen from under the tree
                 e = p + d * BL * 0.8 + up * BL * 0.06
                 T.add([p, p.lerp(e, 0.5) + up * 0.05, e], [0.05 * (1 - t) + 0.015, 0.03 * (1 - t) + 0.01, 0.01], 3, cap=False)
             boughs.append((p, d, horiz, BL))
-    return T, (boughs, trunk[-1])
+    tops = [(trunk[-1], 1.0)]
+    if V_['top2']:                                       # C: the leader split, a second, shorter one beside it, leaning away
+        q, _ = at(trunk, (H - 3.0) / H)
+        side = Vector((-lx, -ly, 0)).normalized()        # leaning away from the bent main leader, so the two tips part
+        tops.append((q + side * 1.0 + up * 1.6, 0.85))
+    return T, (boughs, tops)
 
 
 def toon_spruce_cards(extra, rnd):
     """Each bough a card lying along it (the picture's bottom at the trunk, its tip outwards), drooping, so from the side the boughs
     show as tiers and from the golfer's raised camera they show their painted tops; the long low ones get a second card a little
     turned and lower. A small upright card makes the leader at the top."""
-    boughs, top = extra
+    boughs, tops = extra
     V, F, UV, N = [], [], [], []
     up = Vector((0, 0, 1))
     for p, d, horiz, BL in boughs:
@@ -1477,9 +1506,10 @@ def toon_spruce_cards(extra, rnd):
             sa = sb * rnd.uniform(0.82, 0.95)
             q = p + dd * (sb * 0.5 - 0.15) - up * 0.05 * k
             push_card_rect(V, F, UV, N, q, a, dd, sa, sb, rnd.randint(0, 3), sn)
-    for k in range(3):                                   # the top: three crossed upright boughs, their pointed tips at the top
-        a = Vector((math.cos(k * math.pi / 3 + 0.4), math.sin(k * math.pi / 3 + 0.4), 0))
-        push_card_rect(V, F, UV, N, top - up * 1.45, a, up, 1.25, 2.9, rnd.randint(0, 3), (up * 0.35 + up.cross(a) * 0.65).normalized())
+    for top, sc in tops:                                 # the top: three crossed upright boughs, their pointed tips at the top
+        for k in range(3):
+            a = Vector((math.cos(k * math.pi / 3 + 0.4), math.sin(k * math.pi / 3 + 0.4), 0))
+            push_card_rect(V, F, UV, N, top - up * 1.45 * sc, a, up, 1.25 * sc, 2.9 * sc, rnd.randint(0, 3), (up * 0.35 + up.cross(a) * 0.65).normalized())
     return V, F, UV, N
 
 
@@ -1490,7 +1520,7 @@ def build_toon_species(sp, leaf_png, bark_jpg):
         T, extra = grow_birch(random.Random(SEED * 17 + len('birch')))     # the birch's trunk and branches
         cards = toon_birch_cards
     else:
-        T, extra = grow_spruce(rnd)
+        T, extra = grow_spruce(rnd, sp)
         cards = toon_spruce_cards
     bark = image_material(sp + '_bark', bark_jpg, rough=1.0)
     leaves = image_material(sp + '_leaves', leaf_png, alpha_clip=True, rough=1.0)
@@ -1503,6 +1533,8 @@ def build_toon_species(sp, leaf_png, bark_jpg):
 TOON_DEF = {
     'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
+    'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
+    'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
 }
 
 SPECIES_DEF = {
@@ -1591,7 +1623,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

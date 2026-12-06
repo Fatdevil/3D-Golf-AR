@@ -139,6 +139,13 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     check('failed download: offers "Försök igen"', s.emptyBtn === 'Försök igen', s.emptyBtn);
     // the built-in models (files in the repository: the hybrid oak, birch, pine and palm and the cartoon oak, birch and spruce) are listed anyway, under that line
     check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 7 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
+    // the spruce comes in three (A, B, C): only A has a card, and picking it places all three at random; another model places itself
+    const vp = await page.evaluate(function () {
+      const seen = {}, birch = {};
+      for (let i = 0; i < 90; i++) { seen[window.getPlacementParams('toon_spruce').type] = 1; birch[window.getPlacementParams('toon_birch').type] = 1; }
+      return { seen: Object.keys(seen).sort(), birch: Object.keys(birch) };
+    });
+    check('the spruce: one card, and it places A, B or C at random', !s.cards.some(function (c) { return /^toon_spruce_/.test(c.key); }) && vp.seen.join() === 'toon_spruce,toon_spruce_b,toon_spruce_c' && vp.birch.join() === 'toon_birch', JSON.stringify(vp));
     // the rest of this test counts the mocked library: the built-in models are taken out
     await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');

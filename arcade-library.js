@@ -135,8 +135,16 @@
             finalType = window.selectedNatureTypes[randIdx];
         }
         
+        // A model with variants (the cartoon spruce: A, B and C) places one of them at random; the variants are not in the catalogue
+        // (variantOf), and a placed tree keeps the variant it got, so a course looks the same when it is opened again
+        const chosen = finalType, vreg = window.ASSET_REGISTRY[finalType];
+        if (vreg && Array.isArray(vreg.variants) && vreg.variants.length) {
+            const pick = [finalType].concat(vreg.variants.filter(k => window.ASSET_REGISTRY[k]));
+            finalType = pick[Math.floor(Math.random() * pick.length)];
+        }
+
         let baseScale = 1.0;
-        if (finalType === window.currentNatureType && window._polyPlaceScale) {
+        if (chosen === window.currentNatureType && window._polyPlaceScale) {
             baseScale = window._polyPlaceScale;
         }
         
