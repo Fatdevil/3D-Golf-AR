@@ -1433,7 +1433,10 @@ def grow_spruce(rnd):
     H = 15.0
     up = Vector((0, 0, 1))
     trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.33)), Vector((0.05, 0.03, H * 0.66)), Vector((0.08, 0.05, H)), 16)
-    T.add(trunk, taper(trunk, 0.27, 0.03, 0.4, 0.4), 8)
+    # the wood stops at 8 m: higher up the boughs are short and the trunk showed between them as a red-brown stick and specks; the
+    # boughs' cards start at the trunk's axis, so the crown stays closed without it
+    wood = [at(trunk, 8.0 / H * i / 15)[0] for i in range(16)]
+    T.add(wood, taper(wood, 0.27, 0.09, 0.4, 0.4), 8)
     boughs = []
     z0, nw = 1.3, 32
     for w in range(nw):
@@ -1474,9 +1477,9 @@ def toon_spruce_cards(extra, rnd):
             sa = sb * rnd.uniform(0.82, 0.95)
             q = p + dd * (sb * 0.5 - 0.15) - up * 0.05 * k
             push_card_rect(V, F, UV, N, q, a, dd, sa, sb, rnd.randint(0, 3), sn)
-    for k in range(2):                                   # the leader: two crossed upright cards
-        a = Vector((math.cos(k * math.pi / 2 + 0.4), math.sin(k * math.pi / 2 + 0.4), 0))
-        push_card_rect(V, F, UV, N, top + up * 0.35, a, up, 0.7, 1.4, rnd.randint(0, 3), (up * 0.6 + up.cross(a) * 0.4).normalized())
+    for k in range(3):                                   # the top: three crossed upright boughs, their pointed tips at the top
+        a = Vector((math.cos(k * math.pi / 3 + 0.4), math.sin(k * math.pi / 3 + 0.4), 0))
+        push_card_rect(V, F, UV, N, top - up * 1.45, a, up, 1.25, 2.9, rnd.randint(0, 3), (up * 0.35 + up.cross(a) * 0.65).normalized())
     return V, F, UV, N
 
 
