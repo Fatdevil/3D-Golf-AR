@@ -5565,9 +5565,14 @@
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
         float tBase = max(dot(diffuseColor.rgb, tLw), 0.02);
-        float tQ = dot(gl_FragColor.rgb, tLw) / tBase * 3.0;
-        float tS = max(floor(tQ + 0.5) / 3.0, 0.34);   // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on)
-        gl_FragColor.rgb = diffuseColor.rgb * tS;
+        float tL = dot(gl_FragColor.rgb, tLw) / tBase;
+        // the cartoon props (the oak's crown of many leaf cards): a little wrapped light, so the crown falls into large lit areas
+        tL = mix(tL, tL * 1.15 + 0.12, uPropToon);
+        // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on). The shade is a light, cool step, not near-black:
+        // 0.6 of the colour with a touch of sky blue (the reference hole, 2026-12; it was 0.34 and neutral)
+        float tS = max(floor(tL * 3.0 + 0.5) / 3.0, 0.6);
+        vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
+        gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
     }
     #include <tonemapping_fragment>`;
     function toonUniforms(shader, type) {
