@@ -5642,7 +5642,10 @@
         // Keep snow white/natural
     } else {
         float tintStr = distance(targetColor, vec3(1.0, 1.0, 1.0));
-        if (tintStr > 0.02) {
+        if (uPropToon > 0.5 && min(targetColor.r, min(targetColor.g, targetColor.b)) > 0.75) {
+            // a painted tree's own small tone (propVariation): multiplied in, so the painted tones of the crown stay
+            diffuseColor.rgb = texC * targetColor;
+        } else if (tintStr > 0.02) {
             float lum = dot(texC, vec3(0.299, 0.587, 0.114));
             vec3 tinted = targetColor * (lum * 1.8);
             if (uPropToon > 0.5) {
@@ -8340,6 +8343,21 @@
         if (typeof iMesh.dispose === 'function') iMesh.dispose();
     }
 
+    // A painted tree's own small variation, the same every time for the same spot: a little taller or shorter, wider or narrower, a lean of
+    // 1-3 degrees, and a tone a few percent lighter or darker, toward olive or toward blue-green. Only trees whose registry entry has
+    // style: 'toon'; only how they look (their place, their physics and the lie are untouched).
+    const PROP_VAR_NONE = { w: 1, h: 1, tiltX: 0, rollZ: 0, tone: null };
+    function propVariation(t) {
+        const r = window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
+        if (!r || r.style !== 'toon' || window.propVariationOff) return PROP_VAR_NONE;
+        const hv = k => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
+        const h = 1 + (hv(1) - 0.5) * 0.22, w = 1 + (hv(2) - 0.5) * 0.18;
+        const lean = (0.017 + hv(3) * 0.035) * (hv(4) < 0.5 ? -1 : 1), dir = hv(5) * Math.PI * 2;
+        const L = 0.93 + hv(6) * 0.10, shift = hv(7) - 0.5;   // lightness 0.93-1.03; shift <0 toward blue-green, >0 toward olive
+        const tone = new THREE.Color(L * (1 + shift * 0.08), L, L * (1 - shift * 0.10));
+        return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: tone };
+    }
+
     // A prop's canopy and trunk colour (its own, else the biome's; times its brightness)
     function propColors(t, isColorable) {
         let bFactor = t.brightness !== undefined ? t.brightness : 1.0;
@@ -8355,6 +8373,8 @@
             cCol = new THREE.Color(0xffffff);
         }
         cCol.multiplyScalar(bFactor);
+        const pv = propVariation(t);
+        if (pv.tone && isColorable && cCol.r > 0.999 && cCol.g > 0.999 && cCol.b > 0.999) cCol.copy(pv.tone);
         let tCol;
         if (t.trunkColor && t.trunkColor !== '#ffffff') {
             tCol = new THREE.Color(t.trunkColor);
@@ -8806,14 +8826,14 @@
                 const off = pool.subOffsets[mi], local = iMesh.userData.localSphere;
                 const centers = [], radii = [];
                 list.forEach((e, i) => {
-                    const t = e.t;
-                    _iPos.set(t.x + (off.x * t.scale), (t.y || 0) + (off.y * t.scale) + (t.yOffset || 0), t.z + (off.z * t.scale));
-                    _iQuat.setFromEuler(new THREE.Euler(t.tiltX || 0, t.rot || 0, t.rollZ || 0, 'YXZ'));
-                    let sy = t.scale * (off.sy || 1.0);
+                    const t = e.t, pv = propVariation(t), sw = t.scale * pv.w, sh = t.scale * pv.h;
+                    _iPos.set(t.x + (off.x * sw), (t.y || 0) + (off.y * sh) + (t.yOffset || 0), t.z + (off.z * sw));
+                    _iQuat.setFromEuler(new THREE.Euler((t.tiltX || 0) + pv.tiltX, t.rot || 0, (t.rollZ || 0) + pv.rollZ, 'YXZ'));
+                    let sy = sh * (off.sy || 1.0);
                     if (off.cs) {
-                        _iScale.set(t.scale * off.cs.x, sy * off.cs.y, t.scale * off.cs.z);
+                        _iScale.set(sw * off.cs.x, sy * off.cs.y, sw * off.cs.z);
                     } else {
-                        _iScale.set(t.scale, sy, t.scale);
+                        _iScale.set(sw, sy, sw);
                     }
                     _iMatrix.compose(_iPos, _iQuat, _iScale);
                     iMesh.setMatrixAt(i, _iMatrix);
@@ -8844,7 +8864,8 @@
                     const t = e.t;
                     _iPos.set(t.x, (t.y || 0) + (t.yOffset || 0), t.z);
                     _iQuat.setFromAxisAngle(_yAxis, t.rot || 0);   // the card shows the side of the model the camera sees on this tree
-                    _iScale.set(t.scale, t.scale, t.scale);
+                    const pv = propVariation(t);
+                    _iScale.set(t.scale * pv.w, t.scale * pv.h, t.scale * pv.w);
                     _iMatrix.compose(_iPos, _iQuat, _iScale);
                     im.setMatrixAt(i, _iMatrix);
                     const col = propColors(t, true);
@@ -8864,7 +8885,8 @@
                     const t = e.t;
                     _iPos.set(t.x, (t.y || 0) + (t.yOffset || 0), t.z);
                     _iQuat.setFromAxisAngle(_yAxis, t.rot || 0);
-                    _iScale.set(t.scale, t.scale, t.scale);
+                    const pv = propVariation(t);
+                    _iScale.set(t.scale * pv.w, t.scale * pv.h, t.scale * pv.w);
                     _iMatrix.compose(_iPos, _iQuat, _iScale);
                     tm.setMatrixAt(i, _iMatrix);
                     const col = propColors(t, true);
@@ -8886,7 +8908,8 @@
                     const t = e.t;
                     _iPos.set(t.x, (t.y || 0) + (t.yOffset || 0), t.z);
                     _iQuat.setFromAxisAngle(_yAxis, t.rot || 0);
-                    _iScale.set(t.scale, t.scale, t.scale);
+                    const pv = propVariation(t);
+                    _iScale.set(t.scale * pv.w, t.scale * pv.h, t.scale * pv.w);
                     _iMatrix.compose(_iPos, _iQuat, _iScale);
                     sm.setMatrixAt(i, _iMatrix);
                 });
