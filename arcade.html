@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=60"></script>
+<script src="terrain-shells.js?v=61"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -6271,6 +6271,8 @@
         shader.uniforms.uShoreColor = window.terrainShaderUniforms.uShoreColor;
         shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
+        window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
+        shader.uniforms.uRoughSward = window.roughSwardUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
@@ -6292,6 +6294,7 @@
             uniform vec3 uShoreColor;
             uniform float uShoreBlend;
             uniform float uDetail;
+            uniform float uRoughSward;
             uniform vec3 uGdCols[7];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -6437,6 +6440,18 @@
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
                     float dab = gdNoise(gp * 1.4 + 11.0);
                     float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade;
+                    // the rough as a sward (uRoughSward, terrain-shells.js ROUGH_STYLES): its tufts are gone, so the ground itself reads as
+                    // longer grass: a fine stipple of dark and light flecks in two flat steps (painted, not photographic), finest near the
+                    // camera and a coarser one farther out, each fading before it can shimmer; a little darker overall than today's rough
+                    if (uRoughSward > 0.5) {
+                        float gR = gType == 0.0 ? 1.0 : (gType == 1.0 ? 0.45 : 0.0);
+                        float sf = gdNoise(gp * 6.1 + 5.0) * 0.55 + gdNoise(gp * 14.3 + 9.0) * 0.45;
+                        float sc = gdNoise(gp * 2.3 + 21.0) * 0.6 + gdNoise(gp * 5.1 + 2.0) * 0.4;
+                        float fineF = 1.0 - smoothstep(0.025, 0.08, pxm), coarseF = 1.0 - smoothstep(0.08, 0.3, pxm);
+                        float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF
+                                 + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7);
+                        dabs += (st - 0.03) * gR;
+                    }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
                     // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
                     float dFw = dot(gc - uGdCols[6], gc - uGdCols[6]);

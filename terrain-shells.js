@@ -128,6 +128,16 @@
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
     // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12)
     const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2]];
+    // The rough's style. 'sward' (the default): a real course's rough is an even carpet of longer grass, not clumps on a smooth floor. So
+    // no tufts on semi-rough (the first cut) or inside the rough; the ground shader gives the rough a fine painted grain (uRoughSward), and a
+    // dense row of low clumps stands along the rough's edge (next to fairway, semi-rough, green, sand), so the rough reads as standing a
+    // little higher than the short grass beside it. The deep rough keeps its tufts (a course's natural areas are tussocky).
+    // 'tufts': the tufts scattered over rough and semi-rough as before. ?rough=tufts / ?rough=sward (remembered in golf_rough_style).
+    const ROUGH_STYLES = ['sward', 'tufts'];
+    const LIP_REACH = 2;          // cells (about 0.6 m each) from the rough's edge that carry the row of low clumps
+    const LIP_DENSITY = 4.5;      // its density, x the level's density (the rough inside is bare)
+    const LIP_HEIGHT = 0.75;      // its height, x the rough's tuft height
+    const LIP_CELLS = [2, 2, 0];  // mostly low clumps, a rough tuft now and then: dense, they merge into a fringe
 
     // The tuft atlas, painted by code: CARD_CELLS cells side by side, each a tuft of tapered, curved blades, dark at the
     // root and light at the tip. The shade (red) and the coverage (alpha) are painted on two canvases and packed into a
@@ -308,6 +318,15 @@
             // the 2D grass's own amount (x the level's density) and height (x the class heights below) per class, and semi-rough on / off
             this.cardTune = { rough: { amount: 1, height: 1 }, deep: { amount: 1, height: 1 } };
             this.cardSemi = true;
+            this.roughStyle = 'sward';
+            try {
+                const rq = new URLSearchParams(window.location.search).get('rough');
+                if (ROUGH_STYLES.indexOf(rq) >= 0) localStorage.setItem('golf_rough_style', rq);
+                const rs = localStorage.getItem('golf_rough_style');
+                if (ROUGH_STYLES.indexOf(rs) >= 0) this.roughStyle = rs;
+            } catch (e) { /* storage blocked: the default */ }
+            window.roughSwardUniform = window.roughSwardUniform || { value: 1 };
+            window.roughSwardUniform.value = this.roughStyle === 'sward' ? 1 : 0;
             // its level: AUTO (HIGH on a computer, MED on a phone or tablet), else LOW / MED / HIGH
             this.cardQuality = 'AUTO';
             try { const cq = localStorage.getItem('golf_grass_cards_q'); if (CARD_QUALITIES.indexOf(cq) >= 0) this.cardQuality = cq; } catch (e) { /* storage blocked */ }
@@ -453,6 +472,16 @@
             } else if (kind === 'height') t.height = clampCardHeight(value);
         }
 
+        // The rough's style, 'sward' or 'tufts' (see ROUGH_STYLES): the chunks are built again and the ground's grain follows
+        setRoughStyle(st, remember) {
+            if (ROUGH_STYLES.indexOf(st) < 0) return;
+            if (remember !== false) { try { localStorage.setItem('golf_rough_style', st); } catch (e) { /* storage blocked */ } }
+            window.roughSwardUniform.value = st === 'sward' ? 1 : 0;
+            if (st === this.roughStyle) return;
+            this.roughStyle = st;
+            this._clearCards();
+        }
+
         // 2D grass on semi-rough (it then takes the rough's amount and height) or not: the chunks are built again
         setCardSemi(on) {
             on = !!on;
@@ -523,9 +552,24 @@
             const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
-            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY;
-            const amt = [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0];
+            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward';
+            // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
+            const amt = sward ? [0, r * LIP_DENSITY, this.cardTune.deep.amount * D[2], 0]
+                              : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0];
             const maxA = Math.max(amt[1], amt[2], amt[3]);
+            // a rough cell next to anything that is not rough or deep rough (fairway, semi-rough, green, sand) within LIP_REACH cells
+            const lipAt = function (cx, cz) {
+                for (let dz = -LIP_REACH; dz <= LIP_REACH; dz++) {
+                    for (let dx = -LIP_REACH; dx <= LIP_REACH; dx++) {
+                        if (dx * dx + dz * dz > LIP_REACH * LIP_REACH) continue;
+                        const x = cx + dx, z = cz + dz;
+                        if (x < 0 || z < 0 || x >= n || z >= n) continue;
+                        const k = cls[z * n + x];
+                        if (k === 0 || k === 3) return true;
+                    }
+                }
+                return false;
+            };
             if (maxA <= 0) return { mesh: null, count: 0 };
             const tries = Math.round(preset.density * maxA * CARD_CHUNK * CARD_CHUNK);
             const x0 = ix * CARD_CHUNK - half, z0 = iz * CARD_CHUNK - half;
@@ -539,10 +583,12 @@
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
                 if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (0.8 + rnd(k * 7 + 2) * 0.45);
+                const lip = sward && c === 1;
+                if (lip && !lipAt(cx, cz)) continue;
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (lip ? LIP_HEIGHT : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
                 base.push(wx, y, wz);
-                const cells = CARD_CLASS_CELLS[c];
-                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], 0.85 + rnd(k * 7 + 5) * 0.25);
+                const cells = lip ? LIP_CELLS : CARD_CLASS_CELLS[c];   // the row: low clumps and some rough tufts
+                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (lip ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }

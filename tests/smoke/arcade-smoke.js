@@ -1601,6 +1601,7 @@ function serve() {
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       window._roughMaskDirty = false; window.rebuildRoughMask();
       const cam = new THREE.PerspectiveCamera(55, 1.5, 0.05, 2000); cam.position.set(6, 2, 0); cam.lookAt(12, 0, -6); cam.updateMatrixWorld(true);
+      sh.setRoughStyle('tufts', false);   // the tufts' workings, on the old style (the camera looks into the rough, bare in a sward)
       window.setGrassExtra('cards', '1');
       for (let i = 0; i < 80; i++) sh.update(i / 30, cam);
       let n = 0, onFairway = 0, far = 0, badClass = 0;
@@ -1647,6 +1648,7 @@ function serve() {
       window.setGrassExtra('cards', '0');
       out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards_v2') === '0';
       window.setGrassExtra('cards', '1'); localStorage.removeItem('golf_grass_cards_v2');
+      sh.setRoughStyle('sward', false);
       console.error = oe;
       out.errs = errs.filter(function (e) { return /shader|WebGLProgram/i.test(e); });
       return out;
@@ -1667,7 +1669,18 @@ function serve() {
       out.shownOn = tune.style.display === 'block';
       const clsWas = sh._cls, cls = new Uint8Array(1024 * 1024);
       for (let cx = 0; cx < 1024; cx++) { const x = (cx + 0.5) / 1024 * 600 - 300, c = x >= 0 && x < 10 ? 1 : (x >= 10 && x < 20 ? 2 : (x >= 20 && x < 30 ? 3 : 0)); if (c) for (let cz = 0; cz < 1024; cz++) cls[cz * 1024 + cx] = c; }
-      sh._cls = cls; sh._clearCards();
+      sh._cls = cls;
+      // the rough as a sward (the default): no tufts on semi-rough, none inside the rough, only a row of low clumps along the rough's edge
+      // with the fairway (x = 0; not along its edge with the deep rough at x = 10), the deep rough as before; the ground's grain is on
+      out.styleDefault = sh.roughStyle === 'sward' && window.roughSwardUniform.value === 1;
+      sh._clearCards();
+      const nS = build();
+      let roughX = []; for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, b = g.attributes.iBase.array; for (let i = 0; i < c.count; i++) if (k[i] === 0) roughX.push(b[i * 3]); }
+      out.sward = { n: nS, maxRoughX: roughX.length ? +Math.max.apply(null, roughX).toFixed(2) : null };
+      // the old style for the per-class checks below
+      sh.setRoughStyle('tufts', false);
+      out.styleTufts = window.roughSwardUniform.value === 0;
+      sh._clearCards();
       const n1 = build();
       // the tufts each class may show: semi-rough only the low clump, deep rough the tall straw tuft among others
       const cellsOf = [new Set(), new Set(), new Set()];
@@ -1696,12 +1709,14 @@ function serve() {
       renderer.render(scene, cam);
       ['rough', 'deep'].forEach(function (c) { sh.setCardTuning(c, 'amount', 1); sh.setCardTuning(c, 'height', 1); ['amount', 'height'].forEach(function (k) { localStorage.removeItem('golf_grass_cards_' + c + '_' + k); }); });
       sh.setCardSemi(true); localStorage.removeItem('golf_grass_cards_semi');
+      sh.setRoughStyle('sward', false);
       sh._cls = clsWas; sh._clearCards();
       window.setGrassExtra('cards', '0');
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: 'painted tufts per class: the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); sliders shown while on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
+    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough or inside the rough, a dense row of low clumps along its edge with the fairway only, the deep rough\'s tufts as before; the ground\'s grain follows the style', ok: ct.styleDefault && ct.styleTufts && ct.sward.n[2] === 0 && ct.sward.n[0] > 100 && ct.sward.maxRoughX !== null && ct.sward.maxRoughX < 1.8 && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1 }) });
+    checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); sliders shown while on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows
     const dc = await pp.evaluate(async function () {
