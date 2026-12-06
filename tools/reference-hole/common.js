@@ -1,5 +1,6 @@
 // Shared by make.js and shoot.js: a local server for the repository, Chromium (swiftshader) with the CDN scripts from tests/node_modules,
-// and the reference hole served as course REFHOLE from tools/reference-hole/reference-hole.json.gz (GET /api/courses/REFHOLE).
+// and the reference holes served from tools/reference-hole/: REFHOLE (reference-hole.json.gz, the flat control) and REFHOLE2
+// (reference-hole-2.json.gz, shaped ground), as GET /api/courses/<code>.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -7,7 +8,8 @@ const zlib = require('zlib');
 
 const ROOT = path.join(__dirname, '..', '..');
 const NM = path.join(ROOT, 'tests', 'node_modules') + '/';
-const HOLE = path.join(__dirname, 'reference-hole.json.gz');
+const HOLES = { REFHOLE: path.join(__dirname, 'reference-hole.json.gz'), REFHOLE2: path.join(__dirname, 'reference-hole-2.json.gz') };
+const HOLE = HOLES.REFHOLE;
 const CDN = {
   'three.min.js': NM + 'three/build/three.min.js',
   'OrbitControls.js': NM + 'three/examples/js/controls/OrbitControls.js',
@@ -31,9 +33,10 @@ function serve() {
   return new Promise(function (resolve) {
     const srv = http.createServer(function (req, res) {
       const p = decodeURIComponent(req.url.split('?')[0]);
-      if (p === '/api/courses/REFHOLE' && fs.existsSync(HOLE)) {
+      const code = p.replace(/^\/api\/courses\//, '');
+      if (code !== p && HOLES[code] && fs.existsSync(HOLES[code])) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(zlib.gunzipSync(fs.readFileSync(HOLE)));
+        return res.end(zlib.gunzipSync(fs.readFileSync(HOLES[code])));
       }
       const f = path.join(ROOT, p);
       if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
@@ -60,4 +63,4 @@ async function browserPage(viewport) {
   return { browser: browser, ctx: ctx, page: page, errors: errors };
 }
 
-module.exports = { ROOT: ROOT, HOLE: HOLE, serve: serve, browserPage: browserPage };
+module.exports = { ROOT: ROOT, HOLE: HOLE, HOLES: HOLES, serve: serve, browserPage: browserPage };

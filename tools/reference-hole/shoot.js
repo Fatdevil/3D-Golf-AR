@@ -6,6 +6,7 @@
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
 //   node tools/reference-hole/shoot.js <outdir> [label] [extra query, e.g. "&style=real"]
+//   REF=REFHOLE2 node tools/reference-hole/shoot.js ...   the shaped hole (make.js ... shaped) instead of the flat control
 const fs = require('fs');
 const path = require('path');
 const C = require('./common.js');
@@ -19,7 +20,7 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
-  await page.goto(base + '/arcade.html?autorun=edit_build&edit=REFHOLE' + extra, { waitUntil: 'load', timeout: 60000 });
+  await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
   await page.waitForTimeout(9000);
   // locked: noon, clear, no wind, builder overlays off, the play look of the ground (uPlayMode), the UI hidden
   const setup = await page.evaluate(async function () {
@@ -97,7 +98,7 @@ const C = require('./common.js');
     const q = function (f) { return Math.round(times[Math.min(times.length - 1, Math.floor(times.length * f))]); };
     return { frames: times.length, median: q(0.5), p95: q(0.95), worst: Math.round(times[times.length - 1]) };
   }, { T: T, ux: ux, uz: uz });
-  const result = { label: label, query: extra, view: '1280x720', toon: setup.toon, stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();

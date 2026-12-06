@@ -6194,7 +6194,19 @@
         // the painted style's stepped light (the default, ?style=real turns it off): the ground's lit colour in bands (the builder overlays come after it)
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: 0.0 };
-        shader.fragmentShader = window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);
+        // the ground's relief in the cartoon light: the light steps round a gentle slope away (a green's 2-3 % reads as flat), so after
+        // the step the ground is lightened or darkened by how much more or less it faces the sun than flat ground does, ×6.5
+        // (±25 %): the green's tilt, contours and the fairway's hills can be read again (the reference hole 2, 2026-12)
+        const GROUND_RELIEF_GLSL = `
+    #if NUM_DIR_LIGHTS > 0
+    if (uToonWorld > 0.5) {
+        vec3 tSunW = normalize((vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz);   // view -> world (the inverse rotation)
+        float tRel = dot(normalize(vTerrN), tSunW) - tSunW.y;
+        gl_FragColor.rgb *= 1.0 + clamp(tRel * 6.5, -0.25, 0.25);
+    }
+    #endif
+    #include <tonemapping_fragment>`;
+        shader.fragmentShader = window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
         shader.uniforms.uPlayMode = window.terrainShaderUniforms.uPlayMode;
         shader.uniforms.uObColor = window.terrainShaderUniforms.uObColor;
         shader.uniforms.uRoughColor = window.terrainShaderUniforms.uRoughColor;
@@ -6210,9 +6222,9 @@
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
         // the world position of each ground pixel, for the overlays (height contours, slope, the brush)
-        shader.vertexShader = 'varying vec3 vTerrW;\n' + shader.vertexShader.replace(
+        shader.vertexShader = 'varying vec3 vTerrW;\nvarying vec3 vTerrN;\n' + shader.vertexShader.replace(
             '#include <project_vertex>',
-            '#include <project_vertex>\n            vTerrW = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+            '#include <project_vertex>\n            vTerrW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n            vTerrN = normalize(mat3(modelMatrix) * objectNormal);'
         );
         
         shader.fragmentShader = `
@@ -6239,6 +6251,7 @@
             uniform float uContourStep;
             uniform float uSlopeMap;
             varying vec3 vTerrW;
+            varying vec3 vTerrN;
 
             // value noise for the ground detail (smooth, 0..1)
             float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
