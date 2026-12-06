@@ -8,6 +8,10 @@
  * held still while it runs (frames are not fed to it) and put back afterwards. A card then shows the frame times (median, 95th percentile,
  * worst, the share of frames over 33 ms and over 50 ms), triangles and draw calls per frame, the tufts, the pixel ratio and the canvas size,
  * with a button that copies them as text.
+ *   ...&perfseq=1                                                 hole 1 -> hole 2 -> hole 1 in one go (REFHOLE, REFHOLE2, REFHOLE: the
+ *                                                                 last run shows whether the phone has slowed down as it warmed up); each
+ *                                                                 run's result is kept in localStorage (golf_perf_seq) and the page moves on
+ *                                                                 to the next hole by itself; the last card lists all three
  * The reference holes come from tools/reference-hole/*.json.gz (served as files): ArcadeAPI.loadCourse reads them for REFHOLE and REFHOLE2
  * (arcade-api-service.js).
  */
@@ -112,18 +116,40 @@
         };
         root._perfTourResult = res;
         const fps = res.rough && res.rough.median ? Math.round(1000 / res.rough.median) : 0;
-        const text = 'Kameratur ' + res.course + ' (grafiknivå ' + res.level + ')\n' +
+        let text = 'Kameratur ' + res.course + ' (grafiknivå ' + res.level + ')\n' +
             'Ruffen: median ' + res.rough.median + ' ms (≈' + fps + ' fps), p95 ' + res.rough.p95 + ' ms, värst ' + res.rough.worst + ' ms, ' +
             res.rough.over33pct + ' % över 33 ms, ' + res.rough.over50pct + ' % över 50 ms (varv: ' + res.roughRuns.join(' / ') + ' ms)\n' +
             'Tee: median ' + res.tee.median + ' ms, p95 ' + res.tee.p95 + ' ms\n' +
             'Trianglar/ritanrop: ruff ' + res.trianglesRough + ' / ' + res.callsRough + ', tee ' + res.trianglesTee + ' / ' + res.callsTee + ', tuvor ' + res.tufts + '\n' +
             'Pixelratio ' + res.pixelRatio + ', canvas ' + res.canvas;
+        let copyRes = res;
+        // the chained run: keep this result, go on to the next hole, and on the last one list them all
+        if (q.get('perfseq') === '1') {
+            const SEQ = ['REFHOLE', 'REFHOLE2', 'REFHOLE'], step = Math.max(0, Math.min(SEQ.length - 1, parseInt(q.get('perfstep'), 10) || 0));
+            let done = [];
+            try { done = step === 0 ? [] : (JSON.parse(localStorage.getItem('golf_perf_seq')) || []); } catch (e) { done = []; }
+            done.push(res);
+            try { localStorage.setItem('golf_perf_seq', JSON.stringify(done)); } catch (e) { /* storage blocked */ }
+            if (step + 1 < SEQ.length) {
+                card.textContent = text + '\n\nKör ' + (step + 2) + ' av ' + SEQ.length + ' (' + SEQ[step + 1] + ') startar om 3 s…';
+                q.set('course', SEQ[step + 1]); q.set('perfstep', String(step + 1));
+                await wait(3000);
+                root.location.search = q.toString();
+                return;
+            }
+            text = 'Kameratur hål 1 → hål 2 → hål 1 (grafiknivå ' + res.level + ', pixelratio ' + res.pixelRatio + ', canvas ' + res.canvas + ')\n' +
+                done.map(function (r, i) {
+                    return (i + 1) + '. ' + r.course + ': ruff median ' + r.rough.median + ' ms, p95 ' + r.rough.p95 + ' ms, ' + r.rough.over50pct + ' % över 50 ms, ' +
+                        r.rough.over33pct + ' % över 33 ms (tee p95 ' + r.tee.p95 + ' ms; ' + r.trianglesRough + ' tri / ' + r.callsRough + ' anrop)';
+                }).join('\n');
+            copyRes = done;
+        }
         card.textContent = text + '\n';
         const copy = document.createElement('button');
         copy.textContent = 'Kopiera';
         copy.style.cssText = 'margin-top:8px;min-height:40px;padding:0 16px;border:none;border-radius:8px;background:#38bdf8;color:#0f172a;font-weight:700;';
         copy.onclick = function () {
-            const all2 = text + '\n' + JSON.stringify(res);
+            const all2 = text + '\n' + JSON.stringify(copyRes);
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(all2).then(function () { copy.textContent = 'Kopierat'; }, function () { copy.textContent = 'Kunde inte kopiera'; });
         };
         const close = document.createElement('button');
