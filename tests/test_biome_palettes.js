@@ -54,8 +54,8 @@ const SC = {};
 vm.runInNewContext(fs.readFileSync(path.join(root, 'arcade-surface.js'), 'utf8'), { window: SC, module: undefined });
 const CLASSIFIER = SC.SurfaceClassifier;
 const SURF = { ob: 'OB', bunker: 'SAND', waste: 'WASTE', tee: 'TEE', green: 'GREEN', foregreen: 'FOREGREEN', fairway: 'FAIRWAY', semi: 'SEMI-ROUGH', rough: 'ROUGH', fescue: 'DEEP ROUGH', water: 'WATER' };
-// Shared on purpose, until decided otherwise: the sunset and autumn deserts paint their rough in the waste colour (it plays as waste)
-const SHARED = { DESERT_SUNSET: ['rough'], DESERT_AUTUMN: ['rough'] };
+// Surfaces that may share a colour on purpose (none: the sunset and autumn deserts had their waste in the rough's colour, so the rough played as waste)
+const SHARED = {};
 const rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
 const misread = [], tooClose = [];
 Object.keys(B).forEach(function (id) {

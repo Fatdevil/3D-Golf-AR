@@ -69,7 +69,7 @@
         skyColor: '#b45309',         // Warm sunset twilight sky
         obColor: '#dc2626',
         bunkerColor: '#fbbf24',      // Golden sunset sand
-        wasteColor: '#9a3412',       // Dark burnt orange rock
+        wasteColor: '#8a5a3c',       // Brown desert rock (it had the rough's colour, so the rough played as waste; the rough keeps its colour, recolorTerrain knows the biome by it)
         teeColor: '#65a30d',
         greenColor: '#4ade80',
         foregreenColor: '#4d7c0f',
