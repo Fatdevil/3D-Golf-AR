@@ -109,7 +109,7 @@
         teeColor: '#94a3b8',         // Synthetic lunar tee mat
         greenColor: '#38bdf8',       // Bioluminescent / neon putting turf
         foregreenColor: '#0284c7',   // Fringe
-        fairwayColor: '#64748b',     // Smooth compacted lunar regolith
+        fairwayColor: '#7c8798',     // Smooth compacted lunar regolith, lighter than the basalt waste (it had the waste colour and played as waste)
         semiColor: '#475569',        // Rough crater ejecta
         roughColor: '#334155',       // Dark basalt floor
         fescueColor: '#1e293b',      // Deep space void rock

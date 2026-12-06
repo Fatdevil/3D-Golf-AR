@@ -983,6 +983,25 @@ function serve() {
         let resid = 0; gpts.forEach(function (q) { resid = Math.max(resid, Math.abs(mh + ga * (q[0] - mx) + gb * (q[1] - mz) - q[2])); });
         const gSlope = Math.hypot(ga, gb), gTilt = hole.greenData ? hole.greenData.tiltPct : -1;
         check('yellow site builds: the green is a plateau on its tilt, fairway has the slope cap', !!built && hole.greenData && resid < 0.05 && Math.abs(gSlope - gTilt) < 0.005 && hole.fairways[0] && hole.fairways[0].maxSlopePct === 10, 'off plane ' + resid.toFixed(3) + ' slope ' + (gSlope * 100).toFixed(2) + ' % (tilt ' + (gTilt * 100).toFixed(1) + ' %) cap ' + (hole.fairways[0] && hole.fairways[0].maxSlopePct));
+        // the look never changes the lie: the paint canvas is the only source of the surface (arcade-surface.js), and the painted style
+        // only changes how it is drawn. The surface over the built hole, read from a fresh copy of the canvas, with the painted style
+        // on and off, must be the same at every point (and the hole must give several surfaces, so the check means something)
+        (function () {
+          const tee0 = hole.tees && (hole.tees.yellow || Object.values(hole.tees).filter(Boolean)[0]);
+          if (!tee0 || !window.pCtx) { check('the painted style does not change the lie', false, 'no tee or canvas'); return; }
+          const x0 = Math.min(tee0.x, gc.x) - 40, x1 = Math.max(tee0.x, gc.x) + 40, z0 = Math.min(tee0.z, gc.z) - 40, z1 = Math.max(tee0.z, gc.z) + 40;
+          const read = function () {
+            window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
+            const t = []; for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) t.push((localGetTerrainAt(x, -z) || {}).type);
+            return t;
+          };
+          const toonWas = window.toonWorldUniform.value > 0.5;
+          window.setToonStyle(true, false); const a = read();
+          window.setToonStyle(false, false); const b = read();
+          window.setToonStyle(toonWas, false);
+          const diff = a.filter(function (v, i) { return v !== b[i]; }).length, kinds = a.filter(function (v, i) { return a.indexOf(v) === i; });
+          check('the painted style does not change the lie (same surface at every point, style on and off)', diff === 0 && kinds.length >= 4, diff + ' of ' + a.length + ' differ; surfaces ' + kinds.join(','));
+        })();
         // a second, unshaped job must not inherit a leftover cap
       (function () {
         const p3 = planeGeo.attributes.position.array, n3 = planeGeo.attributes.position.count;
