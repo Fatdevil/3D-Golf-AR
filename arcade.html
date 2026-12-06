@@ -36,10 +36,10 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=58"></script>
+<script src="terrain-shells.js?v=59"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=12"></script>
+<script src="arcade-scene-engine.js?v=13"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=2"></script>
@@ -5581,6 +5581,7 @@
     window.setToonStyle = function (on, remember) {
         window.toonWorldUniform.value = on ? 1.0 : 0.0;
         if (remember !== false) { try { localStorage.setItem('golf_style', on ? 'toon' : 'real'); } catch (e) { /* storage blocked: not remembered */ } }
+        if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);   // the painted air follows the style
         return !!on;
     };
     (function () {
@@ -6363,12 +6364,21 @@
                     pAmp = mix(pAmp, 0.055, gSemi);
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
                     float dab = gdNoise(gp * 1.4 + 11.0);
-                    float dabs = (smoothstep(0.64, 0.7, dab) * 0.08 - smoothstep(0.32, 0.26, dab) * 0.07) * (gRough + gSemi * 0.5) * microFade;
+                    float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade;
+                    // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
+                    // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
+                    float dFw = dot(gc - uGdCols[6], gc - uGdCols[6]);
+                    float gFair = (1.0 - smoothstep(0.012, 0.05, dFw)) * (1.0 - gGreen) * (1.0 - gSand);
+                    float isShort = max(gFair, gGreen);
+                    float shortL = dot(mix(uGdCols[6], uGdCols[5], gGreen), vec3(0.299, 0.587, 0.114));
+                    float pixL = max(dot(gc, vec3(0.299, 0.587, 0.114)), 0.02);
+                    diffuseColor.rgb *= mix(1.0, mix(1.0, shortL / pixL, 0.4), isShort);           // the stripes: lightness only, 60 % of it
+                    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.97, 1.06), isShort);   // less yellow: lime -> grass green
                     vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * (0.35 + 0.65 * gRough));
                     tc *= 1.0 + pStep * pAmp * 2.0 + dabs;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
-                    tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * 1.15);
-                    diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen) ;
+                    tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
+                    diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     } else {
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;

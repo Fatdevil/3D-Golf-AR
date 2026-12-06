@@ -95,10 +95,11 @@
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
-            vec3 col = vCol * mix(0.72, 1.32, a.r);
-            vec3 straw = mix(col, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.7);   // dry straw, still a touch of the biome
+            // (calmed after the reference hole, 2026-12: narrower tone steps, less straw, a thinner and lighter ink)
+            vec3 col = vCol * mix(0.8, 1.22, a.r);
+            vec3 straw = mix(col, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);   // dry straw, still a touch of the biome
             col = mix(col, straw, a.g);
-            col = mix(col, vCol * vec3(0.42, 0.46, 0.36), a.b * (1.0 - smoothstep(uMaxDist * 0.35, uMaxDist * 0.8, vDist)));
+            col = mix(col, vCol * vec3(0.6, 0.64, 0.52), a.b * 0.7 * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist)));
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
             // alpha 1: the page canvas is transparent (alpha: true), a softer alpha would let the page show through the blade edges
@@ -125,7 +126,8 @@
     const TUFT_URL = 'grass/tuft-atlas.webp?v=1';
     // per class (1 rough, 2 deep rough, 3 semi-rough): density factor and the tufts it may show
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
-    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 3], [1, 1, 0, 3], [2]];
+    // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12)
+    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2]];
 
     // The tuft atlas, painted by code: CARD_CELLS cells side by side, each a tuft of tapered, curved blades, dark at the
     // root and light at the tip. The shade (red) and the coverage (alpha) are painted on two canvases and packed into a
