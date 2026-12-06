@@ -1052,7 +1052,9 @@ def palm_fronds(trunk, rnd):
 # The painted look: no single leaves, the crown is big clumps, each a dome of brush dabs in three flat tones (light from above), with
 # jagged edges where the dabs stick out. The clumps are rendered unlit (emission), so the tones are exactly the ones written here; the
 # game's tint keeps the steps (it recolours by luminance). The trunk and branches are the oak's, the bark flat brown with a few strokes.
-TOON_TONES = ('#2c5a26', '#4a8634', '#78b447', '#a4d462')   # shadow, mid, light, highlight
+# 2026-12: was ('#2c5a26', '#4a8634', '#78b447', '#a4d462'), which read lime and almost glowing in the game (its light steps lift the
+# light tone further): now a deeper sap green, the shadow cooler (blue-green) and the light warmer and greyer (olive), as a painter would
+TOON_TONES = ('#24463a', '#3f6e36', '#68954a', '#93b062')   # shadow, mid, light, highlight
 
 
 def emission_vc_material(name):
@@ -1122,7 +1124,7 @@ def render_toon_clump(variant, path):
         n += 1
     # painted oak leaves with a dark outline: sticking out of the silhouette and lying on the lit top. From afar the clump's shape carries
     # the style (single leaves turn to noise there), up close these give the clump real leaves.
-    ink = hexc('#22441d')
+    ink = hexc('#1d3a24')
 
     def leaf_at(base, dirv, L, z, tone):
         lv, lf, _ = oak_leaf(L, rnd)
