@@ -1675,8 +1675,12 @@ function serve() {
       out.styleDefault = sh.roughStyle === 'sward' && window.roughSwardUniform.value === 1;
       sh._clearCards();
       const nS = build();
-      let roughX = []; for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, b = g.attributes.iBase.array; for (let i = 0; i < c.count; i++) if (k[i] === 0) roughX.push(b[i * 3]); }
-      out.sward = { n: nS, maxRoughX: roughX.length ? +Math.max.apply(null, roughX).toFixed(2) : null };
+      let lipN = 0, innerN = 0, maxH = 0; const roughCells = new Set();
+      for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, b = g.attributes.iBase.array, pr = g.attributes.iParam.array;
+        for (let i = 0; i < c.count; i++) if (k[i] === 0) { const x = b[i * 3]; if (x < 1.8) lipN++; else if (x > 2.5 && x < 8.5) innerN++; roughCells.add(pr[i * 4 + 2]); maxH = Math.max(maxH, pr[i * 4]); } }
+      // per metre of the band's width: the row along the fairway (0-1.8 m) against the patches inside (2.5-8.5 m, away from both edges)
+      out.shadowOn = !!sh._cardMat && sh._cardMat.uniforms.uShadowOn.value === 1 && sh._cardMat.uniforms.uShadowMap.value === window.G.dirLight.shadow.map.texture;   // the tufts take the trees' shadows
+      out.sward = { n: nS, lipN: lipN, innerN: innerN, ratio: lipN ? +((innerN / 6) / (lipN / 1.8)).toFixed(2) : null, cells: Array.from(roughCells).join(), maxH: +maxH.toFixed(3) };
       // the old style for the per-class checks below
       sh.setRoughStyle('tufts', false);
       out.styleTufts = window.roughSwardUniform.value === 0;
@@ -1715,7 +1719,7 @@ function serve() {
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough or inside the rough, a dense row of low clumps along its edge with the fairway only, the deep rough\'s tufts as before; the ground\'s grain follows the style', ok: ct.styleDefault && ct.styleTufts && ct.sward.n[2] === 0 && ct.sward.n[0] > 100 && ct.sward.maxRoughX !== null && ct.sward.maxRoughX < 1.8 && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1 }) });
+    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough only the low broad tuft, low (the ball test: under 0.25 m), a dense row along its edge with the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
     checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); sliders shown while on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows

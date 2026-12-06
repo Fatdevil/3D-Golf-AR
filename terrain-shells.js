@@ -34,6 +34,8 @@
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
         attribute float iClass;   // 0 rough, 1 deep rough, 2 semi-rough
+        attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
+        uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
         uniform vec3 uDeepCol;
         uniform vec3 uSemiCol;
@@ -44,10 +46,19 @@
         uniform sampler2D uWaterMap;
         #endif
         varying vec3 vCol;
+        varying vec3 vGround;     // the ground's own colour at the root (before light), so the tuft's foot melts into it
+        varying vec3 vRootW;      // the root, a little above the ground (where the shadow is looked up)
+        varying vec3 vNrm;        // the ground's normal at the root
         varying vec2 vUv;
         varying float vDist;
         varying float vT;
         varying vec2 vWaterUv;
+        float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float gdNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
         void main() {
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
@@ -68,6 +79,17 @@
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
             vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
+            // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
+            // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
+            float isSemi = iClass > 1.5 ? 1.0 : 0.0;
+            vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
+            float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
+            float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
+            g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            float gl = dot(g, vec3(0.299, 0.587, 0.114));
+            vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
+            vRootW = iBase + vec3(0.0, 0.2, 0.0);
+            vNrm = normalize(vec3(-iNorm.x, 1.0, -iNorm.y));
             vDist = distance(wp, cameraPosition);
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
@@ -79,12 +101,28 @@
         uniform vec3 uLightDir;
         uniform vec3 uDirColor;
         uniform vec3 uAmbColor;
+        uniform float uToonWorld;
+        uniform sampler2D uShadowMap;
+        uniform mat4 uShadowMatrix;
+        uniform float uShadowOn;
         varying vec3 vCol;
+        varying vec3 vGround;
+        varying vec3 vRootW;
+        varying vec3 vNrm;
         varying vec2 vUv;
         varying float vDist;
         varying float vT;
         varying vec2 vWaterUv;
+        #include <packing>
         float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        // the sun's shadow at the root (the scene's shadow map: the trees' shadows on the ground), 1 lit, 0 in shadow; outside the map, lit
+        float rootLit() {
+            if (uShadowOn < 0.5) return 1.0;
+            vec4 sc = uShadowMatrix * vec4(vRootW, 1.0);
+            vec3 c = sc.xyz / sc.w;
+            if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+            return step(c.z - 0.0015, unpackRGBAToDepth(texture2D(uShadowMap, c.xy)));
+        }
         void main() {
             if (vDist > uMaxDist) discard;
             vec4 a = texture2D(uAtlas, vUv);                        // r: tone step, g: straw accent, b: ink outline, a: coverage
@@ -94,6 +132,28 @@
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
+            if (uToonWorld > 0.5) {
+                // PAINTED: the foot of the tuft is the ground's own colour, lit as the ground is (the same light steps, the same cool
+                // shade, the same slope light, the trees' shadows), so where a tuft starts cannot be seen; up the blades the painted tone
+                // steps, a little lighter, come in, and the ink and the straw only on the upper part: mainly the tips read
+                float up = smoothstep(0.04, 0.5, vT);
+                vec3 tip = vCol * mix(0.92, 1.32, a.r);
+                vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
+                tip = mix(tip, straw, a.g);
+                float inkW = a.b * 0.75 * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
+                vec3 col = mix(vGround, tip, up);
+                col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
+                // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
+                float lit = rootLit();
+                vec3 lw = vec3(0.299, 0.587, 0.114);
+                float tL = dot(uAmbColor + uDirColor * max(0.0, dot(vNrm, uLightDir)) * lit, lw);
+                float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
+                vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
+                float rel = dot(vNrm, uLightDir) - uLightDir.y;
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)), 1.0);
+                return;
+            }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
             // (calmed after the reference hole, 2026-12: narrower tone steps, less straw, a thinner and lighter ink)
             vec3 col = vCol * mix(0.8, 1.22, a.r);
@@ -121,9 +181,9 @@
     function clampCardAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(CARD_AMOUNT_MAX, Math.max(CARD_AMOUNT_MIN, a)) : 1; }
     function clampCardHeight(h) { h = parseFloat(h); return isFinite(h) ? Math.min(CARD_HEIGHT_MAX, Math.max(CARD_HEIGHT_MIN, h)) : 1; }
     const CARD_CELLS = 4;        // tuft variants in the atlas
-    // the painted tufts (tools/grass/build_tuft_atlas.py): 0 rough tuft, 1 tall deep-rough tuft with straw, 2 low clump, 3 seed stalks.
+    // the painted tufts (tools/grass/build_tuft_atlas.py): 0 rough tuft, 1 tall deep-rough tuft with straw, 2 low broad blades, 3 seed stalks.
     // R tone step, G straw accent, B ink outline, A coverage. Until it has loaded (or if it cannot), the code-painted atlas below is used.
-    const TUFT_URL = 'grass/tuft-atlas.webp?v=1';
+    const TUFT_URL = 'grass/tuft-atlas.webp?v=2';
     // per class (1 rough, 2 deep rough, 3 semi-rough): density factor and the tufts it may show
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
     // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12)
@@ -134,10 +194,27 @@
     // little higher than the short grass beside it. The deep rough keeps its tufts (a course's natural areas are tussocky).
     // 'tufts': the tufts scattered over rough and semi-rough as before. ?rough=tufts / ?rough=sward (remembered in golf_rough_style).
     const ROUGH_STYLES = ['sward', 'tufts'];
-    const LIP_REACH = 2;          // cells (about 0.6 m each) from the rough's edge that carry the row of low clumps
-    const LIP_DENSITY = 4.5;      // its density, x the level's density (the rough inside is bare)
-    const LIP_HEIGHT = 0.75;      // its height, x the rough's tuft height
-    const LIP_CELLS = [2, 2, 0];  // mostly low clumps, a rough tuft now and then: dense, they merge into a fringe
+    const LIP_REACH = 2;          // cells (about 0.6 m each) from the rough's edge that carry the row of low tufts
+    const LIP_DENSITY = 4.5;      // its density, x the level's density
+    const LIP_HEIGHT = 0.6;       // its height, x the rough's tuft height: low (the blades about 10 cm), so a ball just inside the rough
+                                  // has a few blades over its lower edge and its top in plain view from the shot camera (the ball test)
+    const LIP_CELLS = [2];        // the low broad blades
+    // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
+    // grass's height reads also where the colours are close; the ground carries the rest
+    const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
+    const CLUSTER_THR = 0.53;     // a patch where clusterNoise > this, full at + 0.08: about 36 % of the rough (measured: 44 % above 0.53,
+                                  // 27 % above 0.61)
+    const CLUSTER_HEIGHT = 0.6;   // x the rough's tuft height, as the edge row
+    function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
+        const vn = function (px, pz) {
+            const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
+            const h = function (a, b) { let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+            const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+            const a = h(ix, iz), b = h(ix + 1, iz), c = h(ix, iz + 1), d = h(ix + 1, iz + 1);
+            return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uz;
+        };
+        return vn(x / 5.0, z / 5.0) * 0.65 + vn(x / 2.3 + 17.3, z / 2.3 - 9.1) * 0.35;
+    }
 
     // The tuft atlas, painted by code: CARD_CELLS cells side by side, each a tuft of tapered, curved blades, dark at the
     // root and light at the tip. The shade (red) and the coverage (alpha) are painted on two canvases and packed into a
@@ -554,7 +631,7 @@
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
             const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward';
             // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
-            const amt = sward ? [0, r * LIP_DENSITY, this.cardTune.deep.amount * D[2], 0]
+            const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0]
                               : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0];
             const maxA = Math.max(amt[1], amt[2], amt[3]);
             // a rough cell next to anything that is not rough or deep rough (fairway, semi-rough, green, sand) within LIP_REACH cells
@@ -575,7 +652,7 @@
             const x0 = ix * CARD_CHUNK - half, z0 = iz * CARD_CHUNK - half;
             const ck = ix * 4099 + iz;
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-            const base = [], param = [], klass = [];
+            const base = [], param = [], klass = [], nrm = [];
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 7) * CARD_CHUNK, wz = z0 + rnd(k * 7 + 1) * CARD_CHUNK;
@@ -583,12 +660,21 @@
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
                 if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
-                const lip = sward && c === 1;
-                if (lip && !lipAt(cx, cz)) continue;
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (lip ? LIP_HEIGHT : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                let lip = false;
+                if (sward && c === 1) {
+                    // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
+                    const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
+                    if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
+                    else {
+                        const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - CLUSTER_THR) / 0.08));   // soft at the patch's rim
+                        if (share >= CLUSTER_DENSITY * heart) continue;
+                    }
+                }
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : CLUSTER_HEIGHT) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
                 base.push(wx, y, wz);
-                const cells = lip ? LIP_CELLS : CARD_CLASS_CELLS[c];   // the row: low clumps and some rough tufts
-                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (lip ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
+                nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
+                const cells = sward && c === 1 ? LIP_CELLS : CARD_CLASS_CELLS[c];   // the row and the patches: the low broad blades
+                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
@@ -607,6 +693,7 @@
             geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
             geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(new Float32Array(param), 4));
             geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
+            geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
             geo.instanceCount = count;
             geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + CARD_CHUNK / 2, (minY + maxY) / 2, z0 + CARD_CHUNK / 2), CARD_CHUNK * 0.71 + (maxY - minY) + maxH * 1.5 * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
             const mesh = new THREE.Mesh(geo, this._cardMat);
@@ -638,7 +725,9 @@
                         uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: preset.radius },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-                        uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }
+                        uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
+                        uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
+                        uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }
                     },
                     vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, side: THREE.DoubleSide,
                     defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
@@ -652,6 +741,10 @@
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);
+            // the sun's shadow map (the trees' shadows): the tufts in a tree's shadow take the ground's shade
+            const dl = (window.G || {}).dirLight, sm = dl && dl.castShadow && dl.shadow && dl.shadow.map;
+            u.uShadowOn.value = sm && sm.texture ? 1 : 0;
+            if (sm && sm.texture) { u.uShadowMap.value = sm.texture; u.uShadowMatrix.value.copy(dl.shadow.matrix); }
 
             const world = window.TERRAIN_SIZE || 600, half = world / 2, perAxis = Math.ceil(world / CARD_CHUNK);
             const cp = camera.position, reach = preset.radius + CARD_CHUNK * 0.71;

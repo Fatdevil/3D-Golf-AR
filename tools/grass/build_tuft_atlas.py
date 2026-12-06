@@ -202,7 +202,9 @@ VARIANTS = [
     # n blades, height range, lean spread, width range, straw blades, seed stalks
     dict(n=12, h=(0.50, 0.94), lean=0.30, spread=0.62, w=(0.075, 0.11), straw=0, stalks=0, seed=11),
     dict(n=13, h=(0.62, 0.99), lean=0.32, w=(0.06, 0.09), straw=2, stalks=0, seed=23),
-    dict(n=16, h=(0.28, 0.62), lean=0.36, w=(0.08, 0.12), straw=0, stalks=0, seed=37),
+    # 2: the rough's low tuft (the rough as a sward, terrain-shells.js): a few broad, simple, low blades, spread wide, so a group of them
+    # reads as a carpet of longer grass and mainly the tips show (was a dense low clump of 16 narrow blades)
+    dict(n=9, h=(0.30, 0.56), lean=0.26, spread=0.6, w=(0.11, 0.15), straw=0, stalks=0, seed=37),
     dict(n=10, h=(0.45, 0.85), lean=0.24, w=(0.07, 0.10), straw=1, stalks=2, seed=41),
 ]
 
