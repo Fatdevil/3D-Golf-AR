@@ -298,8 +298,10 @@
             let cardFlag = null;
             try {
                 const cq = new URLSearchParams(window.location.search).get('grasscards');
-                // (a new key: the old golf_grass_cards was '0' for everyone who never turned the 2D grass on, it used to start off)
+                // (a new key, since the 2D grass used to start off. The old golf_grass_cards was only written by a choice: the menu's Av / På
+                // or ?grasscards=, so a player who turned it off keeps it off; one who never chose, or chose På, gets the new default, on)
                 if (cq !== null) localStorage.setItem('golf_grass_cards_v2', cq === '0' ? '0' : '1');
+                else if (localStorage.getItem('golf_grass_cards_v2') === null && localStorage.getItem('golf_grass_cards') === '0') localStorage.setItem('golf_grass_cards_v2', '0');
                 cardFlag = localStorage.getItem('golf_grass_cards_v2');
             } catch (e) { /* storage blocked: stays on */ }
             this.cardsOn = cardFlag !== '0';

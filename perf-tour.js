@@ -97,22 +97,24 @@
             await wait(600);
             runs.push(await measure(6000, function (t) { place(60 + t * 40, 22, 30); }));
         }
+        // what the frames were measured with, read before the level is put back (that changes the pixel ratio, the canvas and the tufts)
+        let tufts = 0;
+        const sh = root._terrainShells;
+        if (sh && sh.cards) for (const c of sh.cards.values()) tufts += c.count || 0;
+        const cv = renderer().domElement;
+        const level = AQ && AQ.level ? AQ.level() : null, pixelRatio = renderer().getPixelRatio(), canvas = cv.width + 'x' + cv.height;
         root.camFollowMode = prevFollow;
         hide.remove();
         if (AQ) { AQ.feed = prevFeed; if (prevLevel && AQ.setLevel && want >= 1 && want <= 5) AQ.setLevel(prevLevel); }
 
-        let tufts = 0;
-        const sh = root._terrainShells;
-        if (sh && sh.cards) for (const c of sh.cards.values()) tufts += c.count || 0;
         const all = [].concat.apply([], runs.map(function (x) { return x.times; }));
-        const cv = renderer().domElement;
         const res = {
-            course: q.get('course') || q.get('edit') || '(egen)', level: AQ && AQ.level ? AQ.level() : null,
+            course: q.get('course') || q.get('edit') || '(egen)', level: level,
             rough: stats(all), roughRuns: runs.map(function (x) { return stats(x.times).median; }),
             tee: stats(teeRes.times),
             trianglesRough: Math.round(runs.reduce(function (a, x) { return a + x.tri; }, 0) / runs.length), callsRough: Math.round(runs.reduce(function (a, x) { return a + x.calls; }, 0) / runs.length),
             trianglesTee: teeRes.tri, callsTee: teeRes.calls, tufts: tufts,
-            pixelRatio: renderer().getPixelRatio(), canvas: cv.width + 'x' + cv.height, ua: navigator.userAgent
+            pixelRatio: pixelRatio, canvas: canvas, ua: navigator.userAgent
         };
         root._perfTourResult = res;
         const fps = res.rough && res.rough.median ? Math.round(1000 / res.rough.median) : 0;
