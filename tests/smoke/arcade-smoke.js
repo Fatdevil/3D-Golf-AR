@@ -972,9 +972,17 @@ function serve() {
         window.changeHoleTo(idx);
         const hole = courseHoles[idx];
         const built = HG.generate({ par: 4, seed: 12345, placement: { x: origin.x, z: origin.z, heading: heading } });
-        let lo = 1e9, hi = -1e9;
-        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const x = gc.x + a * 2, z = gc.z + b * 2; if (HG.inPoly(x, z, wp0.green)) { const y = window.getTerrainHeight(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } }
-        check('yellow site builds: green is flat, fairway has the slope cap', !!built && hole.greenData && hi - lo < 0.05 && hole.fairways[0] && hole.fairways[0].maxSlopePct === 10, 'spread ' + (hi - lo).toFixed(3) + ' cap ' + (hole.fairways[0] && hole.fairways[0].maxSlopePct));
+        // the hill is cut to a plateau: the green lies on a plane (its tilt, the Green Studio's 2 %, since the blueprint's green got a
+        // direction for it in 2026-12), off that plane by less than 5 cm
+        const gpts = [];
+        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const x = gc.x + a * 2, z = gc.z + b * 2; if (HG.inPoly(x, z, wp0.green)) gpts.push([x - gc.x, z - gc.z, window.getTerrainHeight(x, z)]); }
+        let pn = gpts.length, px = 0, pz = 0, ph = 0, pxx = 0, pzz = 0, pxz = 0, pxh = 0, pzh = 0;
+        gpts.forEach(function (q) { px += q[0]; pz += q[1]; ph += q[2]; pxx += q[0] * q[0]; pzz += q[1] * q[1]; pxz += q[0] * q[1]; pxh += q[0] * q[2]; pzh += q[1] * q[2]; });
+        const mx = px / pn, mz = pz / pn, mh = ph / pn, cxx = pxx / pn - mx * mx, czz = pzz / pn - mz * mz, cxz = pxz / pn - mx * mz, cxh = pxh / pn - mx * mh, czh = pzh / pn - mz * mh;
+        const det = cxx * czz - cxz * cxz, ga = (cxh * czz - czh * cxz) / det, gb = (czh * cxx - cxh * cxz) / det;
+        let resid = 0; gpts.forEach(function (q) { resid = Math.max(resid, Math.abs(mh + ga * (q[0] - mx) + gb * (q[1] - mz) - q[2])); });
+        const gSlope = Math.hypot(ga, gb), gTilt = hole.greenData ? hole.greenData.tiltPct : -1;
+        check('yellow site builds: the green is a plateau on its tilt, fairway has the slope cap', !!built && hole.greenData && resid < 0.05 && Math.abs(gSlope - gTilt) < 0.005 && hole.fairways[0] && hole.fairways[0].maxSlopePct === 10, 'off plane ' + resid.toFixed(3) + ' slope ' + (gSlope * 100).toFixed(2) + ' % (tilt ' + (gTilt * 100).toFixed(1) + ' %) cap ' + (hole.fairways[0] && hole.fairways[0].maxSlopePct));
         // a second, unshaped job must not inherit a leftover cap
       (function () {
         const p3 = planeGeo.attributes.position.array, n3 = planeGeo.attributes.position.count;

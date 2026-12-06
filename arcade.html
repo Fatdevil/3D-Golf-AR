@@ -27,7 +27,7 @@
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
-<script src="arcade-api-service.js"></script>
+<script src="arcade-api-service.js?v=2"></script>
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=2"></script>
 <script src="arcade-surface.js?v=1"></script>
@@ -5571,8 +5571,20 @@
         // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on). The shade is a light, cool step, not near-black:
         // 0.6 of the colour with a touch of sky blue (the reference hole, 2026-12; it was 0.34 and neutral)
         float tS = max(floor(tL * 3.0 + 0.5) / 3.0, 0.6);
+        #ifdef TOON_GROUND
+        tS = min(tS, 1.0);   // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it)
+        #else
+        // the light hierarchy (the reference hole 2, 2026-12): far away (120-380 m from the camera) the top step goes, and the colour
+        // turns a little greyer, cooler and darker toward the horizon, so the tree line stops glowing lime and the hole draws the eye
+        float tFar = smoothstep(120.0, 380.0, 1.0 / gl_FragCoord.w);
+        tS = min(tS, mix(1.2, 1.0, tFar));   // and near, the top step is 1.2 (was 1.33): a crown in full sun stays green, not lime
+        #endif
         vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
+        #ifndef TOON_GROUND
+        float tFl = dot(gl_FragColor.rgb, tLw);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(tFl), gl_FragColor.rgb, 0.62) * vec3(0.9, 0.96, 1.06) * 0.92, tFar);
+        #endif
     }
     #include <tonemapping_fragment>`;
     function toonUniforms(shader, type) {
@@ -6196,17 +6208,17 @@
         shader.uniforms.uPropToon = { value: 0.0 };
         // the ground's relief in the cartoon light: the light steps round a gentle slope away (a green's 2-3 % reads as flat), so after
         // the step the ground is lightened or darkened by how much more or less it faces the sun than flat ground does, ×6.5
-        // (±25 %): the green's tilt, contours and the fairway's hills can be read again (the reference hole 2, 2026-12)
+        // (-25 % to +14 %): the green's tilt, contours and the fairway's hills can be read again (the reference hole 2, 2026-12)
         const GROUND_RELIEF_GLSL = `
     #if NUM_DIR_LIGHTS > 0
     if (uToonWorld > 0.5) {
         vec3 tSunW = normalize((vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz);   // view -> world (the inverse rotation)
         float tRel = dot(normalize(vTerrN), tSunW) - tSunW.y;
-        gl_FragColor.rgb *= 1.0 + clamp(tRel * 6.5, -0.25, 0.25);
+        gl_FragColor.rgb *= 1.0 + clamp(tRel * 6.5, -0.25, 0.14);   // less light than shade: a slope toward the sun must not glow
     }
     #endif
     #include <tonemapping_fragment>`;
-        shader.fragmentShader = window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
+        shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
         shader.uniforms.uPlayMode = window.terrainShaderUniforms.uPlayMode;
         shader.uniforms.uObColor = window.terrainShaderUniforms.uObColor;
         shader.uniforms.uRoughColor = window.terrainShaderUniforms.uRoughColor;
@@ -6393,6 +6405,7 @@
                     diffuseColor.rgb *= mix(1.0, mix(1.0, shortL / pixL, 0.4), isShort);           // the stripes: lightness only, 60 % of it
                     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.97, 1.06), isShort);   // less yellow: lime -> grass green
                     vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * (0.35 + 0.65 * gRough));
+                    pAmp *= 1.0 - 0.5 * gFair;   // on the fairway half: a light field on a light mowing stripe read as a glowing patch
                     tc *= 1.0 + pStep * pAmp * 2.0 + dabs;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
@@ -7475,9 +7488,11 @@
     const greenBeadsGroup = new THREE.Group();
     scene.add(greenBeadsGroup);
     window.greenBeadsGroup = greenBeadsGroup;
-    const beadGeo = new THREE.SphereGeometry(0.040, 8, 8); // 4.0 cm radius (8 cm diameter) GSPro/TrackMan-style line bead
+    // a line bead, GSPro/TrackMan style: 2.8 cm radius and pale sky blue (it was 4 cm and white: next to the camera the beads were
+    // bigger than the ball and the same colour, and the ball was lost among them; the reference hole 2, 2026-12)
+    const beadGeo = new THREE.SphereGeometry(0.028, 8, 8);
     const beadMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        color: 0xa5e4ff,
         transparent: true,
         opacity: 0.95,
         depthTest: true,
@@ -18754,7 +18769,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
 <script src="studio-reanchor.js?v=5"></script>
-<script src="hole-generator.js?v=34"></script>
+<script src="hole-generator.js?v=35"></script>
+<script src="perf-tour.js?v=2"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="course-map.js?v=4"></script>
 <script src="blueprint.js?v=26"></script>

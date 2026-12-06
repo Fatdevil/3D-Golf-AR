@@ -250,13 +250,26 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       mowPicked: mowPicked, mowBefore: mowBefore, mowAfter: window._smartMowPattern,
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
-        return { par: h.par, green: !!h.greenData, tees: (h.teeBoxes || []).length, fairways: (h.fairways || []).length,
+        // the green's mean slope (a plane fitted inside 6 m of its centre) and how much of it rises away from the tee, in %
+        let tilt = null;
+        if (h.greenData && h.greenData.points) {
+          const gp = h.greenData.points, t = h.tees.yellow || Object.values(h.tees).filter(Boolean)[0];
+          let cx = 0, cz = 0; gp.forEach(function (p) { cx += p.x / gp.length; cz += p.z / gp.length; });
+          let n = 0, sx = 0, sz = 0, sh = 0, sxx = 0, szz = 0, sxh = 0, szh = 0;
+          for (let a = -6; a <= 6; a++) for (let b = -6; b <= 6; b++) { const hh = window.getTerrainHeight(cx + a, cz + b); n++; sx += a; sz += b; sh += hh; sxx += a * a; szz += b * b; sxh += a * hh; szh += b * hh; }
+          const gx = (sxh - sx * sh / n) / (sxx - sx * sx / n), gz = (szh - sz * sh / n) / (szz - sz * sz / n);
+          tilt = { pct: h.greenData.tiltPct * 100, slope: Math.round(Math.hypot(gx, gz) * 1000) / 10, away: t ? Math.round((gx * (cx - t.x) + gz * (cz - t.z)) / Math.hypot(cx - t.x, cz - t.z) * 1000) / 10 : null };
+        }
+        return { par: h.par, green: !!h.greenData, tees: (h.teeBoxes || []).length, fairways: (h.fairways || []).length, tilt: tilt,
           mow: [h.greenData && h.greenData.mowPattern].concat((h.fairways || []).map(function (f) { return f.mowPattern; })) };
       })
     };
   });
   check('closing the map lets the scene run again', built.pausedAfterClose === false, String(built.pausedAfterClose));
   check('every hole is built', !!built.last && built.last.jobs === 3 && built.last.failed.length === 0 && built.holes.every(function (h) { return h.green && h.tees === 3; }), JSON.stringify({ last: built.last, holes: built.holes }));
+  // the green is built before the tees and the flag: its tilt used to have no direction and the green came out flat (2026-12)
+  check('every built green has the Green Studio tilt (2 %), rising away from the tee',
+    built.holes.every(function (h) { return h.tilt && Math.abs(h.tilt.slope - h.tilt.pct) < 0.6 && h.tilt.away > h.tilt.pct * 0.7; }), JSON.stringify(built.holes.map(function (h) { return h.tilt; })));
   check('the holes take the planned par; the par 3 has its approach strip, the others their fairway', built.holes.map(function (h) { return h.par; }).join() === '4,3,5' && built.holes.every(function (h) { return h.fairways === 1; }), JSON.stringify(built.holes));
   check('the course style: the mowing pattern picked on the map is on every built fairway and green, and the global is put back',
     built.mowPicked === 'CHECKERBOARD' && built.holes.every(function (h) { return h.mow.every(function (m) { return m === 'CHECKERBOARD'; }); }) && built.mowAfter === built.mowBefore,

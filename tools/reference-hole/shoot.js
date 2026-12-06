@@ -3,6 +3,11 @@
 //   approach  95 m from the flag, on the line (the bunkers and the flag must stand out)
 //   putt      a ball 6 m from the hole, the putting camera's height (the ball must show clearly against the green)
 //   oak, oakside  the character tree from the line of play and from the side
+//   teegame   the game's own aim camera on the tee: 5 m behind the ball on the yellow tee, 2 m above it, looking at the hole's aim point
+//   puttgame  the game's putting camera (2.5 m behind the ball, 0.4 m up) for the same 6 m putt
+//   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
+//             slope grid (cycleGreenSlopeMode GRID)
+// SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
 //   node tools/reference-hole/shoot.js <outdir> [label] [extra query, e.g. "&style=real"]
@@ -20,6 +25,7 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
+  if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
   await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
   await page.waitForTimeout(9000);
   // locked: noon, clear, no wind, builder overlays off, the play look of the ground (uPlayMode), the UI hidden
@@ -37,7 +43,9 @@ const C = require('./common.js');
     const h = courseHoles[0];
     const tee = h.tees.yellow || h.tees.white || Object.values(h.tees).filter(Boolean)[0];
     const tree = window.placedTrees.filter(function (t) { return t.type === 'toon_oak'; })[0];
-    return { tee: tee, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
+    // the sun from the opposite side: the light and its shadow follow userData.sunDir (arcade.html, updateShadowFocus)
+    if (window.__SUN_FLIP) { const dl = window.G && window.G.dirLight; const sd = dl && dl.userData && dl.userData.sunDir; if (sd) { sd.x = -sd.x; sd.z = -sd.z; } }
+    return { tee: tee, aim: h.aimPoint || null, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
   });
   const T = setup.tee, F = setup.flag, TR = setup.tree;
   const dx = F.x - T.x, dz = F.z - T.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
@@ -48,6 +56,13 @@ const C = require('./common.js');
     approach: { cam: [ap[0] - ux * 3, 1.9, ap[1] - uz * 3], look: [F.x, F.z], lookY: 0.8 },
     putt: { cam: [pb[0] - ux * 2.2, 1.2, pb[1] - uz * 2.2], look: [F.x, F.z], ball: pb },
     oak: TR ? { cam: [TR.x - ux * 45 + uz * 25, 1.8, TR.z - uz * 45 - ux * 25], look: [TR.x, TR.z], lookY: 5 } : null,
+    teegame: (function () {
+      const A = setup.aim || { x: at(230)[0], z: at(230)[1] }, ax = A.x - T.x, az = A.z - T.z, al = Math.hypot(ax, az);
+      return { cam: [T.x - ax / al * 5, 2.0, T.z - az / al * 5], camOn: [T.x, T.z], look: [A.x, A.z] };
+    })(),
+    puttgame: { cam: [pb[0] - ux * 2.5, 0.4, pb[1] - uz * 2.5], camOn: pb, look: [F.x, F.z], ball: pb },
+    puttcross: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b }; })(),
+    puttcross_grid: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b, grid: true }; })(),
     oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null
   };
   const stats = {};
@@ -55,7 +70,10 @@ const C = require('./common.js');
     const v = V[k]; if (!v) continue;
     await page.evaluate(function (v) {
       const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object;
-      cam.position.set(v.cam[0], gh(v.cam[0], v.cam[2]) + v.cam[1], v.cam[2]);
+      // camOn: the camera's height is counted from the ground at that spot (the ball's), as the game does, not from the ground under it
+      const cy = v.camOn ? gh(v.camOn[0], v.camOn[1]) : gh(v.cam[0], v.cam[2]);
+      cam.position.set(v.cam[0], cy + v.cam[1], v.cam[2]);
+      if (typeof window.cycleGreenSlopeMode === 'function') window.cycleGreenSlopeMode(v.grid ? 'GRID' : 'OFF');
       ctl.target.set(v.look[0], gh(v.look[0], v.look[1]) + (v.lookY || 0), v.look[1]); ctl.update();
       // the putt view's ball: a white ball on the green, 6 m short of the hole
       if (v.ball) {
