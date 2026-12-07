@@ -1115,14 +1115,17 @@ def toon_oak_masses(tips, rnd, k=7):
         if not g:
             continue
         spread = sorted((q - cent[m]).length for q in g)[int(len(g) * 0.8) if len(g) > 1 else 0]
-        blobs.append((cent[m], max(2.5, min(3.4, spread + 1.2))))
-    return blobs
+        blobs.append((cent[m], max(2.1, min(2.8, spread + 0.8))))
+    # sparser (2026-12): the masses a little smaller and moved out from the crown's middle, so there are gaps between them where the
+    # branches show
+    mid = sum((c for c, r in blobs), Vector()) / len(blobs)
+    return [(mid + (c - mid) * 1.15, r) for c, r in blobs]
 
 
 def toon_cards(tips, rnd):
     """(2026-12) Few, big cards over the crown's big masses (as the broadleaf tree and the bushes): each card turned to the camera in
     the game (faceCards), so a mass reads as one soft painted ball with a leafy rim."""
-    return toon_leaf_cards(toon_oak_masses(tips, rnd), rnd)
+    return toon_leaf_cards(toon_oak_masses(tips, rnd), rnd, density=2.2)
 
 
 def build_toon_oak(leaf_png, bark_jpg):
@@ -1537,14 +1540,14 @@ def push_card_single(V, F, UV, N, q, a, b, s, cell, sn):
     F.append((o, o + 1, o + 2, o + 3))
 
 
-def toon_leaf_cards(blobs, rnd):
+def toon_leaf_cards(blobs, rnd, density=2.6):
     """Cards spread over each mass's surface (a jittered Fibonacci sphere), fewer underneath; a card well inside another mass is left out
     (never seen). Its normal: the mass's, blended with the whole crown's, so the masses read as bumps on one ball."""
     V, F, UV, N = [], [], [], []
     cc = sum((c for c, r in blobs), Vector()) / len(blobs)
     up = Vector((0, 0, 1))
     for bi, (c, r) in enumerate(blobs):
-        n = int(round(2.6 * r * r))   # few big cards (each nearly a mass): a mass reads as one soft ball
+        n = int(round(density * r * r))   # few big cards (each nearly a mass): a mass reads as one soft ball
         for i in range(n):
             z = 1 - 2 * (i + 0.5) / n
             ph = i * 2.39996 + bi * 1.3
