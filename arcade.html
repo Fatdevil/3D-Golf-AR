@@ -4635,6 +4635,17 @@
         variantOf: 'toon_spruce',
         physics: {"type":"profile","height":13.5,"reach":6.62,"crownY":0,"trunk":{"r":0.783,"cx":0.064,"cz":0.066,"h":5.4,"guessed":true},"slices":[{"y0":0,"y1":1.125,"r":6.528,"cx":0.064,"cz":0.066},{"y0":1.125,"y1":2.25,"r":5.483,"cx":0.216,"cz":0.113},{"y0":2.25,"y1":3.375,"r":4.269,"cx":0.21,"cz":-0.039},{"y0":3.375,"y1":4.5,"r":3.901,"cx":0.197,"cz":-0.069},{"y0":4.5,"y1":5.625,"r":3.388,"cx":0.286,"cz":-0.028},{"y0":5.625,"y1":6.75,"r":2.533,"cx":0.438,"cz":-0.058},{"y0":6.75,"y1":7.875,"r":2.21,"cx":0.371,"cz":-0.103},{"y0":7.875,"y1":9,"r":1.888,"cx":0.537,"cz":-0.161},{"y0":9,"y1":10.125,"r":1.507,"cx":0.522,"cz":-0.159},{"y0":10.125,"y1":11.25,"r":1.34,"cx":0.388,"cz":-0.106},{"y0":11.25,"y1":12.375,"r":1.277,"cx":0.303,"cz":-0.141},{"y0":12.375,"y1":13.5,"r":0.625,"cx":0.787,"cz":-0.231}]}
     };
+    // A painted broadleaf tree (--species=toonleaf → toon-leaf.glb, 2026-12): the "fluffy" tree of stylised games. Its crown is a few
+    // round masses covered with single-sided painted clump cards, and every card is turned to face the camera (faceCards: addFaceCards
+    // and FACE_CARDS_GLSL), so none is ever seen edge-on, from the tee, the ball's flight or straight above; the light falls over each
+    // mass as over a soft ball (the cards keep their mass's normal), and the crown gets its depth (crownShade). Like the other painted trees:
+    // autoVeg false, used when picked or placed.
+    window.ASSET_REGISTRY.toon_leaf = {
+        icon: '🌳', name: 'Lövträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-leaf.glb?v=1', thumbnail: 'trees/toon-leaf-thumb.webp?v=1',
+        targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.4, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,
+        physics: {"type":"profile","height":10,"reach":5.36,"crownY":1.667,"trunk":{"r":0.463,"cx":-0.319,"cz":-0.262,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.658,"cx":-0.331,"cz":-0.253},{"y0":0.833,"y1":1.667,"r":0.268,"cx":-0.308,"cz":-0.271},{"y0":1.667,"y1":2.5,"r":3.389,"cx":0.04,"cz":-0.291},{"y0":2.5,"y1":3.333,"r":4.127,"cx":-0.68,"cz":-0.193},{"y0":3.333,"y1":4.167,"r":4.357,"cx":-0.224,"cz":-0.414},{"y0":4.167,"y1":5,"r":4.689,"cx":-0.112,"cz":-0.502},{"y0":5,"y1":5.833,"r":4.962,"cx":-0.024,"cz":-0.397},{"y0":5.833,"y1":6.667,"r":4.98,"cx":-0.035,"cz":-0.357},{"y0":6.667,"y1":7.5,"r":4.628,"cx":0.07,"cz":-0.213},{"y0":7.5,"y1":8.333,"r":4.18,"cx":0.296,"cz":-0.136},{"y0":8.333,"y1":9.167,"r":3.095,"cx":0.089,"cz":0.179},{"y0":9.167,"y1":10,"r":1.938,"cx":0.111,"cz":-0.339}]}
+    };
     
 
 </script>
@@ -5691,6 +5702,87 @@
         diffuseColor.rgb *= vec3(1.0 + 0.07 * csV, 1.0 + 0.015 * csV, 1.0 - 0.09 * csV) * (1.0 - 0.06 * abs(csV));
     }
 `;
+    // Cards that face the camera (2026-12, the painted broadleaf tree): a model whose registry entry has faceCards: true keeps each leaf
+    // card's centre (cardCenter) and its corners in the picture's own frame (cardCorner, metres: x along the picture's width, y up it);
+    // the vertex shader puts the corners in the camera's plane round the centre, in the model's own space (so the instance's turn, scale
+    // and the model's scale are taken off first: R^-1 = S^-2 R^T), before anything else uses the position: lighting, shadows received
+    // and fog all see the turned card. Seen from any side or from straight above, no card is ever edge-on; the picture's top stays at the
+    // top of the screen (its painted light from above stays above). The normals stay the file's (each card its crown mass's), so the light
+    // falls over the masses, not card by card. The shadow pass draws the cards as they lie in the file. A model without the attributes
+    // reads them as 0, and uFaceCards is 0 for it: unchanged.
+    const FACE_CARDS_PARS_VERTEX = 'uniform float uFaceCards;\nattribute vec3 cardCenter;\nattribute vec2 cardCorner;\n';
+    const FACE_CARDS_GLSL = `
+    if (uFaceCards > 0.5) {
+        mat3 fcR = mat3(modelViewMatrix);
+        #ifdef USE_INSTANCING
+        fcR = fcR * mat3(instanceMatrix);
+        #endif
+        vec3 fcS = vec3(length(fcR[0]), length(fcR[1]), length(fcR[2]));
+        vec3 fcI = 1.0 / max(fcS * fcS, vec3(1e-8));
+        transformed = cardCenter + (vec3(1.0, 0.0, 0.0) * fcR) * fcI * cardCorner.x * fcS.x + (vec3(0.0, 1.0, 0.0) * fcR) * fcI * cardCorner.y * fcS.y;
+    }
+`;
+    window.addFaceCards = function (root) {
+        let cards = 0;
+        root.traverse(function (o) {
+            if (!o.isMesh || !o.geometry || !o.geometry.index || !o.geometry.attributes.uv) return;
+            const m = Array.isArray(o.material) ? o.material[0] : o.material;
+            if (!m || !(m.alphaTest > 0)) return;
+            const g = o.geometry, pos = g.attributes.position, uv = g.attributes.uv, idx = g.index, n = pos.count;
+            const par = new Int32Array(n); for (let i = 0; i < n; i++) par[i] = i;
+            const find = function (i) { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+            for (let t = 0; t < idx.count; t++) { const a = find(idx.getX(t)), b = find(idx.getX(t - (t % 3))); if (a !== b) par[a] = b; }
+            const groups = new Map();
+            for (let i = 0; i < n; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+            const cen = new Float32Array(n * 3), cor = new Float32Array(n * 2);
+            groups.forEach(function (vs) {
+                let x = 0, y = 0, z = 0, u = 0, v = 0, umin = 9, umax = -9, vmin = 9, vmax = -9;
+                vs.forEach(function (i) {
+                    x += pos.getX(i); y += pos.getY(i); z += pos.getZ(i); u += uv.getX(i); v += uv.getY(i);
+                    umin = Math.min(umin, uv.getX(i)); umax = Math.max(umax, uv.getX(i)); vmin = Math.min(vmin, uv.getY(i)); vmax = Math.max(vmax, uv.getY(i));
+                });
+                const k = vs.length; x /= k; y /= k; z /= k; u /= k; v /= k;
+                // the card's width and height in metres: along the picture's u and v (the vertices at either end of each)
+                let w = 0, h = 0;
+                vs.forEach(function (i) { vs.forEach(function (j) {
+                    const d = Math.hypot(pos.getX(i) - pos.getX(j), pos.getY(i) - pos.getY(j), pos.getZ(i) - pos.getZ(j));
+                    if (Math.abs(uv.getY(i) - uv.getY(j)) < 1e-4) w = Math.max(w, d);
+                    if (Math.abs(uv.getX(i) - uv.getX(j)) < 1e-4) h = Math.max(h, d);
+                }); });
+                const du = Math.max(1e-6, umax - umin), dv = Math.max(1e-6, vmax - vmin);
+                vs.forEach(function (i) {
+                    cen[i * 3] = x; cen[i * 3 + 1] = y; cen[i * 3 + 2] = z;
+                    cor[i * 2] = (uv.getX(i) - u) / du * w;
+                    cor[i * 2 + 1] = -(uv.getY(i) - v) / dv * h;     // (glTF's v runs down the picture)
+                });
+                cards++;
+            });
+            // a triangle must wind anticlockwise in the camera's plane (its front to the camera): turn any that does not
+            const ia = idx.array;
+            for (let t = 0; t + 2 < ia.length; t += 3) {
+                const a = ia[t], b = ia[t + 1], c = ia[t + 2];
+                const ar = (cor[b * 2] - cor[a * 2]) * (cor[c * 2 + 1] - cor[a * 2 + 1]) - (cor[b * 2 + 1] - cor[a * 2 + 1]) * (cor[c * 2] - cor[a * 2]);
+                if (ar < 0) { ia[t + 1] = c; ia[t + 2] = b; }
+            }
+            idx.needsUpdate = true;
+            g.setAttribute('cardCenter', new THREE.BufferAttribute(cen, 3));
+            g.setAttribute('cardCorner', new THREE.BufferAttribute(cor, 2));
+            // the shadow: the cards turned to the sun in the shadow pass (the same turn, with the light's view), so the crown casts a whole,
+            // round shadow that does not change as the camera moves (the cards as they lie in the file left holes in it)
+            const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: m.alphaTest });
+            dm.onBeforeCompile = function (shader) {
+                shader.uniforms.uFaceCards = { value: 1.0 };
+                // and pushed 1.3 m away from the sun: a card turned to the camera and its own copy turned to the sun share a centre, so half
+                // of each card lay behind its own shadow (a straight shadow edge across every card); pushed back, a card shades only the
+                // cards behind it (the shadow on the ground moves about a metre along the sun's direction)
+                shader.vertexShader = FACE_CARDS_PARS_VERTEX + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' +
+                    FACE_CARDS_GLSL.replace(/\n    }\s*$/, '\n        transformed += (vec3(0.0, 0.0, -1.0) * fcR) * fcI * 1.3 * fcS.z;\n    }\n'));
+            };
+            o.customDepthMaterial = dm;
+            m.shadowSide = THREE.DoubleSide;   // (three.js draws a one-sided material's back faces into the shadow map; these cards face the sun with their front)
+        });
+        return cards;
+    };
     window.addCrownShade = function (root) {
         const leafMeshes = [];
         root.traverse(function (o) {
@@ -5805,9 +5897,11 @@
                                         toonUniforms(shader, type);
                                         shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', TOON_LIGHT_GLSL);
                                         shader.uniforms.uCrownShade = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].crownShade ? 1.0 : 0.0 };
+                                        shader.uniforms.uFaceCards = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].faceCards && mat.alphaTest > 0 ? 1.0 : 0.0 };   // the leaf cards only, not the bark
+                                        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FACE_CARDS_GLSL);
                                         shader.vertexShader = shader.vertexShader.replace(
                                             '#include <color_pars_vertex>',
-                                            '#include <color_pars_vertex>\n#ifdef USE_INSTANCING\nattribute vec3 instanceTrunkColor;\n#endif\nvarying vec3 vInstanceTrunkColor;\n' + CROWN_SHADE_PARS_VERTEX
+                                            '#include <color_pars_vertex>\n#ifdef USE_INSTANCING\nattribute vec3 instanceTrunkColor;\n#endif\nvarying vec3 vInstanceTrunkColor;\n' + CROWN_SHADE_PARS_VERTEX + FACE_CARDS_PARS_VERTEX
                                         );
                                         shader.vertexShader = shader.vertexShader.replace(
                                             '#include <color_vertex>',
@@ -5851,6 +5945,7 @@
                     }
                 });
                 if (window.ASSET_REGISTRY[type].crownShade) window.addCrownShade(container);
+                if (window.ASSET_REGISTRY[type].faceCards) window.addFaceCards(container);
                 window.customModels[type] = container;
                 console.log(type + " loaded successfully!");
                 
@@ -8358,7 +8453,8 @@
                     offsetX: worldPos.x,
                     offsetZ: worldPos.z,
                     childScale: worldScale,
-                    isColorable: isColorable
+                    isColorable: isColorable,
+                    customDepthMaterial: child.customDepthMaterial || null
                 });
             }
         });
@@ -8402,6 +8498,7 @@
         iMesh.count = 0;
         iMesh.castShadow = true;
         iMesh.receiveShadow = true;
+        if (pool.subs[mi].customDepthMaterial) iMesh.customDepthMaterial = pool.subs[mi].customDepthMaterial;   // (cards that face the sun: addFaceCards)
         iMesh.frustumCulled = true;   // the geometry's bounding sphere is the square's (world space; the mesh itself sits at the origin)
         iMesh.isPropMesh = true;
         iMesh.propType = pool.type;

@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c'}.get(SPECIES, 'hybrid-' + SPECIES)
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -1521,6 +1521,9 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     if sp == 'toonbirch':
         T, extra = grow_birch(random.Random(SEED * 17 + len('birch')))     # the birch's trunk and branches
         cards = toon_birch_cards
+    elif sp == 'toonleaf':
+        T, extra = grow_leaftree(rnd)
+        cards = toon_leaf_cards
     else:
         T, extra = grow_spruce(rnd, sp)
         cards = toon_spruce_cards
@@ -1532,11 +1535,135 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
     return trunk, crown, tri, len(F) // 2
 
+# ─── a painted broadleaf tree (--species=toonleaf → toon-leaf.glb) ───────────────────────────────────────────────────
+# The "fluffy" stylised tree of painted games: the crown is a few round masses (blobs, never drawn), their surfaces covered with
+# single-sided painted clump cards. In the game every card is turned to face the camera (faceCards in the registry: arcade.html keeps
+# each card's centre and turns its corners into the camera's plane), so no card is ever seen edge-on, from the tee or from above, and
+# each card keeps the normal of its blob (blended with the crown's), so the light falls over each mass as over a soft ball. The painted
+# clumps are rounder and calmer than the oak's (the light and shade come from the game's light over the masses); the trunk is short with
+# a few limbs into the masses. In this file the cards lie on the blob surfaces (that is what the shadow pass and Blender see).
+# shadow, mid, light, highlight: sap green, not lime, and close together: a card is a flat painted shape with a little shade at its
+# lower rim, the light and shade over the crown come from the game's light over the masses (a card with its own dark half made the crown
+# read as a bunch of grapes)
+TOON_LEAF_TONES = ('#355f34', '#43733a', '#538440', '#6c994a')
+
+
+def render_toon_leaf_clump(variant, path):
+    """A round painted clump: a main lobe and a ring of smaller ones (a scalloped outline), dabs falling down like leaves."""
+    rnd = random.Random(8000 + variant)
+    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.02, 0)), 0.25)]
+    n = 6 + rnd.randint(0, 2)
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(n):
+        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.25, 0.25)
+        off = rnd.uniform(0.2, 0.26)
+        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.92 - 0.02, 0)), rnd.uniform(0.11, 0.16)))
+
+    def stroke(x, y, c, r, edge, rnd):
+        if edge > 0.8:                                   # the rim: dabs pointing outwards, a scalloped, leafy silhouette
+            return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.4, 0.4), rnd.uniform(0.07, 0.11)
+        return -math.pi / 2 + 0.9 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.05, 0.08)
+    painted_clump(path, rnd, circles, TOON_LEAF_TONES, '#1d3a24', 1300, stroke, None, light=(-0.2, 0.4, 0.9), dab_w=0.4)
+
+
+def make_toon_leaf_bark():
+    """Flat cool grey-brown with a few long darker and lighter strokes (v runs along the trunk)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(51)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.36, 0.28, 0.24], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    streak = vn(26, 3)
+    img[streak < 0.3] = base * 0.7
+    img[streak > 0.76] = base * 1.2
+    return save_bark(img, 'toonleaf')
+
+
+def grow_leaftree(rnd):
+    """A short trunk forking into limbs, one into each of the crown's masses; returns the tubes and the masses [(centre, radius)]."""
+    T = Tubes()
+    H0 = 2.7
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.18
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H0 * 0.4)), Vector((0, 0, H0 * 0.75)) + lean * 0.5, Vector((0, 0, H0)) + lean, 8)
+    T.add(trunk, [0.3 * (1 - 0.3 * (p.z / H0)) * (1 + 0.6 * math.exp(-max(0, p.z) / 0.3)) for p in trunk], 9)
+    for k in range(4):                                   # root flare, ending on the ground
+        a = 2 * math.pi * k / 4 + rnd.random() * 0.6
+        d = Vector((math.cos(a), math.sin(a), 0))
+        pts = bez(Vector((0, 0, 0.55)), d * 0.18 + Vector((0, 0, 0.25)), d * 0.42 + Vector((0, 0, 0.1)), d * 0.7 + Vector((0, 0, 0.04)), 4)
+        T.add(pts, [0.17 - 0.13 * (i / 4) ** 0.8 for i in range(5)], 5, cap=False)
+    top = trunk[-1]
+    # the masses: one on top, a ring of four or five round it a little lower, and two smaller low ones that round off the bottom
+    blobs = [(top + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 5.6)), 2.5)]
+    nr = 5
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(nr):
+        a = a0 + 2 * math.pi * k / nr + rnd.uniform(-0.3, 0.3)
+        rr = rnd.uniform(2.3, 2.8)
+        blobs.append((top + Vector((math.cos(a) * rnd.uniform(2.3, 2.9), math.sin(a) * rnd.uniform(2.3, 2.9), rnd.uniform(2.9, 3.9))), rr))
+    for k in range(2):
+        a = a0 + math.pi * (k + 0.5) + rnd.uniform(-0.4, 0.4)
+        blobs.append((top + Vector((math.cos(a) * 2.6, math.sin(a) * 2.6, 1.7)), 1.8))
+    for c, r in blobs:                                   # a limb into each mass, ending inside it
+        d = c - top
+        end = top + d * 0.82
+        pts = bez(trunk[-2], trunk[-2] + Vector((d.x * 0.15, d.y * 0.15, 1.0)), top + Vector((d.x * 0.55, d.y * 0.55, d.z * 0.5)), end, 7)
+        r0 = 0.16 if r > 2.0 else 0.11
+        T.add(pts, [r0 * (1 - 0.8 * i / 7) for i in range(8)], 6)
+        for b in range(2):                               # two branches off it, out towards the mass's surface
+            q = pts[4 + b]
+            out = (q - c)
+            out = Vector((out.x + rnd.uniform(-1, 1), out.y + rnd.uniform(-1, 1), abs(out.z) + 0.5)).normalized()
+            bp = [q, q + out * r * 0.35, q + out * r * 0.7]
+            T.add(bp, [r0 * 0.45, r0 * 0.3, r0 * 0.15], 4, cap=False)
+    return T, blobs
+
+
+def push_card_single(V, F, UV, N, q, a, b, s, cell, sn):
+    """One single-sided card centred at q spanning a and b (unit), s metres; cell of a 2 x 2 atlas (the picture's top along b)."""
+    u0, v0 = (cell % 2) * 0.5, 0.5 - (cell // 2) * 0.5
+    o = len(V)
+    for cx, cy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        V.append(q + a * cx * s / 2 + b * cy * s / 2)
+        UV.append((u0 + (cx + 1) / 4, v0 + (cy + 1) / 4))
+        N.append(sn)
+    F.append((o, o + 1, o + 2, o + 3))
+
+
+def toon_leaf_cards(blobs, rnd):
+    """Cards spread over each mass's surface (a jittered Fibonacci sphere), fewer underneath; a card well inside another mass is left out
+    (never seen). Its normal: the mass's, blended with the whole crown's, so the masses read as bumps on one ball."""
+    V, F, UV, N = [], [], [], []
+    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
+    up = Vector((0, 0, 1))
+    for bi, (c, r) in enumerate(blobs):
+        n = int(round(6.0 * r * r))
+        for i in range(n):
+            z = 1 - 2 * (i + 0.5) / n
+            ph = i * 2.39996 + bi * 1.3
+            rz = math.sqrt(max(0.0, 1 - z * z))
+            nrm = Vector((math.cos(ph) * rz, math.sin(ph) * rz, z))
+            nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
+            if nrm.z < -0.45 and rnd.random() < 0.55:
+                continue
+            q = c + nrm * r * rnd.uniform(0.78, 0.95)
+            if any((q - c2).length < r2 * 0.8 for j, (c2, r2) in enumerate(blobs) if j != bi):
+                continue
+            s = rnd.uniform(1.8, 2.4) * (0.8 + 0.1 * r)
+            sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
+            b = (up - nrm * up.dot(nrm))
+            b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
+            a = b.cross(nrm)
+            push_card_single(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), sn)
+    return V, F, UV, N
+
+
 TOON_DEF = {
     'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
     'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
+    'toonleaf': dict(render=render_toon_leaf_clump, bark=make_toon_leaf_bark, H=10.0),
 }
 
 SPECIES_DEF = {
@@ -1625,7 +1752,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

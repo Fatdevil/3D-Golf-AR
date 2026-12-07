@@ -484,6 +484,35 @@ Eken såg lime och nästan självlysande ut. Två ändringar:
 
   `CROWN_SHADE_GLSL` (efter `PROP_TINT_GLSL`, före ljusstegen, så att stegen behålls) multiplicerar in dem: djupa kort blir mörkare och kallare, upp till ×(0,56; 0,66; 0,74), och varje kort skiftas lite mot oliv eller blågrönt (±7–9 %). Det gäller bara modeller med `crownShade: true` i registret, i dag bara den tecknade eken. `uCrownShade` är en uniform, så alla props behåller ett program. Utan attributet läses värdet som 0, alltså ingen ändring. Ingen extra geometri.
 
+### Målat lövträd med kort som vänder sig mot kameran (`--species=toonleaf` → `trees/toon-leaf.glb`, `toon_leaf`, 2026-12)
+Det "fluffiga" trädet från stiliserade spel.
+
+**Byggaren** (`grow_leaftree`, `toon_leaf_cards`, `render_toon_leaf_clump`):
+- En kort stam (2,7 m) som grenar sig i ett lem per massa.
+- Kronan är 8 runda massor som aldrig ritas: en överst, fem i en ring och två låga.
+- Massornas yta täcks av enkelsidiga målade kort (ca 140, 1,8–2,4 m), fördelade som en Fibonacci-sfär med lite slump.
+  - Färre kort undertill.
+  - Kort som ligger djupt inne i en annan massa hoppas över.
+- Kortets normal är 40 % massans och 60 % hela kronans. Massorna blir då bulor på en boll, och ljuset faller över kronan som helhet.
+- Klumpbilden är rund med en bågig kant och nära toner (`TOON_LEAF_TONES`). Ljusgången över kronan ska komma från spelets ljus, inte från kortet. Ett kort med egen mörk halva fick kronan att se ut som en vindruvsklase.
+- Ca 1 570 trianglar.
+
+**I spelet** (`faceCards: true`):
+- `window.addFaceCards(model)` räknar ut två attribut per kort när modellen laddas, i lövnätet (materialet med `alphaTest`):
+  - `cardCenter`: kortets mittpunkt;
+  - `cardCorner`: hörnen i meter i bildens egen ram (x längs bredden, y uppåt).
+- Trianglar som skulle vara vända bort från kameran vänds om.
+- `FACE_CARDS_GLSL` (efter `begin_vertex`) lägger hörnen i kamerans plan runt mitten, i modellens eget rum. Instansens vridning och skala tas först bort (R⁻¹ = S⁻²Rᵀ). Belysning, mottagen skugga och dimma ser därför det vända kortet.
+- Inget kort syns från kanten, varken från utslaget, i bollflykten eller rakt ovanifrån.
+- Bildens topp är alltid uppåt på skärmen.
+- Bara lövmaterialet påverkas, inte barken (`uFaceCards`).
+
+**Skuggan:**
+- Ett eget djupmaterial (`customDepthMaterial`, följer med till chunkens InstancedMesh) vänder korten mot solen. Kronan kastar då en hel, rund skugga som inte ändras när kameran rör sig.
+- `shadowSide = DoubleSide` behövs, eftersom three.js annars ritar ett ensidigt materials baksidor i skuggkartan.
+
+**Kvar:** tätt ovanför kronan syns några raka kanter där kort skuggar varandra.
+
 ### Toon-stil: mättad tint och ljus i steg
 En modell med `style: 'toon'` i registret (den tecknade eken) får alltid två saker:
 - **Egen tint:** mellantonen i bilden blir biomens kronfärg, ljusare och mörkare toner skalas därifrån, och färgen dras lite bort från grått (×1,35). Den vanliga tinten (luminans ×1,8) gjorde den målade kronan olivgrå.

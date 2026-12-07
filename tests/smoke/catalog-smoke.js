@@ -137,8 +137,8 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     let s = await state();
     check('failed download: says the models could not be fetched', /kunde inte hämtas/.test(s.empty || ''), JSON.stringify(s.empty));
     check('failed download: offers "Försök igen"', s.emptyBtn === 'Försök igen', s.emptyBtn);
-    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm and the cartoon oak, birch and spruce) are listed anyway, under that line
-    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 7 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
+    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm, the cartoon oak, birch and spruce and the painted broadleaf tree) are listed anyway, under that line
+    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 8 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
     // the spruce comes in three (A, B, C): only A has a card, and picking it places all three at random; another model places itself
     const vp = await page.evaluate(function () {
       const seen = {}, birch = {};
@@ -157,6 +157,19 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
       for (let i = 0; i < d.length; i += 2) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); vlo = Math.min(vlo, d[i + 1]); vhi = Math.max(vhi, d[i + 1]); }
       return { oak: oak.length, birch: birch.length, depth: [+lo.toFixed(2), +hi.toFixed(2)], vari: [+vlo.toFixed(2), +vhi.toFixed(2)] };
     });
+    // the painted broadleaf tree: its leaf cards know their centre and corners (they face the camera), the bark does not, and the crown's
+    // shadow pass turns them to the sun (a depth material of its own, drawn from both sides)
+    const fc = await page.evaluate(async function () {
+      await new Promise(function (r) { window.loadAsset('toon_leaf', r); setTimeout(r, 30000); });
+      const r = { leaf: 0, bark: 0, depthMat: false, shadowSide: null, corner: 0 };
+      window.customModels.toon_leaf.traverse(function (o) {
+        if (!o.isMesh) return;
+        if (o.geometry.attributes.cardCenter) { r.leaf++; r.depthMat = !!o.customDepthMaterial; r.shadowSide = o.material.shadowSide; r.corner = +Math.max.apply(null, Array.from(o.geometry.attributes.cardCorner.array).map(Math.abs)).toFixed(2); }
+        else r.bark++;
+      });
+      return r;
+    });
+    check('the painted broadleaf tree: its leaf cards face the camera (centre and corners), the bark does not, and they face the sun in the shadow pass', fc.leaf === 1 && fc.bark >= 1 && fc.depthMat && fc.shadowSide === 2 && fc.corner > 0.6 && fc.corner < 2, JSON.stringify(fc));
     check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; not on the birch', cs.oak === 1 && cs.birch === 0 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
     // the rest of this test counts the mocked library: the built-in models are taken out
     await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
