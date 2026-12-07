@@ -1756,7 +1756,10 @@ TOON_PALM_DEAD = ('#6b5232', '#8a6a3e', '#a7834d', '#c29d5e')
 
 
 def render_toon_palm_frond(variant, path):
-    """One painted frond from above: the rachis from the bottom edge (the trunk end) to the tip at the top, 1 x 4."""
+    """One painted frond from above: the rachis from the bottom edge (the trunk end) to the tip at the top, 1 x 4. (2026-12, more
+    painted) Few, big leaflets that overlap into one frond shape with a fingered edge; every outline is drawn first, under every fill,
+    so the ink shows only round the whole frond, not round each leaflet; one side of the rachis light, the other in shade, a few long
+    highlight strokes on the light side."""
     reset((0, 0, 0), 0.0)
     mat = emission_vc_material('dabs')
     rnd = random.Random(8000 + variant)
@@ -1765,39 +1768,33 @@ def render_toon_palm_frond(variant, path):
     ink = hexc('#45311d' if dead else '#1c3822')
     V, F, C = [], [], []
     pts = [Vector((0.05 * math.sin(i / 24 * 2.5 + variant) * (i / 24), -1.96 + 3.88 * i / 24, 0)) for i in range(25)]
-
-    def outlined(L, wfn, base, dirv, z, tone, hi=None):
-        lv, lf, _ = strip_leaf(L, wfn, lambda u, v: tone, nu=8, nv=1, cup=0.0)
-        mid = Vector((L * 0.5, 0, 0))
-        out = [mid + Vector(((q.x - mid.x) * 1.05, q.y * 1.35 + (0.006 if q.y >= 0 else -0.006), 0)) for q in lv]
-        place_leaf(V, F, C, (out, lf, [ink] * len(out)), base + Vector((0, 0, z - 0.004)), dirv, 0.0)
-        place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), base + Vector((0, 0, z)), dirv, 0.0)
-        if hi is not None:                               # a long light stroke along the leaflet's upper half
-            hv, hf, _ = strip_leaf(L * 0.6, lambda u: wfn(0.2 + u * 0.6) * 0.35, lambda u, v: hi, nu=6, nv=1, cup=0.0)
-            place_leaf(V, F, C, (hv, hf, [hi] * len(hv)), base + dirv * L * 0.18 + Vector((0, 0, z + 0.002)), dirv, 0.0)
-    n = 30 if not dead else 22
+    n = 24 if not dead else 15
     for k in range(n):
-        t = 0.06 + 0.92 * k / (n - 1)
+        t = 0.05 + 0.93 * k / (n - 1)
         p, dd = at(pts, t)
         side = Vector((-dd.y, dd.x, 0))
         for s in (-1, 1):
             if dead and rnd.random() < 0.3:
                 continue
-            L = 0.62 * math.sin(math.pi * (0.06 + 0.9 * t)) ** 0.5 * (1.05 - 0.45 * t) * (0.62 if dead else 1.0)
-            L *= 0.9 + rnd.random() * 0.15
-            ang = math.radians(52 - 20 * t + rnd.uniform(-5, 5))
+            L = 0.7 * math.sin(math.pi * (0.06 + 0.9 * t)) ** 0.5 * (1.05 - 0.5 * t) * (0.62 if dead else 1.0)
+            L *= 0.92 + rnd.random() * 0.12
+            ang = math.radians(48 - 18 * t + rnd.uniform(-4, 4))
             x = (dd * math.cos(ang) + side * s * math.sin(ang)).normalized()
-            w = 0.045 + 0.012 * rnd.random()
-            # one side in the light, the other in shade; the tip leaflets lighter; a few in the deepest tone between them
-            if s < 0:
-                tone = tones[2] if rnd.random() < 0.8 else tones[1]
-            else:
-                tone = tones[1] if rnd.random() < 0.75 else tones[0]
-            hi = tones[3] if (s < 0 and rnd.random() < 0.55) else None
-            outlined(L, lambda u, w=w: w * math.sin(math.pi * min(1.0, 0.06 + u)) ** 0.6 * (1 - 0.55 * u), p, x,
-                     0.01 + 0.0005 * k + (0.002 if s < 0 else 0.0), tone, hi)
-    # the rachis: a dark line, light along its top
-    rv, rf, _ = strip_leaf(3.8, lambda u: 0.024 * (1 - 0.75 * u), lambda u, v: ink, nu=24, nv=1, cup=0.0)
+            w = (0.1 + 0.015 * rnd.random()) * (0.75 if dead else 1.0)
+            wfn = lambda u, w=w: w * math.sin(math.pi * min(1.0, 0.05 + u)) ** 0.55 * (1 - 0.6 * u)
+            lv, lf, _ = strip_leaf(L, wfn, lambda u, v: ink, nu=8, nv=1, cup=0.0)
+            mid = Vector((L * 0.5, 0, 0))
+            out = [mid + Vector(((q.x - mid.x) * 1.04, q.y * 1.12 + (0.008 if q.y >= 0 else -0.008), 0)) for q in lv]
+            place_leaf(V, F, C, (out, lf, [ink] * len(out)), p + Vector((0, 0, 0.0)), x, 0.0)
+            tone = tones[2] if s < 0 else tones[1]
+            if rnd.random() < 0.15:
+                tone = tones[1] if s < 0 else tones[0]
+            place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), p + Vector((0, 0, 0.01 + 0.0004 * k)), x, 0.0)
+            if s < 0 and rnd.random() < 0.4:            # a long light stroke along the leaflet
+                hv, hf, _ = strip_leaf(L * 0.55, lambda u, w=w: w * 0.28 * math.sin(math.pi * u), lambda u, v: tones[3], nu=6, nv=1, cup=0.0)
+                place_leaf(V, F, C, (hv, hf, [tones[3]] * len(hv)), p + x * L * 0.2 + Vector((0, 0, 0.03)), x, 0.0)
+    # the rachis: a dark line
+    rv, rf, _ = strip_leaf(3.8, lambda u: 0.03 * (1 - 0.75 * u), lambda u, v: ink, nu=24, nv=1, cup=0.0)
     for q in rv:
         q.y += 0.05 * math.sin(q.x / 3.8 * 2.5 + variant) * (q.x / 3.8)
     place_leaf(V, F, C, (rv, rf, [ink] * len(rv)), Vector((0, -1.94, 0.2)), Vector((0, 1, 0)), 0.0)
@@ -1812,12 +1809,12 @@ def make_toon_palm_bark():
     y = np.arange(n, dtype=np.float32)[:, None] / n * np.ones((1, n), np.float32)
     x = np.ones((n, 1), np.float32) * np.arange(n, dtype=np.float32)[None, :] / n
     chev = 0.22 * np.abs(((x * 4) % 1.0) - 0.5)
-    phase = (y * 6 + chev) % 1.0
-    light = np.array([0.66, 0.53, 0.37], np.float32)
-    mid = np.array([0.53, 0.41, 0.28], np.float32)
-    ink = np.array([0.27, 0.19, 0.12], np.float32)
-    img = np.where((phase < 0.55)[..., None], light, mid)
-    img = np.where((phase > 0.9)[..., None], ink, img)
+    phase = (y * 4 + chev) % 1.0
+    light = np.array([0.68, 0.55, 0.38], np.float32)
+    mid = np.array([0.57, 0.45, 0.31], np.float32)
+    ink = np.array([0.36, 0.26, 0.17], np.float32)
+    img = np.where((phase < 0.6)[..., None], light, mid)
+    img = np.where((phase > 0.93)[..., None], ink, img)
     return save_bark(img, 'toonpalm')
 
 
@@ -1836,15 +1833,15 @@ def grow_toon_palm(rnd):
 
 
 def toon_palm_fronds(trunk, rnd):
-    """palm_fronds with fewer, broader fronds (13 green, 3 dead)."""
+    """palm_fronds with broader fronds (16 green, 3 dead): a full crown."""
     V, F, UV, N = [], [], [], []
     top = trunk[-1]
     up = Vector((0, 0, 1))
     fr = []
-    n = 13
+    n = 16
     for k in range(n):
         f = k / (n - 1)
-        fr.append((k * 2.39996 + rnd.uniform(-0.2, 0.2), math.radians(58 - 80 * f + rnd.uniform(-6, 6)), rnd.uniform(4.3, 5.0) * (0.9 + 0.15 * f),
+        fr.append((k * 2.39996 + rnd.uniform(-0.2, 0.2), math.radians(60 - 78 * f + rnd.uniform(-6, 6)), rnd.uniform(4.3, 5.0) * (0.9 + 0.15 * f),
                    rnd.randint(0, 2), math.radians(7 + 6 * f)))
     for k in range(3):
         fr.append((k * 2.1 + 0.4, math.radians(rnd.uniform(-74, -64)), rnd.uniform(2.8, 3.3), 3, math.radians(3)))
@@ -1852,7 +1849,7 @@ def toon_palm_fronds(trunk, rnd):
         d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
         horiz = Vector((math.cos(az), math.sin(az), 0))
         side = horiz.cross(up)
-        W = 1.45 if col < 3 else 1.0
+        W = 1.75 if col < 3 else 1.1
         seg = 8
         p = top + horiz * 0.2 - up * 0.05
         u0 = col * 0.25
@@ -1883,6 +1880,43 @@ def toon_palm_fronds(trunk, rnd):
     return V, F, UV, N
 
 
+def coconuts(top, rnd):
+    """Three or four coconuts under the crown, each a low-poly ball (uv: one flat brown, a light spot on its upper side)."""
+    V, F, UV = [], [], []
+    up = Vector((0, 0, 1))
+    m = rnd.randint(3, 4)
+    for k in range(m):
+        a = k * 2 * math.pi / m + rnd.uniform(-0.3, 0.3)
+        c = top + Vector((math.cos(a) * 0.36, math.sin(a) * 0.36, -0.5 + rnd.uniform(-0.08, 0.04)))
+        r = rnd.uniform(0.25, 0.29)
+        o = len(V)
+        rings, segs = 6, 10
+        for i in range(rings + 1):
+            th = math.pi * i / rings
+            for j in range(segs):
+                ph = 2 * math.pi * j / segs
+                q = Vector((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
+                V.append(c + q * r)
+                UV.append((0.75 if q.dot(Vector((-0.3, 0.3, 0.9)).normalized()) > 0.55 else 0.25, 0.5))
+        for i in range(rings):
+            for j in range(segs):
+                a0 = o + i * segs + j
+                b0 = o + i * segs + (j + 1) % segs
+                F.append((a0, b0, b0 + segs, a0 + segs))
+    return V, F, UV
+
+
+def make_toon_coconut():
+    import numpy as np
+    from PIL import Image
+    img = np.zeros((16, 16, 3), np.float32)
+    img[:, :8] = (0.42, 0.29, 0.17)
+    img[:, 8:] = (0.58, 0.42, 0.25)
+    path = os.path.join(TMP, 'toonpalm-nut.png')
+    Image.fromarray((img * 255).astype('uint8'), 'RGB').save(path)
+    return path
+
+
 def build_toon_palm(leaf_png, bark_jpg):
     reset()
     rnd = random.Random(SEED * 67)
@@ -1890,9 +1924,13 @@ def build_toon_palm(leaf_png, bark_jpg):
     bark = image_material('toonpalm_bark', bark_jpg, rough=1.0)
     leaves = image_material('toonpalm_leaves', leaf_png, alpha_clip=True, rough=1.0)
     trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    NV, NF, NUV = coconuts(trunk_pts[-1], rnd)
+    nuts = mesh_object('nuts', NV, NF, image_material('toonpalm_nut', make_toon_coconut(), rough=1.0), uvs=NUV)
+    for poly in nuts.data.polygons:
+        poly.use_smooth = True
     V, F, UV, N = toon_palm_fronds(trunk_pts, rnd)
     crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
-    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
+    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons) + sum(len(p.vertices) - 2 for p in nuts.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
     return trunk, crown, tri, len(F) // 2
 
 

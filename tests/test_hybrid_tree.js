@@ -35,7 +35,7 @@ const SPECIES = [
   ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
   ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
   ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS'],   // the low edge bush
-  ['toon_palm', 'toon-palm', 'toonpalm', 800]   // the painted palm (painted fronds on folded strips)
+  ['toon_palm', 'toon-palm', 'toonpalm', 800]   // the painted palm (painted fronds on folded strips, coconuts)
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
