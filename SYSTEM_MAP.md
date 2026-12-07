@@ -513,7 +513,9 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Skuggpasset** skjuter också korten 1,3 m bort från solen. Annars delar ett kameravänt kort mittpunkt med sin solvända kopia, så halva kortet låg bakom sin egen skugga, med en rak skuggkant tvärs över varje kort. Skuggan på marken flyttas därför ungefär en meter längs solens riktning.
 
-**Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ekens kort finns två gånger i filen (fram och bak). Det andra kortet med samma mitt och samma bildruta viks ihop till noll (hörnen i mitten), så att varje kort ritas en gång.
+**Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ett kort som finns två gånger i filen (fram och bak, som björkens) viks ihop: det andra kortet med samma mitt och samma bildruta får hörnen i mitten, så att varje kort ritas en gång.
+
+**Eken som få stora massor med lövkant** (2026-12, som lövträdet och buskarna): grenspetsarna grupperas i sju massor (`toon_oak_masses`, k-medel med fast start, radie 2,5–3,4 m efter gruppens spridning) och täcks av lövträdets få stora kort (`toon_leaf_cards`, ca 86, enkelsidiga). Klumpbilden är buskarnas stora lob med små löv i kanten, i ekens toner (`TOON_TONES`). Stammen och grenarna är ekens som förut. Ca 1 910 trianglar.
 
 ### Målad buske och björken med kameravända kort (`--species=toonbush` → `trees/toon-bush.glb`, `toon_bush`, 2026-12)
 - **Busken** är lövträdets recept nära marken: en massa i mitten och en ring av fem till sex runda massor runt den, några korta stammar och inga kort på undersidan. Kort som skulle gå under marken slutar vid marken. Den är byggd i trädets skala (massor på ca 2 m), så att korten får trädets proportioner, och spelet skalar den till 1,8 m. Grönt som är djupare och kallare än trädets (`TOON_BUSH_TONES`), så att en buske framför ett träd syns som en egen form. `subcat: 'PLANTS'`, `faceCards` och `crownShade`. Hitboxen är profilen från filen (mjuk, bollen går igenom som genom en krona). Ca 510 trianglar.

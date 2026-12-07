@@ -1073,101 +1073,14 @@ def emission_vc_material(name):
 
 
 def render_toon_clump(variant, path):
-    reset((0, 0, 0), 0.0)
-    mat = emission_vc_material('dabs')
+    """(2026-12) The bushes' clump in the oak's tones: one big soft ball with a gently scalloped outline and small leaves sticking out
+    of its rim, so the crown reads as a few big painted masses with a leafy edge, not many small clumps."""
     rnd = random.Random(5000 + variant)
-    tones = [hexc(h) for h in TOON_TONES]
-    circles = [(Vector((rnd.uniform(-0.03, 0.03), -0.03, 0)), 0.29)]
-    for k in range(2 + rnd.randint(0, 2)):
-        a = rnd.uniform(0, 6.28)
-        r = rnd.uniform(0.14, 0.2)
-        off = rnd.uniform(0.17, 0.24)
-        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.85 - 0.02, 0)), r))
-    L = Vector((-0.35, 0.75, 0.55)).normalized()
-    V, F, C = [], [], []
+    circles = bush_clump_circles(rnd)
 
-    def dome(x, y):
-        best = None
-        for c, r in circles:
-            d2 = (x - c.x) ** 2 + (y - c.y) ** 2
-            if d2 < r * r:
-                h = math.sqrt(r * r - d2) + 0.6 * r      # (the smaller lobes sit a little in front of the main one, not under it)
-                if best is None or h > best[0]:
-                    best = (h, c, r, math.sqrt(d2))
-        return best
-    n = 0
-    tries = 0
-    while n < 1100 and tries < 20000:
-        tries += 1
-        x, y = rnd.uniform(-0.47, 0.47), rnd.uniform(-0.47, 0.47)
-        b = dome(x, y)
-        if not b:
-            continue
-        h, c, r, dist = b
-        nrm = Vector(((x - c.x) / r, (y - c.y) / r, max(0.0, math.sqrt(max(0.0, 1 - (dist / r) ** 2)))))
-        lit = nrm.dot(L) + rnd.uniform(-0.08, 0.08)
-        tone = tones[0] if lit < 0.22 else (tones[1] if lit < 0.6 else tones[2])
-        if lit > 0.86 and rnd.random() < 0.35:
-            tone = tones[3]
-        edge = dist / r
-        if edge > 0.82:                                  # the rim: dabs pointing outwards, a jagged silhouette
-            ang = math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.35, 0.35)
-            size = rnd.uniform(0.08, 0.13)
-        else:                                            # inside: dabs falling down and out, like painted leaves
-            ang = -math.pi / 2 + 1.1 * (x - c.x) / r + rnd.uniform(-0.45, 0.45)
-            size = rnd.uniform(0.055, 0.09)
-        x0 = Vector((x, y, h + rnd.uniform(0, 0.004)))
-        dirv = Vector((math.cos(ang), math.sin(ang), 0))
-        leaf = strip_leaf(size, lambda u, s=size: s * 0.34 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.8 * (1.15 - 0.5 * u),
-                          lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
-        place_leaf(V, F, C, leaf, x0 - dirv * size * 0.35, dirv, 0.0)
-        n += 1
-    # painted oak leaves with a dark outline: sticking out of the silhouette and lying on the lit top. From afar the clump's shape carries
-    # the style (single leaves turn to noise there), up close these give the clump real leaves.
-    ink = hexc('#1d3a24')
-
-    def leaf_at(base, dirv, L, z, tone):
-        lv, lf, _ = oak_leaf(L, rnd)
-        lv = [Vector((q.x, q.y, 0)) for q in lv]
-        mid = Vector((L * 0.5, 0, 0))
-        out = [mid + Vector(((q.x - mid.x) * 1.07, q.y * 1.18 + (0.0028 if q.y >= 0 else -0.0028), 0)) for q in lv]
-        place_leaf(V, F, C, (out, lf, [ink] * len(out)), base + Vector((0, 0, z - 0.004)), dirv, 0.0)
-        place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), base + Vector((0, 0, z)), dirv, 0.0)
-        rib = strip_leaf(L * 0.75, lambda u: 0.0035 * (1 - u), lambda u, v: ink, nu=2, nv=1, cup=0.0)
-        place_leaf(V, F, C, rib, base + Vector((0, 0, z + 0.002)), dirv, 0.0)
-
-    def tone_for(nrm):
-        lit = nrm.normalized().dot(L)
-        return tones[0] if lit < 0.22 else (tones[1] if lit < 0.6 else tones[2])
-    for c, r in circles:                                 # the silhouette: only where this circle's rim is outside every other one
-        for k in range(14):
-            a = 2 * math.pi * (k + rnd.random() * 0.6) / 14
-            dv = Vector((math.cos(a), math.sin(a), 0))
-            base = c + dv * r * 0.86
-            if dome(base.x + dv.x * 0.12, base.y + dv.y * 0.12) or rnd.random() < 0.3:
-                continue
-            if abs(base.x) > 0.36 or abs(base.y) > 0.36:
-                continue
-            b = dome(base.x, base.y)
-            if not b:
-                continue
-            L_ = rnd.uniform(0.1, 0.14)
-            dirv = (dv + Vector((0, -0.35, 0)) + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
-            leaf_at(base - dirv * L_ * 0.25, dirv, L_, b[0] + 0.03, tone_for(Vector((dv.x, dv.y, 0.35))))
-    for k in range(40):                                  # the lit top
-        x, y = rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35)
-        b = dome(x, y)
-        if not b:
-            continue
-        h, c, r, dist = b
-        nrm = Vector(((x - c.x) / r, (y - c.y) / r, math.sqrt(max(0.0, 1 - (dist / r) ** 2))))
-        if nrm.dot(L) < 0.55 or dist / r > 0.75 or rnd.random() < 0.5:
-            continue
-        ang = -math.pi / 2 + 1.0 * (x - c.x) / r + rnd.uniform(-0.6, 0.6)
-        dirv = Vector((math.cos(ang), math.sin(ang), 0))
-        leaf_at(Vector((x, y, 0)), dirv, rnd.uniform(0.085, 0.11), h + 0.03, tones[3] if rnd.random() < 0.4 else tones[2])
-    mesh_object('dabs', V, F, mat, cols=C)
-    render_ortho(path, 1.0, 1024, 1024)
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
+    painted_clump(path, rnd, circles, TOON_TONES, '#1d3a24', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
 
 
 def make_toon_bark():
@@ -1186,30 +1099,30 @@ def make_toon_bark():
     return save_bark(img, 'toonoak')
 
 
-def toon_cards(tips, rnd):
-    """Few, big clump cards, the picture's top kept up (its light comes from above); low in the crown they face out, high up they tip
-    towards the sky so the crown still reads as clumps from the golfer's raised camera."""
-    V, F, UV, N = [], [], [], []
-    c = crown_centre(tips, 0.6)
-    up = Vector((0, 0, 1))
-    zs = [t[0].z for t in tips]
-    zmin, zmax = min(zs), max(zs)
-    for p, d, w in tips:
-        if w < 1.0 and rnd.random() < 0.3:
+def toon_oak_masses(tips, rnd, k=7):
+    """The oak's crown as k big round masses: the branch tips grouped (k-means, a fixed start so the result repeats), each mass round
+    its group's middle, big enough to hold its tips."""
+    pts = [p + d * 0.3 for p, d, w in tips]
+    order = sorted(range(len(pts)), key=lambda i: (math.atan2(pts[i].y, pts[i].x), pts[i].z))
+    cent = [pts[order[int((m + 0.5) * len(pts) / k)]].copy() for m in range(k)]
+    for _ in range(20):
+        groups = [[] for _ in range(k)]
+        for q in pts:
+            groups[min(range(k), key=lambda m: (q - cent[m]).length_squared)].append(q)
+        cent = [sum(g, Vector()) / len(g) if g else cent[m] for m, g in enumerate(groups)]
+    blobs = []
+    for m, g in enumerate(groups):
+        if not g:
             continue
-        s = rnd.uniform(2.5, 3.3) * (0.85 + 0.15 * w)
-        q = p + d * 0.3 + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.6))) * 0.4
-        out = q - c
-        oh = Vector((out.x, out.y, 0))
-        oh = oh.normalized() if oh.length > 1e-3 else Vector((1, 0, 0))
-        oh = rot_about(oh, up, rnd.uniform(-0.6, 0.6))
-        hz = (q.z - zmin) / max(1e-3, zmax - zmin)
-        tilt = math.radians(22 + 45 * hz) + rnd.uniform(-0.15, 0.2)    # never edge-on to a camera above (thin streaks)
-        nrm = (oh * math.cos(tilt) + up * math.sin(tilt)).normalized()
-        b = (up - nrm * up.dot(nrm)).normalized()
-        a = b.cross(nrm)
-        push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), (out.normalized() * 0.75 + up * 0.45).normalized())
-    return V, F, UV, N
+        spread = sorted((q - cent[m]).length for q in g)[int(len(g) * 0.8) if len(g) > 1 else 0]
+        blobs.append((cent[m], max(2.5, min(3.4, spread + 1.2))))
+    return blobs
+
+
+def toon_cards(tips, rnd):
+    """(2026-12) Few, big cards over the crown's big masses (as the broadleaf tree and the bushes): each card turned to the camera in
+    the game (faceCards), so a mass reads as one soft painted ball with a leafy rim."""
+    return toon_leaf_cards(toon_oak_masses(tips, rnd), rnd)
 
 
 def build_toon_oak(leaf_png, bark_jpg):
