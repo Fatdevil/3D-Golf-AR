@@ -32,9 +32,9 @@ const SPECIES = [
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
   ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
-  ['toon_bush', 'toon-bush', 'toonbush', 300, 'PLANTS'],   // the painted bush (the same masses low to the ground)
-  ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 300, 'PLANTS'],   // its flowering form
-  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 300, 'PLANTS']   // the low edge bush
+  ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
+  ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
+  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS']   // the low edge bush
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];

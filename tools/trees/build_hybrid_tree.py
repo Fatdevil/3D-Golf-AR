@@ -1676,26 +1676,58 @@ BLOSSOM = ('#f2c4d2', '#f7dde4', '#e79bb3')   # petals light, lightest, deep; th
 
 
 def bush_clump_circles(rnd):
-    """A clump of a few big lobes: a main one and four or five round it (a calm, scalloped outline)."""
-    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.02, 0)), 0.27)]
-    n = 4 + rnd.randint(0, 1)
+    """A clump that reads as one big soft ball: a large main lobe and two or three low bulges on its rim (a gently scalloped outline,
+    not a bunch of small balls). Kept inside 0.4 of the picture's half-width: the rim leaves stick out beyond it."""
+    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.01, 0)), 0.31)]
+    n = 2 + rnd.randint(0, 1)
     a0 = rnd.uniform(0, 6.28)
     for k in range(n):
-        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.2, 0.2)
-        off = rnd.uniform(0.17, 0.21)
-        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.92 - 0.02, 0)), rnd.uniform(0.15, 0.19)))
+        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.3, 0.3)
+        off = rnd.uniform(0.17, 0.2)
+        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.9 - 0.04, 0)), rnd.uniform(0.16, 0.19)))
     return circles
 
 
 def bush_stroke(x, y, c, r, edge, rnd):
-    if edge > 0.82:
-        return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.35, 0.35), rnd.uniform(0.07, 0.1)
-    return -math.pi / 2 + 0.9 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.055, 0.08)
+    if edge > 0.85:
+        return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.3, 0.3), rnd.uniform(0.08, 0.12)
+    return -math.pi / 2 + 0.8 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.07, 0.1)
+
+
+def bush_rim_leaves(circles, rnd, tone_for, V, F, C, count=110):
+    """Small single leaves sticking out past the ball's outline, pointing outwards (a little fanned), so the big soft ball has a leafy
+    rim and reads as made of small leaves. Each starts under the ball's edge (its foot hidden by the edge dabs) and is shaded like the
+    edge it grows from: lighter on the lit upper side, the shadow tone below."""
+    placed = 0
+    for _ in range(count * 6):
+        if placed >= count:
+            break
+        ci = rnd.randrange(len(circles))
+        c, r = circles[ci]
+        a = rnd.uniform(0, 2 * math.pi)
+        p = Vector((c.x + math.cos(a) * r, c.y + math.sin(a) * r, 0))
+        # only on the outer outline: the point must not lie inside another lobe
+        if any((p.x - c2.x) ** 2 + (p.y - c2.y) ** 2 < (r2 * 0.97) ** 2 for k, (c2, r2) in enumerate(circles) if k != ci):
+            continue
+        out = Vector((math.cos(a), math.sin(a), 0))
+        dirv = (out + Vector((-out.y, out.x, 0)) * rnd.uniform(-0.6, 0.6)).normalized()
+        L = rnd.uniform(0.06, 0.1)
+        loose = rnd.random() < 0.25                      # a loose leaf a little outside the rim, not touching it
+        tone = tone_for(Vector((out.x * 0.9, out.y * 0.9, 0.45)), rnd.uniform(-0.1, 0.05))
+        leaf = strip_leaf(L, lambda u, L=L: L * 0.36 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.7 * (1.1 - 0.4 * u),
+                          lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
+        base = p + out * rnd.uniform(0.015, 0.035) if loose else p - out * L * 0.3
+        place_leaf(V, F, C, leaf, Vector((base.x, base.y, 0.6 * r - 0.02)), dirv, 0.0)
+        placed += 1
 
 
 def render_toon_bush_clump(variant, path):
     rnd = random.Random(8600 + variant)
-    painted_clump(path, rnd, bush_clump_circles(rnd), TOON_BUSH_TONES, '#1a3320', 1200, bush_stroke, None, light=(-0.2, 0.4, 0.9), dab_w=0.42)
+    circles = bush_clump_circles(rnd)
+
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
+    painted_clump(path, rnd, circles, TOON_BUSH_TONES, '#1a3320', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
 
 
 def render_toon_flower_bush_clump(variant, path):
@@ -1721,6 +1753,7 @@ def render_toon_flower_bush_clump(variant, path):
         return lv, [(0, 1 + k, 1 + (k + 1) % 8) for k in range(8)]
 
     def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
         placed, tries = [], 0
         want = 6 + rnd.randint(0, 2)
         while len(placed) < want and tries < 4000:
@@ -1749,21 +1782,21 @@ def grow_bush(rnd, shape='round'):
     T = Tubes()
     if shape == 'low':
         blobs = []
-        L = 4 + rnd.randint(0, 1)
+        L = 3
         for k in range(L):
-            x = (k - (L - 1) / 2) * 2.6 + rnd.uniform(-0.3, 0.3)
-            blobs.append((Vector((x, rnd.uniform(-0.5, 0.5), rnd.uniform(1.0, 1.3))), rnd.uniform(1.6, 2.0)))
+            x = (k - (L - 1) / 2) * 3.2 + rnd.uniform(-0.3, 0.3)
+            blobs.append((Vector((x, rnd.uniform(-0.4, 0.4), rnd.uniform(1.3, 1.5))), rnd.uniform(2.0, 2.3)))
         for k in range(L - 1):                           # a second row a little behind, between them
-            x = (k - (L - 2) / 2) * 2.6 + rnd.uniform(-0.3, 0.3)
-            blobs.append((Vector((x, rnd.uniform(0.9, 1.4), rnd.uniform(1.2, 1.5))), rnd.uniform(1.5, 1.8)))
+            x = (k - (L - 2) / 2) * 3.2 + rnd.uniform(-0.3, 0.3)
+            blobs.append((Vector((x, rnd.uniform(1.0, 1.4), rnd.uniform(1.5, 1.7))), rnd.uniform(1.8, 2.0)))
     else:
-        blobs = [(Vector((0, 0, 2.3)), 2.2)]
-        n = 5 + rnd.randint(0, 1)
+        blobs = [(Vector((0, 0, 2.6)), 2.6)]           # one big mass on top and three round it: few, big balls
+        n = 3
         a0 = rnd.uniform(0, 6.28)
         for k in range(n):
             a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.3, 0.3)
-            d = rnd.uniform(2.5, 3.1)
-            blobs.append((Vector((math.cos(a) * d, math.sin(a) * d * 0.85, rnd.uniform(1.15, 1.45))), rnd.uniform(1.7, 2.1)))
+            d = rnd.uniform(2.4, 2.8)
+            blobs.append((Vector((math.cos(a) * d, math.sin(a) * d * 0.85, rnd.uniform(1.6, 1.9))), rnd.uniform(2.1, 2.4)))
     for c, r in blobs:
         base = Vector((c.x * 0.25 + rnd.uniform(-0.2, 0.2), c.y * 0.25 + rnd.uniform(-0.2, 0.2), 0.05))   # its cap stays above the ground
         pts = bez(base, base + Vector((0, 0, 0.6)), c * 0.6 + Vector((0, 0, 0.3)), c * 0.85, 5)
@@ -1772,12 +1805,12 @@ def grow_bush(rnd, shape='round'):
 
 
 def toon_bush_cards(blobs, rnd):
-    """Cards over the bush's masses, fewer and bigger than the tree's (a calm mass): none underneath, none below the ground."""
+    """Cards over the bush's masses, few and big (each nearly the size of its mass, so a mass reads as one soft ball): none underneath, none below the ground."""
     V, F, UV, N = [], [], [], []
     cc = sum((c for c, r in blobs), Vector()) / len(blobs)
     up = Vector((0, 0, 1))
     for bi, (c, r) in enumerate(blobs):
-        n = int(round(4.2 * r * r))
+        n = int(round(2.4 * r * r))
         for i in range(n):
             z = 1 - 2 * (i + 0.5) / n
             ph = i * 2.39996 + bi * 1.3
@@ -1786,10 +1819,10 @@ def toon_bush_cards(blobs, rnd):
             nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
             if nrm.z < -0.55:
                 continue
-            q = c + nrm * r * rnd.uniform(0.74, 0.88)
+            q = c + nrm * r * rnd.uniform(0.62, 0.76)
             if any((q - c2).length < r2 * 0.62 for j, (c2, r2) in enumerate(blobs) if j != bi):
                 continue
-            s = rnd.uniform(2.1, 2.6) * (0.8 + 0.1 * r)
+            s = rnd.uniform(2.9, 3.4) * (0.8 + 0.1 * r)
             if q.z < 0.35:
                 continue
             sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
