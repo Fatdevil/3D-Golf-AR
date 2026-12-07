@@ -107,14 +107,17 @@ const status = function (page) {
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
 
-    // 1. the save status
+    // 1. the save status (a new course is saved once as it opens: on CI's slower machine that save was still running when the status was
+    // read, so wait until it is done, at most 30 s)
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     let s = await status(page);
     check('a new course: "Sparad lokalt" (it is on this device only)', s.state === 'local' && s.text === 'Sparad lokalt' && /Spara utkast eller Publicera/.test(s.title), JSON.stringify(s));
     await page.evaluate(function () { window.debounceSaveCourse(400); });
     s = await status(page);
     check('an edit: "Ändrad" until the autosave', s.state === 'dirty' && s.text === 'Ändrad', JSON.stringify(s));
-    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state === 'local'; }, null, { timeout: 10000 });
-    check('after the autosave: "Sparad lokalt" again', true);
+    const tSave = Date.now();
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state === 'local'; }, null, { timeout: 30000 });
+    check('after the autosave: "Sparad lokalt" again', true, (Date.now() - tSave) + ' ms');
     s = await page.evaluate(function () {
       currentEditCode = 'TRUST1'; window._serverDirty = false; window._editIsPublished = false; window.refreshSaveStatus();
       const a = document.getElementById('save-status-text').textContent;
@@ -358,10 +361,12 @@ const status = function (page) {
     const geos = await page.evaluate(async function () {
       const g = window.GreenTestPutt, wait = function (n) { return new Promise(function (r) { const t = setInterval(function () { if (g.runs > n && !g.busy) { clearInterval(t); r(); } }, 30); }); };
       let n = g.runs; g.setStimp(10); await wait(n);
-      const before = renderer.info.memory.geometries;
+      // the painted tufts and flowers build their chunks around the camera a few per frame (on by default): they are not the putts'
+      const grassGeos = function () { const sh = window._terrainShells; let c = 0; if (sh) [sh.cards, sh.flowers].forEach(function (m) { if (m) for (const v of m.values()) if (v.mesh) c++; }); return c; };
+      const before = renderer.info.memory.geometries - grassGeos();
       for (let k = 0; k < 4; k++) { n = g.runs; g.setStimp(k % 2 ? 10 : 8.5); await wait(n); }
       await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
-      return { before: before, after: renderer.info.memory.geometries };
+      return { before: before, after: renderer.info.memory.geometries - grassGeos() };
     });
     check('Testputt: playing the putts again does not leak geometry', geos.after <= geos.before + 1, JSON.stringify(geos));
     const elsewhere = await page.evaluate(function () {
@@ -380,7 +385,8 @@ const status = function (page) {
     await page.evaluate(function () { window.BuilderCommands.open(); });
     await page.fill('#cmdp-input', 'testputt');
     await page.press('#cmdp-input', 'Enter');
-    await page.waitForTimeout(400);
+    // (a fixed 400 ms was not always enough on CI: wait until the test putt is on, at most 10 s; the check below still fails if it never is)
+    await page.waitForFunction(function () { return window.GreenTestPutt.on && window.GreenStudio.activeTab === 'lutning'; }, null, { timeout: 10000 }).catch(function () {});
     const viaSearch = await page.evaluate(function () { return { found: true, tab: window.GreenStudio.activeTab, on: window.GreenTestPutt.on, open: window.GreenStudio.isOpen }; });
     check('Testputt from the search: the Green step opens on Lutning with the balls ready to be placed', viaSearch.found && viaSearch.open && viaSearch.tab === 'lutning' && viaSearch.on, JSON.stringify(viaSearch));
 

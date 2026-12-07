@@ -1,0 +1,88 @@
+/**
+ * The hybrid trees (oak, birch, pine, palm: trees/hybrid-*.glb, made in Blender by tools/trees/build_hybrid_tree.py), without a browser:
+ * 1. The file is a sound GLB: a trunk with bark and a crown of leaf cards, the leaves alpha-masked and one-sided (each card is in the file
+ *    twice, front and back), and it stays under the admin check's limit (5 000 triangles; Oaktree.glb has about 31 000).
+ * 2. The hitbox in arcade.html (ASSET_REGISTRY.hybrid_*.physics) is the profile hitbox-fit.js makes from the file at its target height:
+ *    a re-rendered tree with a new shape must have its hitbox written again.
+ * 3. The catalogue picture exists, and the entry is a nature tree for every biome.
+ * Run: node tests/test_hybrid_tree.js
+ */
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const GC = require(path.join(root, 'glb-check.js'));
+const HF = require(path.join(root, 'hitbox-fit.js'));
+const { glbMesh } = require(path.join(root, 'tools', 'glb-mesh.js'));
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail && !ok ? '  ' + detail : ''));
+  if (!ok) failed++;
+}
+
+const SPECIES = [
+  // key, file, material prefix, min triangles (the palm is a trunk and 20 fronds: lighter than the leafy trees)
+  ['hybrid_oak', 'hybrid-oak', 'oak', 2000],
+  ['hybrid_birch', 'hybrid-birch', 'birch', 1500],
+  ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
+  ['hybrid_palm', 'hybrid-palm', 'palm', 800],
+  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (painted clumps)
+  ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (hanging painted clumps)
+  ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls)
+  ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
+  ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
+  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
+  ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
+  ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
+  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS']   // the low edge bush
+];
+const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+const pending = [];
+SPECIES.forEach(function (sp) {
+  const key = sp[0], name = sp[1], pre = sp[2], minTris = sp[3], subcat = sp[4] || 'TREES';
+  console.log(key + ':');
+  const file = path.join(root, 'trees', name + '.glb');
+  if (!fs.existsSync(file)) { check(name + '.glb exists', false); return; }
+  const buf = fs.readFileSync(file);
+  const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const mats = {};
+  (json.materials || []).forEach(function (m) { mats[m.name] = m; });
+  const bark = mats[pre + '_bark'], leaves = mats[pre + '_leaves'];
+  check('the file has a bark and a leaf material', !!bark && !!leaves, JSON.stringify(Object.keys(mats)));
+  check('the leaves are alpha-masked and one-sided', leaves && leaves.alphaMode === 'MASK' && leaves.alphaCutoff === 0.5 && !leaves.doubleSided, JSON.stringify(leaves));
+  check('both materials have a colour texture', [bark, leaves].every(function (m) { return m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture; }));
+  const m = glbMesh(buf);
+  const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
+  check('light: under the admin check\'s limit of 5 000 triangles', tris > minTris && tris < 5000, String(tris));
+  check('the file is under 1.5 MB', buf.length < 1.5 * 1024 * 1024, String(buf.length));
+  check('nothing below the ground (the game stands a model on its lowest point)', Math.abs(m.bbox.min[1]) < 0.02, JSON.stringify(m.bbox.min));
+  const re = new RegExp('window\\.ASSET_REGISTRY\\.' + key + ' = \\{([\\s\\S]*?)\\n    \\};');
+  const mm = re.exec(html);
+  check('arcade.html registers it', !!mm);
+  if (mm) {
+    const body = mm[1];
+    const phys = JSON.parse(/physics: (\{.*\})\s*$/m.exec(body)[1]);
+    const th = Number(/targetHeight: ([\d.]+)/.exec(body)[1]);
+    const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox });
+    delete fit.triangles;
+    check('its hitbox is the profile fitted from the file (re-run the fit when the tree changes)', JSON.stringify(fit) === JSON.stringify(phys), HF.describe(fit) + ' vs ' + HF.describe(phys));
+    check('a nature ' + subcat.toLowerCase() + ' entry for every biome, file and picture in trees/', body.indexOf("cat: 'nature', subcat: '" + subcat + "', file: 'trees/" + name + ".glb") >= 0 && /biomes: \['GLOBAL'\]/.test(body) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
+  }
+  // the admin page's own check of an uploaded tree: loadable and not failed (a warning is allowed, it is advice)
+  pending.push(GC.check(buf, { kind: 'tree' }).then(function (r) {
+    check(key + ': glb-check (the admin page\'s upload check) passes it as a tree', r.loadable && r.verdict !== 'fail', JSON.stringify(r.checks.filter(function (c) { return c.level === 'fail'; })));
+    if (r.verdict !== 'pass') console.log('     glb-check: ' + r.verdict + ' ' + JSON.stringify(r.checks.filter(function (c) { return c.level !== 'pass'; }).map(function (c) { return c.id + ': ' + c.message; })));
+  }));
+});
+// the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
+// declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
+console.log('toon style:');
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
+check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
+check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));
+Promise.all(pending).then(done);
+function done() {
+console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
+process.exit(failed ? 1 : 0);
+}

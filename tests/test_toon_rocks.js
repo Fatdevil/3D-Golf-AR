@@ -1,0 +1,88 @@
+/**
+ * The painted rocks (rocks/toon-*.glb, made in Blender by tools/rocks/build_toon_rocks.py), without a browser:
+ * 1. The file is a sound GLB: one mesh with one opaque material and a colour texture (the painted palette), light, standing on y = 0.
+ * 2. arcade.html registers it as a rock for every biome in the painted style, keeps its own colours (keepColors) and gives it a hard
+ *    cylinder for the ball that stays inside the rock's footprint at its target height.
+ * 3. The admin page's upload check (glb-check.js) passes it as a rock, and the catalogue picture exists.
+ * 4. The tint shader knows keepColors: the uniform is declared with the toon uniforms and set per asset when it loads.
+ * Run: node tests/test_toon_rocks.js
+ */
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const GC = require(path.join(root, 'glb-check.js'));
+const { glbMesh } = require(path.join(root, 'tools', 'glb-mesh.js'));
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail && !ok ? '  ' + detail : ''));
+  if (!ok) failed++;
+}
+
+const ROCKS = [
+  // key, kind, triangles between
+  ['toon_stone', 'stone', [150, 1200]],
+  ['toon_boulder', 'boulder', [300, 2000]],
+  ['toon_slab', 'slab', [200, 1500]],
+  ['toon_cliff', 'cliff', [800, 4000]],
+  // the variants, placed at random in place of the first (variants / variantOf)
+  ['toon_stone_b', 'stone-b', [100, 1200]],
+  ['toon_stone_c', 'stone-c', [150, 1200]],
+  ['toon_boulder_b', 'boulder-b', [300, 2000]],
+  ['toon_boulder_c', 'boulder-c', [300, 2000]],
+  ['toon_slab_b', 'slab-b', [200, 1500]],
+  ['toon_cliff_b', 'cliff-b', [800, 4000]]
+];
+const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+check('the builder is in the repository', fs.existsSync(path.join(root, 'tools', 'rocks', 'build_toon_rocks.py')));
+const pending = [];
+ROCKS.forEach(function (r) {
+  const key = r[0], kind = r[1], lim = r[2];
+  console.log(key + ':');
+  const file = path.join(root, 'rocks', 'toon-' + kind + '.glb');
+  if (!fs.existsSync(file)) { check('toon-' + kind + '.glb exists', false); return; }
+  const buf = fs.readFileSync(file);
+  const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const mats = json.materials || [];
+  check('one opaque material with a colour texture', mats.length === 1 && !mats[0].alphaMode || (mats[0] && mats[0].alphaMode === 'OPAQUE'), JSON.stringify(mats));
+  check('the material has the painted palette as its colour texture', !!(mats[0] && mats[0].pbrMetallicRoughness && mats[0].pbrMetallicRoughness.baseColorTexture));
+  const m = glbMesh(buf);
+  const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
+  check('light: ' + lim[0] + '-' + lim[1] + ' triangles', tris >= lim[0] && tris <= lim[1], String(tris));
+  check('the file is under 400 kB', buf.length < 400 * 1024, String(buf.length));
+  check('it stands on y = 0 (+y up)', Math.abs(m.bbox.min[1]) < 0.05 && m.bbox.max[1] > 0.3, JSON.stringify(m.bbox));
+  const mm = new RegExp("toonRock\\('" + key + "', '[^']+', '" + kind + "', ([\\d.]+), ([\\d.]+), [\\d.]+(, \\{[^}]*\\})?\\);").exec(html);
+  check('arcade.html registers it (toonRock)', !!mm);
+  if (mm) {
+    const th = Number(mm[1]), rad = Number(mm[2]);
+    const H = m.bbox.max[1] - m.bbox.min[1], k = th / H;
+    const hw = (m.bbox.max[0] - m.bbox.min[0]) / 2 * k, hd = (m.bbox.max[2] - m.bbox.min[2]) / 2 * k;
+    check('its hard cylinder lies inside the rock\'s footprint (radius between the half depth\'s 0.6 and the half width)', rad >= 0.6 * Math.min(hw, hd) && rad <= Math.max(hw, hd), rad + ' m vs ' + hw.toFixed(2) + ' x ' + hd.toFixed(2));
+  }
+  check('the catalogue picture exists', fs.existsSync(path.join(root, 'rocks', 'toon-' + kind + '-thumb.webp')));
+  pending.push(GC.check(buf, { kind: 'rock' }).then(function (res) {
+    check(key + ': glb-check (the admin page\'s upload check) passes it as a rock', res.loadable && res.verdict !== 'fail', JSON.stringify(res.checks.filter(function (c) { return c.level === 'fail'; })));
+  }));
+});
+console.log('registry and shader:');
+const reg = /const toonRock = \(key, name, kind, h, r, mb, more\) => \{([\s\S]*?)\n    \};/.exec(html);
+check('a rock entry is a nature rock for every biome, painted, with its own colours and a cylinder', !!reg &&
+  /cat: 'nature', subcat: 'ROCKS', file: 'rocks\/toon-' \+ kind \+ '\.glb/.test(reg[1]) && /biomes: \['GLOBAL'\]/.test(reg[1]) &&
+  /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h \}/.test(reg[1]));
+check('the toon uniforms declare uKeepColors (impostor cards and models share them)', /const TOON_PARS_GLSL = '[^']*uniform float uKeepColors;/.test(html));
+check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
+check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
+check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
+const variants = { toon_stone: ['toon_stone_b', 'toon_stone_c'], toon_boulder: ['toon_boulder_b', 'toon_boulder_c'], toon_slab: ['toon_slab_b'], toon_cliff: ['toon_cliff_b'] };
+check('each rock lists its variants, and each variant names its rock (the catalogue shows only the first)', Object.keys(variants).every(function (k) {
+  const m = new RegExp("toonRock\\('" + k + "', [^\\n]*variants: \\[([^\\]]*)\\]").exec(html);
+  return m && m[1].replace(/[' ]/g, '') === variants[k].join(',') && variants[k].every(function (v) { return new RegExp("toonRock\\('" + v + "', [^\\n]*variantOf: '" + k + "'").test(html); });
+}));
+const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
+check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,300}d\.subcat !== 'ROCKS'/.test(shells) &&
+  (shells.match(/const rocks = this\._rockDiscs\(x0, z0, (CARD|FLOWER)_CHUNK\);/g) || []).length === 2);
+check('placing, moving or removing a rock places the grass again (rebuildInstancePool calls rocksChanged)', /subcat === 'ROCKS' && window\._terrainShells && typeof window\._terrainShells\.rocksChanged === 'function'\) window\._terrainShells\.rocksChanged\(\);/.test(html));
+Promise.all(pending).then(function () {
+  console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
+  process.exit(failed ? 1 : 0);
+});

@@ -1,0 +1,123 @@
+// Photographs and measures the reference hole (make.js) from fixed cameras, with the light, weather, time of day and graphics level locked:
+//   tee       from the tee down the line of play (the fairway edge must read at once)
+//   approach  95 m from the flag, on the line (the bunkers and the flag must stand out)
+//   putt      a ball 6 m from the hole, the putting camera's height (the ball must show clearly against the green)
+//   oak, oakside  the character tree from the line of play and from the side
+//   teegame   the game's own aim camera on the tee: 5 m behind the ball on the yellow tee, 2 m above it, looking at the hole's aim point
+//   puttgame  the game's putting camera (2.5 m behind the ball, 0.4 m up) for the same 6 m putt
+//   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
+//             slope grid (cycleGreenSlopeMode GRID)
+// SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
+// For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
+// (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
+//   node tools/reference-hole/shoot.js <outdir> [label] [extra query, e.g. "&style=real"]
+//   REF=REFHOLE2 node tools/reference-hole/shoot.js ...   the shaped hole (make.js ... shaped) instead of the flat control
+const fs = require('fs');
+const path = require('path');
+const C = require('./common.js');
+
+(async function () {
+  const out = process.argv[2] || path.join(C.ROOT, 'tools', 'reference-hole', 'shots');
+  const label = process.argv[3] || 'now';
+  const extra = process.argv[4] || '';
+  fs.mkdirSync(out, { recursive: true });
+  const srv = await C.serve();
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  const B = await C.browserPage({ width: 1280, height: 720 });
+  const page = B.page;
+  if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
+  await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(9000);
+  // locked: noon, clear, no wind, builder overlays off, the play look of the ground (uPlayMode), the UI hidden
+  const setup = await page.evaluate(async function () {
+    const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    if (window.setTimeOfDay) window.setTimeOfDay(12);
+    if (window.ParticleEngine && window.ParticleEngine.setWeather) window.ParticleEngine.setWeather('CLEAR');
+    window.currentWindMph = 0;
+    if (window.terrainShaderUniforms) { window.terrainShaderUniforms.uPlayMode.value = 1; window.terrainShaderUniforms.uGridMode.value = 0; window.terrainShaderUniforms.uShowRings.value = 0; window.terrainShaderUniforms.uBrushOn.value = 0; }
+    scene.traverse(function (o) { if (o.name === 'holeLabel' || o.name === 'aimPointMarker') o.visible = false; });
+    const css = document.createElement('style');
+    css.textContent = 'body > *:not(canvas):not(#canvas-container) { visibility: hidden !important; } canvas { visibility: visible !important; }';
+    document.head.appendChild(css);
+    for (let w = 0; w < 100 && !(window.customModels && window.customModels.toon_oak); w++) await wait(200);
+    const h = courseHoles[0];
+    const tee = h.tees.yellow || h.tees.white || Object.values(h.tees).filter(Boolean)[0];
+    const tree = window.placedTrees.filter(function (t) { return t.type === 'toon_oak'; })[0];
+    // the sun from the opposite side: the light and its shadow follow userData.sunDir (arcade.html, updateShadowFocus)
+    if (window.__SUN_FLIP) { const dl = window.G && window.G.dirLight; const sd = dl && dl.userData && dl.userData.sunDir; if (sd) { sd.x = -sd.x; sd.z = -sd.z; } }
+    return { tee: tee, aim: h.aimPoint || null, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
+  });
+  const T = setup.tee, F = setup.flag, TR = setup.tree;
+  const dx = F.x - T.x, dz = F.z - T.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+  const at = function (d, side) { return [T.x + ux * d - uz * (side || 0), T.z + uz * d + ux * (side || 0)]; };
+  const ap = at(L - 95), pb = at(L - 6);
+  const V = {
+    tee: { cam: [T.x - ux * 6, 2.2, T.z - uz * 6], look: at(230) },
+    approach: { cam: [ap[0] - ux * 3, 1.9, ap[1] - uz * 3], look: [F.x, F.z], lookY: 0.8 },
+    putt: { cam: [pb[0] - ux * 2.2, 1.2, pb[1] - uz * 2.2], look: [F.x, F.z], ball: pb },
+    oak: TR ? { cam: [TR.x - ux * 45 + uz * 25, 1.8, TR.z - uz * 45 - ux * 25], look: [TR.x, TR.z], lookY: 5 } : null,
+    teegame: (function () {
+      const A = setup.aim || { x: at(230)[0], z: at(230)[1] }, ax = A.x - T.x, az = A.z - T.z, al = Math.hypot(ax, az);
+      return { cam: [T.x - ax / al * 5, 2.0, T.z - az / al * 5], camOn: [T.x, T.z], look: [A.x, A.z] };
+    })(),
+    puttgame: { cam: [pb[0] - ux * 2.5, 0.4, pb[1] - uz * 2.5], camOn: pb, look: [F.x, F.z], ball: pb },
+    puttcross: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b }; })(),
+    puttcross_grid: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b, grid: true }; })(),
+    oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null
+  };
+  const stats = {};
+  for (const k of Object.keys(V)) {
+    const v = V[k]; if (!v) continue;
+    await page.evaluate(function (v) {
+      const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object;
+      // camOn: the camera's height is counted from the ground at that spot (the ball's), as the game does, not from the ground under it
+      const cy = v.camOn ? gh(v.camOn[0], v.camOn[1]) : gh(v.cam[0], v.cam[2]);
+      cam.position.set(v.cam[0], cy + v.cam[1], v.cam[2]);
+      if (typeof window.cycleGreenSlopeMode === 'function') window.cycleGreenSlopeMode(v.grid ? 'GRID' : 'OFF');
+      ctl.target.set(v.look[0], gh(v.look[0], v.look[1]) + (v.lookY || 0), v.look[1]); ctl.update();
+      // the putt view's ball: a white ball on the green, 6 m short of the hole
+      if (v.ball) {
+        if (!window.__refBall) { window.__refBall = new THREE.Mesh(new THREE.SphereGeometry(0.0214, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff })); scene.add(window.__refBall); }
+        window.__refBall.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + 0.0214, v.ball[1]); window.__refBall.visible = true;
+      } else if (window.__refBall) window.__refBall.visible = false;
+    }, v);
+    await page.waitForTimeout(4500);
+    await page.screenshot({ path: path.join(out, label + '_' + k + '.png') });
+    // renderer.info resets on every render call and the last one is the post pass (2 triangles): sum the whole frame instead
+    stats[k] = await page.evaluate(async function () {
+      const sh = window._terrainShells; let tufts = 0, fl = 0;
+      if (sh) { for (const c of sh.cards.values()) tufts += c.count || 0; if (sh.flowers) for (const c of sh.flowers.values()) fl += c.count || 0; }
+      const info = renderer.info;
+      await new Promise(function (r) { requestAnimationFrame(r); });
+      info.autoReset = false; info.reset();
+      // ten frames, averaged (where the app's own rAF falls against ours does not matter then)
+      for (let i = 0; i < 10; i++) await new Promise(function (r) { requestAnimationFrame(r); });
+      const tri = Math.round(info.render.triangles / 10), calls = Math.round(info.render.calls / 10);
+      info.autoReset = true;
+      return { triangles: tri, calls: calls, tufts: tufts, flowers: fl };
+    });
+  }
+  // the camera along the rough, 40 m in 4 s at a golfer's height: the frame times
+  const move = await page.evaluate(async function (p) {
+    const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object, times = [];
+    let last = performance.now();
+    const t0 = last;
+    await new Promise(function (done) {
+      function step(now) {
+        times.push(now - last); last = now;
+        const t = Math.min(1, (now - t0) / 4000), d = 60 + t * 40;
+        const x = p.T.x + p.ux * d - p.uz * 22, z = p.T.z + p.uz * d + p.ux * 22;
+        cam.position.set(x, gh(x, z) + 1.8, z); ctl.target.set(x + p.ux * 30, gh(x, z), z + p.uz * 30); ctl.update();
+        if (t < 1) requestAnimationFrame(step); else done();
+      }
+      requestAnimationFrame(step);
+    });
+    times.shift(); times.sort(function (a, b) { return a - b; });
+    const q = function (f) { return Math.round(times[Math.min(times.length - 1, Math.floor(times.length * f))]); };
+    return { frames: times.length, median: q(0.5), p95: q(0.95), worst: Math.round(times[times.length - 1]) };
+  }, { T: T, ux: ux, uz: uz });
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
+  console.log(JSON.stringify(result));
+  await B.browser.close(); srv.close();
+})();

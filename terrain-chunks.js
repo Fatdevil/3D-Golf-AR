@@ -60,7 +60,7 @@
                 this._syncFull(c, mP, mN, s);
                 c.dirty = false;
             }
-            if (window._terrainShells && window._terrainShells.quality !== 'OFF') {
+            if (window._terrainShells) {
                 window._terrainShells.syncHeights();
             }
         }
@@ -76,7 +76,7 @@
             for (let c of this.chunks) {
                 if (c.dirty) { this._syncFull(c, mP, mN, s); c.dirty = false; }
             }
-            if (window._terrainShells && window._terrainShells.quality !== 'OFF') {
+            if (window._terrainShells) {
                 window._terrainShells.syncHeights();
             }
         }

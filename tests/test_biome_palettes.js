@@ -47,5 +47,33 @@ check('assetFitsBiome: winter and autumn figures follow the season (also in the 
   fits(['SNOW'], 'WINTER') && fits(['WINTER'], 'SNOW') && fits(['SNOW'], 'DESERT_WINTER') && fits(['AUTUMN'], 'DESERT_AUTUMN') && !fits(['SNOW'], 'DESERT'), '');
 check('assetFitsBiome: no biome picked yet (ALL) shows everything', fits(['MOON'], 'ALL') && fits(['DESERT'], undefined) === false, '');
 
+// The surface is read from the paint's colour (arcade-surface.js: the nearest palette colour), so every surface of a palette must read back as
+// itself, and two surfaces must not lie so close that a pixel is both (isPaletteColor's tolerance). MOON had its fairway in the waste colour, so
+// its whole fairway played as waste. A look (the painted style) is made in the shaders, never by changing these colours.
+const SC = {};
+vm.runInNewContext(fs.readFileSync(path.join(root, 'arcade-surface.js'), 'utf8'), { window: SC, module: undefined });
+const CLASSIFIER = SC.SurfaceClassifier;
+const SURF = { ob: 'OB', bunker: 'SAND', waste: 'WASTE', tee: 'TEE', green: 'GREEN', foregreen: 'FOREGREEN', fairway: 'FAIRWAY', semi: 'SEMI-ROUGH', rough: 'ROUGH', fescue: 'DEEP ROUGH', water: 'WATER' };
+// Surfaces that may share a colour on purpose (none: the sunset and autumn deserts had their waste in the rough's colour, so the rough played as waste)
+const SHARED = {};
+const rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); }); };
+const misread = [], tooClose = [];
+Object.keys(B).forEach(function (id) {
+  const cfg = B[id], ks = Object.keys(SURF);
+  ks.forEach(function (k) {
+    if ((SHARED[id] || []).indexOf(k) >= 0) return;
+    const c = rgb(cfg[k + 'Color']), got = CLASSIFIER.classify(c[0], c[1], c[2], cfg);
+    if (got !== SURF[k]) misread.push(id + ' ' + k + ' -> ' + got);
+  });
+  for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+    if ((SHARED[id] || []).indexOf(ks[i]) >= 0 || (SHARED[id] || []).indexOf(ks[j]) >= 0) continue;
+    const a = rgb(cfg[ks[i] + 'Color']), b = rgb(cfg[ks[j] + 'Color']);
+    const d2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+    if (d2 <= 12) tooClose.push(id + ' ' + ks[i] + '/' + ks[j] + ' ' + Math.sqrt(d2).toFixed(1));
+  }
+});
+check('every built-in palette: each surface\'s colour is read back as that surface', !!CLASSIFIER && misread.length === 0, misread.join('; '));
+check('every built-in palette: no two surfaces within the paint tolerance of each other', tooClose.length === 0, tooClose.join('; '));
+
 
 process.exit(failed ? 1 : 0);

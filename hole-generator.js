@@ -1248,11 +1248,21 @@
             }
             if (parts.green) {
                 buildShape('GREEN', wp.green, function () { root.executeSplineSmartGreen(); });
-                // cutting a hill needs a wider blend, or the plateau ends in a wall
-                if (shaped && shaped.indexOf('green') >= 0 && hole.greenData && typeof root.applyGreenPipeline === 'function') {
-                    hole.greenData.blendDistance = Math.min(SHAPE.maxBlend, Math.max(SHAPE.minBlend, (shapeWork.green || 0) * SHAPE.blendPerMeter));
-                    root.applyGreenPipeline(hole, false, true);
+                let regreen = false;
+                // the green is built before the tees and the flag: its tilt (the Green Studio slider, 2 % by default) had no direction
+                // and the green came out flat. It gets the builder's own fallback now, up toward the back (from the tee to the green),
+                // built again here, before the bunkers are cut around it
+                let gdT = hole.greenData;
+                if (gdT && gdT.tiltPct > 0 && gdT.tiltAngle === undefined && !(hole.tees && Object.keys(hole.tees).some(function (k) { return hole.tees[k]; }))) {
+                    gdT.tiltAngle = Math.atan2(wp.greenCenter.x - wp.tee.x, wp.greenCenter.z - wp.tee.z);
+                    regreen = true;
                 }
+                // cutting a hill needs a wider blend, or the plateau ends in a wall
+                if (shaped && shaped.indexOf('green') >= 0 && hole.greenData) {
+                    hole.greenData.blendDistance = Math.min(SHAPE.maxBlend, Math.max(SHAPE.minBlend, (shapeWork.green || 0) * SHAPE.blendPerMeter));
+                    regreen = true;
+                }
+                if (regreen && hole.greenData && typeof root.applyGreenPipeline === 'function') root.applyGreenPipeline(hole, false, true);
             }
             wp.bunkers.forEach(function (b, i) {
                 let kind = wp.bunkerKinds[i];

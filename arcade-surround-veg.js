@@ -83,7 +83,8 @@
             (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES' && !isPalm(o.type)) count[o.type] = (count[o.type] || 0) + 1; });
             const onCourse = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, MAX_TYPES);
             if (onCourse.length) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
-            return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t); }), MAX_TYPES);
+            // (a model marked autoVeg: false, such as the cartoon oak, a style of its own, is only used when picked: CUSTOM, or placed)
+            return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
         if (veg === 'PALMS') return pick(types('TREES').filter(isPalm), 3);
         if (veg === 'DESERT') {

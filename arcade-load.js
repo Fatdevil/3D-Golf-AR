@@ -1228,6 +1228,8 @@
                 }
                 
                 if (arr.holes && Array.isArray(arr.holes)) {
+                    // the painted flowers (arcade-flowers.js) are on the first hole; a course without them has none
+                    if (window.FlowerPaint) window.FlowerPaint.decode((arr.holes[0] && arr.holes[0].flowers) || null);
                     for(let i=0; i<MAX_HOLES && i<arr.holes.length; i++) {
                         let hSync = arr.holes[i];
                         let h = courseHoles[i];

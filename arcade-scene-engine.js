@@ -40,6 +40,39 @@
         const skyCtx = skyCanvas.getContext('2d');
         const skyTexture = new THREE.CanvasTexture(skyCanvas);
 
+        // --- PAINTED AIR (the cartoon world) ---
+        // A sky dome that follows the camera: deep blue overhead, a pale, slightly warm band at the horizon, and below it the same pale
+        // colour the fog fades to, so the far ground melts into the sky instead of meeting it at a hard line. The fog starts nearer
+        // (150 m at noon) and is thin: the far tree line goes soft and lighter, the flag 95 m away is untouched.
+        // On in the cartoon world (toonWorldUniform 1); off with ?air=0 or localStorage golf_air = '0' (for an A/B), and in the real style.
+        window.paintedAirOn = function () {
+            if (!window.toonWorldUniform || window.toonWorldUniform.value < 0.5) return false;
+            if (/[?&]air=0\b/.test(location.search)) return false;
+            if (/[?&]air=1\b/.test(location.search)) return true;
+            try { if (localStorage.getItem('golf_air') === '0') return false; } catch (e) { /* storage blocked: the default */ }
+            return true;
+        };
+        const AIR_HAZE = [236, 238, 226];   // the pale, faintly warm white the horizon is mixed toward
+        const skyDomeMat = new THREE.ShaderMaterial({
+            uniforms: { uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uHor: { value: new THREE.Color() } },
+            vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+            fragmentShader: [
+                'uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uHor; varying vec3 vDir;',
+                'void main() {',
+                '  float y = normalize(vDir).y;',
+                '  vec3 c = mix(uHor, uBot, smoothstep(0.0, 0.09, y));',
+                '  c = mix(c, uTop, smoothstep(0.09, 0.7, y));',
+                '  gl_FragColor = vec4(c, 1.0);',
+                '}'
+            ].join('\n'),
+            side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false
+        });
+        const skyDome = new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 16), skyDomeMat);
+        skyDome.name = 'paintedSkyDome';
+        skyDome.renderOrder = -1000; skyDome.frustumCulled = false; skyDome.visible = false;
+        skyDome.onBeforeRender = function (r, s, cam) { skyDome.position.copy(cam.position); skyDome.updateMatrixWorld(); };
+        scene.add(skyDome);
+
         function lerpVal(a, b, t) { return a + (b - a) * t; }
         function lerpArr(a, b, t) { return a.map((v, i) => lerpVal(v, b[i], t)); }
 
@@ -125,6 +158,19 @@
             let baseFogFar = p.fogFar / fogMult;
             let sceneryMaxDist = (typeof window.getSceneryMaxRadius === 'function') ? window.getSceneryMaxRadius() : (window._sceneryMaxRadius || 0);
             scene.fog.far = Math.max(baseFogFar, sceneryMaxDist * 1.3);
+
+            // 2b. Painted air: the dome, and a nearer, thin fog in the horizon's colour
+            let air = window.paintedAirOn();
+            skyDome.visible = air;
+            if (air) {
+                let hor = lerpArr(p.skyBot, AIR_HAZE, 0.5);
+                skyDomeMat.uniforms.uTop.value.setRGB(p.skyTop[0]/255, p.skyTop[1]/255, p.skyTop[2]/255);
+                skyDomeMat.uniforms.uBot.value.setRGB(p.skyBot[0]/255, p.skyBot[1]/255, p.skyBot[2]/255);
+                skyDomeMat.uniforms.uHor.value.setRGB(hor[0]/255, hor[1]/255, hor[2]/255);
+                scene.fog.color.copy(skyDomeMat.uniforms.uHor.value);
+                scene.fog.near = Math.min(p.fogNear, 150) / fogMult;
+                scene.fog.far = Math.max(Math.min(p.fogFar, 1100) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
+            }
 
             // 3. Ambient light
             let warm = window.getSunWarmth() * sunStrength(p);   // 1 at noon, 0 at night

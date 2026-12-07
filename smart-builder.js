@@ -1500,7 +1500,7 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
         window._arcadePlaneGeo.computeBoundingSphere();
     }
     if (window._terrainChunks) window._terrainChunks.syncAll();
-    if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+    if (window._terrainShells) window._terrainShells.syncHeights();
     window.snapObjectsToGround();
 
     if (wPosArray && window.rebuildWaterMask) {
@@ -2925,7 +2925,7 @@ window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFai
             window._arcadePlaneGeo.computeBoundingSphere();
         }
         if (window._terrainChunks) window._terrainChunks.syncAll();
-        if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+        if (window._terrainShells) window._terrainShells.syncHeights();
         window.snapObjectsToGround();
 
         if(window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
@@ -3040,7 +3040,7 @@ window.deleteSmartFairway = function(holeIndex, fairwayIndex) {
     if (window._terrainChunks) {
         window._terrainChunks.syncAll();
     }
-    if (window._terrainShells && window._terrainShells.quality !== 'OFF') window._terrainShells.syncHeights();
+    if (window._terrainShells) window._terrainShells.syncHeights();
     window.snapObjectsToGround();
 
     if (window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
@@ -5179,7 +5179,8 @@ window.repaintGreenTextureOnly = function(hole) {
 //   'aim'     an old green tilted at the aim point
 //   'tee'     up towards the back of the green, seen from the tee (the usual back-to-front slope)
 //   'none'    none of these (a green drawn before any tee, its flag in the middle): no direction, so the green stays flat (angle null)
-//             and the studio says so; the hole generator builds its greens this way
+//             and the studio says so (the hole generator gives its greens a direction before the tees exist: tiltAngle up away
+//             from the planned tee, hole-generator.js)
 window.greenTiltAngle = function(hole, cx, cz) {
     let gd = (hole && hole.greenData) || {};
     if (gd.tiltToFlag !== false && hole && hole.flag) {

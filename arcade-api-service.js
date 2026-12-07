@@ -70,6 +70,21 @@ window.ArcadeAPI = {
      * @returns {Object} — course data or { error }
      */
     async loadCourse(code) {
+        // the reference holes for judging the style and measuring smoothness (tools/reference-hole, perf-tour.js): files, not the database
+        const REF = { REFHOLE: 'tools/reference-hole/reference-hole.json.gz', REFHOLE2: 'tools/reference-hole/reference-hole-2.json.gz' };
+        if (REF[code] && typeof pako !== 'undefined') {
+            try {
+                const r = await fetch(REF[code]);
+                if (r.ok) {
+                    const buf = new Uint8Array(await r.arrayBuffer());
+                    // a server may already have unpacked it (Content-Encoding: gzip): then it is the JSON as it is
+                    const txt = buf[0] === 0x1f && buf[1] === 0x8b ? pako.inflate(buf, { to: 'string' }) : new TextDecoder().decode(buf);
+                    const data = JSON.parse(txt);
+                    data.can_edit = false;   // played, never saved back: there is no such course on the server
+                    return data;
+                }
+            } catch (e) { /* fall through to the server */ }
+        }
         const res = await fetch('/api/courses/' + code, {
             headers: this._headers()
         });

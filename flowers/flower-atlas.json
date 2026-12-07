@@ -1,0 +1,112 @@
+{
+ "cell": 256,
+ "cols": 8,
+ "sideRows": 3,
+ "elevationDeg": 14.999999999999998,
+ "cells": [
+  {
+   "name": "poppy",
+   "seed": 11,
+   "col": 0,
+   "cardH": 0.536,
+   "headY": 0.8343,
+   "headZ": 0.4471,
+   "headX": -0.0107,
+   "headYb": 0.0033,
+   "topSize": 0.1148,
+   "height": 0.4471,
+   "type": 0
+  },
+  {
+   "name": "poppy",
+   "seed": 12,
+   "col": 1,
+   "cardH": 0.5373,
+   "headY": 0.8347,
+   "headZ": 0.4485,
+   "headX": -0.0111,
+   "headYb": 0.0018,
+   "topSize": 0.1148,
+   "height": 0.4485,
+   "type": 0
+  },
+  {
+   "name": "cornflower",
+   "seed": 21,
+   "col": 2,
+   "cardH": 0.5695,
+   "headY": 0.8602,
+   "headZ": 0.4899,
+   "headX": 0.01,
+   "headYb": 0.0169,
+   "topSize": 0.1013,
+   "height": 0.4899,
+   "type": 1
+  },
+  {
+   "name": "cornflower",
+   "seed": 22,
+   "col": 3,
+   "cardH": 0.6171,
+   "headY": 0.871,
+   "headZ": 0.5375,
+   "headX": 0.0207,
+   "headYb": -0.0056,
+   "topSize": 0.1013,
+   "height": 0.5375,
+   "type": 1
+  },
+  {
+   "name": "daisy",
+   "seed": 31,
+   "col": 4,
+   "cardH": 0.4923,
+   "headY": 0.8139,
+   "headZ": 0.4007,
+   "headX": 0.012,
+   "headYb": 0.0009,
+   "topSize": 0.1188,
+   "height": 0.4007,
+   "type": 2
+  },
+  {
+   "name": "daisy",
+   "seed": 32,
+   "col": 5,
+   "cardH": 0.4963,
+   "headY": 0.8154,
+   "headZ": 0.4046,
+   "headX": 0.0107,
+   "headYb": 0.0057,
+   "topSize": 0.1188,
+   "height": 0.4046,
+   "type": 2
+  },
+  {
+   "name": "buttercup",
+   "seed": 41,
+   "col": 6,
+   "cardH": 0.4194,
+   "headY": 0.8652,
+   "headZ": 0.3629,
+   "headX": -0.0159,
+   "headYb": 0.0148,
+   "topSize": 0.0675,
+   "height": 0.3629,
+   "type": 3
+  },
+  {
+   "name": "buttercup",
+   "seed": 42,
+   "col": 7,
+   "cardH": 0.4349,
+   "headY": 0.87,
+   "headZ": 0.3784,
+   "headX": -0.0146,
+   "headYb": -0.0174,
+   "topSize": 0.0675,
+   "height": 0.3784,
+   "type": 3
+  }
+ ]
+}
