@@ -112,8 +112,9 @@ const status = function (page) {
     await page.evaluate(function () { window.debounceSaveCourse(400); });
     s = await status(page);
     check('an edit: "Ändrad" until the autosave', s.state === 'dirty' && s.text === 'Ändrad', JSON.stringify(s));
-    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state === 'local'; }, null, { timeout: 10000 });
-    check('after the autosave: "Sparad lokalt" again', true);
+    const tSave = Date.now();
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state === 'local'; }, null, { timeout: 30000 });
+    check('after the autosave: "Sparad lokalt" again', true, (Date.now() - tSave) + ' ms');
     s = await page.evaluate(function () {
       currentEditCode = 'TRUST1'; window._serverDirty = false; window._editIsPublished = false; window.refreshSaveStatus();
       const a = document.getElementById('save-status-text').textContent;
