@@ -546,6 +546,12 @@ Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Inge
 - **Uppdatering:** när ett penseldrag med vatten eller mark är klart (`rebuildWaterMask` utan `visualOnly`), och när en bana laddas, räknas växterna om en gång efter 0,3 s (`ShorePlants.schedule`).
 - **Reglaget "Kantväxter"** i vattenverktyget har tre lägen: Av, Lite (standard) och Mycket. Det sparas med banan i `theme_data.shorePlants`. En bana som sparades innan reglaget fanns får "Lite".
 
+### Bunkerns kant (`terrain-shells.js` `_lipTufts`, markshadern i `arcade.html`, 2026-12)
+Bunkern ser grävd ut i gräset: gräset hänger över sandkanten och en mörk skärning med en skuggrand ligger innanför.
+- **Gräs över kanten:** `setEdgeMapFromMask` sparar också en karta över sand (G=128) och förgreen (R=128) i `_sandFore`. `_buildCardChunk` anropar `_lipTufts`, som lägger 2–4 tuvor (efter ruffens mängd) per ruta på ruff, djupruff, semiruff eller förgreen med sand inom 2 rutor. Tuvan står vid rutans sandsida, vänd mot sanden (summan av sandrutornas riktningar), och är ungefär ruffens höjd (förgreen: semiruffens färg och lite kortare). Den märks med `iClass + 10`. `CARD_VERT` läser märket och böjer bladen ut över sanden, mest i topparna. Placeringen är deterministisk per chunk.
+- **Skärning och skuggrand:** i toon-markshadern, på sandpixlar nära (en pixel under 0,6 m), läses masken åt 8 håll 0,5 och 1,1 rutor bort. Har minst två grannar närmast inte sandens färg blir pixeln mörkt brun (skärningen). Har någon längre bort det blir den lite mörkare och blåare (skuggranden). Båda tonar ut mellan 0,3 och 0,6 m per pixel, så kanten inte flimrar på håll.
+- Testas av `tests/test_bunker_lip.js`.
+
 ### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)
 Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_toon_rocks.py [utmapp] [--kind=stone|boulder|slab|cliff|all]`):
 

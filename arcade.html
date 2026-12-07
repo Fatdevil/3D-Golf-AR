@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=62"></script>
+<script src="terrain-shells.js?v=63"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -6733,6 +6733,22 @@
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
+                    // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. On sand, the painted map is read round the
+                    // pixel (8 directions, 0.5 m and 1.1 m out): next to grass a dark warm line (the cut edge), within about a metre a cool
+                    // shadow band under the lip, both in flat steps; the grass that hangs over the edge is terrain-shells.js's (lip tufts)
+                    if (gSand > 0.5 && pxm < 0.6) {
+                        float bkN = 0.0, bkF = 0.0;
+                        for (int k = 0; k < 8; k++) {
+                            vec2 bkD = vec2(cos(float(k) * 0.7853982), sin(float(k) * 0.7853982));
+                            vec3 bkC1 = texture2D(map, vUv + bkD * (0.5 / 600.0)).rgb;
+                            vec3 bkC2 = texture2D(map, vUv + bkD * (1.1 / 600.0)).rgb;
+                            bkN += dot(bkC1 - uGdCols[4], bkC1 - uGdCols[4]) > 0.0461 ? 1.0 : 0.0;
+                            bkF += dot(bkC2 - uGdCols[4], bkC2 - uGdCols[4]) > 0.0461 ? 1.0 : 0.0;
+                        }
+                        float bkFar = 1.0 - smoothstep(0.3, 0.6, pxm);   // far away (a pixel over 0.3-0.6 m) the band fades out: no shimmer
+                        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.88), step(0.5, bkF) * bkFar);
+                        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.48), step(1.5, bkN) * bkFar);
+                    }
                     } else {
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;
