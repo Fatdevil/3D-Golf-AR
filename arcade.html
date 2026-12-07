@@ -8998,6 +8998,9 @@
     }
 
     function rebuildInstancePool(type) {
+        // a rock placed, moved or removed: the grass tufts and flowers are placed around the rocks again (terrain-shells.js)
+        const rdef = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        if (rdef && rdef.subcat === 'ROCKS' && window._terrainShells && typeof window._terrainShells.rocksChanged === 'function') window._terrainShells.rocksChanged();
         let pool = window.instancePools[type];
         if (!pool) pool = buildInstancePool(type);
         if (!pool) return;

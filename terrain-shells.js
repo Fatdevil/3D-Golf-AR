@@ -622,6 +622,27 @@
             return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density };
         }
 
+        // The placed rocks that reach into a square (x0, z0, size): [x, z, r * r] each, r their hard footprint (the ball's cylinder or
+        // sphere, times the prop's scale). No tuft or flower grows inside a rock: the grass poked up through a flat slab. A rock placed,
+        // moved or removed clears the grass (rocksChanged, called by the game's rebuild of a rock type), so the chunks are built again.
+        _rockDiscs(x0, z0, size) {
+            const out = [], list = window.placedTrees, reg = window.ASSET_REGISTRY;
+            if (!list || !reg) return out;
+            for (let i = 0; i < list.length; i++) {
+                const t = list[i], d = reg[t.type];
+                if (!d || d.subcat !== 'ROCKS' || !d.physics) continue;
+                const r = (d.physics.radius || 0) * (t.scale || 1);
+                if (r <= 0) continue;
+                if (t.x + r < x0 || t.x - r > x0 + size || t.z + r < z0 || t.z - r > z0 + size) continue;
+                out.push(t.x, t.z, r * r);
+            }
+            return out;
+        }
+
+        rocksChanged() {
+            if (this.cards) this._clearCards();   // the flowers with them
+        }
+
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
         _buildCardChunk(ix, iz, preset) {
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
@@ -653,9 +674,12 @@
             const ck = ix * 4099 + iz;
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [], klass = [], nrm = [];
+            const rocks = this._rockDiscs(x0, z0, CARD_CHUNK);
+            const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 7) * CARD_CHUNK, wz = z0 + rnd(k * 7 + 1) * CARD_CHUNK;
+                if (rocks.length && inRock(wx, wz)) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
@@ -860,9 +884,13 @@
             const ck = ix * 4099 + iz + 1234567;
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [];
+            const rocks = this._rockDiscs(x0, z0, FLOWER_CHUNK);
             let minY = 1e9, maxY = -1e9;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 9) * FLOWER_CHUNK, wz = z0 + rnd(k * 9 + 1) * FLOWER_CHUNK;
+                let inRock = false;
+                for (let q = 0; q < rocks.length && !inRock; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; inRock = dx * dx + dz * dz < rocks[q + 2]; }
+                if (inRock) continue;
                 // the painted mask, read a little off the spot (up to 0.7 m) so the painted edge is ragged, not a row of cells
                 const jx = wx + (rnd(k * 9 + 2) - 0.5) * 1.4, jz = wz + (flowerHash(k, ck) - 0.5) * 1.4;
                 const mx = Math.floor((jx + half) / fcell), mz = Math.floor((jz + half) / fcell);

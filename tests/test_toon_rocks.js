@@ -66,6 +66,10 @@ check('the toon uniforms declare uKeepColors (impostor cards and models share th
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
 check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
+const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
+check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,300}d\.subcat !== 'ROCKS'/.test(shells) &&
+  (shells.match(/const rocks = this\._rockDiscs\(x0, z0, (CARD|FLOWER)_CHUNK\);/g) || []).length === 2);
+check('placing, moving or removing a rock places the grass again (rebuildInstancePool calls rocksChanged)', /subcat === 'ROCKS' && window\._terrainShells && typeof window\._terrainShells\.rocksChanged === 'function'\) window\._terrainShells\.rocksChanged\(\);/.test(html));
 Promise.all(pending).then(function () {
   console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
   process.exit(failed ? 1 : 0);

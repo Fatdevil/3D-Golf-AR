@@ -537,6 +537,7 @@ Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_to
 - `brightness: 0`: den vanliga emissiva extraljusen gjorde stenarna nästan lysande.
 - `shadowSide = BackSide`: en sten är en sluten kropp, så baksidorna ritas i skuggkartan. Annars fick de stora plana ytorna ett fint randmönster av egen skugga (shadow acne).
 - Bollen studsar på en hård cylinder (`physics.type: 'cylinder'`) som ligger lite innanför stenens fotavtryck. En sten är ingen krona som bollen passerar igenom.
+- Inga grästuvor eller blommor växer inne i en placerad sten (`_rockDiscs` i terrain-shells.js, stenens hårda fotavtryck gånger skalan). Gräset stack annars upp genom en platt häll. När en sten placeras, flyttas eller tas bort byggs gräset om (`rocksChanged`, från `rebuildInstancePool`).
 - `tests/test_toon_rocks.js` kontrollerar filerna, registret, cylindern mot fotavtrycket, glb-check som sten och shaderflaggan.
 
 ### Toon-stil: mättad tint och ljus i steg
