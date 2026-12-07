@@ -489,13 +489,13 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Byggaren** (`grow_leaftree`, `toon_leaf_cards`, `render_toon_leaf_clump`):
 - En kort stam (2,7 m) som grenar sig i ett lem per massa.
-- Kronan är 8 runda massor som aldrig ritas: en överst, fem i en ring och två låga.
-- Massornas yta täcks av enkelsidiga målade kort (ca 140, 1,8–2,4 m), fördelade som en Fibonacci-sfär med lite slump.
+- Kronan är 5 stora runda massor som aldrig ritas: en överst (r 3,0) och fyra i en ring (r 2,7–3,1). Förut var de 8 och mindre; kronan såg då ut som många små bollar (ändrat 2026-12, som buskarna).
+- Massornas yta täcks av få, stora enkelsidiga målade kort (ca 65, 2,9–3,4 m, nästan massans storlek), fördelade som en Fibonacci-sfär med lite slump. En massa läser då som en mjuk boll.
   - Färre kort undertill.
   - Kort som ligger djupt inne i en annan massa hoppas över.
 - Kortets normal är 40 % massans och 60 % hela kronans. Massorna blir då bulor på en boll, och ljuset faller över kronan som helhet.
-- Klumpbilden är rund med en bågig kant och nära toner (`TOON_LEAF_TONES`). Ljusgången över kronan ska komma från spelets ljus, inte från kortet. Ett kort med egen mörk halva fick kronan att se ut som en vindruvsklase.
-- Ca 1 570 trianglar.
+- Klumpbilden är buskarnas: en stor lob med låga utbuktningar och små löv som sticker ut i kanten (`bush_rim_leaves`), i trädets nära toner (`TOON_LEAF_TONES`). Ljusgången över kronan ska komma från spelets ljus, inte från kortet. Ett kort med egen mörk halva fick kronan att se ut som en vindruvsklase.
+- Ca 1 060 trianglar (förut ca 1 570).
 
 **I spelet** (`faceCards: true`):
 - `window.addFaceCards(model)` räknar ut två attribut per kort när modellen laddas, i lövnätet (materialet med `alphaTest`):

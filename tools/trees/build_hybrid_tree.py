@@ -1552,21 +1552,14 @@ TOON_LEAF_TONES = ('#355f34', '#43733a', '#538440', '#6c994a')
 
 
 def render_toon_leaf_clump(variant, path):
-    """A round painted clump: a main lobe and a ring of smaller ones (a scalloped outline), dabs falling down like leaves."""
+    """One big soft ball with a gently scalloped outline and small leaves sticking out of its rim (the bushes' clump in the tree's
+    tones, 2026-12): the crown reads as a few big painted masses with a leafy edge, not as many small balls."""
     rnd = random.Random(8000 + variant)
-    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.02, 0)), 0.25)]
-    n = 6 + rnd.randint(0, 2)
-    a0 = rnd.uniform(0, 6.28)
-    for k in range(n):
-        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.25, 0.25)
-        off = rnd.uniform(0.2, 0.26)
-        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.92 - 0.02, 0)), rnd.uniform(0.11, 0.16)))
+    circles = bush_clump_circles(rnd)
 
-    def stroke(x, y, c, r, edge, rnd):
-        if edge > 0.8:                                   # the rim: dabs pointing outwards, a scalloped, leafy silhouette
-            return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.4, 0.4), rnd.uniform(0.07, 0.11)
-        return -math.pi / 2 + 0.9 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.05, 0.08)
-    painted_clump(path, rnd, circles, TOON_LEAF_TONES, '#1d3a24', 1300, stroke, None, light=(-0.2, 0.4, 0.9), dab_w=0.4)
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
+    painted_clump(path, rnd, circles, TOON_LEAF_TONES, '#1d3a24', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
 
 
 def make_toon_leaf_bark():
@@ -1597,16 +1590,14 @@ def grow_leaftree(rnd):
         T.add(pts, [0.17 - 0.13 * (i / 4) ** 0.8 for i in range(5)], 5, cap=False)
     top = trunk[-1]
     # the masses: one on top, a ring of four or five round it a little lower, and two smaller low ones that round off the bottom
-    blobs = [(top + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 5.6)), 2.5)]
-    nr = 5
+    # (2026-12, as the bushes: few big masses) one on top and four round it a little lower
+    blobs = [(top + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 5.2)), 3.0)]
+    nr = 4
     a0 = rnd.uniform(0, 6.28)
     for k in range(nr):
         a = a0 + 2 * math.pi * k / nr + rnd.uniform(-0.3, 0.3)
-        rr = rnd.uniform(2.3, 2.8)
-        blobs.append((top + Vector((math.cos(a) * rnd.uniform(2.3, 2.9), math.sin(a) * rnd.uniform(2.3, 2.9), rnd.uniform(2.9, 3.9))), rr))
-    for k in range(2):
-        a = a0 + math.pi * (k + 0.5) + rnd.uniform(-0.4, 0.4)
-        blobs.append((top + Vector((math.cos(a) * 2.6, math.sin(a) * 2.6, 1.7)), 1.8))
+        rr = rnd.uniform(2.7, 3.1)
+        blobs.append((top + Vector((math.cos(a) * rnd.uniform(2.6, 3.1), math.sin(a) * rnd.uniform(2.6, 3.1), rnd.uniform(2.6, 3.3))), rr))
     for c, r in blobs:                                   # a limb into each mass, ending inside it
         d = c - top
         end = top + d * 0.82
@@ -1640,7 +1631,7 @@ def toon_leaf_cards(blobs, rnd):
     cc = sum((c for c, r in blobs), Vector()) / len(blobs)
     up = Vector((0, 0, 1))
     for bi, (c, r) in enumerate(blobs):
-        n = int(round(6.0 * r * r))
+        n = int(round(2.6 * r * r))   # few big cards (each nearly a mass): a mass reads as one soft ball
         for i in range(n):
             z = 1 - 2 * (i + 0.5) / n
             ph = i * 2.39996 + bi * 1.3
@@ -1649,10 +1640,10 @@ def toon_leaf_cards(blobs, rnd):
             nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
             if nrm.z < -0.45 and rnd.random() < 0.55:
                 continue
-            q = c + nrm * r * rnd.uniform(0.78, 0.95)
+            q = c + nrm * r * rnd.uniform(0.62, 0.76)
             if any((q - c2).length < r2 * 0.8 for j, (c2, r2) in enumerate(blobs) if j != bi):
                 continue
-            s = rnd.uniform(1.8, 2.4) * (0.8 + 0.1 * r)
+            s = rnd.uniform(2.9, 3.4) * (0.8 + 0.1 * r)
             sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
             b = (up - nrm * up.dot(nrm))
             b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
