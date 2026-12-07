@@ -1140,6 +1140,8 @@
                 var arr = savedStr;
                 
                 // Ladda tema och färger
+                // the water tool's "Kantväxter" (arcade-shore.js): 'some' for a course saved before there was a setting
+                if (window.ShorePlants) window.ShorePlants.setLevel((arr.theme_data && arr.theme_data.shorePlants) || 'some', true);
                 if (arr.theme_data && typeof arr.theme_data === 'object' && Object.keys(arr.theme_data).length > 0) {
                     let td = arr.theme_data;
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)

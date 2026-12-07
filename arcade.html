@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=61"></script>
+<script src="terrain-shells.js?v=62"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -1149,6 +1149,18 @@
                     <button id="water-shore-btn-mud" onclick="setShoreStyle('MUD')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_mud">🍂 Lera</span></button>
                     <button id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_stone">🪨 Sten</span></button>
                     <button id="water-shore-btn-off" onclick="setShoreStyle('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off_x">❌ Av</span></button>
+                </div>
+            </div>
+
+            <!-- Shore plants: reeds, lily pads and stones along the shore, put there by the game (arcade-shore.js) -->
+            <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore_plants">🌾 Kantväxter</span></label>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:3px;">
+                    <button id="water-plants-btn-off" onclick="ShorePlants.setLevel('off')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off">Av</span></button>
+                    <button id="water-plants-btn-some" onclick="ShorePlants.setLevel('some')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_plants_some">Lite</span></button>
+                    <button id="water-plants-btn-lots" onclick="ShorePlants.setLevel('lots')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_plants_lots">Mycket</span></button>
                 </div>
             </div>
         </div>
@@ -4690,6 +4702,20 @@
         targetHeight: 1.5, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.12, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
         keepColors: true, physics: { type: 'cylinder', radius: 1.2, height: 1.5 }
     };
+    // Painted shore plants (2026-12, --species=toonreed / toonlily): a clump of reeds with cattails and a few lily pads with a pink
+    // flower, small solid 3D plants with a painted palette. arcade-shore.js puts them along every shore by itself (the shore_* types
+    // below); the catalogue has them too, to place by hand. The reeds are soft to the ball (their profile, as a bush's); a lily pad lies
+    // on the water and has no hitbox.
+    window.ASSET_REGISTRY.toon_reed = {
+        icon: '🌾', name: 'Vass (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-reed.glb?v=1', thumbnail: 'trees/toon-reed-thumb.webp?v=1',
+        targetHeight: 1.6, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.03, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        physics: {"type":"profile","height":1.6,"reach":0.626,"crownY":0,"trunk":{"r":0.065,"cx":0.056,"cz":0.011,"h":0.64,"guessed":true},"slices":[{"y0":0,"y1":0.133,"r":0.3,"cx":0.056,"cz":0.011},{"y0":0.133,"y1":0.267,"r":0.308,"cx":0.058,"cz":0.009},{"y0":0.267,"y1":0.4,"r":0.326,"cx":0.065,"cz":0.007},{"y0":0.4,"y1":0.533,"r":0.352,"cx":0.064,"cz":0.012},{"y0":0.533,"y1":0.667,"r":0.395,"cx":0.081,"cz":-0.005},{"y0":0.667,"y1":0.8,"r":0.451,"cx":0.086,"cz":-0.018},{"y0":0.8,"y1":0.933,"r":0.492,"cx":0.087,"cz":0},{"y0":0.933,"y1":1.067,"r":0.54,"cx":0.055,"cz":0.052},{"y0":1.067,"y1":1.2,"r":0.525,"cx":-0.01,"cz":0.1},{"y0":1.2,"y1":1.333,"r":0.419,"cx":0.172,"cz":0.082},{"y0":1.333,"y1":1.467,"r":0.226,"cx":0.124,"cz":0.092},{"y0":1.467,"y1":1.6,"r":0.065,"cx":0.132,"cz":0.247}]}
+    };
+    window.ASSET_REGISTRY.toon_lily = {
+        icon: '🪷', name: 'Näckrosblad (målade)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-lily.glb?v=1', thumbnail: 'trees/toon-lily-thumb.webp?v=1',
+        targetHeight: 0.12, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.02, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        keepColors: true, physics: {}
+    };
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
     // a little inside the rock's footprint (the rock is not a crown the ball passes through).
@@ -4712,6 +4738,14 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // the same models as the automatic shore plants (arcade-shore.js): shoreDecor types are drawn from window.shoreDecor, not from
+    // placedTrees, so they are never saved, never hit by the ball and never picked in the editor, and the catalogue does not list them
+    ['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'].forEach(function (src) {
+        const s0 = window.ASSET_REGISTRY[src];
+        const def = Object.assign({}, s0, { shoreDecor: true, physics: {}, rockRadius: s0.subcat === 'ROCKS' ? s0.physics.radius : undefined });   // (the grass keeps out of the stones: terrain-shells.js)
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
+    });
     
 
 </script>
@@ -5440,6 +5474,7 @@
             let asset = window.ASSET_REGISTRY[key];
             if (asset.cat !== 'nature') continue;
             if (asset.variantOf) continue;   // a variant (the spruce's B and C) is placed through its model, not picked on its own
+            if (asset.shoreDecor) continue;  // the automatic shore plants' own types (arcade-shore.js): the catalogue has toon_reed etc.
             if (natMatchesCategory((asset.subcat || 'TREES').toUpperCase(), catFilter)) inCat.push(key);
         }
         let inBiome = inCat.filter(k => window.assetFitsBiome(window.ASSET_REGISTRY[k].biomes, biome));
@@ -6032,7 +6067,7 @@
                 window.updateMemoryBudget(); // Uppdatera mätaren!
                 
                 // Rebuild instance pool now that GLTF is loaded
-                if (window.placedTrees && window.placedTrees.some(t => t.type === type)) {
+                if ((window.placedTrees && window.placedTrees.some(t => t.type === type)) || (window.shoreDecor && window.shoreDecor.some(t => t.type === type))) {
                     buildInstancePool(type);
                     rebuildInstancePool(type);
                     // Wind sway: re-patch new materials
@@ -7429,7 +7464,8 @@
     };
     
 </script>
-<script src="arcade-water.js?v=1"></script>
+<script src="arcade-water.js?v=2"></script>
+<script src="arcade-shore.js?v=1"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -8591,7 +8627,7 @@
             try { THREE.InstancedMesh.prototype.raycast.call(this, rc, hits); } finally { this.geometry.boundingSphere = world; }
         };
         window._propMeshes = window._propMeshes || [];
-        window._propMeshes.push(iMesh);
+        if (!(window.ASSET_REGISTRY[pool.type] && window.ASSET_REGISTRY[pool.type].shoreDecor)) window._propMeshes.push(iMesh);   // the shore plants are not picked
         scene.add(iMesh);
         return iMesh;
     }
@@ -9060,7 +9096,8 @@
         // the props of this type per square, each with its index among the props of the type (the order picking counts in)
         const bySquare = new Map();
         let typeIdx = 0;
-        window.placedTrees.forEach(t => {
+        // the automatic shore plants (arcade-shore.js) are drawn from their own list: never saved, never hit, never picked
+        ((rdef && rdef.shoreDecor) ? (window.shoreDecor || []) : window.placedTrees).forEach(t => {
             if (t.type !== type) return;
             const key = Math.floor(t.x / PROP_CHUNK) + ',' + Math.floor(t.z / PROP_CHUNK);
             let list = bySquare.get(key);
@@ -9206,6 +9243,7 @@
 
     function rebuildAllPools() {
         let types = new Set(window.placedTrees.map(t => t.type));
+        (window.shoreDecor || []).forEach(t => types.add(t.type));
         // Also rebuild existing pools that may now be empty
         Object.keys(window.instancePools).forEach(t => types.add(t));
         types.forEach(type => rebuildInstancePool(type));
@@ -9818,13 +9856,13 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=15"></script>
+<script src="arcade-save.js?v=16"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=19"></script>
+<script src="arcade-load.js?v=20"></script>
 <script>
     
     let isFlying = false;

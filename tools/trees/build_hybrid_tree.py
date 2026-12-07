@@ -34,7 +34,8 @@ SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
         'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
-        'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b'}.get(SPECIES, 'hybrid-' + SPECIES)
+        'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
+        'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -2085,6 +2086,165 @@ def build_toon_cactus(sp, skin_jpg, flower_png):
     return body, None, (tri, ftri), 0, H
 
 
+# ─── painted shore plants (--species=toonreed / toonlily, 2026-12) ───────────────────────────────────────────────────────────
+# For the water's edge (arcade-shore.js puts them along every shore by itself; the catalogue has them too). Solid little 3D plants with
+# a small painted palette (no cards): the reeds a clump of long blades, each a tapered strip bending out, in flat steps from a dark foot
+# to a light tip, with a few cattails (a brown head on a thin stem); the lily pads a few round leaves with a notch lying flat on the
+# water, two flat greens with a dark rim, and a pink flower. One material each; its picture is a palette (uv picks a colour).
+REED_PAL = {'foot': (0.18, 0.33, 0.19), 'low': (0.28, 0.46, 0.24), 'mid': (0.4, 0.58, 0.28), 'tip': (0.6, 0.71, 0.36),
+            'head': (0.42, 0.27, 0.15), 'headlit': (0.56, 0.38, 0.21), 'stem': (0.35, 0.47, 0.24)}
+LILY_PAL = {'pad': (0.27, 0.5, 0.26), 'padlit': (0.4, 0.62, 0.3), 'rim': (0.13, 0.27, 0.15), 'vein': (0.2, 0.39, 0.2),
+            'petal': (0.95, 0.62, 0.74), 'petallit': (0.99, 0.82, 0.88), 'eye': (0.98, 0.83, 0.32)}
+
+
+def palette_png(name, pal):
+    """A palette picture: one 16-pixel column per colour (uv u = the column's middle)."""
+    import numpy as np
+    from PIL import Image
+    keys = list(pal)
+    img = np.zeros((16, 16 * len(keys), 3), np.float32)
+    for k, key in enumerate(keys):
+        img[:, k * 16:(k + 1) * 16] = pal[key]
+    path = os.path.join(TMP, name + '-pal.png')
+    Image.fromarray((img * 255).astype('uint8'), 'RGB').save(path)
+    return path, {key: ((k + 0.5) / len(keys), 0.5) for k, key in enumerate(keys)}
+
+
+def build_toon_reed(rnd):
+    png, uvp = palette_png('toonreed', REED_PAL)
+    V, F, UV = [], [], []
+
+    def quad_strip(pts, widths, side, cols):
+        o = len(V)
+        for i, p in enumerate(pts):
+            for s in (-1, 1):
+                V.append(p + side * s * widths[i])
+                UV.append(uvp[cols[i]])
+        for i in range(len(pts) - 1):
+            a = o + i * 2
+            F.append((a, a + 1, a + 3, a + 2))           # the material is two-sided: one face is enough
+    n = 34
+    for k in range(n):
+        a = rnd.uniform(0, 2 * math.pi)
+        r0 = math.sqrt(rnd.random()) * 0.35
+        base = Vector((math.cos(a) * r0, math.sin(a) * r0, 0.0))
+        out = Vector((math.cos(a), math.sin(a), 0)) * (0.25 + r0) + Vector((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), 0))
+        H = rnd.uniform(1.1, 1.75) * (1.0 - 0.35 * r0)
+        lean = out * rnd.uniform(0.25, 0.6)
+        side = Vector((-out.y, out.x, 0)).normalized() if out.length > 1e-3 else Vector((1, 0, 0))
+        side = (side + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
+        seg = 6
+        pts = [base + Vector((0, 0, H * i / seg)) + lean * (i / seg) ** 2 for i in range(seg + 1)]
+        widths = [0.035 * (1 - (i / seg) ** 1.3) + 0.002 for i in range(seg + 1)]
+        cols = ['foot', 'low', 'low', 'mid', 'mid', 'tip', 'tip']
+        quad_strip(pts, widths, side, cols)
+    for k in range(6):                                   # cattails: a thin stem with a brown head
+        a = rnd.uniform(0, 2 * math.pi)
+        r0 = rnd.uniform(0.0, 0.25)
+        base = Vector((math.cos(a) * r0, math.sin(a) * r0, 0))
+        H = rnd.uniform(1.45, 1.9)
+        tip = base + Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), H))
+        side = Vector((math.cos(a + 1.3), math.sin(a + 1.3), 0))
+        quad_strip([base, base.lerp(tip, 0.5), tip], [0.012, 0.01, 0.006], side, ['stem', 'stem', 'stem'])
+        d = (tip - base).normalized()
+        c0 = base.lerp(tip, 0.7)
+        ring = 8
+        o = len(V)
+        for i in range(5):
+            t = i / 4
+            p = c0 + d * (H * 0.18) * t
+            rr = 0.045 * math.sin(math.pi * (0.1 + 0.8 * t)) ** 0.5
+            ref = Vector((1, 0, 0))
+            ax = (ref - d * ref.dot(d)).normalized()
+            bx = d.cross(ax)
+            for j in range(ring):
+                th = 2 * math.pi * j / ring
+                q = (ax * math.cos(th) + bx * math.sin(th))
+                V.append(p + q * rr)
+                UV.append(uvp['headlit' if q.dot(Vector((-0.5, 0.4, 0.75)).normalized()) > 0.2 else 'head'])
+        for i in range(4):
+            for j in range(ring):
+                a0 = o + i * ring + j
+                b0 = o + i * ring + (j + 1) % ring
+                F.append((a0, b0, b0 + ring, a0 + ring))
+    return V, F, UV, png
+
+
+def build_toon_lily(rnd):
+    png, uvp = palette_png('toonlily', LILY_PAL)
+    V, F, UV = [], [], []
+    up = Vector((0, 0, 1))
+    pads = [(Vector((0, 0, 0)), 0.42), (Vector((0.62, 0.28, 0)), 0.3), (Vector((-0.5, 0.45, 0)), 0.27), (Vector((0.15, -0.62, 0)), 0.34),
+            (Vector((-0.55, -0.35, 0)), 0.22)]
+    for k, (c, r) in enumerate(pads):
+        notch = rnd.uniform(0, 2 * math.pi)
+        z = 0.012 * k
+        n = 22
+        o = len(V)
+        V.append(c + Vector((0, 0, z + 0.006)))
+        UV.append(uvp['padlit'])
+        rim = []
+        for j in range(n + 1):
+            th = notch + 0.32 + (2 * math.pi - 0.64) * j / n      # a wedge cut out at the notch
+            rr = r * (1 + 0.04 * math.sin(th * 5 + k))
+            rim.append(c + Vector((math.cos(th) * rr, math.sin(th) * rr, z)))
+        for j, q in enumerate(rim):                     # the light upper part and the shaded rest (painted light from one side)
+            V.append(q)
+            UV.append(uvp['padlit' if math.cos(notch + 0.32 + (2 * math.pi - 0.64) * j / n - 2.3) > 0.2 else 'pad'])
+        for j in range(n):
+            F.append((o, o + 1 + j, o + 2 + j))
+        # the dark rim: a thin band just outside and a hair below the pad
+        o2 = len(V)
+        for j, q in enumerate(rim):
+            d = (q - c)
+            d.z = 0
+            d.normalize()
+            V.append(q + d * 0.025 - up * 0.003)
+            V.append(q - d * 0.002 - up * 0.003)
+            UV.extend([uvp['rim'], uvp['rim']])
+        for j in range(n):
+            a = o2 + j * 2
+            F.append((a + 1, a, a + 2, a + 3))
+        # the notch's two edges in the rim colour
+        o3 = len(V)
+        for q in (rim[0], rim[-1]):
+            V.extend([c + Vector((0, 0, z + 0.004)), q + Vector((0, 0, 0.004)), q + (c - q).normalized() * 0.02 + Vector((0, 0, 0.004))])
+            UV.extend([uvp['vein']] * 3)
+        F.append((o3, o3 + 1, o3 + 2))
+        F.append((o3 + 3, o3 + 5, o3 + 4))
+    # a flower on the biggest pad: two rings of pointed petals round a yellow eye
+    fc = pads[0][0] + Vector((0.08, 0.06, 0.03))
+    for ring, (cnt, L, lift, col) in enumerate(((8, 0.16, 0.05, 'petal'), (6, 0.11, 0.09, 'petallit'))):
+        for j in range(cnt):
+            a = 2 * math.pi * j / cnt + ring * 0.4
+            dv = Vector((math.cos(a), math.sin(a), 0))
+            sd = up.cross(dv)
+            o = len(V)
+            for q in (fc, fc + dv * L * 0.5 + sd * L * 0.22 + up * lift * 0.5, fc + dv * L + up * lift, fc + dv * L * 0.5 - sd * L * 0.22 + up * lift * 0.5):
+                V.append(q)
+                UV.append(uvp[col])
+            F.append((o, o + 1, o + 2, o + 3))
+    o = len(V)
+    for j in range(6):
+        a = 2 * math.pi * j / 6
+        V.append(fc + Vector((math.cos(a), math.sin(a), 0)) * 0.035 + up * 0.06)
+        UV.append(uvp['eye'])
+    F.append(tuple(range(o, o + 6)))
+    return V, F, UV, png
+
+
+def build_toon_shore(sp):
+    reset()
+    rnd = random.Random(SEED * 73 + len(sp))
+    V, F, UV, png = build_toon_reed(rnd) if sp == 'toonreed' else build_toon_lily(rnd)
+    mat = image_material(sp + '_plant', png, rough=1.0)
+    mat.use_backface_culling = False
+    obj = mesh_object('plant', V, F, mat, uvs=UV)
+    tri = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    H = max(v.z for v in V)
+    return obj, None, (tri, 0), 0, H
+
+
 TOON_DEF = {
     'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
@@ -2175,6 +2335,9 @@ def main():
         bark = make_toon_palm_bark()
         trunk, crown, tri, cards = build_toon_palm(leaf, bark)
         H = 9.0
+    elif SPECIES in ('toonreed', 'toonlily'):
+        trunk, crown, tri, cards, H = build_toon_shore(SPECIES)
+        H = 3.0
     elif SPECIES in TOON_CACTI:
         trunk, crown, tri, cards, H = build_toon_cactus(SPECIES, make_toon_cactus_skin(), make_toon_cactus_flower())
         H = max(3.0, H * 1.6)
@@ -2191,7 +2354,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

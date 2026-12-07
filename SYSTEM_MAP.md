@@ -529,6 +529,23 @@ Det "fluffiga" trädet från stiliserade spel.
 - **Palmen** (`toon_palm`, 9 m, TREES): den detaljerade palmens böjda stam, lite grövre, med mjuka målade band (gamla bladfästen i två platta toner, formade som vinklar, med en mörk linje vid varje bands fot). Kronan har 16 breda gröna blad och 3 döda som hänger mot stammen, och 3–4 kokosnötter sitter under kronan. Varje blad är en remsa vikt längs mittnerven (som den detaljerade palmens) med ett målat palmblad. Småbladen är stora och överlappar, så bladet blir en sammanhängande form med fransig kant. Alla konturer ritas först och under fyllningen, så den mörka konturen syns bara runt hela bladet. Bladet har två platta toner (ljus sida och skuggsida) och några långa ljusa drag. Bladen vänds inte mot kameran, eftersom ett vikt palmblad läser som ett blad från alla håll. Hitboxen är profilen från filen. Ca 2 100 trianglar.
 - **Kaktusen** (`toon_cactus`, 4,4 m, PLANTS) är en hög pelare med två armar som böjer uppåt. **Tunnkaktusarna** (`toon_cactus_b`, 1,5 m, PLANTS) är fyra runda tunnor, och de två största har rosa blommor ovanpå. Båda är solida kroppar utan kort, med åtta rundade åsar i formen (`ribbed_tube`, mjuk skuggning) och i den målade huden (`make_toon_cactus_skin`: ljus kam, mörk fåra med en mörk linje, små gräddvita taggprickar längs kammen). Kaktusarna har `keepColors`, så de förblir kaktusgröna i alla biomer (öknens färgning skulle göra dem bruna), och de är hårda för bollen med en cylinder runt pelaren eller de största tunnorna, som stenarna. Ca 3 700 och 3 000 trianglar.
 
+### Kantväxter vid vatten (`arcade-shore.js`, `--species=toonreed|toonlily` → `trees/toon-reed.glb`, `trees/toon-lily.glb`, 2026-12)
+Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Ingen fråga ställs innan man ritar vatten.
+- **Modellerna** är små solida 3D-växter med en målad palett (ingen kortbild, ett tvåsidigt material):
+  - **Vass** (`toon_reed`, 1,6 m): en tuva av långa blad i platta steg, mörk fot och ljus spets, med några kavelduner. Den är mjuk för bollen, med profilen från filen, som en buske.
+  - **Näckrosblad** (`toon_lily`): fem runda blad med ett hack, i två gröna toner med mörk kant, och en rosa blomma. De ligger på vattnet och har ingen hitbox.
+  - Båda finns i katalogen under växter och kan placeras för hand.
+- **Placeringen** (`ShorePlants.compute`) räknas fram ur vattnet (`waterData`) och marken (`planeGeo`) var 1,5–2 m. Den är deterministisk: samma vatten ger alltid samma växter, när banan laddas, sparas eller ändras någon annanstans.
+  - **Vass** står i grupper på ett band ±1,5 m runt strandlinjen. Ett grovt brus (14 m) bestämmer var en grupp står. Med "Mycket" når vassen upp till ca 4 m ut i vattnet.
+  - **Näckrosblad** ligger 3–12 m ut, bara på stillastående vatten (inte på hav).
+  - **Stenar** ligger på landkanten, främst där landet sticker ut i vattnet (många våta punkter runt).
+  - **Aldrig på:** fairway, förgreen, green, tee eller i bunker (enligt ytan, `localGetTerrainAt`), och inte heller inom 22 m från en flagga eller 10 m från en tee.
+  - Vid hav läggs bara stenar.
+  - Tak: 1 600 vassar, 500 näckrosblad och 400 stenar.
+- **Ritas som egna typer** (`shore_reed`, `shore_lily`, `shore_stone`, `shore_stone_b`, `shore_stone_c`), som är kopior av modellerna med `shoreDecor: true` och ingen hitbox. `rebuildInstancePool` hämtar dem från `window.shoreDecor` i stället för `placedTrees`. Därför sparas de aldrig, bollen går igenom dem, redigeraren väljer dem inte (de läggs inte i `_propMeshes`) och katalogen visar dem inte. Gräset håller sig undan strandstenarna, eftersom `_rockDiscs` räknar med `shoreDecor` och `rockRadius`.
+- **Uppdatering:** när ett penseldrag med vatten eller mark är klart (`rebuildWaterMask` utan `visualOnly`), och när en bana laddas, räknas växterna om en gång efter 0,3 s (`ShorePlants.schedule`).
+- **Reglaget "Kantväxter"** i vattenverktyget har tre lägen: Av, Lite (standard) och Mycket. Det sparas med banan i `theme_data.shorePlants`. En bana som sparades innan reglaget fanns får "Lite".
+
 ### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)
 Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_toon_rocks.py [utmapp] [--kind=stone|boulder|slab|cliff|all]`):
 

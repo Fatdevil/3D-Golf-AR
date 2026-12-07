@@ -1,0 +1,187 @@
+// ================================================================
+//  SHORE PLANTS (2026-12): reeds, lily pads and stones along every shore, put there by the game itself
+//  - compute(o): where they go, worked out from the water and the ground alone (no randomness that is not the place's own: the
+//    same water gives the same plants every time the course is opened, saved or edited elsewhere). A pure function (the node tests).
+//      reeds   in clumps (a coarse noise decides where a clump is) on a band from about 1.5 m inside the water to 1.5 m onto the land
+//              (with 'lots' to about 4 m into the water)
+//      lilies  on still water (not on the sea), 3-10 m out from the shore, in small groups
+//      stones  on the land's edge, mostly where the land sticks out into the water (a point or a bend), a few anywhere
+//    Never on the fairway, foregreen, green, tee or in a bunker, and never near a hole's green or tees (playing areas stay clear).
+//  - level: 'off' | 'some' | 'lots' (the water tool's "Kantväxter"; saved with the course in theme_data.shorePlants, 'some' when
+//    a course has none). The plants are drawn as props of their own types (shore_reed, shore_lily, shore_stone*: arcade.html) from
+//    window.shoreDecor, not placedTrees: they are never saved, the ball goes through them and the editor does not pick them.
+//  Exposes window.ShorePlants (and module.exports for the tests).
+// ================================================================
+(function (root) {
+    'use strict';
+    const LEVELS = { off: 0, some: 1, lots: 2 };
+    const NO_GO = { FAIRWAY: 1, FOREGREEN: 1, GREEN: 1, TEE: 1, SAND: 1 };
+    const MAX = { reed: 1600, lily: 500, stone: 400 };
+
+    // a hash of a point and a salt to [0, 1)
+    function hash(ix, iz, salt) {
+        let h = (ix * 374761393 + iz * 668265263 + salt * 982451653) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h ^= h >>> 16;
+        return (h >>> 0) / 4294967296;
+    }
+    // smooth value noise (cells of `cell` metres)
+    function noise(x, z, cell, salt) {
+        const fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+        const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
+        const a = hash(ix, iz, salt), b = hash(ix + 1, iz, salt), c = hash(ix, iz + 1, salt), d = hash(ix + 1, iz + 1, salt);
+        return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+    }
+
+    /**
+     * o: { segs, size, ground (heights per vertex, (segs+1)^2), water (water heights, -99 none), surfaceAt(x, z) -> type,
+     *      holes: [{ x, z, r }] (playing areas to keep clear), level, ocean }
+     * returns [{ type, x, z, y, scale, rot }] in three.js metres (x, z; y the height of the plant's foot)
+     */
+    function compute(o) {
+        const lvl = LEVELS[o.level] === undefined ? 1 : LEVELS[o.level];
+        if (!lvl || !o.water || !o.ground) return [];
+        const segs = o.segs, n1 = segs + 1, step = o.size / segs, half = o.size / 2;
+        // samples about every 1.5 m
+        const k = Math.max(1, Math.round(1.5 / step)), sstep = k * step, m = Math.floor(segs / k) + 1;
+        const wet = new Uint8Array(m * m), wl = new Float32Array(m * m);
+        let any = false;
+        for (let sz = 0; sz < m; sz++) {
+            for (let sx = 0; sx < m; sx++) {
+                const i = (sz * k) * n1 + sx * k, w = o.water[i];
+                if (w > -90 && o.ground[i] < w) { wet[sz * m + sx] = 1; wl[sz * m + sx] = w; any = true; }
+            }
+        }
+        if (!any) return [];
+        // the distance in samples to the other side of the shore (land to water, water to land), up to 8
+        const LIM = 8, dist = new Uint8Array(m * m).fill(255), queue = new Int32Array(m * m);
+        let qh = 0, qt = 0;
+        for (let s = 0; s < m * m; s++) {
+            const sx = s % m, sz = (s - sx) / m;
+            for (let d = 0; d < 4; d++) {
+                const nx = sx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = sz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+                if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
+                if (wet[nz * m + nx] !== wet[s]) { dist[s] = 1; queue[qt++] = s; break; }
+            }
+        }
+        while (qh < qt) {
+            const s = queue[qh++], sx = s % m, sz = (s - sx) / m, d0 = dist[s];
+            if (d0 >= LIM) continue;
+            for (let d = 0; d < 4; d++) {
+                const nx = sx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = sz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+                if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
+                const t = nz * m + nx;
+                if (wet[t] === wet[s] && dist[t] > d0 + 1) { dist[t] = d0 + 1; queue[qt++] = t; }
+            }
+        }
+        const holes = o.holes || [];
+        const clear = function (x, z) {
+            for (let h = 0; h < holes.length; h++) { const dx = x - holes[h].x, dz = z - holes[h].z; if (dx * dx + dz * dz < holes[h].r * holes[h].r) return false; }
+            const t = o.surfaceAt ? o.surfaceAt(x, z) : null;
+            return !(t && NO_GO[t]);
+        };
+        const out = [], count = { reed: 0, lily: 0, stone: 0 };
+        const reedThr = lvl === 2 ? 0.34 : 0.48, reedP = lvl === 2 ? 0.95 : 0.8;
+        const lilyThr = lvl === 2 ? 0.45 : 0.55, lilyP = lvl === 2 ? 0.3 : 0.18;
+        const stoneP = lvl === 2 ? 0.3 : 0.18;
+        for (let sz = 0; sz < m; sz++) {
+            for (let sx = 0; sx < m; sx++) {
+                const s = sz * m + sx, d = dist[s];
+                if (d === 255) continue;
+                const gx = Math.min(segs, sx * k), gz = Math.min(segs, sz * k);
+                const jx = (hash(sx, sz, 11) - 0.5) * sstep * 0.8, jz = (hash(sx, sz, 12) - 0.5) * sstep * 0.8;
+                const x = -half + gx * step + jx, z = -half + gz * step + jz;
+                const g = o.ground[gz * n1 + gx], r = hash(sx, sz, 3);
+                // stones first: a point or a bend of the land's edge is theirs before the reeds'
+                if (!wet[s] && d === 1 && count.stone < MAX.stone) {
+                    // how much water there is round this spot (within 3 samples): a point sticking out into the water has much
+                    let w = 0, all = 0;
+                    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+                        const nx = sx + dx, nz = sz + dz;
+                        if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
+                        all++; w += wet[nz * m + nx];
+                    }
+                    const p = w / all > 0.55 ? stoneP : stoneP * 0.12;
+                    if (hash(sx, sz, 13) < p && clear(x, z)) {
+                        const v = hash(sx, sz, 14);
+                        out.push({ type: v < 0.5 ? 'shore_stone' : v < 0.8 ? 'shore_stone_b' : 'shore_stone_c', x: x, z: z, y: g,
+                                   scale: 0.6 + 0.6 * hash(sx, sz, 15), rot: hash(sx, sz, 16) * 6.283 });
+                        count.stone++;
+                        continue;
+                    }
+                }
+                if ((d === 1 || (lvl === 2 && wet[s] && d === 2)) && !o.ocean && count.reed < MAX.reed && noise(x, z, 14, 5) > reedThr && r < reedP) {
+                    if (clear(x, z)) {
+                        out.push({ type: 'shore_reed', x: x, z: z, y: g, scale: 0.7 + 0.55 * hash(sx, sz, 4), rot: hash(sx, sz, 6) * 6.283 });
+                        count.reed++;
+                    }
+                    continue;
+                }
+                if (wet[s] && !o.ocean && d >= 2 && d <= 6 && count.lily < MAX.lily && noise(x, z, 9, 7) > lilyThr && r < lilyP) {
+                    if (clear(x, z)) {
+                        out.push({ type: 'shore_lily', x: x, z: z, y: wl[s] + 0.01, scale: 1.0 + 0.7 * hash(sx, sz, 8), rot: hash(sx, sz, 9) * 6.283 });
+                        count.lily++;
+                    }
+                    continue;
+                }
+            }
+        }
+        return out;
+    }
+
+    const TYPES = ['shore_reed', 'shore_lily', 'shore_stone', 'shore_stone_b', 'shore_stone_c'];
+
+    // ── the game: the course's water and ground, the setting, the props ──────────────────────────────────────────────────
+    let level = 'some', timer = null;
+    function holesClear() {
+        const out = [];
+        (root.courseHoles || []).forEach(function (h) {
+            if (h && h.flag) out.push({ x: h.flag.x, z: h.flag.z, r: 22 });
+            if (h && h.tees) Object.keys(h.tees).forEach(function (k) { const t = h.tees[k]; if (t && typeof t.x === 'number') out.push({ x: t.x, z: t.z, r: 10 }); });
+        });
+        return out;
+    }
+    function rebuild() {
+        timer = null;
+        const geo = root.planeGeo || (typeof planeGeo !== 'undefined' ? planeGeo : null);   // eslint-disable-line no-undef
+        if (!geo || !root.waterData || !root.TERRAIN_SEGS) return;
+        const pos = geo.attributes.position.array, n = (root.TERRAIN_SEGS + 1) * (root.TERRAIN_SEGS + 1);
+        if (pos.length < n * 3 || root.waterData.length < n) return;
+        const ground = new Float32Array(n);
+        for (let i = 0; i < n; i++) ground[i] = pos[i * 3 + 2];
+        const list = compute({
+            segs: root.TERRAIN_SEGS, size: root.TERRAIN_SIZE || 600, ground: ground, water: root.waterData, level: level,
+            ocean: root.currentWaterType === 'OCEAN', holes: holesClear(),
+            surfaceAt: function (x, z) { const t = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return t ? t.type : null; }
+        });
+        root.shoreDecor = list;
+        const reg = root.ASSET_REGISTRY || {};
+        TYPES.forEach(function (type) {
+            if (!reg[type]) return;
+            const used = list.some(function (t) { return t.type === type; });
+            if (used && !root.customModels[type] && root.loadAsset) root.loadAsset(type);   // loadAsset rebuilds the type when it is in
+            else if (root.PlacedObjects && (used || (root.instancePools && root.instancePools[type]))) root.PlacedObjects.rebuild(type);
+        });
+    }
+    // after the water or the ground changed (a stroke ended, a course was loaded): once, a moment later
+    function schedule() {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(rebuild, 300);
+    }
+    function setLevel(l, quiet) {
+        level = LEVELS[l] === undefined ? 'some' : l;
+        ['off', 'some', 'lots'].forEach(function (k) {
+            const b = typeof document !== 'undefined' && document.getElementById('water-plants-btn-' + k);
+            if (!b) return;
+            const on = k === level;
+            b.style.background = on ? '#38bdf8' : '#1e293b';
+            b.style.color = on ? '#0f172a' : '#94a3b8';
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.fontWeight = on ? 'bold' : 'normal';
+        });
+        if (!quiet) { if (root.debounceSaveCourse) root.debounceSaveCourse(); schedule(); }   // saved with the course (theme_data)
+    }
+
+    root.ShorePlants = { compute: compute, rebuild: rebuild, schedule: schedule, setLevel: setLevel, getLevel: function () { return level; }, TYPES: TYPES };
+    if (typeof module !== 'undefined' && module.exports) module.exports = root.ShorePlants;
+})(typeof window !== 'undefined' ? window : this);

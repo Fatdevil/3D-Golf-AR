@@ -530,6 +530,7 @@
         wCtx.drawImage(window._waterLowResCanvas, 0, 0, 4096, 4096);
         
         if (!visualOnly && window.syncWaterVisual) window.syncWaterVisual();
+        if (!visualOnly && window.ShorePlants) window.ShorePlants.schedule();   // the shore plants follow the water (arcade-shore.js)
         waterTex.needsUpdate = true;
         window._waterMaskDirty = true;
     }

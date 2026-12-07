@@ -626,12 +626,13 @@
         // sphere, times the prop's scale). No tuft or flower grows inside a rock: the grass poked up through a flat slab. A rock placed,
         // moved or removed clears the grass (rocksChanged, called by the game's rebuild of a rock type), so the chunks are built again.
         _rockDiscs(x0, z0, size) {
-            const out = [], list = window.placedTrees, reg = window.ASSET_REGISTRY;
-            if (!list || !reg) return out;
+            const out = [], reg = window.ASSET_REGISTRY;
+            const list = (window.placedTrees || []).concat(window.shoreDecor || []);   // and the shore's stones (arcade-shore.js)
+            if (!reg) return out;
             for (let i = 0; i < list.length; i++) {
                 const t = list[i], d = reg[t.type];
                 if (!d || d.subcat !== 'ROCKS' || !d.physics) continue;
-                const r = (d.physics.radius || 0) * (t.scale || 1);
+                const r = (d.physics.radius || d.rockRadius || 0) * (t.scale || 1);
                 if (r <= 0) continue;
                 if (t.x + r < x0 || t.x - r > x0 + size || t.z + r < z0 || t.z - r > z0 + size) continue;
                 out.push(t.x, t.z, r * r);

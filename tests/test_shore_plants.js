@@ -1,0 +1,112 @@
+/**
+ * The automatic shore plants (arcade-shore.js) and their models, without a browser:
+ * 1. compute(): reeds on the shore band, lily pads out on still water, stones on the land's edge; nothing in a playing area (a hole's
+ *    green or tee, the fairway, a bunker); none on the sea but stones; 'off' gives none, 'lots' more than 'some'; the same water
+ *    gives the same plants every time.
+ * 2. The models (trees/toon-reed.glb, trees/toon-lily.glb) are light and stand on the ground; the catalogue entries and the
+ *    shore_* types in arcade.html (drawn from window.shoreDecor: no hitbox, not saved, not picked, not in the catalogue).
+ * 3. The water tool's "Kantväxter" buttons, the save and the load of the setting, the hooks (water mask, pools, grass round stones).
+ * Run: node tests/test_shore_plants.js
+ */
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const S = require(path.join(root, 'arcade-shore.js'));
+const { glbMesh } = require(path.join(root, 'tools', 'glb-mesh.js'));
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail && !ok ? '  ' + detail : ''));
+  if (!ok) failed++;
+}
+
+// a 200 x 200 m world (1 m grid): a round pond of radius 30 m at (20, 0), its bed sloping down to 1.5 m deep
+const segs = 200, size = 200, n1 = segs + 1;
+const ground = new Float32Array(n1 * n1), water = new Float32Array(n1 * n1).fill(-99);
+for (let gz = 0; gz < n1; gz++) for (let gx = 0; gx < n1; gx++) {
+  const x = -100 + gx, z = -100 + gz, d = Math.hypot(x - 20, z);
+  ground[gz * n1 + gx] = d < 30 ? -1.5 + d * 0.045 : 0.2;
+  if (d < 34) water[gz * n1 + gx] = 0;
+}
+const shore = function (o) { return Math.hypot(o.x - 20, o.z) - 30; };   // < 0 in the water
+const base = { segs: segs, size: size, ground: ground, water: water, holes: [] };
+const run = function (more) { return S.compute(Object.assign({}, base, more)); };
+const byType = function (list) { const c = {}; list.forEach(function (o) { const k = o.type.replace(/_[bc]$/, ''); c[k] = (c[k] || 0) + 1; }); return c; };
+
+console.log('placement:');
+const some = run({ level: 'some' }), lots = run({ level: 'lots' });
+const cs = byType(some), cl = byType(lots);
+check('"some" puts reeds and lily pads round a pond', cs.shore_reed > 15 && cs.shore_lily > 3, JSON.stringify(cs));
+check('"lots" puts more than "some"', cl.shore_reed > cs.shore_reed * 1.5 && cl.shore_lily >= cs.shore_lily, JSON.stringify(cl));
+check('"off" puts none', run({ level: 'off' }).length === 0);
+check('no water: none', S.compute(Object.assign({}, base, { water: new Float32Array(n1 * n1).fill(-99), level: 'lots' })).length === 0);
+const reeds = lots.filter(function (o) { return o.type === 'shore_reed'; });
+// (the samples are 2 m apart and each plant is moved up to 0.8 m off its sample)
+check('the reeds stand on the shore band (at most 5 m into the water, 3 m onto the land; "some": 3 m into it)', reeds.every(function (o) { const d = shore(o); return d > -5 && d < 3; }) && some.filter(function (o) { return o.type === 'shore_reed'; }).every(function (o) { return shore(o) > -3; }), JSON.stringify(reeds.map(shore).filter(function (d) { return d <= -5 || d >= 3; }).slice(0, 5)));
+const lilies = lots.filter(function (o) { return o.type === 'shore_lily'; });
+check('the lily pads lie out on the water (2-13 m from the shore), on its surface', lilies.length > 0 && lilies.every(function (o) { const d = shore(o); return d < -1.5 && d > -13 && Math.abs(o.y - 0.01) < 1e-6; }), JSON.stringify(lilies.map(function (o) { return [shore(o).toFixed(1), o.y]; }).slice(0, 5)));
+const stones = lots.filter(function (o) { return /^shore_stone/.test(o.type); });
+check('the stones lie on the land\'s edge', stones.every(function (o) { const d = shore(o); return d > -1 && d < 3; }), JSON.stringify(stones.map(shore)));
+check('a reed or a stone stands on the ground (the height of a grid point within 1.5 m)', reeds.concat(stones).every(function (o) {
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+    const gx = Math.round(o.x + 100) + dx, gz = Math.round(o.z + 100) + dz;
+    if (gx >= 0 && gz >= 0 && gx <= segs && gz <= segs && Math.abs(ground[gz * n1 + gx] - o.y) < 1e-6) return true;
+  }
+  return false;
+}));
+check('every plant has a size and a turn', lots.every(function (o) { return o.scale > 0.5 && o.scale < 2 && o.rot >= 0 && o.rot < 6.3; }));
+check('the same water gives the same plants', JSON.stringify(run({ level: 'lots' })) === JSON.stringify(lots));
+// a peninsula: stones mostly where the land sticks out
+const g2 = Float32Array.from(ground), w2 = Float32Array.from(water);
+for (let gz = 0; gz < n1; gz++) for (let gx = 0; gx < n1; gx++) {
+  const x = -100 + gx, z = -100 + gz;
+  if (x > 0 && x < 30 && Math.abs(z) < 3) g2[gz * n1 + gx] = 0.2;
+}
+const pen = S.compute(Object.assign({}, base, { ground: g2, water: w2, level: 'lots' })).filter(function (o) { return /^shore_stone/.test(o.type); });
+check('stones gather on a point sticking into the water', pen.filter(function (o) { return o.x > 0 && o.x < 32 && Math.abs(o.z) < 6; }).length >= 2, JSON.stringify(pen.map(function (o) { return [o.x.toFixed(0), o.z.toFixed(0)]; })));
+
+console.log('playing areas:');
+const green = run({ level: 'lots', holes: [{ x: 50, z: 0, r: 22 }] });
+check('nothing near a hole\'s green or tee', green.every(function (o) { return Math.hypot(o.x - 50, o.z) >= 22; }) && green.length < lots.length);
+const fair = run({ level: 'lots', surfaceAt: function (x, z) { return z > 0 ? 'FAIRWAY' : z < -20 ? 'SAND' : 'DEEP ROUGH'; } });
+check('nothing on the fairway or in a bunker', fair.length > 0 && fair.every(function (o) { return o.z <= 0 && o.z >= -20; }));
+['GREEN', 'TEE', 'FOREGREEN'].forEach(function (t) {
+  check('nothing on the ' + t.toLowerCase(), run({ level: 'lots', surfaceAt: function () { return t; } }).length === 0);
+});
+const sea = run({ level: 'lots', ocean: true });
+check('the sea: stones only (no reeds, no lily pads)', sea.every(function (o) { return /^shore_stone/.test(o.type); }));
+
+console.log('models:');
+const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+[['toon_reed', 'toon-reed', 1.6, 300], ['toon_lily', 'toon-lily', 0.12, 150]].forEach(function (c) {
+  const key = c[0], name = c[1];
+  const file = path.join(root, 'trees', name + '.glb');
+  if (!fs.existsSync(file)) { check(name + '.glb exists', false); return; }
+  const buf = fs.readFileSync(file);
+  const m = glbMesh(buf);
+  const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
+  check(key + ': light (' + c[3] + '-2 000 triangles, under 0.1 MB), standing on the ground', tris > c[3] && tris < 2000 && buf.length < 100 * 1024 && Math.abs(m.bbox.min[1]) < 0.02, tris + ' / ' + buf.length + ' / ' + m.bbox.min[1]);
+  const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  check(key + ': one two-sided painted material', json.materials.length === 1 && json.materials[0].doubleSided === true && !!json.materials[0].pbrMetallicRoughness.baseColorTexture);
+  const mm = new RegExp('window\\.ASSET_REGISTRY\\.' + key + ' = \\{([\\s\\S]*?)\\n    \\};').exec(html);
+  check(key + ': in the catalogue as a painted plant, picture in trees/', !!mm && mm[1].indexOf("subcat: 'PLANTS', file: 'trees/" + name + ".glb") >= 0 && /style: 'toon'/.test(mm[1]) && new RegExp('targetHeight: ' + c[2] + ',').test(mm[1]) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
+});
+check('the reeds are soft to the ball (their fitted profile), a lily pad has no hitbox', /ASSET_REGISTRY\.toon_reed = \{[\s\S]*?physics: \{"type":"profile"/.test(html) && /ASSET_REGISTRY\.toon_lily = \{[^}]*physics: \{\}/.test(html));
+check('the shore_* types copy the models with no hitbox and are marked shoreDecor', /\['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'\]\.forEach/.test(html) && /shoreDecor: true, physics: \{\}/.test(html) && /window\.ASSET_REGISTRY\['shore_' \+ src\.replace\('toon_', ''\)\] = def/.test(html));
+check('compute() uses only those types', lots.every(function (o) { return S.TYPES.indexOf(o.type) >= 0; }) && S.TYPES.length === 5);
+
+console.log('in the game:');
+check('the pools draw shoreDecor types from window.shoreDecor, and they are not picked', /\(rdef && rdef\.shoreDecor\) \? \(window\.shoreDecor \|\| \[\]\) : window\.placedTrees/.test(html) && /shoreDecor\)\) window\._propMeshes\.push\(iMesh\)/.test(html));
+check('the catalogue leaves them out', /if \(asset\.shoreDecor\) continue;/.test(html));
+check('the water tool has "Kantväxter": Av / Lite / Mycket', ['off', 'some', 'lots'].every(function (k) { return html.indexOf('id="water-plants-btn-' + k + '" onclick="ShorePlants.setLevel(\'' + k + '\')"') >= 0; }) && /<script src="arcade-shore\.js\?v=\d+"><\/script>/.test(html));
+const waterJs = fs.readFileSync(path.join(root, 'arcade-water.js'), 'utf8');
+check('a finished water or ground change moves them (rebuildWaterMask)', /if \(!visualOnly && window\.ShorePlants\) window\.ShorePlants\.schedule\(\);/.test(waterJs));
+const save = fs.readFileSync(path.join(root, 'arcade-save.js'), 'utf8'), load = fs.readFileSync(path.join(root, 'arcade-load.js'), 'utf8');
+check('the setting is saved with the course (both saves) and loaded ("some" when a course has none)', (save.match(/shorePlants: window\.ShorePlants \? window\.ShorePlants\.getLevel\(\) : undefined/g) || []).length === 2 && /ShorePlants\.setLevel\(\(arr\.theme_data && arr\.theme_data\.shorePlants\) \|\| 'some', true\)/.test(load));
+const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
+check('the grass keeps out of the shore\'s stones too', /concat\(window\.shoreDecor \|\| \[\]\)/.test(shells) && /d\.rockRadius/.test(shells));
+const i18n = fs.readFileSync(path.join(root, 'i18n.js'), 'utf8');
+check('the buttons\' texts in both languages', ['tb_shore_plants', 'tb_plants_some', 'tb_plants_lots'].every(function (k) { return (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2; }));
+
+console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
+process.exit(failed ? 1 : 0);
