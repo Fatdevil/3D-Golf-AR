@@ -4646,6 +4646,20 @@
         crownShade: true, faceCards: true,
         physics: {"type":"profile","height":10,"reach":5.36,"crownY":1.667,"trunk":{"r":0.463,"cx":-0.319,"cz":-0.262,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.658,"cx":-0.331,"cz":-0.253},{"y0":0.833,"y1":1.667,"r":0.268,"cx":-0.308,"cz":-0.271},{"y0":1.667,"y1":2.5,"r":3.389,"cx":0.04,"cz":-0.291},{"y0":2.5,"y1":3.333,"r":4.127,"cx":-0.68,"cz":-0.193},{"y0":3.333,"y1":4.167,"r":4.357,"cx":-0.224,"cz":-0.414},{"y0":4.167,"y1":5,"r":4.689,"cx":-0.112,"cz":-0.502},{"y0":5,"y1":5.833,"r":4.962,"cx":-0.024,"cz":-0.397},{"y0":5.833,"y1":6.667,"r":4.98,"cx":-0.035,"cz":-0.357},{"y0":6.667,"y1":7.5,"r":4.628,"cx":0.07,"cz":-0.213},{"y0":7.5,"y1":8.333,"r":4.18,"cx":0.296,"cz":-0.136},{"y0":8.333,"y1":9.167,"r":3.095,"cx":0.089,"cz":0.179},{"y0":9.167,"y1":10,"r":1.938,"cx":0.111,"cz":-0.339}]}
     };
+    // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
+    // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
+    // a little inside the rock's footprint (the rock is not a crown the ball passes through).
+    const toonRock = (key, name, kind, h, r, mb) => {
+        window.ASSET_REGISTRY[key] = {
+            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=1', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=1',
+            targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+            keepColors: true, physics: { type: 'cylinder', radius: r, height: h }
+        };
+    };
+    toonRock('toon_stone', 'Sten (målad)', 'stone', 0.6, 0.47, 0.1);
+    toonRock('toon_boulder', 'Stenblock (målat)', 'boulder', 1.5, 1.3, 0.1);
+    toonRock('toon_slab', 'Stenhäll (målad)', 'slab', 0.85, 1.55, 0.1);
+    toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2);
     
 
 </script>
@@ -5611,7 +5625,7 @@
     //    tones scale from it, and the result is pushed a little away from grey (the realistic tint, luminance x 1.8, washed it olive)
     //  - light: the lit colour is cut into steps of a third of the surface colour: flat bands of light and shade
     window.toonWorldUniform = window.toonWorldUniform || { value: 1 };
-    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\n';
+    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\n';
     const TOON_LIGHT_GLSL = `
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
@@ -5666,7 +5680,11 @@
     bool isGrey = !isGreenish && abs(texC.r - texC.g) < 0.1 && abs(texC.g - texC.b) < 0.1 && texC.r < 0.6;
     bool isSnow = (texC.r > 0.85 && texC.g > 0.85 && texC.b > 0.85) && abs(texC.r - texC.g) < 0.04 && abs(texC.g - texC.b) < 0.04;
     vec3 targetColor = (!isBrown && !isGrey) ? vColor.rgb : vInstanceTrunkColor;
-    if (isSnow) {
+    if (uKeepColors > 0.5) {
+        // a painted rock (registry keepColors): its own colours stay in every biome (grey stone is not trunk-brown, moss is not
+        // autumn-red); only the prop's own small tone (propVariation, near white) is multiplied in, so neighbouring rocks differ a little
+        if (min(vColor.r, min(vColor.g, vColor.b)) > 0.75) diffuseColor.rgb = texC * vColor.rgb;
+    } else if (isSnow) {
         // Keep snow white/natural
     } else {
         float tintStr = distance(targetColor, vec3(1.0, 1.0, 1.0));
@@ -5901,6 +5919,7 @@
                                 if (hasPropShader) {
                                     mat.onBeforeCompile = (shader) => {
                                         toonUniforms(shader, type);
+                                        shader.uniforms.uKeepColors = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].keepColors ? 1.0 : 0.0 };
                                         shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', TOON_LIGHT_GLSL);
                                         shader.uniforms.uCrownShade = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].crownShade ? 1.0 : 0.0 };
                                         shader.uniforms.uFaceCards = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].faceCards && mat.alphaTest > 0 ? 1.0 : 0.0 };   // the leaf cards only, not the bark
@@ -5923,6 +5942,9 @@
                                         );
                                     };
                                 }
+                                // a painted rock is a closed solid: its back faces go into the shadow map, so its own lit faces do not shadow
+                                // themselves in a fine stripe pattern (shadow acne on the big flat facets)
+                                if (window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].keepColors) mat.shadowSide = THREE.BackSide;
                                 if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) {
                                     mat.metalness = 0.0; 
                                     mat.roughness = 1.0; // 1.0 = Fully matte surface

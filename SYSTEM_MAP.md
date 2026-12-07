@@ -515,6 +515,30 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ekens kort finns två gånger i filen (fram och bak). Det andra kortet med samma mitt och samma bildruta viks ihop till noll (hörnen i mitten), så att varje kort ritas en gång.
 
+### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)
+Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_toon_rocks.py [utmapp] [--kind=stone|boulder|slab|cliff|all]`):
+
+| Nyckel | Vad | Höjd i spelet | Trianglar |
+|---|---|---|---|
+| `toon_stone` | liten sten med en mindre bredvid | 0,6 m | ca 370 |
+| `toon_boulder` | stenblock med två mindre stenar intill, mossa på toppen | 1,5 m | ca 660 |
+| `toon_slab` | flat häll med en mindre häll lutad mot sig | 0,85 m | ca 380 |
+| `toon_cliff` | klippa: en båge av höga kantiga pelare med nedfallna block vid foten | 7,5 m | ca 1 700 |
+
+**Så byggs en sten:**
+- Slumpade punkter på en tillplattad boll (pelare för klippan) slås in i sitt konvexa hölje, vilket ger de stora plana ytorna.
+- Nästan plana trianglar slås ihop till en yta, och varje kant får en fas (`bevel`, 9 %). Fasen fångar ljuset som en målad kant.
+- Varje yta får en ton efter hur den vetter och hur högt den sitter: ljus varm topp, sidor som mörknar nedåt, kall blågrå undersida, ljus kant på faserna, mossa på en del toppar (block och klippa) och en rostvarm yta här och där.
+- Tonerna ligger i en liten målad palettbild (4 × 4 rutor, mjuka penseldabbar). Varje yta får en uv-ruta i sin tons ruta, så att färgerna ligger i en textur och inte i vertexfärger (vertexfärger skulle blandas med instansfärgen i `vColor`).
+- Platta ytor (`flat shading`), ett material, inget alfa.
+
+**I spelet:**
+- `keepColors: true` gör att tinten (`PROP_TINT_GLSL`, uniformen `uKeepColors`) lämnar stenens egna färger. Bara stenens egen lilla ton (`propVariation`, nära vit) multipliceras in, så att stenar bredvid varandra skiljer sig lite. Utan flaggan blev mossan höströd och de ljusa ytorna fick kronfärgen.
+- `brightness: 0`: den vanliga emissiva extraljusen gjorde stenarna nästan lysande.
+- `shadowSide = BackSide`: en sten är en sluten kropp, så baksidorna ritas i skuggkartan. Annars fick de stora plana ytorna ett fint randmönster av egen skugga (shadow acne).
+- Bollen studsar på en hård cylinder (`physics.type: 'cylinder'`) som ligger lite innanför stenens fotavtryck. En sten är ingen krona som bollen passerar igenom.
+- `tests/test_toon_rocks.js` kontrollerar filerna, registret, cylindern mot fotavtrycket, glb-check som sten och shaderflaggan.
+
 ### Toon-stil: mättad tint och ljus i steg
 En modell med `style: 'toon'` i registret (den tecknade eken) får alltid två saker:
 - **Egen tint:** mellantonen i bilden blir biomens kronfärg, ljusare och mörkare toner skalas därifrån, och färgen dras lite bort från grått (×1,35). Den vanliga tinten (luminans ×1,8) gjorde den målade kronan olivgrå.
