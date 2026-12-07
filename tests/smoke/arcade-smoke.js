@@ -2515,6 +2515,9 @@ function serve() {
     // the Drop button (unplayable) is not for a player who has holed out: it would put a penalty on a finished hole
     const holedDrop = await cp.evaluate(function () {
       return new Promise(function (res) {
+        // the previous step holed the player out, which scheduled nextHole() in 1.5 s; on a slow CI machine it fired
+        // during the poll below and ended the round (ROUND_COMPLETE hides the mulligan): cancel it first
+        if (window.nextTurnTimeout) { clearTimeout(window.nextTurnTimeout); window.nextTurnTimeout = null; }
         appMode = 'PLAY'; window.matchSettings = Object.assign({}, window.matchSettings || {}, { mulligans: true, autoConcede: 99 });
         const p = window.players[0];
         p.holedOut = true; p.prevPos = { x: window.ballMesh.position.x, y: window.ballMesh.position.y, z: window.ballMesh.position.z };
