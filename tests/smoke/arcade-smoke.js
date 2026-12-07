@@ -2519,10 +2519,15 @@ function serve() {
         const p = window.players[0];
         p.holedOut = true; p.prevPos = { x: window.ballMesh.position.x, y: window.ballMesh.position.y, z: window.ballMesh.position.z };
         window.lastShotPlayerIndex = 0; playState = 'ROUND_IDLE';
-        setTimeout(function () {
+        // the buttons are set by arcade-rules.js's 500 ms timer: wait until it has run (on a slow CI machine one 700 ms wait was not
+        // always enough), at most 4 s
+        const t0 = Date.now();
+        (function poll() {
+          const m = document.getElementById('btn-mulligan').style.display;
+          if (m !== 'block' && Date.now() - t0 < 4000) { setTimeout(poll, 100); return; }
           const pen = p.penaltyStrokes; window.takePenaltyDrop();
-          res({ drop: document.getElementById('btn-drop').style.display, mulligan: document.getElementById('btn-mulligan').style.display, penAdded: p.penaltyStrokes - pen, dropping: !!window._pendingDrop });
-        }, 700);
+          res({ drop: document.getElementById('btn-drop').style.display, mulligan: m, penAdded: p.penaltyStrokes - pen, dropping: !!window._pendingDrop, waited: Date.now() - t0, state: playState, mode: appMode });
+        })();
       });
     });
     checks.push({ name: 'course: no Drop for a player who has holed out (the button is hidden, a call adds no penalty), the mulligan is still there', ok: holedDrop.drop === 'none' && holedDrop.mulligan === 'block' && holedDrop.penAdded === 0 && !holedDrop.dropping, detail: JSON.stringify(holedDrop) });
