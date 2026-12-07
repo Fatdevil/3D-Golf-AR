@@ -2736,6 +2736,34 @@ window.endUpperLayerEdit = function(hole, active) {
     if (active) window.attachUpperLayers(hole);
 };
 
+// The green is a base layer too (2026-12). Its restore writes the ground it captured back over its whole reach (blend + 3 m), so a
+// bunker or tee box within that reach lost its sculpting on the green's side and kept it on the other: a 0.7 m cliff across a
+// bunker 11 m from the green's edge. Every green height edit (restore, snapshot, pipeline) now first lifts the upper layers off,
+// once per run of code, and a microtask puts them back on the new ground (re-captured, re-applied) when that run is over. Async flows
+// get one lift per step, each consistent. Only when a bunker or tee box lies near enough to be touched.
+window._greenLayerHold = null;
+window.holdUpperLayersForGreen = function(hole, points) {
+    if (!hole || window._greenLayerHold === hole || typeof window.beginUpperLayerEdit !== 'function') return;
+    let pts = points || (hole.greenData && (hole.greenData.lastBuiltPoints || hole.greenData.points));
+    if (!pts || pts.length < 3) return;
+    ensureHoleBunkers(hole);
+    ensureHoleTeeBoxes(hole);
+    let reach = 30;   // the green's blend (8 m, at most ~15) + 3 m + a bunker's 4.5 m of smoothing, with room to spare
+    let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+    pts.forEach(function(p) { gx0 = Math.min(gx0, p.x); gx1 = Math.max(gx1, p.x); gz0 = Math.min(gz0, p.z); gz1 = Math.max(gz1, p.z); });
+    let near = [].concat(hole.bunkers || [], hole.teeBoxes || []).some(function(u) {
+        if (!u || !u.points || u.points.length < 3 || !u.origHeights) return false;
+        return u.points.some(function(p) { return p.x > gx0 - reach && p.x < gx1 + reach && p.z > gz0 - reach && p.z < gz1 + reach; });
+    });
+    if (!near) return;
+    if (!window.beginUpperLayerEdit(hole, true)) return;
+    window._greenLayerHold = hole;
+    Promise.resolve().then(function() {
+        window._greenLayerHold = null;
+        window.endUpperLayerEdit(hole, true);
+    });
+};
+
 // 3. Apply full fairway pipeline (Painting + Sculpting)
 window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFairway) {
     if (!hole) return;
@@ -4821,6 +4849,7 @@ window.getDenseGreenPoints = getDenseGreenPoints;
 
 // Capture baseline snapshot of natural terrain & canvas before green is built
 window.captureGreenSnapshot = function(hole, points, margin) {
+    if (window.holdUpperLayersForGreen) window.holdUpperLayersForGreen(hole, points);   // the ground under the bunkers, not their dig
     margin = Math.max(25, margin || 25);
     let densePts = getDenseGreenPoints(points);
     let pathMinX = Infinity, pathMaxX = -Infinity, pathMinZ = Infinity, pathMaxZ = -Infinity;
@@ -4992,6 +5021,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
     if (!hole || !hole.greenData) return;
     let gd = targetGd || hole.greenData;
     if (!gd || !gd.bbox) return;
+    window.holdUpperLayersForGreen(hole, gd.points);   // bunkers and tee boxes off first (put back after this run)
 
     let tension = (gd.tension !== undefined) ? gd.tension : 0.5;
     let densePts = (gd.densePts && gd.densePts.length >= 3) ? gd.densePts : ((gd.points && gd.points.length >= 3 && typeof getDenseGreenPoints === 'function') ? getDenseGreenPoints(gd.points, tension) : null);
@@ -5205,6 +5235,7 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
         let gd = hole.greenData;
         if (updateTexture === undefined) updateTexture = true;
 
+        window.holdUpperLayersForGreen(hole);   // bunkers and tee boxes off, back on the new green's ground after this run
         // 1. Reset ground vertex heights to pristine baseline (and erase old canvas footprint if updating texture)
         window.restoreGreenBase(hole, updateTexture, undefined, false);
 

@@ -101,6 +101,9 @@ const C = require('./common.js');
       const step = size / segs, half = size / 2, stride = segs + 1;
       const T = wp.tee, G = wp.greenCenter, L0 = Math.hypot(G.x - T.x, G.z - T.z), ux = (G.x - T.x) / L0, uz = (G.z - T.z) / L0;
       const sm = function (a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      // the bunkers (and tee boxes) off first and back on after: the bank is ground under them, and their dig is re-made on it
+      // (lifting the ground with the bunkers on left their saved base without the bank, a step wherever they were re-applied)
+      const layers = window.beginUpperLayerEdit(h, true);
       (h.bunkers || []).forEach(function (bk) {
         const p = bk.points || [];
         if (!p.length) return;
@@ -117,6 +120,7 @@ const C = require('./common.js');
         }
       });
       geo.attributes.position.needsUpdate = true;
+      window.endUpperLayerEdit(h, layers);
       geo.computeVertexNormals();
       if (window._terrainChunks) window._terrainChunks.syncAll();
     }
