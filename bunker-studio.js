@@ -207,15 +207,15 @@
 
             if (!isBuilt) {
                 th.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "Tryck: <b>Placera punkt</b><br>Knappen Ångra punkt: <b>tar bort den senaste</b><br>Sätt ut minst 3 punkter och tryck Skapa bunker" : "Vänsterklick: <b>Placera punkt</b><br>Högerklick: <b>Ångra punkt</b><br>Sätt ut minst 3 punkter och klicka Skapa bunker")
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? "Tap: <b>Place Point</b><br>The Undo point button: <b>removes the last one</b><br>Define shape, then Build Bunker" : "Left Click: <b>Place Point</b><br>Right Click: <b>Remove Last Point</b><br>Define shape, then Build Bunker");
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "Tryck: <b>Placera punkt</b> • Håll kvar på en boll: <b>ta bort den</b><br>Knappen Ångra punkt: <b>tar bort den senaste</b><br>Sätt ut minst 3 punkter och tryck Skapa bunker" : "Vänsterklick: <b>Placera punkt</b><br>Högerklick: <b>Ångra punkt</b><br>Sätt ut minst 3 punkter och klicka Skapa bunker")
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? "Tap: <b>Place a point</b> • Hold a ball: <b>remove it</b><br>The Undo point button: <b>removes the last one</b><br>Define shape, then Build Bunker" : "Left Click: <b>Place Point</b><br>Right Click: <b>Remove Last Point</b><br>Define shape, then Build Bunker");
                 return;
             }
 
             if (this.activeTab === 'form') {
                 th.innerHTML = isSv
-                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de stora vita golfbollarna</b> för att justera formen<br>Tryck på linjen för ny punkt • Ta bort en boll kräver mus (högerklick)" : "💡 <b>Dra de stora vita golfbollarna</b> för att justera formen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
-                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag white golf balls</b> to adjust shape<br>Tap the outline to add a point • Removing a ball needs a mouse (right-click)" : "💡 <b>Drag white golf balls</b> to adjust shape<br>Click outline to add point • Right-click ball to remove");
+                    ? ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Dra de stora vita golfbollarna</b> för att justera formen<br>Tryck på linjen för ny punkt • Håll kvar på en boll för att ta bort den" : "💡 <b>Dra de stora vita golfbollarna</b> för att justera formen<br>Klicka på linjen för ny punkt • Högerklicka på boll för att ta bort")
+                    : ((window.isTouchDevice && window.isTouchDevice()) ? "💡 <b>Drag white golf balls</b> to adjust shape<br>Tap the outline to add a point • Hold a ball to remove it" : "💡 <b>Drag white golf balls</b> to adjust shape<br>Click outline to add point • Right-click ball to remove");
             } else if (this.activeTab === 'profil') {
                 th.innerHTML = isSv
                     ? "💡 <b>Välj profil och justera djup/vall</b><br>Vrid kompassen eller dra pilen i 3D för att rikta vallen"
@@ -742,6 +742,7 @@
                                 return true;
                             }
                             this.draggingDrawNodeIndex = ptIdx;
+                            if (window.StudioLongPress) window.StudioLongPress.drawBall(e, this, ptIdx, () => { if (typeof window.updateSBBunkerControls === 'function') window.updateSBBunkerControls(); if (this.sync && this.isOpen !== false) this.sync(); });
                             if (window.controls) window.controls.enabled = false;
                             let ball = window.smartGreenSpheres[ptIdx];
                             if (ball) {
@@ -808,6 +809,8 @@
                     if (handleIdx !== undefined) {
                         this.draggingHandleIndex = handleIdx;
                         this.dragStartPoints = activeBd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
+                        if (window.StudioLongPress) window.StudioLongPress.handle(e, this, handleIdx, () => activeBd.points,
+                            (i) => this.deleteHandle(hole, activeBd, i), () => { this.rebuildHandles(hole, activeBd); });
                         if (window.controls) window.controls.enabled = false;
                         hitMesh.material = this.materials.ballActive || this.materials.ballHover;
                         hitMesh.scale.set(1.25, 1.25, 1.25);
@@ -1026,6 +1029,7 @@
         }
 
         onPointerUp(e) {
+            if (window.StudioLongPress) window.StudioLongPress.release(e);   // a press held long enough takes its ball away and ends the drag
             let wasDragging = (this.draggingHandleIndex >= 0 || this.draggingArrow || this.draggingDrawNodeIndex >= 0);
 
             // Mode 1: Finished dragging a draw node
@@ -1128,41 +1132,41 @@
                     let hitMesh = intersects[0].object;
                     let handleIdx = hitMesh.userData.handleIndex;
                     if (handleIdx !== undefined && activeBd.points) {
-                        if (activeBd.points.length <= 3) {
-                            let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-                            if (typeof window.showBuildToast === 'function') {
-                                window.showBuildToast(isSv ? '⚠️ Bunkern måste ha minst 3 punkter' : '⚠️ Bunker must have at least 3 points', '#ef4444');
-                            }
-                            return true;
-                        }
-
-                        window.saveUndoState();
-                        window.restoreBunkerBase(hole, true, activeBd);
-
-                        activeBd.points.splice(handleIdx, 1);
-
-                        let snap = window.captureBunkerSnapshot(hole, activeBd.points, 15);
-                        activeBd.bbox = snap.bbox;
-                        activeBd.origHeights = snap.origHeights;
-                        activeBd.origCanvasPixels = snap.origCanvasPixels;
-
-                        window.applyBunkerPipeline(hole, false, true, activeBd);
-                        this.rebuildHandles(hole, activeBd);
-                        this.updateLipArrow(hole, activeBd);
-
-                        if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
-                        this.sync();
-
-                        let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
-                        if (typeof window.showBuildToast === 'function') {
-                            window.showBuildToast(isSv ? '🗑️ Vit boll raderad' : '🗑️ White ball deleted', '#f87171');
-                        }
+                        this.deleteHandle(hole, activeBd, handleIdx);
                         return true;
                     }
                 }
             }
 
             return false;
+        }
+
+        // One golf ball of the built bunker taken away (right-click, or a long press on touch): at least 3 stay
+        deleteHandle(hole, activeBd, handleIdx) {
+            if (!activeBd || !activeBd.points || !activeBd.points[handleIdx]) return false;
+            let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
+            if (activeBd.points.length <= 3) {
+                if (typeof window.showBuildToast === 'function') {
+                    window.showBuildToast(isSv ? '⚠️ Bunkern måste ha minst 3 punkter' : '⚠️ Bunker must have at least 3 points', '#ef4444');
+                }
+                return false;
+            }
+            window.saveUndoState();
+            window.restoreBunkerBase(hole, true, activeBd);
+            activeBd.points.splice(handleIdx, 1);
+            let snap = window.captureBunkerSnapshot(hole, activeBd.points, 15);
+            activeBd.bbox = snap.bbox;
+            activeBd.origHeights = snap.origHeights;
+            activeBd.origCanvasPixels = snap.origCanvasPixels;
+            window.applyBunkerPipeline(hole, false, true, activeBd);
+            this.rebuildHandles(hole, activeBd);
+            this.updateLipArrow(hole, activeBd);
+            if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
+            this.sync();
+            if (typeof window.showBuildToast === 'function') {
+                window.showBuildToast(isSv ? '🗑️ Vit boll borttagen' : '🗑️ White ball removed', '#f87171');
+            }
+            return true;
         }
 
         clearHover() {

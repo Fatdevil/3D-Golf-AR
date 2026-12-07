@@ -6,6 +6,7 @@
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Ås, Kupering, Stämpel and Mät
 //   - water reflection and the shore set in one place (Vatten), with the way there from Miljö; the measure bar in Swedish
+//   - the shape studios on an iPad: Green from the first point to where the flag can stand; Tee and Bunker held balls taken away
 //   npm run smoke:trust
 const http = require('http');
 const fs = require('fs');
@@ -500,17 +501,17 @@ const status = function (page) {
       const gs = GreenStudio, h = courseHoles[currentHoleIndex], t = performance.now();
       gs.draggingHandleIndex = 2;
       gs._startLongPress({ pointerType: 'touch', timeStamp: t }, h, 2);
-      const quick = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 200 }));
-      const held = !!(gs._longPressDue && gs._longPressDue({ timeStamp: t + 700 }));
+      const quick = !!(StudioLongPress._due && StudioLongPress._due({ timeStamp: t + 200 }));
+      const held = !!(StudioLongPress._due && StudioLongPress._due({ timeStamp: t + 700 }));
       gs.onPointerUp({ timeStamp: t + 200, pointerType: 'touch' });
       // a press the system cuts short (pointercancel) or the window losing focus: nothing is taken away
       gs.draggingHandleIndex = 2;
       gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
       renderer.domElement.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 7 }));
-      const cancelled = !gs._longPressDue;
+      const cancelled = !StudioLongPress._due;
       gs._startLongPress({ pointerType: 'touch', timeStamp: performance.now() }, h, 2);
       window.dispatchEvent(new Event('blur'));
-      const blurred = !gs._longPressDue;
+      const blurred = !StudioLongPress._due;
       return new Promise(function (res) { setTimeout(function () { gs.onPointerUp({ timeStamp: performance.now() + 1, pointerType: 'touch' }); res({ quick: quick, held: held, cancelled: cancelled, blurred: blurred, n: h.greenData.points.length, dragging: gs.draggingHandleIndex }); }, 1200); });
     });
     let xy = await ballXY(2);
@@ -574,6 +575,92 @@ const status = function (page) {
     await tpage.waitForTimeout(400);
     const left = await tpage.evaluate(function () { const m = scene.getObjectByName('pinZones'); return { on: GreenPinZones.on, shown: !!(m && m.visible) }; });
     check('Flytta flagga shows where it can stand; leaving the Green Studio takes the dots away', moving.on && moving.drawn && !left.on && !left.shown, JSON.stringify({ moving: moving, left: left }));
+
+    // 11. Tee and Bunker on the iPad, the Green Studio's way: hold a ball to take it away, readable panels, no mouse asked for
+    const spage = await tctx.newPage();
+    spage.on('pageerror', function (e) { errors.push('[ipad tee/bunker] ' + e.message.slice(0, 160)); });
+    await spage.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+    await loaded(spage);
+    const scdp = await tctx.newCDPSession(spage);
+    const holdAt = async function (xy, ms) {
+      await scdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xy.x, y: xy.y }] });
+      await spage.waitForTimeout(ms);
+      await scdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await spage.waitForTimeout(800);
+    };
+    const onScreen = function (expr) {
+      return spage.evaluate(function (ex) { const m = (0, eval)(ex); const v = m.getWorldPosition(new THREE.Vector3()).project(camera); const r = renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }, expr);
+    };
+    // the press itself: a quick tap or a cancelled touch never fires, a long enough one does (by the events' own times)
+    const rule = await spage.evaluate(function () {
+      const LP = window.StudioLongPress, t = performance.now(); let fired = 0;
+      LP.start({ pointerType: 'touch', timeStamp: t }, { fire: function () { fired++; } });
+      LP.release({ timeStamp: t + 200 });
+      const tap = fired;
+      LP.start({ pointerType: 'touch', timeStamp: t }, { fire: function () { fired++; } });
+      LP.release({ timeStamp: t + 700 });
+      const held = fired - tap;
+      LP.start({ pointerType: 'touch', timeStamp: performance.now() }, { fire: function () { fired++; } });
+      renderer.domElement.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 9 }));
+      const cancelled = !LP.pending;
+      LP.start({ pointerType: 'mouse', timeStamp: t }, { fire: function () { fired++; } });
+      const mouse = !LP.pending;
+      return { tap: tap, held: held, cancelled: cancelled, mouse: mouse };
+    });
+    check('Håll kvar (all studios): a quick tap, a cancelled touch or a mouse never takes a ball away; a held press does',
+      rule.tap === 0 && rule.held === 1 && rule.cancelled && rule.mouse, JSON.stringify(rule));
+    const studios = [
+      { type: 'TEE', studio: 'TeeStudio', build: '#st-build-tee-btn', panel: 'sb-tee-controls', tabs: 'st-tab-', pts: 'getActiveTeeBox(courseHoles[currentHoleIndex])', cx: 0.5, name: 'Tee' },
+      { type: 'BUNKER', studio: 'BunkerStudio', build: '#sbk-build-bunker-btn', panel: 'sb-bunker-controls', tabs: 'sbk-tab-', pts: 'getActiveBunker(courseHoles[currentHoleIndex])', cx: 0.72, name: 'Bunker' }
+    ];
+    for (const st of studios) {
+      await spage.evaluate(function (t) { selectHoleComponent(t); }, st.type);
+      await spage.waitForTimeout(500);
+      const cx = vp.width * st.cx, cy = vp.height * 0.55;
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; await spage.touchscreen.tap(cx + Math.cos(a) * 70, cy + Math.sin(a) * 45); await spage.waitForTimeout(200); }
+      const drawHint = await spage.evaluate(function () { return document.getElementById('tool-hints').textContent; });
+      await holdAt(await onScreen('smartGreenSpheres[3]'), 900);
+      const drawn = await spage.evaluate(function () { return smartGreenPoints.length; });
+      check(st.name + ' (iPad): holding a ball while drawing takes that ball away, and the hint says so',
+        drawn === 5 && /Håll kvar på en boll/.test(drawHint) && !/klick|mus/i.test(drawHint), JSON.stringify({ drawn: drawn, hint: drawHint }));
+      await spage.touchscreen.tap(cx + 70, cy);   // the first ball again closes the shape
+      await spage.waitForTimeout(300);
+      await spage.click(st.build, { force: true });
+      await spage.waitForTimeout(1200);
+      if (st.type === 'TEE') {
+        // no flag and no fairway yet: the builder asks where the tee aims, and builds the tee box once it is set
+        const ask = await spage.evaluate(function () { const t = document.getElementById('build-toast'); return t ? t.textContent : ''; });
+        // a draft changed after the request (here: one ball moved) is not built by setting the aim point; Skapa builds it then
+        await spage.evaluate(function () { smartGreenPoints[0].x += 2; updateSmartGreenPreview(); });
+        await spage.touchscreen.tap(vp.width * 0.8, vp.height * 0.3);
+        await spage.waitForTimeout(1200);
+        const notYet = await spage.evaluate(function () { return (courseHoles[currentHoleIndex].teeBoxes || []).length; });
+        await spage.evaluate(function () { smartGreenPoints[0].x -= 2; updateSmartGreenPreview(); courseHoles[currentHoleIndex].aimPoint = null; });
+        await spage.click(st.build, { force: true });
+        await spage.waitForTimeout(1200);
+        await spage.touchscreen.tap(vp.width * 0.8, vp.height * 0.3);
+        await spage.waitForTimeout(1500);
+        const after = await spage.evaluate(function () { const h = courseHoles[currentHoleIndex]; return { boxes: (h.teeBoxes || []).length, aim: !!h.aimPoint, left: smartGreenPoints.length }; });
+        check('Tee (iPad): with no flag yet, Skapa tee box asks to tap where the tee aims, and that tee box (not one changed since) is built right after',
+          /Tryck på banan där teen ska sikta/.test(ask) && notYet === 0 && after.boxes === 1 && after.aim && after.left === 0, JSON.stringify({ ask: ask, notYet: notYet, after: after }));
+      }
+      const n0 = await spage.evaluate(function (e) { return (0, eval)(e).points.length; }, st.pts);
+      await holdAt(await onScreen(st.studio + '.handleMeshes[1]'), 900);
+      const look = await spage.evaluate(function (o) {
+        const out = [];
+        document.querySelectorAll('#' + o.panel + ' *').forEach(function (el) {
+          if (!el.offsetParent) return;
+          const own = Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+          if (own && parseFloat(getComputedStyle(el).fontSize) < 11) out.push((el.id || el.tagName) + ' ' + getComputedStyle(el).fontSize);
+        });
+        const tabs = Array.prototype.map.call(document.querySelectorAll('[id^="' + o.tabs + '"]'), function (b) { return b.scrollWidth <= b.clientWidth; });
+        const tip = Array.prototype.map.call(document.querySelectorAll('#' + o.panel + ' [data-i18n$="_tip"], #' + o.panel + ' [data-i18n$="_tip_drag"]'), function (e) { return e.textContent; }).join(' ');
+        return { n: (0, eval)(o.pts).points.length, small: out, tabsFit: tabs.length === 3 && tabs.every(Boolean), tip: tip, hint: document.getElementById('tool-hints').textContent, dragging: window[o.studio].draggingHandleIndex };
+      }, st);
+      check(st.name + ' (iPad): holding a golf ball of the built shape takes it away, the panel and hints say "håll kvar", no text under 11 px',
+        look.n === n0 - 1 && look.dragging === -1 && look.small.length === 0 && look.tabsFit && /håll kvar/i.test(look.tip) && /Håll kvar/.test(look.hint) && !/mus\b|högerklick/i.test(look.tip + look.hint),
+        JSON.stringify({ n0: n0, look: look }));
+    }
     await tctx.close();
   } catch (e) {
     check('ran without an exception', false, e.message.split('\n')[0]);
