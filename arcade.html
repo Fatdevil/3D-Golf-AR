@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=63"></script>
+<script src="terrain-shells.js?v=64"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -6189,6 +6189,7 @@
         }
         const sd = dirLight.userData.sunDir;
         if (!shadowFocus.sun.equals(sd)) { shadowFocus.sun.copy(sd); moved = true; }
+        if (window.terrainShaderUniforms && window.terrainShaderUniforms.uBkSun) window.terrainShaderUniforms.uBkSun.value.copy(sd).normalize();   // the bunker's lip shadow
         if (moved) {
             let y = 0;
             if (typeof getTerrainHeight === 'function') { const h = getTerrainHeight(shadowFocus.cx, shadowFocus.cz); if (isFinite(h)) y = h; }
@@ -6476,6 +6477,7 @@
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6].map(function () { return new THREE.Color(); }) },
+        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
         uBrushOn: { value: 0.0 },
@@ -6540,6 +6542,7 @@
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
+        shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6561,6 +6564,7 @@
             uniform float uShoreBlend;
             uniform float uDetail;
             uniform float uRoughSward;
+            uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform vec3 uGdCols[7];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -6733,21 +6737,43 @@
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
-                    // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. On sand, the painted map is read round the
-                    // pixel (8 directions, 0.5 m and 1.1 m out): next to grass a dark warm line (the cut edge), within about a metre a cool
-                    // shadow band under the lip, both in flat steps; the grass that hangs over the edge is terrain-shells.js's (lip tufts)
-                    if (gSand > 0.5 && pxm < 0.6) {
-                        float bkN = 0.0, bkF = 0.0;
-                        for (int k = 0; k < 8; k++) {
-                            vec2 bkD = vec2(cos(float(k) * 0.7853982), sin(float(k) * 0.7853982));
-                            vec3 bkC1 = texture2D(map, vUv + bkD * (0.5 / 600.0)).rgb;
-                            vec3 bkC2 = texture2D(map, vUv + bkD * (1.1 / 600.0)).rgb;
-                            bkN += dot(bkC1 - uGdCols[4], bkC1 - uGdCols[4]) > 0.0461 ? 1.0 : 0.0;
-                            bkF += dot(bkC2 - uGdCols[4], bkC2 - uGdCols[4]) > 0.0461 ? 1.0 : 0.0;
+                    // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
+                    // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
+                    // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:
+                    // 16 samples on a ring of 0.9 m round the pixel (the painted map is filtered, each sample a soft "how grassy"), the grassy
+                    // share of the ring gives the distance to a straight edge (d = R cos(pi share)) and its centre of mass the way to the grass,
+                    // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. The grass
+                    // that hangs over the edge is terrain-shells.js's (lip tufts).
+                    float bkS = 1.0 - smoothstep(0.035, 0.07, gd4);   // the pixel's own sandiness (filtered: soft at the edge)
+                    if (bkS > 0.03 && gGreen < 0.5 && (gSand > 0.5 || gType < -0.5) && pxm < 0.7) {
+                        float bkG = 0.0;
+                        vec2 bkNrm = vec2(0.0);
+                        for (int k = 0; k < 16; k++) {
+                            vec2 bkD = vec2(cos(float(k) * 0.3926991), sin(float(k) * 0.3926991));   // world x, z
+                            vec3 bkC = texture2D(map, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0)).rgb;
+                            float bkGr = smoothstep(0.035, 0.07, dot(bkC - uGdCols[4], bkC - uGdCols[4]));
+                            bkG += bkGr;
+                            bkNrm += bkD * bkGr;
                         }
-                        float bkFar = 1.0 - smoothstep(0.3, 0.6, pxm);   // far away (a pixel over 0.3-0.6 m) the band fades out: no shimmer
-                        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.8, 0.88), step(0.5, bkF) * bkFar);
-                        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.48), step(1.5, bkN) * bkFar);
+                        bkG /= 16.0;
+                        // not sand itself (the filtered seam between sand and grass): part of the face; sand: its distance to the edge
+                        float bkDist = gSand > 0.5 ? 0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5)) : 0.0;
+                        if (bkG > 0.01) {
+                            vec2 bkN = bkNrm / max(length(bkNrm), 1e-4);   // towards the grass
+                            vec3 bkSun = normalize(uBkSun);
+                            float bkSxz = length(bkSun.xz);
+                            float bkFace = bkSxz > 0.01 ? dot(bkN, bkSun.xz / bkSxz) : 0.0;   // 1: the sun stands behind the lip
+                            float bkW = 0.3 + clamp(0.3 * bkSxz / max(bkSun.y, 0.2), 0.0, 0.75) * max(bkFace, 0.0);
+                            float bkAA = max(pxm, 0.02);
+                            float bkFar = 1.0 - smoothstep(0.35, 0.7, pxm);
+                            float bkCut = (1.0 - smoothstep(0.17 - bkAA, 0.17 + bkAA, bkDist)) * bkFar;
+                            float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
+                            float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
+                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.74, 0.6, 0.45), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
+                            diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                        }
                     }
                     } else {
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;

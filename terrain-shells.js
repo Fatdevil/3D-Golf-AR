@@ -73,8 +73,8 @@
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
-            wp += lipT * vec3(c, 0.0, -s) * (t * t * h * 0.95 + 0.08);   // out over the sand, more towards the tips
-            wp.y -= lipT * t * t * h * 0.4;
+            wp += lipT * vec3(c, 0.0, -s) * (t * t * h * 1.35 + 0.12);   // out over the sand, more towards the tips
+            wp.y -= lipT * t * t * h * 0.3;                              // and drooping a little: the uncut grass arches over the face
             float bend = windLean(iBase.xz) * t * t * h;
             wp.xz += uWindDir * bend;
             wp.y -= 0.5 * bend * bend / max(h, 0.01);
@@ -650,10 +650,10 @@
         }
 
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
-        // The bunker's lip (2026-12): a row of tufts on the grass along a bunker's edge (rough, deep rough, semi-rough or foregreen
-        // next to sand), their blades leaning out over the sand, so the bunker reads as dug into the turf with the grass hanging over
-        // its edge (the ground shader paints the dark cut and the shadow under it). A lip tuft is marked by iClass + 10 and turned so its
-        // card leans towards the sand (CARD_VERT). Its share follows the rough's amount, at least a thin row.
+        // The bunker's lip (2026-12): a row of tufts on the grass along a bunker's edge (rough, deep rough or semi-rough next to sand),
+        // their blades leaning out over the sand, so the bunker reads as dug into the turf with the grass hanging over its edge (the
+        // ground shader paints the dark cut and the shadow under it). A lip tuft is marked by iClass + 10 and turned so its card leans
+        // towards the sand (CARD_VERT). Its share follows the rough's amount, at least a thin row.
         _lipTufts(x0, z0, ck, roughAmount, base, param, klass, nrm, inRock, gh) {
             const sf = this._sandFore, cls = this._cls;
             if (!sf || !cls) return;
@@ -666,7 +666,7 @@
             for (let cz = cz0; cz <= cz1; cz++) {
                 for (let cx = cx0; cx <= cx1; cx++) {
                     const i = cz * n + cx, c = cls[i];
-                    if (!(c || sf[i] === 2)) continue;   // grass of the rough family, or foregreen
+                    if (!c) continue;   // grass of the rough family (none on the foregreen: a short collar, its edge is the ground shader's cut)
                     // the way to the sand: the sum of the sand cells round it (within 2 cells)
                     let ux = 0, uz = 0;
                     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
@@ -679,11 +679,11 @@
                     ux /= L; uz /= L;
                     for (let j = 0; j < per; j++, k++) {
                         // on the cell, pushed to its sand side (the root right at the edge)
-                        const wx = -half + (cx + 0.5) * cell + ux * cell * 0.45 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(uz);
-                        const wz = -half + (cz + 0.5) * cell + uz * cell * 0.45 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(ux);
+                        const wx = -half + (cx + 0.5) * cell + ux * cell * 0.55 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(uz);
+                        const wz = -half + (cz + 0.5) * cell + uz * cell * 0.55 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(ux);
                         if (inRock && inRock(wx, wz)) continue;
                         const y = gh ? gh(wx, wz) : 0;
-                        const cl = c ? c : 3;   // foregreen: the semi-rough's colour
+                        const cl = c;
                         const h = this.roughHeight * (cl === 3 ? 0.8 : 1.15) * (0.85 + rnd(k * 5 + 1) * 0.35);   // a little longer than the grass behind (uncut at the edge)
                         const yaw = Math.atan2(-uz, ux) + (rnd(k * 5 + 2) - 0.5) * 0.6;   // the card's x towards the sand (CARD_VERT)
                         base.push(wx, y, wz);
