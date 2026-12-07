@@ -525,6 +525,10 @@ Det "fluffiga" trädet från stiliserade spel.
 - **Den tecknade björken** har också `faceCards` och `crownShade`. Ovanifrån blir den fylligare och mer målad; utan dem syntes de hängande korten från kanten och kronan såg tunn och spretig ut.
 - **Granen** fick dem inte. Med kameravända kort blev den en klumpig kon och tappade sina spretiga grenvarv från sidan.
 
+### Målad palm och målade kaktusar (`--species=toonpalm|tooncactus|tooncactusb` → `trees/toon-palm.glb`, `trees/toon-cactus*.glb`, 2026-12)
+- **Palmen** (`toon_palm`, 9 m, TREES): den detaljerade palmens böjda stam, lite grövre, med målad bark (band av gamla bladfästen i två platta toner, formade som vinklar, med en mörk linje vid varje bands fot). Kronan har färre och bredare blad: 13 gröna och 3 döda som hänger mot stammen. Varje blad är en remsa vikt längs mittnerven (som den detaljerade palmens) med ett målat palmblad: småbladen är platta drag i tre toner med mörk kontur, ljusare på ena sidan av nerven, och några har ett långt ljust drag. Bladen vänds inte mot kameran, eftersom ett vikt palmblad läser som ett blad från alla håll. Hitboxen är profilen från filen. Ca 1 430 trianglar.
+- **Kaktusen** (`toon_cactus`, 4,4 m, PLANTS) är en hög pelare med två armar som böjer uppåt. **Tunnkaktusarna** (`toon_cactus_b`, 1,1 m, PLANTS) är fyra runda tunnor, och de två största har rosa blommor ovanpå. Båda är solida kroppar utan kort, med åtta rundade åsar i formen (`ribbed_tube`, mjuk skuggning) och i den målade huden (`make_toon_cactus_skin`: ljus kam, mörk fåra med en mörk linje, små gräddvita taggprickar längs kammen). Kaktusarna har `keepColors`, så de förblir kaktusgröna i alla biomer (öknens färgning skulle göra dem bruna), och de är hårda för bollen med en cylinder runt pelaren eller de största tunnorna, som stenarna. Ca 3 700 och 3 000 trianglar.
+
 ### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)
 Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_toon_rocks.py [utmapp] [--kind=stone|boulder|slab|cliff|all]`):
 
