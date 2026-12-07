@@ -4657,17 +4657,25 @@
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
     // a little inside the rock's footprint (the rock is not a crown the ball passes through).
-    const toonRock = (key, name, kind, h, r, mb) => {
-        window.ASSET_REGISTRY[key] = {
+    // A rock with variants (B, C) places one of them at random, as the spruce does (variants / variantOf: getPlacementParams); the
+    // catalogue shows only the first.
+    const toonRock = (key, name, kind, h, r, mb, more) => {
+        window.ASSET_REGISTRY[key] = Object.assign({
             icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=1', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=1',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
             keepColors: true, physics: { type: 'cylinder', radius: r, height: h }
-        };
+        }, more || {});
     };
-    toonRock('toon_stone', 'Sten (målad)', 'stone', 0.6, 0.47, 0.1);
-    toonRock('toon_boulder', 'Stenblock (målat)', 'boulder', 1.5, 1.3, 0.1);
-    toonRock('toon_slab', 'Stenhäll (målad)', 'slab', 0.85, 1.55, 0.1);
-    toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2);
+    toonRock('toon_stone', 'Sten (målad)', 'stone', 0.6, 0.47, 0.1, { variants: ['toon_stone_b', 'toon_stone_c'] });
+    toonRock('toon_stone_b', 'Sten B (målad, avlång)', 'stone-b', 0.52, 0.45, 0.1, { variantOf: 'toon_stone' });
+    toonRock('toon_stone_c', 'Sten C (målad, tre i en hög)', 'stone-c', 0.51, 0.53, 0.1, { variantOf: 'toon_stone' });
+    toonRock('toon_boulder', 'Stenblock (målat)', 'boulder', 1.5, 1.3, 0.1, { variants: ['toon_boulder_b', 'toon_boulder_c'] });
+    toonRock('toon_boulder_b', 'Stenblock B (målat, upprätt)', 'boulder-b', 2.22, 1.01, 0.1, { variantOf: 'toon_boulder' });
+    toonRock('toon_boulder_c', 'Stenblock C (målat, kluvet)', 'boulder-c', 1.34, 1.47, 0.1, { variantOf: 'toon_boulder' });
+    toonRock('toon_slab', 'Stenhäll (målad)', 'slab', 0.85, 1.55, 0.1, { variants: ['toon_slab_b'] });
+    toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
+    toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
+    toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
     
 
 </script>

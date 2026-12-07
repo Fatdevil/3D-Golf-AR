@@ -530,6 +530,8 @@ Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_to
 | `toon_slab` | flat häll med en mindre häll lutad mot sig | 0,85 m | ca 380 |
 | `toon_cliff` | klippa: en båge av höga kantiga pelare med nedfallna block vid foten | 7,5 m | ca 1 700 |
 
+**Varianter** (som granens A/B/C): `toon_stone_b` (avlång), `toon_stone_c` (tre i en hög), `toon_boulder_b` (upprätt), `toon_boulder_c` (kluvet), `toon_slab_b` (trappsteg) och `toon_cliff_b` (låg avsats, 13 m lång). Varje variant har en egen form, inte bara andra ytor. När en sten placeras slumpas den eller en av dess varianter fram (`variants` / `variantOf`, `getPlacementParams`), och katalogen visar bara den första.
+
 **Så byggs en sten:**
 - Slumpade punkter på en tillplattad boll (pelare för klippan) slås in i sitt konvexa hölje, vilket ger de stora plana ytorna.
 - Nästan plana trianglar slås ihop till en yta, och varje kant får en fas (`bevel`, 9 %). Fasen fångar ljuset som en målad kant.

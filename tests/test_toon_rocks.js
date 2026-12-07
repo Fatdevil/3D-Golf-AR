@@ -24,7 +24,14 @@ const ROCKS = [
   ['toon_stone', 'stone', [150, 1200]],
   ['toon_boulder', 'boulder', [300, 2000]],
   ['toon_slab', 'slab', [200, 1500]],
-  ['toon_cliff', 'cliff', [800, 4000]]
+  ['toon_cliff', 'cliff', [800, 4000]],
+  // the variants, placed at random in place of the first (variants / variantOf)
+  ['toon_stone_b', 'stone-b', [100, 1200]],
+  ['toon_stone_c', 'stone-c', [150, 1200]],
+  ['toon_boulder_b', 'boulder-b', [300, 2000]],
+  ['toon_boulder_c', 'boulder-c', [300, 2000]],
+  ['toon_slab_b', 'slab-b', [200, 1500]],
+  ['toon_cliff_b', 'cliff-b', [800, 4000]]
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 check('the builder is in the repository', fs.existsSync(path.join(root, 'tools', 'rocks', 'build_toon_rocks.py')));
@@ -44,7 +51,7 @@ ROCKS.forEach(function (r) {
   check('light: ' + lim[0] + '-' + lim[1] + ' triangles', tris >= lim[0] && tris <= lim[1], String(tris));
   check('the file is under 400 kB', buf.length < 400 * 1024, String(buf.length));
   check('it stands on y = 0 (+y up)', Math.abs(m.bbox.min[1]) < 0.05 && m.bbox.max[1] > 0.3, JSON.stringify(m.bbox));
-  const mm = new RegExp("toonRock\\('" + key + "', '[^']+', '" + kind + "', ([\\d.]+), ([\\d.]+), [\\d.]+\\)").exec(html);
+  const mm = new RegExp("toonRock\\('" + key + "', '[^']+', '" + kind + "', ([\\d.]+), ([\\d.]+), [\\d.]+(, \\{[^}]*\\})?\\);").exec(html);
   check('arcade.html registers it (toonRock)', !!mm);
   if (mm) {
     const th = Number(mm[1]), rad = Number(mm[2]);
@@ -58,7 +65,7 @@ ROCKS.forEach(function (r) {
   }));
 });
 console.log('registry and shader:');
-const reg = /const toonRock = \(key, name, kind, h, r, mb\) => \{([\s\S]*?)\n    \};/.exec(html);
+const reg = /const toonRock = \(key, name, kind, h, r, mb, more\) => \{([\s\S]*?)\n    \};/.exec(html);
 check('a rock entry is a nature rock for every biome, painted, with its own colours and a cylinder', !!reg &&
   /cat: 'nature', subcat: 'ROCKS', file: 'rocks\/toon-' \+ kind \+ '\.glb/.test(reg[1]) && /biomes: \['GLOBAL'\]/.test(reg[1]) &&
   /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h \}/.test(reg[1]));
@@ -66,6 +73,11 @@ check('the toon uniforms declare uKeepColors (impostor cards and models share th
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
 check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
+const variants = { toon_stone: ['toon_stone_b', 'toon_stone_c'], toon_boulder: ['toon_boulder_b', 'toon_boulder_c'], toon_slab: ['toon_slab_b'], toon_cliff: ['toon_cliff_b'] };
+check('each rock lists its variants, and each variant names its rock (the catalogue shows only the first)', Object.keys(variants).every(function (k) {
+  const m = new RegExp("toonRock\\('" + k + "', [^\\n]*variants: \\[([^\\]]*)\\]").exec(html);
+  return m && m[1].replace(/[' ]/g, '') === variants[k].join(',') && variants[k].every(function (v) { return new RegExp("toonRock\\('" + v + "', [^\\n]*variantOf: '" + k + "'").test(html); });
+}));
 const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
 check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,300}d\.subcat !== 'ROCKS'/.test(shells) &&
   (shells.match(/const rocks = this\._rockDiscs\(x0, z0, (CARD|FLOWER)_CHUNK\);/g) || []).length === 2);

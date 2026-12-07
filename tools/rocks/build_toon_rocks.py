@@ -3,9 +3,10 @@ Painted cartoon rocks for the game (rocks/toon-*.glb): chunky faceted stones wit
 small painted palette (light warm tops, cool dark undersides, a pale rim on the chamfers, moss on some tops), the way a hand-painted
 game rock reads. No leaves and no alpha: one mesh, one material, flat faces.
 
-    python tools/rocks/build_toon_rocks.py [outdir] [--kind=stone|boulder|slab|cliff|all]      (pip install bpy pillow)
+    python tools/rocks/build_toon_rocks.py [outdir] [--kind=stone|boulder|slab|cliff|stone_b|...|all]      (pip install bpy pillow)
 Writes into outdir (default rocks/ at the repository root), per kind:
-    toon-<kind>.glb          the rock (metres, +y up as glTF has it)
+    toon-<kind>.glb          the rock (metres, +y up as glTF has it); the variants stone_b, stone_c, boulder_b, boulder_c, slab_b and
+                             cliff_b as toon-stone-b.glb and so on
     toon-<kind>-thumb.webp   the catalogue's picture (256 x 256)
 How a rock is made: random points on a squashed ball (or a stack of them, for the cliff) are wrapped in their convex hull, which gives the
 large flat facets; every edge is bevelled once (the chamfer catches the light like a painted highlight). Each face then gets a tone from the
@@ -114,7 +115,7 @@ def hull_points(rnd, n, rx, ry, rz, cx=0.0, cy=0.0, cz=0.0, flat_top=0.0, flat_b
             py = py * (1 - flat_top) + flat_top * min(py, 0.55 + rnd.uniform(-0.05, 0.05))
         if flat_bottom and py < -0.55:
             py = -0.55 - rnd.uniform(0, 0.04)
-        pts.append(Vector((cx + px * rx, cy + (py + 0.55) * ry, cz + pz * rz)))
+        pts.append(Vector((cx + px * rx, max(0.0, cy + (py + 0.55) * ry), cz + pz * rz)))   # never below the ground
     return pts
 
 
@@ -176,6 +177,31 @@ def rock_shape(kind, rnd):
             hull_into(bm, prism_points(rnd, cx, cz, r, h))
         for (bx, bz, r) in ((4.6, -1.3, 0.8), (-4.4, -0.9, 0.6), (0.6, -2.4, 0.55), (-2.4, -2.0, 0.45)):
             hull_into(bm, hull_points(rnd, 16, r, r * 0.7, r * 0.85, cx=bx, cz=bz))
+    # variants (B, C): the game places one of a rock's variants at random (variants / variantOf in the registry), so a row of the same
+    # rock is not the same stone again and again; each its own layout, not only other facets
+    elif kind == 'stone_b':    # one long stone lying on its side
+        hull_into(bm, hull_points(rnd, 26, 0.75, 0.36, 0.36))
+    elif kind == 'stone_c':    # three stones in a little heap
+        hull_into(bm, hull_points(rnd, 22, 0.42, 0.36, 0.38))
+        hull_into(bm, hull_points(rnd, 18, 0.32, 0.26, 0.3, cx=0.5, cz=-0.2))
+        hull_into(bm, hull_points(rnd, 16, 0.26, 0.2, 0.24, cx=-0.2, cz=0.48))
+    elif kind == 'boulder_b':  # an upright boulder, taller than wide, a chunk at its foot
+        hull_into(bm, hull_points(rnd, 40, 1.0, 1.6, 0.95, flat_top=0.15))
+        hull_into(bm, hull_points(rnd, 20, 0.6, 0.45, 0.55, cx=0.95, cz=0.55))
+    elif kind == 'boulder_c':  # two boulders of a size, split apart, and a small one
+        hull_into(bm, hull_points(rnd, 34, 1.15, 0.95, 1.05, flat_top=0.3))
+        hull_into(bm, hull_points(rnd, 30, 1.0, 0.85, 0.95, cx=1.75, cz=0.35, flat_top=0.3))
+        hull_into(bm, hull_points(rnd, 14, 0.4, 0.3, 0.38, cx=0.6, cz=-1.2))
+    elif kind == 'slab_b':     # two slabs stacked as a low step
+        hull_into(bm, hull_points(rnd, 30, 2.0, 0.3, 1.6, flat_top=0.6))
+        hull_into(bm, hull_points(rnd, 26, 1.3, 0.28, 1.0, cx=-0.5, cy=0.42, cz=0.2, flat_top=0.6))
+    elif kind == 'cliff_b':    # a long low ledge: a wall of columns lower and wider than the outcrop's, blocks in front
+        cols = [(-5.2, 0.4, 1.6, 2.6), (-3.5, 0.0, 1.8, 3.8), (-1.6, -0.2, 1.9, 4.4), (0.4, 0.1, 1.8, 4.0), (2.3, 0.0, 1.7, 3.5),
+                (4.0, 0.5, 1.5, 2.8), (5.4, 0.9, 1.2, 1.9), (-2.4, 1.5, 1.6, 3.2), (1.5, 1.6, 1.5, 3.0)]
+        for (cx, cz, r, h) in cols:
+            hull_into(bm, prism_points(rnd, cx, cz, r, h))
+        for (bx, bz, r) in ((-4.6, -1.8, 0.7), (3.2, -1.9, 0.6), (-0.6, -2.2, 0.5)):
+            hull_into(bm, hull_points(rnd, 16, r, r * 0.7, r * 0.85, cx=bx, cz=bz))
     else:
         raise SystemExit('unknown kind %r' % kind)
     return bm
@@ -203,7 +229,7 @@ def paint_faces(bm, kind, rnd):
         elif n.y > 0.62:
             tone = 'top'
             m = math.sin(c.x * 1.7 + moss_seed) * math.cos(c.z * 1.3 - moss_seed * 0.7) + (hf - 0.5) * 0.8
-            if kind in ('boulder', 'cliff') and m > 0.15:
+            if kind.split('_')[0] in ('boulder', 'cliff') and m > 0.15:
                 tone = 'moss' if m > 0.45 or rnd.random() < 0.5 else 'mossdark'
         elif n.y < -0.35:
             tone = 'under'
@@ -308,19 +334,22 @@ def thumb(kind, size):
     side = int(max(im.size) * 1.1)
     sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
     sq.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
-    out = os.path.join(OUT, 'toon-%s-thumb.webp' % kind)
+    out = os.path.join(OUT, 'toon-%s-thumb.webp' % kind.replace('_', '-'))
     sq.resize((256, 256), Image.LANCZOS).save(out, quality=85)
     return out
 
 
+ALL_KINDS = ['stone', 'boulder', 'slab', 'cliff', 'stone_b', 'stone_c', 'boulder_b', 'boulder_c', 'slab_b', 'cliff_b']
+
+
 def main():
-    kinds = ['stone', 'boulder', 'slab', 'cliff'] if KIND == 'all' else [KIND]
+    kinds = ALL_KINDS if KIND == 'all' else [KIND]
     palette = make_palette(os.path.join(TMP, 'rock_palette.png'), random.Random(SEED))
     report = {}
     for i, kind in enumerate(kinds):
-        rnd = random.Random(SEED * 101 + ['stone', 'boulder', 'slab', 'cliff'].index(kind))
+        rnd = random.Random(SEED * 101 + ALL_KINDS.index(kind))
         ob, tris, counts, size = build(kind, palette, rnd)
-        glb = os.path.join(OUT, 'toon-%s.glb' % kind)
+        glb = os.path.join(OUT, 'toon-%s.glb' % kind.replace('_', '-'))
         export(glb)
         th = thumb(kind, size)
         report[kind] = dict(triangles=tris, size_m=[round(v, 2) for v in size], tones=counts, glb=glb, bytes=os.path.getsize(glb), thumb=th)
