@@ -109,7 +109,21 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
-    await page.click('#tool-objects-group');
+    // (on CI's slower machine this first click has twice waited out its 30 s: it gets 60 s, and if it still cannot click it says what
+    // covers the button or why it cannot be clicked, so the next failure can be understood)
+    try {
+      await page.click('#tool-objects-group', { timeout: 60000 });
+    } catch (e) {
+      const why = await page.evaluate(function () {
+        const el = document.getElementById('tool-objects-group');
+        if (!el) return 'no #tool-objects-group';
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { rect: [r.left, r.top, r.width, r.height].map(Math.round), display: cs.display, visibility: cs.visibility, disabled: !!el.disabled,
+          top: top ? top.tagName + '#' + top.id + '.' + String(top.className).slice(0, 60) : null, loading: window._courseLoading };
+      });
+      throw new Error('the Objects button could not be clicked: ' + JSON.stringify(why) + ' (' + e.message.split('\n')[0] + ')');
+    }
     await page.waitForTimeout(200);
 
     const state = function () {
