@@ -515,6 +515,11 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ekens kort finns två gånger i filen (fram och bak). Det andra kortet med samma mitt och samma bildruta viks ihop till noll (hörnen i mitten), så att varje kort ritas en gång.
 
+### Målad buske och björken med kameravända kort (`--species=toonbush` → `trees/toon-bush.glb`, `toon_bush`, 2026-12)
+- **Busken** är lövträdets recept nära marken: en massa i mitten och en ring av fem till sex runda massor runt den, några korta stammar och inga kort på undersidan. Kort som skulle gå under marken slutar vid marken. Den är byggd i trädets skala (massor på ca 2 m), så att korten får trädets proportioner, och spelet skalar den till 1,8 m. Grönt som är djupare och kallare än trädets (`TOON_BUSH_TONES`), så att en buske framför ett träd syns som en egen form. `subcat: 'PLANTS'`, `faceCards` och `crownShade`. Hitboxen är profilen från filen (mjuk, bollen går igenom som genom en krona). Ca 510 trianglar.
+- **Den tecknade björken** har också `faceCards` och `crownShade`. Ovanifrån blir den fylligare och mer målad; utan dem syntes de hängande korten från kanten och kronan såg tunn och spretig ut.
+- **Granen** fick dem inte. Med kameravända kort blev den en klumpig kon och tappade sina spretiga grenvarv från sidan.
+
 ### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)
 Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_toon_rocks.py [utmapp] [--kind=stone|boulder|slab|cliff|all]`):
 

@@ -31,12 +31,13 @@ const SPECIES = [
   ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls)
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
-  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000]   // the painted broadleaf tree (round masses of cards that face the camera)
+  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
+  ['toon_bush', 'toon-bush', 'toonbush', 400, 'PLANTS']   // the painted bush (the same masses low to the ground)
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
 SPECIES.forEach(function (sp) {
-  const key = sp[0], name = sp[1], pre = sp[2], minTris = sp[3];
+  const key = sp[0], name = sp[1], pre = sp[2], minTris = sp[3], subcat = sp[4] || 'TREES';
   console.log(key + ':');
   const file = path.join(root, 'trees', name + '.glb');
   if (!fs.existsSync(file)) { check(name + '.glb exists', false); return; }
@@ -63,7 +64,7 @@ SPECIES.forEach(function (sp) {
     const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox });
     delete fit.triangles;
     check('its hitbox is the profile fitted from the file (re-run the fit when the tree changes)', JSON.stringify(fit) === JSON.stringify(phys), HF.describe(fit) + ' vs ' + HF.describe(phys));
-    check('a nature tree for every biome, file and picture in trees/', body.indexOf("cat: 'nature', subcat: 'TREES', file: 'trees/" + name + ".glb") >= 0 && /biomes: \['GLOBAL'\]/.test(body) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
+    check('a nature ' + subcat.toLowerCase() + ' entry for every biome, file and picture in trees/', body.indexOf("cat: 'nature', subcat: '" + subcat + "', file: 'trees/" + name + ".glb") >= 0 && /biomes: \['GLOBAL'\]/.test(body) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
   }
   // the admin page's own check of an uploaded tree: loadable and not failed (a warning is allowed, it is advice)
   pending.push(GC.check(buf, { kind: 'tree' }).then(function (r) {
@@ -74,7 +75,7 @@ SPECIES.forEach(function (sp) {
 // the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
 // declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
 console.log('toon style:');
-check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));

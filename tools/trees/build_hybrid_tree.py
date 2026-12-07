@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf'}.get(SPECIES, 'hybrid-' + SPECIES)
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonbush': 'toon-bush'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -1524,6 +1524,9 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     elif sp == 'toonleaf':
         T, extra = grow_leaftree(rnd)
         cards = toon_leaf_cards
+    elif sp == 'toonbush':
+        T, extra = grow_bush(rnd)
+        cards = toon_bush_cards
     else:
         T, extra = grow_spruce(rnd, sp)
         cards = toon_spruce_cards
@@ -1658,12 +1661,90 @@ def toon_leaf_cards(blobs, rnd):
     return V, F, UV, N
 
 
+# ─── a painted bush (--species=toonbush → toon-bush.glb) ──────────────────────────────────────────────────────────────
+# The broadleaf tree's recipe low to the ground: five to seven round masses side by side and on top of each other, no trunk to speak of
+# (a few short stems), cards that face the camera in the game (faceCards). Built at the tree's scale (masses about 2 m) so the cards
+# keep the tree's proportions; the game scales it to the registry's height. A deeper, cooler green than the tree, so a bush in front of
+# a tree reads as its own shape.
+TOON_BUSH_TONES = ('#2c5432', '#386538', '#47753e', '#5f8a47')
+
+
+def render_toon_bush_clump(variant, path):
+    """The broadleaf tree's round clump in the bush's tones, smaller lobes (a denser leaf)."""
+    rnd = random.Random(8600 + variant)
+    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.02, 0)), 0.24)]
+    n = 7 + rnd.randint(0, 2)
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(n):
+        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.25, 0.25)
+        off = rnd.uniform(0.2, 0.25)
+        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.92 - 0.02, 0)), rnd.uniform(0.1, 0.14)))
+
+    def stroke(x, y, c, r, edge, rnd):
+        if edge > 0.8:
+            return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.4, 0.4), rnd.uniform(0.06, 0.1)
+        return -math.pi / 2 + 0.9 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.045, 0.07)
+    painted_clump(path, rnd, circles, TOON_BUSH_TONES, '#1a3320', 1400, stroke, None, light=(-0.2, 0.4, 0.9), dab_w=0.4)
+
+
+def grow_bush(rnd):
+    """A few short stems from the ground into the masses; returns the tubes and the masses [(centre, radius)], the lowest resting near
+    the ground."""
+    T = Tubes()
+    blobs = [(Vector((0, 0, 2.3)), 2.2)]
+    n = 5 + rnd.randint(0, 1)
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(n):
+        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.3, 0.3)
+        d = rnd.uniform(2.5, 3.1)
+        blobs.append((Vector((math.cos(a) * d, math.sin(a) * d * 0.85, rnd.uniform(1.15, 1.45))), rnd.uniform(1.7, 2.1)))
+    for c, r in blobs:
+        base = Vector((c.x * 0.25 + rnd.uniform(-0.2, 0.2), c.y * 0.25 + rnd.uniform(-0.2, 0.2), 0.05))   # its cap stays above the ground
+        pts = bez(base, base + Vector((0, 0, 0.6)), c * 0.6 + Vector((0, 0, 0.3)), c * 0.85, 5)
+        T.add(pts, [0.13 * (1 - 0.7 * i / 5) for i in range(6)], 5)
+    return T, blobs
+
+
+def toon_bush_cards(blobs, rnd):
+    """The broadleaf tree's cards over the bush's masses: none underneath, none below the ground."""
+    V, F, UV, N = [], [], [], []
+    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
+    up = Vector((0, 0, 1))
+    for bi, (c, r) in enumerate(blobs):
+        n = int(round(6.0 * r * r))
+        for i in range(n):
+            z = 1 - 2 * (i + 0.5) / n
+            ph = i * 2.39996 + bi * 1.3
+            rz = math.sqrt(max(0.0, 1 - z * z))
+            nrm = Vector((math.cos(ph) * rz, math.sin(ph) * rz, z))
+            nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
+            if nrm.z < -0.55:
+                continue
+            q = c + nrm * r * rnd.uniform(0.78, 0.95)
+            if any((q - c2).length < r2 * 0.62 for j, (c2, r2) in enumerate(blobs) if j != bi):
+                continue
+            s = rnd.uniform(1.6, 2.1) * (0.8 + 0.1 * r)
+            if q.z < 0.35:
+                continue
+            sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
+            b = (up - nrm * up.dot(nrm))
+            b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
+            a = b.cross(nrm)
+            o = len(V)
+            push_card_single(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), sn)
+            for k in range(o, len(V)):                   # a low card ends at the ground (the game stands the model on its lowest point)
+                if V[k].z < 0.0:
+                    V[k] = Vector((V[k].x, V[k].y, 0.0))
+    return V, F, UV, N
+
+
 TOON_DEF = {
     'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
     'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
     'toonleaf': dict(render=render_toon_leaf_clump, bark=make_toon_leaf_bark, H=10.0),
+    'toonbush': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=5.0),
 }
 
 SPECIES_DEF = {
@@ -1752,7 +1833,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonbush)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

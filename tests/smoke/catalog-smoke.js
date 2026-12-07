@@ -160,16 +160,18 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
       return { seen: Object.keys(seen).sort(), birch: Object.keys(birch) };
     });
     check('the spruce: one card, and it places A, B or C at random', !s.cards.some(function (c) { return /^toon_spruce_/.test(c.key); }) && vp.seen.join() === 'toon_spruce,toon_spruce_b,toon_spruce_c' && vp.birch.join() === 'toon_birch', JSON.stringify(vp));
-    // the cartoon oak's crown gets its depth and per-card variation when it loads (crownShade); the birch, without the flag, does not
+    // the cartoon oak's crown gets its depth and per-card variation when it loads (crownShade); the spruce, without the flag, does not;
+    // the birch has both flags (its cards face the camera too)
     const cs = await page.evaluate(async function () {
       const ld = function (t) { return new Promise(function (r) { window.loadAsset(t, r); setTimeout(r, 30000); }); };
-      await ld('toon_oak'); await ld('toon_birch');
+      await ld('toon_oak'); await ld('toon_birch'); await ld('toon_spruce');
       const attrs = function (t) { const a = []; if (window.customModels[t] && window.customModels[t].traverse) window.customModels[t].traverse(function (o) { if (o.isMesh && o.geometry.attributes.crownShade) a.push(o.geometry.attributes.crownShade); }); return a; };
-      const oak = attrs('toon_oak'), birch = attrs('toon_birch');
-      if (!oak.length) return { oak: 0, birch: birch.length };
+      const oak = attrs('toon_oak'), spruce = attrs('toon_spruce');
+      let birchCards = 0; window.customModels.toon_birch.traverse(function (o) { if (o.isMesh && o.geometry.attributes.cardCorner && o.geometry.attributes.crownShade) birchCards++; });
+      if (!oak.length) return { oak: 0, spruce: spruce.length, birchCards: birchCards };
       const d = oak[0].array; let lo = 9, hi = -9, vlo = 9, vhi = -9;
       for (let i = 0; i < d.length; i += 2) { lo = Math.min(lo, d[i]); hi = Math.max(hi, d[i]); vlo = Math.min(vlo, d[i + 1]); vhi = Math.max(vhi, d[i + 1]); }
-      return { oak: oak.length, birch: birch.length, depth: [+lo.toFixed(2), +hi.toFixed(2)], vari: [+vlo.toFixed(2), +vhi.toFixed(2)] };
+      return { oak: oak.length, spruce: spruce.length, birchCards: birchCards, depth: [+lo.toFixed(2), +hi.toFixed(2)], vari: [+vlo.toFixed(2), +vhi.toFixed(2)] };
     });
     // the painted broadleaf tree: its leaf cards know their centre and corners (they face the camera), the bark does not, and the crown's
     // shadow pass turns them to the sun (a depth material of its own, drawn from both sides)
@@ -196,7 +198,7 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     });
     check('the cartoon oak: its cards face the camera, each card once (the back copy folded away), and face the sun in the shadow pass', fo && fo.cards > 100 && fo.folded * 2 === fo.cards && fo.depthMat, JSON.stringify(fo));
     check('the painted broadleaf tree: its leaf cards face the camera (centre and corners), the bark does not, and they face the sun in the shadow pass', fc.leaf === 1 && fc.bark >= 1 && fc.depthMat && fc.shadowSide === 2 && fc.corner > 0.6 && fc.corner < 2, JSON.stringify(fc));
-    check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; not on the birch', cs.oak === 1 && cs.birch === 0 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
+    check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; on the birch (whose cards face the camera), not on the spruce', cs.oak === 1 && cs.spruce === 0 && cs.birchCards === 1 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
     // the rest of this test counts the mocked library: the built-in models are taken out
     await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');

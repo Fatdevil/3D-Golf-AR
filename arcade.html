@@ -4615,6 +4615,7 @@
     window.ASSET_REGISTRY.toon_birch = {
         icon: '🌳', name: 'Björk (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-birch.glb?v=1', thumbnail: 'trees/toon-birch-thumb.webp?v=1',
         targetHeight: 13, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.50, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,   // (2026-12) fuller from above: no hanging card is seen edge-on
         physics: {"type":"profile","height":13,"reach":4.788,"crownY":1.083,"trunk":{"r":0.266,"cx":-0.204,"cz":0.235,"h":1.083,"guessed":false},"slices":[{"y0":0,"y1":1.083,"r":0.266,"cx":-0.204,"cz":0.235},{"y0":1.083,"y1":2.167,"r":2.295,"cx":-0.053,"cz":-0.271},{"y0":2.167,"y1":3.25,"r":3.124,"cx":-0.163,"cz":0.284},{"y0":3.25,"y1":4.333,"r":3.631,"cx":-0.122,"cz":-0.151},{"y0":4.333,"y1":5.417,"r":3.972,"cx":-0.05,"cz":-0.038},{"y0":5.417,"y1":6.5,"r":4.185,"cx":-0.083,"cz":0.591},{"y0":6.5,"y1":7.583,"r":4.363,"cx":-0.035,"cz":0.063},{"y0":7.583,"y1":8.667,"r":4.494,"cx":-0.039,"cz":0.292},{"y0":8.667,"y1":9.75,"r":4.581,"cx":-0.159,"cz":0.103},{"y0":9.75,"y1":10.833,"r":4.408,"cx":0.142,"cz":0.061},{"y0":10.833,"y1":11.917,"r":4.026,"cx":-0.032,"cz":-0.246},{"y0":11.917,"y1":13,"r":3.674,"cx":0.198,"cz":0.66}]}
     };
     window.ASSET_REGISTRY.toon_spruce = {
@@ -4645,6 +4646,13 @@
         targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.4, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true,
         physics: {"type":"profile","height":10,"reach":5.36,"crownY":1.667,"trunk":{"r":0.463,"cx":-0.319,"cz":-0.262,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.658,"cx":-0.331,"cz":-0.253},{"y0":0.833,"y1":1.667,"r":0.268,"cx":-0.308,"cz":-0.271},{"y0":1.667,"y1":2.5,"r":3.389,"cx":0.04,"cz":-0.291},{"y0":2.5,"y1":3.333,"r":4.127,"cx":-0.68,"cz":-0.193},{"y0":3.333,"y1":4.167,"r":4.357,"cx":-0.224,"cz":-0.414},{"y0":4.167,"y1":5,"r":4.689,"cx":-0.112,"cz":-0.502},{"y0":5,"y1":5.833,"r":4.962,"cx":-0.024,"cz":-0.397},{"y0":5.833,"y1":6.667,"r":4.98,"cx":-0.035,"cz":-0.357},{"y0":6.667,"y1":7.5,"r":4.628,"cx":0.07,"cz":-0.213},{"y0":7.5,"y1":8.333,"r":4.18,"cx":0.296,"cz":-0.136},{"y0":8.333,"y1":9.167,"r":3.095,"cx":0.089,"cz":0.179},{"y0":9.167,"y1":10,"r":1.938,"cx":0.111,"cz":-0.339}]}
+    };
+    // The painted bush (2026-12, --species=toonbush): the broadleaf tree's round masses low to the ground, cards that face the camera
+    window.ASSET_REGISTRY.toon_bush = {
+        icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=1', thumbnail: 'trees/toon-bush-thumb.webp?v=1',
+        targetHeight: 1.8, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.35, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,
+        physics: {"type":"profile","height":1.8,"reach":2.141,"crownY":0,"trunk":{"r":0.232,"cx":0.017,"cz":-0.187,"h":0.72,"guessed":true},"slices":[{"y0":0,"y1":0.15,"r":1.855,"cx":0.017,"cz":-0.187},{"y0":0.15,"y1":0.3,"r":1.877,"cx":0.03,"cz":-0.193},{"y0":0.3,"y1":0.45,"r":1.901,"cx":0.019,"cz":-0.165},{"y0":0.45,"y1":0.6,"r":1.934,"cx":0.053,"cz":-0.097},{"y0":0.6,"y1":0.75,"r":1.922,"cx":0.003,"cz":-0.219},{"y0":0.75,"y1":0.9,"r":1.915,"cx":0.037,"cz":-0.195},{"y0":0.9,"y1":1.05,"r":1.862,"cx":-0.011,"cz":-0.145},{"y0":1.05,"y1":1.2,"r":1.752,"cx":0.013,"cz":-0.192},{"y0":1.2,"y1":1.35,"r":1.607,"cx":0.012,"cz":-0.127},{"y0":1.35,"y1":1.5,"r":1.455,"cx":-0.063,"cz":0.349},{"y0":1.5,"y1":1.65,"r":0.761,"cx":0.015,"cz":-0.064},{"y0":1.65,"y1":1.8,"r":0.58,"cx":0.055,"cz":-0.058}]}
     };
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
