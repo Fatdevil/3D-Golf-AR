@@ -32,7 +32,9 @@ const SPECIES = [
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
   ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
-  ['toon_bush', 'toon-bush', 'toonbush', 400, 'PLANTS']   // the painted bush (the same masses low to the ground)
+  ['toon_bush', 'toon-bush', 'toonbush', 300, 'PLANTS'],   // the painted bush (the same masses low to the ground)
+  ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 300, 'PLANTS'],   // its flowering form
+  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 300, 'PLANTS']   // the low edge bush
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -75,7 +77,7 @@ SPECIES.forEach(function (sp) {
 // the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
 // declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
 console.log('toon style:');
-check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));

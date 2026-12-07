@@ -31,8 +31,8 @@ SEED = int(os.environ.get('ROCK_SEED', '11'))
 
 # the palette (sRGB): one cell per tone, 4 x 4 cells in a 512 x 512 picture. The game reads the picture as it is (useAuthoredColors).
 TONES = [
-    ('rim', '#bcb29c'),      # the chamfers that face up: a pale painted edge
-    ('top', '#9d9480'),      # faces that look up
+    ('rim', '#ada38e'),      # the chamfers that face up: a pale painted edge
+    ('top', '#8f8674'),      # faces that look up
     ('upper', '#8f877c'),    # steep faces, high up
     ('side', '#7a746f'),     # steep faces
     ('lower', '#625f66'),    # steep faces low down

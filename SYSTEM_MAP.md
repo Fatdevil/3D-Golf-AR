@@ -517,6 +517,9 @@ Det "fluffiga" trädet från stiliserade spel.
 
 ### Målad buske och björken med kameravända kort (`--species=toonbush` → `trees/toon-bush.glb`, `toon_bush`, 2026-12)
 - **Busken** är lövträdets recept nära marken: en massa i mitten och en ring av fem till sex runda massor runt den, några korta stammar och inga kort på undersidan. Kort som skulle gå under marken slutar vid marken. Den är byggd i trädets skala (massor på ca 2 m), så att korten får trädets proportioner, och spelet skalar den till 1,8 m. Grönt som är djupare och kallare än trädets (`TOON_BUSH_TONES`), så att en buske framför ett träd syns som en egen form. `subcat: 'PLANTS'`, `faceCards` och `crownShade`. Hitboxen är profilen från filen (mjuk, bollen går igenom som genom en krona). Ca 510 trianglar.
+- **Lugnare massor** (2026-12, andra rundan): en klump är nu fem till sex stora lober i stället för åtta till tio små, och korten är färre och större (4,2·r² per massa, 2,1–2,6 m). Busken såg annars "pärlig" ut, som många små bollar.
+- **Blommande buske** (`toon_bush_flower`, `--species=toonbushflower`): samma buske med ljust rosa blommor, fem rundade kronblad runt ett gult öga, målade på klumparnas ljusa översida. Blommorna är stora nog att synas på ett par tiotal meter. Den är vintergrön och har `keepColors`, så blommorna och bladen behåller sina färger i alla biomer.
+- **Låg kantbuske** (`toon_bush_low`, `--species=toonbushlow`, 0,9 m): en kort rad låga massor med en andra rad lite bakom, för kanter och rabatter.
 - **Den tecknade björken** har också `faceCards` och `crownShade`. Ovanifrån blir den fylligare och mer målad; utan dem syntes de hängande korten från kanten och kronan såg tunn och spretig ut.
 - **Granen** fick dem inte. Med kameravända kort blev den en klumpig kon och tappade sina spretiga grenvarv från sidan.
 

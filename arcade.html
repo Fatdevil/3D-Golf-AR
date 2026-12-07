@@ -4649,10 +4649,24 @@
     };
     // The painted bush (2026-12, --species=toonbush): the broadleaf tree's round masses low to the ground, cards that face the camera
     window.ASSET_REGISTRY.toon_bush = {
-        icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=1', thumbnail: 'trees/toon-bush-thumb.webp?v=1',
+        icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=2', thumbnail: 'trees/toon-bush-thumb.webp?v=2',
         targetHeight: 1.8, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.35, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true,
-        physics: {"type":"profile","height":1.8,"reach":2.141,"crownY":0,"trunk":{"r":0.232,"cx":0.017,"cz":-0.187,"h":0.72,"guessed":true},"slices":[{"y0":0,"y1":0.15,"r":1.855,"cx":0.017,"cz":-0.187},{"y0":0.15,"y1":0.3,"r":1.877,"cx":0.03,"cz":-0.193},{"y0":0.3,"y1":0.45,"r":1.901,"cx":0.019,"cz":-0.165},{"y0":0.45,"y1":0.6,"r":1.934,"cx":0.053,"cz":-0.097},{"y0":0.6,"y1":0.75,"r":1.922,"cx":0.003,"cz":-0.219},{"y0":0.75,"y1":0.9,"r":1.915,"cx":0.037,"cz":-0.195},{"y0":0.9,"y1":1.05,"r":1.862,"cx":-0.011,"cz":-0.145},{"y0":1.05,"y1":1.2,"r":1.752,"cx":0.013,"cz":-0.192},{"y0":1.2,"y1":1.35,"r":1.607,"cx":0.012,"cz":-0.127},{"y0":1.35,"y1":1.5,"r":1.455,"cx":-0.063,"cz":0.349},{"y0":1.5,"y1":1.65,"r":0.761,"cx":0.015,"cz":-0.064},{"y0":1.65,"y1":1.8,"r":0.58,"cx":0.055,"cz":-0.058}]}
+        physics: {"type":"profile","height":1.8,"reach":2.174,"crownY":0,"trunk":{"r":0.238,"cx":0.095,"cz":-0.163,"h":0.72,"guessed":true},"slices":[{"y0":0,"y1":0.15,"r":1.83,"cx":0.095,"cz":-0.163},{"y0":0.15,"y1":0.3,"r":1.865,"cx":0.062,"cz":-0.143},{"y0":0.3,"y1":0.45,"r":1.91,"cx":0.034,"cz":-0.132},{"y0":0.45,"y1":0.6,"r":1.933,"cx":0.104,"cz":-0.082},{"y0":0.6,"y1":0.75,"r":1.986,"cx":0.107,"cz":-0.155},{"y0":0.75,"y1":0.9,"r":1.96,"cx":0.065,"cz":-0.127},{"y0":0.9,"y1":1.05,"r":1.849,"cx":0.083,"cz":-0.085},{"y0":1.05,"y1":1.2,"r":1.786,"cx":0.055,"cz":-0.207},{"y0":1.2,"y1":1.35,"r":1.643,"cx":0.076,"cz":-0.072},{"y0":1.35,"y1":1.5,"r":1.289,"cx":0.212,"cz":-0.299},{"y0":1.5,"y1":1.65,"r":0.798,"cx":0.044,"cz":0.008},{"y0":1.65,"y1":1.8,"r":0.623,"cx":0.066,"cz":-0.094}]}
+    };
+    // its flowering form (pale pink blossoms painted into the clumps; evergreen, so it keeps its own colours in every biome) and a low,
+    // long bush for edges (a row of masses)
+    window.ASSET_REGISTRY.toon_bush_flower = {
+        icon: '🌸', name: 'Blommande buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush-flower.glb?v=2', thumbnail: 'trees/toon-bush-flower-thumb.webp?v=2',
+        targetHeight: 1.8, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.4, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, keepColors: true,
+        physics: {"type":"profile","height":1.8,"reach":2.148,"crownY":0,"trunk":{"r":0.241,"cx":0.05,"cz":-0.095,"h":0.72,"guessed":true},"slices":[{"y0":0,"y1":0.15,"r":1.837,"cx":0.05,"cz":-0.095},{"y0":0.15,"y1":0.3,"r":1.857,"cx":0.026,"cz":-0.103},{"y0":0.3,"y1":0.45,"r":1.952,"cx":0.05,"cz":-0.19},{"y0":0.45,"y1":0.6,"r":2.005,"cx":0.056,"cz":-0.127},{"y0":0.6,"y1":0.75,"r":1.982,"cx":0.066,"cz":-0.097},{"y0":0.75,"y1":0.9,"r":1.921,"cx":0.047,"cz":-0.042},{"y0":0.9,"y1":1.05,"r":1.793,"cx":0.061,"cz":-0.146},{"y0":1.05,"y1":1.2,"r":1.741,"cx":0.052,"cz":-0.178},{"y0":1.2,"y1":1.35,"r":1.573,"cx":0.254,"cz":-0.079},{"y0":1.35,"y1":1.5,"r":1.208,"cx":0.322,"cz":-0.285},{"y0":1.5,"y1":1.65,"r":0.783,"cx":-0.015,"cz":-0.081},{"y0":1.65,"y1":1.8,"r":0.651,"cx":-0.016,"cz":-0.085}]}
+    };
+    window.ASSET_REGISTRY.toon_bush_low = {
+        icon: '🌿', name: 'Låg buske, kant (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush-low.glb?v=1', thumbnail: 'trees/toon-bush-low-thumb.webp?v=1',
+        targetHeight: 0.9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.35, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,
+        physics: {"type":"profile","height":0.9,"reach":1.883,"crownY":0,"trunk":{"r":0.195,"cx":0.002,"cz":0.187,"h":0.36,"guessed":true},"slices":[{"y0":0,"y1":0.075,"r":1.549,"cx":0.002,"cz":0.187},{"y0":0.075,"y1":0.15,"r":1.585,"cx":0.032,"cz":0.08},{"y0":0.15,"y1":0.225,"r":1.596,"cx":0.016,"cz":0.063},{"y0":0.225,"y1":0.3,"r":1.585,"cx":0.011,"cz":0.078},{"y0":0.3,"y1":0.375,"r":1.607,"cx":0,"cz":0.252},{"y0":0.375,"y1":0.45,"r":1.629,"cx":0,"cz":0.254},{"y0":0.45,"y1":0.525,"r":1.588,"cx":0.001,"cz":0.127},{"y0":0.525,"y1":0.6,"r":1.567,"cx":0.025,"cz":0.199},{"y0":0.6,"y1":0.675,"r":1.533,"cx":-0.01,"cz":0.15},{"y0":0.675,"y1":0.75,"r":1.472,"cx":0.039,"cz":-0.03},{"y0":0.75,"y1":0.825,"r":1.399,"cx":0.036,"cz":0.033},{"y0":0.825,"y1":0.9,"r":1.18,"cx":-0.145,"cz":0.041}]}
     };
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
@@ -4661,7 +4675,7 @@
     // catalogue shows only the first.
     const toonRock = (key, name, kind, h, r, mb, more) => {
         window.ASSET_REGISTRY[key] = Object.assign({
-            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=1', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=1',
+            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=2', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=2',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
             keepColors: true, physics: { type: 'cylinder', radius: r, height: h }
         }, more || {});
