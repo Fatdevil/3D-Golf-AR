@@ -106,7 +106,9 @@ const status = function (page) {
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
 
-    // 1. the save status
+    // 1. the save status (a new course is saved once as it opens: on CI's slower machine that save was still running when the status was
+    // read, so wait until it is done, at most 30 s)
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     let s = await status(page);
     check('a new course: "Sparad lokalt" (it is on this device only)', s.state === 'local' && s.text === 'Sparad lokalt' && /Spara utkast eller Publicera/.test(s.title), JSON.stringify(s));
     await page.evaluate(function () { window.debounceSaveCourse(400); });
@@ -382,7 +384,8 @@ const status = function (page) {
     await page.evaluate(function () { window.BuilderCommands.open(); });
     await page.fill('#cmdp-input', 'testputt');
     await page.press('#cmdp-input', 'Enter');
-    await page.waitForTimeout(400);
+    // (a fixed 400 ms was not always enough on CI: wait until the test putt is on, at most 10 s; the check below still fails if it never is)
+    await page.waitForFunction(function () { return window.GreenTestPutt.on && window.GreenStudio.activeTab === 'lutning'; }, null, { timeout: 10000 }).catch(function () {});
     const viaSearch = await page.evaluate(function () { return { found: true, tab: window.GreenStudio.activeTab, on: window.GreenTestPutt.on, open: window.GreenStudio.isOpen }; });
     check('Testputt from the search: the Green step opens on Lutning with the balls ready to be placed', viaSearch.found && viaSearch.open && viaSearch.tab === 'lutning' && viaSearch.on, JSON.stringify(viaSearch));
 
