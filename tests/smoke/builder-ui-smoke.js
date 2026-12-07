@@ -616,8 +616,8 @@ async function setupContext(browser, viewport, extraOpts) {
 
   currentStep = 'draft-tee-aim';
   // Bug fix: asking for the aim point keeps the tee points already drawn. A hole without flag, aim point or fairway:
-  // 3 tee points -> Create Tee Box sends the builder to the aim point -> the click on the map sets it -> back on Tee
-  // the same 3 points are there and build the tee box
+  // 3 tee points -> Create Tee Box sends the builder to the aim point -> the click on the map sets it -> those 3 points
+  // are built into the tee box right away
   await page.evaluate(function () {
     setTool('SMART_BUILDER');
     selectHoleComponent('TEE');
@@ -649,18 +649,16 @@ async function setupContext(browser, viewport, extraOpts) {
   await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 });   // the aim click starts the build cooldown
   const teeAim2 = await page.evaluate(function (boxesBefore) {
     const h = courseHoles[currentHoleIndex];
+    // setting the aim point builds the tee box the builder asked for: no second press of Create Tee Box
     const out = { type: window._smartBuilderType, aim: !!h.aimPoint, pts: window.smartGreenPoints.length };
-    if (window.TeeStudio) window.TeeStudio.sync();
-    const b = document.getElementById('st-build-tee-btn');
-    out.btnReady = !b.dataset.blocker && !b.classList.contains('is-disabled') && b.classList.contains('pulse-green-btn');
-    window.executeSmartTee();
     out.boxesAfter = (h.teeBoxes || []).length;
     out.built = out.boxesAfter === boxesBefore + 1;
+    out.pending = !!window._teeBuildAfterAim;
     return out;
   }, teeAim1.boxes);
   await page.waitForTimeout(600);
-  check('Create Tee Box without an aim direction asks for the aim point and keeps the 3 tee points, which then build the tee box',
-    teeAim1.drawn === 3 && teeAim1.btn.blocker === 'aim' && teeAim1.btn.notReady && teeAim2.btnReady && teeAim1.type === 'AIM' && teeAim1.pts === 3 && teeAim2.type === 'TEE' && teeAim2.aim && teeAim2.pts === 3 && teeAim2.built,
+  check('Create Tee Box without an aim direction asks for the aim point and keeps the 3 tee points, and setting it builds the tee box',
+    teeAim1.drawn === 3 && teeAim1.btn.blocker === 'aim' && teeAim1.btn.notReady && teeAim1.type === 'AIM' && teeAim1.pts === 3 && teeAim2.type === 'TEE' && teeAim2.aim && teeAim2.pts === 0 && teeAim2.built && !teeAim2.pending,
     JSON.stringify({ teeAim1, teeAim2 }));
 
   currentStep = 'tee-validation';
