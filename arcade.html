@@ -4604,7 +4604,7 @@
     window.ASSET_REGISTRY.toon_oak = {
         icon: '🌳', name: 'Ek (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-oak.glb?v=3', thumbnail: 'trees/toon-oak-thumb.webp?v=3',
         targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.5, createdAt: '2026-12-05', autoVeg: false, style: 'toon',
-        crownShade: true,
+        crownShade: true, faceCards: true,
         physics: {"type":"profile","height":11,"reach":8.821,"crownY":1.833,"trunk":{"r":0.739,"cx":0.057,"cz":-0.682,"h":1.833,"guessed":false},"slices":[{"y0":0,"y1":0.917,"r":1.068,"cx":0.07,"cz":-0.676},{"y0":0.917,"y1":1.833,"r":0.409,"cx":0.044,"cz":-0.687},{"y0":1.833,"y1":2.75,"r":3.019,"cx":-1.965,"cz":1.111},{"y0":2.75,"y1":3.667,"r":3.606,"cx":-2.07,"cz":1.272},{"y0":3.667,"y1":4.583,"r":6.849,"cx":-0.021,"cz":1.972},{"y0":4.583,"y1":5.5,"r":7.269,"cx":-0.711,"cz":-0.065},{"y0":5.5,"y1":6.417,"r":7.341,"cx":-1.183,"cz":-0.649},{"y0":6.417,"y1":7.333,"r":7.227,"cx":-0.205,"cz":0.201},{"y0":7.333,"y1":8.25,"r":7.347,"cx":-0.212,"cz":-0.051},{"y0":8.25,"y1":9.167,"r":6.714,"cx":-0.868,"cz":-0.641},{"y0":9.167,"y1":10.083,"r":5.738,"cx":-1.001,"cz":-1.342},{"y0":10.083,"y1":11,"r":3.769,"cx":-1.658,"cz":-1.498}]}
     };
     // A cartoon birch and spruce in the oak's painted style (--species=toonbirch / toonspruce): the birch's trunk and branches with hanging
@@ -5734,7 +5734,8 @@
             for (let t = 0; t < idx.count; t++) { const a = find(idx.getX(t)), b = find(idx.getX(t - (t % 3))); if (a !== b) par[a] = b; }
             const groups = new Map();
             for (let i = 0; i < n; i++) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
-            const cen = new Float32Array(n * 3), cor = new Float32Array(n * 2);
+            const cen = new Float32Array(n * 3), cor = new Float32Array(n * 2), seen = new Set();
+            let folded = 0;
             groups.forEach(function (vs) {
                 let x = 0, y = 0, z = 0, u = 0, v = 0, umin = 9, umax = -9, vmin = 9, vmax = -9;
                 vs.forEach(function (i) {
@@ -5750,6 +5751,10 @@
                     if (Math.abs(uv.getX(i) - uv.getX(j)) < 1e-4) h = Math.max(h, d);
                 }); });
                 const du = Math.max(1e-6, umax - umin), dv = Math.max(1e-6, vmax - vmin);
+                // a card that is in the file twice (front and back, the older painted trees): turned to the camera both would lie on top
+                // of each other, so the second is folded to nothing (its corners at its centre: no area, nothing drawn)
+                const key = Math.round(x * 100) + ',' + Math.round(y * 100) + ',' + Math.round(z * 100) + ',' + Math.round(u * 1000) + ',' + Math.round(v * 1000);
+                if (seen.has(key)) { w = 0; h = 0; folded++; } else seen.add(key);
                 vs.forEach(function (i) {
                     cen[i * 3] = x; cen[i * 3 + 1] = y; cen[i * 3 + 2] = z;
                     cor[i * 2] = (uv.getX(i) - u) / du * w;
@@ -5757,6 +5762,7 @@
                 });
                 cards++;
             });
+            cards -= folded;
             // a triangle must wind anticlockwise in the camera's plane (its front to the camera): turn any that does not
             const ia = idx.array;
             for (let t = 0; t + 2 < ia.length; t += 3) {

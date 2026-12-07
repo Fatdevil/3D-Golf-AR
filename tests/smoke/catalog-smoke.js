@@ -169,6 +169,18 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
       });
       return r;
     });
+    // the cartoon oak faces its cards to the camera too; its cards are in the file twice (front and back), the second copy is folded away
+    const fo = await page.evaluate(function () {
+      let r = null;
+      window.customModels.toon_oak.traverse(function (o) {
+        if (!o.isMesh || !o.geometry.attributes.cardCorner) return;
+        const c = o.geometry.attributes.cardCorner.array; let zero = 0, all = 0;
+        for (let i = 0; i < c.length; i += 8) { all++; if (Math.abs(c[i]) + Math.abs(c[i + 1]) < 1e-6) zero++; }
+        r = { cards: all, folded: zero, depthMat: !!o.customDepthMaterial };
+      });
+      return r;
+    });
+    check('the cartoon oak: its cards face the camera, each card once (the back copy folded away), and face the sun in the shadow pass', fo && fo.cards > 100 && fo.folded * 2 === fo.cards && fo.depthMat, JSON.stringify(fo));
     check('the painted broadleaf tree: its leaf cards face the camera (centre and corners), the bark does not, and they face the sun in the shadow pass', fc.leaf === 1 && fc.bark >= 1 && fc.depthMat && fc.shadowSide === 2 && fc.corner > 0.6 && fc.corner < 2, JSON.stringify(fc));
     check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; not on the birch', cs.oak === 1 && cs.birch === 0 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
     // the rest of this test counts the mocked library: the built-in models are taken out

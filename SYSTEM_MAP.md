@@ -511,7 +511,9 @@ Det "fluffiga" trädet från stiliserade spel.
 - Ett eget djupmaterial (`customDepthMaterial`, följer med till chunkens InstancedMesh) vänder korten mot solen. Kronan kastar då en hel, rund skugga som inte ändras när kameran rör sig.
 - `shadowSide = DoubleSide` behövs, eftersom three.js annars ritar ett ensidigt materials baksidor i skuggkartan.
 
-**Kvar:** tätt ovanför kronan syns några raka kanter där kort skuggar varandra.
+**Skuggpasset** skjuter också korten 1,3 m bort från solen. Annars delar ett kameravänt kort mittpunkt med sin solvända kopia, så halva kortet låg bakom sin egen skugga, med en rak skuggkant tvärs över varje kort. Skuggan på marken flyttas därför ungefär en meter längs solens riktning.
+
+**Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ekens kort finns två gånger i filen (fram och bak). Det andra kortet med samma mitt och samma bildruta viks ihop till noll (hörnen i mitten), så att varje kort ritas en gång.
 
 ### Toon-stil: mättad tint och ljus i steg
 En modell med `style: 'toon'` i registret (den tecknade eken) får alltid två saker:
