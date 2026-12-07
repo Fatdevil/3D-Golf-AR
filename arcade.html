@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=64"></script>
+<script src="terrain-shells.js?v=65"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -6742,8 +6742,8 @@
                     // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:
                     // 16 samples on a ring of 0.9 m round the pixel (the painted map is filtered, each sample a soft "how grassy"), the grassy
                     // share of the ring gives the distance to a straight edge (d = R cos(pi share)) and its centre of mass the way to the grass,
-                    // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. The grass
-                    // that hangs over the edge is terrain-shells.js's (lip tufts).
+                    // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. (Tufts
+                    // leaning out over the sand were tried and dropped: from above they seemed to float in the air.)
                     float bkS = 1.0 - smoothstep(0.035, 0.07, gd4);   // the pixel's own sandiness (filtered: soft at the edge)
                     if (bkS > 0.03 && gGreen < 0.5 && (gSand > 0.5 || gType < -0.5) && pxm < 0.7) {
                         float bkG = 0.0;

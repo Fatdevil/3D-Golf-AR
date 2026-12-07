@@ -66,31 +66,26 @@
             // wet card is moved out of the picture (all its corners, so no pixel of it is drawn); without vertex textures, per pixel below
             if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
-            // a bunker's lip tuft (iClass + 10, terrain-shells _lipTufts): the class is the rest, and the blades lean over the sand
-            float lipT = iClass > 9.5 ? 1.0 : 0.0;
-            float cls = iClass - 10.0 * lipT;
-            float h = iParam.x * (cls < 0.5 ? uCardH.x : (cls < 1.5 ? uCardH.y : uCardH.z)), t = position.y;                     // t: 0 at the root, 1 at the top of the card
+            float h = iParam.x * (iClass < 0.5 ? uCardH.x : (iClass < 1.5 ? uCardH.y : uCardH.z)), t = position.y;                     // t: 0 at the root, 1 at the top of the card
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
-            wp += lipT * vec3(c, 0.0, -s) * (t * t * h * 1.35 + 0.12);   // out over the sand, more towards the tips
-            wp.y -= lipT * t * t * h * 0.3;                              // and drooping a little: the uncut grass arches over the face
             float bend = windLean(iBase.xz) * t * t * h;
             wp.xz += uWindDir * bend;
             wp.y -= 0.5 * bend * bend / max(h, 0.01);
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
-            vec3 base = cls < 0.5 ? uRoughCol : (cls < 1.5 ? uDeepCol : uSemiCol);
+            vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : uSemiCol);
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
             vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
-            float isSemi = cls > 1.5 ? 1.0 : 0.0;
+            float isSemi = iClass > 1.5 ? 1.0 : 0.0;
             vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
             float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
             float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
-            g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (cls < 0.5 ? 1.0 : (cls < 1.5 ? 0.45 : 0.0));
+            g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
             vRootW = iBase + vec3(0.0, 0.2, 0.0);
@@ -650,51 +645,6 @@
         }
 
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
-        // The bunker's lip (2026-12): a row of tufts on the grass along a bunker's edge (rough, deep rough or semi-rough next to sand),
-        // their blades leaning out over the sand, so the bunker reads as dug into the turf with the grass hanging over its edge (the
-        // ground shader paints the dark cut and the shadow under it). A lip tuft is marked by iClass + 10 and turned so its card leans
-        // towards the sand (CARD_VERT). Its share follows the rough's amount, at least a thin row.
-        _lipTufts(x0, z0, ck, roughAmount, base, param, klass, nrm, inRock, gh) {
-            const sf = this._sandFore, cls = this._cls;
-            if (!sf || !cls) return;
-            const n = 1024, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
-            const cx0 = Math.max(1, Math.floor((x0 + half) / cell)), cz0 = Math.max(1, Math.floor((z0 + half) / cell));
-            const cx1 = Math.min(n - 2, Math.floor((x0 + CARD_CHUNK + half) / cell)), cz1 = Math.min(n - 2, Math.floor((z0 + CARD_CHUNK + half) / cell));
-            const per = Math.max(2, Math.min(4, Math.round(2 + roughAmount)));   // tufts per edge cell
-            const rnd = function (k) { let h = Math.imul(ck + 31, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-            let k = 0;
-            for (let cz = cz0; cz <= cz1; cz++) {
-                for (let cx = cx0; cx <= cx1; cx++) {
-                    const i = cz * n + cx, c = cls[i];
-                    if (!c) continue;   // grass of the rough family (none on the foregreen: a short collar, its edge is the ground shader's cut)
-                    // the way to the sand: the sum of the sand cells round it (within 2 cells)
-                    let ux = 0, uz = 0;
-                    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
-                        const x = cx + dx, z = cz + dz;
-                        if (x < 0 || z < 0 || x >= n || z >= n) continue;
-                        if (sf[z * n + x] === 1) { ux += dx; uz += dz; }
-                    }
-                    const L = Math.hypot(ux, uz);
-                    if (L < 0.5) continue;
-                    ux /= L; uz /= L;
-                    for (let j = 0; j < per; j++, k++) {
-                        // on the cell, pushed to its sand side (the root right at the edge)
-                        const wx = -half + (cx + 0.5) * cell + ux * cell * 0.55 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(uz);
-                        const wz = -half + (cz + 0.5) * cell + uz * cell * 0.55 + (rnd(k * 5) - 0.5) * cell * 0.9 * Math.abs(ux);
-                        if (inRock && inRock(wx, wz)) continue;
-                        const y = gh ? gh(wx, wz) : 0;
-                        const cl = c;
-                        const h = this.roughHeight * (cl === 3 ? 0.8 : 1.15) * (0.85 + rnd(k * 5 + 1) * 0.35);   // a little longer than the grass behind (uncut at the edge)
-                        const yaw = Math.atan2(-uz, ux) + (rnd(k * 5 + 2) - 0.5) * 0.6;   // the card's x towards the sand (CARD_VERT)
-                        base.push(wx, y, wz);
-                        nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                        param.push(h, yaw, rnd(k * 5 + 4) < 0.5 ? 0 : 2, 0.8 + rnd(k * 5 + 3) * 0.2);   // the tall tuft and the broad blades
-                        klass.push(cl - 1 + 10);
-                    }
-                }
-            }
-        }
-
         _buildCardChunk(ix, iz, preset) {
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
@@ -753,9 +703,6 @@
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
-            this._lipTufts(x0, z0, ck, r, base, param, klass, nrm, rocks.length ? inRock : null, gh);
-            for (let q = 0; q < base.length; q += 3) { if (base[q + 1] < minY) minY = base[q + 1]; if (base[q + 1] > maxY) maxY = base[q + 1]; }
-            maxH = Math.max(maxH, this.semiHeight, this.roughHeight);
             const count = klass.length;
             if (!count) return { mesh: null, count: 0 };
             if (!this._cardTpl) {
@@ -1063,19 +1010,16 @@
             const width = Math.max(1.5, this.edgeWidth / (worldSize / n));   // in cells
             const d = new Float32Array(n * n), INF = 1e9;
             const cls = new Uint8Array(n * n);
-            const sf = new Uint8Array(n * n);        // 1 bunker sand, 2 foregreen (the bunker's lip tufts: _lipTufts)
             for (let y = 0; y < n; y++) {
                 const row = (y * step + half) * srcSize;
                 for (let x = 0; x < n; x++) {
                     const i = (row + x * step + half) * 4;
                     const c = maskRGBA[i] === 255 ? 1 : (maskRGBA[i + 1] === 255 ? 2 : (maskRGBA[i + 2] === 255 ? 3 : 0));
                     cls[y * n + x] = c;
-                    sf[y * n + x] = maskRGBA[i + 1] === 128 ? 1 : (maskRGBA[i] === 128 ? 2 : 0);
                     d[y * n + x] = c ? INF : 0;
                 }
             }
             this._cls = cls;
-            this._sandFore = sf;
             for (let y = 0; y < n; y++) {            // distance to the nearest non-grass cell (two-pass chamfer)
                 for (let x = 0; x < n; x++) {
                     let v = d[y * n + x];

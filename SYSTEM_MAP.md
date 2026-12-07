@@ -546,15 +546,14 @@ Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Inge
 - **Uppdatering:** när ett penseldrag med vatten eller mark är klart (`rebuildWaterMask` utan `visualOnly`), och när en bana laddas, räknas växterna om en gång efter 0,3 s (`ShorePlants.schedule`).
 - **Reglaget "Kantväxter"** i vattenverktyget har tre lägen: Av, Lite (standard) och Mycket. Det sparas med banan i `theme_data.shorePlants`. En bana som sparades innan reglaget fanns får "Lite".
 
-### Bunkerns kant (`terrain-shells.js` `_lipTufts`, markshadern i `arcade.html`, 2026-12)
-Bunkern ser grävd ut i gräset: gräset böjer sig ut över sandkanten, och innanför ligger en smal jordkant och en skugga som följer solen.
-- **Gräs över kanten:** `setEdgeMapFromMask` sparar också en karta över sand (G=128) och förgreen (R=128) i `_sandFore`. `_buildCardChunk` anropar `_lipTufts`, som lägger 2–4 tuvor (efter ruffens mängd) per ruta på ruff, djupruff eller semiruff med sand inom 2 rutor. Förgreenen får inga, eftersom den är en kort krage. Tuvan har sin fot vid kanten, är vänd mot sanden (summan av sandrutornas riktningar) och är ungefär ruffens höjd i ruffens egen färg. Den märks med `iClass + 10`. `CARD_VERT` läser märket och böjer bladen ut över sanden och lite nedåt, mest i topparna. Placeringen är deterministisk per chunk.
+### Bunkerns kant (markshadern i `arcade.html`, 2026-12)
+Bunkern ser grävd ut i gräset: innanför kanten ligger en smal jordkant och en skugga som följer solen. Gräs som lutade ut över sanden (tuvor från `terrain-shells.js`) provades men togs bort, eftersom tuvorna uppifrån såg ut att sväva i luften.
 - **Kantens läge:** toon-markshadern läser den filtrerade målade kartan i 16 punkter på en ring med 0,9 m radie runt varje sandpixel nära kameran. Varje punkt ger en mjuk "hur mycket gräs". Gräsandelen ger avståndet till en rak kant (d = R·cos(π·andel)), och punkternas tyngdpunkt ger riktningen mot gräset. Konturen följer därför bunkerns kurva och inte kartans rutor på 15 cm, så den blir inte trappstegad.
 - **Målningen:** platta steg, som fasas ut mellan 0,35 och 0,7 m per pixel.
   - En jordkant på ca 17 cm, mörk på skuggsidan och varmare och ljusare där solen lyser på den. Sömmen mellan sand och gräs räknas till jordkanten, så det blir ingen ljus gloria.
   - En sval skugga på 30 cm runt hela kanten.
   - En starkare skugga på sidan där solen står bakom kanten. Den är så bred som en 30 cm hög kant kastar vid solens höjd, upp till 0,9 m. Solens riktning kommer från `updateShadowFocus` via `uBkSun`.
-- **Sandens form** (djup, kanthöjd) styrs av bunkerverktyget (`applyBunkerPipeline`, `lipHeight`). Det här är bara målningen och gräset.
+- **Sandens form** (djup, kanthöjd) styrs av bunkerverktyget (`applyBunkerPipeline`, `lipHeight`). Det här är bara målningen.
 - Testas av `tests/test_bunker_lip.js`.
 
 ### Målade stenar och klippa (`tools/rocks/build_toon_rocks.py` → `rocks/toon-*.glb`, 2026-12)

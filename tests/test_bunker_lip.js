@@ -1,12 +1,9 @@
 /**
- * The bunker's lip: grass hanging over the sand and a dark cut with a shadow band inside the edge.
- * 1. terrain-shells _lipTufts (run on its own on a made-up mask): tufts only on rough-family grass next to sand (none on the
- *    foregreen), none in the middle of the rough or out on the sand, each turned towards the sand and marked iClass + 10; the same
- *    every time.
- * 2. setEdgeMapFromMask keeps the sand and foregreen map; the card shader reads the mark and leans the lip tufts over the sand.
- * 3. The toon ground shader: the ring estimate of the distance to the sand's edge (mirrored here in JS on a straight edge and a round
- *    bunker: within a few cm, and the way to the grass right), the cut, the shadow under the lip all round and the sun's on one side,
- *    fading out far away; the sun's direction reaches the shader.
+ * The bunker's lip: a painted bunker reads as dug into the grass.
+ * 1. No grass over the edge (tried and dropped: from above the leaning tufts seemed to float in the air).
+ * 2. The toon ground shader: the ring estimate of the distance to the sand's edge (mirrored here in JS on a straight edge and a round
+ *    bunker: within a few cm, smooth, and the way to the grass right), the cut, the shadow under the lip all round and the sun's on
+ *    one side, fading out far away; the sun's direction reaches the shader.
  * Run: node tests/test_bunker_lip.js
  */
 const fs = require('fs');
@@ -21,54 +18,10 @@ function check(name, ok, detail) {
   if (!ok) failed++;
 }
 
-// 1. _lipTufts on its own
-const m = shells.match(/\n        (_lipTufts\([\s\S]*?\n        })\n/);
-check('_lipTufts is in terrain-shells.js', !!m);
-if (m) {
-  const window = { TERRAIN_SIZE: 1024 };            // 1 m cells
-  const CARD_CHUNK = 16;
-  const obj = new Function('window', 'CARD_CHUNK', 'return {' + m[1] + '};')(window, CARD_CHUNK);
-  const n = 1024, cls = new Uint8Array(n * n), sf = new Uint8Array(n * n);
-  // a 16 x 16 m chunk at world (0, 0) = cells 512..527: rough on the left, a bunker (sand) from cell x 520 on
-  for (let z = 500; z < 540; z++) for (let x = 500; x < 540; x++) {
-    if (x >= 520) sf[z * n + x] = 1; else cls[z * n + x] = 1;
-  }
-  obj._cls = cls; obj._sandFore = sf; obj.roughHeight = 0.3;
-  const run = function () {
-    const base = [], param = [], klass = [], nrm = [];
-    obj._lipTufts(0, 0, 7, 1, base, param, klass, nrm, null, function () { return 0; });
-    return { base, param, klass, nrm };
-  };
-  const a = run();
-  check('tufts are placed along the edge', a.klass.length > 0, 'count ' + a.klass.length);
-  check('every tuft is marked as a lip tuft of the rough (iClass 10)', a.klass.every(function (k) { return k === 10; }));
-  const xs = []; for (let i = 0; i < a.base.length; i += 3) xs.push(a.base[i] + 512);
-  check('only on the grass next to the sand (within 2 cells), the roots at the edge, none out on the sand', xs.every(function (x) { return x >= 517.5 && x <= 520.1; }),
-    'x ' + Math.min.apply(null, xs).toFixed(2) + '..' + Math.max.apply(null, xs).toFixed(2));
-  // the card's x points at the sand: yaw ~ atan2(-uz, ux) = 0 for sand on +x, give or take the 0.3 rad of play
-  check('turned towards the sand', a.param.every(function (v, i) { return i % 4 !== 1 || Math.abs(v) <= 0.31; }));
-  check('about the rough\'s height, up to a fifth over (uncut at the edge)', a.param.every(function (v, i) { return i % 4 !== 0 || (v >= 0.3 * 1.15 * 0.85 - 1e-6 && v <= 0.3 * 1.15 * 1.2 + 1e-6); }));
-  const b = run();
-  check('the same tufts every time', JSON.stringify(a) === JSON.stringify(b));
-  // semi-rough by the sand: its own colour (class 3 -> 12); foregreen (a short collar): none
-  for (let z = 500; z < 540; z++) for (let x = 500; x < 520; x++) cls[z * n + x] = 3;
-  const sr = run();
-  check('semi-rough next to sand gets lip tufts in its own colour (iClass 12)', sr.klass.length > 0 && sr.klass.every(function (k) { return k === 12; }));
-  cls.fill(0);
-  for (let z = 500; z < 540; z++) for (let x = 500; x < 520; x++) sf[z * n + x] = 2;
-  check('foregreen next to sand gets no lip tufts', run().klass.length === 0);
-  // no sand: none
-  sf.fill(0); cls.fill(1);
-  check('no sand, no lip tufts', run().klass.length === 0);
-}
+// 1. no grass over the edge: tufts leaning out over the sand were tried and dropped (from above they seemed to float)
+check('no lip tufts in terrain-shells.js', !/_lipTufts|lipT/.test(shells));
 
-// 2. the map and the card shader
-check('setEdgeMapFromMask keeps the sand (G=128) and foregreen (R=128) map', /maskRGBA\[i \+ 1\] === 128 \? 1 : \(maskRGBA\[i\] === 128 \? 2 : 0\)/.test(shells) && /this\._sandFore = sf/.test(shells));
-check('_buildCardChunk adds the lip tufts', /this\._lipTufts\(x0, z0, ck, r, base, param, klass, nrm/.test(shells));
-check('the card shader reads the mark (iClass + 10)', /float lipT = iClass > 9\.5 \? 1\.0 : 0\.0;/.test(shells) && /float cls = iClass - 10\.0 \* lipT;/.test(shells));
-check('the card shader leans the lip tufts over the sand', /wp \+= lipT \* vec3\(c, 0\.0, -s\)/.test(shells));
-
-// 3. the ground shader's cut and band
+// 2. the ground shader's cut and shadow
 // the shader's estimate in JS: 16 samples on a ring of R round the point, each "how grassy" (soft over the filtered map's 15 cm
 // texel, as the shader's smoothstep on the filtered colour); d = R cos(pi share), the way to the grass the samples' centre of mass.
 // sd(x, z): signed distance into the grass (> 0 grass)
@@ -116,7 +69,7 @@ check('the lip fades out far away', /float bkFar = 1\.0 - smoothstep\(0\.35, 0\.
 check('the sun\'s direction reaches the ground shader (uBkSun)', /uniform vec3 uBkSun;/.test(html) &&
   /shader\.uniforms\.uBkSun = window\.terrainShaderUniforms\.uBkSun;/.test(html) &&
   /terrainShaderUniforms\.uBkSun\.value\.copy\(sd\)\.normalize\(\)/.test(html));
-check('terrain-shells is loaded with a new version', /terrain-shells\.js\?v=64/.test(html));
+check('terrain-shells is loaded with a new version', /terrain-shells\.js\?v=65/.test(html));
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ all passed');
 process.exit(failed ? 1 : 0);
