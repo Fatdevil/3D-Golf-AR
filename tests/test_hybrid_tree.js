@@ -36,6 +36,10 @@ const SPECIES = [
   ['toon_lush', 'toon-lush', 'toonlush', 1400],   // the lush tree (big leaves without an outline, a lumpy cloud of a crown), and its B and C
   ['toon_lush_b', 'toon-lush-b', 'toonlushb', 1400],
   ['toon_lush_c', 'toon-lush-c', 'toonlushc', 1400],
+  ['toon_poplar', 'toon-poplar', 'toonpoplar', 600],      // four more growth forms in the lush tree's style: columnar,
+  ['toon_willow', 'toon-willow', 'toonwillow', 500],      // weeping (hanging strand cards),
+  ['toon_young', 'toon-young', 'toonyoung', 250],         // a young tree,
+  ['toon_umbrella', 'toon-umbrella', 'toonumbrella', 800],  // an umbrella tree (a flat crown of feathery leaves)
   ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
   ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
   ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS'],   // the low edge bush
@@ -86,7 +90,7 @@ console.log('toon style:');
 // corners in the picture's plane (a rotation: the card keeps its size) by an angle from the card's centre (the same on every load)
 check('the lush trees ask for cardSpin and the loader passes it to addFaceCards', ['toon_lush', 'toon_lush_b', 'toon_lush_c'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*cardSpin: true').test(html); }) && html.indexOf('window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin })') >= 0);
 check('addFaceCards turns the corners by a rotation when asked', /const spin = !!\(opts && opts\.spin\)/.test(html) && html.indexOf('cor[i * 2] = px * ca - py * sa;') >= 0 && html.indexOf('cor[i * 2 + 1] = px * sa + py * ca;') >= 0);
-check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_leaf_dense', 'toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_leaf_dense', 'toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_poplar', 'toon_willow', 'toon_young', 'toon_umbrella', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));

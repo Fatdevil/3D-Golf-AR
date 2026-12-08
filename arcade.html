@@ -4696,6 +4696,36 @@
         variantOf: 'toon_lush',
         physics: {"type":"profile","height":10,"reach":6.637,"crownY":1.667,"trunk":{"r":0.457,"cx":-0.152,"cz":-0.13,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.65,"cx":-0.164,"cz":-0.121},{"y0":0.833,"y1":1.667,"r":0.264,"cx":-0.14,"cz":-0.138},{"y0":1.667,"y1":2.5,"r":3.018,"cx":-2.791,"cz":0.199},{"y0":2.5,"y1":3.333,"r":5.589,"cx":-0.135,"cz":1.04},{"y0":3.333,"y1":4.167,"r":6.069,"cx":-0.01,"cz":0.485},{"y0":4.167,"y1":5,"r":6.392,"cx":0.059,"cz":0.109},{"y0":5,"y1":5.833,"r":6.381,"cx":0.11,"cz":0.058},{"y0":5.833,"y1":6.667,"r":6.311,"cx":0.018,"cz":-0.037},{"y0":6.667,"y1":7.5,"r":5.816,"cx":-0.237,"cz":0.086},{"y0":7.5,"y1":8.333,"r":4.68,"cx":0,"cz":0.669},{"y0":8.333,"y1":9.167,"r":2.606,"cx":-0.064,"cz":-0.045},{"y0":9.167,"y1":10,"r":2.091,"cx":-0.139,"cz":-0.123}]}
     };
+    // Four more growth forms in the lush tree's style (2026-12; tools/trees/build_hybrid_tree.py, FORM_DEF): its leaves without an outline
+    // and four levels of light baked into the cards, on skeletons of their own, so a wood is not all big round oaks.
+    // A columnar tree (a poplar, --species=toonpoplar): a straight trunk nearly to the top, the masses stacked up it, small triangular leaves.
+    window.ASSET_REGISTRY.toon_poplar = {
+        icon: '🌳', name: 'Pelarträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-poplar.glb?v=1', thumbnail: 'trees/toon-poplar-thumb.webp?v=1',
+        targetHeight: 14, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.48, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":14,"reach":3.381,"crownY":2.333,"trunk":{"r":0.717,"cx":0.334,"cz":0.345,"h":2.333,"guessed":false},"slices":[{"y0":0,"y1":1.167,"r":0.448,"cx":0.403,"cz":0.294},{"y0":1.167,"y1":2.333,"r":0.986,"cx":0.266,"cz":0.396},{"y0":2.333,"y1":3.5,"r":1.699,"cx":0.456,"cz":0.007},{"y0":3.5,"y1":4.667,"r":1.975,"cx":0.632,"cz":-0.184},{"y0":4.667,"y1":5.833,"r":2.384,"cx":0.473,"cz":-0.119},{"y0":5.833,"y1":7,"r":2.423,"cx":0.407,"cz":0.087},{"y0":7,"y1":8.167,"r":2.476,"cx":0.175,"cz":0.471},{"y0":8.167,"y1":9.333,"r":2.471,"cx":-0.009,"cz":0.185},{"y0":9.333,"y1":10.5,"r":2.647,"cx":0,"cz":0.734},{"y0":10.5,"y1":11.667,"r":2.124,"cx":0.702,"cz":0.548},{"y0":11.667,"y1":12.833,"r":1.637,"cx":0.327,"cz":0.132},{"y0":12.833,"y1":14,"r":1.259,"cx":0.392,"cz":0.072}]}
+    };
+    // A weeping tree (a willow, --species=toonwillow): limbs arching up and out, the crown all tall strand cards hanging from a dome (the picture's top at the point it hangs from), so no cardSpin: a strand must hang down on screen.
+    window.ASSET_REGISTRY.toon_willow = {
+        icon: '🌳', name: 'Hängträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-willow.glb?v=1', thumbnail: 'trees/toon-willow-thumb.webp?v=1',
+        targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.00, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,
+        physics: {"type":"profile","height":11,"reach":5.262,"crownY":0.917,"trunk":{"r":0.669,"cx":0.02,"cz":0.186,"h":0.917,"guessed":false},"slices":[{"y0":0,"y1":0.917,"r":0.669,"cx":0.02,"cz":0.186},{"y0":0.917,"y1":1.833,"r":5.021,"cx":-0.11,"cz":0.155},{"y0":1.833,"y1":2.75,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":2.75,"y1":3.667,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":3.667,"y1":4.583,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":4.583,"y1":5.5,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":5.5,"y1":6.417,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":6.417,"y1":7.333,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":7.333,"y1":8.25,"r":5.151,"cx":-0.072,"cz":-0.085},{"y0":8.25,"y1":9.167,"r":5.004,"cx":-0.121,"cz":0.134},{"y0":9.167,"y1":10.083,"r":4.264,"cx":-0.115,"cz":-0.188},{"y0":10.083,"y1":11,"r":3.421,"cx":-0.026,"cz":-0.192}]}
+    };
+    // A young tree (--species=toonyoung): a thin trunk, five thin branches, a sparse airy crown.
+    window.ASSET_REGISTRY.toon_young = {
+        icon: '🌳', name: 'Ungt träd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-young.glb?v=1', thumbnail: 'trees/toon-young-thumb.webp?v=1',
+        targetHeight: 5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.42, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":5,"reach":2.357,"crownY":1.667,"trunk":{"r":0.09,"cx":-0.224,"cz":-0.051,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.417,"r":0.134,"cx":-0.237,"cz":-0.052},{"y0":0.417,"y1":0.833,"r":0.095,"cx":-0.234,"cz":-0.051},{"y0":0.833,"y1":1.25,"r":0.084,"cx":-0.222,"cz":-0.051},{"y0":1.25,"y1":1.667,"r":0.079,"cx":-0.203,"cz":-0.051},{"y0":1.667,"y1":2.083,"r":0.824,"cx":-0.814,"cz":-0.466},{"y0":2.083,"y1":2.5,"r":1.606,"cx":-0.373,"cz":-0.436},{"y0":2.5,"y1":2.917,"r":1.766,"cx":-0.502,"cz":-0.311},{"y0":2.917,"y1":3.333,"r":1.832,"cx":-0.323,"cz":-0.151},{"y0":3.333,"y1":3.75,"r":1.845,"cx":-0.086,"cz":0.159},{"y0":3.75,"y1":4.167,"r":1.783,"cx":0.06,"cz":0.237},{"y0":4.167,"y1":4.583,"r":1.619,"cx":0.277,"cz":0.409},{"y0":4.583,"y1":5,"r":1.347,"cx":0.34,"cz":0.356}]}
+    };
+    // An umbrella tree (an acacia / stone pine, --species=toonumbrella): a tall bare trunk splitting high up, a flat wide crown of feathery leaves (flattened masses).
+    window.ASSET_REGISTRY.toon_umbrella = {
+        icon: '🌳', name: 'Paraplyträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-umbrella.glb?v=1', thumbnail: 'trees/toon-umbrella-thumb.webp?v=1',
+        targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.57, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":9,"reach":6.835,"crownY":5.25,"trunk":{"r":0.323,"cx":-0.115,"cz":0.282,"h":5.25,"guessed":false},"slices":[{"y0":0,"y1":0.75,"r":0.497,"cx":-0.205,"cz":0.466},{"y0":0.75,"y1":1.5,"r":0.338,"cx":-0.197,"cz":0.447},{"y0":1.5,"y1":2.25,"r":0.327,"cx":-0.169,"cz":0.391},{"y0":2.25,"y1":3,"r":0.323,"cx":-0.133,"cz":0.319},{"y0":3,"y1":3.75,"r":0.317,"cx":-0.088,"cz":0.228},{"y0":3.75,"y1":4.5,"r":0.31,"cx":-0.036,"cz":0.12},{"y0":4.5,"y1":5.25,"r":0.299,"cx":0.023,"cz":0.002},{"y0":5.25,"y1":6,"r":0.79,"cx":0.029,"cz":0.008},{"y0":6,"y1":6.75,"r":2.972,"cx":-0.754,"cz":-0.15},{"y0":6.75,"y1":7.5,"r":6.577,"cx":0.193,"cz":0.146},{"y0":7.5,"y1":8.25,"r":6.672,"cx":0.077,"cz":0.145},{"y0":8.25,"y1":9,"r":6.416,"cx":0.121,"cz":0.172}]}
+    };
     // The painted bush (2026-12, --species=toonbush): the broadleaf tree's round masses low to the ground, cards that face the camera
     window.ASSET_REGISTRY.toon_bush = {
         icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=3', thumbnail: 'trees/toon-bush-thumb.webp?v=3',

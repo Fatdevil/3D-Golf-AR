@@ -538,6 +538,21 @@ Efter ett stiliserat träd sett ovanifrån i en målad ö-scen: stora enskilda l
 - **Vridning per kort** (`cardSpin: true` i registret): `addFaceCards(root, { spin })` vrider varje korts hörn i bildens plan med en vinkel från kortets mitt (samma vid varje laddning). Korten vänds fortfarande helt mot kameran, men knippena pekar inte längre åt samma håll på skärmen. Det gäller bara träd vars ljus ligger i korten som helhet (en nivå per kort), eftersom en vriden bild annars får sitt målade ljus från fel håll.
 - **Kostnad** (swiftshader, bara relativt, 144 träd i ett skogsparti): `toon_leaf` +383 ms per bildruta jämfört med inga träd, det täta +533 ms och det frodiga +633 ms (mätt med den gamla stammen på 923 trianglar). Längre bort än 150 m ritas träden ändå som bildkort (`makePropImpostor`).
 
+### Fyra växtformer i det frodiga trädets stil (`FORM_DEF`: `toonpoplar`, `toonwillow`, `toonyoung`, `toonumbrella`, 2026-12)
+
+Det frodiga trädets löv (utan kontur, skuggade från skaft till spets, fyra ljusnivåer i korten) på egna stommar, så att en skog inte bara blir stora runda ekar. Varje form har en egen atlas och en egen stomme:
+
+| Registret | Form | Höjd | Stomme | Löv (atlas) | Trianglar |
+|---|---|---|---|---|---|
+| `toon_poplar` | pelarträd (poppel) | 14 m | rak stam nästan till toppen, korta grenar snett uppåt, massor staplade (bredast under mitten) | små trekantiga löv (`render_poplar_spray`) | ca 840 |
+| `toon_willow` | hängträd (pil) | 11 m | kort, grov stam, fem grenar som välver sig upp och ut, en kupol av punkter som skotten hänger från | hängande skott med smala blad (`render_willow_strands`), ritade ihoptryckta på höjden (`WILLOW_ASPECT` 3) och utsträckta igen av de höga korten | ca 760 |
+| `toon_young` | ungt träd | 5 m | tunn stam, fem tunna grenar, små massor | glesa, luftiga knippen (`render_young_spray`) | ca 390 |
+| `toon_umbrella` | paraplyträd (akacia/pinje) | 9 m | hög bar stam som delar sig vid ca 5 m i fyra grenar som gaffelgrenar sig ut mot kanten | fjäderlika blad: mittnerv med par av småblad (`render_acacia_spray`) | ca 1 260 |
+
+- **Hängträdet** har inga knippen på massor. Kronan är höga kort (`willow_cards`, `push_card_rect_single`) vars bildöverkant sitter i punkten de hänger från. Korten är korta på kupolen och långa på kanten, och gardinen vidgar sig lite nedåt och slutar 1–3 m över marken. Under kanten finns ett mörkare inre kort. Därför har trädet ingen `cardSpin`, eftersom ett skott måste hänga nedåt på skärmen. Bildens topp hålls uppåt av `faceCards`.
+- **Paraplyträdets** massor är tillplattade (`toon_dense_cards(..., squash=0.42)`: kortens läge och normal följer en ellipsoid). Undersidan har färre kort (`under`) och är mörkare (`low_k`).
+- Stammarna har färre sidor per rör, eftersom de är tunna eller dolda. Allt byggs med `python tools/trees/build_hybrid_tree.py --species=<art>` (ca 1 min styck).
+
 ### Målad buske och björken med kameravända kort (`--species=toonbush` → `trees/toon-bush.glb`, `toon_bush`, 2026-12)
 - **Busken** är lövträdets recept nära marken: en massa i mitten och en ring av fem till sex runda massor runt den, några korta stammar och inga kort på undersidan. Kort som skulle gå under marken slutar vid marken. Den är byggd i trädets skala (massor på ca 2 m), så att korten får trädets proportioner, och spelet skalar den till 1,8 m. Grönt som är djupare och kallare än trädets (`TOON_BUSH_TONES`), så att en buske framför ett träd syns som en egen form. `subcat: 'PLANTS'`, `faceCards` och `crownShade`. Hitboxen är profilen från filen (mjuk, bollen går igenom som genom en krona). Ca 510 trianglar.
 - **Få stora bollar med lövkant** (2026-12, efter en målad skogsbild): en rund buske är en stor massa överst och tre runt den, och den låga busken är två rader med tre plus två massor. Varje massa har få men stora kort (2,4·r² per massa, 2,9–3,4 m, nästan massans storlek), så att den läser som en mjuk boll. Klumpbilden är en stor lob med två eller tre låga utbuktningar. Runt den yttre konturen sitter ca 110 små löv som sticker ut utåt (`bush_rim_leaves`), och var fjärde ligger löst en bit utanför kanten. Det ger illusionen av små löv utan att bollen blir pärlig. Med kameravända kort (`faceCards`) syns lövkanten från alla håll.
