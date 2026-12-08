@@ -4714,7 +4714,7 @@
     window.ASSET_REGISTRY.toon_lily = {
         icon: '🪷', name: 'Näckrosblad (målade)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-lily.glb?v=1', thumbnail: 'trees/toon-lily-thumb.webp?v=1',
         targetHeight: 0.12, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.02, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
-        keepColors: true, physics: {}
+        keepColors: true, floatsOnWater: true, physics: {}
     };
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
@@ -9301,12 +9301,25 @@
     // === WIND SWAY ENGINE INIT ===
     if (window.WindSway) window.WindSway.init(scene);
 
+    // Where a prop's foot goes: on the ground, or for an asset that floats (floatsOnWater: the lily pads) on the water above it, as the
+    // automatic shore lilies are (arcade-shore.js). Used when a prop is placed and when props are snapped again after a terrain edit / load.
+    window.propFootY = function(type, x, z, groundY) {
+        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        if (!def || !def.floatsOnWater || !window.waterData) return groundY;
+        const step = TERRAIN_SIZE / TERRAIN_SEGS;
+        const gx = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((x + TERRAIN_SIZE / 2) / step)));
+        const gz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((z + TERRAIN_SIZE / 2) / step)));
+        const w = window.waterData[gz * (TERRAIN_SEGS + 1) + gx];
+        return (w > -90 && w > groundY) ? w + 0.01 : groundY;
+    };
+
     function createTree(type, x, z, scale, rot, color, trunkColor, yOffset, brightness, deferRebuild = false, tilt = 0, roll = 0) {
         // Raycast for ground Y
         let groundY = 0;
         let downRay = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
         let hits = downRay.intersectObject(plane);
         if(hits.length > 0) groundY = hits[0].point.y;
+        groundY = window.propFootY(type, x, z, groundY);   // a lily pad lies on the water, not on the lake bed
 
         // Lazy load Poly models on demand during level loading
         if (type && type.startsWith('POLY_') && !window.ASSET_REGISTRY[type]) {
@@ -13903,7 +13916,7 @@
         if(window.placedTrees) {
             let poolsDirty = new Set();
             for(let t of window.placedTrees) {
-                let newY = getH(t.x, t.z);
+                let newY = window.propFootY(t.type, t.x, t.z, getH(t.x, t.z));   // (a lily pad stays on the water)
                 if (Math.abs((t.y||0) - newY) > 0.01) { t.y = newY; poolsDirty.add(t.type); }
             }
             poolsDirty.forEach(type => rebuildInstancePool(type));

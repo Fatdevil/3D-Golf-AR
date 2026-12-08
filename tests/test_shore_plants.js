@@ -9,6 +9,7 @@
  * Run: node tests/test_shore_plants.js
  */
 const fs = require('fs');
+const vm = require('vm');
 const path = require('path');
 const root = path.join(__dirname, '..');
 const S = require(path.join(root, 'arcade-shore.js'));
@@ -113,6 +114,25 @@ const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
 check('the grass keeps out of the shore\'s stones too', /concat\(window\.shoreDecor \|\| \[\]\)/.test(shells) && /d\.rockRadius/.test(shells));
 const i18n = fs.readFileSync(path.join(root, 'i18n.js'), 'utf8');
 check('the buttons\' texts in both languages', ['tb_shore_plants', 'tb_plants_some', 'tb_plants_lots'].every(function (k) { return (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2; }));
+
+// a lily pad placed by hand lies on the water, not on the lake bed (Codex review on PR #241): when placed and when snapped again
+(function () {
+  const m = /window\.propFootY = function\(type, x, z, groundY\) \{[\s\S]*?\n    \};/.exec(html);
+  let ok = false, detail = 'propFootY not found';
+  if (m) {
+    const ctx = { window: { ASSET_REGISTRY: { toon_lily: { floatsOnWater: true }, toon_reed: {} }, waterData: null }, TERRAIN_SIZE: 600, TERRAIN_SEGS: 600, Math: Math };
+    vm.runInNewContext(m[0], ctx);
+    const wd = new Float32Array(601 * 601).fill(-99); wd[(300 + 10) * 601 + (300 + 20)] = 0.5;   // water at x 20, z 10, 0.5 m up
+    ctx.window.waterData = wd;
+    const f = ctx.window.propFootY;
+    const lilyOnPond = f('toon_lily', 20, 10, -1.2), reedOnPond = f('toon_reed', 20, 10, -1.2), lilyDry = f('toon_lily', 40, 10, 0.3);
+    ok = Math.abs(lilyOnPond - 0.51) < 1e-6 && reedOnPond === -1.2 && lilyDry === 0.3;
+    detail = [lilyOnPond, reedOnPond, lilyDry].join(', ');
+  }
+  check('a floating asset (the lily pad) has its foot on the water above the bed; others and a lily on dry land stay on the ground', ok, detail);
+  check('... the lily pad floats, and placing and snapping both use it', /ASSET_REGISTRY\.toon_lily = \{[^}]*floatsOnWater: true/.test(html) &&
+    /groundY = window\.propFootY\(type, x, z, groundY\);/.test(html) && /let newY = window\.propFootY\(t\.type, t\.x, t\.z, getH\(t\.x, t\.z\)\);/.test(html));
+})();
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
 process.exit(failed ? 1 : 0);

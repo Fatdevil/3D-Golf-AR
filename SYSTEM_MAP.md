@@ -533,7 +533,7 @@ Det "fluffiga" trädet från stiliserade spel.
 Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Ingen fråga ställs innan man ritar vatten.
 - **Modellerna** är små solida 3D-växter med en målad palett (ingen kortbild, ett tvåsidigt material):
   - **Vass** (`toon_reed`, 1,6 m): en tuva av långa blad i platta steg, mörk fot och ljus spets, med några kavelduner. Den är mjuk för bollen, med profilen från filen, som en buske.
-  - **Näckrosblad** (`toon_lily`): fem runda blad med ett hack, i två gröna toner med mörk kant, och en rosa blomma. De ligger på vattnet och har ingen hitbox.
+  - **Näckrosblad** (`toon_lily`): fem runda blad med ett hack, i två gröna toner med mörk kant, och en rosa blomma. De ligger på vattnet och har ingen hitbox. Ett blad som placeras för hand flyter också (`floatsOnWater: true`, `window.propFootY`): foten läggs på vattenytan över botten, både när det placeras (`createTree`) och när föremålen ställs om mot marken efter en terrängändring eller laddning (`snapObjectsToGround`). Förut hamnade det på sjöbotten, osynligt.
   - Båda finns i katalogen under växter och kan placeras för hand.
 - **Placeringen** (`ShorePlants.compute`) räknas fram ur vattnet (`waterData`) och marken (`planeGeo`) var 1,5–2 m. Den är deterministisk: samma vatten ger alltid samma växter, när banan laddas, sparas eller ändras någon annanstans.
   - **Vass** står i grupper på ett band ±1,5 m runt strandlinjen. Ett grovt brus (14 m) bestämmer var en grupp står. Med "Mycket" når vassen upp till ca 4 m ut i vattnet.
