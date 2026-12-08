@@ -5798,6 +5798,9 @@
         float tFar = smoothstep(120.0, 380.0, 1.0 / gl_FragCoord.w);
         tS = min(tS, mix(1.2, 1.0, tFar));   // and near, the top step is 1.2 (was 1.33): a crown in full sun stays green, not lime
         #endif
+        #ifdef TOON_CARD
+        if (uPropToon > 0.5) tS = min(tS, 1.0);   // a painted tree's far card, lit as facing the sun (TOON_CARD_SUN_GLSL): no glowing top step
+        #endif
         vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
         #ifndef TOON_GROUND
@@ -8959,6 +8962,16 @@
         return !!reg && (reg.subcat === 'TREES' || reg.subcat === 'PLANTS');
     }
 
+    // A painted tree's card (uPropToon) is lit as if it faced the sun, and its light stops at the middle step (TOON_CARD in TOON_LIGHT_GLSL).
+    // A painted crown carries its own light and shade in its leaf pictures; the stepped light cut the whole card into one step, and lit as
+    // facing the camera, the card fell to the shade step (0.6) at noon (the sun high over an upright card) and with the sun behind the tree,
+    // while the model's leaves, turned out like a ball, kept their lit top. Measured at 165 m on the reference hole, 8 painted trees, the
+    // card's mean brightness over the model's at 8 / 12 / 17 / 20 / 23 h: camera-facing 0.57-0.65 / 0.59-1.16 / 0.89-1.17 / 0.83-0.91 /
+    // 0.97-1.01; sun-facing, capped: 1.12-1.29 / 0.99-1.17 / 1.02-1.17 / the same as before at 20 and 23 h. (Tried: normals bent like a
+    // ball's at the card's corners: with a low sun they all turn from it and the card stayed in shade; sun-facing at 0.85 of the colour
+    // instead of the cap: darker than before at dusk.)
+    const TOON_CARD_SUN_GLSL = '#if NUM_DIR_LIGHTS > 0\nif (uPropToon > 0.5) transformedNormal = directionalLights[0].direction;\n#endif';
+
     function makePropImpostor(type) {
         const model = window.customModels && window.customModels[type];
         let r = null;
@@ -9035,7 +9048,7 @@
             toonUniforms(shader, type);
             shader.uniforms.uCardMid = { value: new THREE.Vector2(cx, cz) };   // the model's centre: a uniform, so every type shares one program
             shader.vertexShader = shader.vertexShader
-                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vCardView;\nvarying float vCardNear;\nuniform vec2 uCardMid;\n' + CARD_WIND_PARS)
+                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vCardView;\nvarying float vCardNear;\nuniform vec2 uCardMid;\nuniform float uPropToon;\n' + CARD_WIND_PARS)
                 .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceTrunkColor = instanceTrunkColor;')
                 .replace('#include <beginnormal_vertex>', [
                     // the visible half of a crown faces the camera on average: the card is lit as if it faced the camera, tipped a little up
@@ -9046,6 +9059,7 @@
                     // normal is taken into the instance's frame first (n * M is M^T n; with a uniform scale it comes back as n)
                     'objectNormal = objectNormal * mat3(instanceMatrix);'
                 ].join('\n'))
+                .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n' + TOON_CARD_SUN_GLSL)
                 .replace('#include <project_vertex>', [
                     'vec3 iPos = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;',
                     'float iSx = length(instanceMatrix[0].xyz), iSy = length(instanceMatrix[1].xyz);',
@@ -9068,7 +9082,7 @@
                     'vCardView = iK > ' + (V - 0.5) + ' ? 0.0 : iK;',
                     'vCardNear = smoothstep(' + f3(PROP_CARD_NEAR[0]) + ', ' + f3(PROP_CARD_NEAR[1]) + ', length(cardCam - iPos));'
                 ].join('\n'));
-            shader.fragmentShader = shader.fragmentShader
+            shader.fragmentShader = '#define TOON_CARD\n' + shader.fragmentShader
                 .replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vInstanceTrunkColor;\nvarying float vCardView;\nvarying float vCardNear;\n' + TOON_PARS_GLSL)
                 .replace('#include <color_fragment>', PROP_TINT_GLSL)
                 .replace('#include <tonemapping_fragment>', TOON_LIGHT_GLSL)
@@ -9097,8 +9111,9 @@
             cardWindUniforms(shader);
             toonUniforms(shader, type);
             shader.vertexShader = shader.vertexShader
-                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vTopFade;\nvarying float vCardNear;\n' + CARD_WIND_PARS)
+                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vTopFade;\nvarying float vCardNear;\nuniform float uPropToon;\n' + CARD_WIND_PARS)
                 .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceTrunkColor = instanceTrunkColor;')
+                .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n' + TOON_CARD_SUN_GLSL)   // lit like the standing card
                 .replace('#include <project_vertex>', [
                     '#include <project_vertex>',
                     'vec4 tWorld = modelMatrix * instanceMatrix * vec4(transformed, 1.0);',
@@ -9111,7 +9126,7 @@
                     'vTopFade = smoothstep(' + PROP_TOP_FADE[0].toFixed(3) + ', ' + PROP_TOP_FADE[1].toFixed(3) + ', normalize(cardCam - tWorld.xyz).y);',
                     'vCardNear = smoothstep(' + f3(PROP_CARD_NEAR[0]) + ', ' + f3(PROP_CARD_NEAR[1]) + ', length(cardCam - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz));'
                 ].join('\n'));
-            shader.fragmentShader = shader.fragmentShader
+            shader.fragmentShader = '#define TOON_CARD\n' + shader.fragmentShader
                 .replace('#include <color_pars_fragment>', '#include <color_pars_fragment>\nvarying vec3 vInstanceTrunkColor;\nvarying float vTopFade;\nvarying float vCardNear;\n' + TOON_PARS_GLSL)
                 .replace('#include <color_fragment>', PROP_TINT_GLSL)
                 .replace('#include <tonemapping_fragment>', TOON_LIGHT_GLSL)
