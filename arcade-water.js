@@ -439,6 +439,8 @@
             if (lakeBtn) { lakeBtn.style.background = '#38bdf8'; lakeBtn.style.color = '#0f172a'; lakeBtn.style.border = 'none'; }
             if (oceanBtn) { oceanBtn.style.background = '#1e293b'; oceanBtn.style.color = '#94a3b8'; oceanBtn.style.border = '1px solid #334155'; }
         }
+        // the shore plants depend on the water type (an ocean gets only stones, arcade-shore.js): place them again
+        if (window.ShorePlants) window.ShorePlants.schedule();
     };
 
     // Initialize default water quality and shoreline style
@@ -530,6 +532,9 @@
         wCtx.drawImage(window._waterLowResCanvas, 0, 0, 4096, 4096);
         
         if (!visualOnly && window.syncWaterVisual) window.syncWaterVisual();
+        // the shore plants follow the water (arcade-shore.js): also after the visual-only rebuilds (a finished water stroke, undo / redo,
+        // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
+        if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
         window._waterMaskDirty = true;
     }

@@ -2,6 +2,7 @@
 // Returns null (no hit) or what physics.js understands: { type, height, part?, n?, safePos? }. n is the outward normal in physics order
 // (x, forward y, up z) and safePos a spot just outside the surface (x, forward y). Shapes come from the asset's `physics`:
 // sphere, cylinder, tree (one trunk radius + one crown radius) or profile (fitted to the model's triangles, see hitbox-fit.js).
+// A cylinder with solid: true (the painted rocks and cacti) is hard: its hit says solid, as a trunk's says part TRUNK.
 (function (root) {
   'use strict';
   // obj: a placedTrees entry; threeX/threeZ: where the ball is (three.js x and z); z: its height above the ground there
@@ -22,7 +23,9 @@
       const rad = phys.radius * obj.scale, h = phys.height * obj.scale;
       if (distSq < rad * rad && z < h) {
         const sX = obj.x + nxThree * (rad + 0.05), sZ = obj.z + nzThree * (rad + 0.05);
-        return { type: obj.type, height: h, n: [nxPhys, nyPhys, 0], safePos: [sX, -sZ] };
+        const hit = { type: obj.type, height: h, n: [nxPhys, nyPhys, 0], safePos: [sX, -sZ] };
+        if (phys.solid) hit.solid = true;   // hard to the ball (a rock, a cactus): physics.js bounces it off, rolling or flying
+        return hit;
       }
     } else if (phys.type === 'tree') {
       const trunkRadius = phys.trunkRadius * obj.scale, treeHeight = phys.height * obj.scale, canopyRadius = phys.canopyRadius * obj.scale;

@@ -23,7 +23,7 @@
 <script src="i18n.js?v=60"></script>
 <script src="physics.js?v=15"></script>
 <script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=1"></script>
+<script src="prop-collision.js?v=2"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=61"></script>
+<script src="terrain-shells.js?v=65"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -1149,6 +1149,18 @@
                     <button id="water-shore-btn-mud" onclick="setShoreStyle('MUD')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_mud">🍂 Lera</span></button>
                     <button id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_stone">🪨 Sten</span></button>
                     <button id="water-shore-btn-off" onclick="setShoreStyle('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off_x">❌ Av</span></button>
+                </div>
+            </div>
+
+            <!-- Shore plants: reeds, lily pads and stones along the shore, put there by the game (arcade-shore.js) -->
+            <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore_plants">🌾 Kantväxter</span></label>
+                </div>
+                <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:3px;">
+                    <button id="water-plants-btn-off" onclick="ShorePlants.setLevel('off')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off">Av</span></button>
+                    <button id="water-plants-btn-some" onclick="ShorePlants.setLevel('some')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_plants_some">Lite</span></button>
+                    <button id="water-plants-btn-lots" onclick="ShorePlants.setLevel('lots')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_plants_lots">Mycket</span></button>
                 </div>
             </div>
         </div>
@@ -4668,6 +4680,42 @@
         crownShade: true, faceCards: true,
         physics: {"type":"profile","height":0.9,"reach":1.538,"crownY":0,"trunk":{"r":0.166,"cx":0.03,"cz":-0.01,"h":0.36,"guessed":true},"slices":[{"y0":0,"y1":0.075,"r":1.312,"cx":0.03,"cz":-0.01},{"y0":0.075,"y1":0.15,"r":1.308,"cx":0.03,"cz":-0.01},{"y0":0.15,"y1":0.225,"r":1.307,"cx":0.023,"cz":0.091},{"y0":0.225,"y1":0.3,"r":1.299,"cx":0.028,"cz":0.112},{"y0":0.3,"y1":0.375,"r":1.33,"cx":0.055,"cz":0.164},{"y0":0.375,"y1":0.45,"r":1.382,"cx":-0.027,"cz":0.154},{"y0":0.45,"y1":0.525,"r":1.357,"cx":0.011,"cz":0.074},{"y0":0.525,"y1":0.6,"r":1.337,"cx":0.037,"cz":0.159},{"y0":0.6,"y1":0.675,"r":1.272,"cx":-0.034,"cz":0.146},{"y0":0.675,"y1":0.75,"r":1.201,"cx":0.01,"cz":0.079},{"y0":0.75,"y1":0.825,"r":1.187,"cx":-0.001,"cz":0.021},{"y0":0.825,"y1":0.9,"r":1.168,"cx":-0.01,"cz":0.042}]}
     };
+    // A painted palm and painted cacti (2026-12, --species=toonpalm / tooncactus / tooncactusb). The palm: the hybrid palm's curved trunk
+    // with soft painted bands, a full crown of broad fronds, each a folded strip carrying a painted frond (big overlapping leaflets in
+    // two flat tones, one outline round the whole frond, so it reads as one shape with a fingered edge), and coconuts under the crown;
+    // the fronds are not turned to the camera (a folded frond reads as a frond from every side). The cacti
+    // are solid ribbed bodies (no cards) with a painted skin (light crests, dark grooves, cream spine dots): a tall column with two arms,
+    // and a cluster of barrel cacti with pink flowers. keepColors: a cactus stays cactus green in every biome (the desert's tint would
+    // turn it brown), and it is hard to the ball (a cylinder round the column, round the biggest barrels), as the rocks are.
+    window.ASSET_REGISTRY.toon_palm = {
+        icon: '🌴', name: 'Palm (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-palm.glb?v=2', thumbnail: 'trees/toon-palm-thumb.webp?v=2',
+        targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        physics: {"type":"profile","height":9,"reach":3.661,"crownY":3.75,"trunk":{"r":0.278,"cx":-1.054,"cz":0.203,"h":3.75,"guessed":false},"slices":[{"y0":0,"y1":0.75,"r":0.331,"cx":-1.304,"cz":0.248},{"y0":0.75,"y1":1.5,"r":0.26,"cx":-1.217,"cz":0.231},{"y0":1.5,"y1":2.25,"r":0.27,"cx":-1.084,"cz":0.209},{"y0":2.25,"y1":3,"r":0.278,"cx":-0.924,"cz":0.179},{"y0":3,"y1":3.75,"r":0.281,"cx":-0.742,"cz":0.145},{"y0":3.75,"y1":4.5,"r":1.908,"cx":0.202,"cz":-0.156},{"y0":4.5,"y1":5.25,"r":2.742,"cx":0.066,"cz":0.01},{"y0":5.25,"y1":6,"r":3.17,"cx":0.175,"cz":-0.092},{"y0":6,"y1":6.75,"r":3.488,"cx":-0.157,"cz":0.072},{"y0":6.75,"y1":7.5,"r":3.395,"cx":-0.064,"cz":0.068},{"y0":7.5,"y1":8.25,"r":3.364,"cx":0.016,"cz":-0.12},{"y0":8.25,"y1":9,"r":2.709,"cx":0.128,"cz":-0.584}]}
+    };
+    window.ASSET_REGISTRY.toon_cactus = {
+        icon: '🌵', name: 'Kaktus (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-cactus.glb?v=1', thumbnail: 'trees/toon-cactus-thumb.webp?v=1',
+        targetHeight: 4.4, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.13, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        keepColors: true, physics: { type: 'cylinder', radius: 0.45, height: 4.4, solid: true }
+    };
+    window.ASSET_REGISTRY.toon_cactus_b = {
+        icon: '🌵', name: 'Tunnkaktusar (målade)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-cactus-b.glb?v=1', thumbnail: 'trees/toon-cactus-b-thumb.webp?v=1',
+        targetHeight: 1.5, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.12, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        keepColors: true, physics: { type: 'cylinder', radius: 1.2, height: 1.5, solid: true }
+    };
+    // Painted shore plants (2026-12, --species=toonreed / toonlily): a clump of reeds with cattails and a few lily pads with a pink
+    // flower, small solid 3D plants with a painted palette. arcade-shore.js puts them along every shore by itself (the shore_* types
+    // below); the catalogue has them too, to place by hand. The reeds are soft to the ball (their profile, as a bush's); a lily pad lies
+    // on the water and has no hitbox.
+    window.ASSET_REGISTRY.toon_reed = {
+        icon: '🌾', name: 'Vass (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-reed.glb?v=1', thumbnail: 'trees/toon-reed-thumb.webp?v=1',
+        targetHeight: 1.6, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.03, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        physics: {"type":"profile","height":1.6,"reach":0.626,"crownY":0,"trunk":{"r":0.065,"cx":0.056,"cz":0.011,"h":0.64,"guessed":true},"slices":[{"y0":0,"y1":0.133,"r":0.3,"cx":0.056,"cz":0.011},{"y0":0.133,"y1":0.267,"r":0.308,"cx":0.058,"cz":0.009},{"y0":0.267,"y1":0.4,"r":0.326,"cx":0.065,"cz":0.007},{"y0":0.4,"y1":0.533,"r":0.352,"cx":0.064,"cz":0.012},{"y0":0.533,"y1":0.667,"r":0.395,"cx":0.081,"cz":-0.005},{"y0":0.667,"y1":0.8,"r":0.451,"cx":0.086,"cz":-0.018},{"y0":0.8,"y1":0.933,"r":0.492,"cx":0.087,"cz":0},{"y0":0.933,"y1":1.067,"r":0.54,"cx":0.055,"cz":0.052},{"y0":1.067,"y1":1.2,"r":0.525,"cx":-0.01,"cz":0.1},{"y0":1.2,"y1":1.333,"r":0.419,"cx":0.172,"cz":0.082},{"y0":1.333,"y1":1.467,"r":0.226,"cx":0.124,"cz":0.092},{"y0":1.467,"y1":1.6,"r":0.065,"cx":0.132,"cz":0.247}]}
+    };
+    window.ASSET_REGISTRY.toon_lily = {
+        icon: '🪷', name: 'Näckrosblad (målade)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-lily.glb?v=1', thumbnail: 'trees/toon-lily-thumb.webp?v=1',
+        targetHeight: 0.12, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.02, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        keepColors: true, floatsOnWater: true, physics: {}
+    };
     // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
     // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
     // a little inside the rock's footprint (the rock is not a crown the ball passes through).
@@ -4677,7 +4725,7 @@
         window.ASSET_REGISTRY[key] = Object.assign({
             icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=2', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=2',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
-            keepColors: true, physics: { type: 'cylinder', radius: r, height: h }
+            keepColors: true, physics: { type: 'cylinder', radius: r, height: h, solid: true }
         }, more || {});
     };
     toonRock('toon_stone', 'Sten (målad)', 'stone', 0.6, 0.47, 0.1, { variants: ['toon_stone_b', 'toon_stone_c'] });
@@ -4690,6 +4738,14 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // the same models as the automatic shore plants (arcade-shore.js): shoreDecor types are drawn from window.shoreDecor, not from
+    // placedTrees, so they are never saved, never hit by the ball and never picked in the editor, and the catalogue does not list them
+    ['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'].forEach(function (src) {
+        const s0 = window.ASSET_REGISTRY[src];
+        const def = Object.assign({}, s0, { shoreDecor: true, physics: {}, rockRadius: s0.subcat === 'ROCKS' ? s0.physics.radius : undefined });   // (the grass keeps out of the stones: terrain-shells.js)
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
+    });
     
 
 </script>
@@ -5418,6 +5474,7 @@
             let asset = window.ASSET_REGISTRY[key];
             if (asset.cat !== 'nature') continue;
             if (asset.variantOf) continue;   // a variant (the spruce's B and C) is placed through its model, not picked on its own
+            if (asset.shoreDecor) continue;  // the automatic shore plants' own types (arcade-shore.js): the catalogue has toon_reed etc.
             if (natMatchesCategory((asset.subcat || 'TREES').toUpperCase(), catFilter)) inCat.push(key);
         }
         let inBiome = inCat.filter(k => window.assetFitsBiome(window.ASSET_REGISTRY[k].biomes, biome));
@@ -6010,7 +6067,7 @@
                 window.updateMemoryBudget(); // Uppdatera mätaren!
                 
                 // Rebuild instance pool now that GLTF is loaded
-                if (window.placedTrees && window.placedTrees.some(t => t.type === type)) {
+                if ((window.placedTrees && window.placedTrees.some(t => t.type === type)) || (window.shoreDecor && window.shoreDecor.some(t => t.type === type))) {
                     buildInstancePool(type);
                     rebuildInstancePool(type);
                     // Wind sway: re-patch new materials
@@ -6132,6 +6189,7 @@
         }
         const sd = dirLight.userData.sunDir;
         if (!shadowFocus.sun.equals(sd)) { shadowFocus.sun.copy(sd); moved = true; }
+        if (window.terrainShaderUniforms && window.terrainShaderUniforms.uBkSun) window.terrainShaderUniforms.uBkSun.value.copy(sd).normalize();   // the bunker's lip shadow
         if (moved) {
             let y = 0;
             if (typeof getTerrainHeight === 'function') { const h = getTerrainHeight(shadowFocus.cx, shadowFocus.cz); if (isFinite(h)) y = h; }
@@ -6419,6 +6477,7 @@
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6].map(function () { return new THREE.Color(); }) },
+        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
         uBrushOn: { value: 0.0 },
@@ -6483,6 +6542,7 @@
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
+        shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6504,6 +6564,7 @@
             uniform float uShoreBlend;
             uniform float uDetail;
             uniform float uRoughSward;
+            uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform vec3 uGdCols[7];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -6676,6 +6737,44 @@
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
+                    // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
+                    // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
+                    // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:
+                    // 16 samples on a ring of 0.9 m round the pixel (the painted map is filtered, each sample a soft "how grassy"), the grassy
+                    // share of the ring gives the distance to a straight edge (d = R cos(pi share)) and its centre of mass the way to the grass,
+                    // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. (Tufts
+                    // leaning out over the sand were tried and dropped: from above they seemed to float in the air.)
+                    float bkS = 1.0 - smoothstep(0.035, 0.07, gd4);   // the pixel's own sandiness (filtered: soft at the edge)
+                    if (bkS > 0.03 && gGreen < 0.5 && (gSand > 0.5 || gType < -0.5) && pxm < 0.7) {
+                        float bkG = 0.0;
+                        vec2 bkNrm = vec2(0.0);
+                        for (int k = 0; k < 16; k++) {
+                            vec2 bkD = vec2(cos(float(k) * 0.3926991), sin(float(k) * 0.3926991));   // world x, z
+                            vec3 bkC = texture2D(map, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0)).rgb;
+                            float bkGr = smoothstep(0.035, 0.07, dot(bkC - uGdCols[4], bkC - uGdCols[4]));
+                            bkG += bkGr;
+                            bkNrm += bkD * bkGr;
+                        }
+                        bkG /= 16.0;
+                        // not sand itself (the filtered seam between sand and grass): part of the face; sand: its distance to the edge
+                        float bkDist = gSand > 0.5 ? 0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5)) : 0.0;
+                        if (bkG > 0.01) {
+                            vec2 bkN = bkNrm / max(length(bkNrm), 1e-4);   // towards the grass
+                            vec3 bkSun = normalize(uBkSun);
+                            float bkSxz = length(bkSun.xz);
+                            float bkFace = bkSxz > 0.01 ? dot(bkN, bkSun.xz / bkSxz) : 0.0;   // 1: the sun stands behind the lip
+                            float bkW = 0.3 + clamp(0.3 * bkSxz / max(bkSun.y, 0.2), 0.0, 0.75) * max(bkFace, 0.0);
+                            float bkAA = max(pxm, 0.02);
+                            float bkFar = 1.0 - smoothstep(0.35, 0.7, pxm);
+                            float bkCut = (1.0 - smoothstep(0.17 - bkAA, 0.17 + bkAA, bkDist)) * bkFar;
+                            float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
+                            float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
+                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.74, 0.6, 0.45), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
+                            diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                        }
+                    }
                     } else {
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;
@@ -7407,7 +7506,8 @@
     };
     
 </script>
-<script src="arcade-water.js?v=1"></script>
+<script src="arcade-water.js?v=4"></script>
+<script src="arcade-shore.js?v=2"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -8569,7 +8669,7 @@
             try { THREE.InstancedMesh.prototype.raycast.call(this, rc, hits); } finally { this.geometry.boundingSphere = world; }
         };
         window._propMeshes = window._propMeshes || [];
-        window._propMeshes.push(iMesh);
+        if (!(window.ASSET_REGISTRY[pool.type] && window.ASSET_REGISTRY[pool.type].shoreDecor)) window._propMeshes.push(iMesh);   // the shore plants are not picked
         scene.add(iMesh);
         return iMesh;
     }
@@ -9038,7 +9138,8 @@
         // the props of this type per square, each with its index among the props of the type (the order picking counts in)
         const bySquare = new Map();
         let typeIdx = 0;
-        window.placedTrees.forEach(t => {
+        // the automatic shore plants (arcade-shore.js) are drawn from their own list: never saved, never hit, never picked
+        ((rdef && rdef.shoreDecor) ? (window.shoreDecor || []) : window.placedTrees).forEach(t => {
             if (t.type !== type) return;
             const key = Math.floor(t.x / PROP_CHUNK) + ',' + Math.floor(t.z / PROP_CHUNK);
             let list = bySquare.get(key);
@@ -9184,6 +9285,7 @@
 
     function rebuildAllPools() {
         let types = new Set(window.placedTrees.map(t => t.type));
+        (window.shoreDecor || []).forEach(t => types.add(t.type));
         // Also rebuild existing pools that may now be empty
         Object.keys(window.instancePools).forEach(t => types.add(t));
         types.forEach(type => rebuildInstancePool(type));
@@ -9199,12 +9301,25 @@
     // === WIND SWAY ENGINE INIT ===
     if (window.WindSway) window.WindSway.init(scene);
 
+    // Where a prop's foot goes: on the ground, or for an asset that floats (floatsOnWater: the lily pads) on the water above it, as the
+    // automatic shore lilies are (arcade-shore.js). Used when a prop is placed and when props are snapped again after a terrain edit / load.
+    window.propFootY = function(type, x, z, groundY) {
+        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        if (!def || !def.floatsOnWater || !window.waterData) return groundY;
+        const step = TERRAIN_SIZE / TERRAIN_SEGS;
+        const gx = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((x + TERRAIN_SIZE / 2) / step)));
+        const gz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((z + TERRAIN_SIZE / 2) / step)));
+        const w = window.waterData[gz * (TERRAIN_SEGS + 1) + gx];
+        return (w > -90 && w > groundY) ? w + 0.01 : groundY;
+    };
+
     function createTree(type, x, z, scale, rot, color, trunkColor, yOffset, brightness, deferRebuild = false, tilt = 0, roll = 0) {
         // Raycast for ground Y
         let groundY = 0;
         let downRay = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
         let hits = downRay.intersectObject(plane);
         if(hits.length > 0) groundY = hits[0].point.y;
+        groundY = window.propFootY(type, x, z, groundY);   // a lily pad lies on the water, not on the lake bed
 
         // Lazy load Poly models on demand during level loading
         if (type && type.startsWith('POLY_') && !window.ASSET_REGISTRY[type]) {
@@ -9796,13 +9911,13 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=15"></script>
+<script src="arcade-save.js?v=16"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=19"></script>
+<script src="arcade-load.js?v=20"></script>
 <script>
     
     let isFlying = false;
@@ -13801,7 +13916,7 @@
         if(window.placedTrees) {
             let poolsDirty = new Set();
             for(let t of window.placedTrees) {
-                let newY = getH(t.x, t.z);
+                let newY = window.propFootY(t.type, t.x, t.z, getH(t.x, t.z));   // (a lily pad stays on the water)
                 if (Math.abs((t.y||0) - newY) > 0.01) { t.y = newY; poolsDirty.add(t.type); }
             }
             poolsDirty.forEach(type => rebuildInstancePool(type));
@@ -19075,11 +19190,11 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=9"></script>
 <script src="bunker-studio.js?v=4"></script>
 <script src="tee-studio.js?v=7"></script>
-<script src="smart-builder.js?v=74"></script>
+<script src="smart-builder.js?v=77"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
-<script src="studio-reanchor.js?v=5"></script>
+<script src="studio-reanchor.js?v=6"></script>
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->

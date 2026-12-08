@@ -33,7 +33,9 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low'}.get(SPECIES, 'hybrid-' + SPECIES)
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
+        'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
+        'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
 
 def srgb2lin(c):
@@ -1744,6 +1746,505 @@ def toon_bush_cards(blobs, rnd):
     return V, F, UV, N
 
 
+# ─── a painted palm and painted cacti (--species=toonpalm / tooncactus / tooncactusb, 2026-12) ─────────────────────────────────
+# The palm: the hybrid palm's curved trunk, a little thicker, with painted bark (bands of old leaf bases in two flat tones, chevron
+# shaped, an ink line at each band's foot), and a crown of fewer, broader fronds, each a strip folded along its rachis (as the hybrid
+# palm's) carrying a painted frond: leaflets as flat strokes in three tones with a dark outline, lighter on one side of the rachis than
+# the other (the light from one side), a few long highlight strokes. The fourth picture is a dead frond (ochre) hanging at the trunk.
+# The fronds are not turned to the camera (a frond is long and flat: it reads as a frond from every side, folded as it is).
+TOON_PALM_TONES = ('#2d5632', '#467a37', '#679a44', '#8fb857')   # shadow, mid, light, highlight
+TOON_PALM_DEAD = ('#6b5232', '#8a6a3e', '#a7834d', '#c29d5e')
+
+
+def render_toon_palm_frond(variant, path):
+    """One painted frond from above: the rachis from the bottom edge (the trunk end) to the tip at the top, 1 x 4. (2026-12, more
+    painted) Few, big leaflets that overlap into one frond shape with a fingered edge; every outline is drawn first, under every fill,
+    so the ink shows only round the whole frond, not round each leaflet; one side of the rachis light, the other in shade, a few long
+    highlight strokes on the light side."""
+    reset((0, 0, 0), 0.0)
+    mat = emission_vc_material('dabs')
+    rnd = random.Random(8000 + variant)
+    dead = variant == 3
+    tones = [hexc(h) for h in (TOON_PALM_DEAD if dead else TOON_PALM_TONES)]
+    ink = hexc('#45311d' if dead else '#1c3822')
+    V, F, C = [], [], []
+    pts = [Vector((0.05 * math.sin(i / 24 * 2.5 + variant) * (i / 24), -1.96 + 3.88 * i / 24, 0)) for i in range(25)]
+    n = 24 if not dead else 15
+    for k in range(n):
+        t = 0.05 + 0.93 * k / (n - 1)
+        p, dd = at(pts, t)
+        side = Vector((-dd.y, dd.x, 0))
+        for s in (-1, 1):
+            if dead and rnd.random() < 0.3:
+                continue
+            L = 0.7 * math.sin(math.pi * (0.06 + 0.9 * t)) ** 0.5 * (1.05 - 0.5 * t) * (0.62 if dead else 1.0)
+            L *= 0.92 + rnd.random() * 0.12
+            ang = math.radians(48 - 18 * t + rnd.uniform(-4, 4))
+            x = (dd * math.cos(ang) + side * s * math.sin(ang)).normalized()
+            w = (0.1 + 0.015 * rnd.random()) * (0.75 if dead else 1.0)
+            wfn = lambda u, w=w: w * math.sin(math.pi * min(1.0, 0.05 + u)) ** 0.55 * (1 - 0.6 * u)
+            lv, lf, _ = strip_leaf(L, wfn, lambda u, v: ink, nu=8, nv=1, cup=0.0)
+            mid = Vector((L * 0.5, 0, 0))
+            out = [mid + Vector(((q.x - mid.x) * 1.04, q.y * 1.12 + (0.008 if q.y >= 0 else -0.008), 0)) for q in lv]
+            place_leaf(V, F, C, (out, lf, [ink] * len(out)), p + Vector((0, 0, 0.0)), x, 0.0)
+            tone = tones[2] if s < 0 else tones[1]
+            if rnd.random() < 0.15:
+                tone = tones[1] if s < 0 else tones[0]
+            place_leaf(V, F, C, (lv, lf, [tone] * len(lv)), p + Vector((0, 0, 0.01 + 0.0004 * k)), x, 0.0)
+            if s < 0 and rnd.random() < 0.4:            # a long light stroke along the leaflet
+                hv, hf, _ = strip_leaf(L * 0.55, lambda u, w=w: w * 0.28 * math.sin(math.pi * u), lambda u, v: tones[3], nu=6, nv=1, cup=0.0)
+                place_leaf(V, F, C, (hv, hf, [tones[3]] * len(hv)), p + x * L * 0.2 + Vector((0, 0, 0.03)), x, 0.0)
+    # the rachis: a dark line
+    rv, rf, _ = strip_leaf(3.8, lambda u: 0.03 * (1 - 0.75 * u), lambda u, v: ink, nu=24, nv=1, cup=0.0)
+    for q in rv:
+        q.y += 0.05 * math.sin(q.x / 3.8 * 2.5 + variant) * (q.x / 3.8)
+    place_leaf(V, F, C, (rv, rf, [ink] * len(rv)), Vector((0, -1.94, 0.2)), Vector((0, 1, 0)), 0.0)
+    mesh_object('dabs', V, F, mat, cols=C)
+    render_ortho(path, 4.0, 384, 1536)
+
+
+def make_toon_palm_bark():
+    """Bands of old leaf bases round the trunk (v runs along it): two flat tones in chevrons, an ink line at each band's foot."""
+    import numpy as np
+    n = 512
+    y = np.arange(n, dtype=np.float32)[:, None] / n * np.ones((1, n), np.float32)
+    x = np.ones((n, 1), np.float32) * np.arange(n, dtype=np.float32)[None, :] / n
+    chev = 0.22 * np.abs(((x * 4) % 1.0) - 0.5)
+    phase = (y * 4 + chev) % 1.0
+    light = np.array([0.68, 0.55, 0.38], np.float32)
+    mid = np.array([0.57, 0.45, 0.31], np.float32)
+    ink = np.array([0.36, 0.26, 0.17], np.float32)
+    img = np.where((phase < 0.6)[..., None], light, mid)
+    img = np.where((phase > 0.93)[..., None], ink, img)
+    return save_bark(img, 'toonpalm')
+
+
+def grow_toon_palm(rnd):
+    """The hybrid palm's trunk, a little thicker and its crown end a round knob (where the fronds come out)."""
+    T = Tubes()
+    T.BARK_M = 1.3
+    H = 9.0
+    trunk = bez(Vector((0, 0, 0)), Vector((0.0, 0.0, 2.4)), Vector((1.2, 0.2, 5.8)), Vector((1.9, 0.4, H)), 20)
+    rad = []
+    for i, p in enumerate(trunk):
+        t = i / (len(trunk) - 1)
+        rad.append(0.27 - 0.07 * t + 0.16 * math.exp(-max(0, p.z) / 0.4) + 0.1 * math.exp(-((t - 1) / 0.05) ** 2))
+    T.add(trunk, rad, 10)
+    return T, trunk
+
+
+def toon_palm_fronds(trunk, rnd):
+    """palm_fronds with broader fronds (16 green, 3 dead): a full crown."""
+    V, F, UV, N = [], [], [], []
+    top = trunk[-1]
+    up = Vector((0, 0, 1))
+    fr = []
+    n = 16
+    for k in range(n):
+        f = k / (n - 1)
+        fr.append((k * 2.39996 + rnd.uniform(-0.2, 0.2), math.radians(60 - 78 * f + rnd.uniform(-6, 6)), rnd.uniform(4.3, 5.0) * (0.9 + 0.15 * f),
+                   rnd.randint(0, 2), math.radians(7 + 6 * f)))
+    for k in range(3):
+        fr.append((k * 2.1 + 0.4, math.radians(rnd.uniform(-74, -64)), rnd.uniform(2.8, 3.3), 3, math.radians(3)))
+    for az, el, L, col, bend in fr:
+        d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
+        horiz = Vector((math.cos(az), math.sin(az), 0))
+        side = horiz.cross(up)
+        W = 1.75 if col < 3 else 1.1
+        seg = 8
+        p = top + horiz * 0.2 - up * 0.05
+        u0 = col * 0.25
+        o = len(V)
+        for i in range(seg + 1):
+            if i:
+                p = p + d * (L / seg)
+                d = rot_about(d, side, -bend)
+            nrm = side.cross(d).normalized()
+            if nrm.z < 0:
+                nrm = -nrm
+            fold = W * (0.16 if col < 3 else 0.05) * (1 - 0.5 * i / seg)
+            sn = (horiz * 0.55 + up * 0.7).normalized()
+            for cx, lift in ((-1, fold), (0, 0.0), (1, fold)):
+                V.append(p + side * cx * W / 2 + nrm * lift)
+                UV.append((u0 + (cx + 1) * 0.125, i / seg))
+                N.append(sn)
+        nv = len(V) - o
+        V.extend(V[o:o + nv])
+        UV.extend(UV[o:o + nv])
+        N.extend(N[o:o + nv])
+        for i in range(seg):
+            for j in range(2):
+                a0 = o + i * 3 + j
+                F.append((a0, a0 + 1, a0 + 4, a0 + 3))
+                b0 = a0 + nv
+                F.append((b0, b0 + 3, b0 + 4, b0 + 1))
+    return V, F, UV, N
+
+
+def coconuts(top, rnd):
+    """Three or four coconuts under the crown, each a low-poly ball (uv: one flat brown, a light spot on its upper side)."""
+    V, F, UV = [], [], []
+    up = Vector((0, 0, 1))
+    m = rnd.randint(3, 4)
+    for k in range(m):
+        a = k * 2 * math.pi / m + rnd.uniform(-0.3, 0.3)
+        c = top + Vector((math.cos(a) * 0.36, math.sin(a) * 0.36, -0.5 + rnd.uniform(-0.08, 0.04)))
+        r = rnd.uniform(0.25, 0.29)
+        o = len(V)
+        rings, segs = 6, 10
+        for i in range(rings + 1):
+            th = math.pi * i / rings
+            for j in range(segs):
+                ph = 2 * math.pi * j / segs
+                q = Vector((math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)))
+                V.append(c + q * r)
+                UV.append((0.75 if q.dot(Vector((-0.3, 0.3, 0.9)).normalized()) > 0.55 else 0.25, 0.5))
+        for i in range(rings):
+            for j in range(segs):
+                a0 = o + i * segs + j
+                b0 = o + i * segs + (j + 1) % segs
+                F.append((a0, b0, b0 + segs, a0 + segs))
+    return V, F, UV
+
+
+def make_toon_coconut():
+    import numpy as np
+    from PIL import Image
+    img = np.zeros((16, 16, 3), np.float32)
+    img[:, :8] = (0.42, 0.29, 0.17)
+    img[:, 8:] = (0.58, 0.42, 0.25)
+    path = os.path.join(TMP, 'toonpalm-nut.png')
+    Image.fromarray((img * 255).astype('uint8'), 'RGB').save(path)
+    return path
+
+
+def build_toon_palm(leaf_png, bark_jpg):
+    reset()
+    rnd = random.Random(SEED * 67)
+    T, trunk_pts = grow_toon_palm(rnd)
+    bark = image_material('toonpalm_bark', bark_jpg, rough=1.0)
+    leaves = image_material('toonpalm_leaves', leaf_png, alpha_clip=True, rough=1.0)
+    trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    NV, NF, NUV = coconuts(trunk_pts[-1], rnd)
+    nuts = mesh_object('nuts', NV, NF, image_material('toonpalm_nut', make_toon_coconut(), rough=1.0), uvs=NUV)
+    for poly in nuts.data.polygons:
+        poly.use_smooth = True
+    V, F, UV, N = toon_palm_fronds(trunk_pts, rnd)
+    crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
+    tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons) + sum(len(p.vertices) - 2 for p in nuts.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
+    return trunk, crown, tri, len(F) // 2
+
+
+# The cacti: solid ribbed bodies (no cards), the ribs in the shape (the radius rises at each of 8 ribs) and in the painted skin: a light
+# stroke along each rib's crest, a darker groove with an ink line between ribs, small cream spine dots along the crests. A: a tall
+# column with two arms bending up (the classic desert cactus); B: a cluster of round barrel cacti, the biggest with pink flowers on top.
+# Their own colours stay in every biome (keepColors in the registry), as the rocks' do.
+CACTUS_RIBS = 8
+
+
+def make_toon_cactus_skin():
+    """u runs round the body (the 8 ribs across it once), v along it."""
+    import numpy as np
+    n = 512
+    y = np.arange(n, dtype=np.float32)[:, None] / n * np.ones((1, n), np.float32)
+    x = np.ones((n, 1), np.float32) * np.arange(n, dtype=np.float32)[None, :] / n
+    ph = (x * CACTUS_RIBS) % 1.0                         # 0 and 1 the groove, 0.5 the crest
+    c = 1 - np.abs(ph - 0.5) * 2                         # 1 on the crest, 0 in the groove
+    dark = np.array([0.20, 0.36, 0.22], np.float32)
+    mid = np.array([0.30, 0.50, 0.28], np.float32)
+    light = np.array([0.45, 0.64, 0.33], np.float32)
+    ink = np.array([0.10, 0.21, 0.14], np.float32)
+    img = np.where((c > 0.72)[..., None], light, np.where((c > 0.3)[..., None], mid, dark))
+    img = np.where((c < 0.06)[..., None], ink, img)
+    # spine dots: little cream marks along each crest, every 1/10 of a repeat
+    dy = (y * 10) % 1.0
+    dot = (np.abs(ph - 0.5) < 0.05) & (np.abs(dy - 0.5) < 0.035)
+    img = np.where(dot[..., None], np.array([0.93, 0.88, 0.7], np.float32), img)
+    return save_bark(img, 'tooncactus')
+
+
+def make_toon_cactus_flower():
+    import numpy as np
+    from PIL import Image
+    n = 64
+    img = np.zeros((n, n, 3), np.float32)
+    img[:, : n // 2] = (0.93, 0.47, 0.62)               # petals (left half)
+    img[:, n // 2:] = (0.98, 0.83, 0.32)                # the yellow eye (right half)
+    path = os.path.join(TMP, 'tooncactus-flower.png')
+    Image.fromarray((img * 255).astype('uint8'), 'RGB').save(path)
+    return path
+
+
+def ribbed_tube(V, F, UV, pts, radii, ring=32, cap=True, bm=1.2):
+    """A tube with CACTUS_RIBS rounded ribs (the radius 1 + 0.09 cos at each rib), u round once, v along (1 per bm metres); a cap."""
+    o = len(V)
+    n = len(pts)
+    length = 0.0
+    prev_a = None
+    for i, p in enumerate(pts):
+        if i:
+            length += (pts[i] - pts[i - 1]).length
+        d = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        ref = prev_a if prev_a is not None else (Vector((1, 0, 0)) if abs(d.x) < 0.9 else Vector((0, 1, 0)))
+        a = (ref - d * ref.dot(d)).normalized()
+        prev_a = a
+        b = d.cross(a)
+        for k in range(ring + 1):
+            t = 2 * math.pi * k / ring
+            rib = 1 + 0.09 * math.cos(CACTUS_RIBS * t)
+            V.append(p + (a * math.cos(t) + b * math.sin(t)) * radii[i] * rib)
+            UV.append((k / ring + 0.5 / CACTUS_RIBS, length / bm))
+    for i in range(n - 1):
+        for k in range(ring):
+            a0 = o + i * (ring + 1) + k
+            F.append((a0, a0 + 1, a0 + ring + 2, a0 + ring + 1))
+    if cap:
+        c = len(V)
+        V.append(pts[-1] + (pts[-1] - pts[-2]).normalized() * 0.01)
+        UV.append((0.5 / CACTUS_RIBS, length / bm))
+        for k in range(ring):
+            a0 = o + (n - 1) * (ring + 1) + k
+            F.append((a0, a0 + 1, c))
+
+
+def domed(pts_base, R, dome_n=6):
+    """A body's points and radii: straight along pts_base at R (a little fuller low down), its end a round dome."""
+    d = (pts_base[-1] - pts_base[-2]).normalized()
+    pts, rad = list(pts_base), [R * (1.0 + 0.05 * (1 - i / (len(pts_base) - 1))) for i in range(len(pts_base))]
+    end = pts_base[-1]
+    for j in range(1, dome_n + 1):
+        a = (math.pi / 2) * j / dome_n
+        pts.append(end + d * R * math.sin(a))
+        rad.append(max(0.02, R * math.cos(a)))
+    return pts, rad
+
+
+def flower(V, F, UV, at_p, size, rnd):
+    """A flat painted flower lying on a cactus top: five petals round a yellow eye (uv: petals left half, the eye right half)."""
+    up = Vector((0, 0, 1))
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rnd.uniform(-0.2, 0.2)
+        dv = Vector((math.cos(a), math.sin(a), 0))
+        sd = up.cross(dv)
+        o = len(V)
+        for q in (at_p, at_p + dv * size * 0.5 + sd * size * 0.28 + up * size * 0.15, at_p + dv * size * 1.05 + up * size * 0.3,
+                  at_p + dv * size * 0.5 - sd * size * 0.28 + up * size * 0.15):
+            V.append(q)
+            UV.append((0.25, 0.5))
+        F.append((o, o + 1, o + 2, o + 3))
+    o = len(V)
+    for k in range(6):
+        a = k * 2 * math.pi / 6
+        V.append(at_p + Vector((math.cos(a), math.sin(a), 0)) * size * 0.32 + up * size * 0.12)
+        UV.append((0.75, 0.5))
+    F.append(tuple(range(o, o + 6)))
+
+
+def build_toon_cactus(sp, skin_jpg, flower_png):
+    reset()
+    rnd = random.Random(SEED * 71 + len(sp))
+    V, F, UV = [], [], []
+    FV, FF, FUV = [], [], []
+    if sp == 'tooncactus':
+        R = 0.42
+        col = bez(Vector((0, 0, -0.1)), Vector((0, 0, 1.4)), Vector((0.05, 0.02, 2.8)), Vector((0.08, 0.03, 4.0)), 14)
+        ribbed_tube(V, F, UV, *domed(col, R), cap=True)
+        for side, h0, up_len, out in ((1, 1.5, 1.55, 0.9), (-1, 2.2, 1.1, 0.75)):
+            a = Vector((side, rnd.uniform(-0.25, 0.25), 0)).normalized()
+            p0 = Vector((0, 0, h0)) - a * 0.1
+            arm = bez(p0, p0 + a * out * 0.8, p0 + a * out + Vector((0, 0, 0.05)), p0 + a * out + Vector((0, 0, up_len)), 12)
+            ribbed_tube(V, F, UV, *domed(arm, R * 0.6), cap=True)
+        H = 4.0 + R
+    else:
+        H = 0
+        for k, (dx, dy, R, h) in enumerate(((0, 0, 0.55, 0.55), (0.78, 0.3, 0.38, 0.3), (-0.62, 0.45, 0.33, 0.22), (0.2, -0.72, 0.3, 0.18))):
+            base = Vector((dx, dy, -0.08))
+            body = bez(base, base + Vector((0, 0, h * 0.4)), base + Vector((0, 0, h * 0.7)), base + Vector((0, 0, h)), 4)
+            pts, rad = domed(body, R, 7)
+            rad = [r * (0.82 + 0.18 * math.sin(math.pi * min(1.0, 0.5 + 0.5 * i / max(1, len(rad) - 1)))) if i < len(body) else r for i, r in enumerate(rad)]
+            ribbed_tube(V, F, UV, pts, rad, ring=32, cap=True, bm=0.9)
+            top = pts[-1]
+            H = max(H, top.z)
+            if k == 0:
+                for j in range(3):
+                    a = j * 2.1 + 0.3
+                    flower(FV, FF, FUV, top + Vector((math.cos(a), math.sin(a), 0)) * R * 0.4 - Vector((0, 0, 0.04)), 0.2, rnd)
+            elif k == 1:
+                flower(FV, FF, FUV, top - Vector((0, 0, 0.03)), 0.17, rnd)
+    skin = image_material(sp + '_bark', skin_jpg, rough=1.0)
+    body = mesh_object('trunk', V, F, skin, uvs=UV)
+    objs = [body]
+    tri = sum(len(p.vertices) - 2 for p in body.data.polygons)
+    ftri = 0
+    if FV:
+        fm = image_material(sp + '_flower', flower_png, rough=1.0)
+        fo = mesh_object('flowers', FV, FF, fm, uvs=FUV)
+        ftri = sum(len(p.vertices) - 2 for p in fo.data.polygons)
+    # smooth shading on the body: the ribs round, not faceted
+    for poly in body.data.polygons:
+        poly.use_smooth = True
+    return body, None, (tri, ftri), 0, H
+
+
+# ─── painted shore plants (--species=toonreed / toonlily, 2026-12) ───────────────────────────────────────────────────────────
+# For the water's edge (arcade-shore.js puts them along every shore by itself; the catalogue has them too). Solid little 3D plants with
+# a small painted palette (no cards): the reeds a clump of long blades, each a tapered strip bending out, in flat steps from a dark foot
+# to a light tip, with a few cattails (a brown head on a thin stem); the lily pads a few round leaves with a notch lying flat on the
+# water, two flat greens with a dark rim, and a pink flower. One material each; its picture is a palette (uv picks a colour).
+REED_PAL = {'foot': (0.18, 0.33, 0.19), 'low': (0.28, 0.46, 0.24), 'mid': (0.4, 0.58, 0.28), 'tip': (0.6, 0.71, 0.36),
+            'head': (0.42, 0.27, 0.15), 'headlit': (0.56, 0.38, 0.21), 'stem': (0.35, 0.47, 0.24)}
+LILY_PAL = {'pad': (0.27, 0.5, 0.26), 'padlit': (0.4, 0.62, 0.3), 'rim': (0.13, 0.27, 0.15), 'vein': (0.2, 0.39, 0.2),
+            'petal': (0.95, 0.62, 0.74), 'petallit': (0.99, 0.82, 0.88), 'eye': (0.98, 0.83, 0.32)}
+
+
+def palette_png(name, pal):
+    """A palette picture: one 16-pixel column per colour (uv u = the column's middle)."""
+    import numpy as np
+    from PIL import Image
+    keys = list(pal)
+    img = np.zeros((16, 16 * len(keys), 3), np.float32)
+    for k, key in enumerate(keys):
+        img[:, k * 16:(k + 1) * 16] = pal[key]
+    path = os.path.join(TMP, name + '-pal.png')
+    Image.fromarray((img * 255).astype('uint8'), 'RGB').save(path)
+    return path, {key: ((k + 0.5) / len(keys), 0.5) for k, key in enumerate(keys)}
+
+
+def build_toon_reed(rnd):
+    png, uvp = palette_png('toonreed', REED_PAL)
+    V, F, UV = [], [], []
+
+    def quad_strip(pts, widths, side, cols):
+        o = len(V)
+        for i, p in enumerate(pts):
+            for s in (-1, 1):
+                V.append(p + side * s * widths[i])
+                UV.append(uvp[cols[i]])
+        for i in range(len(pts) - 1):
+            a = o + i * 2
+            F.append((a, a + 1, a + 3, a + 2))           # the material is two-sided: one face is enough
+    n = 34
+    for k in range(n):
+        a = rnd.uniform(0, 2 * math.pi)
+        r0 = math.sqrt(rnd.random()) * 0.35
+        base = Vector((math.cos(a) * r0, math.sin(a) * r0, 0.0))
+        out = Vector((math.cos(a), math.sin(a), 0)) * (0.25 + r0) + Vector((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), 0))
+        H = rnd.uniform(1.1, 1.75) * (1.0 - 0.35 * r0)
+        lean = out * rnd.uniform(0.25, 0.6)
+        side = Vector((-out.y, out.x, 0)).normalized() if out.length > 1e-3 else Vector((1, 0, 0))
+        side = (side + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0))).normalized()
+        seg = 6
+        pts = [base + Vector((0, 0, H * i / seg)) + lean * (i / seg) ** 2 for i in range(seg + 1)]
+        widths = [0.035 * (1 - (i / seg) ** 1.3) + 0.002 for i in range(seg + 1)]
+        cols = ['foot', 'low', 'low', 'mid', 'mid', 'tip', 'tip']
+        quad_strip(pts, widths, side, cols)
+    for k in range(6):                                   # cattails: a thin stem with a brown head
+        a = rnd.uniform(0, 2 * math.pi)
+        r0 = rnd.uniform(0.0, 0.25)
+        base = Vector((math.cos(a) * r0, math.sin(a) * r0, 0))
+        H = rnd.uniform(1.45, 1.9)
+        tip = base + Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), H))
+        side = Vector((math.cos(a + 1.3), math.sin(a + 1.3), 0))
+        quad_strip([base, base.lerp(tip, 0.5), tip], [0.012, 0.01, 0.006], side, ['stem', 'stem', 'stem'])
+        d = (tip - base).normalized()
+        c0 = base.lerp(tip, 0.7)
+        ring = 8
+        o = len(V)
+        for i in range(5):
+            t = i / 4
+            p = c0 + d * (H * 0.18) * t
+            rr = 0.045 * math.sin(math.pi * (0.1 + 0.8 * t)) ** 0.5
+            ref = Vector((1, 0, 0))
+            ax = (ref - d * ref.dot(d)).normalized()
+            bx = d.cross(ax)
+            for j in range(ring):
+                th = 2 * math.pi * j / ring
+                q = (ax * math.cos(th) + bx * math.sin(th))
+                V.append(p + q * rr)
+                UV.append(uvp['headlit' if q.dot(Vector((-0.5, 0.4, 0.75)).normalized()) > 0.2 else 'head'])
+        for i in range(4):
+            for j in range(ring):
+                a0 = o + i * ring + j
+                b0 = o + i * ring + (j + 1) % ring
+                F.append((a0, b0, b0 + ring, a0 + ring))
+    return V, F, UV, png
+
+
+def build_toon_lily(rnd):
+    png, uvp = palette_png('toonlily', LILY_PAL)
+    V, F, UV = [], [], []
+    up = Vector((0, 0, 1))
+    pads = [(Vector((0, 0, 0)), 0.42), (Vector((0.62, 0.28, 0)), 0.3), (Vector((-0.5, 0.45, 0)), 0.27), (Vector((0.15, -0.62, 0)), 0.34),
+            (Vector((-0.55, -0.35, 0)), 0.22)]
+    for k, (c, r) in enumerate(pads):
+        notch = rnd.uniform(0, 2 * math.pi)
+        z = 0.012 * k
+        n = 22
+        o = len(V)
+        V.append(c + Vector((0, 0, z + 0.006)))
+        UV.append(uvp['padlit'])
+        rim = []
+        for j in range(n + 1):
+            th = notch + 0.32 + (2 * math.pi - 0.64) * j / n      # a wedge cut out at the notch
+            rr = r * (1 + 0.04 * math.sin(th * 5 + k))
+            rim.append(c + Vector((math.cos(th) * rr, math.sin(th) * rr, z)))
+        for j, q in enumerate(rim):                     # the light upper part and the shaded rest (painted light from one side)
+            V.append(q)
+            UV.append(uvp['padlit' if math.cos(notch + 0.32 + (2 * math.pi - 0.64) * j / n - 2.3) > 0.2 else 'pad'])
+        for j in range(n):
+            F.append((o, o + 1 + j, o + 2 + j))
+        # the dark rim: a thin band just outside and a hair below the pad
+        o2 = len(V)
+        for j, q in enumerate(rim):
+            d = (q - c)
+            d.z = 0
+            d.normalize()
+            V.append(q + d * 0.025 - up * 0.003)
+            V.append(q - d * 0.002 - up * 0.003)
+            UV.extend([uvp['rim'], uvp['rim']])
+        for j in range(n):
+            a = o2 + j * 2
+            F.append((a + 1, a, a + 2, a + 3))
+        # the notch's two edges in the rim colour
+        o3 = len(V)
+        for q in (rim[0], rim[-1]):
+            V.extend([c + Vector((0, 0, z + 0.004)), q + Vector((0, 0, 0.004)), q + (c - q).normalized() * 0.02 + Vector((0, 0, 0.004))])
+            UV.extend([uvp['vein']] * 3)
+        F.append((o3, o3 + 1, o3 + 2))
+        F.append((o3 + 3, o3 + 5, o3 + 4))
+    # a flower on the biggest pad: two rings of pointed petals round a yellow eye
+    fc = pads[0][0] + Vector((0.08, 0.06, 0.03))
+    for ring, (cnt, L, lift, col) in enumerate(((8, 0.16, 0.05, 'petal'), (6, 0.11, 0.09, 'petallit'))):
+        for j in range(cnt):
+            a = 2 * math.pi * j / cnt + ring * 0.4
+            dv = Vector((math.cos(a), math.sin(a), 0))
+            sd = up.cross(dv)
+            o = len(V)
+            for q in (fc, fc + dv * L * 0.5 + sd * L * 0.22 + up * lift * 0.5, fc + dv * L + up * lift, fc + dv * L * 0.5 - sd * L * 0.22 + up * lift * 0.5):
+                V.append(q)
+                UV.append(uvp[col])
+            F.append((o, o + 1, o + 2, o + 3))
+    o = len(V)
+    for j in range(6):
+        a = 2 * math.pi * j / 6
+        V.append(fc + Vector((math.cos(a), math.sin(a), 0)) * 0.035 + up * 0.06)
+        UV.append(uvp['eye'])
+    F.append(tuple(range(o, o + 6)))
+    return V, F, UV, png
+
+
+def build_toon_shore(sp):
+    reset()
+    rnd = random.Random(SEED * 73 + len(sp))
+    V, F, UV, png = build_toon_reed(rnd) if sp == 'toonreed' else build_toon_lily(rnd)
+    mat = image_material(sp + '_plant', png, rough=1.0)
+    mat.use_backface_culling = False
+    obj = mesh_object('plant', V, F, mat, uvs=UV)
+    tri = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    H = max(v.z for v in V)
+    return obj, None, (tri, 0), 0, H
+
+
 TOON_DEF = {
     'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
@@ -1754,6 +2255,7 @@ TOON_DEF = {
     'toonbushflower': dict(render=render_toon_flower_bush_clump, bark=make_toon_leaf_bark, H=5.0),
     'toonbushlow': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=3.0),
 }
+TOON_CACTI = ('tooncactus', 'tooncactusb')
 
 SPECIES_DEF = {
     'birch': dict(render=render_birch_cluster, layout='grid', bark=make_birch_bark, grow=grow_birch, cards=birch_cards, H=13.0),
@@ -1828,6 +2330,17 @@ def main():
         bark = make_toon_bark()
         trunk, crown, tri, cards = build_toon_oak(leaf, bark)
         H = 11.0
+    elif SPECIES == 'toonpalm':
+        leaf = make_atlas_generic(render_toon_palm_frond, 'toonpalm', 'cols')
+        bark = make_toon_palm_bark()
+        trunk, crown, tri, cards = build_toon_palm(leaf, bark)
+        H = 9.0
+    elif SPECIES in ('toonreed', 'toonlily'):
+        trunk, crown, tri, cards, H = build_toon_shore(SPECIES)
+        H = 3.0
+    elif SPECIES in TOON_CACTI:
+        trunk, crown, tri, cards, H = build_toon_cactus(SPECIES, make_toon_cactus_skin(), make_toon_cactus_flower())
+        H = max(3.0, H * 1.6)
     elif SPECIES in TOON_DEF:
         D = TOON_DEF[SPECIES]
         leaf = make_atlas_generic(D['render'], SPECIES, 'grid')
@@ -1841,11 +2354,11 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonbush, toonbushflower, toonbushlow)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
-    print('triangles trunk %d, crown %d (%d cards), total %d' % (tri[0], tri[1], cards, tri[0] + tri[1]))
+    print('triangles trunk %d, crown %d (%d cards), total %d' % (tri[0], tri[1], cards, tri[0] + tri[1]))   # a cactus: body, flowers
     print('materials', [(m.get('name'), m.get('alphaMode'), m.get('doubleSided')) for m in js.get('materials', [])])
     print('glb', glb, os.path.getsize(glb), 'bytes')
     if SPECIES.startswith('toon'):

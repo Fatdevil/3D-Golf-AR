@@ -612,6 +612,56 @@ function serve() {
       check('no change means no work', window.reanchorStudiosAfterSculpt(new Float32Array(p)) === 0);
     })();
 
+    // a bunker near the green keeps its dig when the green is made again (the green's restore reaches 11 m past its edge: it used to
+    // put the ground back from before the bunker on its side of that line, a cliff across the bunker; now the bunkers and tee boxes
+    // come off first and go back on the new ground, smart-builder holdUpperLayersForGreen)
+    await (async function () {
+      const p = planeGeo.attributes.position.array, n = planeGeo.attributes.position.count;
+      for (let i = 0; i < n; i++) p[i * 3 + 2] = 0;
+      const hh = courseHoles[1] || courseHoles[0], keepGd = hh.greenData, keepBk = hh.bunkers, keepBd = hh.bunkerData;
+      const ring = function (cx, cz, rx, rz) { const a = []; for (let k = 0; k < 12; k++) a.push({ x: cx + rx * Math.cos(k / 12 * 6.283), y: 0, z: cz + rz * Math.sin(k / 12 * 6.283) }); return a; };
+      const gp = ring(-120, -120, 12, 9);
+      const gs = window.captureGreenSnapshot(hh, gp, 25);
+      hh.greenData = { points: gp, baseElevation: gs.baseElevation, bbox: gs.bbox, origHeights: gs.origHeights, origCanvasPixels: gs.origCanvasPixels, difficulty: 'FLAT', elevationOffset: 0.6, blendDistance: 8, tiltPct: 0, tiltAim: false, tiltToFlag: false, stimp: 10, firmness: 'NORMAL', tension: 0.5, mowPattern: 'SOLID', foregreenWidth: 1, edgeSharpness: 100, seedOffsetX: 0, seedOffsetZ: 0 };
+      window.applyGreenPipeline(hh, false, false);
+      await Promise.resolve();
+      // the bunker: 8-16 m past the green's edge, across the 11 m line
+      const bp = ring(-96, -120, 4, 3.5);
+      const bs = window.captureBunkerSnapshot(hh, bp, 15);
+      const bd = { id: 'bk_t', points: bp, shape: 'BOWL', depth: 0.8, lipHeight: 0.3, edgeSharpness: 100, baseElevation: bs.baseElevation, bbox: bs.bbox, origHeights: bs.origHeights, origCanvasPixels: bs.origCanvasPixels };
+      hh.bunkers = [bd];
+      window.applyBunkerPipeline(hh, false, false, bd);
+      const gh = window.getTerrainHeight;
+      const worstStep = function () { let w = 0; for (let x = -99.5; x <= -92.5; x += 0.5) for (let z = -122.5; z <= -117.5; z += 0.5) { w = Math.max(w, Math.abs(gh(x + 0.5, z) - gh(x, z)), Math.abs(gh(x, z + 0.5) - gh(x, z))); } return w; };
+      const dug = function () { return gh(-96, -127) - gh(-96, -120); };   // the ground beside it above the floor
+      const step0 = worstStep(), dug0 = dug();
+      hh.greenData.tiltPct = 0.03; hh.greenData.tiltAngle = 1.0;   // the green made again with a new slope
+      window.applyGreenPipeline(hh, false, false);
+      const dugSync = dug();   // read in the same run, as a save or an undo state right after the green does
+      await Promise.resolve(); await Promise.resolve();
+      const step1 = worstStep(), dug1 = dug();
+      check('... and dug again before the green returns (a save in the same run sees the bunker)', dugSync > 0.3 && Math.abs(dugSync - dug0) < 0.15, 'dug ' + dug0.toFixed(2) + ' -> ' + dugSync.toFixed(2) + ' m right after');
+      check('a bunker 8-16 m from the green: still dug after the green is made again', dug0 > 0.3 && dug1 > 0.3 && Math.abs(dug1 - dug0) < 0.15, 'dug ' + dug0.toFixed(2) + ' -> ' + dug1.toFixed(2) + ' m');
+      check('... and no cliff across it', step1 < 0.25 && step1 < step0 + 0.08, 'steepest 0.5 m step ' + step0.toFixed(2) + ' -> ' + step1.toFixed(2) + ' m');
+      // sculpt strokes on the green: the re-anchor lifts and re-digs the bunker itself; the green's hold must not dig it once more
+      // after the stroke (it used to: deeper with every stroke)
+      const dugs = [dug()];
+      for (let s = 0; s < 3; s++) {
+        const pre = new Float32Array(p);
+        for (let i = 0; i < n; i++) { const x = p[i * 3], z = -p[i * 3 + 1], r2 = (x + 122) * (x + 122) + (z + 120) * (z + 120); if (r2 < 16) p[i * 3 + 2] += 0.05 * (1 - r2 / 16); }
+        window.reanchorStudiosAfterSculpt(pre);
+        await Promise.resolve(); await Promise.resolve();
+        dugs.push(dug());
+      }
+      check('sculpt strokes on the green leave the bunker\'s depth alone', Math.max.apply(null, dugs) - Math.min.apply(null, dugs) < 0.1, 'dug ' + dugs.map(function (v) { return v.toFixed(2); }).join(' -> ') + ' m');
+      // the green taken away as deleteSmartGreen does (restore with its texture, which also repaints the bunkers, then a save in the same
+      // run): the bunker is dug when the terrain is read right after, and dug once (it was dug twice: -0.59 -> -1.13 m, Codex on PR #241)
+      window.restoreGreenBase(hh, true, hh.greenData, true);
+      const dugDel = dug();
+      check('a green taken away: the bunker beside it is still dug right after (before any microtask)', dugDel > 0.3 && Math.abs(dugDel - dug0) < 0.15, 'dug ' + dugDel.toFixed(2) + ' m');
+      hh.greenData = keepGd; hh.bunkers = keepBk; hh.bunkerData = keepBd;   // (bunkerData too: ensureHoleBunkers would bring the test's back)
+    })();
+
     // separate slope caps along (uphill / downhill) and across (side slope) the fairway
     (function () {
       // 1. the limiter alone, on tilted planes (axis of play = +x)

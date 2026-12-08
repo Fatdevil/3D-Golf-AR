@@ -2736,6 +2736,38 @@ window.endUpperLayerEdit = function(hole, active) {
     if (active) window.attachUpperLayers(hole);
 };
 
+// The green is a base layer too (2026-12). Its restore writes the ground it captured back over its whole reach (blend + 3 m), so a
+// bunker or tee box within that reach lost its sculpting on the green's side and kept it on the other: a 0.7 m cliff across a
+// bunker 11 m from the green's edge. Every green height edit (restore, snapshot, pipeline) now lifts the upper layers off first and
+// puts them back on the new ground (re-captured, re-applied) before it returns, so whatever reads the terrain right after it (a save,
+// an undo state) sees them. Nested edits (the pipeline's restore) share the outermost lift. Only when a bunker or tee box lies near
+// enough to be touched. (A microtask put them back at first: a save in the same run stored the ground without them.)
+window._greenLayerHold = null;
+window.holdUpperLayersForGreen = function(hole, points) {
+    if (!hole || window._greenLayerHold === hole || typeof window.beginUpperLayerEdit !== 'function') return false;
+    if (window._studioReanchorDepth > 0) return false;   // a sculpt re-anchor lifts and re-digs the bunkers itself (studio-reanchor.js)
+    let pts = points || (hole.greenData && (hole.greenData.lastBuiltPoints || hole.greenData.points));
+    if (!pts || pts.length < 3) return false;
+    ensureHoleBunkers(hole);
+    ensureHoleTeeBoxes(hole);
+    let reach = 30;   // the green's blend (8 m, at most ~15) + 3 m + a bunker's 4.5 m of smoothing, with room to spare
+    let gx0 = Infinity, gx1 = -Infinity, gz0 = Infinity, gz1 = -Infinity;
+    pts.forEach(function(p) { gx0 = Math.min(gx0, p.x); gx1 = Math.max(gx1, p.x); gz0 = Math.min(gz0, p.z); gz1 = Math.max(gz1, p.z); });
+    let near = [].concat(hole.bunkers || [], hole.teeBoxes || []).some(function(u) {
+        if (!u || !u.points || u.points.length < 3 || !u.origHeights) return false;
+        return u.points.some(function(p) { return p.x > gx0 - reach && p.x < gx1 + reach && p.z > gz0 - reach && p.z < gz1 + reach; });
+    });
+    if (!near) return false;
+    if (!window.beginUpperLayerEdit(hole, true)) return false;
+    window._greenLayerHold = hole;
+    return true;
+};
+window.releaseUpperLayersForGreen = function(hole) {
+    if (window._greenLayerHold !== hole) return;
+    window._greenLayerHold = null;
+    window.endUpperLayerEdit(hole, true);
+};
+
 // 3. Apply full fairway pipeline (Painting + Sculpting)
 window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFairway) {
     if (!hole) return;
@@ -5072,6 +5104,11 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
             }
             if (hole.bunkers && hole.bunkers.length > 0 && typeof window.applyBunkerPipeline === 'function') {
                 window.applyBunkerPipeline(hole, false, true);
+                // inside the green's hold (holdUpperLayersForGreen) the bunkers are dug again when it is released: lift them off once
+                // more (heights only, the sand painted above stays), or that re-capture takes the dug ground as their baseline and digs twice
+                if (window._greenLayerHold === hole && typeof window.restoreBunkerBase === 'function') {
+                    hole.bunkers.forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
+                }
             }
         }
 
@@ -5497,6 +5534,22 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
         window._isApplyingGreenPipeline = false;
     }
 };
+
+// The three green height edits run with the bunkers and tee boxes near the green lifted off, and put them back before returning
+// (holdUpperLayersForGreen above): the snapshot reads the ground under them, not their dig; the restore and the pipeline write the
+// green's ground, and the upper layers are re-captured on it and applied again.
+(function() {
+    function wrap(name, pointsOf) {
+        let inner = window[name];
+        window[name] = function(hole) {
+            let held = !!(hole && window.holdUpperLayersForGreen(hole, pointsOf.apply(null, arguments)));
+            try { return inner.apply(this, arguments); } finally { if (held) window.releaseUpperLayersForGreen(hole); }
+        };
+    }
+    wrap('captureGreenSnapshot', function(hole, points) { return points; });
+    wrap('restoreGreenBase', function(hole, restoreTexture, targetGd) { let gd = targetGd || hole.greenData; return gd && gd.points; });
+    wrap('applyGreenPipeline', function() { return undefined; });   // the green's last built outline (holdUpperLayersForGreen)
+})();
 
 // Live reactive update triggered from UI sliders or buttons
 window.updateLiveGreen = function(property, value) {

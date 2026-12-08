@@ -93,6 +93,7 @@ check('a model with no height is refused with a message, not a crash', threw, ''
 const reg = {
   S: { physics: { type: 'sphere', radius: 2 } },
   C: { physics: { type: 'cylinder', radius: 1, height: 6 } },
+  H: { physics: { type: 'cylinder', radius: 1, height: 6, solid: true } },
   T: { physics: { type: 'tree', trunkRadius: 0.5, canopyRadius: 3, height: 10 } },
   P: { physics: p }
 };
@@ -101,6 +102,15 @@ vm.runInNewContext(fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')
 const at = (type, x, z, scale, rot) => ({ type, x, z, scale, rot });
 check('sphere: a hit inside, none outside or above', win.propHitAt(at('S', 0, 0, 1), 1, 0, 1).n && !win.propHitAt(at('S', 0, 0, 1), 3, 0, 1) && !win.propHitAt(at('S', 0, 0, 1), 1, 0, 3));
 check('cylinder: a hit up to its height', !!win.propHitAt(at('C', 0, 0, 1), 0.5, 0, 5) && !win.propHitAt(at('C', 0, 0, 1), 0.5, 0, 7));
+check('cylinder with solid: true: its hit is solid (physics.js bounces the ball off it, rolling or flying); a plain one is not', win.propHitAt(at('H', 0, 0, 1), 0.5, 0, 5).solid === true && !win.propHitAt(at('C', 0, 0, 1), 0.5, 0, 5).solid);
+// the painted rocks and cacti are hard (Codex review on PR #241: their hits said neither solid nor TRUNK, the ball went through)
+(function () {
+  const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+  const cactus = /toon_cactus = \{[\s\S]*?physics: \{ type: 'cylinder'[^}]*solid: true \}/.test(html) && /toon_cactus_b = \{[\s\S]*?physics: \{ type: 'cylinder'[^}]*solid: true \}/.test(html);
+  const rocks = /const toonRock = [\s\S]*?physics: \{ type: 'cylinder', radius: r, height: h, solid: true \}/.test(html);
+  const physics = fs.readFileSync(path.join(root, 'physics.js'), 'utf8');
+  check('the painted cacti and rocks are solid cylinders, and physics.js takes a solid hit as hard', cactus && rocks && /terrain\.solid \|\|/.test(physics));
+})();
 let t = win.propHitAt(at('T', 0, 0, 1), 0.2, 0, 2), c = win.propHitAt(at('T', 0, 0, 1), 2, 0, 6);
 check('tree (unchanged): trunk low and near, canopy high', t && t.part === 'TRUNK' && t.n && c && c.part === 'CANOPY' && !c.n);
 const pr = win.propHitAt(at('P', ox, oz, 1, 0), tx + 0.2, tz, 1.5), pc = win.propHitAt(at('P', ox, oz, 1, 0), ox + mid.cx, oz + mid.cz, 8);

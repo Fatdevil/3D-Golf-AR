@@ -66,9 +66,9 @@ ROCKS.forEach(function (r) {
 });
 console.log('registry and shader:');
 const reg = /const toonRock = \(key, name, kind, h, r, mb, more\) => \{([\s\S]*?)\n    \};/.exec(html);
-check('a rock entry is a nature rock for every biome, painted, with its own colours and a cylinder', !!reg &&
+check('a rock entry is a nature rock for every biome, painted, with its own colours and a solid cylinder', !!reg &&
   /cat: 'nature', subcat: 'ROCKS', file: 'rocks\/toon-' \+ kind \+ '\.glb/.test(reg[1]) && /biomes: \['GLOBAL'\]/.test(reg[1]) &&
-  /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h \}/.test(reg[1]));
+  /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h, solid: true \}/.test(reg[1]));
 check('the toon uniforms declare uKeepColors (impostor cards and models share them)', /const TOON_PARS_GLSL = '[^']*uniform float uKeepColors;/.test(html));
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
@@ -79,7 +79,7 @@ check('each rock lists its variants, and each variant names its rock (the catalo
   return m && m[1].replace(/[' ]/g, '') === variants[k].join(',') && variants[k].every(function (v) { return new RegExp("toonRock\\('" + v + "', [^\\n]*variantOf: '" + k + "'").test(html); });
 }));
 const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
-check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,300}d\.subcat !== 'ROCKS'/.test(shells) &&
+check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs; the shore stones count too)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,500}d\.subcat !== 'ROCKS'/.test(shells) &&
   (shells.match(/const rocks = this\._rockDiscs\(x0, z0, (CARD|FLOWER)_CHUNK\);/g) || []).length === 2);
 check('placing, moving or removing a rock places the grass again (rebuildInstancePool calls rocksChanged)', /subcat === 'ROCKS' && window\._terrainShells && typeof window\._terrainShells\.rocksChanged === 'function'\) window\._terrainShells\.rocksChanged\(\);/.test(html));
 Promise.all(pending).then(function () {

@@ -34,7 +34,8 @@ const SPECIES = [
   ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
   ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
   ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
-  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS']   // the low edge bush
+  ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS'],   // the low edge bush
+  ['toon_palm', 'toon-palm', 'toonpalm', 800]   // the painted palm (painted fronds on folded strips, coconuts)
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -77,10 +78,35 @@ SPECIES.forEach(function (sp) {
 // the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
 // declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
 console.log('toon style:');
-check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));
+// the painted cacti: solid ribbed bodies, no leaf cards; their own colours in every biome (keepColors) and hard to the ball (a
+// cylinder inside the footprint, the column's or the biggest barrels')
+[['toon_cactus', 'toon-cactus', 'tooncactus', false], ['toon_cactus_b', 'toon-cactus-b', 'tooncactusb', true]].forEach(function (c) {
+  const key = c[0], name = c[1], pre = c[2], flowers = c[3];
+  console.log(key + ':');
+  const file = path.join(root, 'trees', name + '.glb');
+  if (!fs.existsSync(file)) { check(name + '.glb exists', false); return; }
+  const buf = fs.readFileSync(file);
+  const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const names = (json.materials || []).map(function (m) { return m.name; });
+  check('a painted skin' + (flowers ? ' and flowers' : '') + ', no leaf cards', names.indexOf(pre + '_bark') >= 0 && names.indexOf(pre + '_leaves') < 0 && (names.indexOf(pre + '_flower') >= 0) === flowers, JSON.stringify(names));
+  const m = glbMesh(buf);
+  const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
+  check('light: under 5 000 triangles, the file under 0.5 MB', tris > 500 && tris < 5000 && buf.length < 0.5 * 1024 * 1024, tris + ' / ' + buf.length);
+  check('nothing far below the ground', m.bbox.min[1] > -0.12, JSON.stringify(m.bbox.min));
+  const mm = new RegExp('window\\.ASSET_REGISTRY\\.' + key + ' = \\{([\\s\\S]*?)\\n    \\};').exec(html);
+  check('arcade.html registers it as a painted plant that keeps its colours', !!mm && mm[1].indexOf("subcat: 'PLANTS', file: 'trees/" + name + ".glb") >= 0 && /keepColors: true/.test(mm[1]) && /style: 'toon'/.test(mm[1]) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
+  if (mm) {
+    const ph = /physics: \{ type: 'cylinder', radius: ([\d.]+), height: ([\d.]+), solid: true \}/.exec(mm[1]);
+    const th = Number(/targetHeight: ([\d.]+)/.exec(mm[1])[1]);
+    const sc = th / (m.bbox.max[1] - m.bbox.min[1]);
+    const half = Math.max(m.bbox.max[0] - m.bbox.min[0], m.bbox.max[2] - m.bbox.min[2]) / 2 * sc;
+    check('hard to the ball: a solid cylinder of its height, inside its footprint', !!ph && Number(ph[2]) === th && Number(ph[1]) > 0.2 && Number(ph[1]) < half, ph ? ph[1] + ' vs half width ' + half.toFixed(2) : 'no cylinder');
+  }
+});
 Promise.all(pending).then(done);
 function done() {
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
