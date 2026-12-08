@@ -4659,6 +4659,17 @@
         crownShade: true, faceCards: true,
         physics: {"type":"profile","height":10,"reach":5.985,"crownY":2.5,"trunk":{"r":0.274,"cx":0.014,"cz":0.247,"h":2.5,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.663,"cx":-0.026,"cz":0.279},{"y0":0.833,"y1":1.667,"r":0.27,"cx":-0.004,"cz":0.261},{"y0":1.667,"y1":2.5,"r":0.274,"cx":0.071,"cz":0.202},{"y0":2.5,"y1":3.333,"r":4.344,"cx":-0.155,"cz":-0.002},{"y0":3.333,"y1":4.167,"r":5.055,"cx":0.115,"cz":0.134},{"y0":4.167,"y1":5,"r":5.508,"cx":0.226,"cz":0.126},{"y0":5,"y1":5.833,"r":5.6,"cx":0.324,"cz":0.209},{"y0":5.833,"y1":6.667,"r":5.479,"cx":0.178,"cz":0.109},{"y0":6.667,"y1":7.5,"r":5.277,"cx":0.188,"cz":0.136},{"y0":7.5,"y1":8.333,"r":4.539,"cx":0.405,"cz":0.239},{"y0":8.333,"y1":9.167,"r":2.768,"cx":0.454,"cz":0.27},{"y0":9.167,"y1":10,"r":2.231,"cx":0.377,"cz":0.183}]}
     };
+    // A dense painted broadleaf tree (2026-12, --species=toonleafdense): the broadleaf tree's masses (plus four smaller lobes for a bumpy
+    // outline) filled with many small cards (about 560, not about 100) through the outer shell of each mass, each a spray of single
+    // outlined leaves with gaps between them and almost no light and shade of its own. The light over the crown comes from the normals
+    // (each card's mass blended with the crown's) and crownShade darkens the inside and the underside, so the crown reads as one soft mass
+    // from afar and as many leaves at its rim. Cards face the camera (faceCards) as the broadleaf tree's do.
+    window.ASSET_REGISTRY.toon_leaf_dense = {
+        icon: '🌳', name: 'Lövträd, tätt (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-leaf-dense.glb?v=1', thumbnail: 'trees/toon-leaf-dense-thumb.webp?v=1',
+        targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true,
+        physics: {"type":"profile","height":10,"reach":6.785,"crownY":2.5,"trunk":{"r":0.277,"cx":0.248,"cz":0.193,"h":2.5,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.657,"cx":0.206,"cz":0.224},{"y0":0.833,"y1":1.667,"r":0.268,"cx":0.228,"cz":0.206},{"y0":1.667,"y1":2.5,"r":0.277,"cx":0.31,"cz":0.15},{"y0":2.5,"y1":3.333,"r":4.271,"cx":0.63,"cz":-0.112},{"y0":3.333,"y1":4.167,"r":5.082,"cx":0.3,"cz":0.063},{"y0":4.167,"y1":5,"r":5.679,"cx":-0.1,"cz":-0.049},{"y0":5,"y1":5.833,"r":6.1,"cx":0.237,"cz":0.113},{"y0":5.833,"y1":6.667,"r":6.192,"cx":0.26,"cz":0.061},{"y0":6.667,"y1":7.5,"r":6.098,"cx":0.568,"cz":0.06},{"y0":7.5,"y1":8.333,"r":5.453,"cx":1.332,"cz":-0.004},{"y0":8.333,"y1":9.167,"r":2.69,"cx":0.654,"cz":0.142},{"y0":9.167,"y1":10,"r":2.128,"cx":0.579,"cz":0.148}]}
+    };
     // The painted bush (2026-12, --species=toonbush): the broadleaf tree's round masses low to the ground, cards that face the camera
     window.ASSET_REGISTRY.toon_bush = {
         icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=3', thumbnail: 'trees/toon-bush-thumb.webp?v=3',
