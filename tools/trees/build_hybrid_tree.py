@@ -1435,7 +1435,7 @@ def build_toon_species(sp, leaf_png, bark_jpg):
         cards = toon_dense_cards
     elif sp in ('toonbush', 'toonbushflower', 'toonbushlow'):
         T, extra = grow_bush(rnd, 'low' if sp == 'toonbushlow' else 'round')
-        cards = toon_bush_cards
+        cards = toon_bush_cards2
     else:
         T, extra = grow_spruce(rnd, sp)
         cards = toon_spruce_cards
@@ -1593,7 +1593,7 @@ def grow_leaftree_dense(rnd):
 SKY = Vector((-0.3, 0.25, 0.92)).normalized()
 
 
-def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, low_k=0.06, squash=1.0, under=0.5):
+def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, low_k=0.06, squash=1.0, under=0.5, ground=None):
     """Many small single-sided cards through the outer shell of each mass (a jittered Fibonacci sphere, each card between 0.55 and
     0.98 of the radius, most near the surface), fewer underneath; a card deep inside another mass is left out. The normal is the mass's
     blended with the crown's, so the light falls over the crown as over one bumpy ball."""
@@ -1614,6 +1614,8 @@ def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, lo
             q = c + Vector((nrm.x, nrm.y, nrm.z * squash)) * r * u
             if any((q - c2).length < r2 * 0.82 for j, (c2, r2) in enumerate(blobs) if j != bi):
                 continue
+            if ground is not None and q.z < ground:      # (a bush) no card centre near the ground
+                continue
             if squash != 1.0:                            # a flattened mass: the normal of the ellipsoid
                 nrm = Vector((nrm.x * squash, nrm.y * squash, nrm.z)).normalized()
             s = rnd.uniform(*size)
@@ -1624,7 +1626,12 @@ def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, lo
             # little lower overall low in the crown
             lit = 0.5 + 0.5 * nrm.dot(SKY) - (0.98 - u) * depth_k - max(0.0, cc.z - q.z) * low_k + rnd.uniform(-0.06, 0.06)
             level = 0 if lit < 0.28 else (1 if lit < 0.52 else (2 if lit < 0.78 else 3))
+            o = len(V)
             push_card_single(V, F, UV, N, q, b.cross(nrm), b, s, level, sn)
+            if ground is not None:                       # a low card ends at the ground (the game stands the model on its lowest point)
+                for k in range(o, len(V)):
+                    if V[k].z < 0.0:
+                        V[k] = Vector((V[k].x, V[k].y, 0.0))
     return V, F, UV, N
 
 
@@ -1743,7 +1750,7 @@ def _leaf_col(lv, shade, fold=True, rib=True):
     return col
 
 
-def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval'):
+def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=None):
     """A round spray of n leaves of the given shape (no outline), as the lush tree's: back leaves drawn first and darker."""
     rnd = random.Random(seed + variant)
     lv = [hexc(h) for h in levels[variant]]
@@ -1780,6 +1787,8 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval'):
                     return L * k * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.7 * (1.15 - 0.45 * uu)
             leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape == 'oak' else 8, nv=4, cup=0.0)
             place_leaf(V, F, C, leaf, Vector((p.x, p.y, 0.4 + 0.002 * i)) - dirv * L * 0.45, dirv, 0.0)
+        if extra:                                        # drawn on top of every leaf (the flowering bush's blossoms)
+            extra(V, F, C, rnd, 0.4 + 0.002 * n + 0.01)
     painted_clump(path, rnd, [(Vector((0, 0, 0)), 0.3)], ('#000000',) * 4, '#000000', 0, bush_stroke, leaves)
 
 
@@ -2055,116 +2064,18 @@ FORM_DEF = {
 # ─── painted bushes (--species=toonbush | toonbushflower | toonbushlow → toon-bush*.glb) ──────────────────────────────────
 # The broadleaf tree's recipe low to the ground: round masses side by side and on top of each other, no trunk to speak of (a few short
 # stems), cards that face the camera in the game (faceCards). Built at the tree's scale (masses about 2 m) so the cards keep the tree's
-# proportions; the game scales it to the registry's height. A deeper, cooler green than the tree, so a bush in front of a tree reads as
-# its own shape. Calm, not "beaded": a clump is a few big lobes, and the cards are fewer and bigger than the tree's, so a mass reads as
-# one soft shape with a scalloped rim. Three bushes:
+# proportions; the game scales it to the registry's height. Three bushes:
 #   toonbush        round, about 1.8 m
-#   toonbushflower  the same with pale pink blossoms painted into the clumps (evergreen: the game keeps its colours, keepColors)
+#   toonbushflower  the same with pale pink blossoms (evergreen: the game keeps its colours, keepColors)
 #   toonbushlow     a low, long bush for edges (a row of masses, about 0.9 m)
-TOON_BUSH_TONES = ('#2c5432', '#386538', '#47753e', '#5f8a47')
-TOON_FLOWER_BUSH_TONES = ('#2a4f35', '#355f3b', '#436e41', '#58824a')
+# The leaves and the cards: see "The bushes rebuilt in the lush tree's way" below.
 BLOSSOM = ('#f2c4d2', '#f7dde4', '#e79bb3')   # petals light, lightest, deep; the eye '#f0cf62'
-
-
-def bush_clump_circles(rnd):
-    """A clump that reads as one big soft ball: a large main lobe and two or three low bulges on its rim (a gently scalloped outline,
-    not a bunch of small balls). Kept inside 0.4 of the picture's half-width: the rim leaves stick out beyond it."""
-    circles = [(Vector((rnd.uniform(-0.02, 0.02), -0.01, 0)), 0.31)]
-    n = 2 + rnd.randint(0, 1)
-    a0 = rnd.uniform(0, 6.28)
-    for k in range(n):
-        a = a0 + 2 * math.pi * k / n + rnd.uniform(-0.3, 0.3)
-        off = rnd.uniform(0.17, 0.2)
-        circles.append((Vector((math.cos(a) * off, math.sin(a) * off * 0.9 - 0.04, 0)), rnd.uniform(0.16, 0.19)))
-    return circles
 
 
 def bush_stroke(x, y, c, r, edge, rnd):
     if edge > 0.85:
         return math.atan2(y - c.y, x - c.x) + rnd.uniform(-0.3, 0.3), rnd.uniform(0.08, 0.12)
     return -math.pi / 2 + 0.8 * (x - c.x) / r + rnd.uniform(-0.5, 0.5), rnd.uniform(0.07, 0.1)
-
-
-def bush_rim_leaves(circles, rnd, tone_for, V, F, C, count=110):
-    """Small single leaves sticking out past the ball's outline, pointing outwards (a little fanned), so the big soft ball has a leafy
-    rim and reads as made of small leaves. Each starts under the ball's edge (its foot hidden by the edge dabs) and is shaded like the
-    edge it grows from: lighter on the lit upper side, the shadow tone below."""
-    placed = 0
-    for _ in range(count * 6):
-        if placed >= count:
-            break
-        ci = rnd.randrange(len(circles))
-        c, r = circles[ci]
-        a = rnd.uniform(0, 2 * math.pi)
-        p = Vector((c.x + math.cos(a) * r, c.y + math.sin(a) * r, 0))
-        # only on the outer outline: the point must not lie inside another lobe
-        if any((p.x - c2.x) ** 2 + (p.y - c2.y) ** 2 < (r2 * 0.97) ** 2 for k, (c2, r2) in enumerate(circles) if k != ci):
-            continue
-        out = Vector((math.cos(a), math.sin(a), 0))
-        dirv = (out + Vector((-out.y, out.x, 0)) * rnd.uniform(-0.6, 0.6)).normalized()
-        L = rnd.uniform(0.06, 0.1)
-        loose = rnd.random() < 0.25                      # a loose leaf a little outside the rim, not touching it
-        tone = tone_for(Vector((out.x * 0.9, out.y * 0.9, 0.45)), rnd.uniform(-0.1, 0.05))
-        leaf = strip_leaf(L, lambda u, L=L: L * 0.36 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.7 * (1.1 - 0.4 * u),
-                          lambda u, v, t=tone: t, nu=6, nv=1, cup=0.0)
-        base = p + out * rnd.uniform(0.015, 0.035) if loose else p - out * L * 0.3
-        place_leaf(V, F, C, leaf, Vector((base.x, base.y, 0.6 * r - 0.02)), dirv, 0.0)
-        placed += 1
-
-
-def render_toon_bush_clump(variant, path):
-    rnd = random.Random(8600 + variant)
-    circles = bush_clump_circles(rnd)
-
-    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
-        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
-    painted_clump(path, rnd, circles, TOON_BUSH_TONES, '#1a3320', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
-
-
-def render_toon_flower_bush_clump(variant, path):
-    """The bush's clump with blossoms on its lit upper side: five round petals round a yellow eye, outlined like the leaves."""
-    rnd = random.Random(8700 + variant)
-    circles = bush_clump_circles(rnd)
-    petal_cols = [hexc(h) for h in BLOSSOM]
-    eye = hexc('#f0cf62')
-
-    def blossom(R):
-        lv, lf = [Vector((R, 0, 0))], []
-        m = 20
-        for k in range(m):
-            th = 2 * math.pi * k / m
-            rr = R * (0.62 + 0.38 * abs(math.cos(2.5 * th)))
-            lv.append(Vector((R + rr * math.cos(th), rr * math.sin(th), 0)))
-        for k in range(m):
-            lf.append((0, 1 + k, 1 + (k + 1) % m))
-        return lv, lf
-
-    def eye_shape(R):
-        lv = [Vector((R, 0, 0))] + [Vector((R + R * math.cos(2 * math.pi * k / 8), R * math.sin(2 * math.pi * k / 8), 0)) for k in range(8)]
-        return lv, [(0, 1 + k, 1 + (k + 1) % 8) for k in range(8)]
-
-    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
-        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
-        placed, tries = [], 0
-        want = 6 + rnd.randint(0, 2)
-        while len(placed) < want and tries < 4000:
-            tries += 1
-            x, y = rnd.uniform(-0.42, 0.42), rnd.uniform(-0.42, 0.42)
-            b = dome(x, y)
-            if not b:
-                continue
-            h, c, r, dist = b
-            if (y - c.y) < -0.45 * r or dist > 0.8 * r:   # on the lit upper part of a lobe, inside its rim
-                continue
-            R = rnd.uniform(0.065, 0.085)   # big enough to read at a bush's distance
-            if any((x - px) ** 2 + (y - py) ** 2 < (R + pr) ** 2 * 1.2 for px, py, pr in placed):
-                continue
-            placed.append((x, y, R))
-            col = petal_cols[1] if y - c.y > 0.25 * r else (petal_cols[0] if rnd.random() < 0.75 else petal_cols[2])
-            d = Vector((math.cos(rnd.uniform(0, 6.28)), math.sin(rnd.uniform(0, 6.28)), 0)).normalized()
-            add_leaf(blossom(R), Vector((x, y, 0)) - d * R, d, h + 0.02, col, rib=False)
-            add_leaf(eye_shape(R * 0.28), Vector((x, y, 0)) - d * R * 0.28, d, h + 0.03, eye, rib=False)
-    painted_clump(path, rnd, circles, TOON_FLOWER_BUSH_TONES, '#1a3320', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
 
 
 def grow_bush(rnd, shape='round'):
@@ -2195,37 +2106,64 @@ def grow_bush(rnd, shape='round'):
     return T, blobs
 
 
-def toon_bush_cards(blobs, rnd):
-    """Cards over the bush's masses, few and big (each nearly the size of its mass, so a mass reads as one soft ball): none underneath, none below the ground."""
-    V, F, UV, N = [], [], [], []
-    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
-    up = Vector((0, 0, 1))
-    for bi, (c, r) in enumerate(blobs):
-        n = int(round(2.4 * r * r))
-        for i in range(n):
-            z = 1 - 2 * (i + 0.5) / n
-            ph = i * 2.39996 + bi * 1.3
-            rz = math.sqrt(max(0.0, 1 - z * z))
-            nrm = Vector((math.cos(ph) * rz, math.sin(ph) * rz, z))
-            nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
-            if nrm.z < -0.55:
+# (2026-12) The bushes rebuilt in the lush tree's way: their masses filled with many small cards of oval leaves without an outline, four
+# levels of light baked into the cards (light on top, dark underneath and deep inside), each card turned on its own in the game
+# (cardSpin). The flowering bush: the same leaves with a few big blossoms painted on top of the lit levels (two or three a card), none in
+# the shade.
+# A deeper, cooler green than the trees, so a bush in front of a tree reads as its own shape. (The first bushes, a few big painted
+# clumps, read as blurry balls.)
+BUSH_LEVELS = (('#0f2216', '#16301e', '#1e3d26'), ('#1d3d27', '#274f31', '#32613b'),
+               ('#30603a', '#3e7546', '#4f8a53'), ('#477f48', '#5a9555', '#71aa63'))
+FLOWER_BUSH_LEVELS = (('#0f2216', '#152d1d', '#1c3923'), ('#1b3a25', '#244a2e', '#2e5a37'),
+                      ('#2c5a36', '#386d41', '#47804d'), ('#41774a', '#538c55', '#679f62'))
+
+
+def blossom_shape(R):
+    """Five round petals (a flat fan of triangles round the middle, the middle at R on the x axis as the leaves' base)."""
+    lv, lf, m = [Vector((R, 0, 0))], [], 20
+    for k in range(m):
+        th = 2 * math.pi * k / m
+        rr = R * (0.62 + 0.38 * abs(math.cos(2.5 * th)))
+        lv.append(Vector((R + rr * math.cos(th), rr * math.sin(th), 0)))
+    for k in range(m):
+        lf.append((0, 1 + k, 1 + (k + 1) % m))
+    return lv, lf
+
+
+def render_bush_spray(variant, path):
+    leaf_spray(path, 9900, BUSH_LEVELS, variant, 74, (0.11, 0.15), 0.33)
+
+
+def render_flower_bush_spray(variant, path):
+    shade = (0.55, 0.72, 0.9, 1.0)[variant]
+    want = (0, 0, 2, 3)[variant]   # few and big: a card's worth of small blossoms read as pink specks from the tee
+    petals = [hexc(h) for h in BLOSSOM]
+    eye = hexc('#f0cf62')
+
+    def blossoms(V, F, C, rnd, z):
+        placed, tries = [], 0
+        while len(placed) < want and tries < 4000:
+            tries += 1
+            a, e = rnd.uniform(0, 2 * math.pi), math.sqrt(rnd.random()) * 0.3
+            x, y = math.cos(a) * e, math.sin(a) * e
+            R = rnd.uniform(0.1, 0.125)
+            if any((x - px) ** 2 + (y - py) ** 2 < (R + pr) ** 2 * 1.3 for px, py, pr in placed):
                 continue
-            q = c + nrm * r * rnd.uniform(0.62, 0.76)
-            if any((q - c2).length < r2 * 0.62 for j, (c2, r2) in enumerate(blobs) if j != bi):
-                continue
-            s = rnd.uniform(2.9, 3.4) * (0.8 + 0.1 * r)
-            if q.z < 0.35:
-                continue
-            sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
-            b = (up - nrm * up.dot(nrm))
-            b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
-            a = b.cross(nrm)
-            o = len(V)
-            push_card_single(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), sn)
-            for k in range(o, len(V)):                   # a low card ends at the ground (the game stands the model on its lowest point)
-                if V[k].z < 0.0:
-                    V[k] = Vector((V[k].x, V[k].y, 0.0))
-    return V, F, UV, N
+            placed.append((x, y, R))
+            col = petals[1] if y > 0.1 else (petals[0] if rnd.random() < 0.75 else petals[2])
+            col = Vector((col[0] * shade, col[1] * shade, col[2] * shade))
+            ec = Vector((eye[0] * shade, eye[1] * shade, eye[2] * shade))
+            d = Vector((math.cos(rnd.uniform(0, 6.28)), math.sin(rnd.uniform(0, 6.28)), 0)).normalized()
+            lv, lf = blossom_shape(R)
+            place_leaf(V, F, C, (lv, lf, [col] * len(lv)), Vector((x, y, z)) - d * R, d, 0.0)
+            lv, lf = blossom_shape(R * 0.28)
+            place_leaf(V, F, C, (lv, lf, [ec] * len(lv)), Vector((x, y, z + 0.002)) - d * R * 0.28, d, 0.0)
+    leaf_spray(path, 9950, FLOWER_BUSH_LEVELS, variant, 70, (0.11, 0.15), 0.33, extra=blossoms)
+
+
+def toon_bush_cards2(blobs, rnd):
+    """The bush's masses filled as the lush tree's crown; nothing at the ground."""
+    return toon_dense_cards(blobs, rnd, density=18.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45)
 
 
 # ─── a painted palm and painted cacti (--species=toonpalm / tooncactus / tooncactusb, 2026-12) ─────────────────────────────────
@@ -2741,9 +2679,9 @@ TOON_DEF = {
     'toonumbrella': dict(render=render_acacia_spray, bark=make_toon_bark, H=9.0),
     'toonlushb': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
     'toonlushc': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
-    'toonbush': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=5.0),
-    'toonbushflower': dict(render=render_toon_flower_bush_clump, bark=make_toon_leaf_bark, H=5.0),
-    'toonbushlow': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=3.0),
+    'toonbush': dict(render=render_bush_spray, bark=make_toon_leaf_bark, H=5.0),
+    'toonbushflower': dict(render=render_flower_bush_spray, bark=make_toon_leaf_bark, H=5.0),
+    'toonbushlow': dict(render=render_bush_spray, bark=make_toon_leaf_bark, H=3.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 

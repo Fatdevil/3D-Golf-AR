@@ -553,12 +553,13 @@ Det frodiga trädets löv (utan kontur, skuggade från skaft till spets, fyra lj
 - **Paraplyträdets** massor är tillplattade (`toon_dense_cards(..., squash=0.42)`: kortens läge och normal följer en ellipsoid). Undersidan har färre kort (`under`) och är mörkare (`low_k`).
 - Stammarna har färre sidor per rör, eftersom de är tunna eller dolda. Allt byggs med `python tools/trees/build_hybrid_tree.py --species=<art>` (ca 1 min styck).
 
-### Eken och lövträdet ombyggda i det frodiga trädets stil (2026-12)
+### Eken, lövträdet och buskarna ombyggda i det frodiga trädets stil (2026-12)
 De två första målade träden hade få stora målade klumpar: eken såg ut som kålhuvuden med ringar och lövträdet som suddiga bollar, och de passade inte ihop med de nyare träden. Nu fylls båda som det frodiga trädet: många små kort med löv utan kontur, fyra ljusnivåer inbakade (ljust ovanpå, mörkt under och inne i kronan), och varje kort vrids för sig (`cardSpin`).
 - **Eken** (`toonoak`): ekens stam, grenar och sju massor som förut (`toon_oak_masses`), plus fem mindre klumpar utanpå för en knölig kontur (`toon_oak_cards2`). Flikiga eklöv (`leaf_spray` med `shape='oak'`, `render_oak_spray`) i varm olivgrön ton (`OAK_LEVELS`). 2 984 trianglar, 310 kort. Krockformen från veden: stam 0,38 m upp till förgreningen på 3,3 m.
 - **Lövträdet** (`toonleaf`): samma stam och massor (`grow_leaftree`), ovala löv (`render_leaf_spray`) i sval saftgrön ton (`LEAF_LEVELS`), `toon_leaf_cards2`. 1 913 trianglar, 247 kort. Stam 0,25 m upp till 2,8 m.
 - **Det frodiga trädet** fick en mindre limegrön toppnivå och **pelarträdet** ett steg ljusare toner (på avstånd läste det som en svart siluett).
 - De gamla klumpfunktionerna (`render_toon_clump`, `toon_cards`, `render_toon_leaf_clump`, `toon_leaf_cards`, `TOON_TONES`, `TOON_LEAF_TONES`) är borttagna.
+- **Buskarna** (`toonbush`, `toonbushflower`, `toonbushlow`) på samma sätt: samma massor (`grow_bush`), många små kort med ovala löv i en djupare, svalare grön (`BUSH_LEVELS`, `render_bush_spray`, `toon_bush_cards2`: inga kortmitter under 0,45 m, kort som når marken slutar vid den), `cardSpin`. Den blommande har två till tre stora ljusrosa blommor ovanpå lövkorten i de ljusa nivåerna och inga i skuggan (`render_flower_bush_spray`, `FLOWER_BUSH_LEVELS`, `blossom_shape`); fler och mindre blommor blev rosa prickar från tee. 626–647 trianglar, 93–102 kort. De gamla klumpfunktionerna (`bush_clump_circles`, `bush_rim_leaves`, `render_toon_bush_clump`, `render_toon_flower_bush_clump`, `toon_bush_cards`) är borttagna.
 
 ### De målade trädens krockform, vind och årstid (2026-12)
 
