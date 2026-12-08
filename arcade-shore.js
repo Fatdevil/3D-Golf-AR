@@ -74,6 +74,13 @@
                 if (wet[t] === wet[s] && dist[t] > d0 + 1) { dist[t] = d0 + 1; queue[qt++] = t; }
             }
         }
+        // the ground's height at a point (bilinear between the vertices): a plant is moved off its sample, its foot goes where it stands
+        const groundAt = function (x, z) {
+            const fx = Math.max(0, Math.min(segs, (x + half) / step)), fz = Math.max(0, Math.min(segs, (z + half) / step));
+            const ix = Math.min(segs - 1, Math.floor(fx)), iz = Math.min(segs - 1, Math.floor(fz)), tx = fx - ix, tz = fz - iz;
+            const g = o.ground, i = iz * n1 + ix;
+            return (g[i] * (1 - tx) + g[i + 1] * tx) * (1 - tz) + (g[i + n1] * (1 - tx) + g[i + n1 + 1] * tx) * tz;
+        };
         const holes = o.holes || [];
         const clear = function (x, z) {
             for (let h = 0; h < holes.length; h++) { const dx = x - holes[h].x, dz = z - holes[h].z; if (dx * dx + dz * dz < holes[h].r * holes[h].r) return false; }
@@ -91,7 +98,7 @@
                 const gx = Math.min(segs, sx * k), gz = Math.min(segs, sz * k);
                 const jx = (hash(sx, sz, 11) - 0.5) * sstep * 0.8, jz = (hash(sx, sz, 12) - 0.5) * sstep * 0.8;
                 const x = -half + gx * step + jx, z = -half + gz * step + jz;
-                const g = o.ground[gz * n1 + gx], r = hash(sx, sz, 3);
+                const g = groundAt(x, z), r = hash(sx, sz, 3);
                 // stones first: a point or a bend of the land's edge is theirs before the reeds'
                 if (!wet[s] && d === 1 && count.stone < MAX.stone) {
                     // how much water there is round this spot (within 3 samples): a point sticking out into the water has much

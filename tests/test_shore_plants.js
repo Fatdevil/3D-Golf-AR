@@ -47,13 +47,19 @@ const lilies = lots.filter(function (o) { return o.type === 'shore_lily'; });
 check('the lily pads lie out on the water (2-13 m from the shore), on its surface', lilies.length > 0 && lilies.every(function (o) { const d = shore(o); return d < -1.5 && d > -13 && Math.abs(o.y - 0.01) < 1e-6; }), JSON.stringify(lilies.map(function (o) { return [shore(o).toFixed(1), o.y]; }).slice(0, 5)));
 const stones = lots.filter(function (o) { return /^shore_stone/.test(o.type); });
 check('the stones lie on the land\'s edge', stones.every(function (o) { const d = shore(o); return d > -1 && d < 3; }), JSON.stringify(stones.map(shore)));
-check('a reed or a stone stands on the ground (the height of a grid point within 1.5 m)', reeds.concat(stones).every(function (o) {
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
-    const gx = Math.round(o.x + 100) + dx, gz = Math.round(o.z + 100) + dz;
-    if (gx >= 0 && gz >= 0 && gx <= segs && gz <= segs && Math.abs(ground[gz * n1 + gx] - o.y) < 1e-6) return true;
-  }
-  return false;
-}));
+const bil = function (g, x, z) {   // the test ground's height between its vertices (1 m apart, from -100)
+  const fx = x + 100, fz = z + 100, ix = Math.min(segs - 1, Math.floor(fx)), iz = Math.min(segs - 1, Math.floor(fz)), tx = fx - ix, tz = fz - iz, i = iz * n1 + ix;
+  return (g[i] * (1 - tx) + g[i + 1] * tx) * (1 - tz) + (g[i + n1] * (1 - tx) + g[i + n1 + 1] * tx) * tz;
+};
+check('a reed or a stone stands on the ground where it was moved to (not at its sample\'s height)', reeds.concat(stones).every(function (o) { return Math.abs(bil(ground, o.x, o.z) - o.y) < 1e-4; }));
+// a straight bank at 50 %: on a plane the foot must be exactly on it (it was up to 40 cm off, Codex review on PR #241)
+(function () {
+  const g3 = new Float32Array(n1 * n1), w3 = new Float32Array(n1 * n1).fill(-99);
+  for (let gz = 0; gz < n1; gz++) for (let gx = 0; gx < n1; gx++) { const x = -100 + gx; g3[gz * n1 + gx] = 0.5 * x; if (x < 0) w3[gz * n1 + gx] = 0; }
+  const on = S.compute(Object.assign({}, base, { ground: g3, water: w3, level: 'lots' })).filter(function (o) { return o.type !== 'shore_lily'; });
+  const worst = on.reduce(function (w, o) { return Math.max(w, Math.abs(o.y - 0.5 * o.x)); }, 0);
+  check('on a 50 % bank the reeds and stones stand on the slope (within 1 cm)', on.length > 10 && worst < 0.01, on.length + ' plants, worst ' + (worst * 100).toFixed(1) + ' cm');
+})();
 check('every plant has a size and a turn', lots.every(function (o) { return o.scale > 0.5 && o.scale < 2 && o.rot >= 0 && o.rot < 6.3; }));
 check('the same water gives the same plants', JSON.stringify(run({ level: 'lots' })) === JSON.stringify(lots));
 // a peninsula: stones mostly where the land sticks out

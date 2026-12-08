@@ -1,7 +1,7 @@
 /**
  * The green is a base layer under the bunkers and tee boxes (smart-builder.js, 2026-12).
  * 1. Every green height edit (its restore, its snapshot, its pipeline) first lifts the bunkers and tee boxes off and a microtask puts
- *    them back on the new ground (holdUpperLayersForGreen): without it the green's restore, which reaches 11 m past its edge, put the
+ *    them back on the new ground before it returns (holdUpperLayersForGreen / releaseUpperLayersForGreen, so a save right after sees them): without it the green's restore, which reaches 11 m past its edge, put the
  *    ground from before a nearby bunker back on its side of that line, a cliff across the bunker.
  *    A sculpt re-anchor (studio-reanchor.js) lifts and re-digs the bunkers itself: the hold stays out of it (no second dig).
  * 2. The reference hole's maker lifts the bunkers' banks with the bunkers off, and the saved shaped reference hole has no cliff.
@@ -26,18 +26,19 @@ function check(name, ok, detail) {
 const hold = sb.match(/window\.holdUpperLayersForGreen = function\(hole, points\) \{[\s\S]*?\n\};/);
 check('holdUpperLayersForGreen is defined', !!hold);
 if (hold) {
-  check('... lifts the upper layers off (forced) and puts them back in a microtask', /window\.beginUpperLayerEdit\(hole, true\)/.test(hold[0]) &&
-    /Promise\.resolve\(\)\.then\(function\(\) \{[\s\S]*window\.endUpperLayerEdit\(hole, true\)/.test(hold[0]));
-  check('... once per run of code (held per hole)', /window\._greenLayerHold === hole/.test(hold[0]) && /window\._greenLayerHold = hole;/.test(hold[0]));
-  check('... only when a bunker or tee box is near the green', /if \(!near\) return;/.test(hold[0]));
+  check('... lifts the upper layers off (forced) and says so; no microtask (a save in the same run must see them back on)', /window\.beginUpperLayerEdit\(hole, true\)/.test(hold[0]) &&
+    /return true;/.test(hold[0]) && !/Promise\.resolve|setTimeout/.test(hold[0]));
+  check('... once at a time (held per hole: the pipeline\'s own restore shares its lift)', /window\._greenLayerHold === hole/.test(hold[0]) && /window\._greenLayerHold = hole;/.test(hold[0]));
+  check('... only when a bunker or tee box is near the green', /if \(!near\) return false;/.test(hold[0]));
+  check('the hold stays out of a sculpt re-anchor (it lifts and re-digs the bunkers itself)', /if \(window\._studioReanchorDepth > 0\) return false;/.test(hold[0]) &&
+    /window\._studioReanchorDepth\+\+;\s*try \{ return inner\.apply\(this, arguments\); \} finally \{ window\._studioReanchorDepth--; \}/.test(reanchor));
 }
-const fn = function (name) { const m = sb.match(new RegExp('window\\.' + name + ' = function\\([^)]*\\) \\{([\\s\\S]{0,900})')); return m ? m[1] : ''; };
-check('the hold stays out of a sculpt re-anchor (it lifts and re-digs the bunkers itself)', !!hold && /if \(window\._studioReanchorDepth > 0\) return;/.test(hold[0]) &&
-  /window\._studioReanchorDepth\+\+;\s*try \{ return inner\.apply\(this, arguments\); \} finally \{ window\._studioReanchorDepth--; \}/.test(reanchor));
-check('restoreGreenBase holds the layers before it writes the ground', /holdUpperLayersForGreen\(hole, gd\.points\)/.test(fn('restoreGreenBase')));
-check('captureGreenSnapshot holds the layers before it reads the ground', /holdUpperLayersForGreen\(hole, points\)/.test(fn('captureGreenSnapshot')));
-const ap = fn('applyGreenPipeline');
-check('applyGreenPipeline holds the layers before its restore', ap.indexOf('holdUpperLayersForGreen(hole)') >= 0 && ap.indexOf('holdUpperLayersForGreen(hole)') < ap.indexOf('restoreGreenBase('));
+check('releaseUpperLayersForGreen puts them back on (re-captured, applied again)', /window\.releaseUpperLayersForGreen = function\(hole\) \{[\s\S]*?window\.endUpperLayerEdit\(hole, true\);/.test(sb));
+const wrapper = sb.match(/function wrap\(name, pointsOf\) \{[\s\S]*?\n    \}/);
+check('restore, snapshot and pipeline run inside the hold and put the layers back before they return (try / finally)', !!wrapper &&
+  /let held = !!\(hole && window\.holdUpperLayersForGreen\(hole, pointsOf\.apply\(null, arguments\)\)\);/.test(wrapper[0]) &&
+  /try \{ return inner\.apply\(this, arguments\); \} finally \{ if \(held\) window\.releaseUpperLayersForGreen\(hole\); \}/.test(wrapper[0]) &&
+  ['captureGreenSnapshot', 'restoreGreenBase', 'applyGreenPipeline'].every(function (n) { return sb.indexOf("wrap('" + n + "'") > sb.indexOf('window.' + n + ' = function'); }));
 
 // 2. the reference hole
 check('the reference hole maker lifts the bunker banks with the bunkers off', /const layers = window\.beginUpperLayerEdit\(h, true\);/.test(make) &&

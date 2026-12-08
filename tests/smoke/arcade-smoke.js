@@ -637,8 +637,10 @@ function serve() {
       const step0 = worstStep(), dug0 = dug();
       hh.greenData.tiltPct = 0.03; hh.greenData.tiltAngle = 1.0;   // the green made again with a new slope
       window.applyGreenPipeline(hh, false, false);
+      const dugSync = dug();   // read in the same run, as a save or an undo state right after the green does
       await Promise.resolve(); await Promise.resolve();
       const step1 = worstStep(), dug1 = dug();
+      check('... and dug again before the green returns (a save in the same run sees the bunker)', dugSync > 0.3 && Math.abs(dugSync - dug0) < 0.15, 'dug ' + dug0.toFixed(2) + ' -> ' + dugSync.toFixed(2) + ' m right after');
       check('a bunker 8-16 m from the green: still dug after the green is made again', dug0 > 0.3 && dug1 > 0.3 && Math.abs(dug1 - dug0) < 0.15, 'dug ' + dug0.toFixed(2) + ' -> ' + dug1.toFixed(2) + ' m');
       check('... and no cliff across it', step1 < 0.25 && step1 < step0 + 0.08, 'steepest 0.5 m step ' + step0.toFixed(2) + ' -> ' + step1.toFixed(2) + ' m');
       // sculpt strokes on the green: the re-anchor lifts and re-digs the bunker itself; the green's hold must not dig it once more
@@ -652,6 +654,10 @@ function serve() {
         dugs.push(dug());
       }
       check('sculpt strokes on the green leave the bunker\'s depth alone', Math.max.apply(null, dugs) - Math.min.apply(null, dugs) < 0.1, 'dug ' + dugs.map(function (v) { return v.toFixed(2); }).join(' -> ') + ' m');
+      // the green taken away (restore, then a save in the same run): the bunker is still dug when the terrain is read
+      window.restoreGreenBase(hh, false, undefined, true);
+      const dugDel = dug();
+      check('a green taken away: the bunker beside it is still dug right after (before any microtask)', dugDel > 0.3 && Math.abs(dugDel - dug0) < 0.15, 'dug ' + dugDel.toFixed(2) + ' m');
       hh.greenData = keepGd; hh.bunkers = keepBk; hh.bunkerData = keepBd;   // (bunkerData too: ensureHoleBunkers would bring the test's back)
     })();
 
