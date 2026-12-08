@@ -1056,9 +1056,6 @@ def palm_fronds(trunk, rnd):
 # game's tint keeps the steps (it recolours by luminance). The trunk and branches are the oak's, the bark flat brown with a few strokes.
 # 2026-12: was ('#2c5a26', '#4a8634', '#78b447', '#a4d462'), which read lime and almost glowing in the game (its light steps lift the
 # light tone further): now a deeper sap green, the shadow cooler (blue-green) and the light warmer and greyer (olive), as a painter would
-TOON_TONES = ('#24463a', '#3f6e36', '#68954a', '#93b062')   # shadow, mid, light, highlight
-
-
 def emission_vc_material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -1072,17 +1069,6 @@ def emission_vc_material(name):
     nt.links.new(at.outputs['Color'], em.inputs['Color'])
     nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
     return m
-
-
-def render_toon_clump(variant, path):
-    """(2026-12) The bushes' clump in the oak's tones: one big soft ball with a gently scalloped outline and small leaves sticking out
-    of its rim, so the crown reads as a few big painted masses with a leafy edge, not many small clumps."""
-    rnd = random.Random(5000 + variant)
-    circles = bush_clump_circles(rnd)
-
-    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
-        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
-    painted_clump(path, rnd, circles, TOON_TONES, '#1d3a24', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
 
 
 def make_toon_bark():
@@ -1124,20 +1110,16 @@ def toon_oak_masses(tips, rnd, k=7):
     return [(mid + (c - mid) * 1.15, r) for c, r in blobs]
 
 
-def toon_cards(tips, rnd):
-    """(2026-12) Few, big cards over the crown's big masses (as the broadleaf tree and the bushes): each card turned to the camera in
-    the game (faceCards), so a mass reads as one soft painted ball with a leafy rim."""
-    return toon_leaf_cards(toon_oak_masses(tips, rnd), rnd, density=2.2)
-
-
 def build_toon_oak(leaf_png, bark_jpg):
+    """(2026-12) The oak's trunk and branches, its crown filled as the lush tree's (toon_oak_cards2, render_oak_spray); the first try,
+    a couple of hundred big painted clumps, read as cabbages with rings."""
     reset()
     T, tips = grow()                                     # the oak's trunk and branches (same seed)
     rnd = random.Random(SEED * 53)
     bark = image_material('toonoak_bark', bark_jpg, rough=1.0)
     leaves = image_material('toonoak_leaves', leaf_png, alpha_clip=True, rough=1.0)
     trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
-    V, F, UV, N = toon_cards(tips, rnd)
+    V, F, UV, N = toon_oak_cards2(tips, rnd)
     crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
     tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
     return trunk, crown, tri, len(F) // 2
@@ -1441,7 +1423,7 @@ def build_toon_species(sp, leaf_png, bark_jpg):
         cards = toon_birch_cards
     elif sp == 'toonleaf':
         T, extra = grow_leaftree(rnd)
-        cards = toon_leaf_cards
+        cards = toon_leaf_cards2
     elif sp in FORM_DEF:
         T, extra = FORM_DEF[sp]['grow'](random.Random(SEED * 71 + len(sp)))
         cards = FORM_DEF[sp]['cards']
@@ -1466,27 +1448,12 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     return trunk, crown, tri, len(F) // 2
 
 # ─── a painted broadleaf tree (--species=toonleaf → toon-leaf.glb) ───────────────────────────────────────────────────
-# The "fluffy" stylised tree of painted games: the crown is a few round masses (blobs, never drawn), their surfaces covered with
-# single-sided painted clump cards. In the game every card is turned to face the camera (faceCards in the registry: arcade.html keeps
-# each card's centre and turns its corners into the camera's plane), so no card is ever seen edge-on, from the tee or from above, and
-# each card keeps the normal of its blob (blended with the crown's), so the light falls over each mass as over a soft ball. The painted
-# clumps are rounder and calmer than the oak's (the light and shade come from the game's light over the masses); the trunk is short with
-# a few limbs into the masses. In this file the cards lie on the blob surfaces (that is what the shadow pass and Blender see).
-# shadow, mid, light, highlight: sap green, not lime, and close together: a card is a flat painted shape with a little shade at its
-# lower rim, the light and shade over the crown come from the game's light over the masses (a card with its own dark half made the crown
-# read as a bunch of grapes)
-TOON_LEAF_TONES = ('#355f34', '#43733a', '#538440', '#6c994a')
-
-
-def render_toon_leaf_clump(variant, path):
-    """One big soft ball with a gently scalloped outline and small leaves sticking out of its rim (the bushes' clump in the tree's
-    tones, 2026-12): the crown reads as a few big painted masses with a leafy edge, not as many small balls."""
-    rnd = random.Random(8000 + variant)
-    circles = bush_clump_circles(rnd)
-
-    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
-        bush_rim_leaves(circles, rnd, tone_for, V, F, C)
-    painted_clump(path, rnd, circles, TOON_LEAF_TONES, '#1d3a24', 1200, bush_stroke, leaves, light=(-0.2, 0.4, 0.9), dab_w=0.42)
+# The "fluffy" stylised tree of painted games: the crown is a few round masses (blobs, never drawn), filled with single-sided cards. In
+# the game every card is turned to face the camera (faceCards in the registry: arcade.html keeps each card's centre and turns its corners
+# into the camera's plane), so no card is ever seen edge-on, from the tee or from above, and each card keeps the normal of its blob
+# (blended with the crown's). The trunk is short with a few limbs into the masses. In this file the cards lie on the blob surfaces (that
+# is what the shadow pass and Blender see). (2026-12) The cards are filled as the lush tree's: many small sprays of oval leaves, four
+# levels of light baked into them (LEAF_LEVELS, render_leaf_spray, toon_leaf_cards2); the first big painted clumps read as blurry balls.
 
 
 def make_toon_leaf_bark():
@@ -1551,34 +1518,6 @@ def push_card_single(V, F, UV, N, q, a, b, s, cell, sn):
         UV.append((u0 + (cx + 1) / 4, v0 + (cy + 1) / 4))
         N.append(sn)
     F.append((o, o + 1, o + 2, o + 3))
-
-
-def toon_leaf_cards(blobs, rnd, density=2.6):
-    """Cards spread over each mass's surface (a jittered Fibonacci sphere), fewer underneath; a card well inside another mass is left out
-    (never seen). Its normal: the mass's, blended with the whole crown's, so the masses read as bumps on one ball."""
-    V, F, UV, N = [], [], [], []
-    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
-    up = Vector((0, 0, 1))
-    for bi, (c, r) in enumerate(blobs):
-        n = int(round(density * r * r))   # few big cards (each nearly a mass): a mass reads as one soft ball
-        for i in range(n):
-            z = 1 - 2 * (i + 0.5) / n
-            ph = i * 2.39996 + bi * 1.3
-            rz = math.sqrt(max(0.0, 1 - z * z))
-            nrm = Vector((math.cos(ph) * rz, math.sin(ph) * rz, z))
-            nrm = (nrm + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * 0.15).normalized()
-            if nrm.z < -0.45 and rnd.random() < 0.55:
-                continue
-            q = c + nrm * r * rnd.uniform(0.62, 0.76)
-            if any((q - c2).length < r2 * 0.8 for j, (c2, r2) in enumerate(blobs) if j != bi):
-                continue
-            s = rnd.uniform(2.9, 3.4) * (0.8 + 0.1 * r)
-            sn = (nrm * 0.4 + (q - cc).normalized() * 0.6).normalized()
-            b = (up - nrm * up.dot(nrm))
-            b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
-            a = b.cross(nrm)
-            push_card_single(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), sn)
-    return V, F, UV, N
 
 
 # ─── a dense painted broadleaf tree (--species=toonleafdense → toon-leaf-dense.glb, 2026-12) ─────────────────────────────────
@@ -1699,7 +1638,7 @@ def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, lo
 TOON_LUSH_LEVELS = (('#10240f', '#183218', '#21401f'),   # per level: the stalk end, the middle, the tip of a leaf
                     ('#1f3e1c', '#2b5225', '#386530'),
                     ('#376629', '#477e32', '#5d963d'),
-                    ('#548a2e', '#6ea23c', '#8dbf4e'))
+                    ('#4f8530', '#64983b', '#7cae49'))   # (2026-12) the top a little less lime: a crown in full sun stays green
 
 
 def render_toon_lush_spray(variant, path):
@@ -1779,8 +1718,8 @@ def toon_lush_cards(blobs, rnd):
 #   toonyoung     young tree, 5 m: a thin trunk, a few thin branches, a sparse airy crown
 #   toonumbrella  umbrella tree (an acacia / stone pine), 9 m: a tall bare trunk splitting high up, a flat wide crown of feathery leaves
 # Each has its own atlas (four levels of light of its own leaf) and its own skeleton.
-POPLAR_LEVELS = (('#0f2414', '#17331c', '#203f24'), ('#1d3c22', '#285030', '#34623a'),
-                 ('#32642f', '#417a39', '#559146'), ('#4f8a35', '#67a244', '#86bb57'))
+POPLAR_LEVELS = (('#18331c', '#214426', '#2b522f'), ('#28502c', '#33643a', '#407746'),   # (2026-12) a step lighter: far away the
+                 ('#3a7035', '#4a8640', '#5d9a4c'), ('#558f39', '#6aa547', '#85bb57'))   # narrow crown read as a black silhouette
 WILLOW_LEVELS = (('#0f2210', '#162e16', '#1e3a1c'), ('#1f3d1c', '#294d23', '#335d2a'),
                  ('#345e27', '#437331', '#53863a'), ('#4c7c31', '#61923c', '#78a84a'))
 YOUNG_LEVELS = (('#173219', '#204222', '#2b522b'), ('#2a5126', '#376630', '#457a3a'),
@@ -1826,15 +1765,58 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval'):
                         return L * 0.02
                     uu = (u - 0.08) / 0.92
                     return L * (k + 0.08) * math.sin(math.pi * min(1.0, 0.18 + uu * 0.84)) ** 0.5 * (1.35 - 1.05 * uu)
+            elif shape == 'oak':                         # an oak leaf: rounded lobes down both sides, wider toward the tip
+                def width(u, L=L, k=k):
+                    if u < 0.08:
+                        return L * 0.02
+                    uu = (u - 0.08) / 0.92
+                    lobe = 0.72 + 0.28 * abs(math.cos(uu * math.pi * 2.5))
+                    return L * (k + 0.04) * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.6 * (0.8 + 0.3 * uu) * lobe
             else:
                 def width(u, L=L, k=k):
                     if u < 0.07:
                         return L * 0.02
                     uu = (u - 0.07) / 0.93
                     return L * k * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.7 * (1.15 - 0.45 * uu)
-            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=8, nv=4, cup=0.0)
+            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape == 'oak' else 8, nv=4, cup=0.0)
             place_leaf(V, F, C, leaf, Vector((p.x, p.y, 0.4 + 0.002 * i)) - dirv * L * 0.45, dirv, 0.0)
     painted_clump(path, rnd, [(Vector((0, 0, 0)), 0.3)], ('#000000',) * 4, '#000000', 0, bush_stroke, leaves)
+
+
+# The oak and the broadleaf tree rebuilt in the lush tree's way (2026-12): their own skeletons and masses, the crown many small cards of
+# leaves without an outline and four levels of light baked into the cards, so all the painted trees have the same light over the crown.
+# The oak: lobed leaves, a warmer olive green; the broadleaf tree: oval leaves, a cooler sap green.
+OAK_LEVELS = (('#1a2a12', '#233619', '#2d4320'), ('#2c4720', '#395a28', '#476c31'),
+              ('#466b2b', '#567f33', '#68933e'), ('#62862f', '#779c3b', '#8fb04b'))
+LEAF_LEVELS = (('#11261a', '#1a3523', '#23432c'), ('#214429', '#2b5634', '#37683f'),
+               ('#376c37', '#468242', '#58974f'), ('#52893e', '#669f4b', '#7fb35b'))
+
+
+def render_oak_spray(variant, path):
+    leaf_spray(path, 9700, OAK_LEVELS, variant, 64, (0.13, 0.17), 0.33, 'oak')
+
+
+def render_leaf_spray(variant, path):
+    leaf_spray(path, 9800, LEAF_LEVELS, variant, 70, (0.12, 0.16), 0.33)
+
+
+def toon_oak_cards2(tips, rnd):
+    """The oak's big masses (toon_oak_masses), and five smaller lumps on their outside so the outline is bumpy, filled as the lush
+    tree's crown."""
+    blobs = toon_oak_masses(tips, rnd)
+    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
+    extra = []
+    for k in range(5):
+        c, r = blobs[rnd.randrange(len(blobs))]
+        d = c - cc
+        d = Vector((d.x + rnd.uniform(-1, 1), d.y + rnd.uniform(-1, 1), abs(d.z) * 0.6 + rnd.uniform(-0.6, 1.2))).normalized()
+        extra.append((c + d * r * rnd.uniform(0.7, 0.85), rnd.uniform(1.3, 1.8)))
+    return toon_dense_cards(blobs + extra, rnd, density=18.0, size=(1.55, 1.95), depth_k=1.1, low_k=0.09)
+
+
+def toon_leaf_cards2(blobs, rnd):
+    """The broadleaf tree's masses filled as the lush tree's crown."""
+    return toon_dense_cards(blobs, rnd, density=19.0, size=(1.5, 1.9), depth_k=1.1, low_k=0.09)
 
 
 def render_poplar_spray(variant, path):
@@ -2750,7 +2732,7 @@ TOON_DEF = {
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
     'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
-    'toonleaf': dict(render=render_toon_leaf_clump, bark=make_toon_leaf_bark, H=10.0),
+    'toonleaf': dict(render=render_leaf_spray, bark=make_toon_leaf_bark, H=10.0),
     'toonleafdense': dict(render=render_toon_dense_spray, bark=make_toon_leaf_bark, H=10.0),
     'toonlush': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
     'toonpoplar': dict(render=render_poplar_spray, bark=make_toon_leaf_bark, H=14.0),
@@ -2837,7 +2819,7 @@ def main():
         trunk, crown, tri, cards = build_tree(leaf, bark)
         H = 11.0
     elif SPECIES == 'toonoak':
-        leaf = make_atlas_generic(render_toon_clump, 'toonoak', 'grid')
+        leaf = make_atlas_generic(render_oak_spray, 'toonoak', 'grid')
         bark = make_toon_bark()
         trunk, crown, tri, cards = build_toon_oak(leaf, bark)
         H = 11.0

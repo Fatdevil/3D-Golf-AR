@@ -487,7 +487,7 @@ Eken såg lime och nästan självlysande ut. Två ändringar:
 ### Målat lövträd med kort som vänder sig mot kameran (`--species=toonleaf` → `trees/toon-leaf.glb`, `toon_leaf`, 2026-12)
 Det "fluffiga" trädet från stiliserade spel.
 
-**Byggaren** (`grow_leaftree`, `toon_leaf_cards`, `render_toon_leaf_clump`):
+**Byggaren** (`grow_leaftree`; korten och klumpbilden nedan är ersatta, se *Eken och lövträdet ombyggda*):
 - En kort stam (2,7 m) som grenar sig i ett lem per massa.
 - Kronan är 5 stora runda massor som aldrig ritas: en överst (r 3,0) och fyra i en ring (r 2,7–3,1). Förut var de 8 och mindre; kronan såg då ut som många små bollar (ändrat 2026-12, som buskarna).
 - Massornas yta täcks av få, stora enkelsidiga målade kort (ca 65, 2,9–3,4 m, nästan massans storlek), fördelade som en Fibonacci-sfär med lite slump. En massa läser då som en mjuk boll.
@@ -515,7 +515,7 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ett kort som finns två gånger i filen (fram och bak, som björkens) viks ihop: det andra kortet med samma mitt och samma bildruta får hörnen i mitten, så att varje kort ritas en gång.
 
-**Eken som få stora massor med lövkant** (2026-12, som lövträdet och buskarna): grenspetsarna grupperas i sju massor (`toon_oak_masses`, k-medel med fast start, radie 2,1–2,8 m efter gruppens spridning, flyttade 15 % utåt från kronans mitt så att det blir luckor där grenarna syns) och täcks av lövträdets få stora kort (`toon_leaf_cards`, täthet 2,2·r², ca 70, enkelsidiga). Klumpbilden är buskarnas stora lob med små löv i kanten, i ekens toner (`TOON_TONES`). Stammen och grenarna är ekens som förut. Ca 1 880 trianglar.
+**Eken som få stora massor med lövkant** (2026-12, som lövträdet och buskarna; ersatt, se *Eken och lövträdet ombyggda* nedan): grenspetsarna grupperas i sju massor (`toon_oak_masses`, k-medel med fast start, radie 2,1–2,8 m efter gruppens spridning, flyttade 15 % utåt från kronans mitt så att det blir luckor där grenarna syns) och täcks av lövträdets få stora kort (`toon_leaf_cards`, täthet 2,2·r², ca 70, enkelsidiga). Klumpbilden är buskarnas stora lob med små löv i kanten, i ekens toner (`TOON_TONES`). Stammen och grenarna är ekens som förut. Ca 1 880 trianglar.
 
 ### Tätt målat lövträd (`--species=toonleafdense` → `trees/toon-leaf-dense.glb`, `toon_leaf_dense`, 2026-12)
 
@@ -552,6 +552,13 @@ Det frodiga trädets löv (utan kontur, skuggade från skaft till spets, fyra lj
 - **Hängträdet** har inga knippen på massor. Kronan är höga kort (`willow_cards`, `push_card_rect_single`) vars bildöverkant sitter i punkten de hänger från. Korten är korta på kupolen och långa på kanten, och gardinen vidgar sig lite nedåt och slutar 1–3 m över marken. Under kanten finns ett mörkare inre kort. Därför har trädet ingen `cardSpin`, eftersom ett skott måste hänga nedåt på skärmen. Bildens topp hålls uppåt av `faceCards`.
 - **Paraplyträdets** massor är tillplattade (`toon_dense_cards(..., squash=0.42)`: kortens läge och normal följer en ellipsoid). Undersidan har färre kort (`under`) och är mörkare (`low_k`).
 - Stammarna har färre sidor per rör, eftersom de är tunna eller dolda. Allt byggs med `python tools/trees/build_hybrid_tree.py --species=<art>` (ca 1 min styck).
+
+### Eken och lövträdet ombyggda i det frodiga trädets stil (2026-12)
+De två första målade träden hade få stora målade klumpar: eken såg ut som kålhuvuden med ringar och lövträdet som suddiga bollar, och de passade inte ihop med de nyare träden. Nu fylls båda som det frodiga trädet: många små kort med löv utan kontur, fyra ljusnivåer inbakade (ljust ovanpå, mörkt under och inne i kronan), och varje kort vrids för sig (`cardSpin`).
+- **Eken** (`toonoak`): ekens stam, grenar och sju massor som förut (`toon_oak_masses`), plus fem mindre klumpar utanpå för en knölig kontur (`toon_oak_cards2`). Flikiga eklöv (`leaf_spray` med `shape='oak'`, `render_oak_spray`) i varm olivgrön ton (`OAK_LEVELS`). 2 984 trianglar, 310 kort. Krockformen från veden: stam 0,38 m upp till förgreningen på 3,3 m.
+- **Lövträdet** (`toonleaf`): samma stam och massor (`grow_leaftree`), ovala löv (`render_leaf_spray`) i sval saftgrön ton (`LEAF_LEVELS`), `toon_leaf_cards2`. 1 913 trianglar, 247 kort. Stam 0,25 m upp till 2,8 m.
+- **Det frodiga trädet** fick en mindre limegrön toppnivå och **pelarträdet** ett steg ljusare toner (på avstånd läste det som en svart siluett).
+- De gamla klumpfunktionerna (`render_toon_clump`, `toon_cards`, `render_toon_leaf_clump`, `toon_leaf_cards`, `TOON_TONES`, `TOON_LEAF_TONES`) är borttagna.
 
 ### De målade trädens krockform, vind och årstid (2026-12)
 

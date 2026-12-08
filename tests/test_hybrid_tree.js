@@ -26,12 +26,12 @@ const SPECIES = [
   ['hybrid_birch', 'hybrid-birch', 'birch', 1500],
   ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
   ['hybrid_palm', 'hybrid-palm', 'palm', 800],
-  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (painted clumps)
+  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (lobed leaves, light baked per card)
   ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (hanging painted clumps)
   ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls)
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
-  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
+  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of leaf-spray cards that face the camera)
   ['toon_leaf_dense', 'toon-leaf-dense', 'toonleafdense', 1500],   // its dense form (many small leaf-spray cards, light baked per card)
   ['toon_lush', 'toon-lush', 'toonlush', 1400],   // the lush tree (big leaves without an outline, a lumpy cloud of a crown), and its B and C
   ['toon_lush_b', 'toon-lush-b', 'toonlushb', 1400],
@@ -88,7 +88,7 @@ SPECIES.forEach(function (sp) {
 console.log('toon style:');
 // the lush trees' cards get a turn of their own (cardSpin): the registry asks for it, the loader passes it on, and addFaceCards turns the
 // corners in the picture's plane (a rotation: the card keeps its size) by an angle from the card's centre (the same on every load)
-check('the lush trees ask for cardSpin and the loader passes it to addFaceCards', ['toon_lush', 'toon_lush_b', 'toon_lush_c'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*cardSpin: true').test(html); }) && html.indexOf('window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin })') >= 0);
+check('the lush trees, the oak and the broadleaf tree ask for cardSpin and the loader passes it to addFaceCards', ['toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_oak', 'toon_leaf'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*cardSpin: true').test(html); }) && html.indexOf('window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin })') >= 0);
 check('addFaceCards turns the corners by a rotation when asked', /const spin = !!\(opts && opts\.spin\)/.test(html) && html.indexOf('cor[i * 2] = px * ca - py * sa;') >= 0 && html.indexOf('cor[i * 2 + 1] = px * sa + py * ca;') >= 0);
 check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_leaf_dense', 'toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_poplar', 'toon_willow', 'toon_young', 'toon_umbrella', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
