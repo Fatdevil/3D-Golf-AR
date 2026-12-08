@@ -72,7 +72,7 @@ SPECIES.forEach(function (sp) {
     const body = mm[1];
     const phys = JSON.parse(/physics: (\{.*\})\s*$/m.exec(body)[1]);
     const th = Number(/targetHeight: ([\d.]+)/.exec(body)[1]);
-    const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox });
+    const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox, wood: !!(phys.trunk && phys.trunk.fromWood) });   // (fromWood: the trunk from the bark alone)
     delete fit.triangles;
     check('its hitbox is the profile fitted from the file (re-run the fit when the tree changes)', JSON.stringify(fit) === JSON.stringify(phys), HF.describe(fit) + ' vs ' + HF.describe(phys));
     check('a nature ' + subcat.toLowerCase() + ' entry for every biome, file and picture in trees/', body.indexOf("cat: 'nature', subcat: '" + subcat + "', file: 'trees/" + name + ".glb") >= 0 && /biomes: \['GLOBAL'\]/.test(body) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));

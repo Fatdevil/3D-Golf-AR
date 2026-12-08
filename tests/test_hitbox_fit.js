@@ -89,6 +89,33 @@ check('a model with no height is refused with a message, not a crash', threw, ''
   check(f + ': fits to 12 bands inside the model, with a trunk and a reach', r.slices.length === 12 && r.slices.every(s => s.r >= 0 && s.r < 30) && r.trunk.r > 0 && r.reach > 0 && r.height === 15, JSON.stringify(r.trunk));
 });
 
+// the trunk from the wood (opts.wood): a 3 m trunk of radius 0.3 forking into a wide crown of leaves that hangs down to 1 m round it (a weeping
+// tree). From all triangles the trunk stops where the leaves begin (1 m); from the wood alone it reaches the fork, and its radius is the wood's
+function box(out, idxOut, x0, x1, y0, y1, z0, z1) {   // an axis-aligned box as 12 triangles
+  const b = out.length / 3;
+  [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].forEach(function (v) { out.push(v[0], v[1], v[2]); });
+  [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 2, 6], [3, 6, 7], [0, 3, 7], [0, 7, 4], [1, 2, 6], [1, 6, 5]].forEach(function (t) { idxOut.push(b + t[0], b + t[1], b + t[2]); });
+}
+const wpos = [], widx = [];
+box(wpos, widx, -0.3, 0.3, 0, 3.2, -0.3, 0.3);                 // the trunk
+box(wpos, widx, -2.5, 2.5, 3.0, 3.4, -0.2, 0.2);                // the fork: limbs out both ways
+const nWood = widx.length;
+for (let a = 0; a < 12; a++) { const x = Math.cos(a / 12 * 6.283) * 3.5, z = Math.sin(a / 12 * 6.283) * 3.5; box(wpos, widx, x - 0.4, x + 0.4, 1.0, 6, z - 0.4, z + 0.4); }   // the hanging leaves
+const weep = { positions: wpos, indices: widx, woodIndices: widx.slice(0, nWood) };
+const pw0 = HF.fit(weep, { targetHeight: 6 }), pw = HF.fit(weep, { targetHeight: 6, wood: true });
+check('without wood: the trunk stops where the hanging leaves begin', pw0.trunk.h <= 1.01 && !pw0.trunk.fromWood, JSON.stringify(pw0.trunk));
+check('with wood: the trunk reaches the fork (3 m), radius the wood\'s (0.3 m: the circle round a 0.6 m square, 0.42)', pw.trunk.fromWood && pw.trunk.h >= 2.75 && pw.trunk.h <= 3.25 && Math.abs(pw.trunk.r - 0.424) < 0.02, JSON.stringify(pw.trunk));
+check('with wood: a ball at 2 m against the trunk inside the hanging crown bounces off the wood', (HF.hit(pw, 1, 0, 0, 0, 0.2, 0, 2) || {}).part === 'TRUNK' && (HF.hit(pw0, 1, 0, 0, 0, 0.2, 0, 2) || {}).part !== 'TRUNK');
+check('with wood but no woodIndices (a model of one material): the usual trunk', JSON.stringify(HF.fit({ positions: wpos, indices: widx }, { targetHeight: 6, wood: true }).trunk) === JSON.stringify(pw0.trunk));
+check('a columnar trunk (wood all the way up) is capped at 0.7 of the height', (function () { const q = [], qi = []; box(q, qi, -0.3, 0.3, 0, 10, -0.3, 0.3); box(q, qi, -1.5, 1.5, 2, 10, -1.5, 1.5); const n = 36; const f = HF.fit({ positions: q, indices: qi, woodIndices: qi.slice(0, n) }, { targetHeight: 10, wood: true }); return f.trunk.h <= 7.0 + 1e-6; })());
+// glbMesh: the wood of a painted tree is its bark (opaque), not its leaf cards (alpha-masked)
+(function () {
+  const fp = path.join(root, 'trees', 'toon-willow.glb');
+  if (!fs.existsSync(fp)) return;
+  const buf = fs.readFileSync(fp), m = glbMesh(buf);
+  check('glbMesh: a painted tree\'s woodIndices are its bark triangles only', m.woodIndices.length > 0 && m.woodIndices.length < m.indices.length, m.woodIndices.length + ' of ' + m.indices.length);
+})();
+
 // ---- prop-collision.js: what physics.js calls for each placed object
 const reg = {
   S: { physics: { type: 'sphere', radius: 2 } },
