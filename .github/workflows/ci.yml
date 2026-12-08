@@ -76,7 +76,9 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'browser-tests') &&
        (github.event.action != 'labeled' || github.event.label.name == 'browser-tests'))
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # the dock smoke (builder-ui-smoke.js) takes ~15 min on a dev container but 25-40+ min on the runners' software renderer;
+    # at 40 it was cancelled with all its checks passing so far (PR #241), the same length on main and on the PR
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
