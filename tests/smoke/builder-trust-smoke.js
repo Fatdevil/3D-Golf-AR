@@ -160,14 +160,17 @@ const status = function (page) {
     check('the toast says where the plan is saved', /Planen är sparad på den här enheten \(2 hål\)/.test(plan.toast), plan.toast);
     check('a plan does not mark the course as changed on the server', plan.dirty === false);
     // the plan is saved on the device a moment after it stops changing
-    const reached = await page.evaluate(async function () {
-      for (let w = 0; w < 30; w++) {
+    // (the same holes in the same places, not only two of them: the plan is also saved while the second hole is still being placed,
+    // at 0, 0, and a reload before the last save brought that back)
+    const reached = await page.evaluate(async function (want) {
+      for (let w = 0; w < 60; w++) {
         const d = await window.ArcadeStorage.loadFullDraft('quick_draft');
-        if (d && d.bp_plan && d.bp_plan.sketches && d.bp_plan.sketches.length === 2) return true;
+        const sk = d && d.bp_plan && d.bp_plan.sketches;
+        if (sk && sk.length === 2 && sk.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|') === want) return true;
         await new Promise(function (r) { setTimeout(r, 500); });
       }
       return false;
-    });
+    }, plan.sig);
     check('the plan reaches the device\'s working copy a moment after it stops changing', reached);
 
     await page.goto(base + '/arcade.html?autorun=build', { waitUntil: 'load', timeout: 120000 });
@@ -582,8 +585,15 @@ const status = function (page) {
     const left = await tpage.evaluate(function () { const m = scene.getObjectByName('pinZones'); return { on: GreenPinZones.on, shown: !!(m && m.visible) }; });
     check('Flytta flagga shows where it can stand; leaving the Green Studio takes the dots away', moving.on && moving.drawn && !left.on && !left.shown, JSON.stringify({ moving: moving, left: left }));
 
+    // the Green Studio page is done: closed, so its scene does not keep rendering next to the next page's (both pages draw every
+    // frame in a headless browser, and on the runners' software renderer that doubled the cost of every frame)
+    await tpage.close();
+
     // 11. Tee and Bunker on the iPad, the Green Studio's way: hold a ball to take it away, readable panels, no mouse asked for
     const spage = await tctx.newPage();
+    // Skapa builds the tee box / bunker inside the click (the click returns when it is done): about 6 s here at the iPad's pixel
+    // ratio, four times that on a busy CI runner, past Playwright's 30 s default (cancelled twice there on PR #241). Two minutes.
+    spage.setDefaultTimeout(120000);
     spage.on('pageerror', function (e) { errors.push('[ipad tee/bunker] ' + e.message.slice(0, 160)); });
     await spage.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(spage);
