@@ -654,8 +654,9 @@ function serve() {
         dugs.push(dug());
       }
       check('sculpt strokes on the green leave the bunker\'s depth alone', Math.max.apply(null, dugs) - Math.min.apply(null, dugs) < 0.1, 'dug ' + dugs.map(function (v) { return v.toFixed(2); }).join(' -> ') + ' m');
-      // the green taken away (restore, then a save in the same run): the bunker is still dug when the terrain is read
-      window.restoreGreenBase(hh, false, undefined, true);
+      // the green taken away as deleteSmartGreen does (restore with its texture, which also repaints the bunkers, then a save in the same
+      // run): the bunker is dug when the terrain is read right after, and dug once (it was dug twice: -0.59 -> -1.13 m, Codex on PR #241)
+      window.restoreGreenBase(hh, true, hh.greenData, true);
       const dugDel = dug();
       check('a green taken away: the bunker beside it is still dug right after (before any microtask)', dugDel > 0.3 && Math.abs(dugDel - dug0) < 0.15, 'dug ' + dugDel.toFixed(2) + ' m');
       hh.greenData = keepGd; hh.bunkers = keepBk; hh.bunkerData = keepBd;   // (bunkerData too: ensureHoleBunkers would bring the test's back)

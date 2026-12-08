@@ -66,9 +66,9 @@ ROCKS.forEach(function (r) {
 });
 console.log('registry and shader:');
 const reg = /const toonRock = \(key, name, kind, h, r, mb, more\) => \{([\s\S]*?)\n    \};/.exec(html);
-check('a rock entry is a nature rock for every biome, painted, with its own colours and a cylinder', !!reg &&
+check('a rock entry is a nature rock for every biome, painted, with its own colours and a solid cylinder', !!reg &&
   /cat: 'nature', subcat: 'ROCKS', file: 'rocks\/toon-' \+ kind \+ '\.glb/.test(reg[1]) && /biomes: \['GLOBAL'\]/.test(reg[1]) &&
-  /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h \}/.test(reg[1]));
+  /style: 'toon'/.test(reg[1]) && /keepColors: true/.test(reg[1]) && /physics: \{ type: 'cylinder', radius: r, height: h, solid: true \}/.test(reg[1]));
 check('the toon uniforms declare uKeepColors (impostor cards and models share them)', /const TOON_PARS_GLSL = '[^']*uniform float uKeepColors;/.test(html));
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));

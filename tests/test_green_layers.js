@@ -33,6 +33,7 @@ if (hold) {
   check('the hold stays out of a sculpt re-anchor (it lifts and re-digs the bunkers itself)', /if \(window\._studioReanchorDepth > 0\) return false;/.test(hold[0]) &&
     /window\._studioReanchorDepth\+\+;\s*try \{ return inner\.apply\(this, arguments\); \} finally \{ window\._studioReanchorDepth--; \}/.test(reanchor));
 }
+check('deleting a green inside the hold: the bunkers its restore repaints are lifted off again (dug once, on release)', /window\.applyBunkerPipeline\(hole, false, true\);[\s\S]{0,400}if \(window\._greenLayerHold === hole && typeof window\.restoreBunkerBase === 'function'\) \{\s*hole\.bunkers\.forEach\(function\(bd\) \{ if \(bd && bd\.origHeights && bd\.bbox\) window\.restoreBunkerBase\(hole, false, bd\); \}\);/.test(sb));
 check('releaseUpperLayersForGreen puts them back on (re-captured, applied again)', /window\.releaseUpperLayersForGreen = function\(hole\) \{[\s\S]*?window\.endUpperLayerEdit\(hole, true\);/.test(sb));
 const wrapper = sb.match(/function wrap\(name, pointsOf\) \{[\s\S]*?\n    \}/);
 check('restore, snapshot and pipeline run inside the hold and put the layers back before they return (try / finally)', !!wrapper &&

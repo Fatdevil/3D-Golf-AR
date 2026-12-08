@@ -5104,6 +5104,11 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
             }
             if (hole.bunkers && hole.bunkers.length > 0 && typeof window.applyBunkerPipeline === 'function') {
                 window.applyBunkerPipeline(hole, false, true);
+                // inside the green's hold (holdUpperLayersForGreen) the bunkers are dug again when it is released: lift them off once
+                // more (heights only, the sand painted above stays), or that re-capture takes the dug ground as their baseline and digs twice
+                if (window._greenLayerHold === hole && typeof window.restoreBunkerBase === 'function') {
+                    hole.bunkers.forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
+                }
             }
         }
 

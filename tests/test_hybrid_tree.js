@@ -100,11 +100,11 @@ check('the world switch is there (?style=toon, golf_style)', /window\.setToonSty
   const mm = new RegExp('window\\.ASSET_REGISTRY\\.' + key + ' = \\{([\\s\\S]*?)\\n    \\};').exec(html);
   check('arcade.html registers it as a painted plant that keeps its colours', !!mm && mm[1].indexOf("subcat: 'PLANTS', file: 'trees/" + name + ".glb") >= 0 && /keepColors: true/.test(mm[1]) && /style: 'toon'/.test(mm[1]) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
   if (mm) {
-    const ph = /physics: \{ type: 'cylinder', radius: ([\d.]+), height: ([\d.]+) \}/.exec(mm[1]);
+    const ph = /physics: \{ type: 'cylinder', radius: ([\d.]+), height: ([\d.]+), solid: true \}/.exec(mm[1]);
     const th = Number(/targetHeight: ([\d.]+)/.exec(mm[1])[1]);
     const sc = th / (m.bbox.max[1] - m.bbox.min[1]);
     const half = Math.max(m.bbox.max[0] - m.bbox.min[0], m.bbox.max[2] - m.bbox.min[2]) / 2 * sc;
-    check('hard to the ball: a cylinder of its height, inside its footprint', !!ph && Number(ph[2]) === th && Number(ph[1]) > 0.2 && Number(ph[1]) < half, ph ? ph[1] + ' vs half width ' + half.toFixed(2) : 'no cylinder');
+    check('hard to the ball: a solid cylinder of its height, inside its footprint', !!ph && Number(ph[2]) === th && Number(ph[1]) > 0.2 && Number(ph[1]) < half, ph ? ph[1] + ' vs half width ' + half.toFixed(2) : 'no cylinder');
   }
 });
 Promise.all(pending).then(done);
