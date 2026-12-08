@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -1442,6 +1442,9 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     elif sp == 'toonleaf':
         T, extra = grow_leaftree(rnd)
         cards = toon_leaf_cards
+    elif sp in LUSH_VAR:
+        T, extra = grow_lushtree(random.Random(SEED * 67 + LUSH_VAR[sp]), sp)
+        cards = toon_lush_cards
     elif sp == 'toonleafdense':
         T, extra = grow_leaftree_dense(random.Random(SEED * 61 + len('toonleaf')))   # the broadleaf tree's trunk and masses
         cards = toon_dense_cards
@@ -1497,18 +1500,20 @@ def make_toon_leaf_bark():
     return save_bark(img, 'toonleaf')
 
 
-def grow_leaftree(rnd):
-    """A short trunk forking into limbs, one into each of the crown's masses; returns the tubes and the masses [(centre, radius)]."""
+def grow_leaftree(rnd, lite=False):
+    """A short trunk forking into limbs, one into each of the crown's masses; returns the tubes and the masses [(centre, radius)].
+    lite: fewer sides on every tube (for a crown so full that the wood is hardly seen; the same shapes, about half the triangles)."""
+    ring = (lambda n: max(3, n - 3)) if lite else (lambda n: n)
     T = Tubes()
     H0 = 2.7
     lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.18
     trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H0 * 0.4)), Vector((0, 0, H0 * 0.75)) + lean * 0.5, Vector((0, 0, H0)) + lean, 8)
-    T.add(trunk, [0.3 * (1 - 0.3 * (p.z / H0)) * (1 + 0.6 * math.exp(-max(0, p.z) / 0.3)) for p in trunk], 9)
+    T.add(trunk, [0.3 * (1 - 0.3 * (p.z / H0)) * (1 + 0.6 * math.exp(-max(0, p.z) / 0.3)) for p in trunk], ring(9))
     for k in range(4):                                   # root flare, ending on the ground
         a = 2 * math.pi * k / 4 + rnd.random() * 0.6
         d = Vector((math.cos(a), math.sin(a), 0))
         pts = bez(Vector((0, 0, 0.55)), d * 0.18 + Vector((0, 0, 0.25)), d * 0.42 + Vector((0, 0, 0.1)), d * 0.7 + Vector((0, 0, 0.04)), 4)
-        T.add(pts, [0.17 - 0.13 * (i / 4) ** 0.8 for i in range(5)], 5, cap=False)
+        T.add(pts, [0.17 - 0.13 * (i / 4) ** 0.8 for i in range(5)], ring(5), cap=False)
     top = trunk[-1]
     # the masses: one on top, a ring of four or five round it a little lower, and two smaller low ones that round off the bottom
     # (2026-12, as the bushes: few big masses) one on top and four round it a little lower
@@ -1524,13 +1529,13 @@ def grow_leaftree(rnd):
         end = top + d * 0.82
         pts = bez(trunk[-2], trunk[-2] + Vector((d.x * 0.15, d.y * 0.15, 1.0)), top + Vector((d.x * 0.55, d.y * 0.55, d.z * 0.5)), end, 7)
         r0 = 0.16 if r > 2.0 else 0.11
-        T.add(pts, [r0 * (1 - 0.8 * i / 7) for i in range(8)], 6)
+        T.add(pts, [r0 * (1 - 0.8 * i / 7) for i in range(8)], ring(6))
         for b in range(2):                               # two branches off it, out towards the mass's surface
             q = pts[4 + b]
             out = (q - c)
             out = Vector((out.x + rnd.uniform(-1, 1), out.y + rnd.uniform(-1, 1), abs(out.z) + 0.5)).normalized()
             bp = [q, q + out * r * 0.35, q + out * r * 0.7]
-            T.add(bp, [r0 * 0.45, r0 * 0.3, r0 * 0.15], 4, cap=False)
+            T.add(bp, [r0 * 0.45, r0 * 0.3, r0 * 0.15], ring(4), cap=False)
     return T, blobs
 
 
@@ -1646,7 +1651,7 @@ def grow_leaftree_dense(rnd):
 SKY = Vector((-0.3, 0.25, 0.92)).normalized()
 
 
-def toon_dense_cards(blobs, rnd, density=19.0):
+def toon_dense_cards(blobs, rnd, density=19.0, size=(1.3, 1.75), depth_k=0.9, low_k=0.06):
     """Many small single-sided cards through the outer shell of each mass (a jittered Fibonacci sphere, each card between 0.55 and
     0.98 of the radius, most near the surface), fewer underneath; a card deep inside another mass is left out. The normal is the mass's
     blended with the crown's, so the light falls over the crown as over one bumpy ball."""
@@ -1667,16 +1672,98 @@ def toon_dense_cards(blobs, rnd, density=19.0):
             q = c + nrm * r * u
             if any((q - c2).length < r2 * 0.82 for j, (c2, r2) in enumerate(blobs) if j != bi):
                 continue
-            s = rnd.uniform(1.3, 1.75)
+            s = rnd.uniform(*size)
             sn = (nrm * 0.7 + (q - cc).normalized() * 0.3).normalized()
             b = (up - nrm * up.dot(nrm))
             b = b.normalized() if b.length > 1e-3 else Vector((0, 1, 0))
             # the light level: the mass's normal against light from above (a little from the side), less deep in the shell, and a
             # little lower overall low in the crown
-            lit = 0.5 + 0.5 * nrm.dot(SKY) - (0.98 - u) * 0.9 - max(0.0, cc.z - q.z) * 0.06 + rnd.uniform(-0.06, 0.06)
+            lit = 0.5 + 0.5 * nrm.dot(SKY) - (0.98 - u) * depth_k - max(0.0, cc.z - q.z) * low_k + rnd.uniform(-0.06, 0.06)
             level = 0 if lit < 0.28 else (1 if lit < 0.52 else (2 if lit < 0.78 else 3))
             push_card_single(V, F, UV, N, q, b.cross(nrm), b, s, level, sn)
     return V, F, UV, N
+
+
+# ─── a lush painted broadleaf tree (--species=toonlush | toonlushb | toonlushc → toon-lush*.glb, 2026-12) ─────────────────────
+# After a stylised tree seen from above in a painted island scene: big single leaves without an outline, each shaded softly along its
+# length (dark at the stalk, light at the tip, a light midrib, one half a little darker where it folds), a crown like a cloud of many
+# lumps of different sizes, very light yellow-green on top and almost black underneath. As the dense tree: many small cards through
+# the masses' outer shells, the atlas's four cells four levels of light, a card taking the level of where it sits on its mass. In the
+# game each card also gets a turn of its own in the picture's plane (cardSpin), so no two sprays point the same way on screen.
+# Three of them (A, B, C: other masses, the same leaves) so a wood of them does not look copied.
+TOON_LUSH_LEVELS = (('#10240f', '#183218', '#21401f'),   # per level: the stalk end, the middle, the tip of a leaf
+                    ('#1f3e1c', '#2b5225', '#386530'),
+                    ('#376629', '#477e32', '#5d963d'),
+                    ('#548a2e', '#6ea23c', '#8dbf4e'))
+
+
+def render_toon_lush_spray(variant, path):
+    """About seventy leaves in a round spray that fills the picture (so neighbouring cards close up into one mass), no outline: the back ones (nearer the middle, drawn first) a shade darker, the front
+    ones lighter; each leaf shaded from stalk to tip, with a light midrib and a darker half."""
+    rnd = random.Random(9300 + variant)
+    lv = [hexc(h) for h in TOON_LUSH_LEVELS[variant]]
+    circles = [(Vector((0, 0, 0)), 0.3)]
+
+    def mixc(a, b, t):
+        return Vector((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t))
+
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        items = []
+        for k in range(72):
+            a = rnd.uniform(0, 2 * math.pi)
+            e = math.sqrt(rnd.random())
+            out = Vector((math.cos(a), math.sin(a), 0))
+            p = out * 0.33 * e
+            dirv = (out * (0.35 + 0.9 * e) + Vector((rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), 0))).normalized()
+            L = rnd.uniform(0.12, 0.165) * (1.0 - 0.1 * e)
+            front = rnd.random()                         # draw order: the back leaves darker
+            items.append((front, p, dirv, L))
+        for i, (front, p, dirv, L) in enumerate(sorted(items, key=lambda t: t[0])):
+            shade = 0.72 + 0.4 * front + rnd.uniform(-0.06, 0.06)
+            k = rnd.uniform(0.3, 0.37)
+
+            def width(u, L=L, k=k):
+                if u < 0.07:
+                    return L * 0.02
+                uu = (u - 0.07) / 0.93
+                return L * k * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.7 * (1.15 - 0.45 * uu)
+
+            def col(u, v, shade=shade):
+                c = mixc(lv[0], lv[1], min(1, u * 2)) if u < 0.5 else mixc(lv[1], lv[2], (u - 0.5) * 2)
+                if v < -0.2:
+                    c = c * 0.82                          # the folded half
+                if abs(v) < 0.2 and 0.1 < u < 0.85:
+                    c = mixc(c, lv[2], 0.45)               # the midrib
+                return Vector((min(1, c[0] * shade), min(1, c[1] * shade), min(1, c[2] * shade)))
+            leaf = strip_leaf(L, width, col, nu=8, nv=4, cup=0.0)
+            place_leaf(V, F, C, leaf, Vector((p.x, p.y, 0.4 + 0.002 * i)) - dirv * L * 0.45, dirv, 0.0)
+    painted_clump(path, rnd, circles, ('#000000',) * 4, '#000000', 0, bush_stroke, leaves)
+
+
+LUSH_VAR = {'toonlush': 3, 'toonlushb': 11, 'toonlushc': 19}
+
+
+def grow_lushtree(rnd, sp):
+    """The broadleaf tree's trunk and masses (a seed per variant), and five to eight lumps of different sizes all round them, low ones
+    too, so the crown is a lumpy cloud and not a dome."""
+    T, blobs = grow_leaftree(random.Random(SEED * 61 + LUSH_VAR[sp]), lite=True)
+    cc = sum((c for c, r in blobs), Vector()) / len(blobs)
+    extra = []
+    for k in range(5 + rnd.randint(0, 3)):
+        c, r = blobs[rnd.randrange(len(blobs))]
+        d = c - cc
+        d = Vector((d.x + rnd.uniform(-1.5, 1.5), d.y + rnd.uniform(-1.5, 1.5), d.z * 0.5 + rnd.uniform(-1.2, 1.6))).normalized()
+        q = c + d * r * rnd.uniform(0.7, 0.85)
+        if q.z < 3.6:
+            q.z = 3.6
+        extra.append((q, rnd.uniform(1.3, 2.2)))
+    return T, blobs + extra
+
+
+def toon_lush_cards(blobs, rnd):
+    """The dense tree's cards, a little bigger (each leaf about a quarter of a metre, the sprays overlapping into one mass), the inside
+    and underside darker."""
+    return toon_dense_cards(blobs, rnd, density=20.0, size=(1.55, 1.95), depth_k=1.1, low_k=0.09)
 
 
 # ─── painted bushes (--species=toonbush | toonbushflower | toonbushlow → toon-bush*.glb) ──────────────────────────────────
@@ -2361,6 +2448,9 @@ TOON_DEF = {
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
     'toonleaf': dict(render=render_toon_leaf_clump, bark=make_toon_leaf_bark, H=10.0),
     'toonleafdense': dict(render=render_toon_dense_spray, bark=make_toon_leaf_bark, H=10.0),
+    'toonlush': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
+    'toonlushb': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
+    'toonlushc': dict(render=render_toon_lush_spray, bark=make_toon_leaf_bark, H=10.0),
     'toonbush': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=5.0),
     'toonbushflower': dict(render=render_toon_flower_bush_clump, bark=make_toon_leaf_bark, H=5.0),
     'toonbushlow': dict(render=render_toon_bush_clump, bark=make_toon_leaf_bark, H=3.0),
@@ -2464,7 +2554,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

@@ -4670,6 +4670,32 @@
         crownShade: true, faceCards: true,
         physics: {"type":"profile","height":10,"reach":6.785,"crownY":2.5,"trunk":{"r":0.277,"cx":0.248,"cz":0.193,"h":2.5,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.657,"cx":0.206,"cz":0.224},{"y0":0.833,"y1":1.667,"r":0.268,"cx":0.228,"cz":0.206},{"y0":1.667,"y1":2.5,"r":0.277,"cx":0.31,"cz":0.15},{"y0":2.5,"y1":3.333,"r":4.271,"cx":0.63,"cz":-0.112},{"y0":3.333,"y1":4.167,"r":5.082,"cx":0.3,"cz":0.063},{"y0":4.167,"y1":5,"r":5.679,"cx":-0.1,"cz":-0.049},{"y0":5,"y1":5.833,"r":6.1,"cx":0.237,"cz":0.113},{"y0":5.833,"y1":6.667,"r":6.192,"cx":0.26,"cz":0.061},{"y0":6.667,"y1":7.5,"r":6.098,"cx":0.568,"cz":0.06},{"y0":7.5,"y1":8.333,"r":5.453,"cx":1.332,"cz":-0.004},{"y0":8.333,"y1":9.167,"r":2.69,"cx":0.654,"cz":0.142},{"y0":9.167,"y1":10,"r":2.128,"cx":0.579,"cz":0.148}]}
     };
+    // A lush painted broadleaf tree (2026-12, --species=toonlush / toonlushb / toonlushc), after a stylised tree seen from above in a painted
+    // island scene: big single leaves without an outline, shaded along their length; a crown like a cloud of lumps of different sizes,
+    // light yellow-green on top and almost black underneath (four levels of light baked into the cards, as the dense tree). Each card faces
+    // the camera and also gets a turn of its own (cardSpin: addFaceCards), so the sprays do not all point the same way. Three of them:
+    // picking the tree places A, B or C at random (variants / variantOf), so a wood of them does not look copied; the catalogue shows A.
+    window.ASSET_REGISTRY.toon_lush = {
+        icon: '🌳', name: 'Lövträd, frodigt (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-lush.glb?v=1', thumbnail: 'trees/toon-lush-thumb.webp?v=1',
+        targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.56, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        variants: ['toon_lush_b', 'toon_lush_c'],
+        physics: {"type":"profile","height":10,"reach":6.739,"crownY":1.667,"trunk":{"r":0.458,"cx":0.552,"cz":0.565,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.65,"cx":0.56,"cz":0.552},{"y0":0.833,"y1":1.667,"r":0.266,"cx":0.543,"cz":0.577},{"y0":1.667,"y1":2.5,"r":3.773,"cx":0.257,"cz":0.377},{"y0":2.5,"y1":3.333,"r":5.352,"cx":-0.08,"cz":0.174},{"y0":3.333,"y1":4.167,"r":6.167,"cx":0.183,"cz":0.392},{"y0":4.167,"y1":5,"r":6.446,"cx":0.212,"cz":0.202},{"y0":5,"y1":5.833,"r":6.452,"cx":0.128,"cz":0.203},{"y0":5.833,"y1":6.667,"r":6.172,"cx":-0.058,"cz":-0.153},{"y0":6.667,"y1":7.5,"r":5.676,"cx":-0.112,"cz":-0.027},{"y0":7.5,"y1":8.333,"r":4.189,"cx":0.044,"cz":0.621},{"y0":8.333,"y1":9.167,"r":2.612,"cx":0.724,"cz":0.886},{"y0":9.167,"y1":10,"r":2.166,"cx":0.8,"cz":0.902}]}
+    };
+    window.ASSET_REGISTRY.toon_lush_b = {
+        icon: '🌳', name: 'Lövträd, frodigt B (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-lush-b.glb?v=1', thumbnail: 'trees/toon-lush-b-thumb.webp?v=1',
+        targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.56, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        variantOf: 'toon_lush',
+        physics: {"type":"profile","height":10,"reach":6.317,"crownY":1.667,"trunk":{"r":0.442,"cx":-0.61,"cz":-0.314,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.628,"cx":-0.595,"cz":-0.308},{"y0":0.833,"y1":1.667,"r":0.256,"cx":-0.624,"cz":-0.319},{"y0":1.667,"y1":2.5,"r":3.662,"cx":-0.4,"cz":0.067},{"y0":2.5,"y1":3.333,"r":5.662,"cx":-0.131,"cz":0.115},{"y0":3.333,"y1":4.167,"r":5.997,"cx":0.01,"cz":0.32},{"y0":4.167,"y1":5,"r":6.202,"cx":-0.041,"cz":0.07},{"y0":5,"y1":5.833,"r":6.222,"cx":0.005,"cz":0.056},{"y0":5.833,"y1":6.667,"r":6.064,"cx":0.068,"cz":0.1},{"y0":6.667,"y1":7.5,"r":4.825,"cx":0.135,"cz":-0.781},{"y0":7.5,"y1":8.333,"r":3.484,"cx":-0.418,"cz":0.021},{"y0":8.333,"y1":9.167,"r":2.741,"cx":-1.121,"cz":0.381},{"y0":9.167,"y1":10,"r":2.337,"cx":-1.234,"cz":0.661}]}
+    };
+    window.ASSET_REGISTRY.toon_lush_c = {
+        icon: '🌳', name: 'Lövträd, frodigt C (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-lush-c.glb?v=1', thumbnail: 'trees/toon-lush-c-thumb.webp?v=1',
+        targetHeight: 10, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.56, createdAt: '2026-12-08', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        variantOf: 'toon_lush',
+        physics: {"type":"profile","height":10,"reach":6.637,"crownY":1.667,"trunk":{"r":0.457,"cx":-0.152,"cz":-0.13,"h":1.667,"guessed":false},"slices":[{"y0":0,"y1":0.833,"r":0.65,"cx":-0.164,"cz":-0.121},{"y0":0.833,"y1":1.667,"r":0.264,"cx":-0.14,"cz":-0.138},{"y0":1.667,"y1":2.5,"r":3.018,"cx":-2.791,"cz":0.199},{"y0":2.5,"y1":3.333,"r":5.589,"cx":-0.135,"cz":1.04},{"y0":3.333,"y1":4.167,"r":6.069,"cx":-0.01,"cz":0.485},{"y0":4.167,"y1":5,"r":6.392,"cx":0.059,"cz":0.109},{"y0":5,"y1":5.833,"r":6.381,"cx":0.11,"cz":0.058},{"y0":5.833,"y1":6.667,"r":6.311,"cx":0.018,"cz":-0.037},{"y0":6.667,"y1":7.5,"r":5.816,"cx":-0.237,"cz":0.086},{"y0":7.5,"y1":8.333,"r":4.68,"cx":0,"cz":0.669},{"y0":8.333,"y1":9.167,"r":2.606,"cx":-0.064,"cz":-0.045},{"y0":9.167,"y1":10,"r":2.091,"cx":-0.139,"cz":-0.123}]}
+    };
     // The painted bush (2026-12, --species=toonbush): the broadleaf tree's round masses low to the ground, cards that face the camera
     window.ASSET_REGISTRY.toon_bush = {
         icon: '🌿', name: 'Buske (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-bush.glb?v=3', thumbnail: 'trees/toon-bush-thumb.webp?v=3',
@@ -5838,7 +5864,11 @@
         transformed = cardCenter + (vec3(1.0, 0.0, 0.0) * fcR) * fcI * cardCorner.x * fcS.x + (vec3(0.0, 1.0, 0.0) * fcR) * fcI * cardCorner.y * fcS.y;
     }
 `;
-    window.addFaceCards = function (root) {
+    // opts.spin (registry cardSpin, the lush painted trees): each card also gets a turn of its own in the picture's plane (from its centre,
+    // so it is the same on every load), so the sprays do not all point the same way on screen; only for a tree whose light is in the cards
+    // as a whole (each card one level of light), as a turned card's painted light no longer falls from above.
+    window.addFaceCards = function (root, opts) {
+        const spin = !!(opts && opts.spin);
         let cards = 0;
         root.traverse(function (o) {
             if (!o.isMesh || !o.geometry || !o.geometry.index || !o.geometry.attributes.uv) return;
@@ -5871,10 +5901,13 @@
                 // of each other, so the second is folded to nothing (its corners at its centre: no area, nothing drawn)
                 const key = Math.round(x * 100) + ',' + Math.round(y * 100) + ',' + Math.round(z * 100) + ',' + Math.round(u * 1000) + ',' + Math.round(v * 1000);
                 if (seen.has(key)) { w = 0; h = 0; folded++; } else seen.add(key);
+                const hs = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453, ang = spin ? (hs - Math.floor(hs)) * Math.PI * 2 : 0;
+                const ca = Math.cos(ang), sa = Math.sin(ang);
                 vs.forEach(function (i) {
                     cen[i * 3] = x; cen[i * 3 + 1] = y; cen[i * 3 + 2] = z;
-                    cor[i * 2] = (uv.getX(i) - u) / du * w;
-                    cor[i * 2 + 1] = -(uv.getY(i) - v) / dv * h;     // (glTF's v runs down the picture)
+                    const px = (uv.getX(i) - u) / du * w, py = -(uv.getY(i) - v) / dv * h;     // (glTF's v runs down the picture)
+                    cor[i * 2] = px * ca - py * sa;
+                    cor[i * 2 + 1] = px * sa + py * ca;
                 });
                 cards++;
             });
@@ -6071,7 +6104,7 @@
                     }
                 });
                 if (window.ASSET_REGISTRY[type].crownShade) window.addCrownShade(container);
-                if (window.ASSET_REGISTRY[type].faceCards) window.addFaceCards(container);
+                if (window.ASSET_REGISTRY[type].faceCards) window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin });
                 window.customModels[type] = container;
                 console.log(type + " loaded successfully!");
                 
