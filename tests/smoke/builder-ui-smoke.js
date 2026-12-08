@@ -68,6 +68,13 @@ async function pixelAt(page, x, y) {
 }
 function colorDist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 
+// DOCK_PART=1|2|3 runs one part of the test (CI runs the three side by side, each on its own runner); unset runs all.
+// The sections each open their own browser context, so any part runs alone: 1 = desktop + hole-builder accordion,
+// 2 = the terrain brush, 3 = mobile, keys / palette, icons / language and the range.
+const DOCK_PARTS = String(process.env.DOCK_PART || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+if (DOCK_PARTS.some(function (x) { return ['1', '2', '3'].indexOf(x) < 0; })) { console.error('DOCK_PART must be 1, 2 or 3 (or a list of them): ' + process.env.DOCK_PART); process.exit(2); }
+function runsPart(n) { return DOCK_PARTS.length === 0 || DOCK_PARTS.indexOf(String(n)) >= 0; }
+
 const results = [];
 function check(name, ok, detail) {
   results.push(!!ok);
@@ -107,6 +114,7 @@ async function setupContext(browser, viewport, extraOpts) {
   const errors = [];
   let currentStep = 'desktop-init';
 
+  if (runsPart(1)) { // part 1 of DOCK_PART (body kept at its old indent)
   // ---- 1. Desktop (1280x800): Real Rail Clicks, 2-Column Grids, Collapse + Studio Handle Drag, No Click Bleed ----
   const ctxDesk = await setupContext(browser, { width: 1280, height: 800 });
   const page = await ctxDesk.newPage();
@@ -781,7 +789,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await page.waitForTimeout(100);
   await page.close();
   await ctxDesk.close();
+  }
 
+  if (runsPart(3)) { // part 3 of DOCK_PART (body kept at its old indent)
   currentStep = 'mobile-390-touch';
   // ---- 2. Mobile (390x844, hasTouch + isMobile): touch drawing in upper 3D viewport + native touch scroll to bottom CTA ----
   const ctxMob = await setupContext(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
@@ -894,7 +904,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await mpage.waitForTimeout(100);
   await mpage.close();
   await ctxMob.close();
+  }
 
+  if (runsPart(1)) { // part 1 of DOCK_PART (body kept at its old indent)
   currentStep = 'pr3-accordion';
   // ---- PR 3: the hole builder's steps as an accordion, the step list, Studios in one container, undo / hole / voice ----
   const ctxAcc = await setupContext(browser, { width: 1280, height: 800 });
@@ -1091,7 +1103,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await apage.waitForTimeout(100);
   await apage.close();
   await ctxAcc.close();
+  }
 
+  if (runsPart(2)) { // part 2 of DOCK_PART (body kept at its old indent)
   currentStep = 'terrain-brush';
   // ---- The brush on the ground, hardness, the label by the cursor, keys, Alt-click height, pen pressure, contours, course slope ----
   const ctxT = await setupContext(browser, { width: 1280, height: 800 });
@@ -1303,7 +1317,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await tpage.waitForTimeout(100);
   await tpage.close();
   await ctxT.close();
+  }
 
+  if (runsPart(3)) { // part 3 of DOCK_PART (body kept at its old indent)
   currentStep = 'commands';
   // ---- Tool keys 1-6, the command palette (Ctrl+K / ?), and the undo history beyond the old 20 steps ----
   const ctxC = await setupContext(browser, { width: 1280, height: 800 });
@@ -1453,7 +1469,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await cpage.waitForTimeout(100);
   await cpage.close();
   await ctxC.close();
+  }
 
+  if (runsPart(3)) { // part 3 of DOCK_PART (body kept at its old indent)
   currentStep = 'premium-surface';
   // ---- PR D: icons instead of emoji in the dock's buttons, hints in one language, readable text, surface samples in Måla ----
   const ctxP = await setupContext(browser, { width: 1280, height: 800 });
@@ -1575,7 +1593,9 @@ async function setupContext(browser, viewport, extraOpts) {
   await ppage.waitForTimeout(100);
   await ppage.close();
   await ctxP.close();
+  }
 
+  if (runsPart(3)) { // part 3 of DOCK_PART (body kept at its old indent)
   currentStep = 'range-mode';
   // ---- 3. Range Mode: clicking real Range Tee rail button opens #hole-picker-group while #left-flyout-toolbar stays display:none + Testspela CTA preserved ----
   const ctxRange = await setupContext(browser, { width: 1200, height: 750 });
@@ -1615,6 +1635,7 @@ async function setupContext(browser, viewport, extraOpts) {
   await rpage.waitForTimeout(100);
   await rpage.close();
   await ctxRange.close();
+  }
 
   check('no page errors across desktop, iPad, mobile touch, and range dock checks', errors.length === 0, errors.join(' | '));
 

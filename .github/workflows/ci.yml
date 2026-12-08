@@ -76,8 +76,8 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'browser-tests') &&
        (github.event.action != 'labeled' || github.event.label.name == 'browser-tests'))
     runs-on: ubuntu-latest
-    # the dock smoke (builder-ui-smoke.js) takes ~15 min on a dev container but 25-40+ min on the runners' software renderer;
-    # at 40 it was cancelled with all its checks passing so far (PR #241), the same length on main and on the PR
+    # the whole dock smoke (builder-ui-smoke.js) took 25-50 min on the runners' software renderer (cancelled at 40 in PR #241),
+    # so it now runs as three parts (dock-1..3); the limit stays at 60 as a margin for a slow runner
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -89,8 +89,13 @@ jobs:
             command: node tests/smoke/shot-shape-smoke.js
           - name: builder
             command: node tests/smoke/blueprint-builder-smoke.js
-          - name: dock
-            command: node tests/smoke/builder-ui-smoke.js
+          # the dock smoke in three parts side by side (DOCK_PART, see builder-ui-smoke.js); each part opens its own pages
+          - name: dock-1
+            command: DOCK_PART=1 node tests/smoke/builder-ui-smoke.js
+          - name: dock-2
+            command: DOCK_PART=2 node tests/smoke/builder-ui-smoke.js
+          - name: dock-3
+            command: DOCK_PART=3 node tests/smoke/builder-ui-smoke.js
           - name: balloons
             command: node tests/smoke/balloon-smoke.js
           - name: paint
