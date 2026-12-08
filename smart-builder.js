@@ -2744,6 +2744,7 @@ window.endUpperLayerEdit = function(hole, active) {
 window._greenLayerHold = null;
 window.holdUpperLayersForGreen = function(hole, points) {
     if (!hole || window._greenLayerHold === hole || typeof window.beginUpperLayerEdit !== 'function') return;
+    if (window._studioReanchorDepth > 0) return;   // a sculpt re-anchor lifts and re-digs the bunkers itself (studio-reanchor.js)
     let pts = points || (hole.greenData && (hole.greenData.lastBuiltPoints || hole.greenData.points));
     if (!pts || pts.length < 3) return;
     ensureHoleBunkers(hole);

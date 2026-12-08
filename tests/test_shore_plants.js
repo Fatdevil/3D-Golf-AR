@@ -100,7 +100,7 @@ check('the pools draw shoreDecor types from window.shoreDecor, and they are not 
 check('the catalogue leaves them out', /if \(asset\.shoreDecor\) continue;/.test(html));
 check('the water tool has "Kantväxter": Av / Lite / Mycket', ['off', 'some', 'lots'].every(function (k) { return html.indexOf('id="water-plants-btn-' + k + '" onclick="ShorePlants.setLevel(\'' + k + '\')"') >= 0; }) && /<script src="arcade-shore\.js\?v=\d+"><\/script>/.test(html));
 const waterJs = fs.readFileSync(path.join(root, 'arcade-water.js'), 'utf8');
-check('a finished water or ground change moves them (rebuildWaterMask)', /if \(!visualOnly && window\.ShorePlants\) window\.ShorePlants\.schedule\(\);/.test(waterJs));
+check('a finished water or ground change moves them (rebuildWaterMask, visual-only rebuilds too: stroke end, undo / redo)', /\n\s*if \(window\.ShorePlants\) window\.ShorePlants\.schedule\(\);/.test(waterJs) && !/!visualOnly && window\.ShorePlants/.test(waterJs));
 const save = fs.readFileSync(path.join(root, 'arcade-save.js'), 'utf8'), load = fs.readFileSync(path.join(root, 'arcade-load.js'), 'utf8');
 check('the setting is saved with the course (both saves) and loaded ("some" when a course has none)', (save.match(/shorePlants: window\.ShorePlants \? window\.ShorePlants\.getLevel\(\) : undefined/g) || []).length === 2 && /ShorePlants\.setLevel\(\(arr\.theme_data && arr\.theme_data\.shorePlants\) \|\| 'some', true\)/.test(load));
 const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');

@@ -530,7 +530,9 @@
         wCtx.drawImage(window._waterLowResCanvas, 0, 0, 4096, 4096);
         
         if (!visualOnly && window.syncWaterVisual) window.syncWaterVisual();
-        if (!visualOnly && window.ShorePlants) window.ShorePlants.schedule();   // the shore plants follow the water (arcade-shore.js)
+        // the shore plants follow the water (arcade-shore.js): also after the visual-only rebuilds (a finished water stroke, undo / redo,
+        // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
+        if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
         window._waterMaskDirty = true;
     }

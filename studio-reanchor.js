@@ -235,6 +235,18 @@
         return done;
     };
 
+    // The re-anchor is one transaction over the upper layers: it lifts the bunkers near a re-run green / tee / fairway itself and digs
+    // them again on the finished ground before it returns. The green's own hold (smart-builder holdUpperLayersForGreen) must stay out of
+    // it, or its microtask re-captures the freshly dug ground as the baseline and digs a second time: deeper with every stroke.
+    (function () {
+        var inner = window.reanchorStudiosAfterSculpt;
+        window._studioReanchorDepth = 0;
+        window.reanchorStudiosAfterSculpt = function () {
+            window._studioReanchorDepth++;
+            try { return inner.apply(this, arguments); } finally { window._studioReanchorDepth--; }
+        };
+    })();
+
     // Terrain tools that do not go through the sculpt stroke (mountain spline / ridge, terrain stamp): whatever they change inside a
     // fairway must be baked into its baseline, otherwise a later slope-cap / wave edit restores the ground from before the tool.
     // Green and tee are left to their own handling (bake only, no re-run).

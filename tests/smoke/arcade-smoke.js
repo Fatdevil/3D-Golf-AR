@@ -641,6 +641,17 @@ function serve() {
       const step1 = worstStep(), dug1 = dug();
       check('a bunker 8-16 m from the green: still dug after the green is made again', dug0 > 0.3 && dug1 > 0.3 && Math.abs(dug1 - dug0) < 0.15, 'dug ' + dug0.toFixed(2) + ' -> ' + dug1.toFixed(2) + ' m');
       check('... and no cliff across it', step1 < 0.25 && step1 < step0 + 0.08, 'steepest 0.5 m step ' + step0.toFixed(2) + ' -> ' + step1.toFixed(2) + ' m');
+      // sculpt strokes on the green: the re-anchor lifts and re-digs the bunker itself; the green's hold must not dig it once more
+      // after the stroke (it used to: deeper with every stroke)
+      const dugs = [dug()];
+      for (let s = 0; s < 3; s++) {
+        const pre = new Float32Array(p);
+        for (let i = 0; i < n; i++) { const x = p[i * 3], z = -p[i * 3 + 1], r2 = (x + 122) * (x + 122) + (z + 120) * (z + 120); if (r2 < 16) p[i * 3 + 2] += 0.05 * (1 - r2 / 16); }
+        window.reanchorStudiosAfterSculpt(pre);
+        await Promise.resolve(); await Promise.resolve();
+        dugs.push(dug());
+      }
+      check('sculpt strokes on the green leave the bunker\'s depth alone', Math.max.apply(null, dugs) - Math.min.apply(null, dugs) < 0.1, 'dug ' + dugs.map(function (v) { return v.toFixed(2); }).join(' -> ') + ' m');
       hh.greenData = keepGd; hh.bunkers = keepBk; hh.bunkerData = keepBd;   // (bunkerData too: ensureHoleBunkers would bring the test's back)
     })();
 
