@@ -2791,6 +2791,9 @@ def render_views(prefix, H=11.0):
     sc = bpy.context.scene
     add_sun((math.radians(50), 0, math.radians(30)), 3.2, 3)
     sc.cycles.samples = max(16, SAMPLES // 2)
+    # many alpha-clipped cards on top of each other (the willow's strands): past Cycles' default of 8 transparent layers a pixel came
+    # out black (a dark band in the catalogue picture; the game is not affected)
+    sc.cycles.transparent_max_bounces = 64
     ground = bpy.data.meshes.new('ground')
     ground.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)])
     gm = bpy.data.materials.new('g')
