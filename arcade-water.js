@@ -439,6 +439,8 @@
             if (lakeBtn) { lakeBtn.style.background = '#38bdf8'; lakeBtn.style.color = '#0f172a'; lakeBtn.style.border = 'none'; }
             if (oceanBtn) { oceanBtn.style.background = '#1e293b'; oceanBtn.style.color = '#94a3b8'; oceanBtn.style.border = '1px solid #334155'; }
         }
+        // the shore plants depend on the water type (an ocean gets only stones, arcade-shore.js): place them again
+        if (window.ShorePlants) window.ShorePlants.schedule();
     };
 
     // Initialize default water quality and shoreline style
