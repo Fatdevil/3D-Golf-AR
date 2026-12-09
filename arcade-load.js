@@ -1166,6 +1166,8 @@
                 // Ladda tema och färger
                 // the water tool's "Kantväxter" (arcade-shore.js): 'some' for a course saved before there was a setting
                 if (window.ShorePlants) window.ShorePlants.setLevel((arr.theme_data && arr.theme_data.shorePlants) || 'some', true);
+                // the water tool's "Strandkant" (arcade-water.js): SAND for a course saved before it was kept
+                if (window.setShoreStyle) window.setShoreStyle((arr.theme_data && arr.theme_data.shoreStyle) || 'SAND', true);
                 if (arr.theme_data && typeof arr.theme_data === 'object' && Object.keys(arr.theme_data).length > 0) {
                     let td = arr.theme_data;
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)
@@ -1198,9 +1200,8 @@
                             scene.background = new THREE.Color(window.CURRENT_BIOME_CONFIG.skyColor);
                             if (scene.fog) scene.fog.color.setHex(parseInt(window.CURRENT_BIOME_CONFIG.skyColor.replace('#','0x')));
                         }
-                        if (typeof window.waterMat !== 'undefined' && window.waterMat) {
-                            window.waterMat.color.setHex(parseInt(window.CURRENT_BIOME_CONFIG.waterColor.replace('#','0x')));
-                        }
+                        // the biome's lake or sea colour, after the water type (arcade-water.js)
+                        if (typeof window.applyWaterColor === 'function') window.applyWaterColor();
                         
                         // Uppdatera material palettens UI
                         let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];

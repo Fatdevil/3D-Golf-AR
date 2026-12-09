@@ -230,6 +230,15 @@
         update(cam) {
             if (!this.enabled || !cam) return;
             let waterY = (window.waterTableLevel != null) ? window.waterTableLevel : -2.0;
+            // the slider only sets the height of new water: a pond drawn at another level (or on a hill) is mirrored in its own level.
+            // The pond is the one nearest to where the camera looks (the view ray down to the water, at most 300 m; 150 m ahead when level).
+            if (window._waterLevels && window._waterLevels.length) {
+                cam.getWorldDirection(this.lookAtPos);
+                let ahead = 150;
+                if (this.lookAtPos.y < -0.05) ahead = Math.min(300, (cam.position.y - waterY) / -this.lookAtPos.y);
+                ahead = Math.max(0, ahead);
+                waterY = WaterCore.levelNear(window._waterLevels, cam.position.x + this.lookAtPos.x * ahead, cam.position.z + this.lookAtPos.z * ahead, waterY);
+            }
             if (cam.position.y <= waterY + 0.1) return; // Underwater / touching water
             
             this.reflectorWorldPos.set(0, waterY, 0);
@@ -381,8 +390,12 @@
         });
     };
 
-    window.setShoreStyle = function(style) {
+    const SHORE_STYLES = ['SAND', 'MUD', 'STONE', 'OFF'];
+    // the water tool's "Strandkant": saved with the course (theme_data.shoreStyle, arcade-save.js); a course saved before has SAND
+    window.setShoreStyle = function(style, quiet) {
+        if (SHORE_STYLES.indexOf(style) < 0) style = 'SAND';
         window.currentShoreStyle = style;
+        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
         if (window.terrainShaderUniforms) {
             if (style === 'OFF') {
                 window.terrainShaderUniforms.uShoreBlend.value = 0.0;
@@ -421,21 +434,24 @@
     window.waterTableLevel = -2.0; // Default: 2m below surface
     window.currentWaterType = 'LAKE';
     
+    // The water's colour: the biome's sea colour (oceanColor) for an ocean, its water colour (waterColor) for a lake. Called by setWaterType
+    // and when the biome changes (arcade.html, arcade-load.js), so the type chosen is kept when the season changes.
+    window.applyWaterColor = function () {
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const hex = window.currentWaterType === 'OCEAN' ? (cfg.oceanColor || '#1e3a5f') : (cfg.waterColor || '#38bdf8');
+        try { window.waterMat.color.set(hex); } catch (e) { window.waterMat.color.set(window.currentWaterType === 'OCEAN' ? '#1e3a5f' : '#38bdf8'); }
+        window.waterMat.opacity = 1.0;
+    };
+
     window.setWaterType = function(type) {
-        window.currentWaterType = type;
+        window.currentWaterType = type === 'OCEAN' ? 'OCEAN' : 'LAKE';
+        window.applyWaterColor();
         let lakeBtn = document.getElementById('water-type-lake-btn');
         let oceanBtn = document.getElementById('water-type-ocean-btn');
         if (type === 'OCEAN') {
-            // Use biome ocean color (darker, deeper look)
-            let oceanHex = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.oceanColor) || '#1e3a5f';
-            window.waterMat.color.setHex(parseInt(oceanHex.replace('#', '0x')));
-            window.waterMat.opacity = 1.0;
             if (oceanBtn) { oceanBtn.style.background = '#1e3a5f'; oceanBtn.style.color = '#e2e8f0'; oceanBtn.style.border = '2px solid #38bdf8'; }
             if (lakeBtn) { lakeBtn.style.background = '#1e293b'; lakeBtn.style.color = '#94a3b8'; lakeBtn.style.border = '1px solid #334155'; }
         } else {
-            // Standard lake color (bright blue)
-            window.waterMat.color.setHex(0x38bdf8);
-            window.waterMat.opacity = 1.0;
             if (lakeBtn) { lakeBtn.style.background = '#38bdf8'; lakeBtn.style.color = '#0f172a'; lakeBtn.style.border = 'none'; }
             if (oceanBtn) { oceanBtn.style.background = '#1e293b'; oceanBtn.style.color = '#94a3b8'; oceanBtn.style.border = '1px solid #334155'; }
         }
@@ -444,9 +460,10 @@
     };
 
     // Initialize default water quality and shoreline style
+    // (a course that loaded meanwhile has set its own shore style: it is kept)
     setTimeout(() => {
-        window.setWaterQuality('MED');
-        window.setShoreStyle('SAND');
+        window.setWaterQuality(window.waterQuality || 'MED');
+        window.setShoreStyle(window.currentShoreStyle || 'SAND', true);
     }, 100);
 
     // Regenerate water alpha mask from heightmap data
@@ -473,55 +490,20 @@
             window._waterLowResCanvas.height = LR;
         }
         let lrCtx = window._waterLowResCanvas.getContext('2d');
-        let lrPPS = LR / segs; // ~1.7 pixels per segment at 1024/600
-        let halfPPS = lrPPS * 0.5;
-        let diam = lrPPS * 2;
-        
         let imgData = new ImageData(LR, LR);
-        let data = imgData.data;
-        
-        // Pre-fill with black (alpha 255)
-        for (let j = 0; j < data.length; j += 4) {
-            data[j+3] = 255; // Alpha
-            // RGB defaults to 0
-        }
-        
-        for (let i = 0; i < count; i++) {
-            let wz = window.waterData[i];
-            if (wz > -90) {
-                let terrainZ = tPosArr[i * 3 + 2];
-                if (terrainZ < wz + 0.1) {
-                    let gx = i % (segs + 1);
-                    let gz = Math.floor(i / (segs + 1));
-                    let px = gx * lrPPS;
-                    let py = gz * lrPPS;
-                    
-                    let startX = Math.floor(px - halfPPS);
-                    let startY = Math.floor(py - halfPPS);
-                    let endX = Math.ceil(px - halfPPS + diam);
-                    let endY = Math.ceil(py - halfPPS + diam);
-                    
-                    // Clamp to canvas bounds
-                    startX = Math.max(0, startX);
-                    startY = Math.max(0, startY);
-                    endX = Math.min(LR, endX);
-                    endY = Math.min(LR, endY);
-                    
-                    for (let y = startY; y < endY; y++) {
-                        let rowOffset = y * LR * 4;
-                        for (let x = startX; x < endX; x++) {
-                            let idx = rowOffset + x * 4;
-                            data[idx] = 255;     // R
-                            data[idx+1] = 255;   // G
-                            data[idx+2] = 255;   // B
-                        }
-                    }
-                } else if (!visualOnly) {
-                    window.waterData[i] = -99;
-                    if (window.waterBaseZ) window.waterBaseZ[i] = -99;
-                }
+        let wData = window.waterData;
+        // a grid point is water when the ground there is below its surface + 0.1 m: the same rule as the ball (localGetTerrainAt).
+        // Each wet point fills its own cell of the picture (half a grid step each way, water-core.js), so the water shows where the ball finds it.
+        const wetAt = function (i) { const wz = wData[i]; return wz > -90 && tPosArr[i * 3 + 2] < wz + 0.1; };
+        if (!visualOnly) {
+            // the water over ground that has been raised above it is taken away for good
+            for (let i = 0; i < count; i++) {
+                if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
             }
         }
+        WaterCore.paintMask(LR, segs, wetAt, imgData.data);
+        // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)
+        window._waterLevels = WaterCore.levels(wData, segs, window.TERRAIN_SIZE || 600, wetAt);
         lrCtx.putImageData(imgData, 0, 0);
         
         // Scale up to 4096 with smooth bilinear interpolation — this is where the magic happens!

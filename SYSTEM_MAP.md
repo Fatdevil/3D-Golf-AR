@@ -34,6 +34,7 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `arcade-api-service.js` | Centraliserat HTTP API-lager med auth headers |
 | `arcade-storage-service.js` | localStorage-abstraktion (drafts, compressed levels) |
 | `arcade-surface.js` | Underlagsklassificering (pixel → GREEN/FAIRWAY/…), delas av `localGetTerrainAt` (lie) och `physicsTerrainAt` (bollfysik); snö ändrar aldrig underlaget |
+| `water-core.js` | Det ritade vattnets regler utan webbläsare (`window.WaterCore`): vilken punkt som är vatten, vattenbildens celler, dammarnas nivåer för spegeln; delas av `arcade-water.js` och `arcade_mobile.html` |
 | `gspro-bridge/protocol.js` | GSPro Open Connect-protokollet utan nätverk: ramning av TCP-strömmen, normalisering av slag (BackSpin/SideSpin, heartbeat), kvitton; används av `gspro-bridge/bridge.js` |
 | `arcade-swing-engine.js` | Swing meter UI + timing-logik |
 | `arcade-scene-engine.js` | Three.js scen-setup (ljus, skybox, fog) |
@@ -1080,6 +1081,17 @@ Renderloopen sätter `body.phase-aim` / `phase-putt` / `phase-flight` ur `playSt
 - Siktmarkören kan dras vid fulla slag också, inte bara vid putt (`arcade.html`, "TAP THE GROUND TO AIM"). Trycket måste börja på markören (48 px med touch, 28 px med mus), annars vrids kameran som förut. Kameran står still medan man drar (`_aimDragging`, holdBeat i siktkameran), så markören stannar under fingret. Ett fullt slag tar inte en punkt närmare bollen än 1,5 m eller längre bort än 300 m (på ett långt hål: flaggan + 30 m); vid horisonten är en fingerbredd hundratals meter. Ett tryck på marken flyttar också siktet, som förut.
 - "Flag" vid siktpilarna syns bara med siktet bredvid flaggan (mer än 0,5 m; på rangen rakt ut längs rangen): `#aim-controls.on-flag` sätts av renderloopen, knappen behåller sin plats (`visibility`), så pilarna inte hoppar.
 - Test: `tests/test_play_phases.js` (del 5).
+
+## Vattnet: samma kant för bild och boll, sparad strandkant, mobilsidan (2026-12)
+Steg 1 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `water-core.js` (`window.WaterCore`), som laddas före `arcade-water.js` och av `arcade_mobile.html`.
+- **En punkt är vatten** när närmaste höjdpunkt har en vattenyta och marken där ligger under ytan + 0,1 m (`WaterCore.isUnder`, samma som `localGetTerrainAt`).
+- **Vattenbilden** (`rebuildWaterMask`, 1024² som skalas upp) fyller cellen runt varje våt höjdpunkt, ett halvt rutsteg åt varje håll (`WaterCore.cellSpan` / `paintMask`). Förut gick rutan från −0,5 till +1,5 steg, så vattnet syntes ca 1,7 m utanför bollens gräns åt +x och +z (0,3 m åt de andra). Nu 0,3–0,6 m åt alla håll; resten kommer av uppskalningen och `alphaTest` 0,05 (steg 2 i granskningen).
+- **Spegeln** (HIGH) speglar i nivån för dammen man tittar mot (`window._waterLevels` från `WaterCore.levels`, valt med `levelNear` längs kamerans siktlinje), inte i vattennivåreglagets värde. En damm på en annan höjd fick förut en förskjuten spegelbild.
+- **Färgen:** `window.applyWaterColor()` ger insjön biomets `waterColor` och havet `oceanColor`. Den anropas av `setWaterType` och vid biombyte (`arcade.html`, `arcade-load.js`). Förut satte Insjö alltid `#38bdf8`, så höstens, vinterns och månens sjöfärg syntes aldrig, och ett biombyte gjorde havet till sjöfärg.
+- **Strandkanten** (Sand/Lera/Sten/Av) sparas med banan i `theme_data.shoreStyle` (båda sparningarna) och laddas med den (Sand för äldre banor). Starten återställer den inte längre. Ett val i verktyget sparar banan (`debounceSaveCourse`), en laddning gör det inte (`setShoreStyle(style, true)`).
+- **Vattennivå** (förut "Grundvatten"): reglaget sätter bara höjden på vatten som ritas härnäst; texten under säger det. Det fyller inte marken av sig själv.
+- **Mobilsidan** läser `terrain_heightmap.water`: `_terrainTypeAt` ger WATER med samma regel, bollen möter ytan (`getTerrainAt`, `window._waterLevelAt`), och en enkel vattenyta i biomets färg ritas (`addWaterSurface`). Förut fanns inget vatten där: en boll i en sjö spelades från sjöbottnen som ruff, utan straff.
+- Test: `tests/test_water.js`.
 
 ## Terrängens rutnät: samma på alla enheter (2026-11)
 `arcade.html` bygger terrängen med 600 × 600 rutor på alla enheter (`window.TERRAIN_SEGS`). Förut byggde en telefon eller en iPad (iPadOS räknas som mobil i `arcade.html`, och hubben skickar den inte till mobilsidan) 400 × 400, varefter `initAutoPerformanceLOD` satte `TERRAIN_SEGS = 600` utan att ändra geometrin. Alla höjduppslag, fysiken och terrängbitarna indexerar geometrin med `TERRAIN_SEGS`, så bitarna läste förbi slutet (NaN-höjder: hål där himlen syntes, de blå ränderna) och uppslagen läste fel hörn (0 eller NaN i stället för markens höjd). `initAutoPerformanceLOD` sätter nu bara värdet innan terrängen finns; en terräng med annan storlek samplas om med `updateTerrainResolution` (geometri, bitar, gräs och värde tillsammans). En telefon ritar marken med lägre detalj via terrängbitarna (350). `arcade_mobile.html` (dit hubben skickar telefoner) har sin egen konsekventa 400 × 400. Test: `tests/test_terrain_size.js`.
