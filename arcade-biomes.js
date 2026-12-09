@@ -52,14 +52,14 @@
     window.CLOUD_BIOMES['DESERT'] = {
         skyColor: '#d8b98b',         // Warm sun-bleached desert sky
         obColor: '#dc2626',
-        bunkerColor: '#fde047',      // Bright dune sand
+        bunkerColor: '#efe0ad',  // Pale desert bunker sand (was a bright #fde047)
         wasteColor: '#c2853a',       // Red-ochre desert waste
-        teeColor: '#84cc16',         // Desert manicured tee turf
-        greenColor: '#4ade80',       // Vibrant irrigated green
-        foregreenColor: '#65a30d',   // Fringe
-        fairwayColor: '#a3e635',     // Desert fairway turf
-        semiColor: '#ca8a04',        // Warm desert scrub
-        roughColor: '#b45309',       // Red clay / sand rough
+        teeColor: '#7cc044',  // Irrigated tee turf
+        greenColor: '#4fd27a',  // Irrigated green
+        foregreenColor: '#58a83a',  // Fringe
+        fairwayColor: '#84c447',  // Irrigated fairway (was a neon lime #a3e635)
+        semiColor: '#aea852',  // Dry first cut: sun-bleached grass (was a mustard scrub #ca8a04)
+        roughColor: '#7d8a3e',  // Dry olive grass rough (was red clay #b45309: the holes had a glowing red rim on the waste)
         fescueColor: '#78350f',      // Dark dry desert stone
         waterColor: '#0ea5e9',       // Sparkling blue oasis water
         oceanColor: '#0369a1',
@@ -68,14 +68,14 @@
     window.CLOUD_BIOMES['DESERT_SUNSET'] = {
         skyColor: '#b45309',         // Warm sunset twilight sky
         obColor: '#dc2626',
-        bunkerColor: '#fbbf24',      // Golden sunset sand
+        bunkerColor: '#e8cf92',  // Warm sunset sand
         wasteColor: '#8a5a3c',       // Brown desert rock (it had the rough's colour, so the rough played as waste; the rough keeps its colour, recolorTerrain knows the biome by it)
-        teeColor: '#65a30d',
-        greenColor: '#4ade80',
-        foregreenColor: '#4d7c0f',
-        fairwayColor: '#84cc16',
-        semiColor: '#b45309',
-        roughColor: '#9a3412',
+        teeColor: '#6eac38',  // Tee
+        greenColor: '#4ac46e',  // Green
+        foregreenColor: '#3f8a2a',  // Fringe
+        fairwayColor: '#76b23c',  // Fairway
+        semiColor: '#a39a48',  // Dry first cut
+        roughColor: '#6e8034',  // Dry grass rough (was #9a3412)
         fescueColor: '#451a03',
         waterColor: '#0284c7',
         oceanColor: '#0c4a6e',
@@ -86,12 +86,12 @@
         obColor: '#ef4444',
         bunkerColor: '#e2e8f0',      // Pale cold sand
         wasteColor: '#64748b',       // Cold stone
-        teeColor: '#4d7c0f',
-        greenColor: '#22c55e',
-        foregreenColor: '#16a34a',
-        fairwayColor: '#65a30d',
-        semiColor: '#475569',
-        roughColor: '#334155',
+        teeColor: '#62a03e',  // Tee
+        greenColor: '#3fb35c',  // Green
+        foregreenColor: '#47823a',  // Fringe
+        fairwayColor: '#6aa042',  // Fairway
+        semiColor: '#a09a70',  // Dormant first cut (was slate #475569)
+        roughColor: '#7c7a58',  // Dormant grass rough (was slate #334155)
         fescueColor: '#1e293b',
         waterColor: '#38bdf8',
         oceanColor: '#0369a1',

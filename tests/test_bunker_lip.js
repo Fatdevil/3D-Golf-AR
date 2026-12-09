@@ -69,7 +69,7 @@ check('the lip fades out far away', /float bkFar = 1\.0 - smoothstep\(0\.35, 0\.
 check('the sun\'s direction reaches the ground shader (uBkSun)', /uniform vec3 uBkSun;/.test(html) &&
   /shader\.uniforms\.uBkSun = window\.terrainShaderUniforms\.uBkSun;/.test(html) &&
   /terrainShaderUniforms\.uBkSun\.value\.copy\(sd\)\.normalize\(\)/.test(html));
-check('terrain-shells is loaded with a new version', /terrain-shells\.js\?v=65/.test(html));
+check('terrain-shells is loaded with a new version', (function () { const m = html.match(/terrain-shells\.js\?v=(\d+)/); return !!m && +m[1] >= 65; })());
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ all passed');
 process.exit(failed ? 1 : 0);

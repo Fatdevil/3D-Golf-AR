@@ -161,9 +161,20 @@
             ocean: root.currentWaterType === 'OCEAN', holes: holesClear(),
             surfaceAt: function (x, z) { const t = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return t ? t.type : null; }
         });
+        // and the waste areas' cacti, scrub and stones (arcade-waste-decor.js), drawn the same way
+        if (root.WasteDecor) {
+            const holes = holesClear();
+            list.push.apply(list, root.WasteDecor.compute({
+                size: root.TERRAIN_SIZE || 600, biome: root.ACTIVE_BIOME, holes: holes, level: 1,
+                surfaceAt: function (x, z) { const t = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return t ? t.type : null; },
+                heightAt: function (x, z) { return root.getTerrainHeight ? root.getTerrainHeight(x, z) : 0; }
+            }));
+        }
         root.shoreDecor = list;
         const reg = root.ASSET_REGISTRY || {};
-        TYPES.forEach(function (type) {
+        // the decor that is hard to the ball (the waste's cacti): the collision callback looks only through these
+        root._decorColliders = list.filter(function (t) { const d = reg[t.type]; return !!(d && d.physics && d.physics.type); });
+        TYPES.concat(root.WasteDecor ? root.WasteDecor.TYPES : []).forEach(function (type) {
             if (!reg[type]) return;
             const used = list.some(function (t) { return t.type === type; });
             if (used && !root.customModels[type] && root.loadAsset) root.loadAsset(type);   // loadAsset rebuilds the type when it is in

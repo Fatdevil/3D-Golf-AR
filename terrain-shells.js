@@ -33,12 +33,14 @@
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
-        attribute float iClass;   // 0 rough, 1 deep rough, 2 semi-rough
+        attribute float iClass;   // 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste
         attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
         uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
         uniform vec3 uDeepCol;
         uniform vec3 uSemiCol;
+        uniform vec3 uWasteCol;     // the wild grass on waste (WASTE_GRASS)
+        uniform vec3 uWasteGround;  // the waste under it, as the ground shader lightens it
         uniform float uWorld;
         uniform float uCells;
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
@@ -75,7 +77,7 @@
             wp.y -= 0.5 * bend * bend / max(h, 0.01);
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
-            vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : uSemiCol);
+            vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : (iClass < 2.5 ? uSemiCol : uWasteCol));
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
             vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
@@ -88,6 +90,7 @@
             g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
+            if (iClass > 2.5) vGround = uWasteGround;
             vRootW = iBase + vec3(0.0, 0.2, 0.0);
             vNrm = normalize(vec3(-iNorm.x, 1.0, -iNorm.y));
             vDist = distance(wp, cameraPosition);
@@ -187,7 +190,25 @@
     // per class (1 rough, 2 deep rough, 3 semi-rough): density factor and the tufts it may show
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
     // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12)
-    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2]];
+    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2], [1, 1, 3, 0]];
+    // THE WILD GRASS ON WASTE (class 4, the mask's B=128): clumps of wiregrass / native grass in patches on the waste, as at Pinehurst, and
+    // a few on their own; dry olive on a summer course, sage in the desert, straw in autumn, none on the moon. x the rough's amount.
+    const WASTE_DENSITY = 0.6;    // in the heart of a patch
+    const WASTE_LONE = 0.04;      // on their own between the patches
+    const WASTE_PATCH = 0.6;      // the patch noise above this (about 15 % of the waste), full 0.1 above
+    function wasteGrassDensity(biome) { return /DESERT/.test(String(biome || '')) ? 0.35 : 1; }   // the desert: a clump here and there
+    const WASTE_HEIGHT = 0.6;     // metres (x the rough's height slider)
+    function wasteGrassColor(cfg, biome) {
+        if (cfg && cfg.wasteGrassColor) return cfg.wasteGrassColor;
+        const b = String(biome || '');
+        if (/MOON/.test(b)) return null;
+        if (/DESERT_COLD|DESERT_WINTER/.test(b)) return '#7d8466';
+        if (/DESERT_SUNSET|DESERT_AUTUMN/.test(b)) return '#8a7a45';
+        if (/DESERT/.test(b)) return '#8f8e55';
+        if (/WINTER|SNOW/.test(b)) return '#9a9474';
+        if (/AUTUMN/.test(b)) return '#a68a4c';
+        return '#8d9a52';
+    }
     // The rough's style. 'sward' (the default): a real course's rough is an even carpet of longer grass, not clumps on a smooth floor. So
     // no tufts on semi-rough (the first cut) or inside the rough; the ground shader gives the rough a fine painted grain (uRoughSward), and a
     // dense row of low clumps stands along the rough's edge (next to fairway, semi-rough, green, sand), so the rough reads as standing a
@@ -453,9 +474,12 @@
             this._roughCol = new THREE.Vector3();
             this._deepCol  = new THREE.Vector3();
             this._semiCol  = new THREE.Vector3();
+            this._wasteCol = new THREE.Vector3();
+            this._wasteGround = new THREE.Vector3();
+            this._wasteOn = true;
             this._updateColors();
             let cfg = window.CURRENT_BIOME_CONFIG || {};
-            this._lastHex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor].join();
+            this._lastHex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, window.ACTIVE_BIOME].join();
         }
 
         setQuality(q) { /* the 3D grass is gone: nothing to set (the 2D grass has its own level, setCardQuality) */ }
@@ -464,7 +488,7 @@
             if (!this.cardsOn && !this.flowersOn) return;
             // follow the biome's colours (autumn, winter, a colour picked in the menu)
             let cfg = window.CURRENT_BIOME_CONFIG || {};
-            const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor].join();
+            const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, window.ACTIVE_BIOME].join();
             if (hex !== this._lastHex) { this._lastHex = hex; this.updateColors(); }
 
             // Sync dynamic scene lighting
@@ -648,14 +672,15 @@
         _buildCardChunk(ix, iz, preset) {
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
-            const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight];
+            const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight, WASTE_HEIGHT];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
             const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward';
             // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
-            const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0]
-                              : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0];
-            const maxA = Math.max(amt[1], amt[2], amt[3]);
+            const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
+            const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0, wasteA]
+                              : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0, wasteA];
+            const maxA = Math.max(amt[1], amt[2], amt[3], amt[4]);
             // a rough cell next to anything that is not rough or deep rough (fairway, semi-rough, green, sand) within LIP_REACH cells
             const lipAt = function (cx, cz) {
                 for (let dz = -LIP_REACH; dz <= LIP_REACH; dz++) {
@@ -686,6 +711,11 @@
                 const c = cls[cz * n + cx];
                 if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
                 let lip = false;
+                if (c === 4) {
+                    // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
+                    const heart = Math.min(1, Math.max(0, (clusterNoise(wx * 0.45 + 31, wz * 0.45 - 17) - WASTE_PATCH) / 0.1));
+                    if (rnd(k * 7 + 6) * maxA / Math.max(wasteA, 1e-6) >= WASTE_LONE / WASTE_DENSITY + heart) continue;
+                }
                 if (sward && c === 1) {
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
@@ -749,6 +779,7 @@
                         uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector3(1, 1, 1) },
                         uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: preset.radius },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
+                        uWasteCol: { value: this._wasteCol.clone() }, uWasteGround: { value: this._wasteGround.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
@@ -766,6 +797,7 @@
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);
+            u.uWasteCol.value.copy(this._wasteCol); u.uWasteGround.value.copy(this._wasteGround);
             // the sun's shadow map (the trees' shadows): the tufts in a tree's shadow take the ground's shade
             const dl = (window.G || {}).dirLight, sm = dl && dl.castShadow && dl.shadow && dl.shadow.map;
             u.uShadowOn.value = sm && sm.texture ? 1 : 0;
@@ -900,7 +932,8 @@
                 if (!v) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
-                if (!cls[cz * n + cx]) continue;   // on grass only (rough, deep rough, semi-rough): never on fairway, green, sand or tee
+                const fc = cls[cz * n + cx];
+                if (!fc || fc === 4) continue;   // on grass only (rough, deep rough, semi-rough): never on fairway, green, sand, waste or tee
                 // v 1: mixed (each patch mostly of one kind, from a coarser grid, a few others mixed in); v 2-5: that kind only
                 let kind;
                 if (v >= 2) kind = Math.min(FLOWER_KINDS - 1, v - 2);
@@ -1014,9 +1047,9 @@
                 const row = (y * step + half) * srcSize;
                 for (let x = 0; x < n; x++) {
                     const i = (row + x * step + half) * 4;
-                    const c = maskRGBA[i] === 255 ? 1 : (maskRGBA[i + 1] === 255 ? 2 : (maskRGBA[i + 2] === 255 ? 3 : 0));
+                    const c = maskRGBA[i] === 255 ? 1 : (maskRGBA[i + 1] === 255 ? 2 : (maskRGBA[i + 2] === 255 ? 3 : (maskRGBA[i + 2] === 128 ? 4 : 0)));
                     cls[y * n + x] = c;
-                    d[y * n + x] = c ? INF : 0;
+                    d[y * n + x] = c && c !== 4 ? INF : 0;   // waste is not grass: the border map stops at it
                 }
             }
             this._cls = cls;
@@ -1065,6 +1098,14 @@
             this._hexToVec(cfg.roughColor || '#4c7d32', this._roughCol);
             this._hexToVec(cfg.fescueColor || '#315b2b', this._deepCol);
             this._hexToVec(cfg.semiColor || '#659a3f', this._semiCol);
+            // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
+            const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;
+            this._wasteOn = !!wg;
+            this._hexToVec(wg || '#000000', this._wasteCol);
+            this._hexToVec(cfg.wasteColor || '#c2af7c', this._wasteGround);
+            const wl = this._wasteGround.x * 0.299 + this._wasteGround.y * 0.587 + this._wasteGround.z * 0.114;
+            this._wasteGround.set(wl + (this._wasteGround.x - wl) * 0.85, wl + (this._wasteGround.y - wl) * 0.85, wl + (this._wasteGround.z - wl) * 0.85).multiplyScalar(1.16);
+            if (wasWaste !== this._wasteOn && this.cards && this.cards.size) this._clearCards();   // the moon: none
         }
 
         _hexToVec(hex, v) {
