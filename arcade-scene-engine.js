@@ -51,21 +51,22 @@
         // THE GOLDEN HOUR (2026-12): the painted light's two tints and its gain (arcade.html, THE PAINTED LIGHT'S COLOUR) by the time of
         // day. lit: the sunlit step (warm gold in the morning and evening, rose at sunset); shade: the shadows, lit by the sky (cool blue,
         // violet at dusk); gain: the low sun still lights the ground fully, so the shadows read long and the evening reads warm, not dim.
-        // The night dims both. (The light's real colour and strength, for the realistic style, are in TIME_PRESETS above.)
+        // The night dims both. realAmb: more sky light in the realistic style only, whose low sun barely lights the ground (it read
+        // half as bright at 18:00 as at noon); the painted style steps its own light with the gain instead. (The light's real colour and strength, for the realistic style, are in TIME_PRESETS above.)
         const TONE_PRESETS = {
-            0:  { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 },
-            5:  { lit: [0.86, 0.72, 0.7],  shade: [0.6, 0.6, 0.82],   gain: 1.35 },
-            7:  { lit: [1.07, 1.0, 0.88],  shade: [0.82, 0.88, 1.08], gain: 1.3 },
-            12: { lit: [1.0, 1.0, 1.0],    shade: [0.86, 0.94, 1.12], gain: 1.0 },
-            17: { lit: [1.1, 0.98, 0.8],   shade: [0.8, 0.85, 1.08],  gain: 1.32 },
-            19: { lit: [1.08, 0.86, 0.72], shade: [0.8, 0.76, 0.96],  gain: 2.1 },
-            24: { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 }
+            0:  { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0,  realAmb: 0 },
+            5:  { lit: [0.86, 0.72, 0.7],  shade: [0.6, 0.6, 0.82],   gain: 1.35, realAmb: 0.2 },
+            7:  { lit: [1.07, 1.0, 0.88],  shade: [0.82, 0.88, 1.08], gain: 1.3,  realAmb: 0.3 },
+            12: { lit: [1.0, 1.0, 1.0],    shade: [0.86, 0.94, 1.12], gain: 1.0,  realAmb: 0 },
+            17: { lit: [1.1, 0.98, 0.8],   shade: [0.8, 0.85, 1.08],  gain: 1.32, realAmb: 0.32 },
+            19: { lit: [1.08, 0.86, 0.72], shade: [0.8, 0.76, 0.96],  gain: 2.1,  realAmb: 0.42 },
+            24: { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0,  realAmb: 0 }
         };
         function getTone(hour) {
             let h = ((hour % 24) + 24) % 24, lo = 0, hi = 24;
             for (let i = 0; i < TIME_KEYS.length - 1; i++) if (h >= TIME_KEYS[i] && h <= TIME_KEYS[i + 1]) { lo = TIME_KEYS[i]; hi = TIME_KEYS[i + 1]; break; }
             let t = hi === lo ? 0 : (h - lo) / (hi - lo), A = TONE_PRESETS[lo], B = TONE_PRESETS[hi];
-            return { lit: lerpArr(A.lit, B.lit, t), shade: lerpArr(A.shade, B.shade, t), gain: lerpVal(A.gain, B.gain, t) };
+            return { lit: lerpArr(A.lit, B.lit, t), shade: lerpArr(A.shade, B.shade, t), gain: lerpVal(A.gain, B.gain, t), realAmb: lerpVal(A.realAmb, B.realAmb, t) };
         }
         window.getToneColors = getTone;
         function getSky(hour) {
@@ -246,7 +247,8 @@
             let ambC = warmLight(p.ambColor, SUN_TINT.amb, warm), dirC = warmLight(p.dirColor, SUN_TINT.dir, warm);
             let al = G.ambientLight;
             if (al) {
-                al.intensity = p.ambient;
+                let realOn = window.toonWorldUniform && window.toonWorldUniform.value < 0.5;
+                al.intensity = p.ambient + (realOn ? getTone(hour).realAmb : 0);   // THE GOLDEN HOUR: the realistic style's sky light
                 al.color.setRGB(ambC[0]/255, ambC[1]/255, ambC[2]/255);
             }
 

@@ -63,7 +63,7 @@
         fairwayColor: '#84c447',  // Irrigated fairway (was a neon lime #a3e635)
         semiColor: '#aea852',  // Dry first cut: sun-bleached grass (was a mustard scrub #ca8a04)
         roughColor: '#7d8a3e',  // Dry olive grass rough (was red clay #b45309: the holes had a glowing red rim on the waste)
-        fescueColor: '#78350f',      // Dark dry desert stone
+        fescueColor: '#5e5a2a',      // Deep rough: dark dry scrub grass (was red-brown #78350f, which read as a field of red grass)
         linksColor: '#d8c080',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#0ea5e9',       // Sparkling blue oasis water
         oceanColor: '#0369a1',
@@ -80,7 +80,7 @@
         fairwayColor: '#76b23c',  // Fairway
         semiColor: '#a39a48',  // Dry first cut
         roughColor: '#6e8034',  // Dry grass rough (was #9a3412)
-        fescueColor: '#451a03',
+        fescueColor: '#5a4e26',      // Deep rough: dark dry scrub (was #451a03)
         linksColor: '#d0a458',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#0284c7',
         oceanColor: '#0c4a6e',
@@ -97,7 +97,7 @@
         fairwayColor: '#6aa042',  // Fairway
         semiColor: '#a09a70',  // Dormant first cut (was slate #475569)
         roughColor: '#7c7a58',  // Dormant grass rough (was slate #334155)
-        fescueColor: '#1e293b',
+        fescueColor: '#56543e',      // Deep rough: dormant dark scrub (was navy #1e293b)
         linksColor: '#ccb066',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#38bdf8',
         oceanColor: '#0369a1',
