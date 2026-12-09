@@ -3,7 +3,7 @@ Painted mountain ranges for the land behind the course (mountains/toon-range-<ki
 in the same painted style as the toon rocks (tools/rocks): flat facets coloured face by face from a small palette (snow on high gentle
 faces, rock on steep ones, grass and forest low down), so a range reads as a painted backdrop and not as a scanned landscape.
 
-    python tools/mountains/build_toon_mountains.py [outdir] [--kind=alps|highland|fjord|all]      (pip install bpy pillow)
+    python tools/mountains/build_toon_mountains.py [outdir] [--kind=alps|highland|fjord|skiresort|mesa|all]      (pip install bpy pillow)
 Writes into outdir (default mountains/ at the repository root), per kind:
     toon-range-<kind>.glb          the range (metres, +y up as glTF has it); the long side runs along x, the FRONT (the side meant to face
                                    the course) looks toward +z, and the foot is at y = 0 all round (it stands on the flat land outside)
@@ -50,6 +50,33 @@ TONES = [
     ('roof', '#93402f'),       # a red roof (and the gondola cabins)
     ('metal', '#3e4249'),      # lift towers and cables
 ]
+# the mesa (desert) has a palette of its own: red rock in horizontal bands, cream and dark red layers, pale talus, dry tan tops
+MESA_TONES = [
+    ('top', '#c39a6b'),        # a mesa top: dry tan
+    ('topscrub', '#8f8c5a'),   # sage scrub on the tops
+    ('band1', '#c45a32'),      # the rock layers, bottom to top in turn
+    ('band2', '#d97f4c'),
+    ('band3', '#ecc79c'),      # a cream layer
+    ('band4', '#9a3f26'),      # a dark red layer
+    ('band5', '#b84e2e'),
+    ('talus', '#cf9a72'),      # the scree slopes at the foot of a cliff
+    ('talusdark', '#ad7352'),
+    ('under', '#5e3a30'),
+    ('floor', '#d6ac7c'),      # the desert floor between the mesas
+    ('sage', '#8a8d5c'),       # sage brush on the floor
+    ('varnish', '#70392a'),    # dark desert varnish, running down a cliff
+    ('caprock', '#e3b98c'),    # the hard pale caprock at the rim
+    ('snow', '#f1f5fa'),       # (the winter picture)
+    ('rock', '#8f6b58'),
+]
+MESA_H = [230.0]              # the built mesa's top (set when built), for the layers' tilt
+MESA_LAYERS = 16              # the rock layers up a mesa's cliff
+MESA_DIP = (0.012, 1.0, 0.006)  # their tilt
+# the layers bottom to top: thick red beds, a dark band, one pale band low and the pale caprock at the rim
+MESA_STRATA = ('band4', 'band1', 'band1', 'band5', 'band5', 'band2', 'band3', 'band1', 'band1', 'band4', 'band5', 'band5', 'band2',
+               'band2', 'caprock', 'caprock', 'caprock')
+MESA_SEASONS = {'winter': {'top': '#eef2f7', 'topscrub': '#d9e1ea', 'caprock': '#f1f4f8', 'floor': '#e4e8ee', 'sage': '#c9d0d8',
+                           'talus': '#d9d3cf', 'talusdark': '#b9aaa2'}}
 CELLS = {name: i for i, (name, _) in enumerate(TONES)}
 ATLAS = 512
 GRID = 4
@@ -61,8 +88,11 @@ SPEC = {
     'highland': dict(W=1700.0, D=600.0, H=260.0, nx=96, nz=34),
     'fjord': dict(W=1500.0, D=520.0, H=300.0, nx=130, nz=52),
     'skiresort': dict(W=1400.0, D=640.0, H=400.0, nx=150, nz=66, back=-0.2, back_step=2.6),
+    'mesa': dict(W=1800.0, D=620.0, H=230.0, nx=150, nz=52),
+    # the second mesa: canyon country, lower, a few small tables and many buttes and spires (for the sides, beside the big one)
+    'mesa-b': dict(W=1500.0, D=560.0, H=190.0, nx=130, nz=48, tables=3, buttes=9, spires=5),
 }
-ALL_KINDS = ['alps', 'highland', 'fjord', 'skiresort']
+ALL_KINDS = ['alps', 'highland', 'fjord', 'skiresort', 'mesa', 'mesa-b']
 CTX = {}      # the ski resort's runs, lift and village, shared by its height field, its painting and its buildings
 
 
@@ -80,11 +110,11 @@ SEASONS = {
 }
 
 
-def make_palette(path, rnd, over=None):
+def make_palette(path, rnd, over=None, tones=None):
     """Each cell: its tone with soft painted dabs a little lighter and darker; over: other colours for some tones (a season)."""
     from PIL import Image, ImageDraw, ImageFilter
     img = Image.new('RGB', (ATLAS, ATLAS), (128, 128, 128))
-    for i, (name, hx) in enumerate(TONES):
+    for i, (name, hx) in enumerate(tones or TONES):
         hx = (over or {}).get(name, hx)
         cx, cy = (i % GRID) * CELL, (i // GRID) * CELL
         base = hex_rgb(hx)
@@ -242,7 +272,66 @@ def height_fn(kind, rnd, S):
         return f
     if kind == 'skiresort':
         return ski_height(rnd, S, N)
+    if kind.startswith('mesa'):
+        return mesa_height(rnd, S, N)
     raise SystemExit('unknown kind %r' % kind)
+
+
+# ---- the mesa: flat-topped tables with sheer banded cliffs standing on talus slopes, a few narrow buttes and a spire or two ----
+def mesa_height(rnd, S, N):
+    W, D, H = S['W'], S['D'], S['H']
+    tables = []    # (x, z, radius x, radius z, top, ledge, noise seed)
+    n = S.get('tables', 6)
+    for i in range(n):
+        px = -W / 2 + W * (0.1 + 0.8 * (i + rnd.uniform(-0.25, 0.25)) / (n - 1))
+        back = i % 2 == 1
+        pz = (rnd.uniform(-0.22, -0.08) if back else rnd.uniform(-0.02, 0.12)) * D
+        rx, rz = rnd.uniform(110, 210), rnd.uniform(70, 130)
+        top = rnd.uniform(0.8, 1.0) if back else rnd.uniform(0.55, 0.8)
+        tables.append((px, pz, rx, rz, top, rnd.uniform(0.45, 0.62) if rnd.random() < 0.6 else 0.0, rnd.uniform(0, 100)))
+    for _ in range(S.get('buttes', 4)):    # buttes: small, steep, toward the front between the tables
+        tables.append((-W / 2 + W * rnd.uniform(0.12, 0.88), rnd.uniform(0.05, 0.25) * D, rnd.uniform(28, 55), rnd.uniform(25, 45),
+                       rnd.uniform(0.35, 0.6), 0.0, rnd.uniform(0, 100)))
+    for _ in range(S.get('spires', 2)):    # spires
+        tables.append((-W / 2 + W * rnd.uniform(0.15, 0.85), rnd.uniform(0.1, 0.3) * D, rnd.uniform(10, 16), rnd.uniform(10, 16),
+                       rnd.uniform(0.4, 0.55), 0.0, rnd.uniform(0, 100)))
+    CTX['mesa_tables'] = tables
+
+    def one(x, z, t):
+        px, pz, rx, rz, top, ledge, sd = t
+        ang = math.atan2((z - pz) / rz, (x - px) / rx)
+        # a ragged rim: the radius wanders with the angle (side canyons bite into the table)
+        ca, sa = math.cos(ang), math.sin(ang)
+        wob = 1.0 + 0.5 * (N.fbm(ca * 1.4 + sd, sa * 1.4 + sd, 2) - 0.5) * 2 + 0.22 * (N.v(ca * 4.5 + sd, sa * 4.5 - sd) - 0.5) * 2
+        d = math.hypot((x - px) / rx, (z - pz) / rz) / wob
+        cliff = 14.0 / min(rx, rz)                 # the cliff is ~14 m wide in plan: near vertical
+        foot = 0.3 * top                           # the cliff stands on its talus at 30 % of the top
+        if d <= 1.0:
+            return top - 0.012 * (N.fbm(x / 60.0 + sd, z / 60.0) - 0.5)
+        if ledge and d <= 1.0 + 0.35:              # a two-step table: a bench part way down
+            if d <= 1.0 + cliff:
+                return top + (top * ledge - top) * smooth(1.0, 1.0 + cliff, d)
+            if d <= 1.0 + 0.35 - cliff:
+                return top * ledge
+            return top * ledge + (foot - top * ledge) * smooth(1.0 + 0.35 - cliff, 1.0 + 0.35, d)
+        d0 = 1.0 + (0.35 if ledge else 0.0)
+        if d <= d0 + cliff:
+            hi = top * ledge if ledge else top
+            return hi + (foot - hi) * smooth(d0, d0 + cliff, d)
+        # the talus: a concave slope out onto the floor
+        u = (d - d0 - cliff) / 0.7
+        return foot * max(0.0, 1 - u) ** 2.2 if u < 1 else 0.0
+
+    def f(x, z):
+        h = 0.0
+        for t in tables:
+            if abs(x - t[0]) > t[2] * 2.6 + 40 or abs(z - t[1]) > t[3] * 2.6 + 40:
+                continue
+            h = max(h, one(x, z, t))
+        if h > 0.0:    # (the open floor stays at 0: those cells are dropped, the course's own desert is there)
+            h += 0.015 * (N.fbm(x / 90.0, z / 90.0) - 0.5) * min(1.0, h / 0.05)
+        return H * max(0.0, h) * edge_mask(x, z, W, D, endfrac=0.05, front=0.04, back=0.08)
+    return f
 
 
 # ---- the ski resort: one broad mountain face toward the course, ski runs down through the forest, a gondola, a village at the foot ----
@@ -503,6 +592,21 @@ def build_mesh(kind, rnd):
     for fc in bm.faces:
         fc[L] = -1          # -1: painted by its height and slope (tone_for); the buildings and trees carry their own tone
     extras = ski_extras(bm, rnd) if kind == 'skiresort' else {}
+    if kind.startswith('mesa'):
+        # the rock layers: cut every face at each layer's height (the strata dip a little), so a cliff face is painted in horizontal
+        # bands and not as one tall sliver of one colour
+        top = max(v.co.y for v in bm.verts)
+        MESA_H[0] = top
+        nrm = Vector(MESA_DIP).normalized()
+        bm.normal_update()
+        for k in range(1, MESA_LAYERS):
+            # only the steep faces: the floor, the talus and the tops keep their plain grid
+            steep = [fc for fc in bm.faces if fc.normal.y < 0.66]
+            geom = list({v for fc in steep for v in fc.verts}) + list({e for fc in steep for e in fc.edges}) + steep
+            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, top * k / MESA_LAYERS, 0), plane_no=nrm, dist=0.01)
+        for fc in bm.faces:
+            if fc[L] is None:
+                fc[L] = -1
     bm.normal_update()
     return bm, S, extras
 
@@ -567,6 +671,18 @@ def tone_for(kind, n_y, hf, x, z, N, rnd):
         if hf < 0.5 + 0.1 * wob:
             return 'forest' if wob > -0.12 else 'grassdark'
         return 'scree' if n_y > 0.7 else 'rock'
+    if kind.startswith('mesa'):
+        if n_y < 0.62:
+            # the cliffs: horizontal layers by height, wavering a little, with dark varnish streaks running down
+            if N.v(x / 14.0, hf * 3.0) < 0.2 and hf > 0.15:
+                return 'varnish'
+            k = int(math.floor((hf + (MESA_DIP[0] * x + MESA_DIP[2] * z) / MESA_H[0]) * MESA_LAYERS))
+            return MESA_STRATA[max(0, min(len(MESA_STRATA) - 1, k))]
+        if n_y < 0.9:
+            return 'talus' if wob > -0.05 else 'talusdark'
+        if hf > 0.2:
+            return 'topscrub' if wob > 0.12 else ('caprock' if n_y < 0.97 else 'top')
+        return 'sage' if wob > 0.15 else 'floor'
     return 'rock'
 
 
@@ -675,14 +791,21 @@ def thumb(kind, size):
 
 
 def main():
+    global TONES, CELLS
     kinds = ALL_KINDS if KIND == 'all' else [KIND]
     palette = make_palette(os.path.join(TMP, 'mtn_palette.png'), random.Random(SEED))
     for season, over in SEASONS.items():
         make_palette(os.path.join(OUT, 'toon-range-palette-%s.png' % season), random.Random(SEED), over)
+    mesa_palette = make_palette(os.path.join(TMP, 'mtn_palette_mesa.png'), random.Random(SEED), tones=MESA_TONES)
+    for season, over in MESA_SEASONS.items():
+        make_palette(os.path.join(OUT, 'toon-range-mesa-palette-%s.png' % season), random.Random(SEED), over, tones=MESA_TONES)
+    base_tones = TONES
     report = {}
     for kind in kinds:
+        TONES = MESA_TONES if kind.startswith('mesa') else base_tones
+        CELLS = {name: i for i, (name, _) in enumerate(TONES)}
         rnd = random.Random(SEED * 131 + ALL_KINDS.index(kind))
-        ob, tris, counts, size = build(kind, palette, rnd)
+        ob, tris, counts, size = build(kind, mesa_palette if kind.startswith('mesa') else palette, rnd)
         glb = os.path.join(OUT, 'toon-range-%s.glb' % kind)
         export(glb)
         th = thumb(kind, size)

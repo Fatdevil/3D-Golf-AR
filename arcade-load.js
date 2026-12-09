@@ -874,8 +874,9 @@
                 window.updateSurroundColors();
             }
             // "Mountains": a range on every side, beyond the forest (backdrop.js surroundWithRanges). The builder's own backdrop mountains
-            // (Admin: Bakgrundsberg) come first, then the painted ones: the Alps on the far horizon (N), the ski resort and the highland
-            if (mood === 'mountain' && !practice) {
+            // (Admin: Bakgrundsberg) come first, then the painted ones: the Alps on the far horizon (N), the ski resort and the highland;
+            // "Desert": mesas on N, E and W
+            if ((mood === 'mountain' || mood === 'desert') && !practice) {
                 const fits = function (t) { const d = window.ASSET_REGISTRY[t]; return !!d && d.backdropRange && (!window.assetFitsBiome || window.assetFitsBiome(d.biomes, window.ACTIVE_BIOME)); };
                 // (waits up to 10 s for the library, whose own mountains come first, and for backdrop.js)
                 (function go(tries) {
@@ -885,9 +886,13 @@
                     }
                     if (!(window.Backdrop && window.Backdrop.surroundWithRanges)) return;
                     const own = Object.keys(window.ASSET_REGISTRY).filter(function (t) { return window.ASSET_REGISTRY[t].isCloud && fits(t); });
-                    const list = own.concat(['toon_range_alps', 'toon_range_skiresort', 'toon_range_highland', 'toon_range_highland'].filter(fits));
+                    // the desert: mesas on the far horizon and both sides, the side behind the tees left open
+                    const list = own.concat((mood === 'desert' ? ['toon_range_mesa', 'toon_range_mesa-b', 'toon_range_mesa-b']
+                        : ['toon_range_alps', 'toon_range_skiresort', 'toon_range_highland', 'toon_range_highland']).filter(fits));
                     if (!list.length) return;
-                    window.Backdrop.surroundWithRanges({ N: list[0], E: list[1 % list.length], W: list[2 % list.length], S: list[3 % list.length] });
+                    const sides = { N: list[0], E: list[1 % list.length], W: list[2 % list.length] };
+                    if (mood !== 'desert') sides.S = list[3 % list.length];
+                    window.Backdrop.surroundWithRanges(sides);
                 })(0);
             }
 

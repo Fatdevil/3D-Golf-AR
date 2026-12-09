@@ -1263,6 +1263,14 @@ Waste ser likadan ut på alla banor; biomets `wasteColor` ger färgen (ockra i �
 - **Stämningen Berg.** `MOOD_EDGES.mountain` ger grov mark (`roughColor`) på alla sidor, så skogen växer som vanligt. Efter att banan skapats (inte övningsläge) väntar `arcade-load.js` på molnmodellerna och anropar `Backdrop.surroundWithRanges({N,E,W,S})`: egna bakgrundsberg som passar biomet först, sedan Alperna (N), Skidorten (Ö), Högland (V, S). Fjordväggar ställs inte ut automatiskt (gjord för vattensidor).
 - **Test:** `tests/test_biome_palettes.js` (SUMMER), `tests/test_surround_veg.js` (`keepColors`), `npm run smoke:backdrop`.
 
+
+## Mesa: målade platåberg för öknen (2026-12)
+- **Två modeller** från `tools/mountains/build_toon_mountains.py`: `--kind=mesa` (`toon_range_mesa`, 1,8 km lång, 228 m hög: sex stora bord med raka klippor, några buttes och spiror) och `--kind=mesa-b` (`toon_range_mesa-b`, 1,5 km, 164 m: kanjonland med tre små bord och många buttes). Formen (`mesa_height`): varje bord är en ellips med trasig kant (bruset efter vinkeln ger sidokanjoner), platt topp, en nästan lodrät klippa (~14 m i plan), ibland en avsats halvvägs ner, och en konkav talus ut mot marken. Den öppna marken mellan borden är 0 och tas bort, så banans egen öken syns där.
+- **Bergarterna i lager**: alla branta ytor skärs med horisontella plan (`bmesh.ops.bisect_plane`, `MESA_LAYERS` 16, lätt lutning `MESA_DIP`), så en klippa målas i vågräta band (`MESA_STRATA`: tjocka röda lager, ett mörkt band, ett ljust lågt och ljus caprock överst) och inte som en enda hög trekant i en färg. Mörka strimmor av ökenlack (`varnish`) rinner nedför klipporna. Topparna är torr tan med salviafläckar.
+- **Egen palett** (`MESA_TONES`, 16 celler som de andra kedjorna) och en egen vinterbild (`mountains/toon-range-mesa-palette-winter.png`: snö på topparna, talusen och marken). Hösten använder sommarbilden.
+- **Registret**: `biomes: ['DESERT']`, så de passar alla ökenvärldar (prefixregeln i `assetFitsBiome`) och visas inte på hyllan på gröna banor. ~34 000 och ~29 000 trianglar, 3,0 och 2,6 MB; laddas bara när en bana använder dem.
+- **Stämningen Öken** (arcade-load.js): en ny ökenbana får den stora mesan i norr och Mesa B i öster och väster (`surroundWithRanges`), bortom ökenväxterna; söder (bakom tee) lämnas öppen. Egna bakgrundsberg från Admin som passar öknen går först.
+- Vakter: `tests/test_mesa.js` och `tests/smoke/backdrop-range-smoke.js` (sex kedjor i registret, mesorna inte på hyllan på en grön bana).
 ## Ljusstyrka när man ställer ut modeller (2026-12)
 Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda modeller används den i `loadAsset` (0 eller 0,15), och för molnmodeller är det Admins "Brightness Boost". Det är aldrig en multiplikator.
 
