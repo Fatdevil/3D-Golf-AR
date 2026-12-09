@@ -58,7 +58,7 @@
     function autoVeg(groundKey) {
         if (groundKey === 'fescueColor' || groundKey === 'roughColor') return desertBiome() ? 'DESERT' : 'FOREST';
         if (groundKey === 'wasteColor') return 'PALMS';
-        if (groundKey === 'horizonColor') return 'SPARSE';
+        if (groundKey === 'horizonColor' || groundKey === 'linksColor') return 'SPARSE';   // open land: a few trees
         return 'NONE';
     }
     function vegOf(side) {

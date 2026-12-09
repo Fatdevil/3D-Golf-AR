@@ -216,11 +216,16 @@
 
         // Base ground color re-fill based on biome
         if (window.pCtx && window.CURRENT_BIOME_CONFIG) {
-            let baseColor = window.CURRENT_BIOME_CONFIG.fescueColor || '#315b2b';
+            // a new plate starts as plain rough (2026-12; it was deep rough, the hardest lie, all over the plate): the course is painted
+            // on it. The Links mood starts on links fescue (the dunes' straw grass)
+            const startMood = new URLSearchParams(window.location.search).get('mood');
+            let baseColor = startMood === 'links' ? (window.CURRENT_BIOME_CONFIG.linksColor || '#a8984e') : (window.CURRENT_BIOME_CONFIG.roughColor || '#4c7d32');
             // every desert world (DESERT, its sunset, cold, winter and autumn) starts as waste; only the plain one was before, so a
             // winter or autumn desert plate came up as fescue (in the winter desert a near-black navy field of tall grass)
             if (String(biome).indexOf('DESERT') === 0) baseColor = window.CURRENT_BIOME_CONFIG.wasteColor || '#c2853a';
             else if (biome === 'MOON') baseColor = window.CURRENT_BIOME_CONFIG.roughColor || '#334155';
+            // winter: the deep rough is the snow, so a winter plate still starts white (plain rough there is a dark cold green)
+            else if ((biome === 'WINTER' || biome === 'SNOW') && startMood !== 'links') baseColor = window.CURRENT_BIOME_CONFIG.fescueColor || '#fafcff';
             
             pCtx.fillStyle = baseColor;
             pCtx.fillRect(0, 0, 4096, 4096);
@@ -865,7 +870,9 @@
                 forest:   { N: 'horizonColor', rest: 'fescueColor' },   // not all start values, so the guide still sees the surroundings as done after a reload
                 sea:      { N: 'horizonColor', rest: 'oceanColor' },
                 mountain: { N: 'roughColor', rest: 'roughColor' },     // a forest all round, the mountain ranges behind it (below)
-                desert:   { N: 'horizonColor', rest: 'wasteColor' }
+                desert:   { N: 'horizonColor', rest: 'wasteColor' },
+                links:    { N: 'oceanColor', rest: 'linksColor' },       // the sea on the far side, open fescue land with a few trees round the rest
+                winter:   { N: 'horizonColor', rest: 'fescueColor' }     // like the forest, in snow
             };
             if (mood && Object.prototype.hasOwnProperty.call(MOOD_EDGES, mood) && typeof window.updateSurroundColors === 'function') {
                 ['N', 'E', 'S', 'W'].forEach(function (side) {
