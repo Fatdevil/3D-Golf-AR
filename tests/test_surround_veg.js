@@ -159,7 +159,14 @@ console.log('\n7. Släktingar till en ensam trädtyp');
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const fn = html.slice(html.indexOf('window.setToonStyle = function'), html.indexOf('window.setToonStyle = function') + 700);
   check('arcade.html: stilbytet bygger om bältet', /SurroundVeg\.schedule\(\)/.test(fn));
-  check('skogsväggen: ingen utan dokument, och den ligger utanför meshes()', Array.isArray(V.backdrop()) && V.backdrop().length === 0 && /backdrop\.forEach\(function \(m\) \{ if \(m\.visible !== wallOn\)/.test(src) && /WALL_HIDE_Y = 90/.test(src));
+  check('bakre raden: breda träd i stilen (ek; granen C i en mest vintergrön skog; realistiskt: hybrideken om den finns)', (function () {
+    const w2 = { ASSET_REGISTRY: { toon_oak: T('TREES', 'Ek'), toon_spruce_c: Object.assign(T('TREES', 'Gran C'), { evergreen: true }), toon_spruce: Object.assign(T('TREES', 'Gran'), { evergreen: true }) }, surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: { value: 1 } };
+    const V2 = load(w2);
+    const a = V2.backRowType([{ type: 'toon_oak', w: 1 }]), b = V2.backRowType([{ type: 'toon_spruce', w: 3 }, { type: 'toon_oak', w: 1 }]);
+    w2.toonWorldUniform.value = 0;
+    const c = V2.backRowType([{ type: 'toon_oak', w: 1 }]);
+    return a === 'toon_oak' && b === 'toon_spruce_c' && c === null;
+  })());
   // the autumn palette colours the leaf trees only: the spruces, the pines and the palms are marked evergreen and keep their green
   const tints = fs.readFileSync(path.join(__dirname, '..', 'arcade-biome-tints.js'), 'utf8');
   check('höstpaletterna är för lövträd (deciduous)', /'AUTUMN':[^\n]*deciduous: true/.test(tints) && /'DESERT_AUTUMN':[^\n]*deciduous: true/.test(tints) && !/'WINTER':[^\n]*deciduous/.test(tints));

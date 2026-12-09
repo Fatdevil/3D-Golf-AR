@@ -176,6 +176,14 @@
         if (veg === 'FOREST' || veg === 'CUSTOM') g = Math.max(g, Math.exp(-Math.max(0, d) / EDGE));
         return g;
     }
+    // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
+    const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
+    function backRowType(pool) {
+        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
+        for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
+        return null;
+    }
     // one type of the pool at x, z: its weight raised where its own noise is high, so each kind stands in clumps
     function clumpPick(seed, pool, x, z, which) {
         const ws = pool.map(function (p, k) { return p.w * Math.exp(CLUMP * (noise2(seed * 53 + 101 + k, x / CLUMP_M, z / CLUMP_M) - 0.5) * 2); });
@@ -192,106 +200,7 @@
         let best = 'E'; SIDES.forEach(function (k) { if (w[k] > w[best]) best = k; }); return best;
     }
 
-    // ---- the painted forest wall at the horizon --------------------------------------------------------------------------------------
-    // (2026-12) Behind the belt the ground was flat green up to the haze. A strip of painted tree silhouettes stands just outside the belt
-    // on the sides that grow a forest: one texture (a canvas, painted afresh on every build in the biome's colours: the leaf trees take
-    // the palette, the evergreens keep their green in autumn), a quad per 40 m, unlit (MeshBasicMaterial; the scene's fog hazes it).
-    // Round crowns and spruce spikes in the forest's own share of evergreens, two rows (the back one darker). No shadow, no click.
-    const WALL_H = 44, WALL_SEG = 40, WALL_TILE = 372, WALL_OUT = 6, WALL_HIDE_Y = 90;
-    let backdrop = [], backdropMat = null;
-    function clearBackdrop() {
-        backdrop.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
-        backdrop = [];
-        if (backdropMat) { if (backdropMat.map) backdropMat.map.dispose(); backdropMat.dispose(); backdropMat = null; }
-    }
-    function paintWall(evergreenShare, seed) {
-        const W = 2048, H = 256, cv = document.createElement('canvas');
-        cv.width = W; cv.height = H;
-        const c = cv.getContext('2d'), THREE = root.THREE, rr = rng(((seed || 1) * 7477 + 3) >>> 0);
-        const bt = root._currentBiomeTint, pal = bt && bt.canopy && bt.canopy[0] !== '#ffffff' ? bt.canopy : null;
-        const leafBase = new THREE.Color('#4f8a3c'), everBase = new THREE.Color('#2c5a40');
-        const mid = function (ever) {
-            const base = (ever ? everBase : leafBase).clone();
-            if (pal && !(ever && bt.deciduous)) base.lerp(new THREE.Color(pal[Math.floor(rr() * pal.length)]), ever ? 0.6 : 0.8);
-            return base;
-        };
-        const css = function (col, k, cool) { const q = col.clone().multiplyScalar(k); if (cool) q.lerp(new THREE.Color('#5c7a8c'), cool); return '#' + q.getHexString(); };
-        // a tree at x (px), its top at y; drawn also one tile left and right, so the texture repeats without a seam
-        const tree = function (x, top, w, ever, back) {
-            const m = mid(ever), cool = back ? 0.28 : 0.1, kb = back ? 0.78 : 1;
-            [x - W, x, x + W].forEach(function (cx) {
-                if (cx < -w * 2 || cx > W + w * 2) return;
-                if (ever) {                                  // a spruce: stacked spikes, dark under, a lit right edge
-                    const n = 4, h = H - top;
-                    for (let k = 0; k < n; k++) {
-                        const y0 = top + h * k / n * 0.85, y1 = top + h * (k + 1.6) / n * 0.85, hw = w * (0.35 + 0.65 * (k + 1) / n);
-                        c.fillStyle = css(m, 0.62 * kb, cool); c.beginPath(); c.moveTo(cx, y0); c.lineTo(cx - hw, y1); c.lineTo(cx + hw, y1); c.closePath(); c.fill();
-                        c.fillStyle = css(m, 1.0 * kb, cool); c.beginPath(); c.moveTo(cx, y0); c.lineTo(cx + hw * 0.15, y1 - (y1 - y0) * 0.15); c.lineTo(cx + hw, y1); c.closePath(); c.fill();
-                    }
-                    c.fillStyle = css(m, 0.5 * kb, cool); c.fillRect(cx - w * 0.06, top + (H - top) * 0.85, w * 0.12, H);
-                } else {                                     // a round crown: dark lumps under, mid, lit lumps on top
-                    c.fillStyle = css(m, 0.55 * kb, cool); c.fillRect(cx - w * 0.07, top + w * 0.9, w * 0.14, H);
-                    const lumps = [[0, 0.55, 0.62, 0.6], [-0.45, 0.75, 0.48, 0.6], [0.45, 0.72, 0.5, 0.6], [0, 0.45, 0.55, 0.85], [-0.3, 0.38, 0.36, 1.0], [0.25, 0.3, 0.38, 1.12], [-0.05, 0.2, 0.3, 1.2]];
-                    lumps.forEach(function (l) {
-                        c.fillStyle = css(m, l[3] * kb, cool);
-                        c.beginPath(); c.arc(cx + l[0] * w, top + l[1] * w, l[2] * w, 0, Math.PI * 2); c.fill();
-                    });
-                }
-            });
-        };
-        for (let row = 0; row < 2; row++) {
-            const back = row === 0;
-            if (!back) {
-                // between the rows the forest's dark inside: a mass of shaded crowns down to the ground, so no trunk stands bare (the
-                // first wall read as lollipops on sticks)
-                const dm = mid(false).lerp(mid(true), evergreenShare);
-                c.fillStyle = css(dm, 0.5, 0.2);
-                for (let x = -40; x < W + 40; x += 14 + rr() * 12) { c.beginPath(); c.arc(x, H * (0.44 + rr() * 0.1), 20 + rr() * 22, 0, Math.PI * 2); c.fill(); }
-                c.fillRect(0, H * 0.52, W, H * 0.48);
-            }
-            for (let x = 0; x < W; x += back ? 26 + rr() * 22 : 34 + rr() * 30) {
-                const ever = rr() < evergreenShare, w = (ever ? 16 : 30) * (0.8 + rr() * 0.5) * (back ? 1.25 : 1);
-                const top = back ? H * (0.14 + rr() * 0.2) : H * (0.24 + rr() * 0.26);
-                tree(x, top, w, ever, back);
-            }
-        }
-        const tex = new THREE.CanvasTexture(cv);
-        tex.wrapS = THREE.RepeatWrapping;
-        return tex;
-    }
-    function buildBackdrop(scene, sideVeg, pools, outer, seed) {
-        const THREE = root.THREE;
-        const forest = SIDES.filter(function (k) { return sideVeg[k] === 'FOREST'; });
-        if (!forest.length || typeof document === 'undefined' || !document.createElement) return;
-        const pool = pools.FOREST || [];
-        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
-        backdropMat = new THREE.MeshBasicMaterial({ map: paintWall(tw ? ew / tw : 0.2, seed), alphaTest: 0.5, side: THREE.DoubleSide, fog: true });
-        const R = outer + WALL_OUT;
-        // the square's four edges, walked round, a quad per WALL_SEG m where the side there grows a forest; u runs on round the square
-        const edges = [[-R, -R, 1, 0], [R, -R, 0, 1], [R, R, -1, 0], [-R, R, 0, -1]];
-        let u = 0;
-        edges.forEach(function (e) {
-            for (let a = 0; a < 2 * R - 1e-6; a += WALL_SEG) {
-                const L = Math.min(WALL_SEG, 2 * R - a), x0 = e[0] + e[2] * a, z0 = e[1] + e[3] * a, x1 = x0 + e[2] * L, z1 = z0 + e[3] * L;
-                const u0 = u / WALL_TILE, u1 = (u + L) / WALL_TILE;
-                u += L;
-                if (sideVeg[sideAt((x0 + x1) / 2, (z0 + z1) / 2)] !== 'FOREST') continue;
-                const g = new THREE.BufferGeometry();
-                g.setAttribute('position', new THREE.Float32BufferAttribute([x0, 0, z0, x1, 0, z1, x1, WALL_H, z1, x0, WALL_H, z0], 3));
-                g.setAttribute('uv', new THREE.Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 1], 2));
-                g.setIndex([0, 1, 2, 0, 2, 3]);
-                g.computeBoundingSphere();
-                const m = new THREE.Mesh(g, backdropMat);
-                m.castShadow = false; m.receiveShadow = false; m.raycast = function () {};
-                m.userData.surroundBackdrop = true;
-                scene.add(m);
-                backdrop.push(m);
-            }
-        });
-    }
-
     function clear() {
-        clearBackdrop();
         meshes.forEach(function (m) {
             if (m.parent) m.parent.remove(m);
             const g = m.geometry, own = g.attributes.instanceTrunkColor;
@@ -329,6 +238,9 @@
             sideVeg[s] = v;
             if (v !== 'NONE' && !pools[v]) { pools[v] = poolFor(v); if (!pools[v].length) missing.push(v); }
         });
+        // the back row (backRow): broad trees of the forest's style, loaded with the rest
+        const back = SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; }) ? backRowType(pools.FOREST || []) : null;
+        if (back) pools.BACK = [{ type: back, w: 1 }];
         // the models: ask for those not loaded; build again when they are
         let waiting = 0;
         Object.keys(pools).forEach(function (v) {
@@ -379,6 +291,26 @@
             const byType = per[t] || (per[t] = {});
             (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, 0]);
             n++;
+        }
+        // the back row: two staggered rows of big broad trees along the belt's outer edge, where the forest's sides grow a forest. From the
+        // course only their crowns show over the trees in front: a closed skyline instead of flat ground up to the haze (2026-12; a
+        // painted wall there read as a stage flat)
+        if (back) {
+            const rb = rng(((cfg.seed || 1) * 6151 + 41) >>> 0);
+            for (let row = 0; row < BACK_ROWS.length; row++) {
+                const R = outer - BACK_ROWS[row];
+                for (let a = -R + rb() * BACK_STEP; a < R && n < MAX_TREES + BACK_MAX; a += BACK_STEP * (0.75 + rb() * 0.5) / Math.max(0.3, autoScale)) {
+                    for (let e = 0; e < 4; e++) {
+                        const j = (rb() - 0.5) * BACK_STEP * 0.8;
+                        const x = e === 0 ? a : (e === 1 ? R + j : (e === 2 ? -a : -R - j)), z = e === 0 ? -R - j : (e === 1 ? a : (e === 2 ? R + j : -a));
+                        const side = sideAt(x, z), sc = rb(), tint = rb();
+                        if (sideVeg[side] !== 'FOREST') continue;
+                        const byType = per[back] || (per[back] = {});
+                        (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, 0]);
+                        n++;
+                    }
+                }
+            }
         }
         // the OB areas on the plate (their own random stream: changing the belt does not move them)
         const obVeg = sideVeg.OB, obPool = pools[obVeg];
@@ -491,7 +423,6 @@
                 }
             });
         });
-        buildBackdrop(scene, sideVeg, pools, outer, cfg.seed || 1);
         const names = { FOREST: tr('veg_forest', 'Skog'), SPARSE: tr('veg_forest', 'Skog'), PALMS: tr('veg_palms', 'Palmer'), DESERT: tr('veg_desert', 'Öken'), CUSTOM: tr('veg_custom', 'Egen') };
         if (missing.length) setStatus(tr('veg_status_missing', 'Inget i biblioteket för') + ': ' + missing.map(function (v) { return names[v] || v; }).join(', ') + ' · ' + drawn + ' ' + tr('veg_status_trees', 'träd'));
         else setStatus(drawn + ' ' + tr('veg_status_trees', 'träd'));
@@ -566,9 +497,8 @@
     const api = {
         SIDES: SIDES, VEG: VEG,
         config: function () { return clone(cfg); },
-        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld, grove: grove, clumpPick: clumpPick,
+        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld, grove: grove, clumpPick: clumpPick, backRowType: backRowType,
         meshes: function () { return meshes.slice(); },
-        backdrop: function () { return backdrop.slice(); },
         count: function () { let c = 0; meshes.forEach(function (m) { const u = m.userData.surroundVeg; if (!u.top && !u.shadow) c += m.count; }); return c; },
         status: function () { return lastStatus; },
         setSide: function (side, veg) {
@@ -586,9 +516,6 @@
         // (canShow: lyingCardsCanShow); the OB trees' only in play and test, as the rest of them
         updateLying: function (cp, canShow) {
             const on = playing();
-            // the painted wall is flat: from high up (WALL_HIDE_Y m) it reads as a fence of cardboard, so it goes
-            const wallOn = !cp || cp.y < WALL_HIDE_Y;
-            backdrop.forEach(function (m) { if (m.visible !== wallOn) m.visible = wallOn; });
             meshes.forEach(function (m) {
                 const u = m.userData.surroundVeg;
                 if (!u.top) return;
