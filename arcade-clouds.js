@@ -13,9 +13,9 @@
     'use strict';
     const WRAP = 4600;        // m: the half side of the square the clouds drift round in
     const PER_WORLD = {       // count, flatness (height / width), base shade darkening, opacity
-        GLOBAL: [40, 0.46, 0, 1], ALL: [40, 0.46, 0, 1], AUTUMN: [56, 0.42, 0.08, 1], WINTER: [46, 0.32, 0.06, 0.95], SNOW: [46, 0.32, 0.06, 0.95],
-        DESERT: [9, 0.4, 0, 0.95], DESERT_SUNSET: [13, 0.4, 0, 0.95], DESERT_AUTUMN: [13, 0.4, 0, 0.95],
-        DESERT_COLD: [18, 0.34, 0.04, 0.95], DESERT_WINTER: [18, 0.34, 0.04, 0.95], MOON: [0, 0.4, 0, 0]
+        GLOBAL: [22, 0.46, 0, 1], ALL: [22, 0.46, 0, 1], AUTUMN: [30, 0.42, 0.08, 1], WINTER: [25, 0.32, 0.06, 0.95], SNOW: [25, 0.32, 0.06, 0.95],
+        DESERT: [5, 0.4, 0, 0.95], DESERT_SUNSET: [7, 0.4, 0, 0.95], DESERT_AUTUMN: [7, 0.4, 0, 0.95],
+        DESERT_COLD: [10, 0.34, 0.04, 0.95], DESERT_WINTER: [10, 0.34, 0.04, 0.95], MOON: [0, 0.4, 0, 0]
     };
     function off() {
         if (/[?&]clouds=0\b/.test(location.search)) return true;
@@ -143,7 +143,8 @@
                 '  gl_FragColor = vec4(c, a);',
                 '}'
             ].join('\n'),
-            transparent: true, depthWrite: false, depthTest: true, fog: false
+            transparent: true, depthWrite: false, depthTest: true, fog: false,
+            side: THREE.DoubleSide   // the mirrored cards (negative width) turn their back to the camera
         });
     }
 
