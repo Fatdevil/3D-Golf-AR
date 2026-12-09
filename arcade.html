@@ -5825,6 +5825,7 @@
         window.toonWorldUniform.value = on ? 1.0 : 0.0;
         if (remember !== false) { try { localStorage.setItem('golf_style', on ? 'toon' : 'real'); } catch (e) { /* storage blocked: not remembered */ } }
         if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);   // the painted air follows the style
+        if (window.SurroundVeg) window.SurroundVeg.schedule();   // the forest round the course is grown from the style's own trees
         return !!on;
     };
     (function () {

@@ -7,6 +7,8 @@
  * 4. arcade.html: an undo / redo restores the live vegetation from the holes, and the library arriving rebuilds the belt.
  * 5. The OB areas on the plate: none by default, AUTO a forest (desert plants in a desert biome), a tree only on OB ground 10 m in from the
  *    line, saved with the rest; arcade.html shows them in play and test only.
+ * 6. The style: the painted style grows the painted forest mix (spruces in winter), palms and cacti of the style in use; the realistic light
+ *    the library's other trees; switching the style regrows the belt.
  * Run: node tests/test_surround_veg.js
  */
 const fs = require('fs');
@@ -99,6 +101,36 @@ console.log('\n5. OB-områdena');
   check('felaktigt värde: inga träd', V.config().ob === 'NONE');
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   check('arcade.html: lägesbytet visar/döljer OB-träden, och väljaren finns', /appMode = mode;\s*if \(window\.SurroundVeg\) window\.SurroundVeg\.modeChanged\(\);/.test(html) && /id="veg-OB"/.test(html));
+}
+
+console.log('\n6. Stilen');
+{
+  const T = function (sub, name) { return { subcat: sub, name: name, style: 'toon', autoVeg: false }; };
+  const reg = {
+    hybrid_oak: { subcat: 'TREES', name: 'Ek' }, hybrid_palm: { subcat: 'TREES', name: 'Palm' },
+    toon_lush: T('TREES', 'Frodigt'), toon_lush_b: T('TREES', 'Frodigt B'), toon_leaf_dense: T('TREES', 'Tätt'), toon_spruce: T('TREES', 'Gran'),
+    toon_spruce_b: T('TREES', 'Gran B'), toon_spruce_c: T('TREES', 'Gran C'), toon_birch: T('TREES', 'Björk'), toon_palm: T('TREES', 'Palm (målad)'),
+    toon_bush: T('PLANTS', 'Buske (målad)'), toon_bush_flower: T('PLANTS', 'Blommande buske (målad)'), toon_cactus: T('PLANTS', 'Kaktus (målad)')
+  };
+  const uni = { value: 1 };
+  const win = { ASSET_REGISTRY: reg, surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: uni };
+  const V = load(win);
+  const types = function (v) { return V.poolFor(v).map(function (p) { return p.type; }).join(','); };
+  check('målad stil: den målade skogen, viktad', types('FOREST') === 'toon_lush,toon_lush_b,toon_leaf_dense,toon_spruce' && V.poolFor('FOREST')[0].w === 3, JSON.stringify(V.poolFor('FOREST')));
+  win.ACTIVE_BIOME = 'WINTER';
+  check('målad stil, vinter: granar och en björk', types('FOREST') === 'toon_spruce,toon_spruce_b,toon_spruce_c,toon_birch', types('FOREST'));
+  win.ACTIVE_BIOME = 'GLOBAL';
+  check('målad stil: den målade palmen', types('PALMS') === 'toon_palm', types('PALMS'));
+  const d = V.poolFor('DESERT');
+  check('målad öken: kaktusen först, ingen blommande buske, lite målad palm', d[0].type === 'toon_cactus' && !d.some(function (p) { return p.type === 'toon_bush_flower'; }) && d.some(function (p) { return p.type === 'toon_palm' && p.w < 1; }), JSON.stringify(d));
+  uni.value = 0;
+  check('realistisk stil: bibliotekets andra träd och palmer', types('FOREST') === 'hybrid_oak' && types('PALMS') === 'hybrid_palm', types('FOREST') + ' / ' + types('PALMS'));
+  check('realistisk öken: målade växter när inga andra finns', V.poolFor('DESERT')[0].type === 'toon_cactus');
+  win.placedTrees = [{ type: 'toon_lush' }, { type: 'toon_lush' }];
+  check('träd på banan går före stilen', types('FOREST') === 'toon_lush');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
+  const fn = html.slice(html.indexOf('window.setToonStyle = function'), html.indexOf('window.setToonStyle = function') + 700);
+  check('arcade.html: stilbytet bygger om bältet', /SurroundVeg\.schedule\(\)/.test(fn));
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');

@@ -74,6 +74,23 @@
     }
     function playing() { const m = typeof root.getAppMode === 'function' ? root.getAppMode() : 'PLAY'; return m === 'PLAY' || m === 'TEST'; }
 
+    // the painted style (arcade.html setToonStyle, on by default): the vegetation is grown from the painted models, the realistic light from
+    // the others, so the belt matches the trees placed on the course
+    function toonWorld() { return !root.toonWorldUniform || root.toonWorldUniform.value > 0.5; }
+    function isToon(t) { const r = reg(t); return !!r && r.style === 'toon'; }
+    // the types of the style in use, when there are any; else all of them (a palm or a cactus of the other style beats none)
+    function styled(list) { const want = toonWorld(), own = list.filter(function (t) { return isToon(t) === want; }); return own.length ? own : list; }
+    // the painted forest: a mix of the painted trees, with weights (MAX_TYPES at most: each is a model to load and a picture to take).
+    // Snow and winter grow spruces with a birch; everything else the lush leaf trees (A and B, so the wood does not look copied), the dense
+    // one and a spruce for a pointed outline here and there. The biome's palette tints them as the placed trees (autumn turns them red).
+    const TOON_FOREST = [{ type: 'toon_lush', w: 3 }, { type: 'toon_lush_b', w: 2 }, { type: 'toon_leaf_dense', w: 2 }, { type: 'toon_spruce', w: 1 }];
+    const TOON_FOREST_WINTER = [{ type: 'toon_spruce', w: 3 }, { type: 'toon_spruce_b', w: 2 }, { type: 'toon_spruce_c', w: 2 }, { type: 'toon_birch', w: 1 }];
+    function toonForest() {
+        const winter = /SNOW|WINTER/.test(String(root.ACTIVE_BIOME || ''));
+        return (winter ? TOON_FOREST_WINTER : TOON_FOREST).filter(function (p) { return reg(p.type) && fitsBiome(p.type); })
+            .slice(0, MAX_TYPES).map(function (p) { return { type: p.type, w: p.w }; });
+    }
+
     // the types a vegetation is made of, with weights: a forest is the trees already on the course (as many as they are), else the library's
     function pick(list, n) { return list.slice(0, n).map(function (t) { return { type: t, w: 1 }; }); }
     function poolFor(veg) {
@@ -83,13 +100,18 @@
             (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES' && !isPalm(o.type)) count[o.type] = (count[o.type] || 0) + 1; });
             const onCourse = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, MAX_TYPES);
             if (onCourse.length) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
-            // (a model marked autoVeg: false, such as the cartoon oak, a style of its own, is only used when picked: CUSTOM, or placed)
+            // the painted style: the painted forest mix. The realistic light: the library's trees, less those marked autoVeg: false (the
+            // painted ones, a style of their own: there they are only used when picked, CUSTOM, or placed)
+            if (toonWorld()) { const f = toonForest(); if (f.length) return f; }
             return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
-        if (veg === 'PALMS') return pick(types('TREES').filter(isPalm), 3);
+        if (veg === 'PALMS') return pick(styled(types('TREES').filter(isPalm)), 3);
         if (veg === 'DESERT') {
-            const plants = pick(types('PLANTS').filter(isDesertPlant).concat(types('TREES').filter(function (t) { return !isPalm(t) && isDesertPlant(t); })), 3);
-            const palms = pick(types('TREES').filter(isPalm), 1).map(function (p) { p.w = 0.25; return p; });
+            // cacti first (the library lists the bushes before them, and the first three were all bushes, the flowering one included)
+            const cand = styled(types('PLANTS').filter(isDesertPlant).concat(types('TREES').filter(function (t) { return !isPalm(t) && isDesertPlant(t); })));
+            const cact = function (t) { return /cact|kaktus/i.test(nameOf(t)) ? 0 : 1; };
+            const plants = pick(cand.filter(function (t) { return !/flower|blom/i.test(nameOf(t)); }).sort(function (a, b) { return cact(a) - cact(b); }), 3);
+            const palms = pick(styled(types('TREES').filter(isPalm)), 1).map(function (p) { p.w = 0.25; return p; });
             return plants.concat(palms);
         }
         return [];
@@ -357,7 +379,7 @@
     const api = {
         SIDES: SIDES, VEG: VEG,
         config: function () { return clone(cfg); },
-        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt,
+        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld,
         meshes: function () { return meshes.slice(); },
         count: function () { let c = 0; meshes.forEach(function (m) { const u = m.userData.surroundVeg; if (!u.top && !u.shadow) c += m.count; }); return c; },
         status: function () { return lastStatus; },

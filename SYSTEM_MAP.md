@@ -566,6 +566,13 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 - **Granarna** (`toonspruce`, B, C): samma grenar och barrmålning, men atlasens fyra rutor är fyra ljusnivåer (`SPRUCE_LEVELS`), varje gren mörk vid stammen och ljus i spetsen, och grenen tar nivå efter höjd (ljusare högre upp, mörkare nertill och på det andra, lägre kortet på långa grenar; `spruce_level`). Från sidan syns ljusa våningar över en mörk insida. Förut var hela granen en jämn mellangrön.
 - De gamla klumpfunktionerna (`render_toon_birch_clump`, `birch_leaf_shape`, `toon_birch_cards`, `TOON_BIRCH_TONES`, `TOON_SPRUCE_TONES`) är borttagna.
 
+
+### Skogen runt banan i målad stil (`arcade-surround-veg.js`, 2026-12)
+- **Bältet följer stilen.** I målad stil (`toonWorldUniform`, standard) sås skogen runt banan (`FOREST`, `SPARSE`) ur en fast blandning målade träd när banan inte har egna träd: `toon_lush` 3, `toon_lush_b` 2, `toon_leaf_dense` 2, `toon_spruce` 1 (`TOON_FOREST`). I `SNOW`/`WINTER` granar A/B/C och en björk (`TOON_FOREST_WINTER`). Biomets palett färgar dem som de placerade träden, så hösten blir röd. I realistisk stil gäller det gamla: bibliotekets träd utom de med `autoVeg: false`.
+- **Palmer och öken** tar typer av stilen i bruk (`styled`), annars alla: målad palm och målade kaktusar i målad stil. Öknen tar kaktusarna först och aldrig den blommande busken (förut kom de tre första buskarna med och kaktusarna aldrig).
+- **Träd på banan går före** stilen, som förut: skogen är banans egna trädtyper i samma proportioner.
+- **Stilbytet** (`setToonStyle`) bygger om bältet (`SurroundVeg.schedule`).
+- Test: `tests/test_surround_veg.js` del 6.
 ### De målade trädens krockform, vind och årstid (2026-12)
 
 - **Stammen ur veden** (`hitbox-fit.js`, `fit(mesh, { wood: true })`, `woodTrunk`). Profilen hittar stammen där hela modellen är smal. När kronan hänger ner under förgreningen (hängträdet, det frodiga trädets låga knölar) slutade stammen därför där löven började. Bollen gick då genom veden inne i kronan som om det vore löv, till exempel i 0,9 m på hängträdet, vars stam är 3 m hög. En låg gren eller låga löv kunde också göra stammen för tjock (pelarträdet fick 0,72 m i radie mot verkliga 0,34 m). Med `wood: true` skivas bara veden, i band om 0,25 m:
