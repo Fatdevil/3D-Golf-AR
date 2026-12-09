@@ -403,16 +403,14 @@
 
     // ─── Manager ─────────────────────────────────────────────────
     class TerrainShellManager {
-        constructor(masterGeo, masterMesh, scene, biomeTex, roughMaskTex, waterTex) {
+        constructor(masterGeo, masterMesh, scene, biomeTex, _unused, waterTex) {   // (the 5th argument was the 3D grass's rough mask)
             this.masterGeo = masterGeo;
             this.masterMesh = masterMesh;
             this.scene = scene;
             this.biomeTex = biomeTex;
-            this.roughMaskTex = roughMaskTex || null;
             this.waterTex = waterTex || (typeof window !== 'undefined' ? window.waterTex : null) || null;
             this.quality = 'OFF';   // (the 3D grass is gone: always OFF, kept for the files that read it)
             this.shells = [];       // (always empty, likewise)
-            this.edgeWidth = 5.5;   // metres: the edge map's reach from a border (the flowers keep off the fairway's edge with it)
             // 2D grass: on by default; ?grasscards=0 turns it off (and remembers it), ?grasscards=1 on again
             let cardFlag = null;
             try {
@@ -467,7 +465,8 @@
             this.cards = new Map();  // chunk key -> { mesh, count }
             this._cardMat = null;
             this._cardAtlas = null;
-            this._cls = null;        // 1024x1024 grass class per cell: 0 none, 1 rough, 2 deep, 3 semi
+            this._cls = null;        // 1024x1024 grass class per cell: 0 none, 1 rough, 2 deep, 3 semi, 4 waste (setClassMap)
+            this._classStale = true; // the map is out of date (built only while the tufts or the flowers are on)
             this._frame = 0;
             this._windDir = new THREE.Vector2(0, -1);
             this._windStr = 0;
@@ -566,11 +565,11 @@
 
         refresh() { this._clearCards(); }
 
-        // a feature was switched on while the map was skipped: repaint the rough mask, which hands over a fresh mask and builds it
-        _ensureEdgeMap() {
-            if (!this._edgeStale || typeof window.rebuildRoughMask !== 'function') return false;
+        // the tufts or the flowers were switched on while the class map was skipped: build it (rebuildRoughMask hands it over, setClassMap)
+        _ensureClassMap() {
+            if (!this._classStale || typeof window.rebuildRoughMask !== 'function') return false;
             window.rebuildRoughMask();
-            return !this._edgeStale;
+            return !this._classStale;
         }
 
         // The 2D grass's own amount or height for a class ('rough' or 'deep'; the grass menu's sliders). The height is a uniform (live,
@@ -611,10 +610,10 @@
 
         setCards(on) {
             this.cardsOn = !!on;
-            // the cards are placed from the class map built with the edge map; with the 3D grass off it may never have been built
-            // (or the terrain was repainted while both grass modes were off: the mask is dirty and the class map out of date)
-            if (this.cardsOn && (!this._cls || window._roughMaskDirty)) this._edgeStale = true;
-            if (this.cardsOn) this._ensureEdgeMap();
+            // the cards are placed from the class map; it may never have been built (or the terrain was repainted while the tufts and the
+            // flowers were both off: the map is out of date)
+            if (this.cardsOn && (!this._cls || window._roughMaskDirty)) this._classStale = true;
+            if (this.cardsOn) this._ensureClassMap();
             else this._clearCards();
         }
 
@@ -634,7 +633,7 @@
             g.dispose();
         }
 
-        // the level the 2D grass runs at: its own, or the 3D grass's (MED while that is off)
+        // the level the tufts run at: their own, or with AUTO HIGH on a computer and MED on a phone; at most the automatic graphics' cap
         cardLevel() {
             const q = this.cardQuality !== 'AUTO' ? this.cardQuality : (_isMobile ? 'MED' : 'HIGH');
             // the automatic graphics level's cap (arcade-auto-quality.js): never above it, never turned on by it
@@ -836,8 +835,8 @@
         setFlowers(on) {
             this.flowersOn = !!on;
             // placed from the class map, like the 2D grass: build it if it was skipped or is out of date
-            if (this.flowersOn && (!this._cls || window._roughMaskDirty)) this._edgeStale = true;
-            if (this.flowersOn) this._ensureEdgeMap();
+            if (this.flowersOn && (!this._cls || window._roughMaskDirty)) this._classStale = true;
+            if (this.flowersOn) this._ensureClassMap();
             else this._clearFlowers();
         }
 
@@ -1043,63 +1042,13 @@
             return n;
         }
 
-        // maskRGBA: the rough mask (srcSize x srcSize, R=rough G=deep B=semi). Builds a coarse "closeness to a border" map:
-        // 1 on and next to a border with anything that is not shell grass (fairway, green, sand), fading to 0 over edgeWidth.
-        setEdgeMapFromMask(maskRGBA, srcSize) {
-            // the map costs several 1024x1024 passes: only built while a feature that uses it is on (else on demand, see _ensureEdgeMap)
-            if (!this.cardsOn && !this.flowersOn) { this._edgeStale = true; return; }
-            this._edgeStale = false;
-            const n = 1024, step = Math.max(1, Math.floor(srcSize / n)), half = step >> 1;
-            const worldSize = window.TERRAIN_SIZE || 600;
-            const width = Math.max(1.5, this.edgeWidth / (worldSize / n));   // in cells
-            const d = new Float32Array(n * n), INF = 1e9;
-            const cls = new Uint8Array(n * n);
-            for (let y = 0; y < n; y++) {
-                const row = (y * step + half) * srcSize;
-                for (let x = 0; x < n; x++) {
-                    const i = (row + x * step + half) * 4;
-                    const c = maskRGBA[i] === 255 ? 1 : (maskRGBA[i + 1] === 255 ? 2 : (maskRGBA[i + 2] === 255 ? 3 : (maskRGBA[i + 2] === 128 ? 4 : 0)));
-                    cls[y * n + x] = c;
-                    d[y * n + x] = c && c !== 4 ? INF : 0;   // waste is not grass: the border map stops at it
-                }
-            }
+        // The grass class map (n × n, n = 1024: 0 none, 1 rough, 2 deep rough, 3 semi-rough, 4 waste) from the painted ground
+        // (arcade.html rebuildRoughMask). The tufts and the flowers are placed from it, so they are built again.
+        setClassMap(cls, n) {
+            if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
-            for (let y = 0; y < n; y++) {            // distance to the nearest non-grass cell (two-pass chamfer)
-                for (let x = 0; x < n; x++) {
-                    let v = d[y * n + x];
-                    if (x > 0) v = Math.min(v, d[y * n + x - 1] + 1);
-                    if (y > 0) {
-                        v = Math.min(v, d[(y - 1) * n + x] + 1);
-                        if (x > 0) v = Math.min(v, d[(y - 1) * n + x - 1] + 1.414);
-                        if (x < n - 1) v = Math.min(v, d[(y - 1) * n + x + 1] + 1.414);
-                    }
-                    d[y * n + x] = v;
-                }
-            }
-            const out = new Uint8Array(n * n);
-            for (let y = n - 1; y >= 0; y--) {
-                for (let x = n - 1; x >= 0; x--) {
-                    let v = d[y * n + x];
-                    if (x < n - 1) v = Math.min(v, d[y * n + x + 1] + 1);
-                    if (y < n - 1) {
-                        v = Math.min(v, d[(y + 1) * n + x] + 1);
-                        if (x < n - 1) v = Math.min(v, d[(y + 1) * n + x + 1] + 1.414);
-                        if (x > 0) v = Math.min(v, d[(y + 1) * n + x - 1] + 1.414);
-                    }
-                    d[y * n + x] = v;
-                    // a DataTexture has row 0 at v=0, the canvas-based mask has it at v=1: rows are stored flipped
-                    out[(n - 1 - y) * n + x] = Math.round(255 * (1 - Math.min(v / width, 1)));
-                }
-            }
-            this._edgeData = out; this._edgeN = n;
-            const old = this._edgeTex;
-            const tex = new THREE.DataTexture(out, n, n, THREE.LuminanceFormat, THREE.UnsignedByteType);
-            tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-            tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-            tex.needsUpdate = true;
-            this._edgeTex = tex;
-            if (old && old.dispose) old.dispose();
-            this._clearCards();   // the class map changed
+            this._classStale = false;
+            this._clearCards();   // the flowers with them
         }
 
         getStats() { return { total: 0, visible: 0, extraTris: 0 }; }

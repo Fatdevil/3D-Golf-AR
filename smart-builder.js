@@ -6185,38 +6185,6 @@ window.executeSplineSmartGreen = function() {
         window._arcadePCtx.restore();
         window._arcadeMapTex.needsUpdate = true;
 
-        // Synchronize roughMaskCtx directly for polygon paint
-        if (window.roughMaskCtx) {
-            let rmCtx = window.roughMaskCtx;
-            let maskColor = 'rgb(0, 0, 0)';
-            if (surface === 'rough') maskColor = 'rgb(255, 0, 0)';
-            else if (surface === 'fescue') maskColor = 'rgb(0, 255, 0)';
-            else if (surface === 'bunker') maskColor = 'rgb(0, 128, 0)';
-            else if (surface === 'semi') maskColor = 'rgb(0, 0, 255)';
-            else if (surface === 'foregreen') maskColor = 'rgb(128, 0, 0)';
-            else if (surface === 'waste') maskColor = 'rgb(0, 0, 128)';
-            else if (surface === 'custom') {
-                let cfg = window.CURRENT_BIOME_CONFIG || {};
-                if (color === (cfg.roughColor || '#4c7d32')) maskColor = 'rgb(255, 0, 0)';
-                else if (color === (cfg.fescueColor || '#315b2b')) maskColor = 'rgb(0, 255, 0)';
-                else if (color === (cfg.bunkerColor || '#e0d8a4')) maskColor = 'rgb(0, 128, 0)';
-                else maskColor = 'rgb(0, 0, 0)';
-            }
-            rmCtx.save();
-            rmCtx.beginPath();
-            densePts.forEach((pt, i) => {
-                let pxX = ((pt.x + (window.TERRAIN_SIZE/2)) / window.TERRAIN_SIZE) * 4096;
-                let pxY = ((pt.z + (window.TERRAIN_SIZE/2)) / window.TERRAIN_SIZE) * 4096;
-                if(i === 0) rmCtx.moveTo(pxX, pxY);
-                else rmCtx.lineTo(pxX, pxY);
-            });
-            rmCtx.closePath();
-            rmCtx.fillStyle = maskColor;
-            rmCtx.fill();
-            rmCtx.restore();
-            if (window.roughMaskTex) window.roughMaskTex.needsUpdate = true;
-        }
-
         window.invalidateBiomeData(true);
         if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
         if (typeof window.rebuildGreenMask === 'function') window.rebuildGreenMask();

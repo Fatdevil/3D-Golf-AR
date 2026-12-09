@@ -358,20 +358,10 @@
             this.textureMatrix.multiply(this.virtualCamera.projectionMatrix);
             this.textureMatrix.multiply(this.virtualCamera.matrixWorldInverse);
             
-            // SMART CULLING: Exclude waterMesh, 3D grass shells and particle engine
+            // SMART CULLING: the water itself and the particles are left out of the mirror
             let waterVis = (typeof waterMesh !== 'undefined') ? waterMesh.visible : false;
             if (typeof waterMesh !== 'undefined') waterMesh.visible = false;
             
-            let savedShellVis = [];
-            if (window._terrainShells && Array.isArray(window._terrainShells.shells)) {
-                for (let i = 0; i < window._terrainShells.shells.length; i++) {
-                    let s = window._terrainShells.shells[i];
-                    if (s && s.mesh) {
-                        savedShellVis.push({ s: s, vis: s.mesh.visible });
-                        s.mesh.visible = false;
-                    }
-                }
-            }
             let particleVis = false;
             if (window.ParticleEngine && window.ParticleEngine.group) {
                 particleVis = window.ParticleEngine.group.visible;
@@ -386,12 +376,6 @@
             
             // Restore visibility
             if (typeof waterMesh !== 'undefined') waterMesh.visible = waterVis;
-            if (savedShellVis.length > 0) {
-                for (let i = 0; i < savedShellVis.length; i++) {
-                    let item = savedShellVis[i];
-                    if (item.s && item.s.mesh) item.s.mesh.visible = item.vis;
-                }
-            }
             if (window.ParticleEngine && window.ParticleEngine.group) {
                 window.ParticleEngine.group.visible = particleVis;
             }

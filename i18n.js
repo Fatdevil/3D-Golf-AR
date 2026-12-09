@@ -182,7 +182,7 @@
             "tb_lake": "💧 Lake",
             "tb_ocean": "🌊 Ocean",
             "tb_mirror": "🪞 Mirror & waves",
-            "tb_mirror_moved": "Mirror and gloss on the water are set under Environment → 3D Grass & Particles, with the other graphics.",
+            "tb_mirror_moved": "Mirror and gloss on the water are set under Environment → Grass & Particles, with the other graphics.",
             "tb_shore": "🏖️ Shore around water",
             "tb_sand": "🏖️ Sand",
             "tb_mud": "🍂 Mud",
@@ -345,7 +345,7 @@
             "flyout_env_sun": "Light & Time",
             "flyout_env_weather": "Weather & Wind",
             "flyout_env_surround": "Horizon & Ocean",
-            "flyout_env_grass": "3D Grass & Particles",
+            "flyout_env_grass": "Grass & Particles",
 
             // Environment Panels
             "env_sun_header": "Lighting & Time of Day",
@@ -427,7 +427,7 @@
             "env_grass_cards_deep_height": "Deep rough: height",
             "env_grass_cards_semi": "Semi-rough (as rough)",
             "env_grass_cards_level": "2D grass: level",
-            "env_grass_cards_level_auto": "As 3D",
+            "env_grass_cards_level_auto": "Auto",
             "env_grass_opt_off": "Off",
             "env_grass_opt_on": "On",
             "env_particles_label": "Particles (Leaves & Pollen)",
@@ -1008,7 +1008,7 @@
             "tb_lake": "💧 Insjö",
             "tb_ocean": "🌊 Hav",
             "tb_mirror": "🪞 Spegelyta & vågor",
-            "tb_mirror_moved": "Spegel och glans på vattnet ställs in under Miljö → 3D-Gräs & Partiklar, med den övriga grafiken.",
+            "tb_mirror_moved": "Spegel och glans på vattnet ställs in under Miljö → Gräs & Partiklar, med den övriga grafiken.",
             "tb_shore": "🏖️ Strandkant runt vatten",
             "tb_sand": "🏖️ Sand",
             "tb_mud": "🍂 Lera",
@@ -1171,7 +1171,7 @@
             "flyout_env_sun": "Ljus & Tid",
             "flyout_env_weather": "Väder & Vind",
             "flyout_env_surround": "Horisont & Hav",
-            "flyout_env_grass": "3D-Gräs & Partiklar",
+            "flyout_env_grass": "Gräs & Partiklar",
 
             // Environment Panels
             "env_sun_header": "Ljus & Tid på dygnet",
@@ -1253,7 +1253,7 @@
             "env_grass_cards_deep_height": "Deep rough: höjd",
             "env_grass_cards_semi": "Semi-rough (som rough)",
             "env_grass_cards_level": "2D-gräs: nivå",
-            "env_grass_cards_level_auto": "Som 3D",
+            "env_grass_cards_level_auto": "Auto",
             "env_grass_opt_off": "Av",
             "env_grass_opt_on": "På",
             "env_particles_label": "Partiklar (Löv & Pollen)",
