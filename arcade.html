@@ -4872,6 +4872,15 @@
     // the ski resort: one mountain face with ski runs down through the forest, a gondola with towers, cables and cabins, and a village
     // at its foot; the details a little larger than life (the cables 0.7 m thick, the trees 15 m) so they read from the course
     toonRange('toon_range_skiresort', 'Bergskedja: Skidorten (målad)', 'skiresort', 397, { icon: '⛷️', fileSizeMB: 3.0 });
+    // the mesa: flat-topped red tables with sheer cliffs in horizontal rock layers, standing on pale talus, with buttes and spires between;
+    // the desert worlds only, with a palette of its own (its winter picture puts snow on the tops and the floor)
+    toonRange('toon_range_mesa', 'Bergskedja: Mesa (målad)', 'mesa', 228, {
+        icon: '🏜️', fileSizeMB: 3.0, biomes: ['DESERT'], seasonPalettes: { winter: 'mountains/toon-range-mesa-palette-winter.png?v=1' }
+    });
+    // the second mesa: lower canyon country, a few small tables and many buttes (the desert mood puts it on the sides)
+    toonRange('toon_range_mesa-b', 'Bergskedja: Mesa B (målad, buttes)', 'mesa-b', 164, {
+        icon: '🏜️', fileSizeMB: 2.6, biomes: ['DESERT'], seasonPalettes: { winter: 'mountains/toon-range-mesa-palette-winter.png?v=1' }
+    });
     // the same models as the automatic shore plants (arcade-shore.js): shoreDecor types are drawn from window.shoreDecor, not from
     // placedTrees, so they are never saved, never hit by the ball and never picked in the editor, and the catalogue does not list them
     ['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'].forEach(function (src) {
@@ -10190,7 +10199,7 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=22"></script>
+<script src="arcade-load.js?v=23"></script>
 <script>
     
     let isFlying = false;

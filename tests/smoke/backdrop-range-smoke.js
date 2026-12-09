@@ -35,8 +35,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
         oldOak: window.savedPropBrightness('toon_oak', 0.15), oldStone: window.savedPropBrightness('toon_stone', 0), setByHand: window.savedPropBrightness('toon_oak', 0.6), none: window.savedPropBrightness('toon_oak') };
       return { ranges: ranges, shelf: shelf, placed: placed, sides: sides, depth: depth, fog: window.getSceneryMaxRadius(), bright: bright };
     });
-    check('four painted ranges in the registry', r.ranges.join() === 'toon_range_alps,toon_range_highland,toon_range_fjord,toon_range_skiresort', r.ranges.join());
-    check('each is on the backdrop shelf', r.ranges.length === 4 && ['Alperna', 'Högland', 'Fjordväggar', 'Skidorten'].every(function (n) { return r.shelf.some(function (t) { return t.indexOf(n) >= 0; }); }));
+    check('six painted ranges in the registry', r.ranges.join() === 'toon_range_alps,toon_range_highland,toon_range_fjord,toon_range_skiresort,toon_range_mesa,toon_range_mesa-b', r.ranges.join());
+    check('the green ones are on the backdrop shelf', ['Alperna', 'Högland', 'Fjordväggar', 'Skidorten'].every(function (n) { return r.shelf.some(function (t) { return t.indexOf(n) >= 0; }); }));
+    check('the desert mesas are not, on a green course', !r.shelf.some(function (t) { return t.indexOf('Mesa') >= 0; }), r.shelf.join('|'));
     check('"Runt om hela": four ranges, one on each side', r.placed.length === 4 && r.sides === 'ENSW', r.sides);
     check('each faces the plate', r.placed.every(function (p) { return p.facing; }), JSON.stringify(r.placed));
     check('each stands clear of the plate and beyond the forest', r.placed.every(function (p) { return !p.covers && p.gap >= 20 + r.depth; }), JSON.stringify(r.placed.map(function (p) { return p.gap; })) + ' depth ' + r.depth);
