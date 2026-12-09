@@ -1125,13 +1125,10 @@ def build_toon_oak(leaf_png, bark_jpg):
     return trunk, crown, tri, len(F) // 2
 
 # ─── a cartoon birch and a cartoon spruce (--species=toonbirch / toonspruce → toon-birch.glb / toon-spruce.glb) ───────────────
-# The cartoon oak's recipe with other shapes: each card is a clump of brush dabs in three flat tones with the light from above, rendered
-# unlit, a jagged rim where the dabs stick out, and a few painted leaves with a dark outline. The birch: light yellow-green clumps that
-# hang from its thin branches (a column of lobes, its dabs falling down, small triangular leaves), white bark with bold black dashes.
+# painted_clump: a picture of brush dabs in flat tones with the light from above, rendered unlit (the spruce's boughs; the leaf sprays
+# use it with no dabs, only their leaves). The birch: white bark with bold black dashes, its crown see "The birch rebuilt" below.
 # The spruce (Norway spruce): a narrow cone of drooping boughs in whorls up a straight trunk, each bough a dark blue-green wedge, wide at
 # the trunk and pointed at its tip, its dabs laid like needles in a herringbone along the twig; seen from the side the boughs make tiers.
-TOON_BIRCH_TONES = ('#345e2c', '#548a3a', '#7fae4c', '#a8c96a')   # a little olive: not lime against the rough
-TOON_SPRUCE_TONES = ('#163a2d', '#24553c', '#38714a', '#58925a')
 
 
 def painted_clump(path, rnd, circles, tones, ink, dabs, stroke, leaves=None, light=(-0.35, 0.75, 0.55), dab_w=0.34):
@@ -1192,52 +1189,6 @@ def painted_clump(path, rnd, circles, tones, ink, dabs, stroke, leaves=None, lig
     render_ortho(path, 1.0, 1024, 1024)
 
 
-def birch_leaf_shape(L, rnd):
-    """A birch leaf in outline: triangular-ovate, pointed, finely toothed (flat; the painted fill and the ink round it)."""
-    def width(u):
-        if u < 0.1:
-            return L * 0.03
-        uu = (u - 0.1) / 0.9
-        return L * 0.34 * math.sin(math.pi * min(1.0, uu * 1.04)) ** 0.7 * (1.3 - 0.75 * uu) * (1 - 0.1 * abs(math.sin(math.pi * uu * 7)))
-    v, f, _ = strip_leaf(L, width, lambda u, w: hexc('#000000'), nu=14, nv=2, cup=0.0)
-    return v, f
-
-
-def render_toon_birch_clump(variant, path):
-    """A hanging clump: its twig at the top edge, a column of lobes swaying down, wider in the middle, dabs falling down and out."""
-    rnd = random.Random(6000 + variant)
-    sway = rnd.uniform(-0.08, 0.08)
-    circles = []
-    for k, (y, r) in enumerate(((0.3, 0.12), (0.1, 0.19), (-0.12, 0.2), (-0.32, 0.14))):
-        circles.append((Vector((sway * (k / 3.0) ** 1.5 * 2 + rnd.uniform(-0.03, 0.03), y + rnd.uniform(-0.02, 0.02), 0)), r * rnd.uniform(0.9, 1.08)))
-    for k in range(1 + rnd.randint(0, 2)):              # a side lobe or two
-        y = rnd.uniform(-0.2, 0.15)
-        side = 1 if rnd.random() < 0.5 else -1
-        circles.append((Vector((side * rnd.uniform(0.17, 0.24), y, 0)), rnd.uniform(0.1, 0.14)))
-
-    def stroke(x, y, c, r, edge, rnd):
-        if edge > 0.82:
-            return math.atan2(y - c.y, x - c.x) * 0.6 - math.pi / 2 * 0.4 + rnd.uniform(-0.35, 0.35), rnd.uniform(0.06, 0.1)
-        return -math.pi / 2 + 0.7 * (x - c.x) / r + rnd.uniform(-0.4, 0.4), rnd.uniform(0.045, 0.07)
-
-    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
-        for k in range(26):                          # small leaves hanging out of the rim and lying on the lit side
-            x, y = rnd.uniform(-0.38, 0.38), rnd.uniform(-0.44, 0.3)
-            b = dome(x, y)
-            if not b:
-                continue
-            h, c, r, dist = b
-            if dist / r < 0.6 and rnd.random() < 0.6:
-                continue
-            dv = Vector((x - c.x, y - c.y, 0)).normalized() if dist > 1e-3 else Vector((0, -1, 0))
-            dirv = (dv * 0.5 + Vector((0, -1, 0)) + Vector((rnd.uniform(-0.3, 0.3), 0, 0))).normalized()
-            Lf = rnd.uniform(0.06, 0.085)
-            add_leaf(birch_leaf_shape(Lf, rnd), Vector((x, y, 0)) - dirv * Lf * 0.2, dirv, h + 0.03, tone_for(Vector((dv.x, dv.y, 0.5))), rib=False)
-        tw = strip_leaf(0.2, lambda u: 0.006 * (1 - 0.6 * u), lambda u, v: ink, nu=4, nv=1, cup=0.0)   # the twig it hangs from
-        place_leaf(V, F, C, tw, circles[0][0] + Vector((0, 0.19, 0.5)), Vector((sway * 0.3, -1, 0)), 0.0)
-    painted_clump(path, rnd, circles, TOON_BIRCH_TONES, '#26461c', 1000, stroke, leaves)
-
-
 def render_toon_spruce_bough(variant, path):
     """A bough from above: the trunk end at the bottom edge, its tip at the top; a wedge of lobes, wide at the trunk, pointed at the tip;
     dabs like needles, slanting out and forward from the twig in the middle (a herringbone); a dark twig down the middle."""
@@ -1258,7 +1209,15 @@ def render_toon_spruce_bough(variant, path):
             out = math.atan2(y - c.y, x - c.x)
             return 0.5 * ang + 0.5 * out + rnd.uniform(-0.2, 0.2), rnd.uniform(0.09, 0.14)
         return ang + rnd.uniform(-0.15, 0.15), rnd.uniform(0.06, 0.09)
-    painted_clump(path, rnd, circles, TOON_SPRUCE_TONES, '#0f2a20', 1700, stroke, None, dab_w=0.17)
+    painted_clump(path, rnd, circles, SPRUCE_LEVELS[variant], ('#06140e', '#0a1d14', '#0f2a20', '#163628')[variant], 1700, stroke, None, dab_w=0.17)
+    # (2026-12) dark at the trunk end, light at the tip: from the side each whorl shows a lit outer rim over a shaded inside (tiers)
+    from PIL import Image
+    import numpy as np
+    im = np.asarray(Image.open(path).convert('RGBA')).astype(np.float32)
+    h = im.shape[0]
+    f = 0.5 + 0.6 * (1.0 - np.arange(h, dtype=np.float32) / (h - 1)) ** 0.8     # row 0 is the picture's top: the bough's tip
+    im[..., :3] = np.clip(im[..., :3] * np.minimum(f, 1.08)[:, None, None], 0, 255)
+    Image.fromarray(im.astype(np.uint8), 'RGBA').save(path)
 
 
 def make_toon_birch_bark():
@@ -1305,28 +1264,6 @@ def push_card_rect(V, F, UV, N, q, a, b, sa, sb, cell, sn):
             UV.append((u0 + (cx + 1) / 4, v0 + (cy + 1) / 4))
             N.append(sn)
         F.append((o, o + 1, o + 2, o + 3) if side == 1 else (o, o + 3, o + 2, o + 1))
-
-
-def toon_birch_cards(tips, rnd):
-    """Hanging clumps: the picture's top (its twig) at the tip, mostly upright; the bigger tips get two crossed cards."""
-    V, F, UV, N = [], [], [], []
-    c = crown_centre(tips, 0.8)
-    up = Vector((0, 0, 1))
-    for p, d, w in tips:
-        if w < 1.0 and rnd.random() < 0.35:
-            continue
-        az0 = rnd.uniform(0, 6.28)
-        for k in range(2 if w >= 1.0 else 1):
-            s = rnd.uniform(2.0, 2.7) * (0.85 + 0.2 * w)
-            az = az0 + k * math.pi / 2
-            a = Vector((math.cos(az), math.sin(az), 0))
-            nrm = up.cross(a)
-            tilt = rnd.uniform(-0.45, 0.45)
-            b = (up * math.cos(tilt) + nrm * math.sin(tilt)).normalized()
-            q = p + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.3, 0.3))) * 0.3 - b * s * 0.4
-            out = (q - c).normalized()
-            push_card(V, F, UV, N, q, a, b, s, rnd.randint(0, 3), (out * 0.75 + up * 0.45).normalized())
-    return V, F, UV, N
 
 
 # The three spruces: A the dense, even cone; B taller and slender, sparser, with a few gaps between the whorls and longer boughs on one
@@ -1396,6 +1333,10 @@ def toon_spruce_cards(extra, rnd):
     boughs, tops = extra
     V, F, UV, N = [], [], [], []
     up = Vector((0, 0, 1))
+    ztop = max(top.z for top, sc in tops)
+
+    def t_of(p):                                         # the bough's height up the crown, 0 at the foot, 1 at the top
+        return max(0.0, min(1.0, (p.z - 1.3) / max(1.0, ztop - 2.2)))
     for p, d, horiz, BL in boughs:
         for k in range(2 if BL > 1.4 else 1):
             dd = d
@@ -1407,11 +1348,11 @@ def toon_spruce_cards(extra, rnd):
             sb = BL * 1.12
             sa = sb * rnd.uniform(0.82, 0.95)
             q = p + dd * (sb * 0.5 - 0.15) - up * 0.05 * k
-            push_card_rect(V, F, UV, N, q, a, dd, sa, sb, rnd.randint(0, 3), sn)
+            push_card_rect(V, F, UV, N, q, a, dd, sa, sb, spruce_level(t_of(p), k, rnd), sn)
     for top, sc in tops:                                 # the top: three crossed upright boughs, their pointed tips at the top
         for k in range(3):
             a = Vector((math.cos(k * math.pi / 3 + 0.4), math.sin(k * math.pi / 3 + 0.4), 0))
-            push_card_rect(V, F, UV, N, top - up * 1.45 * sc, a, up, 1.25 * sc, 2.9 * sc, rnd.randint(0, 3), (up * 0.35 + up.cross(a) * 0.65).normalized())
+            push_card_rect(V, F, UV, N, top - up * 1.45 * sc, a, up, 1.25 * sc, 2.9 * sc, 3 if k else 2, (up * 0.35 + up.cross(a) * 0.65).normalized())
     return V, F, UV, N
 
 
@@ -1420,7 +1361,7 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     rnd = random.Random(SEED * 61 + len(sp))
     if sp == 'toonbirch':
         T, extra = grow_birch(random.Random(SEED * 17 + len('birch')))     # the birch's trunk and branches
-        cards = toon_birch_cards
+        cards = toon_birch_cards2
     elif sp == 'toonleaf':
         T, extra = grow_leaftree(rnd)
         cards = toon_leaf_cards2
@@ -1750,7 +1691,7 @@ def _leaf_col(lv, shade, fold=True, rib=True):
     return col
 
 
-def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=None):
+def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=None, droop=0.0):
     """A round spray of n leaves of the given shape (no outline), as the lush tree's: back leaves drawn first and darker."""
     rnd = random.Random(seed + variant)
     lv = [hexc(h) for h in levels[variant]]
@@ -1762,6 +1703,8 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=N
             e = math.sqrt(rnd.random())
             out = Vector((math.cos(a), math.sin(a), 0))
             dirv = (out * (0.35 + 0.9 * e) + Vector((rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), 0))).normalized()
+            if droop:                                    # (the birch) the leaves hang: their tips pulled down the picture
+                dirv = (dirv + Vector((0, -droop, 0))).normalized()
             items.append((rnd.random(), out * spread * e, dirv, rnd.uniform(*Lr) * (1.0 - 0.1 * e)))
         for i, (front, p, dirv, L) in enumerate(sorted(items, key=lambda t: t[0])):
             shade = 0.72 + 0.4 * front + rnd.uniform(-0.06, 0.06)
@@ -1772,6 +1715,12 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=N
                         return L * 0.02
                     uu = (u - 0.08) / 0.92
                     return L * (k + 0.08) * math.sin(math.pi * min(1.0, 0.18 + uu * 0.84)) ** 0.5 * (1.35 - 1.05 * uu)
+            elif shape == 'birch':                       # a birch leaf: triangular-ovate, pointed, finely toothed
+                def width(u, L=L, k=k):
+                    if u < 0.1:
+                        return L * 0.03
+                    uu = (u - 0.1) / 0.9
+                    return L * (k + 0.02) * math.sin(math.pi * min(1.0, uu * 1.04)) ** 0.7 * (1.3 - 0.75 * uu) * (1 - 0.1 * abs(math.sin(math.pi * uu * 7)))
             elif shape == 'oak':                         # an oak leaf: rounded lobes down both sides, wider toward the tip
                 def width(u, L=L, k=k):
                     if u < 0.08:
@@ -1785,11 +1734,58 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=N
                         return L * 0.02
                     uu = (u - 0.07) / 0.93
                     return L * k * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.7 * (1.15 - 0.45 * uu)
-            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape == 'oak' else 8, nv=4, cup=0.0)
+            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape in ('oak', 'birch') else 8, nv=4, cup=0.0)
             place_leaf(V, F, C, leaf, Vector((p.x, p.y, 0.4 + 0.002 * i)) - dirv * L * 0.45, dirv, 0.0)
         if extra:                                        # drawn on top of every leaf (the flowering bush's blossoms)
             extra(V, F, C, rnd, 0.4 + 0.002 * n + 0.01)
     painted_clump(path, rnd, [(Vector((0, 0, 0)), 0.3)], ('#000000',) * 4, '#000000', 0, bush_stroke, leaves)
+
+
+# The birch rebuilt in the lush tree's way (2026-12): small toothed birch leaves without an outline hanging down the card, four levels of
+# light baked in, a light yellow-green; the crown's masses are the branch tips grouped (k-means) into narrow, tall lumps up the trunk.
+# No cardSpin: the leaves keep hanging. (The first birch, hanging painted clumps of lobes, read as bunches of grapes.)
+BIRCH_LEVELS = (('#1c3215', '#25411b', '#2f5022'), ('#2f5121', '#3c6429', '#4a7832'),
+                ('#4a7a2e', '#5b8f37', '#6fa342'), ('#6a9a36', '#80b043', '#99c354'))
+
+
+def render_birch_spray(variant, path):
+    leaf_spray(path, 9400, BIRCH_LEVELS, variant, 64, (0.1, 0.135), 0.32, 'birch', droop=0.9)
+
+
+def birch_masses(tips, rnd, k=11):
+    """The birch's branch tips grouped into k lumps (k-means, a fixed start), each round its group's middle, 1.3-1.9 m."""
+    pts = [p + d * 0.3 for p, d, w in tips]
+    order = sorted(range(len(pts)), key=lambda i: (pts[i].z, math.atan2(pts[i].y, pts[i].x)))
+    cent = [pts[order[int((m + 0.5) * len(pts) / k)]].copy() for m in range(k)]
+    for _ in range(20):
+        groups = [[] for _ in range(k)]
+        for q in pts:
+            groups[min(range(k), key=lambda m: (q - cent[m]).length_squared)].append(q)
+        cent = [sum(g, Vector()) / len(g) if g else cent[m] for m, g in enumerate(groups)]
+    out = []
+    for m, g in enumerate(groups):
+        if g:
+            spread = sorted((q - cent[m]).length for q in g)[int(len(g) * 0.75) if len(g) > 1 else 0]
+            out.append((cent[m], max(1.3, min(1.9, spread + 0.5))))
+    return out
+
+
+def toon_birch_cards2(tips, rnd):
+    """The birch's lumps filled as the lush tree's crown, each a little taller than wide (squash 1.25)."""
+    return toon_dense_cards(birch_masses(tips, rnd), rnd, density=24.0, size=(1.15, 1.45), depth_k=1.0, low_k=0.05, squash=1.25)
+
+
+# The spruces rebuilt (2026-12): the same boughs and the same painted needles, but the atlas's four cells are four levels of light (the
+# bough painted in four tone sets, each darker at the trunk end and lighter at the tip) and each bough takes the level of where it
+# sits: lighter high up, darker low down and on the second (lower) card of a long bough, with a little jitter, so the cone has lit
+# tiers and a dark inside. (The first spruces had one tone set: the whole tree one even mid green.)
+SPRUCE_LEVELS = (('#081a13', '#0e261c', '#153226', '#1e3d2e'), ('#11301f', '#18412b', '#225537', '#2f6644'),
+                 ('#1c4d34', '#286343', '#377a53', '#4b8f64'), ('#2f6a47', '#3f8257', '#55996a', '#71b07f'))
+
+
+def spruce_level(t, k, rnd):
+    lit = 0.12 + 0.78 * t - 0.35 * k + rnd.uniform(-0.15, 0.15)
+    return 0 if lit < 0.2 else (1 if lit < 0.45 else (2 if lit < 0.7 else 3))
 
 
 # The oak and the broadleaf tree rebuilt in the lush tree's way (2026-12): their own skeletons and masses, the crown many small cards of
@@ -2666,7 +2662,7 @@ def build_toon_shore(sp):
 
 
 TOON_DEF = {
-    'toonbirch': dict(render=render_toon_birch_clump, bark=make_toon_birch_bark, H=13.0),
+    'toonbirch': dict(render=render_birch_spray, bark=make_toon_birch_bark, H=13.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
     'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),

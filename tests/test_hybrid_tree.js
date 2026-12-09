@@ -27,8 +27,8 @@ const SPECIES = [
   ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
   ['hybrid_palm', 'hybrid-palm', 'palm', 800],
   ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (lobed leaves, light baked per card)
-  ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (hanging painted clumps)
-  ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls)
+  ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (narrow lumps of small hanging leaves)
+  ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls, four levels of light)
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
   ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of leaf-spray cards that face the camera)
