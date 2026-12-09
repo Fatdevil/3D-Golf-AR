@@ -1237,3 +1237,12 @@ Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m),
   - **Filen** är 3,0 MB och har cirka 27 000 trianglar.
 - **Test:** `npm run smoke:backdrop`.
 - **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.
+
+## Ljusstyrka när man ställer ut modeller (2026-12)
+Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda modeller används den i `loadAsset` (0 eller 0,15), och för molnmodeller är det Admins "Brightness Boost". Det är aldrig en multiplikator.
+
+**Felet:** katalogen (`getPlacementParams`) och bakgrundskartan (`backdrop.js` create) använde ändå värdet som multiplikator för inbyggda modeller. Målade träd ställdes därför ut med 15 % ljusstyrka och blev nästan svarta, och målade stenar och bergskedjor blev svarta (0).
+
+**Rättningen:**
+- Båda ställer nu ut med `placeBrightness` om redigeringspanelen har sparat ett värde, annars med 1.
+- När en bana laddas (`savedPropBrightness` i `arcade-library.js`, anropad från `arcade-load.js`) ritas en inbyggd modell med full ljusstyrka (1) om den sparats med exakt registrets värde och det värdet är högst 0,15. Ett värde som satts för hand behålls.

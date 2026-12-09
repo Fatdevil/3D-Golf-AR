@@ -128,6 +128,16 @@
         return idx;
     };
 
+    // The brightness of a saved prop, as loaded (arcade-load.js). Until 2026-12 the catalogue placed a built-in prop at its registry
+    // `brightness` (the material boost, 0 or 0.15) as the multiplier, so painted trees came out nearly black and painted rocks black; a
+    // built-in saved at exactly that value is taken as that mistake and drawn at 1. Any other value (set in the edit panel) is kept.
+    window.savedPropBrightness = function (type, b) {
+        if (b === undefined || b === null || !isFinite(b)) return 1.0;
+        const reg = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        if (reg && !reg.isCloud && reg.placeBrightness === undefined && reg.brightness !== undefined && b <= 0.15 && Math.abs(b - reg.brightness) < 1e-6) return 1.0;
+        return b;
+    };
+
     window.getPlacementParams = function(type) {
         let finalType = type || window.currentNatureType;
         if (window.propsMixEnabled && window.selectedNatureTypes && window.selectedNatureTypes.length > 0) {
@@ -158,11 +168,11 @@
         
         let reg = window.ASSET_REGISTRY[finalType];
         let yOff = reg && reg.yOffset !== undefined ? reg.yOffset : 0.0;
-        // How bright a newly placed prop is (a multiplier, 1 = as the model is). A cloud asset's saved `brightness` is the admin page's
-        // "Brightness Boost" (-0.5 to 1, default 0.1: a little extra light on the model), not a multiplier: used as one it made every new
-        // tree 10 % bright, nearly black. Only a default saved from the edit panel (placeBrightness) sets the multiplier of a cloud asset.
-        let bright = reg && reg.placeBrightness !== undefined ? reg.placeBrightness
-                   : (reg && !reg.isCloud && reg.brightness !== undefined ? reg.brightness : 1.0);
+        // How bright a newly placed prop is (a multiplier, 1 = as the model is). The registry's `brightness` is never that: a cloud asset's
+        // is the admin page's "Brightness Boost" (-0.5 to 1, default 0.1), a built-in's the same boost on its material (loadAsset: 0 or
+        // 0.15); used as a multiplier it made every new tree 10-15 % bright and a painted rock or mountain 0, black. Only a default saved
+        // from the edit panel (placeBrightness) sets the multiplier.
+        let bright = reg && reg.placeBrightness !== undefined ? reg.placeBrightness : 1.0;
         
         return { type: finalType, scale: scale, rot: rot, yOffset: yOff, brightness: bright };
     };

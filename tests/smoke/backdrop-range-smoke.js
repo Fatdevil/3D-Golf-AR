@@ -27,16 +27,21 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
         const f = Math.atan2(-o.x, -o.z), d = Math.atan2(Math.sin(o.rot - f), Math.cos(o.rot - f));
         const poly = window.Backdrop.outline(o);
         const gap = poly ? Math.min.apply(null, poly.map(function (p) { return Math.hypot(Math.max(0, Math.abs(p[0]) - half), Math.max(0, Math.abs(p[1]) - half)); })) : -1;
-        return { x: Math.round(o.x), z: Math.round(o.z), facing: Math.abs(d) < 1e-6, gap: Math.round(gap), covers: window.Backdrop.coversPlate(o) };
+        return { x: Math.round(o.x), z: Math.round(o.z), facing: Math.abs(d) < 1e-6, gap: Math.round(gap), covers: window.Backdrop.coversPlate(o), b: o.brightness };
       });
       const sides = placed.map(function (p) { return window.SurroundVeg.sideAt(p.x, p.z); }).sort().join('');
-      return { ranges: ranges, shelf: shelf, placed: placed, sides: sides, depth: depth, fog: window.getSceneryMaxRadius() };
+      const bright = { oak: window.getPlacementParams('toon_oak').brightness, stone: window.getPlacementParams('toon_stone').brightness,
+        oldOak: window.savedPropBrightness('toon_oak', 0.15), oldStone: window.savedPropBrightness('toon_stone', 0), setByHand: window.savedPropBrightness('toon_oak', 0.6), none: window.savedPropBrightness('toon_oak') };
+      return { ranges: ranges, shelf: shelf, placed: placed, sides: sides, depth: depth, fog: window.getSceneryMaxRadius(), bright: bright };
     });
     check('four painted ranges in the registry', r.ranges.join() === 'toon_range_alps,toon_range_highland,toon_range_fjord,toon_range_skiresort', r.ranges.join());
     check('each is on the backdrop shelf', r.ranges.length === 4 && ['Alperna', 'Högland', 'Fjordväggar', 'Skidorten'].every(function (n) { return r.shelf.some(function (t) { return t.indexOf(n) >= 0; }); }));
     check('"Runt om hela": four ranges, one on each side', r.placed.length === 4 && r.sides === 'ENSW', r.sides);
     check('each faces the plate', r.placed.every(function (p) { return p.facing; }), JSON.stringify(r.placed));
     check('each stands clear of the plate and beyond the forest', r.placed.every(function (p) { return !p.covers && p.gap >= 20 + r.depth; }), JSON.stringify(r.placed.map(function (p) { return p.gap; })) + ' depth ' + r.depth);
+    check('placed at full brightness (the registry brightness is a material boost, not a multiplier)', r.placed.every(function (p) { return p.b === 1; }), JSON.stringify(r.placed.map(function (p) { return p.b; })));
+    check('the catalogue places built-in props at full brightness, and old saves at the boost value load at 1 (a hand-set value stays)',
+      r.bright.oak === 1 && r.bright.stone === 1 && r.bright.oldOak === 1 && r.bright.oldStone === 1 && r.bright.setByHand === 0.6 && r.bright.none === 1, JSON.stringify(r.bright));
     check('the fog is pushed out past them', r.fog > 1200, String(Math.round(r.fog)));
     const nat = await page.evaluate(function () {
       window.Backdrop.close && window.Backdrop.close();
