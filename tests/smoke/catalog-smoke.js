@@ -186,7 +186,7 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
       return r;
     });
     // the cartoon oak faces its cards to the camera too (since 2026-12 a few big single-sided cards over big masses: nothing to fold);
-    // the birch's cards are in the file twice (front and back), the second copy is folded away (hung where the first one is)
+    // the birch's cards (2026-12: single-sided leaf sprays, as the oak's) face the camera, none folded away (no back copies)
     const fo = await page.evaluate(function () {
       const r = {};
       ['toon_oak', 'toon_birch'].forEach(function (t) {
@@ -200,7 +200,7 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
       return r;
     });
     check('the cartoon oak: its few big cards face the camera, each once, and face the sun in the shadow pass', fo.toon_oak && fo.toon_oak.cards > 40 && fo.toon_oak.folded === 0 && fo.toon_oak.depthMat, JSON.stringify(fo.toon_oak));
-    check('the cartoon birch: its cards face the camera, each card once (the back copy folded away)', fo.toon_birch && fo.toon_birch.cards > 100 && fo.toon_birch.folded * 2 === fo.toon_birch.cards && fo.toon_birch.depthMat, JSON.stringify(fo.toon_birch));
+    check('the cartoon birch: its cards face the camera, each once, and face the sun in the shadow pass', fo.toon_birch && fo.toon_birch.cards > 100 && fo.toon_birch.folded === 0 && fo.toon_birch.depthMat, JSON.stringify(fo.toon_birch));
     check('the painted broadleaf tree: its leaf cards face the camera (centre and corners), the bark does not, and they face the sun in the shadow pass', fc.leaf === 1 && fc.bark >= 1 && fc.depthMat && fc.shadowSide === 2 && fc.corner > 0.6 && fc.corner < 2, JSON.stringify(fc));
     check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; on the birch (whose cards face the camera), not on the spruce', cs.oak === 1 && cs.spruce === 0 && cs.birchCards === 1 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
     // the rest of this test counts the mocked library: the built-in models are taken out
