@@ -79,8 +79,41 @@
     return clip(clip(poly, 1, y0), -1, y1);
   }
 
-  // mesh: { positions: [x,y,z, ...], indices?: [i, ...] } (no indices: every three positions are a triangle), in the model's own units
-  // opts: { targetHeight, bbox?: { min: [x,y,z], max: [x,y,z] }, slices? }. bbox is what the game normalises with (three.js Box3 of the model).
+  // The trunk from the wood alone (opts.wood, a tree whose file keeps its bark apart from its leaf cards: mesh.woodIndices). The bands above
+  // only see where the whole model is thin, so a crown that hangs below the fork (a weeping tree, a lumpy crown with low lobes) cut the trunk
+  // short (the ball went through the wood inside the crown as if through leaves), and a low branch or low leaves could make it fat. Here the
+  // wood is sliced finely on its own: the radius is the middle of the wood's bands from 0.5 m (above a flared foot) to the fork, and the
+  // trunk reaches up to the fork, the first band where the wood spreads wider than twice that radius (and 0.3 m more), even inside the crown
+  // (at most 0.7 of the height).
+  var WOOD_DY = 0.25, WOOD_MAX = 0.7;
+  function woodTrunk(P, idx, wIdx, H) {
+    var nb = Math.max(4, Math.ceil(H / WOOD_DY)), dyw = H / nb, wb = [], k;
+    for (k = 0; k < nb; k++) wb.push([]);
+    for (var t = 0; t + 2 < wIdx.length; t += 3) {
+      var A = P(wIdx[t]), B = P(wIdx[t + 1]), C = P(wIdx[t + 2]), lo = Math.min(A[1], B[1], C[1]), hi = Math.max(A[1], B[1], C[1]);
+      var k0 = Math.max(0, Math.floor(lo / dyw)), k1 = Math.min(nb - 1, Math.floor(hi / dyw));
+      for (k = k0; k <= k1; k++) {
+        var poly = (k0 === k1) ? [A, B, C] : clipToBand([A, B, C], k * dyw, (k + 1) * dyw);
+        for (var q = 0; q < poly.length; q++) wb[k].push([poly[q][0], poly[q][2]]);
+      }
+    }
+    var circ = wb.map(function (b) { return b.length ? enclosingCircle(hull(b)) : null; });
+    var b0 = Math.min(nb - 1, Math.ceil(0.5 / dyw));
+    if (!circ[b0]) return null;
+    var ref = [];   // the reference radius: the wood's bands from 0.5 m to 1.5 m (or up to the first gap)
+    for (k = b0; k < nb && circ[k] && k * dyw < 1.5; k++) ref.push(circ[k].r);
+    ref.sort(function (p, q) { return p - q; });
+    var r0 = ref[Math.floor((ref.length - 1) / 2)], top = b0, rs = [], tx = 0, tz = 0;
+    while (top < nb && circ[top] && circ[top].r <= Math.max(2 * r0, r0 + 0.3)) { rs.push(circ[top].r); tx += circ[top].x; tz += circ[top].z; top++; }
+    if (!rs.length) return null;
+    rs.sort(function (p, q) { return p - q; });
+    // a trunk that runs up through the whole crown (a columnar tree) is thin near the top, where the ball meets leaves anyway: at most WOOD_MAX
+    return { r: rs[Math.floor((rs.length - 1) / 2)], cx: tx / rs.length, cz: tz / rs.length, h: Math.min(top * dyw, WOOD_MAX * H), guessed: false, fromWood: true };
+  }
+
+  // mesh: { positions: [x,y,z, ...], indices?: [i, ...], woodIndices? } (no indices: every three positions are a triangle), in the model's own units
+  // opts: { targetHeight, bbox?: { min: [x,y,z], max: [x,y,z] }, slices?, wood? }. bbox is what the game normalises with (three.js Box3 of the
+  // model). wood: take the trunk from mesh.woodIndices (woodTrunk) when the file has them; the profile's trunk then says fromWood: true.
   function fit(mesh, opts) {
     opts = opts || {};
     var pos = mesh.positions, idx = mesh.indices, nv = Math.floor(pos.length / 3);
@@ -138,6 +171,10 @@
       trunk = { r: Math.max(0.12 * rMax, 0.05), cx: slices[0].cx, cz: slices[0].cz, h: 0.4 * H, guessed: true };
     }
     var crownY = stemEnd >= 1 ? slices[stemEnd - 1].y1 : 0;
+    if (opts.wood && mesh.woodIndices && mesh.woodIndices.length >= 3) {
+      var wt = woodTrunk(P, idx, mesh.woodIndices, H);
+      if (wt) trunk = wt;
+    }
 
     var reach = Math.hypot(trunk.cx, trunk.cz) + trunk.r;
     var out = [];
@@ -148,7 +185,8 @@
     }
     return {
       type: 'profile', height: round3(H), reach: round3(reach), crownY: round3(crownY),
-      trunk: { r: round3(trunk.r), cx: round3(trunk.cx), cz: round3(trunk.cz), h: round3(trunk.h), guessed: trunk.guessed },
+      trunk: trunk.fromWood ? { r: round3(trunk.r), cx: round3(trunk.cx), cz: round3(trunk.cz), h: round3(trunk.h), guessed: false, fromWood: true }
+        : { r: round3(trunk.r), cx: round3(trunk.cx), cz: round3(trunk.cz), h: round3(trunk.h), guessed: trunk.guessed },
       slices: out, triangles: used
     };
   }

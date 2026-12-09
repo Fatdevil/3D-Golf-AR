@@ -487,7 +487,7 @@ Eken såg lime och nästan självlysande ut. Två ändringar:
 ### Målat lövträd med kort som vänder sig mot kameran (`--species=toonleaf` → `trees/toon-leaf.glb`, `toon_leaf`, 2026-12)
 Det "fluffiga" trädet från stiliserade spel.
 
-**Byggaren** (`grow_leaftree`, `toon_leaf_cards`, `render_toon_leaf_clump`):
+**Byggaren** (`grow_leaftree`; korten och klumpbilden nedan är ersatta, se *Eken och lövträdet ombyggda*):
 - En kort stam (2,7 m) som grenar sig i ett lem per massa.
 - Kronan är 5 stora runda massor som aldrig ritas: en överst (r 3,0) och fyra i en ring (r 2,7–3,1). Förut var de 8 och mindre; kronan såg då ut som många små bollar (ändrat 2026-12, som buskarna).
 - Massornas yta täcks av få, stora enkelsidiga målade kort (ca 65, 2,9–3,4 m, nästan massans storlek), fördelade som en Fibonacci-sfär med lite slump. En massa läser då som en mjuk boll.
@@ -515,7 +515,64 @@ Det "fluffiga" trädet från stiliserade spel.
 
 **Den tecknade eken** har också `faceCards: true` (2026-12). Det tog bort "tallrikarna", de lutande korten högst upp som syntes från kanten. Ett kort som finns två gånger i filen (fram och bak, som björkens) viks ihop: det andra kortet med samma mitt och samma bildruta får hörnen i mitten, så att varje kort ritas en gång.
 
-**Eken som få stora massor med lövkant** (2026-12, som lövträdet och buskarna): grenspetsarna grupperas i sju massor (`toon_oak_masses`, k-medel med fast start, radie 2,1–2,8 m efter gruppens spridning, flyttade 15 % utåt från kronans mitt så att det blir luckor där grenarna syns) och täcks av lövträdets få stora kort (`toon_leaf_cards`, täthet 2,2·r², ca 70, enkelsidiga). Klumpbilden är buskarnas stora lob med små löv i kanten, i ekens toner (`TOON_TONES`). Stammen och grenarna är ekens som förut. Ca 1 880 trianglar.
+**Eken som få stora massor med lövkant** (2026-12, som lövträdet och buskarna; ersatt, se *Eken och lövträdet ombyggda* nedan): grenspetsarna grupperas i sju massor (`toon_oak_masses`, k-medel med fast start, radie 2,1–2,8 m efter gruppens spridning, flyttade 15 % utåt från kronans mitt så att det blir luckor där grenarna syns) och täcks av lövträdets få stora kort (`toon_leaf_cards`, täthet 2,2·r², ca 70, enkelsidiga). Klumpbilden är buskarnas stora lob med små löv i kanten, i ekens toner (`TOON_TONES`). Stammen och grenarna är ekens som förut. Ca 1 880 trianglar.
+
+### Tätt målat lövträd (`--species=toonleafdense` → `trees/toon-leaf-dense.glb`, `toon_leaf_dense`, 2026-12)
+
+En variant av det målade lövträdet, byggd som "fylliga" träd i stiliserade spel: många små kort i stället för några få stora målade bollar. Det gamla `toon_leaf` finns kvar så att de kan jämföras.
+
+- **Massor**: lövträdets stam och fem massor (samma frö), plus fyra mindre kullar på massornas övre utsida så att konturen blir knölig (`grow_leaftree_dense`).
+- **Kort**: ca 560 enkelsidiga kort (1,3–1,75 m) genom det yttre skalet av varje massa, mellan 0,55 och 0,98 av radien och flest nära ytan (`toon_dense_cards`). Kort djupt inne i en annan massa hoppas över. Normalen är massans blandad med kronans (70/30), så ljuset faller över varje massa som över en knöl. Korten vänder sig mot kameran (`faceCards`) och kronan får djup (`crownShade`) som lövträdets.
+- **Atlasen**: fyra lövkvastar (`render_toon_dense_spray`), var och en med en liten solid kärna av penseldrag och ca 95 enskilda blad med mörk kontur och mittnerv. Bladen pekar utåt vid kanten och lite nedåt, så kanten blir taggig och har luckor. De fyra rutorna är fyra ljusnivåer (`TOON_DENSE_LEVELS`: skugga, mellan, ljus, sol), var och en med fyra toner nära varandra.
+- **Ljuset i korten**: ett kort tar ljusnivån från var det sitter på sin massa. Massans normal mot ljus ovanifrån (`SKY`) ger nivån, och den sänks djupare in i skalet och lägre i kronan, med lite slump (±0,06). Varje massa blir då en knöl som är ljus upptill och mörk under, som i referensbilderna, oavsett vad spelets ljus gör ovanpå.
+- Ca 2 040 trianglar (stam 923, krona 1 120) och 0,6 MB. Bygg med `python tools/trees/build_hybrid_tree.py --species=toonleafdense` (ca 1 min på CPU). Träffytan är profilen från filen; kör om anpassningen om trädet byggs om.
+
+### Frodigt målat lövträd A/B/C (`--species=toonlush|toonlushb|toonlushc` → `trees/toon-lush*.glb`, `toon_lush`, 2026-12)
+
+Efter ett stiliserat träd sett ovanifrån i en målad ö-scen: stora enskilda löv utan kontur, en krona som ett moln av knölar i olika storlekar, ljust gulgrön upptill och nästan svart under.
+
+- **Atlasen** (`render_toon_lush_spray`): fyra ljusnivåer (`TOON_LUSH_LEVELS`). Varje ruta är en rund kvast med ca 72 löv som fyller bilden, så att grannkorten går ihop till en massa. Varje löv skuggas från skaft (mörkt) till spets (ljust), med en ljus mittnerv och en mörkare halva. Bladen längre bak ritas först och är mörkare.
+- **Kronan** (`grow_lushtree`): lövträdets stam och massor med ett eget frö per variant, plus 5–8 knölar på 1,3–2,2 m runt om, även låga. Korten är 1,55–1,95 m (`toon_lush_cards`, ca 620 kort), och ljusnivån väljs som för det täta trädet, med starkare mörker inåt och nedåt.
+- **Stammen** är förenklad (`grow_leaftree(..., lite=True)`): samma former med tre sidor färre per rör. Den ger 543 trianglar i stället för 923, eftersom veden knappt syns i en så tät krona. Hela trädet har ca 1 800 trianglar och väger 0,56 MB.
+- **Varianter**: A i katalogen. Att välja trädet placerar A, B eller C slumpvis (`variants`/`variantOf`), så en skog inte ser kopierad ut.
+- **Vridning per kort** (`cardSpin: true` i registret): `addFaceCards(root, { spin })` vrider varje korts hörn i bildens plan med en vinkel från kortets mitt (samma vid varje laddning). Korten vänds fortfarande helt mot kameran, men knippena pekar inte längre åt samma håll på skärmen. Det gäller bara träd vars ljus ligger i korten som helhet (en nivå per kort), eftersom en vriden bild annars får sitt målade ljus från fel håll.
+- **Kostnad** (swiftshader, bara relativt, 144 träd i ett skogsparti): `toon_leaf` +383 ms per bildruta jämfört med inga träd, det täta +533 ms och det frodiga +633 ms (mätt med den gamla stammen på 923 trianglar). Längre bort än 150 m ritas träden ändå som bildkort (`makePropImpostor`).
+
+### Fyra växtformer i det frodiga trädets stil (`FORM_DEF`: `toonpoplar`, `toonwillow`, `toonyoung`, `toonumbrella`, 2026-12)
+
+Det frodiga trädets löv (utan kontur, skuggade från skaft till spets, fyra ljusnivåer i korten) på egna stommar, så att en skog inte bara blir stora runda ekar. Varje form har en egen atlas och en egen stomme:
+
+| Registret | Form | Höjd | Stomme | Löv (atlas) | Trianglar |
+|---|---|---|---|---|---|
+| `toon_poplar` | pelarträd (poppel) | 14 m | rak stam nästan till toppen, korta grenar snett uppåt, massor staplade (bredast under mitten) | små trekantiga löv (`render_poplar_spray`) | ca 840 |
+| `toon_willow` | hängträd (pil) | 11 m | kort, grov stam, fem grenar som välver sig upp och ut, en kupol av punkter som skotten hänger från | hängande skott med smala blad (`render_willow_strands`), ritade ihoptryckta på höjden (`WILLOW_ASPECT` 3) och utsträckta igen av de höga korten | ca 760 |
+| `toon_young` | ungt träd | 5 m | tunn stam, fem tunna grenar, små massor | glesa, luftiga knippen (`render_young_spray`) | ca 390 |
+| `toon_umbrella` | paraplyträd (akacia/pinje) | 9 m | hög bar stam som delar sig vid ca 5 m i fyra grenar som gaffelgrenar sig ut mot kanten | fjäderlika blad: mittnerv med par av småblad (`render_acacia_spray`) | ca 1 260 |
+
+- **Hängträdet** har inga knippen på massor. Kronan är höga kort (`willow_cards`, `push_card_rect_single`) vars bildöverkant sitter i punkten de hänger från. Korten är korta på kupolen och långa på kanten, och gardinen vidgar sig lite nedåt och slutar 1–3 m över marken. Under kanten finns ett mörkare inre kort. Därför har trädet ingen `cardSpin`, eftersom ett skott måste hänga nedåt på skärmen. Bildens topp hålls uppåt av `faceCards`.
+- **Paraplyträdets** massor är tillplattade (`toon_dense_cards(..., squash=0.42)`: kortens läge och normal följer en ellipsoid). Undersidan har färre kort (`under`) och är mörkare (`low_k`).
+- Stammarna har färre sidor per rör, eftersom de är tunna eller dolda. Allt byggs med `python tools/trees/build_hybrid_tree.py --species=<art>` (ca 1 min styck).
+
+### Eken, lövträdet och buskarna ombyggda i det frodiga trädets stil (2026-12)
+De två första målade träden hade få stora målade klumpar: eken såg ut som kålhuvuden med ringar och lövträdet som suddiga bollar, och de passade inte ihop med de nyare träden. Nu fylls båda som det frodiga trädet: många små kort med löv utan kontur, fyra ljusnivåer inbakade (ljust ovanpå, mörkt under och inne i kronan), och varje kort vrids för sig (`cardSpin`).
+- **Eken** (`toonoak`): ekens stam, grenar och sju massor som förut (`toon_oak_masses`), plus fem mindre klumpar utanpå för en knölig kontur (`toon_oak_cards2`). Flikiga eklöv (`leaf_spray` med `shape='oak'`, `render_oak_spray`) i varm olivgrön ton (`OAK_LEVELS`). 2 984 trianglar, 310 kort. Krockformen från veden: stam 0,38 m upp till förgreningen på 3,3 m.
+- **Lövträdet** (`toonleaf`): samma stam och massor (`grow_leaftree`), ovala löv (`render_leaf_spray`) i sval saftgrön ton (`LEAF_LEVELS`), `toon_leaf_cards2`. 1 913 trianglar, 247 kort. Stam 0,25 m upp till 2,8 m.
+- **Det frodiga trädet** fick en mindre limegrön toppnivå och **pelarträdet** ett steg ljusare toner (på avstånd läste det som en svart siluett).
+- De gamla klumpfunktionerna (`render_toon_clump`, `toon_cards`, `render_toon_leaf_clump`, `toon_leaf_cards`, `TOON_TONES`, `TOON_LEAF_TONES`) är borttagna.
+- **Buskarna** (`toonbush`, `toonbushflower`, `toonbushlow`) på samma sätt: samma massor (`grow_bush`), många små kort med ovala löv i en djupare, svalare grön (`BUSH_LEVELS`, `render_bush_spray`, `toon_bush_cards2`: inga kortmitter under 0,45 m, kort som når marken slutar vid den), `cardSpin`. Den blommande har två till tre stora ljusrosa blommor ovanpå lövkorten i de ljusa nivåerna och inga i skuggan (`render_flower_bush_spray`, `FLOWER_BUSH_LEVELS`, `blossom_shape`); fler och mindre blommor blev rosa prickar från tee. 626–647 trianglar, 93–102 kort. De gamla klumpfunktionerna (`bush_clump_circles`, `bush_rim_leaves`, `render_toon_bush_clump`, `render_toon_flower_bush_clump`, `toon_bush_cards`) är borttagna.
+
+### De målade trädens krockform, vind och årstid (2026-12)
+
+- **Stammen ur veden** (`hitbox-fit.js`, `fit(mesh, { wood: true })`, `woodTrunk`). Profilen hittar stammen där hela modellen är smal. När kronan hänger ner under förgreningen (hängträdet, det frodiga trädets låga knölar) slutade stammen därför där löven började. Bollen gick då genom veden inne i kronan som om det vore löv, till exempel i 0,9 m på hängträdet, vars stam är 3 m hög. En låg gren eller låga löv kunde också göra stammen för tjock (pelarträdet fick 0,72 m i radie mot verkliga 0,34 m). Med `wood: true` skivas bara veden, i band om 0,25 m:
+  - **Radien** är mitten av vedens band från 0,5 m (ovanför rotfoten) upp till förgreningen.
+  - **Höjden** går upp till förgreningen, det första band där veden breder ut sig mer än dubbla radien (och 0,3 m till), även inne i kronan. Den är som mest 0,7 av höjden, eftersom en stam genom hela kronan (pelarträdet) är tunn upptill och bollen ändå möter löv där.
+  - **Veden** kommer från `tools/glb-mesh.js` (`woodIndices`): trianglarna i ogenomskinliga material, men bara i en modell som också har alfamaskade lövkort.
+  - **Utan veden** eller utan `wood` blir profilen som förut. Profilen säger `trunk.fromWood: true`, och `tests/test_hybrid_tree.js` anpassar på samma sätt.
+  - Används av `toon_leaf_dense`, `toon_lush` A/B/C, pelar-, häng-, ungt och paraplyträd.
+- **Vinden på kort som vänds mot kameran** (`FACE_CARDS_GLSL`). Vindsvajet (`arcade-wind-sway.js`) och kortvändningen läggs båda in direkt efter `#include <begin_vertex>`, och vinden hamnar före. Kortvändningen satte `transformed = …`, så vinden skrevs över: kronan på alla `faceCards`-träd (lövträdet, eken, björken, buskarna och de nya) stod still i vinden medan stammen svajade under den. Nu flyttar kortvändningen hörnet från dess egen position (`transformed += cardCenter - position + …`), så det som flyttat det förut, vinden, finns kvar. Uppmätt i 35 mph: kronan ändrar lika många bildpunkter mellan två bilder som hybridekens.
+- **Årstid**: de målade träden färgas om av biomens kronfärger (`BIOME_TREE_TINTS` via `propColors`) som andra träd. Tinten färgar efter luminans, så de fyra ljusnivåerna finns kvar: höst rött, orange och gult, vinter frostblått. Bara träd med `keepColors` (kaktusarna, den blommande busken) behåller sina färger. Avlövade vinterträd eller vårblom finns inte, eftersom spelets vinter färgar löven och inte tar bort dem.
+- **Korten på långt håll** (`makePropImpostor`, `TOON_CARD_SUN_GLSL`, `TOON_CARD` i `TOON_LIGHT_GLSL`). Bortom 150 m ritas ett målat träd som ett kort. Kortet lystes som om det vände sig mot kameran, och det stegade ljuset gjorde hela kortet till ett enda steg. Vid middag (solen högt över ett upprätt kort) och med solen bakom trädet blev det skuggsteget (0,6), medan modellens löv, utåtvända som på en boll, behöll sin ljusa topp. Korten var därför 30–40 % mörkare än modellerna, och trädet bytte ton när kameran passerade 150 m. Det gällde också eken och lövträdet. Nu lyses ett målat träds kort (stående och liggande) som om det vände sig mot solen, med ljuset begränsat till mittsteget. Den målade kronan bär redan sitt ljus och sin skugga i lövbilderna. Uppmätt på 165 m, referenshålet, 8 målade träd, kortets ljusstyrka delat med modellens kl 8 / 12 / 17 / 20 / 23: förut 0,57–0,65 / 0,59–1,16 / 0,89–1,17 / 0,83–0,91 / 0,97–1,01, nu 1,12–1,29 / 0,99–1,17 / 1,02–1,17 / som förut / som förut. Realistiska träd (`uPropToon` 0) är orörda.
+- **Realistisk stil** (`?style=real`): de målade träden behåller sin målade tint (`uPropToon`) och passar in mot den realistiska marken; inget ändrat (kontrollerat med skärmbilder, även i AUTUMN).
 
 ### Målad buske och björken med kameravända kort (`--species=toonbush` → `trees/toon-bush.glb`, `toon_bush`, 2026-12)
 - **Busken** är lövträdets recept nära marken: en massa i mitten och en ring av fem till sex runda massor runt den, några korta stammar och inga kort på undersidan. Kort som skulle gå under marken slutar vid marken. Den är byggd i trädets skala (massor på ca 2 m), så att korten får trädets proportioner, och spelet skalar den till 1,8 m. Grönt som är djupare och kallare än trädets (`TOON_BUSH_TONES`), så att en buske framför ett träd syns som en egen form. `subcat: 'PLANTS'`, `faceCards` och `crownShade`. Hitboxen är profilen från filen (mjuk, bollen går igenom som genom en krona). Ca 510 trianglar.

@@ -41,7 +41,7 @@ function readAccessor(json, bin, ai) {
 function glbMesh(buffer) {
     const { json, bin } = GlbCheck.parseGlb(buffer);
     if (!bin) throw new Error('GLB utan binärdel.');
-    const positions = [], indices = [], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const positions = [], indices = [], wood = [], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     const scene = (json.scenes || [])[json.scene || 0];
     if (!scene) throw new Error('GLB utan standardscen.');
     function visit(ni, parent) {
@@ -60,15 +60,21 @@ function glbMesh(buffer) {
                         for (let k = 0; k < 3; k++) { if (w[k] < min[k]) min[k] = w[k]; if (w[k] > max[k]) max[k] = w[k]; }
                     }
                 }
+                const start = indices.length;
                 if (p.indices !== undefined) { const ix = readAccessor(json, bin, p.indices); for (let i = 0; i < ix.length; i++) indices.push(ix[i] + base); }
                 else for (let i = 0; i < pa.count; i++) indices.push(base + i);
+                // wood: the triangles of an opaque material (bark), as against alpha-masked leaf cards (hitbox-fit.js, opts.wood)
+                const mat = p.material !== undefined && json.materials ? json.materials[p.material] : null;
+                if (!mat || !mat.alphaMode || mat.alphaMode === 'OPAQUE') for (let i = start; i < indices.length; i++) wood.push(indices[i]);
             });
         }
         (n.children || []).forEach(function (c) { visit(c, m); });
     }
     const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     scene.nodes.forEach(function (n) { visit(n, I); });
-    return { positions: positions, indices: indices, bbox: isFinite(min[0]) ? { min: min, max: max } : null };
+    // woodIndices: only for a model that has leaf cards (some alpha-masked material) as well as wood; otherwise empty
+    const hasLeaves = (json.materials || []).some(function (m) { return m.alphaMode === 'MASK' || m.alphaMode === 'BLEND'; });
+    return { positions: positions, indices: indices, woodIndices: hasLeaves ? wood : [], bbox: isFinite(min[0]) ? { min: min, max: max } : null };
 }
 
 module.exports = { glbMesh };

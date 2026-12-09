@@ -26,12 +26,20 @@ const SPECIES = [
   ['hybrid_birch', 'hybrid-birch', 'birch', 1500],
   ['hybrid_pine', 'hybrid-pine', 'pine', 1500],
   ['hybrid_palm', 'hybrid-palm', 'palm', 800],
-  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (painted clumps)
+  ['toon_oak', 'toon-oak', 'toonoak', 1500],      // the cartoon oak (lobed leaves, light baked per card)
   ['toon_birch', 'toon-birch', 'toonbirch', 1000],  // the cartoon birch (hanging painted clumps)
   ['toon_spruce', 'toon-spruce', 'toonspruce', 800],  // the cartoon spruce (painted boughs in whorls)
   ['toon_spruce_b', 'toon-spruce-b', 'toonspruceb', 800],  // its slender, sparser variant
   ['toon_spruce_c', 'toon-spruce-c', 'toonsprucec', 800],  // its broad, older variant with a split top
-  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of cards that face the camera)
+  ['toon_leaf', 'toon-leaf', 'toonleaf', 1000],   // the painted broadleaf tree (round masses of leaf-spray cards that face the camera)
+  ['toon_leaf_dense', 'toon-leaf-dense', 'toonleafdense', 1500],   // its dense form (many small leaf-spray cards, light baked per card)
+  ['toon_lush', 'toon-lush', 'toonlush', 1400],   // the lush tree (big leaves without an outline, a lumpy cloud of a crown), and its B and C
+  ['toon_lush_b', 'toon-lush-b', 'toonlushb', 1400],
+  ['toon_lush_c', 'toon-lush-c', 'toonlushc', 1400],
+  ['toon_poplar', 'toon-poplar', 'toonpoplar', 600],      // four more growth forms in the lush tree's style: columnar,
+  ['toon_willow', 'toon-willow', 'toonwillow', 500],      // weeping (hanging strand cards),
+  ['toon_young', 'toon-young', 'toonyoung', 250],         // a young tree,
+  ['toon_umbrella', 'toon-umbrella', 'toonumbrella', 800],  // an umbrella tree (a flat crown of feathery leaves)
   ['toon_bush', 'toon-bush', 'toonbush', 200, 'PLANTS'],   // the painted bush (the same masses low to the ground)
   ['toon_bush_flower', 'toon-bush-flower', 'toonbushflower', 200, 'PLANTS'],   // its flowering form
   ['toon_bush_low', 'toon-bush-low', 'toonbushlow', 200, 'PLANTS'],   // the low edge bush
@@ -64,7 +72,7 @@ SPECIES.forEach(function (sp) {
     const body = mm[1];
     const phys = JSON.parse(/physics: (\{.*\})\s*$/m.exec(body)[1]);
     const th = Number(/targetHeight: ([\d.]+)/.exec(body)[1]);
-    const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox });
+    const fit = HF.fit(m, { targetHeight: th, bbox: m.bbox, wood: !!(phys.trunk && phys.trunk.fromWood) });   // (fromWood: the trunk from the bark alone)
     delete fit.triangles;
     check('its hitbox is the profile fitted from the file (re-run the fit when the tree changes)', JSON.stringify(fit) === JSON.stringify(phys), HF.describe(fit) + ' vs ' + HF.describe(phys));
     check('a nature ' + subcat.toLowerCase() + ' entry for every biome, file and picture in trees/', body.indexOf("cat: 'nature', subcat: '" + subcat + "', file: 'trees/" + name + ".glb") >= 0 && /biomes: \['GLOBAL'\]/.test(body) && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
@@ -78,7 +86,11 @@ SPECIES.forEach(function (sp) {
 // the painted style: the cartoon oak is marked toon, and every shader that tints a prop (the model, its standing and its lying card)
 // declares the toon uniforms and takes the stepped light (a missing declaration is a shader compile error in the browser)
 console.log('toon style:');
-check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
+// the lush trees' cards get a turn of their own (cardSpin): the registry asks for it, the loader passes it on, and addFaceCards turns the
+// corners in the picture's plane (a rotation: the card keeps its size) by an angle from the card's centre (the same on every load)
+check('the lush trees, the oak, the broadleaf tree and the bushes ask for cardSpin and the loader passes it to addFaceCards', ['toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_oak', 'toon_leaf', 'toon_bush', 'toon_bush_flower', 'toon_bush_low'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*cardSpin: true').test(html); }) && html.indexOf('window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin })') >= 0);
+check('addFaceCards turns the corners by a rotation when asked', /const spin = !!\(opts && opts\.spin\)/.test(html) && html.indexOf('cor[i * 2] = px * ca - py * sa;') >= 0 && html.indexOf('cor[i * 2 + 1] = px * sa + py * ca;') >= 0);
+check('the cartoon trees are marked style: \'toon\'', ['toon_oak', 'toon_birch', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_leaf', 'toon_leaf_dense', 'toon_lush', 'toon_lush_b', 'toon_lush_c', 'toon_poplar', 'toon_willow', 'toon_young', 'toon_umbrella', 'toon_bush', 'toon_bush_flower', 'toon_bush_low', 'toon_palm', 'toon_cactus', 'toon_cactus_b'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*style: \'toon\'').test(html); }));
 const tintSites = (html.match(/'#include <color_fragment>',\s*PROP_TINT_GLSL/g) || []).length;
 check('every prop tint has the toon uniforms and the stepped light', tintSites === 3 && (html.match(/'#include <tonemapping_fragment>', (window\.)?TOON_LIGHT_GLSL/g) || []).length === 4 && (html.match(/\+ TOON_PARS_GLSL/g) || []).length === 3, tintSites + ' tint sites');
 check('the world switch is there (?style=toon, golf_style)', /window\.setToonStyle = function/.test(html) && /get\('style'\)/.test(html));
