@@ -1174,6 +1174,11 @@
                     }
                     if (td.config) {
                         window.CURRENT_BIOME_CONFIG = td.config;
+                        // a colour the course was saved without (the links fescue came in 2026-12): the world's own, so every surface has one
+                        // (the built-in palette under the cloud one: a database world row can lack the newer colours)
+                        const bid = window.CLOUD_BIOMES && window.CLOUD_BIOMES[td.biomeId] ? td.biomeId : 'GLOBAL';
+                        const pal = Object.assign({}, (window.BUILTIN_BIOMES && window.BUILTIN_BIOMES[bid]) || {}, (window.CLOUD_BIOMES && window.CLOUD_BIOMES[bid]) || {});
+                        Object.keys(pal).forEach(function (k) { if (/Color$/.test(k) && !td.config[k]) td.config[k] = pal[k]; });
                         if(td.biomeId) {
                             window.ACTIVE_BIOME = td.biomeId;
                             if (typeof window.refreshSunLight === 'function') window.refreshSunLight();
@@ -1203,7 +1208,7 @@
                         }
                         
                         // Uppdatera material palettens UI
-                        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];
+                        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
                         keys.forEach(k => {
                             let el = document.getElementById('pal-' + k);
                             if(el) {

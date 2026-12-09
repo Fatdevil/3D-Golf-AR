@@ -26,13 +26,56 @@
         const TIME_KEYS = [0, 5, 7, 12, 17, 19, 24];
         const TIME_PRESETS = {
             0:  { skyTop:[10,10,26],    skyBot:[26,26,46],    sunColor:null,           sunY:-50,  ambient:0.05, ambColor:[68,102,170],  dirInt:0.05, dirColor:[68,102,170],  fogNear:30,  fogFar:200,  fogColor:[10,10,26],    glowBoost:3.0 },
-            5:  { skyTop:[26,26,46],    skyBot:[233,69,96],   sunColor:[255,107,53],   sunY:20,   ambient:0.15, ambColor:[255,170,130], dirInt:0.3,  dirColor:[255,136,85],  fogNear:80,  fogFar:600,  fogColor:[233,69,96],   glowBoost:1.5 },
-            7:  { skyTop:[255,154,86],  skyBot:[255,215,0],   sunColor:[255,170,0],    sunY:40,   ambient:0.3,  ambColor:[255,220,170], dirInt:0.5,  dirColor:[255,204,119], fogNear:150, fogFar:1200, fogColor:[255,215,0],   glowBoost:0.5 },
+            5:  { skyTop:[26,26,46],    skyBot:[233,69,96],   sunColor:[255,107,53],   sunY:20,   ambient:0.24, ambColor:[214,188,204], dirInt:0.4,  dirColor:[255,150,100],  fogNear:80,  fogFar:600,  fogColor:[233,69,96],   glowBoost:1.5 },
+            7:  { skyTop:[255,154,86],  skyBot:[255,215,0],   sunColor:[255,170,0],    sunY:40,   ambient:0.45, ambColor:[226,228,242], dirInt:0.85, dirColor:[255,216,164], fogNear:150, fogFar:1200, fogColor:[255,215,0],   glowBoost:0.5 },
             12: { skyTop:[74,144,217],  skyBot:[135,206,235],  sunColor:[255,255,255], sunY:150,  ambient:0.4,  ambColor:[255,255,255], dirInt:0.8,  dirColor:[255,255,255], fogNear:300, fogFar:2500, fogColor:[135,206,235], glowBoost:0.0 },
-            17: { skyTop:[255,107,53],  skyBot:[255,217,61],  sunColor:[255,140,0],    sunY:35,   ambient:0.35, ambColor:[255,200,150], dirInt:0.6,  dirColor:[255,170,68],  fogNear:120, fogFar:900,  fogColor:[255,217,61],  glowBoost:0.3 },
-            19: { skyTop:[45,27,105],   skyBot:[233,69,96],   sunColor:[255,69,0],     sunY:10,   ambient:0.2,  ambColor:[200,130,170], dirInt:0.3,  dirColor:[255,102,68],  fogNear:80,  fogFar:500,  fogColor:[233,69,96],   glowBoost:1.0 },
+            17: { skyTop:[255,107,53],  skyBot:[255,217,61],  sunColor:[255,140,0],    sunY:35,   ambient:0.48, ambColor:[216,222,242], dirInt:0.95, dirColor:[255,198,124],  fogNear:120, fogFar:900,  fogColor:[255,217,61],  glowBoost:0.3 },
+            19: { skyTop:[45,27,105],   skyBot:[233,69,96],   sunColor:[255,69,0],     sunY:10,   ambient:0.5,  ambColor:[206,186,222], dirInt:0.7,  dirColor:[255,146,96],  fogNear:80,  fogFar:500,  fogColor:[233,69,96],   glowBoost:1.0 },
             24: { skyTop:[10,10,26],    skyBot:[26,26,46],    sunColor:null,           sunY:-50,  ambient:0.05, ambColor:[68,102,170],  dirInt:0.05, dirColor:[68,102,170],  fogNear:30,  fogFar:200,  fogColor:[10,10,26],    glowBoost:3.0 }
         };
+
+        // --- THE SKY'S OWN COLOURS (2026-12) ---
+        // Kept apart from the light: the sky stays blue overhead at dawn and dusk (only the band at the horizon and the part of the sky
+        // round the sun turn warm), where the old presets coloured the whole sky (lemon at 7, orange at 17, hot pink at 19).
+        // zenith: straight up; horizon: the band at the horizon on the side away from the sun; glow: the colour round the sun and the
+        // horizon under it; glowAmt: how far that glow reaches. The clouds' lit and shaded tones and their opacity go with them.
+        const SKY_PRESETS = {
+            0:  { zenith: [6, 10, 26],    horizon: [22, 30, 56],    glow: [40, 50, 80],    glowAmt: 0.0, cLit: [62, 72, 102],   cShade: [26, 32, 54],    cOp: 0.55 },
+            5:  { zenith: [34, 52, 104],  horizon: [196, 150, 150], glow: [255, 150, 96],  glowAmt: 0.9, cLit: [255, 176, 140], cShade: [104, 92, 132],  cOp: 0.9 },
+            7:  { zenith: [86, 146, 214], horizon: [242, 222, 196], glow: [255, 200, 132], glowAmt: 0.75, cLit: [255, 238, 214], cShade: [150, 162, 192], cOp: 1.0 },
+            12: { zenith: [74, 144, 217], horizon: [196, 226, 240], glow: [255, 250, 232], glowAmt: 0.3, cLit: [255, 255, 255], cShade: [176, 192, 216], cOp: 1.0 },
+            17: { zenith: [84, 138, 206], horizon: [238, 218, 186], glow: [255, 186, 104], glowAmt: 0.8, cLit: [255, 228, 184], cShade: [158, 150, 178], cOp: 1.0 },
+            19: { zenith: [52, 66, 136],  horizon: [236, 160, 132], glow: [255, 118, 72],  glowAmt: 1.0, cLit: [255, 166, 124], cShade: [118, 92, 132],  cOp: 0.95 },
+            24: { zenith: [6, 10, 26],    horizon: [22, 30, 56],    glow: [40, 50, 80],    glowAmt: 0.0, cLit: [62, 72, 102],   cShade: [26, 32, 54],    cOp: 0.55 }
+        };
+        // THE GOLDEN HOUR (2026-12): the painted light's two tints and its gain (arcade.html, THE PAINTED LIGHT'S COLOUR) by the time of
+        // day. lit: the sunlit step (warm gold in the morning and evening, rose at sunset); shade: the shadows, lit by the sky (cool blue,
+        // violet at dusk); gain: the low sun still lights the ground fully, so the shadows read long and the evening reads warm, not dim.
+        // The night dims both. (The light's real colour and strength, for the realistic style, are in TIME_PRESETS above.)
+        const TONE_PRESETS = {
+            0:  { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 },
+            5:  { lit: [0.86, 0.72, 0.7],  shade: [0.6, 0.6, 0.82],   gain: 1.35 },
+            7:  { lit: [1.07, 1.0, 0.88],  shade: [0.82, 0.88, 1.08], gain: 1.3 },
+            12: { lit: [1.0, 1.0, 1.0],    shade: [0.86, 0.94, 1.12], gain: 1.0 },
+            17: { lit: [1.1, 0.98, 0.8],   shade: [0.8, 0.85, 1.08],  gain: 1.32 },
+            19: { lit: [1.08, 0.86, 0.72], shade: [0.8, 0.76, 0.96],  gain: 2.1 },
+            24: { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 }
+        };
+        function getTone(hour) {
+            let h = ((hour % 24) + 24) % 24, lo = 0, hi = 24;
+            for (let i = 0; i < TIME_KEYS.length - 1; i++) if (h >= TIME_KEYS[i] && h <= TIME_KEYS[i + 1]) { lo = TIME_KEYS[i]; hi = TIME_KEYS[i + 1]; break; }
+            let t = hi === lo ? 0 : (h - lo) / (hi - lo), A = TONE_PRESETS[lo], B = TONE_PRESETS[hi];
+            return { lit: lerpArr(A.lit, B.lit, t), shade: lerpArr(A.shade, B.shade, t), gain: lerpVal(A.gain, B.gain, t) };
+        }
+        window.getToneColors = getTone;
+        function getSky(hour) {
+            let h = ((hour % 24) + 24) % 24, lo = 0, hi = 24;
+            for (let i = 0; i < TIME_KEYS.length - 1; i++) if (h >= TIME_KEYS[i] && h <= TIME_KEYS[i + 1]) { lo = TIME_KEYS[i]; hi = TIME_KEYS[i + 1]; break; }
+            let t = hi === lo ? 0 : (h - lo) / (hi - lo), A = SKY_PRESETS[lo], B = SKY_PRESETS[hi], o = {};
+            Object.keys(A).forEach(function (k) { o[k] = Array.isArray(A[k]) ? A[k].map(function (v, i) { return v + (B[k][i] - v) * t; }) : A[k] + (B[k] - A[k]) * t; });
+            return o;
+        }
+        window.getSkyColors = getSky;
 
         // --- SKY GRADIENT ---
         const skyCanvas = document.createElement('canvas');
@@ -54,14 +97,27 @@
         };
         const AIR_HAZE = [236, 238, 226];   // the pale, faintly warm white the horizon is mixed toward
         const skyDomeMat = new THREE.ShaderMaterial({
-            uniforms: { uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uHor: { value: new THREE.Color() } },
+            uniforms: { uTop: { value: new THREE.Color() }, uBot: { value: new THREE.Color() }, uHor: { value: new THREE.Color() },
+                        uGlow: { value: new THREE.Color() }, uGlowAmt: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() } },
             vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
             fragmentShader: [
-                'uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uHor; varying vec3 vDir;',
+                'uniform vec3 uTop; uniform vec3 uBot; uniform vec3 uHor; uniform vec3 uGlow; uniform float uGlowAmt; uniform vec3 uSunDir; uniform vec3 uFog; varying vec3 vDir;',
                 'void main() {',
-                '  float y = normalize(vDir).y;',
-                '  vec3 c = mix(uHor, uBot, smoothstep(0.0, 0.09, y));',
-                '  c = mix(c, uTop, smoothstep(0.09, 0.7, y));',
+                '  vec3 d = normalize(vDir);',
+                '  float y = d.y;',
+                // toward the sun (along the horizon) the horizon band warms and reaches higher; on the far side it stays the plain band
+                '  vec2 hz = normalize(d.xz + vec2(1e-5)); vec2 sz = normalize(uSunDir.xz + vec2(1e-5));',
+                '  float side = 0.5 + 0.5 * dot(hz, sz);',
+                '  float reach = 0.09 + 0.16 * uGlowAmt * side * side;',
+                '  vec3 hor = mix(uHor, uGlow, uGlowAmt * side * side * 0.85);',
+                '  vec3 c = mix(hor, uBot, smoothstep(0.0, reach, y));',
+                '  c = mix(c, uTop, smoothstep(reach, 0.45, y));',
+                // round the sun: a wide soft glow and a tight bright halo
+                '  float s = max(dot(d, normalize(uSunDir)), 0.0);',
+                '  c = mix(c, uGlow, uGlowAmt * (0.55 * pow(s, 8.0) + 0.45 * pow(s, 60.0)));',
+                '  c += uGlow * pow(s, 900.0) * 0.6;',
+                // right at the horizon (and below it) the fog's colour, so the fogged far ground meets the sky without an edge
+                '  c = mix(uFog, c, smoothstep(-0.01, 0.06, y));',
                 '  gl_FragColor = vec4(c, 1.0);',
                 '}'
             ].join('\n'),
@@ -140,12 +196,18 @@
         window.setTimeOfDay = function(hour) {
             window.currentTimeOfDay = hour;
             let p = getInterpolatedPreset(hour);
+            let sky = getSky(hour);
+            // the sky's colours stand in for the old presets' (the whole sky one colour at dawn and dusk): blue overhead, the warm part
+            // at the horizon, and the fog in the horizon's colour
+            p.skyTop = sky.zenith;
+            p.skyBot = lerpArr(sky.horizon, sky.zenith, 0.5);
+            p.fogColor = lerpArr(sky.horizon, sky.glow, 0.25 * sky.glowAmt);
 
             // 1. Sky gradient
             let grad = skyCtx.createLinearGradient(0, 0, 0, 256);
             grad.addColorStop(0, `rgb(${p.skyTop[0]|0},${p.skyTop[1]|0},${p.skyTop[2]|0})`);
             grad.addColorStop(0.55, `rgb(${p.skyBot[0]|0},${p.skyBot[1]|0},${p.skyBot[2]|0})`);
-            grad.addColorStop(1, `rgb(${p.skyBot[0]|0},${p.skyBot[1]|0},${p.skyBot[2]|0})`);
+            grad.addColorStop(1, `rgb(${sky.horizon[0]|0},${sky.horizon[1]|0},${sky.horizon[2]|0})`);
             skyCtx.fillStyle = grad;
             skyCtx.fillRect(0, 0, 2, 256);
             skyTexture.needsUpdate = true;
@@ -163,11 +225,18 @@
             let air = window.paintedAirOn();
             skyDome.visible = air;
             if (air) {
-                let hor = lerpArr(p.skyBot, AIR_HAZE, 0.5);
+                // the pale haze at the horizon by day; at dawn, dusk and night the horizon keeps its own colour
+                let hor = lerpArr(sky.horizon, AIR_HAZE, 0.5 * sunStrength(p) * (1 - 0.6 * sky.glowAmt));
                 skyDomeMat.uniforms.uTop.value.setRGB(p.skyTop[0]/255, p.skyTop[1]/255, p.skyTop[2]/255);
                 skyDomeMat.uniforms.uBot.value.setRGB(p.skyBot[0]/255, p.skyBot[1]/255, p.skyBot[2]/255);
                 skyDomeMat.uniforms.uHor.value.setRGB(hor[0]/255, hor[1]/255, hor[2]/255);
-                scene.fog.color.copy(skyDomeMat.uniforms.uHor.value);
+                skyDomeMat.uniforms.uGlow.value.setRGB(sky.glow[0]/255, sky.glow[1]/255, sky.glow[2]/255);
+                skyDomeMat.uniforms.uGlowAmt.value = sky.glowAmt;
+                { let a = (hour / 24) * Math.PI * 2 - Math.PI / 2; skyDomeMat.uniforms.uSunDir.value.set(Math.cos(a) * 13000, p.sunY * 32.5, Math.sin(a) * 13000).normalize(); }
+                // the fog: the horizon's colour, a little toward the glow (the far ground melts into the band behind it)
+                let fogC = lerpArr(hor, sky.glow, 0.2 * sky.glowAmt);
+                scene.fog.color.setRGB(fogC[0]/255, fogC[1]/255, fogC[2]/255);
+                skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
                 scene.fog.near = Math.min(p.fogNear, 150) / fogMult;
                 scene.fog.far = Math.max(Math.min(p.fogFar, 1100) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
             }
@@ -225,6 +294,16 @@
 
             // 6c. Stars
             updateStarsForTimeOfDay(hour);
+
+            // 6c2. The painted light's tints and gain (THE GOLDEN HOUR above)
+            if (window.toonLightUniforms) {
+                let tn = getTone(hour);
+                window.toonLightUniforms.uToonLit.value.set(tn.lit[0], tn.lit[1], tn.lit[2], tn.gain);
+                window.toonLightUniforms.uToonShade.value.set(tn.shade[0], tn.shade[1], tn.shade[2]);
+            }
+
+            // 6d. Clouds (arcade-clouds.js): their lit and shaded tones, opacity and the horizon they melt into
+            if (window.Clouds && window.Clouds.setSky) window.Clouds.setSky({ lit: sky.cLit, shade: sky.cShade, opacity: sky.cOp, horizon: [scene.fog.color.r * 255, scene.fog.color.g * 255, scene.fog.color.b * 255] });
 
             // 7. UI label
             let lbl = document.getElementById('time-label');
@@ -365,9 +444,10 @@
 
         function updateStarsForTimeOfDay(hour) {
             let opacity = 0;
+            // (not before 19:30: at 19 the stars were pink specks in a sunset sky)
             if (hour < 5 || hour > 21) { opacity = 1.0; }
-            else if (hour >= 5 && hour < 7) { opacity = 1.0 - (hour - 5) / 2; }
-            else if (hour >= 18 && hour <= 21) { opacity = (hour - 18) / 3; }
+            else if (hour >= 5 && hour < 6.5) { opacity = 1.0 - (hour - 5) / 1.5; }
+            else if (hour >= 19.5 && hour <= 21) { opacity = (hour - 19.5) / 1.5; }
             window._starOpacity = opacity;
             starMat.opacity = opacity;
             starField.visible = opacity > 0.01;

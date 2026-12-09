@@ -21,7 +21,7 @@ function check(name, ok, detail) {
 }
 
 console.log('Ground shader');
-check('eight detail colours, the waste last', /uniform vec3 uGdCols\[8\];/.test(html) && /cfg\.fairwayColor \|\| '#79b84f', cfg\.wasteColor \|\| '#c2af7c'\]/.test(html));
+check('nine detail colours, the waste eighth (the links fescue last)', /uniform vec3 uGdCols\[9\];/.test(html) && /cfg\.fairwayColor \|\| '#79b84f', cfg\.wasteColor \|\| '#c2af7c',\s*cfg\.linksColor \|\| '#a8984e'\]/.test(html));
 check('waste is its own type, nearest colour, not on green or fairway', /if \(gd7 < 0\.04 && gd7 < gBest && gd7 < gNo\) \{ gBest = gd7; gType = 5\.0; \}/.test(html));
 check('no square colour fields on waste', /pAmp \*= 1\.0 - gWaste;/.test(html));
 check('the waste look: fields, grit, pebbles with a shadow', /if \(gWaste > 0\.5\) \{/.test(html) && /float pSh = /.test(html) && /wc = mix\(wc, pCol, pIn \* far\);/.test(html));
@@ -35,9 +35,9 @@ check('the brush writes waste as B=128', /sSurf === 'waste'\) \{\s*maskColor = '
 check('the polygon paint writes waste as B=128', /surface === 'waste'\) maskColor = 'rgb\(0, 0, 128\)'/.test(smart));
 
 console.log('Wild grass');
-check('class 4 from B=128, not grass for the border map', /maskRGBA\[i \+ 2\] === 128 \? 4 : 0/.test(shells) && /d\[y \* n \+ x\] = c && c !== 4 \? INF : 0;/.test(shells));
+check('class 4 from B=128, not grass for the border map', /maskRGBA\[i \+ 2\] === 128 \? 4 : /.test(shells) && /d\[y \* n \+ x\] = c && c !== 4 \? INF : 0;/.test(shells));
 check('no flowers on waste', /if \(!fc \|\| fc === 4\) continue;/.test(shells));
-check('the tuft shader has the waste colour for class 3', /iClass < 2\.5 \? uSemiCol : uWasteCol/.test(shells) && /if \(iClass > 2\.5\) vGround = uWasteGround;/.test(shells));
+check('the tuft shader has the waste colour for class 3', /iClass < 2\.5 \? uSemiCol : \(iClass < 3\.5 \? uWasteCol/.test(shells) && /if \(iClass > 2\.5 && iClass < 3\.5\) vGround = uWasteGround;/.test(shells));
 // the colour and density functions, run
 const fnSrc = shells.slice(shells.indexOf('    const WASTE_DENSITY'), shells.indexOf('    // The rough\'s style.'));
 const ctx = {}; vm.runInNewContext(fnSrc + '\nthis.c = wasteGrassColor; this.d = wasteGrassDensity;', ctx);
