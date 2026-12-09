@@ -94,6 +94,73 @@
         return best ? best.level : fallback;
     }
 
+    // The distance (in grid steps) from each grid point to the nearest wet one, up to maxSteps (beyond: Infinity); 0 on a wet point.
+    // Two passes of a chamfer transform over the 8 neighbours (steps of 1 and √2): within a few per cent of the straight distance.
+    function distanceToWet(segs, wetAt, maxSteps) {
+        const row = segs + 1, n = row * row, d = new Float32Array(n), D = Math.SQRT2;
+        for (let i = 0; i < n; i++) d[i] = wetAt(i) ? 0 : Infinity;
+        for (let z = 0; z <= segs; z++) {
+            for (let x = 0; x <= segs; x++) {
+                const i = z * row + x;
+                let v = d[i];
+                if (v === 0) continue;
+                if (x > 0) v = Math.min(v, d[i - 1] + 1);
+                if (z > 0) {
+                    v = Math.min(v, d[i - row] + 1);
+                    if (x > 0) v = Math.min(v, d[i - row - 1] + D);
+                    if (x < segs) v = Math.min(v, d[i - row + 1] + D);
+                }
+                d[i] = v;
+            }
+        }
+        for (let z = segs; z >= 0; z--) {
+            for (let x = segs; x >= 0; x--) {
+                const i = z * row + x;
+                let v = d[i];
+                if (v === 0) continue;
+                if (x < segs) v = Math.min(v, d[i + 1] + 1);
+                if (z < segs) {
+                    v = Math.min(v, d[i + row] + 1);
+                    if (x < segs) v = Math.min(v, d[i + row + 1] + D);
+                    if (x > 0) v = Math.min(v, d[i + row - 1] + D);
+                }
+                d[i] = v > maxSteps ? Infinity : v;
+            }
+        }
+        return d;
+    }
+
+    // The shore band's widths (m) in the water tool, and the reach the band is encoded with (the picture's red, shoreField): 1.5 m past the
+    // widest band, so the field is not cut off at 0 inside the last grid cell a band ends in (that made the band's edge 0.2 m short). The
+    // same for every width, so a new width only moves the shader's limits; the picture stays.
+    const SHORE_WIDTHS = { NARROW: 0.5, MEDIUM: 1.0, WIDE: 2.0 };
+    const SHORE_REACH = 3.5;
+    function shoreReach() { return SHORE_REACH; }
+    // the red value at `width` m from the water's edge: the grass keeps out of the band where red is above it (terrain-shells.js uShoreCut)
+    function shoreCut(width) { return 0.5 * (1 - Math.max(0, Math.min(SHORE_REACH, width)) / SHORE_REACH); }
+
+    // The shore field in the picture's red, per grid point: 1 on a wet point; on a dry one 0.5 at the water's edge (half a step from the
+    // nearest wet point), falling linearly to 0 at `reach` m from the edge. Scaled up bilinearly, it gives the ground shader the distance
+    // to the water's edge (shoreDistance), and the grass keeps out where red is above shoreCut(width).
+    function shoreField(distSteps, step, reach) {
+        const out = new Float32Array(distSteps.length);
+        for (let i = 0; i < out.length; i++) {
+            const g = distSteps[i];
+            if (g === 0) { out[i] = 1; continue; }
+            if (g === Infinity) continue;
+            out[i] = 0.5 * Math.max(0, 1 - (g * step - 0.5 * step) / reach);
+        }
+        return out;
+    }
+
+    // The inverse, as the ground shader reads it: the distance (m) from the water's edge at a position, from the picture's green (wetness)
+    // and red (shore field) there. Null under the water (wetness from one half).
+    function shoreDistance(green, red, reach, step) {
+        if (green >= 0.5) return null;
+        if (green > 0) return (0.5 - green) * step;
+        return (1 - red * 2) * reach;
+    }
+
     // Damping of the wind's waves at each vertex of the water mesh (wsegs × wsegs over the plate): 0 at the shore, 1 from `reach` m out.
     // The waves move the surface up and down; at the shore that moved the line where water meets the ground (the edge "pumped").
     function waveDamp(wsegs, segs, size, wetAt, reach) {
@@ -122,7 +189,8 @@
 
     const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
-                  waveDamp: waveDamp };
+                  waveDamp: waveDamp, distanceToWet: distanceToWet, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreCut: shoreCut, shoreField: shoreField,
+                  shoreDistance: shoreDistance };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.WaterCore = api;
 })(typeof window !== 'undefined' ? window : this);

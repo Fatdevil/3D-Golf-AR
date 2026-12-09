@@ -105,6 +105,8 @@
         shader.uniforms.uReflectorTex = window.waterShaderUniforms.uReflectorTex;
         shader.uniforms.uTextureMatrix = window.waterShaderUniforms.uTextureMatrix;
         shader.uniforms.uHasReflector = window.waterShaderUniforms.uHasReflector;
+        // the painted world (window.setToonStyle): the painted water below
+        shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
 
         shader.vertexShader = `
             varying vec3 vWaterWorldPos;
@@ -140,6 +142,7 @@
             uniform vec3 uSunColor;
             uniform sampler2D uReflectorTex;
             uniform float uHasReflector;
+            uniform float uToonWorld;
         ` + shader.fragmentShader;
 
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -147,19 +150,42 @@
             `
             #include <dithering_fragment>
 
+            // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = depth / 3 m.
+            float wWet = 1.0, wDepth = 1.5;
+            #ifdef USE_ALPHAMAP
+                vec4 wPic = texture2D(alphaMap, vUv);
+                wWet = wPic.g;
+                wDepth = wPic.b * 3.0;
+            #endif
+            bool wToon = uToonWorld > 0.5;
+            vec3 baseCol = gl_FragColor.rgb;
+            float windFactor = clamp(uWindSpeed / 25.0, 0.0, 1.0);
+
+            // the painted water (the cartoon world, the default; ?style=real keeps the old look): flat bands after the depth, a light
+            // water line along the shore, and the rest below in flat steps
+            if (wToon) {
+                vec3 shallow = min(baseCol * 1.2 + vec3(0.05, 0.07, 0.06), vec3(1.0));
+                vec3 deep = baseCol * vec3(0.64, 0.73, 0.84);
+                baseCol = mix(shallow, baseCol, smoothstep(0.42, 0.5, wDepth));
+                baseCol = mix(baseCol, deep, smoothstep(1.3, 1.42, wDepth));
+                // the water line: the last quarter metre or so before the edge (wetness 0.5 at the edge, rising about 1 per metre)
+                float wLine = 1.0 - smoothstep(0.7, 0.76, wWet);
+                baseCol = mix(baseCol, mix(baseCol, vec3(0.95, 0.98, 1.0), 0.7), wLine);
+            }
+            gl_FragColor.rgb = baseCol;
+
             if (uWaterQuality > 0.5) {
                 vec3 V = normalize(cameraPosition - vWaterWorldPos);
                 
                 // Wind-driven wave ripples
                 // At 0 MPH: waveAmp = 0.0 -> perfectly flat glass-like surface (spegelblankt)
-                // At >0 MPH: gentle silky ripples scaling smoothly with wind speed
-                float windFactor = clamp(uWindSpeed / 25.0, 0.0, 1.0);
-                float waveAmp = windFactor * 0.045;
+                // At >0 MPH: gentle silky ripples scaling smoothly with wind speed (the painted water: light dashes instead, below)
+                float waveAmp = wToon ? 0.0 : windFactor * 0.045;
+                float wSpeed = uWindSpeed * 0.12;
 
                 vec3 rippleN = vec3(0.0, 1.0, 0.0);
                 if (waveAmp > 0.0002) {
                     vec2 waveUv = vWaterWorldPos.xz * 0.12;
-                    float wSpeed = uWindSpeed * 0.12;
                     vec2 flow = uWindDir * (uTime * wSpeed * 0.07);
 
                     float wave1 = sin(waveUv.x * 3.5 + flow.x * 2.0 + waveUv.y * 1.5);
@@ -190,6 +216,18 @@
                 float sunSpec = pow(dotNH, 160.0) * 3.5;
                 vec3 sunGlint = uSunColor * sunSpec;
 
+                if (wToon) {
+                    // the sky in three flat steps (none from above, a little at a slant, more toward the horizon), the sky colour in two
+                    fresnel = fresnel < 0.1 ? 0.0 : (fresnel < 0.4 ? 0.28 : 0.55);
+                    skyReflect = mix(horizonSky, uSkyColor, step(0.35, skyFactor));
+                    // the sun as a flat light patch, broken into strokes across the light (a painted glint, not a point)
+                    vec2 sunXZ = normalize(uSunDir.xz + vec2(0.0001));
+                    float across = dot(vWaterWorldPos.xz, vec2(-sunXZ.y, sunXZ.x));
+                    float strokes = step(0.15, sin(across * 1.7 + sin(dot(vWaterWorldPos.xz, sunXZ) * 0.4) * 1.5));
+                    float glint = step(0.9, pow(max(0.0, dot(vec3(0.0, 1.0, 0.0), H)), 60.0)) * strokes;
+                    sunGlint = mix(uSunColor, vec3(1.0), 0.5) * glint * 0.85;
+                }
+
                 vec3 reflectColor = skyReflect;
                 if (uWaterQuality > 1.5 && uHasReflector > 0.5) {
                     vec4 projCoords = vReflectCoord;
@@ -201,9 +239,18 @@
                     reflectColor = mirrorSample.rgb;
                 }
 
-                vec3 baseCol = gl_FragColor.rgb;
                 vec3 finalCol = mix(baseCol, reflectColor, fresnel);
-                finalCol += sunGlint * (0.35 + 0.65 * fresnel);
+                finalCol += sunGlint * (wToon ? 1.0 : (0.35 + 0.65 * fresnel));
+
+                // painted ripples: short light dashes that drift with the wind, more of them the harder it blows
+                if (wToon && windFactor > 0.01) {
+                    vec2 wd = normalize(uWindDir + vec2(0.0001));
+                    float along = dot(vWaterWorldPos.xz, wd), side = dot(vWaterWorldPos.xz, vec2(-wd.y, wd.x));
+                    float row = sin(along * 1.1 - uTime * (0.6 + wSpeed * 0.25) + sin(side * 0.31) * 2.2);
+                    float gap = sin(side * 0.9 + along * 0.13 + floor(along * 0.55) * 1.7);
+                    float dash = step(0.94 - 0.05 * windFactor, row) * step(0.25, gap);
+                    finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
+                }
                 gl_FragColor.rgb = finalCol;
             }
             `
@@ -400,25 +447,36 @@
     };
 
     const SHORE_STYLES = ['SAND', 'MUD', 'STONE', 'OFF'];
+    window.currentShoreWidth = 'MEDIUM';
+
+    // The shore band's colour from the biome, its width, and the grass's limit around the water. Called by setShoreStyle, setShoreWidth and
+    // applyWaterColor (a biome change). Sand is the biome's bunker sand toward its waste (a bank must not read as a bunker), mud a dark brown
+    // toward its rough, stone a grey toward its waste.
+    window.applyShoreColor = function () {
+        const u = window.terrainShaderUniforms;
+        if (!u || !u.uShoreWidth) return;
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const C = function (h, fb) { try { return new THREE.Color(h || fb); } catch (e) { return new THREE.Color(fb); } };
+        const style = window.currentShoreStyle;
+        let col;
+        if (style === 'MUD') col = C(cfg.roughColor, '#4c7d32').lerp(C('#5a4833'), 0.7).multiplyScalar(0.85);
+        else if (style === 'STONE') col = C(cfg.wasteColor, '#c2af7c').lerp(C('#8a8a85'), 0.6);
+        else col = C(cfg.bunkerColor, '#e0d8a4').lerp(C(cfg.wasteColor, '#c2af7c'), 0.45).multiplyScalar(0.94);
+        u.uShoreColor.value.copy(col);
+        u.uShoreBlend.value = style === 'OFF' ? 0.0 : 1.0;
+        u.uShoreWidth.value = WaterCore.SHORE_WIDTHS[window.currentShoreWidth] || 1.0;
+        u.uShoreReach.value = WaterCore.SHORE_REACH;
+        // the tufts keep out of the band (with no band: the half metre by the water, as before)
+        const cut = window.shoreCutUniform || (window.shoreCutUniform = { value: 0 });
+        cut.value = WaterCore.shoreCut(style === 'OFF' ? 0.45 : u.uShoreWidth.value);
+    };
+
     // the water tool's "Strandkant": saved with the course (theme_data.shoreStyle, arcade-save.js); a course saved before has SAND
     window.setShoreStyle = function(style, quiet) {
         if (SHORE_STYLES.indexOf(style) < 0) style = 'SAND';
         window.currentShoreStyle = style;
         if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
-        if (window.terrainShaderUniforms) {
-            if (style === 'OFF') {
-                window.terrainShaderUniforms.uShoreBlend.value = 0.0;
-            } else if (style === 'MUD') {
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0x5a4833);
-            } else if (style === 'STONE') {
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0x737068);
-            } else { // 'SAND' (default)
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0xc2b082);
-            }
-        }
+        window.applyShoreColor();
         
         ['water-shore-btn-', 'env-shore-btn-'].forEach(prefix => {
             ['sand', 'mud', 'stone', 'off'].forEach(key => {
@@ -439,6 +497,24 @@
         });
     };
 
+    // the water tool's "Bredd" for the shore: NARROW 0.5 m, MEDIUM 1 m (the default), WIDE 2 m (WaterCore.SHORE_WIDTHS); saved with the course
+    // (theme_data.shoreWidth). Only the shader's limits move: the water picture stays.
+    window.setShoreWidth = function (w, quiet) {
+        if (!WaterCore.SHORE_WIDTHS[w]) w = 'MEDIUM';
+        window.currentShoreWidth = w;
+        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
+        window.applyShoreColor();
+        ['narrow', 'medium', 'wide'].forEach(function (k) {
+            const b = document.getElementById('water-shorew-btn-' + k);
+            if (!b) return;
+            const on = k.toUpperCase() === w;
+            b.style.background = on ? '#38bdf8' : '#1e293b';
+            b.style.color = on ? '#0f172a' : '#94a3b8';
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.fontWeight = on ? 'bold' : 'normal';
+        });
+    };
+
     // === GLOBAL WATER TABLE ===
     window.waterTableLevel = -2.0; // Default: 2m below surface
     window.currentWaterType = 'LAKE';
@@ -450,6 +526,7 @@
         const hex = window.currentWaterType === 'OCEAN' ? (cfg.oceanColor || '#1e3a5f') : (cfg.waterColor || '#38bdf8');
         try { window.waterMat.color.set(hex); } catch (e) { window.waterMat.color.set(window.currentWaterType === 'OCEAN' ? '#1e3a5f' : '#38bdf8'); }
         window.waterMat.opacity = 1.0;
+        if (window.applyShoreColor) window.applyShoreColor();   // the shore's colour follows the biome too
     };
 
     window.setWaterType = function(type) {
@@ -473,6 +550,7 @@
     setTimeout(() => {
         window.setWaterQuality(window.waterQuality || 'MED');
         window.setShoreStyle(window.currentShoreStyle || 'SAND', true);
+        window.setShoreWidth(window.currentShoreWidth || 'MEDIUM', true);
     }, 100);
 
     // Regenerate water alpha mask from heightmap data
@@ -510,15 +588,24 @@
                 if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
             }
         }
-        const px = imgData.data;
+        // green: the wet flag (the alpha map reads green; the water is cut at one half). Red: the shore field, 1 in the water and from 0.5 at
+        // the edge down to 0 at 3.5 m out (WaterCore.shoreField: the ground shader's shore band, the grass keeps out of it). Blue: the
+        // depth, surface minus ground, 0-3 m (the painted water's bands). All three are scaled up together, so each is interpolated.
+        const px = imgData.data, stepM = (window.TERRAIN_SIZE || 600) / segs;
+        const dist = WaterCore.distanceToWet(segs, wetAt, Math.ceil(WaterCore.SHORE_REACH / stepM) + 2);
+        const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
         for (let i = 0; i < count; i++) {
-            const v = wetAt(i) ? 255 : 0, k = i * 4;
-            px[k] = v; px[k + 1] = v; px[k + 2] = v; px[k + 3] = 255;
+            const k = i * 4, wet = dist[i] === 0;
+            px[k] = Math.round(field[i] * 255);
+            px[k + 1] = wet ? 255 : 0;
+            px[k + 2] = wet ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
+            px[k + 3] = 255;
         }
         fCtx.putImageData(imgData, 0, 0);
         // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)
         window._waterLevels = WaterCore.levels(wData, segs, window.TERRAIN_SIZE || 600, wetAt);
         // the wind's waves die out toward the shore (the render loop in arcade.html), so the edge does not move with them
+        if (window.terrainShaderUniforms && window.terrainShaderUniforms.uShoreStep) window.terrainShaderUniforms.uShoreStep.value = stepM;
         window._waterWaveDamp = WaterCore.waveDamp(WATER_SEGS, segs, window.TERRAIN_SIZE || 600, wetAt, 6);
 
         const pl = WaterCore.maskPlacement(segs, 4096);

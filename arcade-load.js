@@ -1168,6 +1168,7 @@
                 if (window.ShorePlants) window.ShorePlants.setLevel((arr.theme_data && arr.theme_data.shorePlants) || 'some', true);
                 // the water tool's "Strandkant" (arcade-water.js): SAND for a course saved before it was kept
                 if (window.setShoreStyle) window.setShoreStyle((arr.theme_data && arr.theme_data.shoreStyle) || 'SAND', true);
+                if (window.setShoreWidth) window.setShoreWidth((arr.theme_data && arr.theme_data.shoreWidth) || 'MEDIUM', true);
                 if (arr.theme_data && typeof arr.theme_data === 'object' && Object.keys(arr.theme_data).length > 0) {
                     let td = arr.theme_data;
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)

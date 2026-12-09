@@ -1153,6 +1153,13 @@
                     <button id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_stone">🪨 Sten</span></button>
                     <button id="water-shore-btn-off" onclick="setShoreStyle('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off_x">❌ Av</span></button>
                 </div>
+                <!-- the shore's width (arcade-water.js setShoreWidth, saved with the course) -->
+                <div style="display:grid; grid-template-columns:auto 1fr 1fr 1fr; gap:4px; margin-top:4px; align-items:center;">
+                    <span style="color:#64748b; font-size:9px;" data-i18n="tb_shore_width">Bredd</span>
+                    <button id="water-shorew-btn-narrow" onclick="setShoreWidth('NARROW')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_width_narrow">Smal</span></button>
+                    <button id="water-shorew-btn-medium" onclick="setShoreWidth('MEDIUM')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_width_medium">Mellan</span></button>
+                    <button id="water-shorew-btn-wide" onclick="setShoreWidth('WIDE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_width_wide">Bred</span></button>
+                </div>
             </div>
 
             <!-- Shore plants: reeds, lily pads and stones along the shore, put there by the game (arcade-shore.js) -->
@@ -6659,6 +6666,9 @@
         uWaterMap: { value: waterTex },
         uShoreColor: { value: new THREE.Color(0xc2b082) }, // Default: Sand #c2b082
         uShoreBlend: { value: 1.0 },
+        uShoreWidth: { value: 1.0 },   // the shore band's width (m, the water tool's "Bredd", arcade-water.js setShoreWidth)
+        uShoreReach: { value: 3.5 },   // the reach the shore field is encoded with in the water picture's red (WaterCore.SHORE_REACH)
+        uShoreStep: { value: 1.0 },    // the terrain grid step (m): the wetness rises about one per step from the water's edge
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
@@ -6724,6 +6734,9 @@
         shader.uniforms.uWaterMap = window.terrainShaderUniforms.uWaterMap;
         shader.uniforms.uShoreColor = window.terrainShaderUniforms.uShoreColor;
         shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
+        shader.uniforms.uShoreWidth = window.terrainShaderUniforms.uShoreWidth;
+        shader.uniforms.uShoreReach = window.terrainShaderUniforms.uShoreReach;
+        shader.uniforms.uShoreStep = window.terrainShaderUniforms.uShoreStep;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
@@ -6748,6 +6761,9 @@
             uniform sampler2D uWaterMap;
             uniform vec3 uShoreColor;
             uniform float uShoreBlend;
+            uniform float uShoreWidth;
+            uniform float uShoreReach;
+            uniform float uShoreStep;
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
@@ -7047,13 +7063,22 @@
                     }
                 }
                 
-                // --- AUTOMATIC SHORELINE BANK (Sand / Mud / Stone) ---
-                if (uShoreBlend > 0.01) {
-                    float waterVal = texture2D(uWaterMap, vUv).r;
-                    // the picture holds the wetness (the water is cut at 0.5): the band is the half metre or so outside the water's edge
-                    if (waterVal > 0.03) {
-                        float shoreFactor = smoothstep(0.03, 0.2, waterVal) * uShoreBlend;
-                        diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor, shoreFactor);
+                // --- THE SHORE (Sand / Mud / Stone): a painted bank of uShoreWidth m along the water, in the biome's colours ---
+                // The water picture (rebuildWaterMask): green = wetness (the water from one half), red = the shore field (WaterCore.shoreField).
+                {
+                    vec4 wPic = texture2D(uWaterMap, vUv);
+                    // metres from the water's edge: in the cell next to the water from the wetness, further out from the shore field.
+                    // Worked out (with its fwidth) for every pixel, outside any branch: a derivative taken inside one is undefined at its edge
+                    float sd = wPic.g > 0.0 ? (0.5 - wPic.g) * uShoreStep : (1.0 - wPic.r * 2.0) * uShoreReach;
+                    float aa = clamp(fwidth(sd), 0.02, 0.5);
+                    if (uShoreBlend > 0.01 && wPic.g < 0.5) {
+                        float sw = uShoreWidth * (0.85 + 0.3 * gdNoise(vTerrW.xz * 0.7));   // an uneven, painted outer edge
+                        float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
+                        vec3 sc = uShoreColor * (gdNoise(vTerrW.xz * 1.9) > 0.55 ? 1.06 : 0.97);   // two flat tones
+                        float wetLine = 1.0 - smoothstep(0.22 - aa, 0.22 + aa, sd);               // damp, darker at the water
+                        sc = mix(sc, uShoreColor * 0.66, wetLine);
+                        sc *= 1.0 - 0.12 * smoothstep(sw - 0.3, sw - 0.05, sd);                   // a faint shade where it meets the grass
+                        diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
                     }
                 }
                 

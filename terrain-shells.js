@@ -25,6 +25,13 @@
         }
     `;
 
+    // The shared limit for the tufts around water (arcade-water.js sets it with the shore band's width: WaterCore.shoreCut); before the water
+    // is set up, the band of a narrow shore (0.45 m).
+    function shoreCutUniform() {
+        if (typeof window === 'undefined') return { value: 0.436 };
+        return window.shoreCutUniform || (window.shoreCutUniform = { value: 0.436 });
+    }
+
     // ─── Grass cards: 2D tufts on crossed quads in a ring around the camera ─────────────
     // Each card is two crossed quads showing a painted tuft from grass/tuft-atlas.webp (rendered in Blender, see TUFT_URL;
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
@@ -46,6 +53,7 @@
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         #endif
         varying vec3 vCol;
         varying vec3 vGround;     // the ground's own colour at the root (before light), so the tuft's foot melts into it
@@ -66,7 +74,7 @@
             #ifdef CARD_WATER_VERTEX
             // no tuft in water: the test is at the root, the same for every pixel of the card, so it is made once per corner here and a
             // wet card is moved out of the picture (all its corners, so no pixel of it is drawn); without vertex textures, per pixel below
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : (iClass < 1.5 ? uCardH.y : uCardH.z)), t = position.y;                     // t: 0 at the root, 1 at the top of the card
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
@@ -100,6 +108,7 @@
     const CARD_FRAG = `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         uniform float uMaxDist;
         uniform vec3 uLightDir;
         uniform vec3 uDirColor;
@@ -131,7 +140,7 @@
             vec4 a = texture2D(uAtlas, vUv);                        // r: tone step, g: straw accent, b: ink outline, a: coverage
             if (a.a < 0.5) discard;
             #ifndef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) discard;
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) discard;
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
@@ -303,6 +312,7 @@
         uniform float uWorld;
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         #endif
         varying vec2 vUv;
         varying float vDist;
@@ -311,7 +321,7 @@
         void main() {
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
             int ci = int(iParam.z + 0.5);
             vec4 cell = uCell[ci];
@@ -341,6 +351,7 @@
     const FLOWER_FRAG = `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         uniform float uMaxDist;
         uniform vec3 uLightDir;
         uniform vec3 uDirColor;
@@ -355,7 +366,7 @@
             vec4 a = texture2D(uAtlas, vUv);
             if (a.a < 0.42) discard;
             #ifndef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) discard;
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) discard;
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
@@ -777,7 +788,7 @@
                 this._cardMat = new THREE.ShaderMaterial({
                     uniforms: {
                         uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector3(1, 1, 1) },
-                        uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: preset.radius },
+                        uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: preset.radius },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
                         uWasteCol: { value: this._wasteCol.clone() }, uWasteGround: { value: this._wasteGround.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
@@ -983,7 +994,7 @@
                 uniforms: {
                     uAtlas: { value: tex }, uCols: { value: FLOWER_COLS }, uSize: { value: this.flowerSize }, uWorld: { value: window.TERRAIN_SIZE || 600 },
                     uCell: { value: cells }, uHead: { value: heads },
-                    uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: 40 },
+                    uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: 40 },
                     uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
                     uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }
                 },

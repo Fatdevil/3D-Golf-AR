@@ -101,5 +101,36 @@ console.log('4. I spelet');
   check('vattennivåns text säger vad reglaget gör, på båda språken', (i18n.match(/"tb_watertable_hint"/g) || []).length === 2 && !/water appears where terrain is below this height/.test(html));
 }
 
+console.log('5. Målat vatten och målad strandkant (steg 3)');
+{
+  // en rak strand: x <= 10 våt, resten torr, 1 m mellan punkterna
+  const segs = 40, row = segs + 1, wet = i => (i % row) <= 10;
+  const d = W.distanceToWet(segs, wet, 8);
+  check('avståndet till vattnet: 0 i vattnet, 1 steg per punkt, oändligt bortom gränsen', d[5] === 0 && d[11] === 1 && d[14] === 4 && d[18] === 8 && d[19] === Infinity);
+  // ett hörn: det sneda avståndet ligger nära det raka
+  const corner = W.distanceToWet(20, i => i === 0, 30), diag = corner[10 * 21 + 10];
+  check('sneda avstånd inom några procent av det raka', Math.abs(diag - Math.hypot(10, 10)) / Math.hypot(10, 10) < 0.09, diag);
+  const f = W.shoreField(d, 1, W.SHORE_REACH);
+  check('strandfältet: 1 i vattnet, 0,5 vid kanten, 0 bortom räckvidden', f[5] === 1 && Math.abs(f[11] - 0.5 * (1 - 0.5 / 3.5)) < 1e-6 && f[19] === 0);
+  let worst = 0;
+  for (let m = 0.5; m <= 3; m += 0.25) {
+    const g = 10 + 0.5 + m, a = Math.floor(g), t = g - a, red = f[a] * (1 - t) + f[a + 1] * t;   // bilinjärt mellan två torra punkter
+    worst = Math.max(worst, Math.abs(W.shoreDistance(0, red, W.SHORE_REACH, 1) - m));
+  }
+  check('skuggaren läser tillbaka avståndet till kanten (inom 1 cm)', worst < 0.01, worst);
+  check('under vattnet finns inget strandavstånd, i halvvåta kanten räknas det ur våtheten', W.shoreDistance(0.6, 1, 3.5, 1) === null && Math.abs(W.shoreDistance(0.25, 1, 3.5, 1.5) - 0.375) < 1e-9);
+  check('gräset håller sig utanför bandet: gränsen ligger på bandets bredd', ['NARROW', 'MEDIUM', 'WIDE'].every(k => Math.abs(W.shoreDistance(0, W.shoreCut(W.SHORE_WIDTHS[k]), 3.5, 1) - W.SHORE_WIDTHS[k]) < 1e-9));
+
+  const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
+        shells = read('terrain-shells.js'), i18n = read('i18n.js');
+  check('vattenbilden: rött strandfält, grönt våt, blått djup', /WaterCore\.distanceToWet\(segs/.test(water) && /WaterCore\.shoreField\(/.test(water) && /wDepth = wPic\.b \* 3\.0/.test(water));
+  check('vattnet målas i band efter djup bara i den målade stilen', /bool wToon = uToonWorld > 0\.5/.test(water) && /shader\.uniforms\.uToonWorld = window\.toonWorldUniform/.test(water));
+  check('strandbandets bredd, räckvidd och steg går till markskuggaren', ['uShoreWidth', 'uShoreReach', 'uShoreStep'].every(u => html.includes('uniform float ' + u) && html.includes('shader.uniforms.' + u + ' = window.terrainShaderUniforms.' + u)) && /terrainShaderUniforms\.uShoreStep\.value = stepM/.test(water));
+  check('tuvorna läser bandets gräns i stället för ett fast 0,05', (shells.match(/\.r > uShoreCut/g) || []).length === 4 && !/\.r > 0\.05/.test(shells) && /cut\.value = WaterCore\.shoreCut\(/.test(water));
+  check('strandkantens färg kommer från biomet, inga fasta färger', /window\.applyShoreColor = function/.test(water) && !/0xd4c4a0|0x8b7355|0x7a7a7a/.test(water));
+  check('bredden sparas med banan (båda sparningarna) och laddas (MEDIUM för en äldre bana)', (save.match(/shoreWidth: window\.currentShoreWidth \|\| undefined/g) || []).length === 2 && /window\.setShoreWidth\(\(arr\.theme_data && arr\.theme_data\.shoreWidth\) \|\| 'MEDIUM', true\)/.test(load));
+  check('knapparna Smal/Mellan/Bred finns, på båda språken', ['NARROW', 'MEDIUM', 'WIDE'].every(k => html.includes("water-shorew-btn-" + k.toLowerCase() + '" onclick="setShoreWidth(\'' + k + '\')')) && ['tb_shore_width', 'tb_width_narrow', 'tb_width_medium', 'tb_width_wide'].every(k => (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2));
+}
+
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\n✅ All water checks passed');
 process.exit(failed ? 1 : 0);
