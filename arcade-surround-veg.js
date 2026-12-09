@@ -160,6 +160,8 @@
     // in clumps: each type has a noise of its own that raises its weight where it is high (CLUMP), so the spruces stand together among
     // the birches instead of one by one. More candidates (CAND_K) make up for the clearings, so a belt keeps about as many trees.
     const GROVE_M = 150, GROVE_FINE_M = 45, EDGE = 45, CLUMP = 2.4, CLUMP_M = 60, CAND_K = 3.6;
+    // (2026-12) denser where it shows: EDGE_K more candidates in the first EDGE_BAND m; behind them FAR_THIN fewer trees, FAR_GROW bigger
+    const EDGE_BAND = 60, EDGE_K = 7, FAR_THIN = 0.45, FAR_GROW = 0.5;
     function hash2(s, i, j) { let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2147483587)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
     function noise2(s, x, y) {
         const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
@@ -190,7 +192,98 @@
         let best = 'E'; SIDES.forEach(function (k) { if (w[k] > w[best]) best = k; }); return best;
     }
 
+    // ---- the painted forest wall at the horizon --------------------------------------------------------------------------------------
+    // (2026-12) Behind the belt the ground was flat green up to the haze. A strip of painted tree silhouettes stands just outside the belt
+    // on the sides that grow a forest: one texture (a canvas, painted afresh on every build in the biome's colours: the leaf trees take
+    // the palette, the evergreens keep their green in autumn), a quad per 40 m, unlit (MeshBasicMaterial; the scene's fog hazes it).
+    // Round crowns and spruce spikes in the forest's own share of evergreens, two rows (the back one darker). No shadow, no click.
+    const WALL_H = 26, WALL_SEG = 40, WALL_TILE = 220, WALL_OUT = 6, WALL_HIDE_Y = 90;
+    let backdrop = [], backdropMat = null;
+    function clearBackdrop() {
+        backdrop.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
+        backdrop = [];
+        if (backdropMat) { if (backdropMat.map) backdropMat.map.dispose(); backdropMat.dispose(); backdropMat = null; }
+    }
+    function paintWall(evergreenShare, seed) {
+        const W = 2048, H = 256, cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const c = cv.getContext('2d'), THREE = root.THREE, rr = rng(((seed || 1) * 7477 + 3) >>> 0);
+        const bt = root._currentBiomeTint, pal = bt && bt.canopy && bt.canopy[0] !== '#ffffff' ? bt.canopy : null;
+        const leafBase = new THREE.Color('#4f8a3c'), everBase = new THREE.Color('#2c5a40');
+        const mid = function (ever) {
+            const base = (ever ? everBase : leafBase).clone();
+            if (pal && !(ever && bt.deciduous)) base.lerp(new THREE.Color(pal[Math.floor(rr() * pal.length)]), ever ? 0.6 : 0.8);
+            return base;
+        };
+        const css = function (col, k, cool) { const q = col.clone().multiplyScalar(k); if (cool) q.lerp(new THREE.Color('#5c7a8c'), cool); return '#' + q.getHexString(); };
+        // a tree at x (px), its top at y; drawn also one tile left and right, so the texture repeats without a seam
+        const tree = function (x, top, w, ever, back) {
+            const m = mid(ever), cool = back ? 0.28 : 0.1, kb = back ? 0.78 : 1;
+            [x - W, x, x + W].forEach(function (cx) {
+                if (cx < -w * 2 || cx > W + w * 2) return;
+                if (ever) {                                  // a spruce: stacked spikes, dark under, a lit right edge
+                    const n = 4, h = H - top;
+                    for (let k = 0; k < n; k++) {
+                        const y0 = top + h * k / n * 0.85, y1 = top + h * (k + 1.6) / n * 0.85, hw = w * (0.35 + 0.65 * (k + 1) / n);
+                        c.fillStyle = css(m, 0.62 * kb, cool); c.beginPath(); c.moveTo(cx, y0); c.lineTo(cx - hw, y1); c.lineTo(cx + hw, y1); c.closePath(); c.fill();
+                        c.fillStyle = css(m, 1.0 * kb, cool); c.beginPath(); c.moveTo(cx, y0); c.lineTo(cx + hw * 0.15, y1 - (y1 - y0) * 0.15); c.lineTo(cx + hw, y1); c.closePath(); c.fill();
+                    }
+                    c.fillStyle = css(m, 0.5 * kb, cool); c.fillRect(cx - w * 0.06, top + (H - top) * 0.85, w * 0.12, H);
+                } else {                                     // a round crown: dark lumps under, mid, lit lumps on top
+                    c.fillStyle = css(m, 0.55 * kb, cool); c.fillRect(cx - w * 0.07, top + w * 0.9, w * 0.14, H);
+                    const lumps = [[0, 0.55, 0.62, 0.6], [-0.45, 0.75, 0.48, 0.6], [0.45, 0.72, 0.5, 0.6], [0, 0.45, 0.55, 0.85], [-0.3, 0.38, 0.36, 1.0], [0.25, 0.3, 0.38, 1.12], [-0.05, 0.2, 0.3, 1.2]];
+                    lumps.forEach(function (l) {
+                        c.fillStyle = css(m, l[3] * kb, cool);
+                        c.beginPath(); c.arc(cx + l[0] * w, top + l[1] * w, l[2] * w, 0, Math.PI * 2); c.fill();
+                    });
+                }
+            });
+        };
+        for (let row = 0; row < 2; row++) {
+            const back = row === 0;
+            for (let x = 0; x < W; x += back ? 26 + rr() * 22 : 34 + rr() * 30) {
+                const ever = rr() < evergreenShare, w = (ever ? 16 : 30) * (0.8 + rr() * 0.5) * (back ? 0.85 : 1);
+                const top = back ? H * (0.08 + rr() * 0.22) : H * (0.2 + rr() * 0.3);
+                tree(x, top, w, ever, back);
+            }
+        }
+        const tex = new THREE.CanvasTexture(cv);
+        tex.wrapS = THREE.RepeatWrapping;
+        return tex;
+    }
+    function buildBackdrop(scene, sideVeg, pools, outer, seed) {
+        const THREE = root.THREE;
+        const forest = SIDES.filter(function (k) { return sideVeg[k] === 'FOREST'; });
+        if (!forest.length || typeof document === 'undefined' || !document.createElement) return;
+        const pool = pools.FOREST || [];
+        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        backdropMat = new THREE.MeshBasicMaterial({ map: paintWall(tw ? ew / tw : 0.2, seed), alphaTest: 0.5, side: THREE.DoubleSide, fog: true });
+        const R = outer + WALL_OUT;
+        // the square's four edges, walked round, a quad per WALL_SEG m where the side there grows a forest; u runs on round the square
+        const edges = [[-R, -R, 1, 0], [R, -R, 0, 1], [R, R, -1, 0], [-R, R, 0, -1]];
+        let u = 0;
+        edges.forEach(function (e) {
+            for (let a = 0; a < 2 * R - 1e-6; a += WALL_SEG) {
+                const L = Math.min(WALL_SEG, 2 * R - a), x0 = e[0] + e[2] * a, z0 = e[1] + e[3] * a, x1 = x0 + e[2] * L, z1 = z0 + e[3] * L;
+                const u0 = u / WALL_TILE, u1 = (u + L) / WALL_TILE;
+                u += L;
+                if (sideVeg[sideAt((x0 + x1) / 2, (z0 + z1) / 2)] !== 'FOREST') continue;
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute([x0, 0, z0, x1, 0, z1, x1, WALL_H, z1, x0, WALL_H, z0], 3));
+                g.setAttribute('uv', new THREE.Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 1], 2));
+                g.setIndex([0, 1, 2, 0, 2, 3]);
+                g.computeBoundingSphere();
+                const m = new THREE.Mesh(g, backdropMat);
+                m.castShadow = false; m.receiveShadow = false; m.raycast = function () {};
+                m.userData.surroundBackdrop = true;
+                scene.add(m);
+                backdrop.push(m);
+            }
+        });
+    }
+
     function clear() {
+        clearBackdrop();
         meshes.forEach(function (m) {
             if (m.parent) m.parent.remove(m);
             const g = m.geometry, own = g.attributes.instanceTrunkColor;
@@ -251,12 +344,31 @@
             if (Math.abs(x) < half && Math.abs(z) < half) continue;
             const side = sideAt(x, z), v = sideVeg[side];
             if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
-            const g = grove(seed, x, z, Math.max(Math.abs(x), Math.abs(z)) - half, v);
-            if (keep > (KEEP[v] || 0.5) * g) continue;
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = grove(seed, x, z, d, v);
+            // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
+            if (keep > (KEEP[v] || 0.5) * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
             // bigger in the middle of a grove (older trees), smaller at its fringe and out in a clearing
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g) * (1 + FAR_GROW * smooth(60, 240, d)), tint, 0]);
+            n++;
+        }
+        // the edge band: the first rows seen from the course hide everything behind them, so that is where density shows. Extra trees in
+        // the first EDGE_BAND m (EDGE_K times the belt's candidates, thinning out over EDGE m), their own random stream
+        const re = rng(((cfg.seed || 1) * 4093 + 29) >>> 0), bandOuter = half + EDGE_BAND;
+        const bandCand = Math.round(4 * (bandOuter * bandOuter - half * half) * PER_M2 * EDGE_K * Math.max(0, cfg.density) * autoScale);
+        for (let i = 0; i < bandCand && n < MAX_TREES; i++) {
+            const x = (re() * 2 - 1) * bandOuter, z = (re() * 2 - 1) * bandOuter, keep = re(), which = re(), sc = re(), tint = re();
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half;
+            if (d < 0 || d > EDGE_BAND) continue;
+            const side = sideAt(x, z), v = sideVeg[side];
+            if ((v !== 'FOREST' && v !== 'CUSTOM') || !pools[v] || !pools[v].length) continue;
+            const g = grove(seed, x, z, 1e9, v);   // the grove alone (no wall): a little variation along the edge
+            if (keep > (KEEP[v] || 0.5) * Math.max(0.55, g) * Math.exp(-d / EDGE)) continue;
+            const pool = pools[v];
+            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
+            const byType = per[t] || (per[t] = {});
             (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, 0]);
             n++;
         }
@@ -371,6 +483,7 @@
                 }
             });
         });
+        buildBackdrop(scene, sideVeg, pools, outer, cfg.seed || 1);
         const names = { FOREST: tr('veg_forest', 'Skog'), SPARSE: tr('veg_forest', 'Skog'), PALMS: tr('veg_palms', 'Palmer'), DESERT: tr('veg_desert', 'Öken'), CUSTOM: tr('veg_custom', 'Egen') };
         if (missing.length) setStatus(tr('veg_status_missing', 'Inget i biblioteket för') + ': ' + missing.map(function (v) { return names[v] || v; }).join(', ') + ' · ' + drawn + ' ' + tr('veg_status_trees', 'träd'));
         else setStatus(drawn + ' ' + tr('veg_status_trees', 'träd'));
@@ -447,6 +560,7 @@
         config: function () { return clone(cfg); },
         vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld, grove: grove, clumpPick: clumpPick,
         meshes: function () { return meshes.slice(); },
+        backdrop: function () { return backdrop.slice(); },
         count: function () { let c = 0; meshes.forEach(function (m) { const u = m.userData.surroundVeg; if (!u.top && !u.shadow) c += m.count; }); return c; },
         status: function () { return lastStatus; },
         setSide: function (side, veg) {
@@ -464,6 +578,9 @@
         // (canShow: lyingCardsCanShow); the OB trees' only in play and test, as the rest of them
         updateLying: function (cp, canShow) {
             const on = playing();
+            // the painted wall is flat: from high up (WALL_HIDE_Y m) it reads as a fence of cardboard, so it goes
+            const wallOn = !cp || cp.y < WALL_HIDE_Y;
+            backdrop.forEach(function (m) { if (m.visible !== wallOn) m.visible = wallOn; });
             meshes.forEach(function (m) {
                 const u = m.userData.surroundVeg;
                 if (!u.top) return;

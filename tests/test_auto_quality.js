@@ -124,7 +124,7 @@ console.log('\n4. arcade.html');
         /<script src="arcade-auto-quality\.js\?v=\d+"><\/script>/.test(html) && /PostFX\.initLevel\(isMobileDevice\);[\s\S]{0,300}AutoQuality\.start\(isMobileDevice\)/.test(html) &&
         /window\._autoPixelCap \|\| Infinity/.test(html) && /id="auto-q-1"/.test(html) && /id="auto-q-status"/.test(html));
   const veg = fs.readFileSync(path.join(__dirname, '..', 'arcade-surround-veg.js'), 'utf8');
-  check('2D-trädens andel tunnar både bältet och OB-skogen', (veg.match(/\* autoScale\)/g) || []).length === 2 && /setAutoScale:/.test(veg));
+  check('2D-trädens andel tunnar bältet, kantbandet och OB-skogen', (veg.match(/\* autoScale\)/g) || []).length === 3 && /setAutoScale:/.test(veg));
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');

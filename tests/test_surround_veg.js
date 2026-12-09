@@ -159,6 +159,7 @@ console.log('\n7. Släktingar till en ensam trädtyp');
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const fn = html.slice(html.indexOf('window.setToonStyle = function'), html.indexOf('window.setToonStyle = function') + 700);
   check('arcade.html: stilbytet bygger om bältet', /SurroundVeg\.schedule\(\)/.test(fn));
+  check('skogsväggen: ingen utan dokument, och den ligger utanför meshes()', Array.isArray(V.backdrop()) && V.backdrop().length === 0 && /backdrop\.forEach\(function \(m\) \{ if \(m\.visible !== wallOn\)/.test(src) && /WALL_HIDE_Y = 90/.test(src));
   // the autumn palette colours the leaf trees only: the spruces, the pines and the palms are marked evergreen and keep their green
   const tints = fs.readFileSync(path.join(__dirname, '..', 'arcade-biome-tints.js'), 'utf8');
   check('höstpaletterna är för lövträd (deciduous)', /'AUTUMN':[^\n]*deciduous: true/.test(tints) && /'DESERT_AUTUMN':[^\n]*deciduous: true/.test(tints) && !/'WINTER':[^\n]*deciduous/.test(tints));
