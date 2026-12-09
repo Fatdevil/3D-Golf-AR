@@ -39,7 +39,7 @@
     // The ground under the holes on the terrain picture: the painted surface, in its palette colour. Rough, semi and deep rough all
     // read as rough (the plain ground of a grass plate); a desert plate starts as waste and reads as waste. OB is rough with a red cast.
     const GROUND_KEY = { 'SAND': 'bunkerColor', 'WASTE': 'wasteColor', 'GREEN': 'greenColor', 'TEE': 'teeColor', 'FOREGREEN': 'foregreenColor',
-        'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'roughColor', 'DEEP ROUGH': 'roughColor', 'ROUGH': 'roughColor' };
+        'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'roughColor', 'DEEP ROUGH': 'roughColor', 'FESCUE': 'roughColor', 'ROUGH': 'roughColor' };
     function groundRgb(type) {
         if (type === 'OB') { const r = palRgb('roughColor'), o = palRgb('obColor'); return [r[0] * 0.6 + o[0] * 0.4, r[1] * 0.6 + o[1] * 0.4, r[2] * 0.6 + o[2] * 0.4]; }
         return palRgb(GROUND_KEY[type] || 'roughColor');

@@ -6139,6 +6139,7 @@ window.executeSplineSmartGreen = function() {
             semi: cfg.semiColor || '#659a3f',
             rough: cfg.roughColor || '#4c7d32',
             fescue: cfg.fescueColor || '#315b2b',
+            links: cfg.linksColor || '#a8984e',
             green: cfg.greenColor || '#8acf72',
             bunker: cfg.bunkerColor || '#e0d8a4',
             waste: cfg.wasteColor || '#c2af7c',
@@ -6191,7 +6192,7 @@ window.executeSplineSmartGreen = function() {
         if (window._terrainShells) window._terrainShells.refresh();
 
         // Show feedback toast
-        let nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
+        let nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
         if (window.showBuildToast) window.showBuildToast('🎨 Painted ' + (nameMap[surface] || surface), '#a78bfa');
 
         // Clear spline

@@ -204,7 +204,7 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     check('the painted broadleaf tree: its leaf cards face the camera (centre and corners), the bark does not, and they face the sun in the shadow pass', fc.leaf === 1 && fc.bark >= 1 && fc.depthMat && fc.shadowSide === 2 && fc.corner > 0.6 && fc.corner < 2, JSON.stringify(fc));
     check('the cartoon oak: depth in the crown (outer cards 0, deep ones dark) and a variation per card; on the birch (whose cards face the camera), not on the spruce', cs.oak === 1 && cs.spruce === 0 && cs.birchCards === 1 && cs.depth[0] < 0.05 && cs.depth[1] > 0.6 && cs.vari[0] < -0.8 && cs.vari[1] > 0.8, JSON.stringify(cs));
     // the rest of this test counts the mocked library: the built-in models are taken out
-    await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
+    await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon|moon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');
     await page.waitForFunction(function () { return window._cloudAssetsState === 'ready'; }, null, { timeout: 20000 });
 

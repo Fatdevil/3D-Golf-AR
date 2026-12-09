@@ -1672,7 +1672,7 @@ function serve() {
       Object.assign(out, { n: n, chunks: sh.cards.size, onFairway: onFairway, far: far, badClass: badClass });
       for (let i = 0; i < 100 && !sh._tuftTex; i++) await new Promise(function (r) { setTimeout(r, 100); });
       const tt = sh._tuftTex;
-      out.atlas = { loaded: !!tt && !!tt.image && tt.image.width === 1024 && tt.image.height === 256, used: !!tt && sh._cardMat.uniforms.uAtlas.value === tt };
+      out.atlas = { loaded: !!tt && !!tt.image && tt.image.width === 1536 && tt.image.height === 256, used: !!tt && sh._cardMat.uniforms.uAtlas.value === tt };
       renderer.render(scene, cam);
       // dropping a chunk frees only its own data: the shared template attributes are taken off before dispose
       const first = Array.from(sh.cards.values()).find(function (c) { return c.mesh; });
@@ -1740,7 +1740,7 @@ function serve() {
       sh._clearCards();
       const n1 = build();
       // the tufts each class may show: semi-rough only the low clump, deep rough the tall straw tuft among others
-      const cellsOf = [new Set(), new Set(), new Set()];
+      const cellsOf = [new Set(), new Set(), new Set(), new Set(), new Set()];
       for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, pr = g.attributes.iParam.array; for (let i = 0; i < c.count; i++) cellsOf[k[i]].add(pr[i * 4 + 2]); }
       out.cells = cellsOf.map(function (x) { return Array.from(x).sort().join(''); });
       window.setGrassCardTuning('deep', 'amount', '6', false);
@@ -1839,7 +1839,7 @@ function serve() {
       return { seasons: seasons, w: w, nightOk: Math.abs(nightOver - night * 0.85) < 0.01, night: +night.toFixed(3), nightOver: +nightOver.toFixed(3), hazier: fogOver < fogClear, dimmer: ambOver < ambClear, fogClear: +fogClear.toFixed(1), fogOver: +fogOver.toFixed(1), ambClear: +ambClear.toFixed(2), ambOver: +ambOver.toFixed(2) };
     });
     checks.push({ name: 'seasons and weather: the desert seasons get sand dust (not leaves or snow), autumn and winter keep theirs, and overcast is hazier and dimmer than clear, at night too', ok: /Sand/.test(sw.seasons.DESERT) && /Sand/.test(sw.seasons.DESERT_AUTUMN) && /Sand/.test(sw.seasons.DESERT_WINTER) && /Snow/.test(sw.seasons.WINTER) && sw.seasons.AUTUMN === 'none' && sw.w === 'OVERCAST' && sw.hazier && sw.dimmer && sw.nightOk, detail: JSON.stringify(sw) });
-    // the daylight is a little yellow in the summer worlds (the greens read fresher), white in winter, and the night keeps its blue light
+    // the daylight is a little yellow in the summer worlds (the greens read fresher), cold and faintly blue in winter, and the night keeps its blue light
     const sun = await pp.evaluate(function () {
       const d = window.G.dirLight.color, col = function () { return [+d.r.toFixed(3), +d.g.toFixed(3), +d.b.toFixed(3)]; };
       window.changeBiome('GLOBAL'); window.setTimeOfDay(12); const summer = col();
@@ -1851,7 +1851,7 @@ function serve() {
       window.changeBiome('GLOBAL');
       return { summer: summer, winter: winter, back: back, night: night, autumn: autumn, sunset: sunset };
     });
-    checks.push({ name: 'warm sun: yellow noon light in the summer world, white in winter, back again with the biome, the night light is exactly the night preset, and the old DESERT_SUNSET name warms like DESERT_AUTUMN', ok: sun.summer[0] === 1 && sun.summer[1] < 0.97 && sun.summer[2] < sun.summer[1] - 0.1 && sun.winter.every(function (v) { return v > 0.999; }) && sun.back.join() === sun.summer.join() && sun.night[2] > sun.night[0] + 0.3 && Math.abs(sun.night[0] - 68 / 255) < 0.003 && Math.abs(sun.night[1] - 102 / 255) < 0.003 && Math.abs(sun.night[2] - 170 / 255) < 0.003 && sun.autumn[2] < 1 && sun.sunset.join() === sun.autumn.join(), detail: JSON.stringify(sun) });
+    checks.push({ name: 'warm sun: yellow noon light in the summer world, cold (faintly blue) in winter (WORLD_AIR), back again with the biome, the night light is exactly the night preset, and the old DESERT_SUNSET name warms like DESERT_AUTUMN', ok: sun.summer[0] === 1 && sun.summer[1] < 0.97 && sun.summer[2] < sun.summer[1] - 0.1 && sun.winter[2] > 0.999 && sun.winter[0] < sun.winter[2] - 0.02 && sun.winter[0] > 0.9 && sun.back.join() === sun.summer.join() && sun.night[2] > sun.night[0] + 0.3 && Math.abs(sun.night[0] - 68 / 255) < 0.003 && Math.abs(sun.night[1] - 102 / 255) < 0.003 && Math.abs(sun.night[2] - 170 / 255) < 0.003 && sun.autumn[2] < 1 && sun.sunset.join() === sun.autumn.join(), detail: JSON.stringify(sun) });
     // a database row (saved from the admin page) can lack oceanColor and horizonColor: they come from the built-in palette of the same name,
     // not from the biome that was active before (the horizon of autumn stayed on after going back to summer)
     const rowFill = await pp.evaluate(function () {

@@ -120,10 +120,12 @@ window.GolfPhysics = (function() {
         } else if (lieType === 'SEMI-ROUGH') {
             speed = 0.98; spin = 0.95;
         } else if (lieType === 'FESCUE') {
-            // Fescue: stiff wiry grass wraps clubface — ball exits hot but spinless (flyer-lie)
+            // Fescue (links, 2026-12): thin, wiry grass on a firm ground: the ball can be found and struck, so it costs less than the deep
+            // rough (82-92 % of the speed against 75-90 %), but the wiry blades between club and ball take spin (50-85 % left), so the ball
+            // is hard to stop. No flyer: the lie is thin, not lush.
             let vlaFactor = Math.max(0, Math.min(1, (vla - LIE_VLA_BASE) / 35));
-            speed = 1.0 - (0.20 - (0.10 * vlaFactor)); // 20% loss driver, 10% wedge (milder than DEEP ROUGH)
-            spin = 1.0 - (0.65 - (0.45 * vlaFactor));  // 65% spin loss driver, 20% wedge (harder than DEEP ROUGH)
+            speed = 1.0 - (0.18 - (0.10 * vlaFactor)); // 18% loss driver, 8% wedge
+            spin = 1.0 - (0.50 - (0.35 * vlaFactor));  // 50% spin loss driver, 15% wedge
         } else if (lieType === 'DEEP ROUGH') {
             let vlaFactor = Math.max(0, Math.min(1, (vla - LIE_VLA_BASE) / 35));
             if (rand && rand() < FLYER_CHANCE_DEEP && vla > FLYER_MIN_LAUNCH_DEEP) {
@@ -1081,6 +1083,7 @@ window.GolfPhysics = (function() {
                         'SEMI-ROUGH': 1.8,
                         'ROUGH':      2.0,
                         'DEEP ROUGH': 2.5,
+                        'FESCUE':     2.2,
                         'SAND':       2.5,
                         'WASTE':      1.5,
                     };

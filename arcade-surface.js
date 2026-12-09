@@ -16,12 +16,12 @@
     const DEFAULTS = {
         ob: [239, 68, 68], bunker: [224, 216, 164], waste: [194, 175, 124], tee: [124, 181, 76], green: [138, 207, 114],
         foregreen: [154, 203, 103], fairway: [121, 184, 79], semi: [101, 154, 63], rough: [76, 125, 50],
-        fescue: [49, 91, 43], water: [56, 189, 248]
+        fescue: [49, 91, 43], links: [168, 152, 78], water: [56, 189, 248]
     };
     const CFG_KEY = {
         ob: 'obColor', bunker: 'bunkerColor', waste: 'wasteColor', tee: 'teeColor', green: 'greenColor',
         foregreen: 'foregreenColor', fairway: 'fairwayColor', semi: 'semiColor', rough: 'roughColor',
-        fescue: 'fescueColor', water: 'waterColor'
+        fescue: 'fescueColor', links: 'linksColor', water: 'waterColor'
     };
 
     function hexToRgb(hex) {
@@ -49,13 +49,14 @@
         let dOB = dist2(r, g, b, c.ob), dSand = dist2(r, g, b, c.bunker), dWaste = dist2(r, g, b, c.waste), dTee = dist2(r, g, b, c.tee);
         let dGreen = dist2(r, g, b, c.green), dForegreen = dist2(r, g, b, c.foregreen), dFairway = dist2(r, g, b, c.fairway);
         let dSemi = dist2(r, g, b, c.semi), dRough = dist2(r, g, b, c.rough), dDeep = dist2(r, g, b, c.fescue), dWater = dist2(r, g, b, c.water);
-        let minD = Math.min(dOB, dSand, dWaste, dTee, dGreen, dForegreen, dFairway, dSemi, dRough, dDeep, dWater);
+        let dLinks = dist2(r, g, b, c.links);
+        let minD = Math.min(dOB, dSand, dWaste, dTee, dGreen, dForegreen, dFairway, dSemi, dRough, dDeep, dLinks, dWater);
 
         if (minD >= 100) {
             dSand = lightDist2(r, g, b, c.bunker); dWaste = lightDist2(r, g, b, c.waste); dTee = lightDist2(r, g, b, c.tee);
             dGreen = lightDist2(r, g, b, c.green); dForegreen = lightDist2(r, g, b, c.foregreen); dFairway = lightDist2(r, g, b, c.fairway);
-            dSemi = lightDist2(r, g, b, c.semi); dRough = lightDist2(r, g, b, c.rough); dDeep = lightDist2(r, g, b, c.fescue);
-            minD = Math.min(dOB, dSand, dWaste, dTee, dGreen, dForegreen, dFairway, dSemi, dRough, dDeep, dWater);
+            dSemi = lightDist2(r, g, b, c.semi); dRough = lightDist2(r, g, b, c.rough); dDeep = lightDist2(r, g, b, c.fescue); dLinks = lightDist2(r, g, b, c.links);
+            minD = Math.min(dOB, dSand, dWaste, dTee, dGreen, dForegreen, dFairway, dSemi, dRough, dDeep, dLinks, dWater);
         }
 
         if (minD === dSand) return 'SAND';
@@ -68,6 +69,7 @@
         if (minD === dFairway) return 'FAIRWAY';
         if (minD === dSemi) return 'SEMI-ROUGH';
         if (minD === dDeep) return 'DEEP ROUGH';
+        if (minD === dLinks) return 'FESCUE';   // links fescue: its own surface, milder than the deep rough (physics.js)
         return 'ROUGH';
     }
 

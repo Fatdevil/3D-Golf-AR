@@ -20,34 +20,35 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=63"></script>
-<script src="physics.js?v=15"></script>
+<script src="i18n.js?v=64"></script>
+<script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=2"></script>
+<script src="prop-collision.js?v=3"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
 <script src="arcade-api-service.js?v=2"></script>
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=2"></script>
-<script src="arcade-surface.js?v=1"></script>
+<script src="arcade-surface.js?v=2"></script>
 <script src="water-core.js?v=2"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=68"></script>
+<script src="terrain-shells.js?v=75"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=13"></script>
+<script src="arcade-scene-engine.js?v=22"></script>
+<script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
-<script src="arcade-particle-engine.js?v=2"></script>
+<script src="arcade-particle-engine.js?v=3"></script>
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=5"></script>
-<script src="arcade-surround-veg.js?v=11"></script>
+<script src="arcade-surround-veg.js?v=12"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -648,6 +649,7 @@
                 sculpt_tools_header: "Forma terräng",
                 sb_surface_type: "Yta / Färg",
                 sb_deep_rough: "Tjockruff",
+                sb_fescue: "Fescue",
                 sb_sand: "Sand",
                 sb_waste: "Waste",
                 sb_custom: "Egen färg:",
@@ -715,6 +717,7 @@
                 sculpt_tools_header: "Sculpt Terrain",
                 sb_surface_type: "Surface Type",
                 sb_deep_rough: "Deep Rough",
+                sb_fescue: "Fescue",
                 sb_sand: "Sand",
                 sb_waste: "Waste",
                 sb_custom: "Custom:",
@@ -1465,6 +1468,7 @@
                 <div id="pal-semi" class="palette-btn" style="background:#659a3f; color:#fff; position:relative;" onclick="setPaletteColor('semi', this)">Semi-Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('semi')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 <div id="pal-rough" class="palette-btn" style="background:#4c7d32; color:#fff; position:relative;" onclick="setPaletteColor('rough', this)">Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('rough')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 <div id="pal-fescue" class="palette-btn" style="background:#315b2b; color:#fff; position:relative;" onclick="setPaletteColor('fescue', this)">Deep Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('fescue')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
+                <div id="pal-links" class="palette-btn" style="background:#a8984e; color:#fff; position:relative;" onclick="setPaletteColor('links', this)">Fescue <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('links')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 
             </div>
         </div>
@@ -1826,6 +1830,7 @@
                         <button id="sp-semi" onclick="setSmartPaintSurface('semi')" class="sp-btn" style="background:#659a3f; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_semi_rough">Semi-rough</button>
                         <button id="sp-rough" onclick="setSmartPaintSurface('rough')" class="sp-btn" style="background:#4c7d32; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_rough">Rough</button>
                         <button id="sp-fescue" onclick="setSmartPaintSurface('fescue')" class="sp-btn" style="background:#315b2b; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_deep_rough">Deep Rough</button>
+                        <button id="sp-links" onclick="setSmartPaintSurface('links')" class="sp-btn" style="background:#a8984e; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_fescue">Fescue</button>
                         <button id="sp-bunker" onclick="setSmartPaintSurface('bunker')" class="sp-btn" style="background:#e0d8a4; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_sand">Sand</button>
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
                         <button id="sp-water" onclick="setSmartPaintSurface('water')" class="sp-btn" style="background:#38bdf8; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="tool_water">Water</button>
@@ -4821,6 +4826,30 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // The moon (2026-12): the same rocks in grey regolith (build_toon_rocks.py --palette=moon, no moss), a crashed rocket and an old lander
+    // (tools/props/build_moon_props.py). Only in the moon world. The rocket's nose is dug 2.4 m into the ground (yOffset).
+    const MOON = { biomes: ['MOON'], createdAt: '2026-12-09' };
+    toonRock('moon_stone', 'Månsten (målad)', 'moon-stone', 0.6, 0.47, 0.1, MOON);
+    toonRock('moon_boulder', 'Månblock (målat)', 'moon-boulder', 1.5, 1.3, 0.1, Object.assign({ variants: ['moon_boulder_b', 'moon_boulder_c'] }, MOON));
+    toonRock('moon_boulder_b', 'Månblock B (målat, upprätt)', 'moon-boulder-b', 2.22, 1.01, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_boulder_c', 'Månblock C (målat, kluvet)', 'moon-boulder-c', 1.34, 1.47, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_cliff', 'Månklippa (målad)', 'moon-cliff', 7.5, 3.6, 0.2, Object.assign({ variants: ['moon_cliff_b'] }, MOON));
+    toonRock('moon_cliff_b', 'Månklippa B (målad, låg avsats)', 'moon-cliff-b', 5.07, 4.1, 0.2, Object.assign({ variantOf: 'moon_cliff' }, MOON));
+    // its collider follows the tilted body and the fins (prop-collision.js segments; the points from build_moon_props.py's body axis, in
+    // the frame the game places the model in); radius stays for the grass's clearance round it
+    toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4,
+        physics: { type: 'segments', radius: 4, height: 12.65, solid: true,
+                   segs: [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }] } }, MOON));
+    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
+    // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
+    // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)
+    [['moon_crag', 'moon_cliff', 22], ['moon_crag_b', 'moon_cliff_b', 15], ['moon_block', 'moon_boulder_b', 8], ['moon_block_b', 'moon_boulder_c', 5],
+     ['moon_rim', 'moon_cliff_b', 12]].forEach(function (p) {
+        const s0 = window.ASSET_REGISTRY[p[1]];
+        const def = Object.assign({}, s0, { targetHeight: p[2], shoreDecor: true, physics: {} });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY[p[0]] = def;
+    });
     // Painted mountain ranges (2026-12, tools/mountains/build_toon_mountains.py): one long low-poly band of peaks per model (1.5-1.7 km
     // long), painted face by face like the toon rocks, the front (+z in the model) meant to face the course. Backdrop figures: taller than
     // the backdrop map's 80 m, so they sit on its shelf, push the fog out (backdrop.js sceneryMaxRadius) and stand outside the plate,
@@ -4897,10 +4926,12 @@
     // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
     [['toon_cactus', 'waste_cactus'], ['toon_cactus_b', 'waste_cactus_b'], ['toon_bush_low', 'waste_bush'],
      ['toon_stone', 'waste_stone'], ['toon_stone_b', 'waste_stone_b'], ['toon_stone_c', 'waste_stone_c'],
-     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b']].forEach(function (p) {
+     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b'],
+     ['moon_stone', 'waste_moon_stone'], ['moon_boulder', 'waste_moon_boulder'], ['moon_boulder_b', 'waste_moon_boulder_b'],
+     ['moon_rocket', 'waste_moon_rocket'], ['moon_lander', 'waste_moon_lander']].forEach(function (p) {
         const s0 = window.ASSET_REGISTRY[p[0]];
         if (!s0) return;
-        const hard = /^waste_cactus/.test(p[1]);
+        const hard = /^waste_(cactus|moon_rocket|moon_lander)/.test(p[1]);   // the cacti and the moon's wrecks stop the ball
         const def = Object.assign({}, s0, { shoreDecor: true, physics: hard ? s0.physics : {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY[p[1]] = def;
@@ -4908,7 +4939,7 @@
     
 
 </script>
-<script src="arcade-biomes.js?v=9"></script>
+<script src="arcade-biomes.js?v=12"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -4923,6 +4954,7 @@
         semiColor: '#659a3f',
         roughColor: '#4c7d32',
         fescueColor: '#315b2b',
+        linksColor: '#a8984e',
         waterColor: '#38bdf8',
         oceanColor: '#1e3a5f',
         horizonColor: '#cce7ff'
@@ -4983,7 +5015,7 @@
         let oldNoiseEnabled = !!window.lastRecolorHadNoise;
         window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
         
-        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];
+        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
         let colorMap = [];
         keys.forEach(k => {
             let oldHex = oldConfig[k + 'Color'];
@@ -5114,7 +5146,7 @@
                         else if (key === 'fairway') { s = 0.3; }
                         else if (key === 'semi') { s = 0.5; }
                         else if (key === 'rough') { s = 0.7; }
-                        else if (key === 'fescue') { s = 1.0; }
+                        else if (key === 'fescue' || key === 'links') { s = 1.0; }
                         else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
                         else if (key === 'ob') { s = 1.0; }
                         
@@ -5265,7 +5297,7 @@
                     else if (key === 'fairway') { s = 0.3; }
                     else if (key === 'semi') { s = 0.5; }
                     else if (key === 'rough') { s = 0.7; }
-                    else if (key === 'fescue') { s = 1.0; }
+                    else if (key === 'fescue' || key === 'links') { s = 1.0; }
                     else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
                     else if (key === 'ob') { s = 1.0; }
                     
@@ -5393,6 +5425,7 @@
                 semiColor: config.semiColor || window.CURRENT_BIOME_CONFIG.semiColor,
                 roughColor: config.roughColor || window.CURRENT_BIOME_CONFIG.roughColor,
                 fescueColor: config.fescueColor || window.CURRENT_BIOME_CONFIG.fescueColor,
+                linksColor: config.linksColor || window.CURRENT_BIOME_CONFIG.linksColor || '#a8984e',
                 waterColor: config.waterColor || window.CURRENT_BIOME_CONFIG.waterColor,
                 oceanColor: config.oceanColor || window.CURRENT_BIOME_CONFIG.oceanColor || '#1e3a5f',
                 horizonColor: config.horizonColor || window.CURRENT_BIOME_CONFIG.horizonColor || '#cce7ff'
@@ -5439,7 +5472,7 @@
             if (typeof window.applyWaterColor === 'function') window.applyWaterColor();
             
             // Uppdatera HTML-paletten
-            let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];
+            let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
             keys.forEach(k => {
                 let el = document.getElementById('pal-' + k);
                 if(el) {
@@ -5877,12 +5910,17 @@
     //    tones scale from it, and the result is pushed a little away from grey (the realistic tint, luminance x 1.8, washed it olive)
     //  - light: the lit colour is cut into steps of a third of the surface colour: flat bands of light and shade
     window.toonWorldUniform = window.toonWorldUniform || { value: 1 };
-    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\n';
+    // THE PAINTED LIGHT'S COLOUR (2026-12): the stepped light keeps no colour of its own (it divides the colour out), so the time of day
+    // gives it two tints: the lit step's (warm in the golden hour) and the shade's (the cool sky), and a gain on the light before it is
+    // stepped (w), so a low evening sun still puts the sunlit ground on the lit step and the shadows read long and cool, instead of the
+    // whole course falling into the shade step (arcade-scene-engine.js sets them with the time of day)
+    window.toonLightUniforms = window.toonLightUniforms || { uToonLit: { value: new THREE.Vector4(1, 1, 1, 1) }, uToonShade: { value: new THREE.Vector3(0.86, 0.94, 1.12) } };
+    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\n';
     const TOON_LIGHT_GLSL = `
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
         float tBase = max(dot(diffuseColor.rgb, tLw), 0.02);
-        float tL = dot(gl_FragColor.rgb, tLw) / tBase;
+        float tL = dot(gl_FragColor.rgb, tLw) / tBase * uToonLit.w;   // the time of day's gain (THE PAINTED LIGHT'S COLOUR)
         // the cartoon props (the oak's crown of many leaf cards): a little wrapped light, so the crown falls into large lit areas
         tL = mix(tL, tL * 1.15 + 0.12, uPropToon);
         // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on). The shade is a light, cool step, not near-black:
@@ -5899,7 +5937,7 @@
         #ifdef TOON_CARD
         if (uPropToon > 0.5) tS = min(tS, 1.0);   // a painted tree's far card, lit as facing the sun (TOON_CARD_SUN_GLSL): no glowing top step
         #endif
-        vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
+        vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
         #ifndef TOON_GROUND
         float tFl = dot(gl_FragColor.rgb, tLw);
@@ -5911,6 +5949,8 @@
         const r = type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? 1.0 : 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
     }
     window.toonUniforms = toonUniforms;
     window.TOON_PARS_GLSL = TOON_PARS_GLSL;
@@ -6493,7 +6533,7 @@
 
     // === GRASS CLASS MAP: where the tufts and flowers grow (terrain-shells.js setClassMap) ===
     // The painted ground (terrainBiomeData, 4096²) read at the centre of each of 1024 × 1024 cells (every 4th pixel, about 0.6 m) and
-    // classified by the nearest biome colour: 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 0 anything else (fairway, green, foregreen,
+    // classified by the nearest biome colour: 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
     // sand, water). Built only while the tufts or the flowers are on; otherwise marked dirty (_roughMaskDirty) and built when one of them
     // is switched on (TerrainShellManager._ensureClassMap). Until 2026-12 a 4096² rough mask canvas (64 MB, painted live under the brush)
     // and a closeness-to-border map were made for the layered 3D grass; the 3D grass is gone and nothing read them: the class map is
@@ -6525,10 +6565,12 @@
         const [gR, gG, gB] = rgb(cfg.greenColor || '#8acf72');
         const [wR, wG, wB] = rgb(cfg.fairwayColor || '#79b84f');
 
-        // thresholds (squared colour distance): rough & deep rough (noisy paint), semi-rough & foregreen (cleaner), sand and waste
+        const [lkR, lkG, lkB] = rgb(cfg.linksColor || '#a8984e');   // the links fescue: its own class
+
+        // thresholds (squared colour distance): rough, deep rough & links fescue (noisy paint), semi-rough & foregreen (cleaner), sand and waste
         const threshRD = 3500, threshSF = 2500, threshBK = 3000;
-        // the class of each nearest colour: rough, deep, semi, foregreen, sand, waste
-        const CLASS_OF = [1, 2, 3, 0, 0, 4];
+        // the class of each nearest colour: rough, deep, semi, foregreen, sand, waste, links fescue
+        const CLASS_OF = [1, 2, 3, 0, 0, 4, 5];
 
         // big flat areas repeat the same colour: reuse the previous classification when the pixel is unchanged
         const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -6552,6 +6594,7 @@
                 const distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
                 const distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
                 const distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
+                const distLinks = (r-lkR)*(r-lkR) + (g-lkG)*(g-lkG) + (b-lkB)*(b-lkB);
                 // closer to green or fairway: not grass (sand does not need that check)
                 const noGrass = Math.min((r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB), (r-wR)*(r-wR) + (g-wG)*(g-wG) + (b-wB)*(b-wB));
                 // exclusive closest match
@@ -6562,6 +6605,7 @@
                 if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
                 if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
                 if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
+                if (distLinks < threshRD && distLinks < bestDist && distLinks < noGrass) { bestDist = distLinks; bestType = 6; }
                 lastOut = bestType < 0 ? 0 : CLASS_OF[bestType];
                 cls[y * n + x] = lastOut;
             }
@@ -6627,8 +6671,9 @@
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
-        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new THREE.Color(); }) },
-        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
+        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
+        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
+        uMoonGround: { value: 0 },   // 1 in the moon world: the rough is regolith, grit, stones and craters (MOON REGOLITH)   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
         uBrushOn: { value: 0.0 },
@@ -6647,7 +6692,8 @@
     window.syncGroundDetailColors = function () {
         const cfg = window.CURRENT_BIOME_CONFIG || {};
         const hex = [cfg.roughColor || '#4c7d32', cfg.fescueColor || '#315b2b', cfg.semiColor || '#659a3f', cfg.foregreenColor || '#9acb67',
-                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c'];
+                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c',
+                     cfg.linksColor || '#a8984e'];
         const key = hex.join(',');
         if (key === _gdColsKey) return;
         _gdColsKey = key;
@@ -6667,6 +6713,8 @@
         // the painted style's stepped light (the default, ?style=real turns it off): the ground's lit colour in bands (the builder overlays come after it)
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
         // the ground's relief in the cartoon light: the light steps round a gentle slope away (a green's 2-3 % reads as flat), so after
         // the step the ground is lightened or darkened by how much more or less it faces the sun than flat ground does, ×6.5
         // (-25 % to +14 %): the green's tilt, contours and the fairway's hills can be read again (the reference hole 2, 2026-12)
@@ -6695,8 +6743,12 @@
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
+        window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };   // LINKS FESCUE (terrain-shells.js)
+        if (window.updateFescueLinks) window.updateFescueLinks();
+        shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
+        shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6721,8 +6773,10 @@
             uniform float uShoreStep;
             uniform float uDetail;
             uniform float uRoughSward;
+            uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
-            uniform vec3 uGdCols[8];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste
+            uniform float uMoonGround;
+            uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
             uniform float uBrushR;
@@ -6843,7 +6897,9 @@
                     if (gd4 < 0.0461 && gd4 < gBest) { gBest = gd4; gType = 4.0; }
                     float gd7 = dot(gc - uGdCols[7], gc - uGdCols[7]);
                     if (gd7 < 0.04 && gd7 < gBest && gd7 < gNo) { gBest = gd7; gType = 5.0; }   // waste: its own look (WASTE AREA below)
-                    float gRough = (gType == 0.0 || gType == 1.0) ? 1.0 : 0.0;
+                    float gd8 = dot(gc - uGdCols[8], gc - uGdCols[8]);
+                    if (gd8 < 0.0538 && gd8 < gBest && gd8 < gNo) { gBest = gd8; gType = 6.0; }   // the links fescue (LINKS FESCUE below)
+                    float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     float gFore = gType == 3.0 ? 1.0 : 0.0;
                     float gSand = gType == 4.0 ? 1.0 : 0.0;
@@ -6857,6 +6913,14 @@
                     float pxm = length(fwidth(gp));
                     float micro = gdNoise(gp * 7.0) * 0.55 + gdNoise(gp * 2.2 + 17.0) * 0.45 - 0.5;
                     float microFade = 1.0 - smoothstep(0.04, 0.2, pxm);
+                    // LINKS FESCUE (2026-12): the fescue (its own surface, linksColor) as on an old dry links course: the ground under it
+                    // tawny, gold where the tussocks are dry and greener between them (the same noises as the tussocks in terrain-shells.js)
+                    if (gType == 6.0 && uFesLinks.w > 0.0) {
+                        float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
+                        float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
+                        float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
+                        diffuseColor.rgb = mix(max(diffuseColor.rgb, mix(diffuseColor.rgb, uFesLinks.rgb * 0.62, uFesLinks.w * fesLift)), uFesLinks.rgb * 0.8, fesDry * 0.7);
+                    }
                     if (uToonWorld > 0.5) {
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
                     // between a warmer and a cooler green (the same drift as the painted tufts in terrain-shells.js, so tufts and ground
@@ -6940,6 +7004,66 @@
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;
                     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.02, 0.86), clamp(macro * 2.0, 0.0, 1.0) * (0.25 + 0.5 * gRough) * uDetail);
+                    }
+                    // MOON REGOLITH (2026-12): on the moon the rough is not grass but grey dust, grit, stones and craters, coarser the deeper the
+                    // lie (semi-rough fine dust with a few pebbles, rough grit, pebbles and small craters, deep rough coarse with more stones
+                    // and craters, darker). The lies play as before. The craters: a bowl, dark on the side toward the sun (its wall faces away)
+                    // and lit on the far side, and a raised rim, lit toward the sun.
+                    if (uMoonGround > 0.5 && (gType == 0.0 || gType == 1.0 || gType == 2.0 || gType == 6.0)) {
+                        float mDeep = gType == 1.0 ? 1.0 : 0.0, mSemi = gType == 2.0 ? 1.0 : 0.0, mRough = 1.0 - mDeep - mSemi;
+                        vec3 mc = diffuseColor.rgb;
+                        float mLum = dot(mc, vec3(0.299, 0.587, 0.114));
+                        mc = mix(vec3(mLum), mc, 0.55) * (1.0 - 0.08 * mDeep);
+                        float mf = gdNoise(gp * 0.035 + 5.0) * 0.6 + gdNoise(gp * 0.12 + 2.0) * 0.4;
+                        mc *= mix(0.9, 1.1, smoothstep(0.35, 0.65, mf));   // fields of lighter and darker dust
+                        float mgr = gdNoise(gp * 9.0 + 3.0) * 0.6 + gdNoise(gp * 23.0) * 0.4;
+                        float mgF = (1.0 - smoothstep(0.02, 0.09, pxm)) * (0.45 + 0.55 * (mRough + mDeep));
+                        mc *= 1.0 + (smoothstep(0.6, 0.66, mgr) * 0.09 - smoothstep(0.38, 0.32, mgr) * 0.11) * mgF;
+                        vec3 mSun = normalize(uBkSun);
+                        vec2 mSd = length(mSun.xz) > 0.01 ? normalize(mSun.xz) : vec2(0.0, 1.0);
+                        vec2 mTo = -vec2(mSd.x, -mSd.y);   // toward the sun, in this space (as the waste's pebbles)
+                        // craters: small (cells of 7 m) and larger (cells of 26 m, rough and deep rough only)
+                        for (int L = 0; L < 2; L++) {
+                            float cs = L == 0 ? 7.0 : 26.0;
+                            float prob = L == 0 ? (0.05 * mSemi + 0.14 * mRough + 0.24 * mDeep) : (0.06 * mRough + 0.12 * mDeep);
+                            float far = 1.0 - smoothstep(L == 0 ? 0.25 : 0.6, L == 0 ? 0.6 : 1.4, pxm);
+                            if (far <= 0.0 || prob <= 0.0) continue;
+                            vec2 pc = gp / cs, pi = floor(pc), pf = fract(pc);
+                            if (gdHash(pi + 91.0 + float(L) * 13.0) > prob) continue;
+                            vec2 po = vec2(gdHash(pi + 3.7), gdHash(pi + 8.3)) * 0.4 + 0.3;
+                            float cr = mix(0.12, 0.28, gdHash(pi + 12.0));
+                            vec2 q = (pf - po) / cr;
+                            float d = length(q);
+                            if (d > 1.35) continue;
+                            float side = d > 1e-3 ? dot(q / d, mTo) : 0.0;
+                            float aa = max(pxm / (cs * cr), 0.02);
+                            float bowl = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+                            float rim = smoothstep(0.92, 1.02, d) * (1.0 - smoothstep(1.08, 1.35, d));
+                            float k = bowl * (-0.26 * max(0.0, side) * smoothstep(0.2, 1.0, d) + 0.12 * max(0.0, -side) * d - 0.05)
+                                    + rim * (0.14 * max(0.0, side) - 0.08 * max(0.0, -side) + 0.03);
+                            mc *= 1.0 + k * far;
+                        }
+                        // pebbles (cell 0.45 m) and stones (cell 2.6 m), more the deeper the lie, a shadow away from the sun
+                        for (int L = 0; L < 2; L++) {
+                            float cs = L == 0 ? 0.45 : 2.6;
+                            float far = L == 0 ? 1.0 - smoothstep(0.03, 0.12, pxm) : 1.0 - smoothstep(0.12, 0.45, pxm);
+                            if (far <= 0.0) continue;
+                            float prob = L == 0 ? (0.05 * mSemi + 0.16 * mRough + 0.3 * mDeep) : (0.03 * mSemi + 0.08 * mRough + 0.16 * mDeep);
+                            vec2 pc = gp / cs, pi = floor(pc), pf = fract(pc);
+                            if (gdHash(pi + float(L) * 37.0 + 5.0) > prob) continue;
+                            vec2 po = vec2(gdHash(pi + 3.1), gdHash(pi + 7.7)) * 0.5 + 0.25;
+                            float pr = L == 0 ? mix(0.07, 0.17, gdHash(pi + 11.0)) : mix(0.04, 0.09, gdHash(pi + 11.0));
+                            vec2 pv = (pf - po) * vec2(1.0, mix(0.7, 1.0, gdHash(pi + 2.0)));
+                            float pd = length(pv), aa = max(pxm / cs, 0.01);
+                            float pIn = 1.0 - smoothstep(pr - aa, pr + aa, pd);
+                            vec2 sv = pv + vec2(mSd.x, -mSd.y) * pr * 0.7;
+                            float pSh = (1.0 - smoothstep(pr - aa, pr + aa, length(sv))) * (1.0 - pIn);
+                            float lit = clamp(dot(pv / max(pr, 1e-3), mTo) * 0.5 + 0.5, 0.0, 1.0);
+                            vec3 pCol = vec3(mLum) * mix(0.85, 1.35, gdHash(pi + 5.0)) * mix(0.8, 1.15, step(0.5, lit));
+                            mc = mix(mc, mc * 0.62, pSh * far * 0.85);   // hard, dark shadows: no air
+                            mc = mix(mc, pCol, pIn * far);
+                        }
+                        diffuseColor.rgb = mc;
                     }
                     // WASTE AREA (2026-12): packed sand and grit, not a bunker. Large rounded fields of packed (darker) and loose (lighter) ground,
                     // long faint wind streaks, fine grit near the camera, pebbles (one in three cells of 45 cm, 3-9 cm, a lit top and a shadow
@@ -7653,7 +7777,7 @@
             function cDist(r1,g1,b1,r2,g2,b2) { return (r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2; }
             let cfg = window.CURRENT_BIOME_CONFIG;
             let best = 99999;
-            let names = {ob:'OB', bunker:'BUNKER', waste:'WASTE', tee:'TEE', green:'GREEN', foregreen:'FOREGREEN', fairway:'FAIRWAY', semi:'SEMI-ROUGH', rough:'ROUGH', fescue:'DEEP ROUGH'};
+            let names = {ob:'OB', bunker:'BUNKER', waste:'WASTE', tee:'TEE', green:'GREEN', foregreen:'FOREGREEN', fairway:'FAIRWAY', semi:'SEMI-ROUGH', rough:'ROUGH', fescue:'DEEP ROUGH', links:'FESCUE'};
             for(let key in names) {
                 let hex = cfg[key+'Color'];
                 if(!hex) continue;
@@ -7752,7 +7876,7 @@
     
 </script>
 <script src="arcade-water.js?v=8"></script>
-<script src="arcade-waste-decor.js?v=1"></script>
+<script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=4"></script>
 <script>
     
@@ -10180,7 +10304,7 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=26"></script>
+<script src="arcade-load.js?v=28"></script>
 <script>
     
     let isFlying = false;
@@ -10624,9 +10748,9 @@
         let lieSurfForSink = localGetTerrainAt(p.lie.x, -p.lie.z);
         if(lieSurfForSink) {
             let lieType = lieSurfForSink.type;
-            if(lieType === 'ROUGH' || lieType === 'DEEP ROUGH' || lieType === 'SEMI-ROUGH') {
+            if(lieType === 'ROUGH' || lieType === 'DEEP ROUGH' || lieType === 'SEMI-ROUGH' || lieType === 'FESCUE') {
                 // Sink ball: ROUGH/DEEP ROUGH = 60% buried, SEMI-ROUGH = 30% buried
-                let sinkFactor = (lieType === 'SEMI-ROUGH') ? 0.3 : 0.6;
+                let sinkFactor = (lieType === 'SEMI-ROUGH') ? 0.3 : (lieType === 'FESCUE' ? 0.45 : 0.6);   // fescue: a thin lie, the ball sits up a little
                 let ballRadius = 0.0213;
                 window.ballMesh.position.y -= ballRadius * sinkFactor;
             }
@@ -18362,6 +18486,7 @@ window.triggerExplosion = function(x, y, z) {
                     if (lType === 'WATER') iconCol = '#38bdf8';
                     else if (lType === 'SAND' || lType === 'WASTE') iconCol = '#fcd34d';
                     else if (lType === 'DEEP ROUGH') iconCol = '#14532d';
+                    else if (lType === 'FESCUE') iconCol = '#ca8a04';
                     else if (lType === 'ROUGH') iconCol = '#15803d';
                     else if (lType === 'SEMI-ROUGH') iconCol = '#22c55e';
                     else if (lType === 'OB') iconCol = '#ef4444';
@@ -18691,6 +18816,7 @@ window.triggerExplosion = function(x, y, z) {
                 semi: cfg.semiColor || '#659a3f',
                 rough: cfg.roughColor || '#4c7d32',
                 fescue: cfg.fescueColor || '#315b2b',
+                links: cfg.linksColor || '#a8984e',
                 green: cfg.greenColor || '#8acf72',
                 bunker: cfg.bunkerColor || '#e0d8a4',
                 waste: cfg.wasteColor || '#c2af7c',
@@ -18698,7 +18824,7 @@ window.triggerExplosion = function(x, y, z) {
                 ob: cfg.obColor || '#ef4444',
                 custom: customColor
             };
-            var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
+            var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
             var color = colorMap[surface] || '#79b84f';
             window._smartPaintColor = color;
             
@@ -18707,7 +18833,7 @@ window.triggerExplosion = function(x, y, z) {
             }
             
             // Update button states
-            var surfaces = ['foregreen','fairway','semi','rough','fescue','green','bunker','waste','water','ob','custom'];
+            var surfaces = ['foregreen','fairway','semi','rough','fescue','links','green','bunker','waste','water','ob','custom'];
             surfaces.forEach(function(s) {
                 var btn = document.getElementById('sp-' + s);
                 if (btn) {
@@ -19421,7 +19547,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="course-map.js?v=4"></script>
+<script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=26"></script>
 <script src="backdrop.js?v=21"></script>
 <script src="guide.js?v=18"></script>

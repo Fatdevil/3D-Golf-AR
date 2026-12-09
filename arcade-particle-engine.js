@@ -238,6 +238,13 @@
         return _particleTexture;
     }
     
+    // the particle's size in metres (PointsMaterial ignores the per-particle size): dust, pollen and motes are fine specks, not the 2 m
+    // soft balls that read as smudges on the lens (2026-12); leaves and flakes stay larger so they read as leaves and flakes
+    function _baseSize(preset) {
+        const t = preset.type;
+        return t === 'streak' ? 1.0 : t === 'floating' ? 0.28 : t === 'firefly' ? 0.45 : t === 'rising' ? 0.5 : 0.9;
+    }
+
     function _buildLayer(preset, maxCount, tag) {
         let count = Math.floor(maxCount * _intensity);
         if (count < 10) count = 10;
@@ -258,7 +265,7 @@
         geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
 
         let material = new THREE.PointsMaterial({
-            size: (preset.type === 'streak' ? 1.0 : 2.0) * _sizeMultiplier,
+            size: _baseSize(preset) * _sizeMultiplier,
             map: _getSoftParticleTexture(),
             vertexColors: true,
             transparent: true,
@@ -577,11 +584,11 @@
 
         // Update material size on both layers
         if (_biomeLayer && _biomeLayer.mesh) {
-            let baseSize = _biomeLayer.preset.type === 'streak' ? 1.0 : 2.0;
+            let baseSize = _baseSize(_biomeLayer.preset);
             _biomeLayer.mesh.material.size = baseSize * _sizeMultiplier;
         }
         if (_weatherLayer && _weatherLayer.mesh) {
-            let baseSize = _weatherLayer.preset.type === 'streak' ? 1.0 : 2.0;
+            let baseSize = _baseSize(_weatherLayer.preset);
             _weatherLayer.mesh.material.size = baseSize * _sizeMultiplier;
         }
 

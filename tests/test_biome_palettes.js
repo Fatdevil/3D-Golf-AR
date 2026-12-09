@@ -13,7 +13,7 @@ let failed = 0;
 function check(name, ok, detail) { console.log((ok ? 'PASS  ' : '❌ FAIL  ') + name + (ok ? '' : '  ' + detail)); if (!ok) failed++; }
 
 const B = win.CLOUD_BIOMES, G = B.GLOBAL, keys = Object.keys(G);
-check('GLOBAL has the 14 colours the game reads', keys.length === 14 && keys.includes('oceanColor') && keys.includes('horizonColor'), keys.join(','));
+check('GLOBAL has the 15 colours the game reads', keys.length === 15 && keys.includes('linksColor') && keys.includes('oceanColor') && keys.includes('horizonColor'), keys.join(','));
 
 const missing = Object.keys(B).filter(function (id) { return keys.some(function (k) { return !B[id][k]; }); });
 check('every built-in biome has every colour', missing.length === 0, 'lacking: ' + missing.join(','));

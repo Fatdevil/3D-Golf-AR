@@ -21,7 +21,7 @@ function check(name, ok, detail) {
 }
 
 console.log('Ground shader');
-check('eight detail colours, the waste last', /uniform vec3 uGdCols\[8\];/.test(html) && /cfg\.fairwayColor \|\| '#79b84f', cfg\.wasteColor \|\| '#c2af7c'\]/.test(html));
+check('nine detail colours, the waste eighth (the links fescue last)', /uniform vec3 uGdCols\[9\];/.test(html) && /cfg\.fairwayColor \|\| '#79b84f', cfg\.wasteColor \|\| '#c2af7c',\s*cfg\.linksColor \|\| '#a8984e'\]/.test(html));
 check('waste is its own type, nearest colour, not on green or fairway', /if \(gd7 < 0\.04 && gd7 < gBest && gd7 < gNo\) \{ gBest = gd7; gType = 5\.0; \}/.test(html));
 check('no square colour fields on waste', /pAmp \*= 1\.0 - gWaste;/.test(html));
 check('the waste look: fields, grit, pebbles with a shadow', /if \(gWaste > 0\.5\) \{/.test(html) && /float pSh = /.test(html) && /wc = mix\(wc, pCol, pIn \* far\);/.test(html));
@@ -30,13 +30,13 @@ check('the ragged edge counts grass as not waste and not sand',
 check('the bunker lip stays off waste (only sand or unknown ground)', /gGreen < 0\.5 && \(gSand > 0\.5 \|\| gType < -0\.5\)/.test(html));
 
 console.log('Grass class map');
-check('waste class (4) from the paint', /const CLASS_OF = \[1, 2, 3, 0, 0, 4\];/.test(html) && /distWaste < threshBK && distWaste < bestDist && distWaste < noGrass/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
+check('waste class (4) from the paint', /const CLASS_OF = \[1, 2, 3, 0, 0, 4, 5\];/.test(html) && /distWaste < threshBK && distWaste < bestDist && distWaste < noGrass/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
 check('no 4096 rough mask any more (nothing read it): the brush and the polygon paint do not paint one', !/roughMaskCtx|roughMaskCanvas|roughMaskTex/.test(html + smart));
 
 console.log('Wild grass');
 check('the class map is taken as it is (no border map)', /setClassMap\(cls, n\) \{/.test(shells) && !/setEdgeMapFromMask|_edgeTex/.test(shells));
 check('no flowers on waste', /if \(!fc \|\| fc === 4\) continue;/.test(shells));
-check('the tuft shader has the waste colour for class 3', /iClass < 2\.5 \? uSemiCol : uWasteCol/.test(shells) && /if \(iClass > 2\.5\) vGround = uWasteGround;/.test(shells));
+check('the tuft shader has the waste colour for class 3', /iClass < 2\.5 \? uSemiCol : \(iClass < 3\.5 \? uWasteCol/.test(shells) && /if \(iClass > 2\.5 && iClass < 3\.5\) vGround = uWasteGround;/.test(shells));
 // the colour and density functions, run
 const fnSrc = shells.slice(shells.indexOf('    const WASTE_DENSITY'), shells.indexOf('    // The rough\'s style.'));
 const ctx = {}; vm.runInNewContext(fnSrc + '\nthis.c = wasteGrassColor; this.d = wasteGrassDensity;', ctx);

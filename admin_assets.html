@@ -8,7 +8,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-    <script src="arcade-biomes.js?v=9"></script>   <!-- the built-in palettes (window.BUILTIN_BIOMES): shown for a biome that has no database row yet -->
+    <script src="arcade-biomes.js?v=12"></script>   <!-- the built-in palettes (window.BUILTIN_BIOMES): shown for a biome that has no database row yet -->
     <style>
         body { margin: 0; padding: 0; background-color: #0f172a; color: #f8fafc; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; overflow: hidden; }
         #canvas-container { flex: 1 1 0; min-width: 0; position: relative; overflow: hidden; }
@@ -376,8 +376,14 @@
                     <input type="color" id="theme-rough" value="#4c7d32" style="width:100%; height:30px; cursor:pointer;">
                 </div>
                 <div class="form-group" style="flex:1;">
-                    <label>Fescue</label>
+                    <label>Deep Rough</label>
                     <input type="color" id="theme-fescue" value="#315b2b" style="width:100%; height:30px; cursor:pointer;">
+                </div>
+            </div>
+            <div style="display:flex; gap:10px;">
+                <div class="form-group" style="flex:1;">
+                    <label>Fescue (links)</label>
+                    <input type="color" id="theme-links" value="#a8984e" style="width:100%; height:30px; cursor:pointer;">
                 </div>
             </div>
             
@@ -2074,6 +2080,7 @@
         document.getElementById('theme-semi').value = config.semiColor || '#659a3f';
         document.getElementById('theme-rough').value = config.roughColor || '#4c7d32';
         document.getElementById('theme-fescue').value = config.fescueColor || '#315b2b';
+        document.getElementById('theme-links').value = config.linksColor || '#a8984e';
         document.getElementById('theme-water').value = config.waterColor || '#38bdf8';
         document.getElementById('theme-ocean').value = config.oceanColor || '#1e3a5f';
         document.getElementById('theme-horizon').value = config.horizonColor || '#cce7ff';
@@ -2095,7 +2102,8 @@
                     { name: "OB", col: config.obColor || '#ef4444' },
                     { name: "Waste", col: config.wasteColor || '#c2af7c' },
                     { name: "Bunker", col: config.bunkerColor || '#e0d8a4' },
-                    { name: "Fescue", col: config.fescueColor || '#315b2b' },
+                    { name: "Deep Rough", col: config.fescueColor || '#315b2b' },
+                    { name: "Fescue", col: config.linksColor || '#a8984e' },
                     { name: "Rough", col: config.roughColor || '#4c7d32' },
                     { name: "Semi-Rough", col: config.semiColor || '#659a3f' },
                     { name: "Fairway", col: config.fairwayColor || '#79b84f' },
@@ -2128,7 +2136,7 @@
     }
 
     // Add event listeners to color inputs to update preview live
-    ['sky','ob','bunker','waste','tee','green','foregreen','fairway','semi','rough','fescue','water'].forEach(key => {
+    ['sky','ob','bunker','waste','tee','green','foregreen','fairway','semi','rough','fescue','links','water'].forEach(key => {
         let el = document.getElementById('theme-' + key);
         if(el) {
             el.addEventListener('input', () => {
@@ -2143,7 +2151,7 @@
                     fairwayColor: document.getElementById('theme-fairway').value,
                     semiColor: document.getElementById('theme-semi').value,
                     roughColor: document.getElementById('theme-rough').value,
-                    fescueColor: document.getElementById('theme-fescue').value,
+                    fescueColor: document.getElementById('theme-fescue').value, linksColor: document.getElementById('theme-links').value,
                     waterColor: document.getElementById('theme-water').value
                 };
                 updateCanvasPreview(config);
@@ -2171,7 +2179,7 @@
             fairwayColor: document.getElementById('theme-fairway').value,
             semiColor: document.getElementById('theme-semi').value,
             roughColor: document.getElementById('theme-rough').value,
-            fescueColor: document.getElementById('theme-fescue').value,
+            fescueColor: document.getElementById('theme-fescue').value, linksColor: document.getElementById('theme-links').value,
             waterColor: document.getElementById('theme-water').value,
             oceanColor: document.getElementById('theme-ocean').value,
             horizonColor: document.getElementById('theme-horizon').value

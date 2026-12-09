@@ -1,7 +1,8 @@
 // What a placed prop (tree, rock, building ...) does to a ball at one point: the test the shot physics calls for every placed object.
 // Returns null (no hit) or what physics.js understands: { type, height, part?, n?, safePos? }. n is the outward normal in physics order
 // (x, forward y, up z) and safePos a spot just outside the surface (x, forward y). Shapes come from the asset's `physics`:
-// sphere, cylinder, tree (one trunk radius + one crown radius) or profile (fitted to the model's triangles, see hitbox-fit.js).
+// sphere, cylinder, tree (one trunk radius + one crown radius), segments (hard bars along lines: the moon's crashed rocket) or profile
+// (fitted to the model's triangles, see hitbox-fit.js).
 // A cylinder with solid: true (the painted rocks and cacti) is hard: its hit says solid, as a trunk's says part TRUNK.
 (function (root) {
   'use strict';
@@ -36,6 +37,29 @@
         } else if (z > treeHeight * 0.3 && z < treeHeight) {
           return { type: obj.type, height: treeHeight, part: 'CANOPY' };
         }
+      }
+    } else if (phys.type === 'segments') {
+      // hard round bars along given lines (the crashed rocket: its tilted body and its fins). Each seg: a and b ([x, y, z] in the model's
+      // frame as the game places it: centred in x and z, base on the ground, yOffset in), r its radius. The ball is turned into that frame
+      // (the same turn as HitboxFit) and hits a bar when it is closer than r to its line; the push is horizontal, away from the line.
+      const s = obj.scale || 1, rot = obj.rot || 0, cs = Math.cos(rot), sn = Math.sin(rot);
+      const X = -dx / s, Z = -dz / s, py = (z - (obj.yOffset || 0)) / s;
+      const px = X * cs - Z * sn, pz = X * sn + Z * cs;
+      const segs = phys.segs || [];
+      for (let i = 0; i < segs.length; i++) {
+        const g = segs[i], a = g.a, b = g.b;
+        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], L2 = ux * ux + uy * uy + uz * uz || 1e-9;
+        const t = Math.max(0, Math.min(1, ((px - a[0]) * ux + (py - a[1]) * uy + (pz - a[2]) * uz) / L2));
+        const qx = a[0] + ux * t, qy = a[1] + uy * t, qz = a[2] + uz * t;
+        const ex = px - qx, ey = py - qy, ez = pz - qz;
+        if (ex * ex + ey * ey + ez * ez >= g.r * g.r) continue;
+        // outward, level: from the line's closest point (straight above or below it: away from the model's middle)
+        let hx = ex, hz = ez, hl = Math.hypot(hx, hz);
+        if (hl < 1e-6) { hx = px; hz = pz; hl = Math.hypot(hx, hz) || 1; if (hl < 1e-6) { hx = 1; hl = 1; } }
+        hx /= hl; hz /= hl;
+        const wx = hx * cs + hz * sn, wz = -hx * sn + hz * cs;   // back to the world's turn
+        const qwx = obj.x + (qx * cs + qz * sn) * s, qwz = obj.z + (-qx * sn + qz * cs) * s, rr = Math.sqrt(Math.max(0, g.r * g.r - ey * ey)) * s + 0.05;
+        return { type: obj.type, height: (phys.height || 0) * s, n: [wx, -wz, 0], safePos: [qwx + wx * rr, -(qwz + wz * rr)], solid: true };
       }
     } else if (phys.type === 'profile' && root.HitboxFit) {
       // The model stands higher or lower than where it is placed: the asset's own yOffset is baked into the loaded model (and scaled with the
