@@ -8,6 +8,7 @@ Writes into outdir (default mountains/ at the repository root), per kind:
     toon-range-<kind>.glb          the range (metres, +y up as glTF has it); the long side runs along x, the FRONT (the side meant to face
                                    the course) looks toward +z, and the foot is at y = 0 all round (it stands on the flat land outside)
     toon-range-<kind>-thumb.webp   the catalogue's picture (256 x 256)
+    toon-range-palette-<season>.png   the palette for winter and autumn (the game swaps it in by the biome)
 How a range is made: a height field over a jittered grid (a few hundred metres deep, a kilometre and more long), its height from the
 kind's own recipe (sharp cones for the Alps, round domes for the highland, a plateau with a sheer front wall and notched valleys for the
 fjord), faded to the ground at every edge. Every cell is two flat triangles (the facets); each face gets a tone from its height and
@@ -70,11 +71,21 @@ def hex_rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def make_palette(path, rnd):
-    """Each cell: its tone with soft painted dabs a little lighter and darker."""
+# The seasons: the same palette picture with other colours in some cells (the dabs fall the same, from the same seed). The game swaps the
+# ranges' picture for these by the biome (arcade.html applySeasonPalette); the summer one is in the .glb itself.
+SEASONS = {
+    'winter': {'grass': '#edf2f8', 'grassdark': '#dce5ef', 'heather': '#e2e9f2', 'scree': '#eef3f9', 'forest': '#3b5848',
+               'rocklight': '#9ea2a8', 'rock': '#7f8288'},
+    'autumn': {'grass': '#b39b4d', 'grassdark': '#8f7b3b', 'heather': '#93503a', 'forest': '#4a5f36', 'piste': '#c9b56a'},
+}
+
+
+def make_palette(path, rnd, over=None):
+    """Each cell: its tone with soft painted dabs a little lighter and darker; over: other colours for some tones (a season)."""
     from PIL import Image, ImageDraw, ImageFilter
     img = Image.new('RGB', (ATLAS, ATLAS), (128, 128, 128))
     for i, (name, hx) in enumerate(TONES):
+        hx = (over or {}).get(name, hx)
         cx, cy = (i % GRID) * CELL, (i // GRID) * CELL
         base = hex_rgb(hx)
         cell = Image.new('RGB', (CELL, CELL), base)
@@ -666,6 +677,8 @@ def thumb(kind, size):
 def main():
     kinds = ALL_KINDS if KIND == 'all' else [KIND]
     palette = make_palette(os.path.join(TMP, 'mtn_palette.png'), random.Random(SEED))
+    for season, over in SEASONS.items():
+        make_palette(os.path.join(OUT, 'toon-range-palette-%s.png' % season), random.Random(SEED), over)
     report = {}
     for kind in kinds:
         rnd = random.Random(SEED * 131 + ALL_KINDS.index(kind))

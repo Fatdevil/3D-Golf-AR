@@ -4824,10 +4824,47 @@
     // behind the forest or across the water. No physics (the ball never gets there) and keepColors (the snow stays white).
     const toonRange = (key, name, kind, h, more) => {
         window.ASSET_REGISTRY[key] = Object.assign({
-            icon: '🏔️', name: name, cat: 'nature', subcat: 'MOUNTAINS', file: 'mountains/toon-range-' + kind + '.glb?v=1',
-            thumbnail: 'mountains/toon-range-' + kind + '-thumb.webp?v=1', targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'],
-            fileSizeMB: 1.0, createdAt: '2026-12-09', autoVeg: false, style: 'toon', keepColors: true, backdropRange: true, physics: {}
+            icon: '🏔️', name: name, cat: 'nature', subcat: 'MOUNTAINS', file: 'mountains/toon-range-' + kind + '.glb?v=2',
+            thumbnail: 'mountains/toon-range-' + kind + '-thumb.webp?v=1', targetHeight: h, yOffset: 0, brightness: 0, biomes: ['SUMMER', 'AUTUMN', 'WINTER'],
+            fileSizeMB: 1.0, createdAt: '2026-12-09', autoVeg: false, style: 'toon', keepColors: true, backdropRange: true, physics: {},
+            seasonPalettes: { winter: 'mountains/toon-range-palette-winter.png?v=2', autumn: 'mountains/toon-range-palette-autumn.png?v=2' }
         }, more || {});
+    };
+    // The seasons of a model whose colours live in a palette picture (registry seasonPalettes: the painted ranges): in a winter world its
+    // picture is swapped for the winter one (snow on the meadows, white heather), in autumn for the autumn one (golden grass, red heather).
+    // The model's material is shared by every placed copy (extractSubMeshes), so one swap repaints them all; the summer picture (from the
+    // .glb) is kept on the material and put back. Called when a model has loaded and when the biome changes.
+    window.seasonOfBiome = function (b) {
+        b = String(b || 'GLOBAL');
+        if (b === 'WINTER' || b === 'SNOW' || b === 'DESERT_WINTER') return 'winter';
+        if (b === 'AUTUMN' || b === 'DESERT_AUTUMN') return 'autumn';
+        return 'summer';
+    };
+    const _seasonTex = {};
+    window.applySeasonPalette = function (type) {
+        const reg = window.ASSET_REGISTRY[type], model = window.customModels && window.customModels[type];
+        if (!reg || !reg.seasonPalettes || !model || !model.isObject3D) return;
+        const season = window.seasonOfBiome(window.ACTIVE_BIOME), url = reg.seasonPalettes[season];
+        model.traverse(function (o) {
+            if (!o.isMesh || !o.material) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+                if (!m.map && !m.userData.summerMap) return;
+                if (!m.userData.summerMap) m.userData.summerMap = m.map;
+                const summer = m.userData.summerMap;
+                if (!url) { if (m.map !== summer) { m.map = summer; m.needsUpdate = true; } return; }
+                let tex = _seasonTex[url];
+                if (!tex) {
+                    tex = _seasonTex[url] = new THREE.TextureLoader().load(url);
+                    // as the glTF picture it replaces: not flipped, the same colour space and filtering
+                    tex.flipY = false; tex.encoding = summer.encoding; tex.wrapS = summer.wrapS; tex.wrapT = summer.wrapT;
+                    tex.magFilter = summer.magFilter; tex.minFilter = summer.minFilter;
+                }
+                if (m.map !== tex) { m.map = tex; m.needsUpdate = true; }
+            });
+        });
+    };
+    window.applySeasonPalettes = function () {
+        Object.keys(window.ASSET_REGISTRY || {}).forEach(function (t) { if (window.ASSET_REGISTRY[t].seasonPalettes) window.applySeasonPalette(t); });
     };
     toonRange('toon_range_alps', 'Bergskedja: Alperna (målad)', 'alps', 444);
     toonRange('toon_range_highland', 'Bergskedja: Högland (målad)', 'highland', 215, { fileSizeMB: 0.7 });
@@ -4846,7 +4883,7 @@
     
 
 </script>
-<script src="arcade-biomes.js?v=6"></script>
+<script src="arcade-biomes.js?v=7"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -5254,6 +5291,7 @@
     window.changeBiome = function(val) {
         window.ACTIVE_BIOME = val;
         if (typeof window.refreshSunLight === 'function') window.refreshSunLight();   // the sun is warmer in the summer worlds
+        if (typeof window.applySeasonPalettes === 'function') window.applySeasonPalettes();   // the painted mountain ranges follow the season
         
         let labelEl = document.getElementById('biome-current-label');
         if (labelEl) {
@@ -5753,7 +5791,10 @@
                         physics: conf.physics || { type: 'sphere', radius: 1.0 },
                         biomes: conf.biomes || ['GLOBAL'],
                         fileSizeMB: conf.fileSizeMB || 0.5,
-                        createdAt: asset.created_at || null
+                        createdAt: asset.created_at || null,
+                        // set in Admin: a backdrop mountain (faces the plate, on the backdrop shelf only) and own colours kept (no biome tint)
+                        backdropRange: !!conf.backdropRange && subcat === 'LANDSCAPE',
+                        keepColors: !!conf.keepColors
                     };
                 });
             }
@@ -6174,6 +6215,7 @@
                 if (window.ASSET_REGISTRY[type].crownShade) window.addCrownShade(container);
                 if (window.ASSET_REGISTRY[type].faceCards) window.addFaceCards(container, { spin: !!window.ASSET_REGISTRY[type].cardSpin });
                 window.customModels[type] = container;
+                if (window.ASSET_REGISTRY[type].seasonPalettes) window.applySeasonPalette(type);
                 console.log(type + " loaded successfully!");
                 
                 window.updateMemoryBudget(); // Uppdatera mätaren!
@@ -8819,9 +8861,12 @@
         let cCol;
         const bt = window._currentBiomeTint, rg = t.type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
         const seasonal = !!(bt && bt.deciduous && rg && rg.evergreen);
+        // a model that keeps its own colours (registry keepColors: the painted rocks, cacti, mountain ranges) takes no biome tint: an
+        // autumn palette's orange as its instance colour turned a whole mountain range, snow and all, orange
+        const own = !!(rg && rg.keepColors);
         if (t.color && t.color !== '#ffffff' && isColorable) {
             cCol = new THREE.Color(t.color);
-        } else if (isColorable && bt && bt.canopy[0] !== '#ffffff' && !seasonal) {
+        } else if (isColorable && bt && bt.canopy[0] !== '#ffffff' && !seasonal && !own) {
             let palette = window._currentBiomeTint.canopy;
             let hash = Math.abs(Math.sin(t.x * 12.9898 + t.z * 78.233) * 43758.5453) % 1;
             let colorIdx = Math.floor(hash * palette.length);
@@ -8835,7 +8880,7 @@
         let tCol;
         if (t.trunkColor && t.trunkColor !== '#ffffff') {
             tCol = new THREE.Color(t.trunkColor);
-        } else if (window._currentBiomeTint && window._currentBiomeTint.trunk !== '#ffffff') {
+        } else if (window._currentBiomeTint && window._currentBiomeTint.trunk !== '#ffffff' && !own) {
             tCol = new THREE.Color(window._currentBiomeTint.trunk);
         } else {
             tCol = new THREE.Color(0xffffff);
@@ -10044,7 +10089,7 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=21"></script>
+<script src="arcade-load.js?v=22"></script>
 <script>
     
     let isFlying = false;
@@ -19327,7 +19372,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="course-map.js?v=4"></script>
 <script src="blueprint.js?v=26"></script>
-<script src="backdrop.js?v=19"></script>
+<script src="backdrop.js?v=20"></script>
 <script src="guide.js?v=18"></script>
 <script src="arcade-lm-bridge.js"></script>
 

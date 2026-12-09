@@ -1238,6 +1238,15 @@ Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m),
 - **Test:** `npm run smoke:backdrop`.
 - **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.
 
+## Bergskedjor: årstider, sommarfilter, egna berg och stämningen Berg (2026-12)
+
+- **Årstidspaletter.** Kedjorna målas från en 4×4-palettbild. `seasonPalettes: { winter, autumn }` i registret pekar på `mountains/toon-range-palette-{winter,autumn}.png` (byggs av `build_toon_mountains.py`, tabellen `SEASONS`). `window.applySeasonPalette(type)` byter `material.map` (sommarkartan sparas i `userData.summerMap`); anropas i `changeBiome` och när modellen laddas. Materialet delas av alla kopior, så bytet målar om alla. Vinter: snö på sluttningar och vita backar; höst: gul gräsmark, rödbrun ljung, guldiga backar.
+- **`keepColors`.** `propColors` hoppar över biomtoningen (krona och stam) för modeller med `keepColors`, annars blev kedjorna orange på hösten.
+- **Biomtaggen `SUMMER`.** `assetFitsBiome` låter `SUMMER` passa bara det aktiva sommarbiomet (GLOBAL), inte öknen. Kedjorna har `['SUMMER','AUTUMN','WINTER']`.
+- **Egna berg från Admin.** Under Landskap finns kryssrutorna "⛰️ Bakgrundsberg" (`config.backdropRange`, bara LANDSCAPE) och "🎨 Behåll egna färger" (`config.keepColors`). Molnmodeller får flaggorna vid registreringen. Ett bakgrundsberg vänder sig mot banan, ställs ut en per sida av "Runt om hela" och visas inte i naturkatalogen. Modellens framsida ska peka mot +Z.
+- **Stämningen Berg.** `MOOD_EDGES.mountain` ger grov mark (`roughColor`) på alla sidor, så skogen växer som vanligt. Efter att banan skapats (inte övningsläge) väntar `arcade-load.js` på molnmodellerna och anropar `Backdrop.surroundWithRanges({N,E,W,S})`: egna bakgrundsberg som passar biomet först, sedan Alperna (N), Skidorten (Ö), Högland (V, S). Fjordväggar ställs inte ut automatiskt (gjord för vattensidor).
+- **Test:** `tests/test_biome_palettes.js` (SUMMER), `tests/test_surround_veg.js` (`keepColors`), `npm run smoke:backdrop`.
+
 ## Ljusstyrka när man ställer ut modeller (2026-12)
 Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda modeller används den i `loadAsset` (0 eller 0,15), och för molnmodeller är det Admins "Brightness Boost". Det är aldrig en multiplikator.
 

@@ -527,6 +527,54 @@
         warnIfCovering(B.sel);
         refresh();
     }
+    // A range on side k (0 E, 1 S, 2 W, 3 N: the angle k * 90 degrees), facing the plate, scaled 0.9-1.1, its whole outline (its edges in
+    // steps of at most 20 m: a long straight edge can cross the plate between two corners that both clear it) clear of the plate by
+    // rangeGap: the foot just beyond the forest. Added without a rebuild (the caller rebuilds once).
+    function placeRange(type, fp, k) {
+        const half = plateHalf(), limit = VIEW * 0.95, gap = rangeGap();
+        function gapAt(x, z) { return Math.hypot(Math.max(0, Math.abs(x) - half), Math.max(0, Math.abs(z) - half)); }
+        const ang = k * Math.PI / 2 + (Math.random() - 0.5) * 0.12, ux = Math.cos(ang), uz = Math.sin(ang);
+        const rot = faceIn(ux, uz), sc = 0.9 + Math.random() * 0.2, hull = outlineFor(fp, rot, 0, 0).hull;
+        const pts = [];
+        hull.forEach(function (p, i) {
+            const q = hull[(i + 1) % hull.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * sc / 20));
+            for (let j = 0; j < n; j++) pts.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+        });
+        let lo = 0, hi = limit * 2;
+        for (let i = 0; i < 40; i++) {
+            const mid = (lo + hi) / 2;
+            if (pts.every(function (p) { return gapAt(ux * mid + sc * p[0], uz * mid + sc * p[1]) >= gap; })) hi = mid; else lo = mid;
+        }
+        return create(type, ux * hi, uz * hi, sc, rot, true);
+    }
+    // Ranges round a new course (arcade-load.js, the "Mountains" mood): sides = { N: type, E: type, ... } (a side left out gets none).
+    // Each model is loaded first (its outline decides how far out it stands); a type that does not load within a minute is skipped.
+    // Saved once all are out. done(list of placed figures) is called at the end.
+    function surroundWithRanges(sides, done) {
+        const K = { E: 0, S: 1, W: 2, N: 3 }, jobs = Object.keys(sides || {}).filter(function (k) { return K[k] !== undefined && reg(sides[k]); });
+        const placed = [], t0 = Date.now();
+        (function next() {
+            if (!jobs.length) {
+                const types = {};
+                placed.forEach(function (o) { types[o.type] = 1; });
+                Object.keys(types).forEach(rebuild);
+                refreshFog();
+                if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
+                if (done) done(placed);
+                return;
+            }
+            const side = jobs[0], type = sides[side], fp = footprintOf(type);
+            if (!fp) {
+                if (Date.now() - t0 > CHECK_WAIT_MS) jobs.shift();   // never loaded: leave the side without
+                setTimeout(next, 400);
+                return;
+            }
+            jobs.shift();
+            placed.push(placeRange(type, fp, K[side]));
+            next();
+        })();
+    }
+
     // Place figures evenly around the plate with open ground between plate and figure
     // `job` is only passed by ring's own retries: it pins the figure that was asked for, and B.ringJob lets one request wait at a time
     function ring(job) {
@@ -557,24 +605,7 @@
         if (isRange(type) && fp) {
             // ranges: one on each side (N, E, S, W), facing the plate, their foot just beyond the forest; a range is 1.5 km and more long,
             // so four of them close the horizon (eight would pile into each other)
-            const gap = rangeGap();
-            for (let k = 0; k < 4; k++) {
-                const ang = k * Math.PI / 2 + (Math.random() - 0.5) * 0.12, ux = Math.cos(ang), uz = Math.sin(ang);
-                const rot = faceIn(ux, uz), sc = 0.9 + Math.random() * 0.2, hull = outlineFor(fp, rot, 0, 0).hull;
-                // the outline's edges in steps of at most 20 m: a long straight edge can cross the plate between two corners that both clear it
-                const pts = [];
-                hull.forEach(function (p, i) {
-                    const q = hull[(i + 1) % hull.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * sc / 20));
-                    for (let j = 0; j < n; j++) pts.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
-                });
-                let lo = 0, hi = limit * 2;
-                for (let i = 0; i < 40; i++) {
-                    const mid = (lo + hi) / 2;
-                    const clear = pts.every(function (p) { return gapAt(1, ux * mid + sc * p[0], uz * mid + sc * p[1]) >= gap; });
-                    if (clear) hi = mid; else lo = mid;
-                }
-                placed.push(create(type, ux * hi, uz * hi, sc, rot, true));
-            }
+            for (let k = 0; k < 4; k++) placed.push(placeRange(type, fp, k));
         }
         for (let k = 0; k < (placed.length ? 0 : RING_COUNT); k++) {
             const ang = a0 + k * 2 * Math.PI / RING_COUNT + (Math.random() - 0.5) * 0.25, ux = Math.cos(ang), uz = Math.sin(ang);
@@ -859,5 +890,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);

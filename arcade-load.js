@@ -862,7 +862,7 @@
             const MOOD_EDGES = {
                 forest:   { N: 'horizonColor', rest: 'fescueColor' },   // not all start values, so the guide still sees the surroundings as done after a reload
                 sea:      { N: 'horizonColor', rest: 'oceanColor' },
-                mountain: { N: 'horizonColor', rest: 'horizonColor' },
+                mountain: { N: 'roughColor', rest: 'roughColor' },     // a forest all round, the mountain ranges behind it (below)
                 desert:   { N: 'horizonColor', rest: 'wasteColor' }
             };
             if (mood && Object.prototype.hasOwnProperty.call(MOOD_EDGES, mood) && typeof window.updateSurroundColors === 'function') {
@@ -872,6 +872,23 @@
                 });
                 window._surroundTouched = true;   // the next-step guide counts the surroundings as started
                 window.updateSurroundColors();
+            }
+            // "Mountains": a range on every side, beyond the forest (backdrop.js surroundWithRanges). The builder's own backdrop mountains
+            // (Admin: Bakgrundsberg) come first, then the painted ones: the Alps on the far horizon (N), the ski resort and the highland
+            if (mood === 'mountain' && !practice) {
+                const fits = function (t) { const d = window.ASSET_REGISTRY[t]; return !!d && d.backdropRange && (!window.assetFitsBiome || window.assetFitsBiome(d.biomes, window.ACTIVE_BIOME)); };
+                // (waits up to 10 s for the library, whose own mountains come first, and for backdrop.js)
+                (function go(tries) {
+                    if ((window._cloudAssetsState === 'loading' || !(window.Backdrop && window.Backdrop.surroundWithRanges)) && tries < 50) {
+                        setTimeout(function () { go(tries + 1); }, 200);
+                        return;
+                    }
+                    if (!(window.Backdrop && window.Backdrop.surroundWithRanges)) return;
+                    const own = Object.keys(window.ASSET_REGISTRY).filter(function (t) { return window.ASSET_REGISTRY[t].isCloud && fits(t); });
+                    const list = own.concat(['toon_range_alps', 'toon_range_skiresort', 'toon_range_highland', 'toon_range_highland'].filter(fits));
+                    if (!list.length) return;
+                    window.Backdrop.surroundWithRanges({ N: list[0], E: list[1 % list.length], W: list[2 % list.length], S: list[3 % list.length] });
+                })(0);
             }
 
             // the practice range: its tee and greens, then straight to the range (play) or on in the builder as one's own new range
