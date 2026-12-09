@@ -44,6 +44,10 @@ TONES = [
     ('heather', '#857462'),    # brown heather (highland)
     ('under', '#4a4d5a'),      # faces that look down
     ('cliffwet', '#6b6f73'),   # dark wet cliff (fjord walls)
+    ('piste', '#e9eff7'),      # a groomed ski run
+    ('wall', '#e6d8bd'),       # a plastered house wall
+    ('roof', '#93402f'),       # a red roof (and the gondola cabins)
+    ('metal', '#3e4249'),      # lift towers and cables
 ]
 CELLS = {name: i for i, (name, _) in enumerate(TONES)}
 ATLAS = 512
@@ -55,8 +59,10 @@ SPEC = {
     'alps': dict(W=1600.0, D=560.0, H=430.0, nx=120, nz=42),
     'highland': dict(W=1700.0, D=600.0, H=260.0, nx=96, nz=34),
     'fjord': dict(W=1500.0, D=520.0, H=300.0, nx=130, nz=52),
+    'skiresort': dict(W=1400.0, D=640.0, H=400.0, nx=150, nz=66, back=-0.2, back_step=2.6),
 }
-ALL_KINDS = ['alps', 'highland', 'fjord']
+ALL_KINDS = ['alps', 'highland', 'fjord', 'skiresort']
+CTX = {}      # the ski resort's runs, lift and village, shared by its height field, its painting and its buildings
 
 
 def hex_rgb(h):
@@ -223,7 +229,221 @@ def height_fn(kind, rnd, S):
                 h *= 1 - k * (1 - vd * (1 - open_) - 0.04) * (0.35 + 0.65 * open_)
             return H * max(0.0, h) * edge_mask(x, z, W, D, endfrac=0.07, front=0.0001, back=0.22)
         return f
+    if kind == 'skiresort':
+        return ski_height(rnd, S, N)
     raise SystemExit('unknown kind %r' % kind)
+
+
+# ---- the ski resort: one broad mountain face toward the course, ski runs down through the forest, a gondola, a village at the foot ----
+def seg_dist(px, pz, ax, az, bx, bz):
+    vx, vz = bx - ax, bz - az
+    L2 = vx * vx + vz * vz
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - ax) * vx + (pz - az) * vz) / L2))
+    return math.hypot(px - ax - t * vx, pz - az - t * vz)
+
+
+def line_dist(px, pz, pts):
+    return min(seg_dist(px, pz, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) for i in range(len(pts) - 1))
+
+
+def ski_height(rnd, S, N):
+    W, D, H = S['W'], S['D'], S['H']
+    zc, zf = -0.2 * D, 0.5 * D                  # the crest (behind the middle) and the front edge
+    peaks = [(0.1 * W, 1.0, 300.0), (-0.3 * W, 0.8, 240.0), (0.36 * W, 0.74, 220.0)]
+
+    def crest(x):
+        c = 0.6
+        for (px, ph, pr) in peaks:
+            c = max(c, ph * max(0.0, 1 - abs(x - px) / pr) ** 1.1 + 0.6 * (1 - max(0.0, 1 - abs(x - px) / pr) ** 1.1) * 0.9)
+        return c
+
+    def f(x, z):
+        if z >= zc:     # the face toward the course: steep at the top, easing out to a gentle foot (where the village stands)
+            t = (z - zc) / (zf - zc)
+            prof = (1 - t) ** 1.7
+            spur = 1 + 0.12 * math.sin(x / 75.0 + 3.0 * N.v(x / 300.0, 1.7)) * 4 * t * (1 - t)
+        else:           # the back, steeper
+            t = (zc - z) / (zc + D / 2)
+            prof = (1 - t) ** 1.1
+            spur = 1.0
+        h = crest(x) * prof * spur + 0.06 * (N.ridged(x / 180.0, z / 180.0) - 0.5) * prof
+        return H * max(0.0, h) * edge_mask(x, z, W, D, endfrac=0.14, front=0.0001, back=0.2)
+
+    span = zf - zc
+    zat = lambda t: zc + t * span
+
+    def run(x0, t0, x1, t1, amp, k):
+        pts = []
+        for i in range(41):
+            u = i / 40.0
+            pts.append((x0 + (x1 - x0) * u + amp * math.sin(u * math.pi * k) * math.sin(u * math.pi), zat(t0 + (t1 - t0) * u)))
+        return pts
+    CTX.clear()
+    CTX['f'] = f
+    CTX['H'] = H
+    # the runs end at the village, which stands a little up the foot (lower, the forest around the course would hide it)
+    CTX['runs'] = [run(-0.02 * W, 0.05, -0.08 * W, 0.78, -60.0, 1.6), run(0.2 * W, 0.08, 0.26 * W, 0.78, -45.0, 2.2),
+                   run(-0.26 * W, 0.12, -0.18 * W, 0.79, 70.0, 1.3)]
+    CTX['run_w'] = [44.0, 36.0, 38.0]
+    CTX['lift'] = ((0.09 * W, zat(0.8)), (0.105 * W, zat(0.04)))      # base station, top station
+    CTX['village'] = (-0.22 * W, 0.32 * W, zat(0.76), zat(0.88))      # x0, x1, z0, z1
+    CTX['zc'] = zc
+    return f
+
+
+def near_run(x, z, pad=0.0):
+    for pts, w in zip(CTX['runs'], CTX['run_w']):
+        if line_dist(x, z, pts) < w / 2 + pad:
+            return True
+    return False
+
+
+def near_lift(x, z, pad=0.0):
+    (ax, az), (bx, bz) = CTX['lift']
+    return seg_dist(x, z, ax, az, bx, bz) < 9.0 + pad
+
+
+def in_village(x, z, pad=0.0):
+    x0, x1, z0, z1 = CTX['village']
+    return x0 - pad < x < x1 + pad and z0 - pad < z < z1 + pad
+
+
+def add_solid(bm, tone_layer, tone, pts, faces, inside):
+    """Faces over the points pts (index lists), each turned to face away from the point inside, and painted tone."""
+    vs = [bm.verts.new(p) for p in pts]
+    c = Vector(inside)
+    for idx in faces:
+        fc = bm.faces.new([vs[i] for i in idx])
+        fc.normal_update()
+        if fc.normal.dot(fc.calc_center_median() - c) < 0:
+            fc.normal_flip()
+        fc[tone_layer] = CELLS[tone]
+
+
+def add_box(bm, L, tone, cx, y0, cz, w, d, h, yaw=0.0):
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    def at(dx, dz, y):
+        return (cx + dx * cy - dz * sy, y, cz + dx * sy + dz * cy)
+    P = [at(-w / 2, -d / 2, y0), at(w / 2, -d / 2, y0), at(w / 2, d / 2, y0), at(-w / 2, d / 2, y0),
+         at(-w / 2, -d / 2, y0 + h), at(w / 2, -d / 2, y0 + h), at(w / 2, d / 2, y0 + h), at(-w / 2, d / 2, y0 + h)]
+    add_solid(bm, L, tone, P, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], (cx, y0 + h / 2, cz))
+
+
+def add_house(bm, L, cx, y0, cz, w, d, h, yaw, walltone='wall', rooftone='roof'):
+    """Walls (from a little below the ground) and a steep gable roof with eaves; the ridge runs along w."""
+    add_box(bm, L, walltone, cx, y0 - 2.0, cz, w, d, h + 2.0, yaw)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    def at(dx, dz, y):
+        return (cx + dx * cy - dz * sy, y, cz + dx * sy + dz * cy)
+    e, top, rh = 1.2, y0 + h, 0.55 * d
+    P = [at(-w / 2 - e, -d / 2 - e, top - 0.6), at(w / 2 + e, -d / 2 - e, top - 0.6), at(w / 2 + e, d / 2 + e, top - 0.6),
+         at(-w / 2 - e, d / 2 + e, top - 0.6), at(-w / 2 - e, 0, top + rh), at(w / 2 + e, 0, top + rh)]
+    add_solid(bm, L, rooftone, P, [(0, 1, 5, 4), (3, 2, 5, 4), (0, 3, 4), (1, 2, 5)], (cx, top + rh * 0.3, cz))
+
+
+def add_beam(bm, L, tone, p0, p1, t):
+    """A square beam of side t from p0 to p1 (a cable, a little thicker than life so it shows from afar)."""
+    a, b = Vector(p0), Vector(p1)
+    dv = (b - a).normalized()
+    side = dv.cross(Vector((0, 1, 0)))
+    if side.length < 1e-6:
+        side = Vector((1, 0, 0))
+    side.normalize()
+    up = side.cross(dv).normalized()
+    q = [side * (t / 2) + up * (t / 2), -side * (t / 2) + up * (t / 2), -side * (t / 2) - up * (t / 2), side * (t / 2) - up * (t / 2)]
+    P = [tuple(a + v) for v in q] + [tuple(b + v) for v in q]
+    add_solid(bm, L, tone, P, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], tuple((a + b) / 2))
+
+
+def add_tree(bm, L, x, y, z, h, r, rnd):
+    n = 6
+    a0 = rnd.uniform(0, math.tau)
+    P = [(x + math.cos(a0 + i * math.tau / n) * r, y - 1.0, z + math.sin(a0 + i * math.tau / n) * r) for i in range(n)]
+    P.append((x + rnd.uniform(-0.4, 0.4), y + h, z + rnd.uniform(-0.4, 0.4)))
+    add_solid(bm, L, 'forest', P, [(i, (i + 1) % n, n) for i in range(n)], (x, y + h * 0.25, z))
+
+
+def ski_extras(bm, rnd):
+    """The forest, the gondola and the village, as their own pieces over the mountain (painted by their own tone)."""
+    L = bm.faces.layers.int.get('tone')
+    f, H, N = CTX['f'], CTX['H'], Noise(rnd.randrange(1, 1 << 30))
+    def ground(x, z):
+        return f(x, z)
+    def slope_ok(x, z):
+        e = 4.0
+        gx = (ground(x + e, z) - ground(x - e, z)) / (2 * e)
+        gz = (ground(x, z + e) - ground(x, z - e)) / (2 * e)
+        return 1 / math.sqrt(1 + gx * gx + gz * gz)
+    counts = {'trees': 0, 'towers': 0, 'houses': 0}
+    # the forest: conifers in a jittered grid on the face, below the tree line, clear of the runs, the lift and the village,
+    # thinned in clearings
+    step = 13.0
+    x = -700.0
+    while x < 700.0:
+        z = CTX['zc'] + 10.0
+        while z < 320.0:
+            px, pz = x + rnd.uniform(-5, 5), z + rnd.uniform(-5, 5)
+            g = ground(px, pz)
+            hf = g / H
+            tl = 0.5 + 0.1 * (N.fbm(px / 120.0, pz / 120.0) - 0.5)
+            if 4.0 < g and hf < tl and N.fbm(px / 90.0, pz / 90.0) > 0.36 and not near_run(px, pz, 5.0) \
+                    and not near_lift(px, pz, 4.0) and not in_village(px, pz, 12.0) and slope_ok(px, pz) > 0.5:
+                k = rnd.uniform(0.8, 1.2) * (1.0 - 0.35 * hf / tl)      # smaller up toward the tree line
+                add_tree(bm, L, px, g, pz, 15.0 * k, 4.6 * k, rnd)
+                counts['trees'] += 1
+            z += step
+        x += step
+    # the gondola: towers about every 75 m, two cables over their arms, a few cabins, a station at each end
+    (ax, az), (bx, bz) = CTX['lift']
+    L2 = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / L2, (bz - az) / L2
+    px_, pz_ = -uz, ux
+    nt = max(2, int(L2 / 75.0))
+    tops = []
+    for i in range(nt + 1):
+        t = i / nt
+        x, z = ax + (bx - ax) * t, az + (bz - az) * t
+        g = ground(x, z)
+        if i == 0 or i == nt:
+            tops.append((x, g + 11.0, z))
+            continue
+        add_box(bm, L, 'metal', x, g - 1.0, z, 1.8, 1.8, 17.0, math.atan2(uz, ux))
+        add_box(bm, L, 'metal', x, g + 15.0, z, 1.2, 10.0, 1.2, math.atan2(uz, ux))
+        tops.append((x, g + 15.6, z))
+        counts['towers'] += 1
+    for side in (-1, 1):
+        for i in range(len(tops) - 1):
+            a, b = tops[i], tops[i + 1]
+            o = (px_ * 4.2 * side, 0.0, pz_ * 4.2 * side)
+            add_beam(bm, L, 'metal', (a[0] + o[0], a[1], a[2] + o[2]), (b[0] + o[0], b[1], b[2] + o[2]), 0.7)
+    for i in range(len(tops) - 1):
+        a, b = tops[i], tops[i + 1]
+        for j, side in ((0.35, 1), (0.8, -1)):
+            x = a[0] + (b[0] - a[0]) * j + px_ * 4.2 * side
+            z = a[2] + (b[2] - a[2]) * j + pz_ * 4.2 * side
+            y = a[1] + (b[1] - a[1]) * j
+            add_box(bm, L, 'roof', x, y - 6.5, z, 3.6, 3.6, 4.0, math.atan2(uz, ux))
+            add_beam(bm, L, 'metal', (x, y - 2.5, z), (x, y, z), 0.5)
+    yaw = math.atan2(uz, ux)
+    add_house(bm, L, ax - ux * 6, ground(ax, az), az - uz * 6, 26.0, 16.0, 11.0, -yaw + math.pi / 2, 'wall', 'metal')
+    add_house(bm, L, bx + ux * 6, ground(bx, bz) - 1.0, bz + uz * 6, 22.0, 14.0, 10.0, -yaw + math.pi / 2, 'rock', 'metal')
+    # the village: houses and a few tall hotels on the gentle foot, roofs red and brown, walls plaster or wood
+    x0, x1, z0, z1 = CTX['village']
+    tries = 0
+    placed = []
+    while counts['houses'] < 16 and tries < 400:
+        tries += 1
+        x, z = rnd.uniform(x0, x1), rnd.uniform(z0, z1)
+        hotel = rnd.random() < 0.3
+        w, d = (rnd.uniform(30, 44), rnd.uniform(16, 20)) if hotel else (rnd.uniform(14, 22), rnd.uniform(10, 14))
+        if near_run(x, z, 10.0) or near_lift(x, z, 14.0) or any(math.hypot(x - qx, z - qz) < (w + qw) / 2 + 6 for (qx, qz, qw) in placed):
+            continue
+        g = min(ground(x + dx, z + dz) for dx in (-w / 2, w / 2) for dz in (-d / 2, d / 2))
+        add_house(bm, L, x, g, z, w, d, rnd.uniform(16, 24) if hotel else rnd.uniform(7, 10), rnd.uniform(-0.15, 0.15),
+                  'wall' if rnd.random() < 0.65 else 'heather', 'roof' if rnd.random() < 0.6 else 'rockdark')
+        placed.append((x, z, w))
+        counts['houses'] += 1
+    return counts
 
 
 def build_mesh(kind, rnd):
@@ -232,15 +452,24 @@ def build_mesh(kind, rnd):
     f = height_fn(kind, rnd, S)
     bm = bmesh.new()
     dx, dz = W / nx, D / nz
+    # the rows of the grid: the same step everywhere, or (S['back']) a coarser step behind the crest, which the course never sees
+    zs = [-D / 2 + j * dz for j in range(nz + 1)]
+    if S.get('back') is not None:
+        zb = S['back'] * D
+        nb = max(2, int(round((zb + D / 2) / (dz * S.get('back_step', 2.4)))))
+        nf = max(2, int(round((D / 2 - zb) / dz)))
+        zs = [-D / 2 + (zb + D / 2) * j / nb for j in range(nb)] + [zb + (D / 2 - zb) * j / nf for j in range(nf + 1)]
+        nz = len(zs) - 1
     grid = []
     for j in range(nz + 1):
         row = []
+        dzj = (zs[min(j + 1, nz)] - zs[max(j - 1, 0)]) / 2
         for i in range(nx + 1):
             x = -W / 2 + i * dx
-            z = -D / 2 + j * dz
+            z = zs[j]
             if 0 < i < nx and 0 < j < nz:      # jitter inner points (a hand-cut, not a ruled, look); the rim stays straight
                 x += rnd.uniform(-0.32, 0.32) * dx
-                z += rnd.uniform(-0.32, 0.32) * dz
+                z += rnd.uniform(-0.32, 0.32) * dzj
             y = f(x, z) if 0 < i < nx and 0 < j < nz else 0.0
             row.append(bm.verts.new((x, y, z)))
         grid.append(row)
@@ -259,8 +488,12 @@ def build_mesh(kind, rnd):
     bmesh.ops.delete(bm, geom=flat, context='FACES')
     loose = [v for v in bm.verts if not v.link_faces]
     bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    L = bm.faces.layers.int.new('tone')
+    for fc in bm.faces:
+        fc[L] = -1          # -1: painted by its height and slope (tone_for); the buildings and trees carry their own tone
+    extras = ski_extras(bm, rnd) if kind == 'skiresort' else {}
     bm.normal_update()
-    return bm, S
+    return bm, S, extras
 
 
 def tone_for(kind, n_y, hf, x, z, N, rnd):
@@ -308,6 +541,21 @@ def tone_for(kind, n_y, hf, x, z, N, rnd):
         if hf > 0.78:
             return 'scree' if wob > 0.05 else 'grassdark'
         return 'grass' if wob < 0.1 else 'forest'
+    if kind == 'skiresort':
+        if near_run(x, z) and n_y > 0.3:
+            return 'piste'
+        snowline = 0.64 + 0.1 * wob
+        if hf > snowline:
+            return 'snow' if n_y > 0.55 else ('snowshade' if n_y > 0.32 else 'rocklight')
+        if n_y < 0.45:
+            return 'rock' if hf > 0.25 else 'rockdark'
+        if near_lift(x, z) or in_village(x, z, 8.0):
+            return 'grass'
+        if z < CTX['zc']:
+            return 'grassdark' if hf < 0.5 else 'scree'
+        if hf < 0.5 + 0.1 * wob:
+            return 'forest' if wob > -0.12 else 'grassdark'
+        return 'scree' if n_y > 0.7 else 'rock'
     return 'rock'
 
 
@@ -316,11 +564,13 @@ def paint_faces(bm, kind, rnd, S):
     H = max(v.co.y for v in bm.verts)
     N = Noise(rnd.randrange(1, 1 << 30))
     uv = bm.loops.layers.uv.new('UVMap')
+    L = bm.faces.layers.int.get('tone')
     counts = {}
     for f in bm.faces:
         n = f.normal
         c = f.calc_center_median()
-        tone = tone_for(kind, n.y, c.y / H, c.x, c.z, N, rnd)
+        own = f[L] if L is not None else -1
+        tone = TONES[own][0] if own >= 0 else tone_for(kind, n.y, c.y / H, c.x, c.z, N, rnd)
         counts[tone] = counts.get(tone, 0) + 1
         k = CELLS[tone]
         u0, v0 = (k % GRID) / GRID, 1 - (k // GRID + 1) / GRID
@@ -343,8 +593,9 @@ def paint_faces(bm, kind, rnd, S):
 
 def build(kind, palette, rnd):
     reset()
-    bm, S = build_mesh(kind, rnd)
+    bm, S, extras = build_mesh(kind, rnd)
     counts = paint_faces(bm, kind, rnd, S)
+    counts.update(extras)
     bmesh.ops.rotate(bm, verts=list(bm.verts), cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, 'X'))
     me = bpy.data.meshes.new('toon_range_' + kind)
     bm.to_mesh(me)

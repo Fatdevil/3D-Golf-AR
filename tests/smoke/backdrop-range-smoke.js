@@ -1,4 +1,4 @@
-// The painted mountain ranges (registry backdropRange) on the backdrop map: they are on its shelf and not in the nature catalogue,
+// The painted mountain ranges (and the ski resort) (registry backdropRange) on the backdrop map: they are on its shelf and not in the nature catalogue,
 // "Runt om hela" puts one on each side, facing the plate, clear of the plate and of the forest, and a dragged range keeps facing it.
 //     CHROMIUM_PATH=... node tests/smoke/backdrop-range-smoke.js
 const C = require('../../tools/reference-hole/common.js');
@@ -32,8 +32,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       const sides = placed.map(function (p) { return window.SurroundVeg.sideAt(p.x, p.z); }).sort().join('');
       return { ranges: ranges, shelf: shelf, placed: placed, sides: sides, depth: depth, fog: window.getSceneryMaxRadius() };
     });
-    check('three painted ranges in the registry', r.ranges.join() === 'toon_range_alps,toon_range_highland,toon_range_fjord', r.ranges.join());
-    check('each is on the backdrop shelf', r.ranges.length === 3 && ['Alperna', 'Högland', 'Fjordväggar'].every(function (n) { return r.shelf.some(function (t) { return t.indexOf(n) >= 0; }); }));
+    check('four painted ranges in the registry', r.ranges.join() === 'toon_range_alps,toon_range_highland,toon_range_fjord,toon_range_skiresort', r.ranges.join());
+    check('each is on the backdrop shelf', r.ranges.length === 4 && ['Alperna', 'Högland', 'Fjordväggar', 'Skidorten'].every(function (n) { return r.shelf.some(function (t) { return t.indexOf(n) >= 0; }); }));
     check('"Runt om hela": four ranges, one on each side', r.placed.length === 4 && r.sides === 'ENSW', r.sides);
     check('each faces the plate', r.placed.every(function (p) { return p.facing; }), JSON.stringify(r.placed));
     check('each stands clear of the plate and beyond the forest', r.placed.every(function (p) { return !p.covers && p.gap >= 20 + r.depth; }), JSON.stringify(r.placed.map(function (p) { return p.gap; })) + ' depth ' + r.depth);

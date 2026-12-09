@@ -1229,5 +1229,11 @@ Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m),
   - En kedja som dras runt fortsätter vända sig mot banan, om den inte har vridits för hand.
   - "Runt om hela" ställer en kedja på varje sida (N/Ö/S/V), med foten strax bortom skogen (20 m + skogens djup + 10 m). Kontrollen mot banan går längs hela konturen, i steg om högst 20 m.
 - **Över vatten:** står kedjan på en sida med hav eller sjö (Omgivning), syns vattnet framför den.
+- **Skidorten** (`toon_range_skiresort`, 397 m, ⛷️) är en fjällsida mot banan. Den har tre backar som slingrar sig ner genom skogen till en by, en kabinbana och barrträd som koner (cirka 1 700 stycken) under trädgränsen.
+  - **Kabinbanan:** stolpar ungefär var 75:e meter, två kablar, röda kabiner, en dalstation och en toppstation.
+  - **Byn:** 16 hus och hotell med branta tak. Den står en bit upp på foten, eftersom skogen runt banan annars döljer den.
+  - **Storlek:** detaljerna är lite överdrivna (kablarna 0,7 m tjocka, träden 15 m) så att de syns på 850 m avstånd, där en pixel är ungefär 1,5 m.
+  - **Geometrin:** backar, lift och by delas mellan höjdfältet, färgerna och byggnaderna (`CTX`). Husen och träden målas med sin egen färg (ytlagret `tone`), resten efter höjd och lutning. Bakom krönet är rutnätet glesare (`back`), eftersom den sidan aldrig syns från banan.
+  - **Filen** är 3,0 MB och har cirka 27 000 trianglar.
 - **Test:** `npm run smoke:backdrop`.
 - **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.
