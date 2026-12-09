@@ -137,6 +137,22 @@
         // The daylight is a little yellow in the summer worlds: the same palette then reads fresher and more lime (the colours are not
         // changed, so the surface detection and the grass masks are not touched). It follows the strength of the sun (none at night),
         // and the winter and moon worlds keep their cold or white light.
+        // EACH WORLD'S AIR (2026-12): the desert's pale hot haze and white-gold glare, winter's low, cold sun, pale sky and long
+        // shadows (the moon has its own block in setTimeOfDay). By day only (x the sun's strength), so dawn and dusk keep their glow.
+        // haze: the horizon's colour and how far toward it; zenith: the sky overhead; sun / amb: the light's colours; sunLow: the
+        // sun's height (lower: longer shadows); fog: the haze's distance (smaller: nearer).
+        const WORLD_AIR = {
+            DESERT: { haze: [250, 238, 212], hazeAmt: 0.95, zenith: [108, 160, 212], zenithAmt: 0.55, sun: [255, 247, 228], sunAmt: 0.5, amb: [255, 238, 212], ambAmt: 0.3, sunLow: 1, fog: 0.8 },
+            DESERT_COLD: { haze: [230, 234, 240], hazeAmt: 0.55, zenith: [112, 160, 212], zenithAmt: 0.3, sun: [240, 244, 255], sunAmt: 0.45, amb: [218, 228, 250], ambAmt: 0.4, sunLow: 0.75, fog: 0.9 },
+            WINTER: { haze: [228, 236, 246], hazeAmt: 0.85, zenith: [124, 172, 222], zenithAmt: 0.5, sun: [240, 244, 255], sunAmt: 0.55, amb: [212, 226, 255], ambAmt: 0.5, sunLow: 0.6, fog: 1 }
+        };
+        function worldAir(b) {
+            b = String(b || '');
+            if (/^DESERT_(COLD|WINTER)/.test(b)) return WORLD_AIR.DESERT_COLD;
+            if (/^DESERT/.test(b)) return WORLD_AIR.DESERT;
+            if (/^(WINTER|SNOW)/.test(b)) return WORLD_AIR.WINTER;
+            return null;
+        }
         const SUN_TINT = { dir: [255, 238, 200], amb: [255, 249, 232] };
         const BIOME_WARMTH = { GLOBAL: 1, ALL: 1, AUTUMN: 0.5, DESERT: 0.5, DESERT_AUTUMN: 0.3, DESERT_SUNSET: 0.3 };   // not listed: 0 (DESERT_SUNSET is the old name of DESERT_AUTUMN in saved courses)
         window.getSunWarmth = function () {
@@ -187,7 +203,7 @@
         // the light colours only (a biome change moves the warmth): not the sky, the fog or the intensities
         window.refreshSunLight = function () {
             // the moon, or a change to or from it: the whole sky (its own light colours live in setTimeOfDay)
-            if ((((window.ACTIVE_BIOME || '') === 'MOON') || window._skyMoon) && typeof window.setTimeOfDay === 'function') { window.setTimeOfDay(window.currentTimeOfDay); return; }
+            if ((((window.ACTIVE_BIOME || '') === 'MOON') || window._skyMoon || worldAir(window.ACTIVE_BIOME) || window._skyWorldAir) && typeof window.setTimeOfDay === 'function') { window.setTimeOfDay(window.currentTimeOfDay); return; }   // (also a world with its own air: the sky and haze change too)
             let p = getInterpolatedPreset(window.currentTimeOfDay);
             let warm = window.getSunWarmth() * sunStrength(p);
             let ambC = warmLight(p.ambColor, SUN_TINT.amb, warm), dirC = warmLight(p.dirColor, SUN_TINT.dir, warm);
@@ -204,12 +220,22 @@
             // dark shadows (the sky lights nothing). The ground near the horizon fades into the black only far off.
             let moon = (window.ACTIVE_BIOME || '') === 'MOON';
             window._skyMoon = moon;
+            window._skyWorldAir = !moon && !!worldAir(window.ACTIVE_BIOME);
             if (moon) {
                 let day = sunStrength(p);
                 sky = Object.assign({}, sky, { zenith: [2, 3, 9], horizon: [12, 14, 24], glow: [40, 40, 48], glowAmt: 0 });
                 p.ambient = 0.12 + 0.14 * day; p.ambColor = [170, 180, 205];
                 p.dirColor = [255, 252, 246]; if (p.sunColor) p.sunColor = [255, 252, 246].map(function (v) { return v * Math.min(1, day * 2 + 0.2); });
                 p.fogNear = 900; p.fogFar = 4200; p.glowBoost = 0;
+            }
+            let wAir = moon ? null : worldAir(window.ACTIVE_BIOME), fogK = 1;
+            if (wAir) {
+                let day = sunStrength(p);
+                sky = Object.assign({}, sky, { zenith: lerpArr(sky.zenith, wAir.zenith, wAir.zenithAmt * day), horizon: lerpArr(sky.horizon, wAir.haze, wAir.hazeAmt * day) });
+                p.dirColor = lerpArr(p.dirColor, wAir.sun, wAir.sunAmt * day);
+                p.ambColor = lerpArr(p.ambColor, wAir.amb, wAir.ambAmt * day);
+                p.sunY *= wAir.sunLow;
+                fogK = 1 + (wAir.fog - 1) * day;
             }
             // the sky's colours stand in for the old presets' (the whole sky one colour at dawn and dusk): blue overhead, the warm part
             // at the horizon, and the fog in the horizon's colour
@@ -230,8 +256,8 @@
             // 2. Fog
             let fogMult = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fogDensity) ? window.CURRENT_BIOME_CONFIG.fogDensity : 1.0;
             scene.fog.color.setRGB(p.fogColor[0]/255, p.fogColor[1]/255, p.fogColor[2]/255);
-            scene.fog.near = p.fogNear / fogMult;
-            let baseFogFar = p.fogFar / fogMult;
+            scene.fog.near = p.fogNear * fogK / fogMult;
+            let baseFogFar = p.fogFar * fogK / fogMult;
             let sceneryMaxDist = (typeof window.getSceneryMaxRadius === 'function') ? window.getSceneryMaxRadius() : (window._sceneryMaxRadius || 0);
             scene.fog.far = Math.max(baseFogFar, sceneryMaxDist * 1.3);
 
@@ -240,7 +266,7 @@
             skyDome.visible = air;
             if (air) {
                 // the pale haze at the horizon by day; at dawn, dusk and night the horizon keeps its own colour
-                let hor = moon ? sky.horizon : lerpArr(sky.horizon, AIR_HAZE, 0.5 * sunStrength(p) * (1 - 0.6 * sky.glowAmt));
+                let hor = (moon || wAir) ? sky.horizon : lerpArr(sky.horizon, AIR_HAZE, 0.5 * sunStrength(p) * (1 - 0.6 * sky.glowAmt));   // (a world's own air has its own haze)
                 skyDomeMat.uniforms.uTop.value.setRGB(p.skyTop[0]/255, p.skyTop[1]/255, p.skyTop[2]/255);
                 skyDomeMat.uniforms.uBot.value.setRGB(p.skyBot[0]/255, p.skyBot[1]/255, p.skyBot[2]/255);
                 skyDomeMat.uniforms.uHor.value.setRGB(hor[0]/255, hor[1]/255, hor[2]/255);
@@ -251,8 +277,8 @@
                 let fogC = lerpArr(hor, sky.glow, 0.2 * sky.glowAmt);
                 scene.fog.color.setRGB(fogC[0]/255, fogC[1]/255, fogC[2]/255);
                 skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
-                scene.fog.near = (moon ? p.fogNear : Math.min(p.fogNear, 150)) / fogMult;
-                scene.fog.far = Math.max((moon ? p.fogFar : Math.min(p.fogFar, 1100)) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
+                scene.fog.near = (moon ? p.fogNear : Math.min(p.fogNear, 150) * fogK) / fogMult;
+                scene.fog.far = Math.max((moon ? p.fogFar : Math.min(p.fogFar, 1100) * fogK) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
             }
 
             // 3. Ambient light
