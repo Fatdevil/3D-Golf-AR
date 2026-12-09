@@ -36,10 +36,10 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=72"></script>
+<script src="terrain-shells.js?v=73"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=14"></script>
+<script src="arcade-scene-engine.js?v=15"></script>
 <script src="arcade-clouds.js?v=4"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
@@ -5882,12 +5882,17 @@
     //    tones scale from it, and the result is pushed a little away from grey (the realistic tint, luminance x 1.8, washed it olive)
     //  - light: the lit colour is cut into steps of a third of the surface colour: flat bands of light and shade
     window.toonWorldUniform = window.toonWorldUniform || { value: 1 };
-    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\n';
+    // THE PAINTED LIGHT'S COLOUR (2026-12): the stepped light keeps no colour of its own (it divides the colour out), so the time of day
+    // gives it two tints: the lit step's (warm in the golden hour) and the shade's (the cool sky), and a gain on the light before it is
+    // stepped (w), so a low evening sun still puts the sunlit ground on the lit step and the shadows read long and cool, instead of the
+    // whole course falling into the shade step (arcade-scene-engine.js sets them with the time of day)
+    window.toonLightUniforms = window.toonLightUniforms || { uToonLit: { value: new THREE.Vector4(1, 1, 1, 1) }, uToonShade: { value: new THREE.Vector3(0.86, 0.94, 1.12) } };
+    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\n';
     const TOON_LIGHT_GLSL = `
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
         float tBase = max(dot(diffuseColor.rgb, tLw), 0.02);
-        float tL = dot(gl_FragColor.rgb, tLw) / tBase;
+        float tL = dot(gl_FragColor.rgb, tLw) / tBase * uToonLit.w;   // the time of day's gain (THE PAINTED LIGHT'S COLOUR)
         // the cartoon props (the oak's crown of many leaf cards): a little wrapped light, so the crown falls into large lit areas
         tL = mix(tL, tL * 1.15 + 0.12, uPropToon);
         // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on). The shade is a light, cool step, not near-black:
@@ -5904,7 +5909,7 @@
         #ifdef TOON_CARD
         if (uPropToon > 0.5) tS = min(tS, 1.0);   // a painted tree's far card, lit as facing the sun (TOON_CARD_SUN_GLSL): no glowing top step
         #endif
-        vec3 tTint = mix(vec3(0.86, 0.94, 1.12), vec3(1.0), smoothstep(0.62, 0.95, tS));
+        vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
         #ifndef TOON_GROUND
         float tFl = dot(gl_FragColor.rgb, tLw);
@@ -5916,6 +5921,8 @@
         const r = type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? 1.0 : 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
     }
     window.toonUniforms = toonUniforms;
     window.TOON_PARS_GLSL = TOON_PARS_GLSL;
@@ -6712,6 +6719,8 @@
         // the painted style's stepped light (the default, ?style=real turns it off): the ground's lit colour in bands (the builder overlays come after it)
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
         // the ground's relief in the cartoon light: the light steps round a gentle slope away (a green's 2-3 % reads as flat), so after
         // the step the ground is lightened or darkened by how much more or less it faces the sun than flat ground does, ×6.5
         // (-25 % to +14 %): the green's tilt, contours and the fairway's hills can be read again (the reference hole 2, 2026-12)

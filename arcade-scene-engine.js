@@ -26,11 +26,11 @@
         const TIME_KEYS = [0, 5, 7, 12, 17, 19, 24];
         const TIME_PRESETS = {
             0:  { skyTop:[10,10,26],    skyBot:[26,26,46],    sunColor:null,           sunY:-50,  ambient:0.05, ambColor:[68,102,170],  dirInt:0.05, dirColor:[68,102,170],  fogNear:30,  fogFar:200,  fogColor:[10,10,26],    glowBoost:3.0 },
-            5:  { skyTop:[26,26,46],    skyBot:[233,69,96],   sunColor:[255,107,53],   sunY:20,   ambient:0.15, ambColor:[255,170,130], dirInt:0.3,  dirColor:[255,136,85],  fogNear:80,  fogFar:600,  fogColor:[233,69,96],   glowBoost:1.5 },
-            7:  { skyTop:[255,154,86],  skyBot:[255,215,0],   sunColor:[255,170,0],    sunY:40,   ambient:0.3,  ambColor:[255,220,170], dirInt:0.5,  dirColor:[255,204,119], fogNear:150, fogFar:1200, fogColor:[255,215,0],   glowBoost:0.5 },
+            5:  { skyTop:[26,26,46],    skyBot:[233,69,96],   sunColor:[255,107,53],   sunY:20,   ambient:0.24, ambColor:[214,188,204], dirInt:0.4,  dirColor:[255,150,100],  fogNear:80,  fogFar:600,  fogColor:[233,69,96],   glowBoost:1.5 },
+            7:  { skyTop:[255,154,86],  skyBot:[255,215,0],   sunColor:[255,170,0],    sunY:40,   ambient:0.45, ambColor:[226,228,242], dirInt:0.85, dirColor:[255,216,164], fogNear:150, fogFar:1200, fogColor:[255,215,0],   glowBoost:0.5 },
             12: { skyTop:[74,144,217],  skyBot:[135,206,235],  sunColor:[255,255,255], sunY:150,  ambient:0.4,  ambColor:[255,255,255], dirInt:0.8,  dirColor:[255,255,255], fogNear:300, fogFar:2500, fogColor:[135,206,235], glowBoost:0.0 },
-            17: { skyTop:[255,107,53],  skyBot:[255,217,61],  sunColor:[255,140,0],    sunY:35,   ambient:0.35, ambColor:[255,200,150], dirInt:0.6,  dirColor:[255,170,68],  fogNear:120, fogFar:900,  fogColor:[255,217,61],  glowBoost:0.3 },
-            19: { skyTop:[45,27,105],   skyBot:[233,69,96],   sunColor:[255,69,0],     sunY:10,   ambient:0.2,  ambColor:[200,130,170], dirInt:0.3,  dirColor:[255,102,68],  fogNear:80,  fogFar:500,  fogColor:[233,69,96],   glowBoost:1.0 },
+            17: { skyTop:[255,107,53],  skyBot:[255,217,61],  sunColor:[255,140,0],    sunY:35,   ambient:0.48, ambColor:[216,222,242], dirInt:0.95, dirColor:[255,198,124],  fogNear:120, fogFar:900,  fogColor:[255,217,61],  glowBoost:0.3 },
+            19: { skyTop:[45,27,105],   skyBot:[233,69,96],   sunColor:[255,69,0],     sunY:10,   ambient:0.5,  ambColor:[206,186,222], dirInt:0.7,  dirColor:[255,146,96],  fogNear:80,  fogFar:500,  fogColor:[233,69,96],   glowBoost:1.0 },
             24: { skyTop:[10,10,26],    skyBot:[26,26,46],    sunColor:null,           sunY:-50,  ambient:0.05, ambColor:[68,102,170],  dirInt:0.05, dirColor:[68,102,170],  fogNear:30,  fogFar:200,  fogColor:[10,10,26],    glowBoost:3.0 }
         };
 
@@ -48,6 +48,26 @@
             19: { zenith: [52, 66, 136],  horizon: [236, 160, 132], glow: [255, 118, 72],  glowAmt: 1.0, cLit: [255, 166, 124], cShade: [118, 92, 132],  cOp: 0.95 },
             24: { zenith: [6, 10, 26],    horizon: [22, 30, 56],    glow: [40, 50, 80],    glowAmt: 0.0, cLit: [62, 72, 102],   cShade: [26, 32, 54],    cOp: 0.55 }
         };
+        // THE GOLDEN HOUR (2026-12): the painted light's two tints and its gain (arcade.html, THE PAINTED LIGHT'S COLOUR) by the time of
+        // day. lit: the sunlit step (warm gold in the morning and evening, rose at sunset); shade: the shadows, lit by the sky (cool blue,
+        // violet at dusk); gain: the low sun still lights the ground fully, so the shadows read long and the evening reads warm, not dim.
+        // The night dims both. (The light's real colour and strength, for the realistic style, are in TIME_PRESETS above.)
+        const TONE_PRESETS = {
+            0:  { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 },
+            5:  { lit: [0.86, 0.72, 0.7],  shade: [0.6, 0.6, 0.82],   gain: 1.35 },
+            7:  { lit: [1.07, 1.0, 0.88],  shade: [0.82, 0.88, 1.08], gain: 1.3 },
+            12: { lit: [1.0, 1.0, 1.0],    shade: [0.86, 0.94, 1.12], gain: 1.0 },
+            17: { lit: [1.1, 0.98, 0.8],   shade: [0.8, 0.85, 1.08],  gain: 1.32 },
+            19: { lit: [1.08, 0.86, 0.72], shade: [0.8, 0.76, 0.96],  gain: 2.1 },
+            24: { lit: [0.44, 0.5, 0.72],  shade: [0.36, 0.42, 0.64], gain: 1.0 }
+        };
+        function getTone(hour) {
+            let h = ((hour % 24) + 24) % 24, lo = 0, hi = 24;
+            for (let i = 0; i < TIME_KEYS.length - 1; i++) if (h >= TIME_KEYS[i] && h <= TIME_KEYS[i + 1]) { lo = TIME_KEYS[i]; hi = TIME_KEYS[i + 1]; break; }
+            let t = hi === lo ? 0 : (h - lo) / (hi - lo), A = TONE_PRESETS[lo], B = TONE_PRESETS[hi];
+            return { lit: lerpArr(A.lit, B.lit, t), shade: lerpArr(A.shade, B.shade, t), gain: lerpVal(A.gain, B.gain, t) };
+        }
+        window.getToneColors = getTone;
         function getSky(hour) {
             let h = ((hour % 24) + 24) % 24, lo = 0, hi = 24;
             for (let i = 0; i < TIME_KEYS.length - 1; i++) if (h >= TIME_KEYS[i] && h <= TIME_KEYS[i + 1]) { lo = TIME_KEYS[i]; hi = TIME_KEYS[i + 1]; break; }
@@ -274,6 +294,13 @@
 
             // 6c. Stars
             updateStarsForTimeOfDay(hour);
+
+            // 6c2. The painted light's tints and gain (THE GOLDEN HOUR above)
+            if (window.toonLightUniforms) {
+                let tn = getTone(hour);
+                window.toonLightUniforms.uToonLit.value.set(tn.lit[0], tn.lit[1], tn.lit[2], tn.gain);
+                window.toonLightUniforms.uToonShade.value.set(tn.shade[0], tn.shade[1], tn.shade[2]);
+            }
 
             // 6d. Clouds (arcade-clouds.js): their lit and shaded tones, opacity and the horizon they melt into
             if (window.Clouds && window.Clouds.setSky) window.Clouds.setSky({ lit: sky.cLit, shade: sky.cShade, opacity: sky.cOp, horizon: [scene.fog.color.r * 255, scene.fog.color.g * 255, scene.fog.color.b * 255] });
