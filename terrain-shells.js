@@ -727,6 +727,7 @@
             const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
             const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0, wasteA, linksA]
                               : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0, wasteA, linksA];
+            if (/MOON/.test(String(window.ACTIVE_BIOME || ''))) amt.fill(0);   // no grass grows on the moon (its ground is rock and dust)
             const maxA = Math.max(amt[1], amt[2], amt[3], amt[4], amt[5]);
             // a rough cell next to anything that is not rough or deep rough (fairway, semi-rough, green, sand) within LIP_REACH cells
             const lipAt = function (cx, cz) {
