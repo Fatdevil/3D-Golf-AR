@@ -45,6 +45,9 @@ check('assetFitsBiome: a desert cactus is in every desert world, not in summer',
   fits(['DESERT'], 'DESERT') && fits(['DESERT'], 'DESERT_SUNSET') && fits(['DESERT'], 'DESERT_WINTER') && !fits(['DESERT'], 'GLOBAL') && !fits(['DESERT'], 'AUTUMN'), '');
 check('assetFitsBiome: winter and autumn figures follow the season (also in the desert)',
   fits(['SNOW'], 'WINTER') && fits(['WINTER'], 'SNOW') && fits(['SNOW'], 'DESERT_WINTER') && fits(['AUTUMN'], 'DESERT_AUTUMN') && !fits(['SNOW'], 'DESERT'), '');
+check('assetFitsBiome: a SUMMER figure (the painted mountain ranges) is in the green world, not in the desert or on the moon',
+  fits(['SUMMER', 'AUTUMN', 'WINTER'], 'GLOBAL') && fits(['SUMMER', 'AUTUMN', 'WINTER'], 'WINTER') && fits(['SUMMER', 'AUTUMN', 'WINTER'], 'AUTUMN') &&
+  !fits(['SUMMER', 'AUTUMN', 'WINTER'], 'DESERT') && !fits(['SUMMER', 'AUTUMN', 'WINTER'], 'MOON') && !fits(['SUMMER'], 'AUTUMN'), '');
 check('assetFitsBiome: no biome picked yet (ALL) shows everything', fits(['MOON'], 'ALL') && fits(['DESERT'], undefined) === false, '');
 
 // The surface is read from the paint's colour (arcade-surface.js: the nearest palette colour), so every surface of a palette must read back as

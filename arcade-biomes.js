@@ -126,6 +126,9 @@
         const b = (biomes && biomes.length) ? biomes : ['GLOBAL'];
         const a = String(active || 'GLOBAL');
         if (a === 'ALL' || b.indexOf('GLOBAL') >= 0 || b.indexOf('ALL') >= 0 || b.indexOf(a) >= 0) return true;
+        // 'SUMMER': the green world only (its biome is GLOBAL), where 'GLOBAL' in the list means every world; the painted mountain ranges
+        // are SUMMER, AUTUMN and WINTER, not the desert or the moon
+        if (a === 'GLOBAL' && b.indexOf('SUMMER') >= 0) return true;
         if (a.indexOf('DESERT') === 0 && b.indexOf('DESERT') >= 0) return true;
         if ((a === 'WINTER' || a === 'SNOW' || a === 'DESERT_WINTER') && (b.indexOf('SNOW') >= 0 || b.indexOf('WINTER') >= 0)) return true;
         if ((a === 'AUTUMN' || a === 'DESERT_AUTUMN') && b.indexOf('AUTUMN') >= 0) return true;

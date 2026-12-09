@@ -1217,3 +1217,44 @@ En telefon eller surfplatta har inga musknappar. Texter som nämner vänster- oc
 - **I spelet** (`balloon-play.js`): startkortet har "🛠️ Bygg egna ballonger" ("Ändra mina ballonger" när något är byggt), och nivån "Mina 🛠️" att välja per spelare när en arena finns. Varje ändring sparas på enheten (`localStorage` `golf_balloon_arena_v1`). Spela i editorn startar en runda för en spelare på de egna ballongerna. Resultatkortet har "🛠️ Tillbaka till kartan", och ✕ under den rundan leder också tillbaka till kartan. Mätloggen har kolumnen `targets` (`along:across;...`) för rundor på egen arena, och `balloon-validate.js` läser äldre loggar utan den.
 - **Från Build:** hubbens Build-dialog har "+ BALLOON HUNT" (`buildBalloonHunt()`), som öppnar `?game=balloons&build=1`, alltså karteditorn direkt. ✕ i editorn visar startkortet.
 - Test: `tests/test_balloon_hunt.js` (avsnitt 6) och `balloon-smoke.js` med riktiga pekarhändelser: ogiltigt släpp går tillbaka, en ledig plats sparas, tryck flyttar den valda, tryck vid utslaget avvisas, Ångra, Spela på egna ballonger, tillbaka till kartan med bygget kvar, "Mina" efter omladdning, och kartan stående i telefonbredd.
+
+## Målade bergskedjor bakom banan (2026-12)
+Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m), Högland (`toon_range_highland`, 215 m) och Fjordväggar (`toon_range_fjord`, 324 m). De byggs av `tools/mountains/build_toon_mountains.py` (Blender) till `mountains/toon-range-<sort>.glb` med en katalogbild.
+- **Form:** ett 1,5–1,7 km långt höjdfält med lågpolygonytor. Alperna är spetsiga koner i två rader, Högland rundade kullar i två rader, och Fjorden en platå med lodrät framvägg och U-dalar som öppnar sig mot vattnet. Alla kanter tonar ner till marken, och platt mark tas bort.
+- **Färger:** varje yta får en färg från en palett efter höjd och lutning (snö, sten, gräs, skog, ljung, våt klippa), som de målade stenarna. Registret har `keepColors`, så snön förblir vit.
+- **Framsida:** modellens +z är framsidan, och den ska vända mot banan.
+- **Registret:** de har `backdropRange: true` och inga fysikformer. De visas inte i naturkatalogen utan bara på bakgrundskartans hylla, eftersom de är högre än 20 m. De skjuter ut dimman som andra bakgrundsfigurer (`backdrop.js` sceneryMaxRadius).
+- **Bakgrundskartan:**
+  - En kedja som ställs ut vänds mot banans mitt (`faceIn`).
+  - En kedja som dras runt fortsätter vända sig mot banan, om den inte har vridits för hand.
+  - "Runt om hela" ställer en kedja på varje sida (N/Ö/S/V), med foten strax bortom skogen (20 m + skogens djup + 10 m). Kontrollen mot banan går längs hela konturen, i steg om högst 20 m.
+- **Över vatten:** står kedjan på en sida med hav eller sjö (Omgivning), syns vattnet framför den.
+- **Skidorten** (`toon_range_skiresort`, 397 m, ⛷️) är en fjällsida mot banan. Den har tre backar som slingrar sig ner genom skogen till en by, en kabinbana och barrträd som koner (cirka 1 700 stycken) under trädgränsen.
+  - **Kabinbanan:** stolpar ungefär var 75:e meter, två kablar, röda kabiner, en dalstation och en toppstation.
+  - **Byn:** 16 hus och hotell med branta tak. Den står en bit upp på foten, eftersom skogen runt banan annars döljer den.
+  - **Storlek:** detaljerna är lite överdrivna (kablarna 0,7 m tjocka, träden 15 m) så att de syns på 850 m avstånd, där en pixel är ungefär 1,5 m.
+  - **Geometrin:** backar, lift och by delas mellan höjdfältet, färgerna och byggnaderna (`CTX`). Husen och träden målas med sin egen färg (ytlagret `tone`), resten efter höjd och lutning. Bakom krönet är rutnätet glesare (`back`), eftersom den sidan aldrig syns från banan.
+  - **Filen** är 3,0 MB och har cirka 27 000 trianglar.
+- **Test:** `npm run smoke:backdrop`.
+- **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.
+
+## Bergskedjor: årstider, sommarfilter, egna berg och stämningen Berg (2026-12)
+
+- **Årstidspaletter.** Kedjorna målas från en 4×4-palettbild. `seasonPalettes: { winter, autumn }` i registret pekar på `mountains/toon-range-palette-{winter,autumn}.png` (byggs av `build_toon_mountains.py`, tabellen `SEASONS`). `window.applySeasonPalette(type)` byter `material.map` (sommarkartan sparas i `userData.summerMap`); anropas i `changeBiome` och när modellen laddas. Materialet delas av alla kopior, så bytet målar om alla. Vinter: snö på sluttningar och vita backar; höst: gul gräsmark, rödbrun ljung, guldiga backar.
+- **`keepColors`.** `propColors` hoppar över biomtoningen (krona och stam) för modeller med `keepColors`, annars blev kedjorna orange på hösten.
+- **Biomtaggen `SUMMER`.** `assetFitsBiome` låter `SUMMER` passa bara det aktiva sommarbiomet (GLOBAL), inte öknen. Kedjorna har `['SUMMER','AUTUMN','WINTER']`.
+- **Egna berg från Admin.** Under Landskap finns kryssrutorna "⛰️ Bakgrundsberg" (`config.backdropRange`, bara LANDSCAPE) och "🎨 Behåll egna färger" (`config.keepColors`). Molnmodeller får flaggorna vid registreringen. Ett bakgrundsberg vänder sig mot banan, ställs ut en per sida av "Runt om hela" och visas inte i naturkatalogen. Modellens framsida ska peka mot +Z.
+- **Stämningen Berg.** `MOOD_EDGES.mountain` ger grov mark (`roughColor`) på alla sidor, så skogen växer som vanligt. Efter att banan skapats (inte övningsläge) väntar `arcade-load.js` på molnmodellerna och anropar `Backdrop.surroundWithRanges({N,E,W,S})`: egna bakgrundsberg som passar biomet först, sedan Alperna (N), Skidorten (Ö), Högland (V, S). Fjordväggar ställs inte ut automatiskt (gjord för vattensidor).
+- **Test:** `tests/test_biome_palettes.js` (SUMMER), `tests/test_surround_veg.js` (`keepColors`), `npm run smoke:backdrop`.
+
+## Ljusstyrka när man ställer ut modeller (2026-12)
+Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda modeller används den i `loadAsset` (0 eller 0,15), och för molnmodeller är det Admins "Brightness Boost". Det är aldrig en multiplikator.
+
+**Felet:** katalogen (`getPlacementParams`) och bakgrundskartan (`backdrop.js` create) använde ändå värdet som multiplikator för inbyggda modeller. Målade träd ställdes därför ut med 15 % ljusstyrka och blev nästan svarta, och målade stenar och bergskedjor blev svarta (0).
+
+**Rättningen:**
+- Båda frågar `placeBrightnessOf` (`arcade-library.js`).
+- Har redigeringspanelen sparat ett värde (`placeBrightness`), används det.
+- Annars används registrets värde bara om modellen inte kommer från molnet och värdet är över 0,15, till exempel en Poly-modells 1,0 eller ett standardvärde sparat i en förinställning.
+- I övriga fall blir ljusstyrkan 1.
+- När en bana laddas (`savedPropBrightness` i `arcade-library.js`, anropad från `arcade-load.js`) ritas en inbyggd modell med full ljusstyrka (1) om den sparats med exakt registrets värde och det värdet är högst 0,15. Ett värde som satts för hand behålls.

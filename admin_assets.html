@@ -8,7 +8,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-    <script src="arcade-biomes.js?v=6"></script>   <!-- the built-in palettes (window.BUILTIN_BIOMES): shown for a biome that has no database row yet -->
+    <script src="arcade-biomes.js?v=7"></script>   <!-- the built-in palettes (window.BUILTIN_BIOMES): shown for a biome that has no database row yet -->
     <style>
         body { margin: 0; padding: 0; background-color: #0f172a; color: #f8fafc; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; overflow: hidden; }
         #canvas-container { flex: 1 1 0; min-width: 0; position: relative; overflow: hidden; }
@@ -623,6 +623,15 @@
                     <label class="chip" style="display:none;"><input type="checkbox" class="biome-cb" value="MOON"><span>Månen</span></label>
                 </div>
             </div>
+            <div class="form-group" id="look-opts">
+                <span class="lbl" id="look-label">I spelet</span>
+                <div class="chips" role="group" aria-labelledby="look-label">
+                    <label class="chip" id="chip-backdrop-range"><input type="checkbox" id="asset-backdrop-range"><span>⛰️ Bakgrundsberg</span></label>
+                    <label class="chip"><input type="checkbox" id="asset-keep-colors"><span>🎨 Behåll egna färger</span></label>
+                </div>
+                <span class="hint" id="hint-backdrop-range">Bakgrundsberg: står på bakgrundskartans hylla, inte i naturkatalogen, och vänds mot banan. "Runt om hela" ställer ett på varje sida bortom skogen. Modellens framsida ska peka mot +Z.</span>
+                <span class="hint">Behåll egna färger: årstid och miljö färgar inte om modellen.</span>
+            </div>
             <div class="row">
                 <div class="form-group">
                     <label for="target-height">Höjd i spelet (m)<span id="val-height" hidden>15.0</span></label>
@@ -1099,8 +1108,18 @@
                 b.setAttribute('aria-checked', on ? 'true' : 'false');
                 b.tabIndex = on ? 0 : -1;
             });
+            // a backdrop mountain is a landscape figure; the option shows only there
+            const land = cat === 'LANDSCAPE';
+            document.getElementById('chip-backdrop-range').style.display = land ? '' : 'none';
+            document.getElementById('hint-backdrop-range').style.display = land ? '' : 'none';
             if (changed && !silent) sel.dispatchEvent(new Event('change'));
         }
+        // the two look options of a new object start off (nothing is kept from the previous model)
+        function resetLookOpts() {
+            document.getElementById('asset-backdrop-range').checked = false;
+            document.getElementById('asset-keep-colors').checked = false;
+        }
+        ['asset-backdrop-range', 'asset-keep-colors'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { markDirty(); }); });
         document.querySelectorAll('#cat-grid .cat-btn').forEach(function(b) {
             b.addEventListener('click', function() { setCategory(b.dataset.cat); markDirty(); });
             b.addEventListener('keydown', function(e) {   // arrows move within the group, as in any radio group
@@ -1199,6 +1218,7 @@
             glbSelectionSeq++;   // a file or library model still loading is dropped
             loadedAssetId = null; base64Data = null; currentModel = null; fittedProfileUnit = null;
             lastGlbBuffer = null; lastGlbResult = null; glbCheckSeq++;
+            resetLookOpts();
             while (modelGroup.children.length) modelGroup.remove(modelGroup.children[0]);
             while (hitboxGroup.children.length) hitboxGroup.remove(hitboxGroup.children[0]);
             document.getElementById('file-input').value = '';
@@ -1281,6 +1301,7 @@
             document.getElementById('asset-id').value = uniqueAssetId(baseName);
             document.getElementById('asset-name').value = baseName.replace(/[_-]+/g, ' ').trim();
             setThumbnail(null);
+            resetLookOpts();
             fittedProfileUnit = null;
             heightTouched = false;
             applyCategoryDefaults(true);
@@ -2341,6 +2362,8 @@
                     document.getElementById('target-height').value = assetInfo.config.targetHeight || (CATEGORY_DEFAULTS[assetInfo.subcategory] || CATEGORY_DEFAULTS.TREES).height;
                     document.getElementById('y-offset').value = assetInfo.config.yOffset || 0;   // never the previous object's
                     if (assetInfo.config.brightness !== undefined) document.getElementById('brightness').value = assetInfo.config.brightness;
+                    document.getElementById('asset-backdrop-range').checked = !!assetInfo.config.backdropRange;
+                    document.getElementById('asset-keep-colors').checked = !!assetInfo.config.keepColors;
                     
                     fittedProfileUnit = null;   // the profile belongs to the model that was loaded before
                     if (assetInfo.config.physics) {
@@ -2503,6 +2526,9 @@
                 fileSizeMB: parseFloat(fileSizeMB)
             };
             if (lastGlbResult && lastGlbResult.facts && isFinite(lastGlbResult.facts.gpuMB)) config.gpuMB = lastGlbResult.facts.gpuMB;   // decoded textures, for the biome texture-memory bar
+            // the game's look options (arcade.html fetchCloudAssets): a backdrop mountain (landscape only) and own colours kept
+            if (subcat === 'LANDSCAPE' && document.getElementById('asset-backdrop-range').checked) config.backdropRange = true;
+            if (document.getElementById('asset-keep-colors').checked) config.keepColors = true;
 
             document.getElementById('log').innerText = 'Publicerar ' + name + '...';
 
