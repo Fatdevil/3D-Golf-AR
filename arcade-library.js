@@ -138,6 +138,19 @@
         return b;
     };
 
+    // How bright a newly placed prop is (a multiplier, 1 = as the model is). A default saved from the edit panel (placeBrightness) wins.
+    // A cloud asset's `brightness` is the admin page's "Brightness Boost" (-0.5 to 1, default 0.1), not a multiplier: used as one it made
+    // every new tree nearly black. A built-in's (0 or 0.15) is the same boost on its material (loadAsset): used as a multiplier it drew the
+    // painted trees nearly black and the painted rocks and mountain ranges black, so a value of 0.15 or less is taken as that boost. A
+    // higher one (a Poly model's 1.0, a default saved in a preset) is the multiplier. The backdrop map uses the same (backdrop.js create).
+    window.placeBrightnessOf = function (type) {
+        const reg = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        if (!reg) return 1.0;
+        if (reg.placeBrightness !== undefined) return reg.placeBrightness;
+        if (!reg.isCloud && reg.brightness !== undefined && reg.brightness > 0.15) return reg.brightness;
+        return 1.0;
+    };
+
     window.getPlacementParams = function(type) {
         let finalType = type || window.currentNatureType;
         if (window.propsMixEnabled && window.selectedNatureTypes && window.selectedNatureTypes.length > 0) {
@@ -168,11 +181,7 @@
         
         let reg = window.ASSET_REGISTRY[finalType];
         let yOff = reg && reg.yOffset !== undefined ? reg.yOffset : 0.0;
-        // How bright a newly placed prop is (a multiplier, 1 = as the model is). The registry's `brightness` is never that: a cloud asset's
-        // is the admin page's "Brightness Boost" (-0.5 to 1, default 0.1), a built-in's the same boost on its material (loadAsset: 0 or
-        // 0.15); used as a multiplier it made every new tree 10-15 % bright and a painted rock or mountain 0, black. Only a default saved
-        // from the edit panel (placeBrightness) sets the multiplier.
-        let bright = reg && reg.placeBrightness !== undefined ? reg.placeBrightness : 1.0;
+        let bright = window.placeBrightnessOf(finalType);
         
         return { type: finalType, scale: scale, rot: rot, yOffset: yOff, brightness: bright };
     };

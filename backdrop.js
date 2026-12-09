@@ -485,9 +485,10 @@
     function rebuild(type) { if (root.PlacedObjects) root.PlacedObjects.rebuild(type); }
     function create(type, x, z, scale, rot, defer) {
         const d = reg(type), list = root.placedTrees;
-        // the brightness multiplier as the catalogue sets it (arcade-library.js getPlacementParams): the registry's `brightness` is a boost
-        // on the material, not a multiplier (as one it drew the painted ranges, brightness 0, black)
-        root.PlacedObjects.create(type, x, z, scale, rot, '#ffffff', '#ffffff', d && d.yOffset !== undefined ? d.yOffset : 0, d && d.placeBrightness !== undefined ? d.placeBrightness : 1.0, !!defer, 0, 0);
+        // the brightness multiplier as the catalogue sets it (arcade-library.js placeBrightnessOf): a built-in's or a cloud asset's registry
+        // `brightness` is a boost on the material, not a multiplier (as one it drew the painted ranges, brightness 0, black)
+        const bright = typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : 1.0;
+        root.PlacedObjects.create(type, x, z, scale, rot, '#ffffff', '#ffffff', d && d.yOffset !== undefined ? d.yOffset : 0, bright, !!defer, 0, 0);
         return list[list.length - 1];
     }
     // A mountain range (registry backdropRange: a long band, its front +z in the model) is turned to face the plate's centre, so the side

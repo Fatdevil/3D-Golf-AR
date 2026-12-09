@@ -1244,5 +1244,8 @@ Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda 
 **Felet:** katalogen (`getPlacementParams`) och bakgrundskartan (`backdrop.js` create) använde ändå värdet som multiplikator för inbyggda modeller. Målade träd ställdes därför ut med 15 % ljusstyrka och blev nästan svarta, och målade stenar och bergskedjor blev svarta (0).
 
 **Rättningen:**
-- Båda ställer nu ut med `placeBrightness` om redigeringspanelen har sparat ett värde, annars med 1.
+- Båda frågar `placeBrightnessOf` (`arcade-library.js`).
+- Har redigeringspanelen sparat ett värde (`placeBrightness`), används det.
+- Annars används registrets värde bara om modellen inte kommer från molnet och värdet är över 0,15, till exempel en Poly-modells 1,0 eller ett standardvärde sparat i en förinställning.
+- I övriga fall blir ljusstyrkan 1.
 - När en bana laddas (`savedPropBrightness` i `arcade-library.js`, anropad från `arcade-load.js`) ritas en inbyggd modell med full ljusstyrka (1) om den sparats med exakt registrets värde och det värdet är högst 0,15. Ett värde som satts för hand behålls.
