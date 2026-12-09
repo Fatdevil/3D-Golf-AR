@@ -118,7 +118,7 @@
         fairwayColor: '#7c8798',     // Smooth compacted lunar regolith, lighter than the basalt waste (it had the waste colour and played as waste)
         semiColor: '#475569',        // Rough crater ejecta
         roughColor: '#334155',       // Dark basalt floor
-        fescueColor: '#1e293b',      // Deep space void rock
+        fescueColor: '#3c414d',      // Deep rough: grey lunar regolith under the black sky (was navy #1e293b, which read as night)
         linksColor: '#90826a',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#6366f1',       // Cosmic fluid / ice lake
         oceanColor: '#1e1b4b',

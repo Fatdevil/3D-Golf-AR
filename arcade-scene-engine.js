@@ -186,6 +186,7 @@
 
         // the light colours only (a biome change moves the warmth): not the sky, the fog or the intensities
         window.refreshSunLight = function () {
+            if (((window.ACTIVE_BIOME || '') === 'MOON') !== !!window._skyMoon && typeof window.setTimeOfDay === 'function') { window.setTimeOfDay(window.currentTimeOfDay); return; }   // to or from the moon: its sky
             let p = getInterpolatedPreset(window.currentTimeOfDay);
             let warm = window.getSunWarmth() * sunStrength(p);
             let ambC = warmLight(p.ambColor, SUN_TINT.amb, warm), dirC = warmLight(p.dirColor, SUN_TINT.dir, warm);
@@ -198,6 +199,17 @@
             window.currentTimeOfDay = hour;
             let p = getInterpolatedPreset(hour);
             let sky = getSky(hour);
+            // THE MOON (2026-12): no air, so a black sky with stars by day too, no haze or glow at the horizon, a white sun and hard,
+            // dark shadows (the sky lights nothing). The ground near the horizon fades into the black only far off.
+            let moon = (window.ACTIVE_BIOME || '') === 'MOON';
+            window._skyMoon = moon;
+            if (moon) {
+                let day = sunStrength(p);
+                sky = Object.assign({}, sky, { zenith: [2, 3, 9], horizon: [12, 14, 24], glow: [40, 40, 48], glowAmt: 0 });
+                p.ambient = 0.12 + 0.14 * day; p.ambColor = [170, 180, 205];
+                p.dirColor = [255, 252, 246]; if (p.sunColor) p.sunColor = [255, 252, 246].map(function (v) { return v * Math.min(1, day * 2 + 0.2); });
+                p.fogNear = 900; p.fogFar = 4200; p.glowBoost = 0;
+            }
             // the sky's colours stand in for the old presets' (the whole sky one colour at dawn and dusk): blue overhead, the warm part
             // at the horizon, and the fog in the horizon's colour
             p.skyTop = sky.zenith;
@@ -227,7 +239,7 @@
             skyDome.visible = air;
             if (air) {
                 // the pale haze at the horizon by day; at dawn, dusk and night the horizon keeps its own colour
-                let hor = lerpArr(sky.horizon, AIR_HAZE, 0.5 * sunStrength(p) * (1 - 0.6 * sky.glowAmt));
+                let hor = moon ? sky.horizon : lerpArr(sky.horizon, AIR_HAZE, 0.5 * sunStrength(p) * (1 - 0.6 * sky.glowAmt));
                 skyDomeMat.uniforms.uTop.value.setRGB(p.skyTop[0]/255, p.skyTop[1]/255, p.skyTop[2]/255);
                 skyDomeMat.uniforms.uBot.value.setRGB(p.skyBot[0]/255, p.skyBot[1]/255, p.skyBot[2]/255);
                 skyDomeMat.uniforms.uHor.value.setRGB(hor[0]/255, hor[1]/255, hor[2]/255);
@@ -238,17 +250,17 @@
                 let fogC = lerpArr(hor, sky.glow, 0.2 * sky.glowAmt);
                 scene.fog.color.setRGB(fogC[0]/255, fogC[1]/255, fogC[2]/255);
                 skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
-                scene.fog.near = Math.min(p.fogNear, 150) / fogMult;
-                scene.fog.far = Math.max(Math.min(p.fogFar, 1100) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
+                scene.fog.near = (moon ? p.fogNear : Math.min(p.fogNear, 150)) / fogMult;
+                scene.fog.far = Math.max((moon ? p.fogFar : Math.min(p.fogFar, 1100)) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
             }
 
             // 3. Ambient light
-            let warm = window.getSunWarmth() * sunStrength(p);   // 1 at noon, 0 at night
+            let warm = moon ? 0 : window.getSunWarmth() * sunStrength(p);   // 1 at noon, 0 at night
             let ambC = warmLight(p.ambColor, SUN_TINT.amb, warm), dirC = warmLight(p.dirColor, SUN_TINT.dir, warm);
             let al = G.ambientLight;
             if (al) {
                 let realOn = window.toonWorldUniform && window.toonWorldUniform.value < 0.5;
-                al.intensity = p.ambient + (realOn ? getTone(hour).realAmb : 0);   // THE GOLDEN HOUR: the realistic style's sky light
+                al.intensity = p.ambient + (realOn && !moon ? getTone(hour).realAmb : 0);   // THE GOLDEN HOUR: the realistic style's sky light
                 al.color.setRGB(ambC[0]/255, ambC[1]/255, ambC[2]/255);
             }
 
@@ -447,7 +459,8 @@
         function updateStarsForTimeOfDay(hour) {
             let opacity = 0;
             // (not before 19:30: at 19 the stars were pink specks in a sunset sky)
-            if (hour < 5 || hour > 21) { opacity = 1.0; }
+            if (window._skyMoon) { opacity = 1.0; }   // the moon's black sky has its stars by day too
+            else if (hour < 5 || hour > 21) { opacity = 1.0; }
             else if (hour >= 5 && hour < 6.5) { opacity = 1.0 - (hour - 5) / 1.5; }
             else if (hour >= 19.5 && hour <= 21) { opacity = (hour - 19.5) / 1.5; }
             window._starOpacity = opacity;
