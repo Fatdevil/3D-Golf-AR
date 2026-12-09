@@ -197,7 +197,7 @@
     // on the sides that grow a forest: one texture (a canvas, painted afresh on every build in the biome's colours: the leaf trees take
     // the palette, the evergreens keep their green in autumn), a quad per 40 m, unlit (MeshBasicMaterial; the scene's fog hazes it).
     // Round crowns and spruce spikes in the forest's own share of evergreens, two rows (the back one darker). No shadow, no click.
-    const WALL_H = 26, WALL_SEG = 40, WALL_TILE = 220, WALL_OUT = 6, WALL_HIDE_Y = 90;
+    const WALL_H = 44, WALL_SEG = 40, WALL_TILE = 372, WALL_OUT = 6, WALL_HIDE_Y = 90;
     let backdrop = [], backdropMat = null;
     function clearBackdrop() {
         backdrop.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
@@ -241,9 +241,17 @@
         };
         for (let row = 0; row < 2; row++) {
             const back = row === 0;
+            if (!back) {
+                // between the rows the forest's dark inside: a mass of shaded crowns down to the ground, so no trunk stands bare (the
+                // first wall read as lollipops on sticks)
+                const dm = mid(false).lerp(mid(true), evergreenShare);
+                c.fillStyle = css(dm, 0.5, 0.2);
+                for (let x = -40; x < W + 40; x += 14 + rr() * 12) { c.beginPath(); c.arc(x, H * (0.44 + rr() * 0.1), 20 + rr() * 22, 0, Math.PI * 2); c.fill(); }
+                c.fillRect(0, H * 0.52, W, H * 0.48);
+            }
             for (let x = 0; x < W; x += back ? 26 + rr() * 22 : 34 + rr() * 30) {
-                const ever = rr() < evergreenShare, w = (ever ? 16 : 30) * (0.8 + rr() * 0.5) * (back ? 0.85 : 1);
-                const top = back ? H * (0.08 + rr() * 0.22) : H * (0.2 + rr() * 0.3);
+                const ever = rr() < evergreenShare, w = (ever ? 16 : 30) * (0.8 + rr() * 0.5) * (back ? 1.25 : 1);
+                const top = back ? H * (0.14 + rr() * 0.2) : H * (0.24 + rr() * 0.26);
                 tree(x, top, w, ever, back);
             }
         }
