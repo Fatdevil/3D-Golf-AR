@@ -85,7 +85,7 @@
         skyColor: '#7dd3fc',         // Cold crisp pale sky
         obColor: '#ef4444',
         bunkerColor: '#e2e8f0',      // Pale cold sand
-        wasteColor: '#64748b',       // Cold stone
+        wasteColor: '#c4bfb0',       // Frost-dusted pale sand (was slate #64748b, which read near black)
         teeColor: '#62a03e',  // Tee
         greenColor: '#3fb35c',  // Green
         foregreenColor: '#47823a',  // Fringe

@@ -217,7 +217,9 @@
         // Base ground color re-fill based on biome
         if (window.pCtx && window.CURRENT_BIOME_CONFIG) {
             let baseColor = window.CURRENT_BIOME_CONFIG.fescueColor || '#315b2b';
-            if (biome === 'DESERT') baseColor = window.CURRENT_BIOME_CONFIG.wasteColor || '#c2853a';
+            // every desert world (DESERT, its sunset, cold, winter and autumn) starts as waste; only the plain one was before, so a
+            // winter or autumn desert plate came up as fescue (in the winter desert a near-black navy field of tall grass)
+            if (String(biome).indexOf('DESERT') === 0) baseColor = window.CURRENT_BIOME_CONFIG.wasteColor || '#c2853a';
             else if (biome === 'MOON') baseColor = window.CURRENT_BIOME_CONFIG.roughColor || '#334155';
             
             pCtx.fillStyle = baseColor;
