@@ -35,12 +35,16 @@ check('the same every time', JSON.stringify(d) === JSON.stringify(d2));
 const g = count(W.compute({ size: 600, biome: 'GLOBAL', surfaceAt: function (x, z) { return Math.abs(x) < 20 ? 'FAIRWAY' : 'WASTE'; } }));
 check('a green course: stones and scrub, no cacti', !g.waste_cactus && !g.waste_cactus_b && g.waste_stone > 0, JSON.stringify(g));
 const m = count(W.compute({ size: 600, biome: 'MOON', surfaceAt: function () { return 'WASTE'; } }));
-check('the moon: stones only', !m.waste_bush && !m.waste_cactus && m.waste_stone > 0, JSON.stringify(m));
+check('the moon: grey moon rocks only (no cacti, no scrub, no earthly stones)', !m.waste_bush && !m.waste_cactus && !m.waste_stone && m.waste_moon_stone > 0 && m.waste_moon_boulder > 0, JSON.stringify(m));
+check('the moon: one crashed rocket and one lander', m.waste_moon_rocket === 1 && m.waste_moon_lander === 1, JSON.stringify(m));
+const mw = W.compute({ size: 600, biome: 'MOON', surfaceAt: function (x, z) { return Math.abs(x) < 40 ? 'FAIRWAY' : 'ROUGH'; } }).filter(function (t) { return /moon_(rocket|lander)/.test(t.type); });
+check('the wrecks stand well away from play (34 m and more from the fairway)', mw.length === 2 && mw.every(function (t) { return Math.abs(t.x) - 40 >= 30; }), JSON.stringify(mw.map(function (t) { return Math.round(t.x); })));
 check('no waste, nothing', W.compute({ size: 600, biome: 'DESERT', surfaceAt: function () { return 'ROUGH'; } }).length === 0);
 
 console.log('In the game');
 check('the waste types are never-saved decor', /\['toon_cactus', 'waste_cactus'\]/.test(html) && /shoreDecor: true, physics: hard \? s0\.physics : \{\}, rockRadius/.test(html));
-check('only the cacti are hard: stones, boulders and scrub let the ball through', /const hard = \/\^waste_cactus\/\.test\(p\[1\]\);/.test(html));
+check('only the cacti and the moon\'s wrecks are hard: stones, boulders and scrub let the ball through', /const hard = \/\^waste_\(cactus\|moon_rocket\|moon_lander\)\/\.test\(p\[1\]\);/.test(html));
+check('the moon\'s rocks, rocket and lander are in the catalogue, for the moon only', /toonRock\('moon_rocket', [^\n]*MOON\)\);/.test(html) && /const MOON = \{ biomes: \['MOON'\]/.test(html));
 check('the cacti keep their solid cylinder', /ASSET_REGISTRY\.toon_cactus = [\s\S]{0,1200}?solid: true/.test(html) && /ASSET_REGISTRY\.toon_cactus_b = [\s\S]{0,1200}?solid: true/.test(html));
 check('the shore builds the list of hard decor', /root\._decorColliders = list\.filter\(/.test(shore));
 check('the ball is checked against the hard decor', /const dc = window\._decorColliders;[\s\S]{0,400}window\.propHitAt\(o, threeX, threeZ, z\)/.test(html));

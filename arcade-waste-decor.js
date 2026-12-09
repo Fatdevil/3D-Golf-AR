@@ -19,11 +19,16 @@
         barrel:  { cell: 9,  p: 0.22, clear: 6,  max: 140 },
         scrub:   { cell: 6,  p: 0.22, clear: 4,  max: 320 },
         stone:   { cell: 7,  p: 0.16, clear: 2.5, max: 220 },
-        boulder: { cell: 22, p: 0.28, clear: 8,  max: 50 }
+        boulder: { cell: 22, p: 0.28, clear: 8,  max: 50 },
+        // the moon's wrecks (a crashed rocket, an old lander): one or two a course, far from play
+        wreck:   { cell: 70, p: 0.9, clear: 34, max: 2 }
     };
     const TYPES = { cactus: ['waste_cactus'], barrel: ['waste_cactus_b'], scrub: ['waste_bush'], stone: ['waste_stone', 'waste_stone_b', 'waste_stone_c'],
                     boulder: ['waste_boulder', 'waste_boulder_b'] };
-    const ALL_TYPES = ['waste_cactus', 'waste_cactus_b', 'waste_bush', 'waste_stone', 'waste_stone_b', 'waste_stone_c', 'waste_boulder', 'waste_boulder_b'];
+    // the moon: grey regolith rocks, and the wrecks
+    const MOON_TYPES = { stone: ['waste_moon_stone'], boulder: ['waste_moon_boulder', 'waste_moon_boulder_b'], wreck: ['waste_moon_rocket', 'waste_moon_lander'] };
+    const ALL_TYPES = ['waste_cactus', 'waste_cactus_b', 'waste_bush', 'waste_stone', 'waste_stone_b', 'waste_stone_c', 'waste_boulder', 'waste_boulder_b',
+                       'waste_moon_stone', 'waste_moon_boulder', 'waste_moon_boulder_b', 'waste_moon_rocket', 'waste_moon_lander'];
 
     function hash(ix, iz, salt) {
         let h = (ix * 374761393 + iz * 668265263 + salt * 982451653) | 0;
@@ -40,7 +45,7 @@
     // which kinds grow in a world
     function kindsFor(biome) {
         const b = String(biome || '');
-        if (/MOON/.test(b)) return { stone: 1, boulder: 1 };
+        if (/MOON/.test(b)) return { stone: 1, boulder: 1, wreck: 1 };
         if (/DESERT/.test(b)) return { cactus: 1, barrel: 1, scrub: 1, stone: 1, boulder: 1 };
         return { scrub: 0.6, stone: 2, boulder: 0.6 };   // a waste on a green course is small: the stones a little more often
     }
@@ -57,6 +62,7 @@
         const moon = /MOON/.test(String(o.biome || ''));
         const GROUND = { WASTE: 1 }, MOON_STONE = { WASTE: 1, ROUGH: 1, 'DEEP ROUGH': 1, FESCUE: 1 }, MOON_BOULDER = { WASTE: 1, 'DEEP ROUGH': 1 };
         const isWaste = function (x, z, kind) { const t = o.surfaceAt(x, z); return !!(moon ? (kind === 'boulder' ? MOON_BOULDER : MOON_STONE) : GROUND)[t]; };
+        const typesOf = moon ? MOON_TYPES : TYPES;
         // clear ground: the spot is waste and nothing in play within r (16 points on two rings)
         const clear = function (x, z, r) {
             for (let i = 0; i < holes.length; i++) { const h = holes[i], dx = x - h.x, dz = z - h.z; if (dx * dx + dz * dz < h.r * h.r) return false; }
@@ -83,13 +89,16 @@
                     if (hash(ix, iz, 21 + ki) >= p) continue;
                     const x = gx + (hash(ix, iz, 31 + ki) - 0.5) * cell * 0.8, z = gz + (hash(ix, iz, 41 + ki) - 0.5) * cell * 0.8;
                     if (!isWaste(x, z, kind) || !clear(x, z, K.clear)) continue;
-                    const types = TYPES[kind], type = types[Math.floor(hash(ix, iz, 51 + ki) * types.length)];
-                    const s = kind === 'cactus' ? 0.6 + 0.5 * hash(ix, iz, 61) : (kind === 'stone' || kind === 'boulder' ? 0.5 + 1.1 * hash(ix, iz, 62) : 0.7 + 0.6 * hash(ix, iz, 63));
+                    const types = typesOf[kind];
+                    // the wrecks are never scaled
+                    const type = types[Math.floor(hash(ix, iz, 51 + ki) * types.length)];   // (the wrecks: one of each, set below)
+                    const s = kind === 'wreck' ? 1 : kind === 'cactus' ? 0.6 + 0.5 * hash(ix, iz, 61) : (kind === 'stone' || kind === 'boulder' ? 0.5 + 1.1 * hash(ix, iz, 62) : 0.7 + 0.6 * hash(ix, iz, 63));
                     got.push({ type: type, x: x, z: z, y: o.heightAt ? o.heightAt(x, z) : 0, scale: s, rot: hash(ix, iz, 71 + ki) * 6.283, k: hash(ix, iz, 81 + ki) });
                 }
             }
             // more than the most: keep those with the lowest draw, so the cut thins the whole waste evenly (not the last rows)
             if (got.length > max) got.sort(function (a, b) { return a.k - b.k; }).length = max;
+            if (kind === 'wreck') got.forEach(function (g, i) { g.type = typesOf.wreck[i % typesOf.wreck.length]; });
             got.forEach(function (g) { delete g.k; out.push(g); });
         });
         return out;

@@ -42,6 +42,18 @@ TONES = [
     ('mossdark', '#4f7038'),
     ('warm', '#9c8470'),     # an iron-stained warm face, here and there
 ]
+# --palette=moon: grey regolith rock for the moon (no moss, no iron stain; a cool grey with dark, hard undersides)
+PALETTE = os.environ.get('ROCK_PALETTE', '')
+for a in sys.argv:
+    if a.startswith('--palette='):
+        PALETTE = a.split('=', 1)[1]
+if PALETTE == 'moon':
+    TONES = [
+        ('rim', '#c4c4c0'), ('top', '#a6a6a2'), ('upper', '#94948f'), ('side', '#7e7e7c'),
+        ('lower', '#64646a'), ('under', '#3a3c44'), ('rimside', '#b0b0ab'),
+        ('moss', '#a6a6a2'), ('mossdark', '#9a9a96'), ('warm', '#8c8a84'),
+    ]
+PREFIX = 'toon-moon-' if PALETTE == 'moon' else 'toon-'
 CELLS = {name: i for i, (name, _) in enumerate(TONES)}
 ATLAS = 512
 GRID = 4
@@ -229,7 +241,7 @@ def paint_faces(bm, kind, rnd):
         elif n.y > 0.62:
             tone = 'top'
             m = math.sin(c.x * 1.7 + moss_seed) * math.cos(c.z * 1.3 - moss_seed * 0.7) + (hf - 0.5) * 0.8
-            if kind.split('_')[0] in ('boulder', 'cliff') and m > 0.15:
+            if PALETTE != 'moon' and kind.split('_')[0] in ('boulder', 'cliff') and m > 0.15:
                 tone = 'moss' if m > 0.45 or rnd.random() < 0.5 else 'mossdark'
         elif n.y < -0.35:
             tone = 'under'
@@ -240,7 +252,7 @@ def paint_faces(bm, kind, rnd):
                 tone = 'side'
             else:
                 tone = 'lower'
-            if tone in ('upper', 'side') and rnd.random() < 0.1:
+            if PALETTE != 'moon' and tone in ('upper', 'side') and rnd.random() < 0.1:
                 tone = 'warm'
         counts[tone] = counts.get(tone, 0) + 1
         k = CELLS[tone]
@@ -334,7 +346,7 @@ def thumb(kind, size):
     side = int(max(im.size) * 1.1)
     sq = Image.new('RGBA', (side, side), (0, 0, 0, 0))
     sq.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
-    out = os.path.join(OUT, 'toon-%s-thumb.webp' % kind.replace('_', '-'))
+    out = os.path.join(OUT, PREFIX + '%s-thumb.webp' % kind.replace('_', '-'))
     sq.resize((256, 256), Image.LANCZOS).save(out, quality=85)
     return out
 
@@ -349,7 +361,7 @@ def main():
     for i, kind in enumerate(kinds):
         rnd = random.Random(SEED * 101 + ALL_KINDS.index(kind))
         ob, tris, counts, size = build(kind, palette, rnd)
-        glb = os.path.join(OUT, 'toon-%s.glb' % kind.replace('_', '-'))
+        glb = os.path.join(OUT, PREFIX + '%s.glb' % kind.replace('_', '-'))
         export(glb)
         th = thumb(kind, size)
         report[kind] = dict(triangles=tris, size_m=[round(v, 2) for v in size], tones=counts, glb=glb, bytes=os.path.getsize(glb), thumb=th)

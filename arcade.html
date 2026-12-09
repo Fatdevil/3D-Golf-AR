@@ -47,7 +47,7 @@
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=3"></script>
-<script src="arcade-surround-veg.js?v=11"></script>
+<script src="arcade-surround-veg.js?v=12"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -4823,6 +4823,26 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // The moon (2026-12): the same rocks in grey regolith (build_toon_rocks.py --palette=moon, no moss), a crashed rocket and an old lander
+    // (tools/props/build_moon_props.py). Only in the moon world. The rocket's nose is dug 2.4 m into the ground (yOffset).
+    const MOON = { biomes: ['MOON'], createdAt: '2026-12-09' };
+    toonRock('moon_stone', 'Månsten (målad)', 'moon-stone', 0.6, 0.47, 0.1, MOON);
+    toonRock('moon_boulder', 'Månblock (målat)', 'moon-boulder', 1.5, 1.3, 0.1, Object.assign({ variants: ['moon_boulder_b', 'moon_boulder_c'] }, MOON));
+    toonRock('moon_boulder_b', 'Månblock B (målat, upprätt)', 'moon-boulder-b', 2.22, 1.01, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_boulder_c', 'Månblock C (målat, kluvet)', 'moon-boulder-c', 1.34, 1.47, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_cliff', 'Månklippa (målad)', 'moon-cliff', 7.5, 3.6, 0.2, Object.assign({ variants: ['moon_cliff_b'] }, MOON));
+    toonRock('moon_cliff_b', 'Månklippa B (målad, låg avsats)', 'moon-cliff-b', 5.07, 4.1, 0.2, Object.assign({ variantOf: 'moon_cliff' }, MOON));
+    toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4 }, MOON));
+    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
+    // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
+    // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)
+    [['moon_crag', 'moon_cliff', 22], ['moon_crag_b', 'moon_cliff_b', 15], ['moon_block', 'moon_boulder_b', 8], ['moon_block_b', 'moon_boulder_c', 5],
+     ['moon_rim', 'moon_cliff_b', 12]].forEach(function (p) {
+        const s0 = window.ASSET_REGISTRY[p[1]];
+        const def = Object.assign({}, s0, { targetHeight: p[2], shoreDecor: true, physics: {} });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY[p[0]] = def;
+    });
     // Painted mountain ranges (2026-12, tools/mountains/build_toon_mountains.py): one long low-poly band of peaks per model (1.5-1.7 km
     // long), painted face by face like the toon rocks, the front (+z in the model) meant to face the course. Backdrop figures: taller than
     // the backdrop map's 80 m, so they sit on its shelf, push the fog out (backdrop.js sceneryMaxRadius) and stand outside the plate,
@@ -4899,10 +4919,12 @@
     // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
     [['toon_cactus', 'waste_cactus'], ['toon_cactus_b', 'waste_cactus_b'], ['toon_bush_low', 'waste_bush'],
      ['toon_stone', 'waste_stone'], ['toon_stone_b', 'waste_stone_b'], ['toon_stone_c', 'waste_stone_c'],
-     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b']].forEach(function (p) {
+     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b'],
+     ['moon_stone', 'waste_moon_stone'], ['moon_boulder', 'waste_moon_boulder'], ['moon_boulder_b', 'waste_moon_boulder_b'],
+     ['moon_rocket', 'waste_moon_rocket'], ['moon_lander', 'waste_moon_lander']].forEach(function (p) {
         const s0 = window.ASSET_REGISTRY[p[0]];
         if (!s0) return;
-        const hard = /^waste_cactus/.test(p[1]);
+        const hard = /^waste_(cactus|moon_rocket|moon_lander)/.test(p[1]);   // the cacti and the moon's wrecks stop the ball
         const def = Object.assign({}, s0, { shoreDecor: true, physics: hard ? s0.physics : {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY[p[1]] = def;
@@ -7868,7 +7890,7 @@
     
 </script>
 <script src="arcade-water.js?v=4"></script>
-<script src="arcade-waste-decor.js?v=2"></script>
+<script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=4"></script>
 <script>
     
