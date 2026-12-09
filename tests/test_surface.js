@@ -108,12 +108,14 @@ function randomCfg() { const c = {}; KEYS.forEach(k => { c[k] = toHex([Math.floo
 console.log('1. Samma svar som den gamla localGetTerrainAt');
 {
   const cfgs = [undefined, DEF, randomCfg(), randomCfg(), randomCfg()];
-  let n = 0, diff = 0, first = null;
+  let n = 0, diff = 0, first = null, fes = 0;
   cfgs.forEach(cfg => {
     for (let i = 0; i < 60000; i++) {
       const r = Math.floor(rnd() * 256), g = Math.floor(rnd() * 256), b = Math.floor(rnd() * 256);
       n++;
-      if (S.classify(r, g, b, cfg) !== oldLocalClassify(r, g, b, cfg)) { diff++; if (!first) first = [r, g, b]; }
+      const nw = S.classify(r, g, b, cfg);
+      if (nw === 'FESCUE') { fes++; continue; }   // the links fescue (2026-12) is new: the old logic did not know it
+      if (nw !== oldLocalClassify(r, g, b, cfg)) { diff++; if (!first) first = [r, g, b]; }
     }
     // pixlar nära paletten (där lie-valet faktiskt avgörs)
     const pal = KEYS.map(k => { const h = (cfg && cfg[k]) || DEF[k]; return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; });
@@ -121,10 +123,14 @@ console.log('1. Samma svar som den gamla localGetTerrainAt');
       const c = pal[Math.floor(rnd() * pal.length)];
       const px = c.map(x => Math.max(0, Math.min(255, x + Math.round((rnd() - 0.5) * 80))));
       n++;
-      if (S.classify(px[0], px[1], px[2], cfg) !== oldLocalClassify(px[0], px[1], px[2], cfg)) { diff++; if (!first) first = px; }
+      const nw2 = S.classify(px[0], px[1], px[2], cfg);
+      if (nw2 === 'FESCUE') { fes++; continue; }
+      if (nw2 !== oldLocalClassify(px[0], px[1], px[2], cfg)) { diff++; if (!first) first = px; }
     }
   });
-  check(n + ' pixlar ger samma underlag som gamla logiken', diff === 0, diff ? '(' + diff + ' skiljer, t.ex. ' + first + ')' : '');
+  check(n + ' pixlar ger samma underlag som gamla logiken (utom de ' + fes + ' som ligger närmast fescue)', diff === 0 && fes > 0, diff ? '(' + diff + ' skiljer, t.ex. ' + first + ')' : '');
+  check('fescue-färgen är ett eget underlag, FESCUE', S.classify(168, 152, 78) === 'FESCUE' && S.classify(168, 152, 78, { linksColor: '#d8c080' }) !== 'FESCUE' && S.classify(216, 192, 128, { linksColor: '#d8c080' }) === 'FESCUE');
+  check('djup rough är kvar som eget underlag', S.classify(49, 91, 43) === 'DEEP ROUGH');
 }
 
 console.log('\n2. Snö ändrar aldrig underlaget');

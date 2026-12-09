@@ -20,8 +20,8 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=60"></script>
-<script src="physics.js?v=15"></script>
+<script src="i18n.js?v=61"></script>
+<script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=2"></script>
 <script src="device-token.js"></script>
@@ -30,13 +30,13 @@
 <script src="arcade-api-service.js?v=2"></script>
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=2"></script>
-<script src="arcade-surface.js?v=1"></script>
+<script src="arcade-surface.js?v=2"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=69"></script>
+<script src="terrain-shells.js?v=72"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=14"></script>
@@ -648,6 +648,7 @@
                 sculpt_tools_header: "Forma terräng",
                 sb_surface_type: "Yta / Färg",
                 sb_deep_rough: "Tjockruff",
+                sb_fescue: "Fescue",
                 sb_sand: "Sand",
                 sb_waste: "Waste",
                 sb_custom: "Egen färg:",
@@ -715,6 +716,7 @@
                 sculpt_tools_header: "Sculpt Terrain",
                 sb_surface_type: "Surface Type",
                 sb_deep_rough: "Deep Rough",
+                sb_fescue: "Fescue",
                 sb_sand: "Sand",
                 sb_waste: "Waste",
                 sb_custom: "Custom:",
@@ -1466,6 +1468,7 @@
                 <div id="pal-semi" class="palette-btn" style="background:#659a3f; color:#fff; position:relative;" onclick="setPaletteColor('semi', this)">Semi-Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('semi')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 <div id="pal-rough" class="palette-btn" style="background:#4c7d32; color:#fff; position:relative;" onclick="setPaletteColor('rough', this)">Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('rough')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 <div id="pal-fescue" class="palette-btn" style="background:#315b2b; color:#fff; position:relative;" onclick="setPaletteColor('fescue', this)">Deep Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('fescue')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
+                <div id="pal-links" class="palette-btn" style="background:#a8984e; color:#fff; position:relative;" onclick="setPaletteColor('links', this)">Fescue <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('links')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
                 
             </div>
         </div>
@@ -1827,6 +1830,7 @@
                         <button id="sp-semi" onclick="setSmartPaintSurface('semi')" class="sp-btn" style="background:#659a3f; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_semi_rough">Semi-rough</button>
                         <button id="sp-rough" onclick="setSmartPaintSurface('rough')" class="sp-btn" style="background:#4c7d32; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_rough">Rough</button>
                         <button id="sp-fescue" onclick="setSmartPaintSurface('fescue')" class="sp-btn" style="background:#315b2b; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_deep_rough">Deep Rough</button>
+                        <button id="sp-links" onclick="setSmartPaintSurface('links')" class="sp-btn" style="background:#a8984e; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_fescue">Fescue</button>
                         <button id="sp-bunker" onclick="setSmartPaintSurface('bunker')" class="sp-btn" style="background:#e0d8a4; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_sand">Sand</button>
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
                         <button id="sp-water" onclick="setSmartPaintSurface('water')" class="sp-btn" style="background:#38bdf8; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="tool_water">Water</button>
@@ -4906,7 +4910,7 @@
     
 
 </script>
-<script src="arcade-biomes.js?v=9"></script>
+<script src="arcade-biomes.js?v=10"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -4921,6 +4925,7 @@
         semiColor: '#659a3f',
         roughColor: '#4c7d32',
         fescueColor: '#315b2b',
+        linksColor: '#a8984e',
         waterColor: '#38bdf8',
         oceanColor: '#1e3a5f',
         horizonColor: '#cce7ff'
@@ -4981,7 +4986,7 @@
         let oldNoiseEnabled = !!window.lastRecolorHadNoise;
         window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
         
-        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];
+        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
         let colorMap = [];
         keys.forEach(k => {
             let oldHex = oldConfig[k + 'Color'];
@@ -5112,7 +5117,7 @@
                         else if (key === 'fairway') { s = 0.3; }
                         else if (key === 'semi') { s = 0.5; }
                         else if (key === 'rough') { s = 0.7; }
-                        else if (key === 'fescue') { s = 1.0; }
+                        else if (key === 'fescue' || key === 'links') { s = 1.0; }
                         else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
                         else if (key === 'ob') { s = 1.0; }
                         
@@ -5263,7 +5268,7 @@
                     else if (key === 'fairway') { s = 0.3; }
                     else if (key === 'semi') { s = 0.5; }
                     else if (key === 'rough') { s = 0.7; }
-                    else if (key === 'fescue') { s = 1.0; }
+                    else if (key === 'fescue' || key === 'links') { s = 1.0; }
                     else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
                     else if (key === 'ob') { s = 1.0; }
                     
@@ -5391,6 +5396,7 @@
                 semiColor: config.semiColor || window.CURRENT_BIOME_CONFIG.semiColor,
                 roughColor: config.roughColor || window.CURRENT_BIOME_CONFIG.roughColor,
                 fescueColor: config.fescueColor || window.CURRENT_BIOME_CONFIG.fescueColor,
+                linksColor: config.linksColor || window.CURRENT_BIOME_CONFIG.linksColor || '#a8984e',
                 waterColor: config.waterColor || window.CURRENT_BIOME_CONFIG.waterColor,
                 oceanColor: config.oceanColor || window.CURRENT_BIOME_CONFIG.oceanColor || '#1e3a5f',
                 horizonColor: config.horizonColor || window.CURRENT_BIOME_CONFIG.horizonColor || '#cce7ff'
@@ -5438,7 +5444,7 @@
             }
             
             // Uppdatera HTML-paletten
-            let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue'];
+            let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
             keys.forEach(k => {
                 let el = document.getElementById('pal-' + k);
                 if(el) {
@@ -6529,6 +6535,8 @@
         let fHex = cfg.foregreenColor || '#9acb67';
         let fR = parseInt(fHex.slice(1,3),16), fG = parseInt(fHex.slice(3,5),16), fB = parseInt(fHex.slice(5,7),16);
         // Waste colour: its own class in the mask (B=128), for the wild grass on waste (terrain-shells.js)
+        let lkHex = cfg.linksColor || '#a8984e';   // the links fescue: its own class in the mask (G=64)
+        let lkR = parseInt(lkHex.slice(1,3),16), lkG = parseInt(lkHex.slice(3,5),16), lkB = parseInt(lkHex.slice(5,7),16);
         let wsHex = cfg.wasteColor || '#c2af7c';
         let wsR = parseInt(wsHex.slice(1,3),16), wsG = parseInt(wsHex.slice(3,5),16), wsB = parseInt(wsHex.slice(5,7),16);
         // Bunker sand color
@@ -6566,6 +6574,7 @@
             let distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
             let distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
             let distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
+            let distLinks = (r-lkR)*(r-lkR) + (g-lkG)*(g-lkG) + (b-lkB)*(b-lkB);
 
             // Exclusion: if closer to green or fairway, it's NOT grass
             let distGreen   = (r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB);
@@ -6582,10 +6591,11 @@
             if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
             if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
             if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
+            if (distLinks < threshRD && distLinks < bestDist && distLinks < noGrass) { bestDist = distLinks; bestType = 6; }
 
-            // R=rough(255)/foregreen(128), G=deep(255)/sand(128), B=semi(255)/waste(128), A=always 255
+            // R=rough(255)/foregreen(128), G=deep(255)/sand(128)/links fescue(64), B=semi(255)/waste(128), A=always 255
             mData.data[i]     = bestType === 0 ? 255 : (bestType === 3 ? 128 : 0);
-            mData.data[i + 1] = bestType === 1 ? 255 : (bestType === 4 ? 128 : 0);
+            mData.data[i + 1] = bestType === 1 ? 255 : (bestType === 4 ? 128 : (bestType === 6 ? 64 : 0));
             mData.data[i + 2] = bestType === 2 ? 255 : (bestType === 5 ? 128 : 0);
             mData.data[i + 3] = 255;  // Alpha always opaque
             if (LE) lastOut = dst32[i >> 2];
@@ -6661,7 +6671,7 @@
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
-        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new THREE.Color(); }) },
+        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
         uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
@@ -6681,7 +6691,8 @@
     window.syncGroundDetailColors = function () {
         const cfg = window.CURRENT_BIOME_CONFIG || {};
         const hex = [cfg.roughColor || '#4c7d32', cfg.fescueColor || '#315b2b', cfg.semiColor || '#659a3f', cfg.foregreenColor || '#9acb67',
-                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c'];
+                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c',
+                     cfg.linksColor || '#a8984e'];
         const key = hex.join(',');
         if (key === _gdColsKey) return;
         _gdColsKey = key;
@@ -6754,7 +6765,7 @@
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
-            uniform vec3 uGdCols[8];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste
+            uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
             uniform float uBrushR;
@@ -6875,7 +6886,9 @@
                     if (gd4 < 0.0461 && gd4 < gBest) { gBest = gd4; gType = 4.0; }
                     float gd7 = dot(gc - uGdCols[7], gc - uGdCols[7]);
                     if (gd7 < 0.04 && gd7 < gBest && gd7 < gNo) { gBest = gd7; gType = 5.0; }   // waste: its own look (WASTE AREA below)
-                    float gRough = (gType == 0.0 || gType == 1.0) ? 1.0 : 0.0;
+                    float gd8 = dot(gc - uGdCols[8], gc - uGdCols[8]);
+                    if (gd8 < 0.0538 && gd8 < gBest && gd8 < gNo) { gBest = gd8; gType = 6.0; }   // the links fescue (LINKS FESCUE below)
+                    float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     float gFore = gType == 3.0 ? 1.0 : 0.0;
                     float gSand = gType == 4.0 ? 1.0 : 0.0;
@@ -6889,13 +6902,13 @@
                     float pxm = length(fwidth(gp));
                     float micro = gdNoise(gp * 7.0) * 0.55 + gdNoise(gp * 2.2 + 17.0) * 0.45 - 0.5;
                     float microFade = 1.0 - smoothstep(0.04, 0.2, pxm);
-                    // LINKS FESCUE (2026-12): the deep rough as on an old dry links course: the ground under it tawny, gold where the
-                    // tussocks are dry and greener between them (the same noises as the tussocks in terrain-shells.js, so they match)
-                    if (gType == 1.0 && uFesLinks.w > 0.0) {
+                    // LINKS FESCUE (2026-12): the fescue (its own surface, linksColor) as on an old dry links course: the ground under it
+                    // tawny, gold where the tussocks are dry and greener between them (the same noises as the tussocks in terrain-shells.js)
+                    if (gType == 6.0 && uFesLinks.w > 0.0) {
                         float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
                         float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
                         float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
-                        diffuseColor.rgb = mix(mix(diffuseColor.rgb, uFesLinks.rgb * 0.62, uFesLinks.w * fesLift), uFesLinks.rgb * 0.74, fesDry * 0.7);
+                        diffuseColor.rgb = mix(max(diffuseColor.rgb, mix(diffuseColor.rgb, uFesLinks.rgb * 0.62, uFesLinks.w * fesLift)), uFesLinks.rgb * 0.8, fesDry * 0.7);
                     }
                     if (uToonWorld > 0.5) {
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
@@ -7684,7 +7697,7 @@
             function cDist(r1,g1,b1,r2,g2,b2) { return (r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2; }
             let cfg = window.CURRENT_BIOME_CONFIG;
             let best = 99999;
-            let names = {ob:'OB', bunker:'BUNKER', waste:'WASTE', tee:'TEE', green:'GREEN', foregreen:'FOREGREEN', fairway:'FAIRWAY', semi:'SEMI-ROUGH', rough:'ROUGH', fescue:'DEEP ROUGH'};
+            let names = {ob:'OB', bunker:'BUNKER', waste:'WASTE', tee:'TEE', green:'GREEN', foregreen:'FOREGREEN', fairway:'FAIRWAY', semi:'SEMI-ROUGH', rough:'ROUGH', fescue:'DEEP ROUGH', links:'FESCUE'};
             for(let key in names) {
                 let hex = cfg[key+'Color'];
                 if(!hex) continue;
@@ -10212,7 +10225,7 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=24"></script>
+<script src="arcade-load.js?v=26"></script>
 <script>
     
     let isFlying = false;
@@ -10656,9 +10669,9 @@
         let lieSurfForSink = localGetTerrainAt(p.lie.x, -p.lie.z);
         if(lieSurfForSink) {
             let lieType = lieSurfForSink.type;
-            if(lieType === 'ROUGH' || lieType === 'DEEP ROUGH' || lieType === 'SEMI-ROUGH') {
+            if(lieType === 'ROUGH' || lieType === 'DEEP ROUGH' || lieType === 'SEMI-ROUGH' || lieType === 'FESCUE') {
                 // Sink ball: ROUGH/DEEP ROUGH = 60% buried, SEMI-ROUGH = 30% buried
-                let sinkFactor = (lieType === 'SEMI-ROUGH') ? 0.3 : 0.6;
+                let sinkFactor = (lieType === 'SEMI-ROUGH') ? 0.3 : (lieType === 'FESCUE' ? 0.45 : 0.6);   // fescue: a thin lie, the ball sits up a little
                 let ballRadius = 0.0213;
                 window.ballMesh.position.y -= ballRadius * sinkFactor;
             }
@@ -16387,6 +16400,8 @@
                     maskColor = 'rgb(128, 0, 0)'; // R=128 -> discard grass in shader
                 } else if (sSurf === 'waste') {
                     maskColor = 'rgb(0, 0, 128)'; // B=128 -> the wild grass on waste
+                } else if (sSurf === 'links') {
+                    maskColor = 'rgb(0, 64, 0)'; // G=64 -> the links fescue
                 } else if (sSurf === 'custom') {
                     let cfg = window.CURRENT_BIOME_CONFIG || {};
                     let hex = '#' + targetPaintColor.getHexString();
@@ -16394,6 +16409,7 @@
                     else if (hex === (cfg.fescueColor || '#315b2b')) maskColor = 'rgb(0, 255, 0)';
                     else if (hex === (cfg.bunkerColor || '#e0d8a4')) maskColor = 'rgb(0, 128, 0)';
                     else if (hex === (cfg.wasteColor || '#c2af7c')) maskColor = 'rgb(0, 0, 128)';
+                    else if (hex === (cfg.linksColor || '#a8984e')) maskColor = 'rgb(0, 64, 0)';
                     else maskColor = 'rgb(0, 0, 0)';
                 }
 
@@ -18447,6 +18463,7 @@ window.triggerExplosion = function(x, y, z) {
                     if (lType === 'WATER') iconCol = '#38bdf8';
                     else if (lType === 'SAND' || lType === 'WASTE') iconCol = '#fcd34d';
                     else if (lType === 'DEEP ROUGH') iconCol = '#14532d';
+                    else if (lType === 'FESCUE') iconCol = '#ca8a04';
                     else if (lType === 'ROUGH') iconCol = '#15803d';
                     else if (lType === 'SEMI-ROUGH') iconCol = '#22c55e';
                     else if (lType === 'OB') iconCol = '#ef4444';
@@ -18776,6 +18793,7 @@ window.triggerExplosion = function(x, y, z) {
                 semi: cfg.semiColor || '#659a3f',
                 rough: cfg.roughColor || '#4c7d32',
                 fescue: cfg.fescueColor || '#315b2b',
+                links: cfg.linksColor || '#a8984e',
                 green: cfg.greenColor || '#8acf72',
                 bunker: cfg.bunkerColor || '#e0d8a4',
                 waste: cfg.wasteColor || '#c2af7c',
@@ -18783,7 +18801,7 @@ window.triggerExplosion = function(x, y, z) {
                 ob: cfg.obColor || '#ef4444',
                 custom: customColor
             };
-            var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
+            var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
             var color = colorMap[surface] || '#79b84f';
             window._smartPaintColor = color;
             
@@ -18792,7 +18810,7 @@ window.triggerExplosion = function(x, y, z) {
             }
             
             // Update button states
-            var surfaces = ['foregreen','fairway','semi','rough','fescue','green','bunker','waste','water','ob','custom'];
+            var surfaces = ['foregreen','fairway','semi','rough','fescue','links','green','bunker','waste','water','ob','custom'];
             surfaces.forEach(function(s) {
                 var btn = document.getElementById('sp-' + s);
                 if (btn) {
@@ -19498,7 +19516,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=9"></script>
 <script src="bunker-studio.js?v=4"></script>
 <script src="tee-studio.js?v=7"></script>
-<script src="smart-builder.js?v=78"></script>
+<script src="smart-builder.js?v=79"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>
@@ -19506,7 +19524,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="course-map.js?v=4"></script>
+<script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=26"></script>
 <script src="backdrop.js?v=21"></script>
 <script src="guide.js?v=18"></script>

@@ -13,6 +13,7 @@
         semiColor: '#659a3f',
         roughColor: '#4c7d32',
         fescueColor: '#315b2b',
+        linksColor: '#a8984e',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#38bdf8',
         oceanColor: '#1e3a5f',
         horizonColor: '#cce7ff'
@@ -29,6 +30,7 @@
         semiColor: '#8b7535',        // Amber semi-rough
         roughColor: '#7a6530',       // Warm brown rough
         fescueColor: '#5a4020',      // Dark burnt sienna
+        linksColor: '#d8b040',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#4a8aaa',       // Cooler, moodier water
         oceanColor: '#2a4a5f',
         horizonColor: '#c4a070'      // Warm amber horizon
@@ -45,6 +47,7 @@
         semiColor: '#5a6a40',        // Faded semi
         roughColor: '#4a5a35',       // Dark cold rough
         fescueColor: '#fafcff',      // Snow-white deep rough (serves as volumetric snow clumps)
+        linksColor: '#c8b060',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#5a9ab8',       // Cold blue
         oceanColor: '#1a3050',
         horizonColor: '#9ab0c0'      // Cold grey-blue horizon
@@ -61,6 +64,7 @@
         semiColor: '#aea852',  // Dry first cut: sun-bleached grass (was a mustard scrub #ca8a04)
         roughColor: '#7d8a3e',  // Dry olive grass rough (was red clay #b45309: the holes had a glowing red rim on the waste)
         fescueColor: '#78350f',      // Dark dry desert stone
+        linksColor: '#d8c080',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#0ea5e9',       // Sparkling blue oasis water
         oceanColor: '#0369a1',
         horizonColor: '#fef3c7'      // Warm golden horizon
@@ -77,6 +81,7 @@
         semiColor: '#a39a48',  // Dry first cut
         roughColor: '#6e8034',  // Dry grass rough (was #9a3412)
         fescueColor: '#451a03',
+        linksColor: '#d0a458',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#0284c7',
         oceanColor: '#0c4a6e',
         horizonColor: '#ea580c'      // Crimson/orange glow
@@ -93,6 +98,7 @@
         semiColor: '#a09a70',  // Dormant first cut (was slate #475569)
         roughColor: '#7c7a58',  // Dormant grass rough (was slate #334155)
         fescueColor: '#1e293b',
+        linksColor: '#ccb066',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#38bdf8',
         oceanColor: '#0369a1',
         horizonColor: '#bae6fd'      // Frosty light horizon
@@ -113,6 +119,7 @@
         semiColor: '#475569',        // Rough crater ejecta
         roughColor: '#334155',       // Dark basalt floor
         fescueColor: '#1e293b',      // Deep space void rock
+        linksColor: '#90826a',         // Fescue (links): dry, airy straw grass, milder than the deep rough
         waterColor: '#6366f1',       // Cosmic fluid / ice lake
         oceanColor: '#1e1b4b',
         horizonColor: '#0f172a'      // Dark cosmic horizon

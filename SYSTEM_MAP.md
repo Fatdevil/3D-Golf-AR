@@ -1292,9 +1292,15 @@ Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda 
 - Vakt: `tests/test_sky_clouds.js`.
 - Inte ändrat här: ljuset vid gyllene timmen (marken blir mörk kl. 8–19, i den realistiska stilen nästan svart kl. 18), himlen per värld (månen har blå jordhimmel) och de svävande partiklarna.
 
-## Linksfescue (2026-12)
+## Fescue: eget underlag (2026-12)
 
-Fescue (deep rough, klass 2 i klasskartan, iClass 1 i 2D-gräset) ser ut som på en gammal torr brittisk linksbana.
-- **Tuvbilder:** `tools/grass/build_tuft_atlas.py` ritar två nya celler i `grass/tuft-atlas.webp` (nu 1536 x 256, sex celler): 4 en luftig tuva av hårfina strån där en del faller över, gröna och halmfärgade om vartannat (G-kanalen är ett steg, hur torrt ett strå är), och 5 en tuva som gått i frö med fina stjälkar och öppna fröax. Fescue visar bara cell 4 och 5 (`CARD_CLASS_CELLS[2]`).
-- **Färg:** `FESCUE_LINKS` i `terrain-shells.js` ger halmfärg och torrhet per värld (sommar, höst och alla öknar; vinter, snö och månen orörda). Uniformen `window.fescueLinksUniform` delas av 2D-gräset och markshadern i `arcade.html` (LINKS FESCUE). Strået går från tuvans grönt vid foten till halmguld upptill, och torra tuvor och gröna tuvor står om vartannat (samma brus i tuva och mark). Mörka palettfärger (öknens röda, den kalla öknens nattblå) lyfts mot halm.
-- Paletten (`fescueColor`) är oförändrad, så klasskartan och sparade banor påverkas inte. Test: `tests/test_links_fescue.js`.
+Fescue är ett eget underlag, skilt från djup rough, och mildare än den.
+- **Palett:** nyckeln `links`, färgen `linksColor` i varje värld (`arcade-biomes.js`), knapparna `pal-links` och `sp-links` ("Fescue"), en egen färgväljare i adminens temaredigerare. `fescueColor` är fortfarande djup rough (namnet är historiskt). En bana sparad utan `linksColor` får världens färg när den laddas (`arcade-load.js`).
+- **Underlaget:** `arcade-surface.js` ger `FESCUE` för färgen. Lie (`physics.js` `lieMultipliers`): 82-92 % av farten (djup rough 75-90 %), 50-85 % av spinnet (djup rough 40-80 %), ingen flyer. Rullbroms 4,50 (djup rough 5,89), studs som förut, bollen sjunker 45 % (djup rough 60 %). Lie-rutan visar FESCUE med egen gul ikon.
+- **Gräset:** gräsmasken har fescue som G=64 (`rebuildRoughMask`, penseln, polygonmålningen i `smart-builder.js`); `terrain-shells.js` läser det som klass 5 (iClass 4) med egna tuvor (cell 4 och 5) och djup roughs reglage. Djup rough har kvar sina täta tuvor (cell 1, 0, 3).
+
+## Linksfescue, utseendet (2026-12)
+
+Fescue (eget underlag, se ovan: klass 5 i klasskartan, iClass 4 i 2D-gräset) ser ut som på en gammal torr brittisk linksbana.
+- **Tuvbilder:** `tools/grass/build_tuft_atlas.py` ritar två nya celler i `grass/tuft-atlas.webp` (nu 1536 x 256, sex celler): 4 en luftig tuva av hårfina strån där en del faller över, gröna och halmfärgade om vartannat (G-kanalen är ett steg, hur torrt ett strå är), och 5 en tuva som gått i frö med fina stjälkar och öppna fröax. Fescue visar bara cell 4 och 5 (`CARD_CLASS_CELLS[5]`).
+- **Färg:** `FESCUE_LINKS` i `terrain-shells.js` ger halmfärg och torrhet per värld. Uniformen `window.fescueLinksUniform` delas av 2D-gräset och markshadern i `arcade.html` (LINKS FESCUE). Strået går från tuvans grönt vid foten till halmguld upptill, och torra tuvor och gröna tuvor står om vartannat (samma brus i tuva och mark). Markshadern känner igen fescue som nionde detaljfärg (`uGdCols[8]`, gType 6). Test: `tests/test_links_fescue.js`.

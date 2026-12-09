@@ -1673,7 +1673,7 @@ function serve() {
       Object.assign(out, { n: n, chunks: sh.cards.size, onFairway: onFairway, far: far, badClass: badClass });
       for (let i = 0; i < 100 && !sh._tuftTex; i++) await new Promise(function (r) { setTimeout(r, 100); });
       const tt = sh._tuftTex;
-      out.atlas = { loaded: !!tt && !!tt.image && tt.image.width === 1024 && tt.image.height === 256, used: !!tt && sh._cardMat.uniforms.uAtlas.value === tt };
+      out.atlas = { loaded: !!tt && !!tt.image && tt.image.width === 1536 && tt.image.height === 256, used: !!tt && sh._cardMat.uniforms.uAtlas.value === tt };
       renderer.render(scene, cam);
       // dropping a chunk frees only its own data: the shared template attributes are taken off before dispose
       const first = Array.from(sh.cards.values()).find(function (c) { return c.mesh; });
@@ -1741,7 +1741,7 @@ function serve() {
       sh._clearCards();
       const n1 = build();
       // the tufts each class may show: semi-rough only the low clump, deep rough the tall straw tuft among others
-      const cellsOf = [new Set(), new Set(), new Set()];
+      const cellsOf = [new Set(), new Set(), new Set(), new Set(), new Set()];
       for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, pr = g.attributes.iParam.array; for (let i = 0; i < c.count; i++) cellsOf[k[i]].add(pr[i * 4 + 2]); }
       out.cells = cellsOf.map(function (x) { return Array.from(x).sort().join(''); });
       window.setGrassCardTuning('deep', 'amount', '6', false);

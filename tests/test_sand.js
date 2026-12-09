@@ -34,7 +34,7 @@ function check(name, ok, detail) {
 // --- texten i lie-rutan ---
 const expected = {
   FAIRWAY: ['100%', '100%', 'ok'], GREEN: ['100%', '100%', 'ok'], WASTE: ['100%', '100%', 'ok'],
-  'SEMI-ROUGH': ['98%', '95%', 'ok'], ROUGH: ['85 - 95%', '60 - 90%', 'warn'], FESCUE: ['80 - 90%', '35 - 80%', 'warn'],
+  'SEMI-ROUGH': ['98%', '95%', 'ok'], ROUGH: ['85 - 95%', '60 - 90%', 'warn'], FESCUE: ['82 - 92%', '50 - 85%', 'warn'],
   'DEEP ROUGH': ['75 - 90%', '40 - 80%', 'bad'], SAND: ['80 - 95%', '70 - 90%', 'warn']
 };
 Object.keys(expected).forEach(function (lie) {
