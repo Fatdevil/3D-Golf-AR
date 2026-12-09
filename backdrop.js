@@ -488,9 +488,19 @@
         root.PlacedObjects.create(type, x, z, scale, rot, '#ffffff', '#ffffff', d && d.yOffset !== undefined ? d.yOffset : 0, d && d.brightness !== undefined ? d.brightness : 1.0, !!defer, 0, 0);
         return list[list.length - 1];
     }
+    // A mountain range (registry backdropRange: a long band, its front +z in the model) is turned to face the plate's centre, so the side
+    // that was painted to be seen is the one seen; any other figure gets a random turn
+    function isRange(type) { const d = reg(type); return !!(d && d.backdropRange); }
+    function faceIn(x, z) { return Math.atan2(-x, -z); }
+    // open ground in front of a range's foot: just beyond the surrounding forest (arcade-surround-veg.js: 20 m gap + its depth), so the
+    // trees stand before the foothills and not inside them
+    function rangeGap() {
+        const c = root.SurroundVeg && root.SurroundVeg.config ? root.SurroundVeg.config() : null;
+        return 20 + (c && isFinite(c.depth) ? c.depth : 250) + 10;
+    }
     function place(x, z) {
         undoPoint();
-        const o = create(B.shelfType, x, z, 1, Math.random() * Math.PI * 2, false);
+        const o = create(B.shelfType, x, z, 1, isRange(B.shelfType) ? faceIn(x, z) : Math.random() * Math.PI * 2, false);
         B.sel = o;
         persist();
         return o;
@@ -541,7 +551,29 @@
         // distance from the plate square (not from its centre) to a point at distance t along the direction (ux, uz)
         function gapAt(t, ux, uz) { return Math.hypot(Math.max(0, Math.abs(ux * t) - half), Math.max(0, Math.abs(uz * t) - half)); }
         const placed = [];
-        for (let k = 0; k < RING_COUNT; k++) {
+        if (isRange(type) && fp) {
+            // ranges: one on each side (N, E, S, W), facing the plate, their foot just beyond the forest; a range is 1.5 km and more long,
+            // so four of them close the horizon (eight would pile into each other)
+            const gap = rangeGap();
+            for (let k = 0; k < 4; k++) {
+                const ang = k * Math.PI / 2 + (Math.random() - 0.5) * 0.12, ux = Math.cos(ang), uz = Math.sin(ang);
+                const rot = faceIn(ux, uz), sc = 0.9 + Math.random() * 0.2, hull = outlineFor(fp, rot, 0, 0).hull;
+                // the outline's edges in steps of at most 20 m: a long straight edge can cross the plate between two corners that both clear it
+                const pts = [];
+                hull.forEach(function (p, i) {
+                    const q = hull[(i + 1) % hull.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * sc / 20));
+                    for (let j = 0; j < n; j++) pts.push([p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n]);
+                });
+                let lo = 0, hi = limit * 2;
+                for (let i = 0; i < 40; i++) {
+                    const mid = (lo + hi) / 2;
+                    const clear = pts.every(function (p) { return gapAt(1, ux * mid + sc * p[0], uz * mid + sc * p[1]) >= gap; });
+                    if (clear) hi = mid; else lo = mid;
+                }
+                placed.push(create(type, ux * hi, uz * hi, sc, rot, true));
+            }
+        }
+        for (let k = 0; k < (placed.length ? 0 : RING_COUNT); k++) {
             const ang = a0 + k * 2 * Math.PI / RING_COUNT + (Math.random() - 0.5) * 0.25, ux = Math.cos(ang), uz = Math.sin(ang);
             let sc = 0.8 + Math.random() * 0.4, R = unitR * sc, dist = 0;
             // push the centre out until the figure's whole reach clears the plate by RING_GAP; shrink it if that goes off the map
@@ -558,7 +590,7 @@
         if (!fp) placed.forEach(function (o) { warnIfCovering(o); });   // laid out from a guess: check again once the real outline exists
         B.sel = null;
         persist();
-        say(tr('bd_ring_done', '{n} figurer utlagda runt banan. Flytta dem som du vill.').replace('{n}', RING_COUNT));
+        say(tr('bd_ring_done', '{n} figurer utlagda runt banan. Flytta dem som du vill.').replace('{n}', placed.length));
         refresh();
     }
 
@@ -642,7 +674,10 @@
             undoPoint();
             B.drag.snapped = true;
         }
+        // a range that faced the plate keeps facing it as it is dragged round (one turned by hand with the turn buttons keeps its turn)
+        const d0 = isRange(o.type) ? Math.atan2(Math.sin((o.rot || 0) - faceIn(o.x, o.z)), Math.cos((o.rot || 0) - faceIn(o.x, o.z))) : 1;
         o.x = clamp(p.x + B.drag.dx, -VIEW, VIEW); o.z = clamp(p.z + B.drag.dz, -VIEW, VIEW);
+        if (Math.abs(d0) < 0.05) o.rot = faceIn(o.x, o.z);
         o.y = groundAt(o.x, o.z);
         if (!B.raf) B.raf = requestAnimationFrame(function () {
             if (!B) return;

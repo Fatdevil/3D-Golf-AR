@@ -1217,3 +1217,17 @@ En telefon eller surfplatta har inga musknappar. Texter som nämner vänster- oc
 - **I spelet** (`balloon-play.js`): startkortet har "🛠️ Bygg egna ballonger" ("Ändra mina ballonger" när något är byggt), och nivån "Mina 🛠️" att välja per spelare när en arena finns. Varje ändring sparas på enheten (`localStorage` `golf_balloon_arena_v1`). Spela i editorn startar en runda för en spelare på de egna ballongerna. Resultatkortet har "🛠️ Tillbaka till kartan", och ✕ under den rundan leder också tillbaka till kartan. Mätloggen har kolumnen `targets` (`along:across;...`) för rundor på egen arena, och `balloon-validate.js` läser äldre loggar utan den.
 - **Från Build:** hubbens Build-dialog har "+ BALLOON HUNT" (`buildBalloonHunt()`), som öppnar `?game=balloons&build=1`, alltså karteditorn direkt. ✕ i editorn visar startkortet.
 - Test: `tests/test_balloon_hunt.js` (avsnitt 6) och `balloon-smoke.js` med riktiga pekarhändelser: ogiltigt släpp går tillbaka, en ledig plats sparas, tryck flyttar den valda, tryck vid utslaget avvisas, Ångra, Spela på egna ballonger, tillbaka till kartan med bygget kvar, "Mina" efter omladdning, och kartan stående i telefonbredd.
+
+## Målade bergskedjor bakom banan (2026-12)
+Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m), Högland (`toon_range_highland`, 215 m) och Fjordväggar (`toon_range_fjord`, 324 m). De byggs av `tools/mountains/build_toon_mountains.py` (Blender) till `mountains/toon-range-<sort>.glb` med en katalogbild.
+- **Form:** ett 1,5–1,7 km långt höjdfält med lågpolygonytor. Alperna är spetsiga koner i två rader, Högland rundade kullar i två rader, och Fjorden en platå med lodrät framvägg och U-dalar som öppnar sig mot vattnet. Alla kanter tonar ner till marken, och platt mark tas bort.
+- **Färger:** varje yta får en färg från en palett efter höjd och lutning (snö, sten, gräs, skog, ljung, våt klippa), som de målade stenarna. Registret har `keepColors`, så snön förblir vit.
+- **Framsida:** modellens +z är framsidan, och den ska vända mot banan.
+- **Registret:** de har `backdropRange: true` och inga fysikformer. De visas inte i naturkatalogen utan bara på bakgrundskartans hylla, eftersom de är högre än 20 m. De skjuter ut dimman som andra bakgrundsfigurer (`backdrop.js` sceneryMaxRadius).
+- **Bakgrundskartan:**
+  - En kedja som ställs ut vänds mot banans mitt (`faceIn`).
+  - En kedja som dras runt fortsätter vända sig mot banan, om den inte har vridits för hand.
+  - "Runt om hela" ställer en kedja på varje sida (N/Ö/S/V), med foten strax bortom skogen (20 m + skogens djup + 10 m). Kontrollen mot banan går längs hela konturen, i steg om högst 20 m.
+- **Över vatten:** står kedjan på en sida med hav eller sjö (Omgivning), syns vattnet framför den.
+- **Test:** `npm run smoke:backdrop`.
+- **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.

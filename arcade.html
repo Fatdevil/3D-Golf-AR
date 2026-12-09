@@ -4818,6 +4818,20 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // Painted mountain ranges (2026-12, tools/mountains/build_toon_mountains.py): one long low-poly band of peaks per model (1.5-1.7 km
+    // long), painted face by face like the toon rocks, the front (+z in the model) meant to face the course. Backdrop figures: taller than
+    // the backdrop map's 80 m, so they sit on its shelf, push the fog out (backdrop.js sceneryMaxRadius) and stand outside the plate,
+    // behind the forest or across the water. No physics (the ball never gets there) and keepColors (the snow stays white).
+    const toonRange = (key, name, kind, h, more) => {
+        window.ASSET_REGISTRY[key] = Object.assign({
+            icon: '🏔️', name: name, cat: 'nature', subcat: 'MOUNTAINS', file: 'mountains/toon-range-' + kind + '.glb?v=1',
+            thumbnail: 'mountains/toon-range-' + kind + '-thumb.webp?v=1', targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'],
+            fileSizeMB: 1.0, createdAt: '2026-12-09', autoVeg: false, style: 'toon', keepColors: true, backdropRange: true, physics: {}
+        }, more || {});
+    };
+    toonRange('toon_range_alps', 'Bergskedja: Alperna (målad)', 'alps', 444);
+    toonRange('toon_range_highland', 'Bergskedja: Högland (målad)', 'highland', 215, { fileSizeMB: 0.7 });
+    toonRange('toon_range_fjord', 'Bergskedja: Fjordväggar (målad)', 'fjord', 324, { fileSizeMB: 1.4 });
     // the same models as the automatic shore plants (arcade-shore.js): shoreDecor types are drawn from window.shoreDecor, not from
     // placedTrees, so they are never saved, never hit by the ball and never picked in the editor, and the catalogue does not list them
     ['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'].forEach(function (src) {
@@ -5555,6 +5569,7 @@
             if (asset.cat !== 'nature') continue;
             if (asset.variantOf) continue;   // a variant (the spruce's B and C) is placed through its model, not picked on its own
             if (asset.shoreDecor) continue;  // the automatic shore plants' own types (arcade-shore.js): the catalogue has toon_reed etc.
+            if (asset.backdropRange) continue;   // a mountain range is a backdrop figure: it is picked on the backdrop map's shelf, not dropped on the plate
             if (natMatchesCategory((asset.subcat || 'TREES').toUpperCase(), catFilter)) inCat.push(key);
         }
         let inBiome = inCat.filter(k => window.assetFitsBiome(window.ASSET_REGISTRY[k].biomes, biome));
