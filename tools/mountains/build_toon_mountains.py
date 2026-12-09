@@ -314,12 +314,14 @@ def mesa_height(rnd, S, N):
             if d <= 1.0 + 0.35 - cliff:
                 return top * ledge
             return top * ledge + (foot - top * ledge) * smooth(1.0 + 0.35 - cliff, 1.0 + 0.35, d)
-        d0 = 1.0 + (0.35 if ledge else 0.0)
-        if d <= d0 + cliff:
-            hi = top * ledge if ledge else top
-            return hi + (foot - hi) * smooth(d0, d0 + cliff, d)
-        # the talus: a concave slope out onto the floor
-        u = (d - d0 - cliff) / 0.7
+        if ledge:
+            d0 = 1.0 + 0.35                        # the ledged table's lower cliff already ends at its foot here
+        else:
+            d0 = 1.0 + cliff
+            if d <= d0:
+                return top + (foot - top) * smooth(1.0, d0, d)
+        # the talus: a concave slope out onto the floor, from the foot of the (last) cliff
+        u = (d - d0) / 0.7
         return foot * max(0.0, 1 - u) ** 2.2 if u < 1 else 0.0
 
     def f(x, z):
