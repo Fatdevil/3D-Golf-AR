@@ -44,6 +44,7 @@
         uniform float uWorld;
         uniform float uCells;
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
+        uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
         #endif
@@ -55,6 +56,7 @@
         varying float vDist;
         varying float vT;
         varying vec2 vWaterUv;
+        varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gdNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -78,6 +80,16 @@
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
             vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : (iClass < 2.5 ? uSemiCol : uWasteCol));
+            // LINKS FESCUE: the deep rough as on an old dry links: tussocks of green and gold side by side (a tussock noise and a slower
+            // patch noise, the same as the ground shader's under it), the blade's own colour lifted toward the straw, so a dark or a
+            // red palette colour still reads as grass
+            float isFes = (iClass > 0.5 && iClass < 1.5) ? 1.0 : 0.0;
+            float fesN = gdNoise(iBase.xz * 0.09) * 0.6 + gdNoise(iBase.xz * 0.31 + 7.0) * 0.4;
+            float fesDry = isFes * uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
+            vFesDry = fesDry;
+            // (a very dark palette colour, as the cold desert's night-blue, all the more: it would read as grey under the gold)
+            float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(base, vec3(0.299, 0.587, 0.114))));
+            base = mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift);
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
             vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
@@ -88,6 +100,7 @@
             float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
             float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
             g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            g = mix(g, uFesLinks.rgb * 0.74, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
             if (iClass > 2.5) vGround = uWasteGround;
@@ -108,6 +121,8 @@
         uniform sampler2D uShadowMap;
         uniform mat4 uShadowMatrix;
         uniform float uShadowOn;
+        uniform vec4 uFesLinks;
+        varying float vFesDry;
         varying vec3 vCol;
         varying vec3 vGround;
         varying vec3 vRootW;
@@ -142,8 +157,14 @@
                 float up = smoothstep(0.04, 0.5, vT);
                 vec3 tip = vCol * mix(0.92, 1.32, a.r);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
-                tip = mix(tip, straw, a.g);
-                float inkW = a.b * 0.75 * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
+                // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
+                // (the accent) all gold, and the drier the tussock the more of it; the seed heads pale gold
+                vec3 fesStraw = uFesLinks.rgb * mix(0.78, 1.12, a.r);
+                float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
+                tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
+                // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
+                float inkW = a.b * 0.75 * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
                 vec3 col = mix(vGround, tip, up);
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
@@ -161,7 +182,8 @@
             // (calmed after the reference hole, 2026-12: narrower tone steps, less straw, a thinner and lighter ink)
             vec3 col = vCol * mix(0.8, 1.22, a.r);
             vec3 straw = mix(col, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);   // dry straw, still a touch of the biome
-            col = mix(col, straw, a.g);
+            col = mix(col, straw, a.g * (1.0 - step(0.001, vFesDry)));
+            col = mix(col, uFesLinks.rgb * mix(0.78, 1.12, a.r), min(1.0, clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry * 1.3));
             col = mix(col, vCol * vec3(0.6, 0.64, 0.52), a.b * 0.7 * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist)));
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
@@ -183,14 +205,32 @@
     const CARD_CLASSES = ['rough', 'deep'];
     function clampCardAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(CARD_AMOUNT_MAX, Math.max(CARD_AMOUNT_MIN, a)) : 1; }
     function clampCardHeight(h) { h = parseFloat(h); return isFinite(h) ? Math.min(CARD_HEIGHT_MAX, Math.max(CARD_HEIGHT_MIN, h)) : 1; }
-    const CARD_CELLS = 4;        // tuft variants in the atlas
-    // the painted tufts (tools/grass/build_tuft_atlas.py): 0 rough tuft, 1 tall deep-rough tuft with straw, 2 low broad blades, 3 seed stalks.
+    const CARD_CELLS = 6;        // tuft variants in the atlas
+    // the painted tufts (tools/grass/build_tuft_atlas.py): 0 rough tuft, 1 tall deep-rough tuft with straw, 2 low broad blades, 3 seed stalks,
+    // 4 the links fescue tussock (hair-fine blades, green and straw), 5 fescue gone to seed (fine stems with open heads).
     // R tone step, G straw accent, B ink outline, A coverage. Until it has loaded (or if it cannot), the code-painted atlas below is used.
-    const TUFT_URL = 'grass/tuft-atlas.webp?v=2';
+    const TUFT_URL = 'grass/tuft-atlas.webp?v=3';
     // per class (1 rough, 2 deep rough, 3 semi-rough): density factor and the tufts it may show
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
-    // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12)
-    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2], [1, 1, 3, 0]];
+    // the deep rough is the links fescue (2026-12): the airy tussocks (4), now and then one gone to seed (5)
+    const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [4, 4, 4, 4, 5, 4, 4, 4], [2], [1, 1, 3, 0]];
+    // LINKS FESCUE per world: the straw colour and how dry the fescue is (0: as before; winter's fescue is snow clumps, the moon's rock)
+    const FESCUE_LINKS = {
+        GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85],
+        DESERT: ['#d8c08a', 0.9], DESERT_SUNSET: ['#d2a96c', 0.9], DESERT_AUTUMN: ['#d2a96c', 0.9],
+        DESERT_COLD: ['#cfc6a8', 0.85], DESERT_WINTER: ['#cfc6a8', 0.85]
+    };
+    function fescueLinksFor(biome) { return FESCUE_LINKS[String(biome || 'GLOBAL')] || null; }
+    // one uniform shared with the ground shader (arcade.html, LINKS FESCUE), so the ground under the fescue and the tussocks match
+    window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };
+    function updateFescueLinks() {
+        const f = fescueLinksFor(window.ACTIVE_BIOME), v = window.fescueLinksUniform.value;
+        if (!f) { v.w = 0; return; }
+        const n = parseInt(f[0].slice(1), 16);
+        v.x = ((n >> 16) & 255) / 255; v.y = ((n >> 8) & 255) / 255; v.z = (n & 255) / 255; v.w = f[1];
+    }
+    window.updateFescueLinks = updateFescueLinks;
+    window.FESCUE_LINKS = FESCUE_LINKS;
     // THE WILD GRASS ON WASTE (class 4, the mask's B=128): clumps of wiregrass / native grass in patches on the waste, as at Pinehurst, and
     // a few on their own; dry olive on a summer course, sage in the desert, straw in autumn, none on the moon. x the rough's amount.
     const WASTE_DENSITY = 0.6;    // in the heart of a patch
@@ -485,11 +525,11 @@
         setQuality(q) { /* the 3D grass is gone: nothing to set (the 2D grass has its own level, setCardQuality) */ }
 
         update(time, camera) {
-            if (!this.cardsOn && !this.flowersOn) return;
-            // follow the biome's colours (autumn, winter, a colour picked in the menu)
+            // follow the biome's colours (autumn, winter, a colour picked in the menu); the fescue's straw also for the ground shader
             let cfg = window.CURRENT_BIOME_CONFIG || {};
             const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, window.ACTIVE_BIOME].join();
             if (hex !== this._lastHex) { this._lastHex = hex; this.updateColors(); }
+            if (!this.cardsOn && !this.flowersOn) return;
 
             // Sync dynamic scene lighting
             let G = window.G || {};
@@ -783,7 +823,8 @@
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
-                        uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }
+                        uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
+                        uFesLinks: window.fescueLinksUniform
                     },
                     vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, side: THREE.DoubleSide,
                     defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
@@ -1094,6 +1135,7 @@
         getStats() { return { total: 0, visible: 0, extraTris: 0 }; }
 
         _updateColors() {
+            updateFescueLinks();
             let cfg = window.CURRENT_BIOME_CONFIG || {};
             this._hexToVec(cfg.roughColor || '#4c7d32', this._roughCol);
             this._hexToVec(cfg.fescueColor || '#315b2b', this._deepCol);

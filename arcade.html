@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=66"></script>
+<script src="terrain-shells.js?v=69"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=14"></script>
@@ -6726,6 +6726,9 @@
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
+        window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };   // LINKS FESCUE (terrain-shells.js)
+        if (window.updateFescueLinks) window.updateFescueLinks();
+        shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
@@ -6749,6 +6752,7 @@
             uniform float uShoreBlend;
             uniform float uDetail;
             uniform float uRoughSward;
+            uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform vec3 uGdCols[8];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste
             uniform float uBrushOn;
@@ -6885,6 +6889,14 @@
                     float pxm = length(fwidth(gp));
                     float micro = gdNoise(gp * 7.0) * 0.55 + gdNoise(gp * 2.2 + 17.0) * 0.45 - 0.5;
                     float microFade = 1.0 - smoothstep(0.04, 0.2, pxm);
+                    // LINKS FESCUE (2026-12): the deep rough as on an old dry links course: the ground under it tawny, gold where the
+                    // tussocks are dry and greener between them (the same noises as the tussocks in terrain-shells.js, so they match)
+                    if (gType == 1.0 && uFesLinks.w > 0.0) {
+                        float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
+                        float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
+                        float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
+                        diffuseColor.rgb = mix(mix(diffuseColor.rgb, uFesLinks.rgb * 0.62, uFesLinks.w * fesLift), uFesLinks.rgb * 0.74, fesDry * 0.7);
+                    }
                     if (uToonWorld > 0.5) {
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
                     // between a warmer and a cooler green (the same drift as the painted tufts in terrain-shells.js, so tufts and ground

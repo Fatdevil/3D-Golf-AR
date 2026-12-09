@@ -2,7 +2,7 @@
 
     bvenv/bin/python tools/grass/build_tuft_atlas.py <outdir>
 
-Writes tuft-atlas.webp (1024 x 256, four 256 x 256 cells side by side) into outdir. The picture is data, not colour,
+Writes tuft-atlas.webp (1536 x 256, six 256 x 256 cells side by side) into outdir. The picture is data, not colour,
 so the game can tint the tufts with the biome's grass colour:
     R  tone: the flat painted step of the blade (dark root, shaded side, lit side, lit tip)
     G  accent: 1 on straw / seed-head blades (drawn warmer and lighter in the game)
@@ -12,7 +12,9 @@ Every blade is a flat shape cut in hard bands (no gradients): the root band, the
 along the blade, with a lit tip. Each blade has a slightly larger ink copy just behind it, so the outline also shows
 where a front blade crosses the ones behind. Rendered with an emission shader (flat, unlit, no light): the colours are the data.
 
-Cells: 0 rough tuft, 1 tall deep-rough tuft with straw blades, 2 low wide clump, 3 tuft with seed stalks.
+Cells: 0 rough tuft, 1 tall deep-rough tuft with straw blades, 2 low wide clump, 3 tuft with seed stalks,
+4 links fescue tussock (hair-fine, green and straw), 5 fescue gone to seed (fine stems with open heads).
+The accent (G) is a step, not only 0/1, on the fescue: how dry a blade is.
 """
 import math
 import os
@@ -119,11 +121,11 @@ def bez(p0, p1, p2, t):
     return (a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1])
 
 
-def blade(B, rx, h, lean, w, depth, dim=0.0, accent=0.0, curve=0.25, n=14, kink=0.0):
+def blade(B, rx, h, lean, w, depth, dim=0.0, accent=0.0, curve=0.25, n=14, kink=0.0, ink=INK, arch=0.0):
     """One painted blade from (rx, -0.04) to its tip: hard bands, then an ink copy just behind it."""
     p0 = (rx, -0.04)
     tip = (rx + lean, h)
-    p1 = (rx + lean * curve, h * 0.62)          # most of the lean is near the tip
+    p1 = (rx + lean * curve, h * 0.62 + arch)   # most of the lean is near the tip; arch > 0: the blade rises and flops over
     pts, nrm = [], []
     for i in range(n + 1):
         t = i / n
@@ -162,7 +164,7 @@ def blade(B, rx, h, lean, w, depth, dim=0.0, accent=0.0, curve=0.25, n=14, kink=
         B.quad([a0, R0, R1, a1], depth, (tr, accent, 0.0))
         B.quad([L0, a0, a1, L1], depth, (tl, accent, 0.0))
     # the ink: the same blade a little wider and longer, just behind
-    ext = INK * 1.6
+    ext = ink * 1.6
     tipx, tipz = pts[-1]
     tn = nrm[-1]
     tdir = (tn[1], -tn[0])
@@ -170,7 +172,7 @@ def blade(B, rx, h, lean, w, depth, dim=0.0, accent=0.0, curve=0.25, n=14, kink=
         t0, t1 = i / n, (i + 1) / n
         a0, a1 = pts[i], pts[i + 1]
         n0, n1 = nrm[i], nrm[i + 1]
-        w0, w1 = width(t0) + INK, width(t1) + INK
+        w0, w1 = width(t0) + ink, width(t1) + ink
         if i == n - 1:
             a1 = (tipx + tdir[0] * ext, tipz + tdir[1] * ext)
         L0 = (a0[0] + n0[0] * w0, a0[1] + n0[1] * w0)
@@ -198,6 +200,69 @@ def seed_stalk(B, rx, h, lean, depth):
             B.quad([(cx, cz), p, q, (cx, cz)], depth - 0.0002 + dy, col)
 
 
+def spikelet(B, cx, cz, ang, a, b, depth, tone):
+    """One small seed of a fescue head: an oval (a across, b along) turned to ang, with a thin ink ring."""
+    k = 8
+    for ink, rr, dy in ((False, 0.0, 0.0), (True, 0.0045, 0.0004)):
+        ring = []
+        for j in range(k):
+            t = 2 * math.pi * j / k
+            ex, ez = (a + rr) * math.cos(t), (b + rr) * math.sin(t)
+            ring.append((cx + ex * math.cos(ang) - ez * math.sin(ang), cz + ex * math.sin(ang) + ez * math.cos(ang)))
+        for j in range(k):
+            p, q = ring[j], ring[(j + 1) % k]
+            col = (0.0, 0.0, 1.0) if ink else ((tone if j < k // 2 else tone * 0.72), 1.0, 0.0)
+            B.quad([(cx, cz), p, q, (cx, cz)], depth - 0.0002 + dy, col)
+
+
+def fescue_head(B, rnd, rx, h, lean, depth):
+    """A links fescue stem: a hair-thin straw stalk that nods at the top, and a loose, open head of small seeds hanging off
+    short side branches along its last fifth (the feathery panicle that catches the light in a dry summer)."""
+    blade(B, rx, h, lean, 0.010, depth, accent=1.0, curve=0.55, n=12, ink=0.004)
+    p0, tip = (rx, -0.04), (rx + lean, h)
+    p1 = (rx + lean * 0.55, h * 0.62)
+    m = rnd.randint(8, 12)
+    for j in range(m):
+        t = 0.8 + 0.2 * j / (m - 1)
+        x, z = bez(p0, p1, tip, t)
+        x2, z2 = bez(p0, p1, tip, min(1.0, t + 0.01))
+        up = math.atan2(z2 - z, x2 - x)
+        side = 1 if j % 2 else -1
+        ang = up + side * rnd.uniform(0.35, 0.75) - math.pi / 2     # the seeds splay out and hang a little
+        off = 0.012 + 0.018 * (1 - (t - 0.8) / 0.2)                   # the lower branches longer: an open, tapering head
+        cx = x + math.cos(up + side * 1.2) * off
+        cz = z + math.sin(up + side * 1.2) * off - 0.006
+        spikelet(B, cx, cz, ang, 0.007, 0.02, depth - 0.001 * j, rnd.choice((0.95, 0.85, 0.7)))
+
+
+def render_fescue(v, B, rnd):
+    """The links fescue (cells 4 and 5): many hair-fine blades in a loose, airy tussock, arching and flopping over, more than half
+    of them dry straw (the accent, in steps, so a tussock is a mix of green and gold), and fine stems with open seed heads above."""
+    blades = []
+    for k in range(v['n']):
+        x = 0.5 + (rnd.random() - 0.5) * v['spread']
+        h = rnd.uniform(*v['h'])
+        lean = (x - 0.5) * 1.1 + (rnd.random() - 0.5) * v['lean']
+        lean = max(-0.44 - (x - 0.5), min(0.44 - (x - 0.5), lean))
+        arch = 0.0
+        if rnd.random() < v.get('droop', 0.0):
+            # flopped over: lower tip, further out, the bend high up
+            arch = h * rnd.uniform(0.35, 0.55)
+            h *= rnd.uniform(0.5, 0.72)
+            lean = (0.22 + rnd.random() * 0.2) * (1 if (x > 0.5) == (rnd.random() < 0.8) else -1)
+            lean = max(-0.46 - (x - 0.5), min(0.46 - (x - 0.5), lean))
+        blades.append(dict(x=x, h=h, lean=lean, w=rnd.uniform(*v['w']), arch=arch))
+    blades.sort(key=lambda b: -(b['h'] + b['arch']))
+    for i, b in enumerate(blades):
+        depth = 1.0 - i * 0.006
+        dim = 0.14 * (1 - i / max(1, len(blades) - 1))
+        acc = rnd.choice(v['accents'])
+        blade(B, b['x'], b['h'], b['lean'], b['w'], depth, dim=dim, accent=acc, curve=rnd.uniform(0.45, 0.8) if not b['arch'] else rnd.uniform(0.15, 0.3), n=14, ink=0.0045, arch=b['arch'])
+    for s in range(v['heads']):
+        x = 0.5 + (rnd.random() - 0.5) * 0.45
+        fescue_head(B, rnd, x, rnd.uniform(*v['head_h']), (x - 0.5) * 0.7 + (rnd.random() - 0.5) * 0.25, 1.04 + s * 0.012)
+
+
 VARIANTS = [
     # n blades, height range, lean spread, width range, straw blades, seed stalks
     dict(n=12, h=(0.50, 0.94), lean=0.30, spread=0.62, w=(0.075, 0.11), straw=0, stalks=0, seed=11),
@@ -206,6 +271,12 @@ VARIANTS = [
     # reads as a carpet of longer grass and mainly the tips show (was a dense low clump of 16 narrow blades)
     dict(n=9, h=(0.30, 0.56), lean=0.26, spread=0.6, w=(0.11, 0.15), straw=0, stalks=0, seed=37),
     dict(n=10, h=(0.45, 0.85), lean=0.24, w=(0.07, 0.10), straw=1, stalks=2, seed=41),
+    # 4: the links fescue tussock: airy, hair-fine, flopping over, green and straw mixed; a seed head or two
+    dict(fescue=True, n=38, h=(0.42, 0.86), lean=0.5, spread=0.5, w=(0.018, 0.03), accents=(0.0, 0.35, 0.6, 1.0, 1.0), heads=1, droop=0.4,
+         head_h=(0.82, 0.97), seed=53),
+    # 5: the fescue gone to seed: a low, thinner tuft and a stand of fine stems with open heads above it
+    dict(fescue=True, n=22, h=(0.25, 0.55), lean=0.45, spread=0.55, w=(0.016, 0.026), accents=(0.35, 0.6, 1.0), heads=6, droop=0.3,
+         head_h=(0.72, 0.98), seed=67),
 ]
 
 
@@ -213,6 +284,12 @@ def render_cell(v, path):
     reset()
     rnd = random.Random(v['seed'])
     B = Batch()
+    if v.get('fescue'):
+        render_fescue(v, B, rnd)
+        B.build('Tuft')
+        bpy.context.scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        return
     blades = []
     for k in range(v['n']):
         x = 0.5 + (rnd.random() - 0.5) * v.get('spread', 0.5)
