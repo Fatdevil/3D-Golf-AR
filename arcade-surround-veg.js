@@ -91,6 +91,41 @@
             .slice(0, MAX_TYPES).map(function (p) { return { type: p.type, w: p.w }; });
     }
 
+    // A course with only one or two kinds of tree grows its forest mostly of them (70 %), the rest of their nearest kin, so a birch course
+    // has a birch wood with spruce and pine in it, not a thousand copies of one birch. The kin of a type (or of the type it is a variant
+    // of), in order; a type not listed takes the leaf trees of its style.
+    const KIN_SHARE = 0.3;
+    const KIN = {
+        toon_birch: ['toon_spruce', 'toon_pine', 'toon_spruce_b'],
+        toon_pine: ['toon_spruce', 'toon_birch', 'toon_spruce_c'],
+        toon_spruce: ['toon_spruce_b', 'toon_spruce_c', 'toon_pine', 'toon_birch'],
+        toon_lush: ['toon_lush_b', 'toon_lush_c', 'toon_leaf_dense'],
+        toon_leaf_dense: ['toon_lush', 'toon_lush_b', 'toon_oak'],
+        toon_oak: ['toon_lush', 'toon_leaf_dense', 'toon_lush_b'],
+        hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
+    };
+    const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };
+    function kinOf(t) {
+        const r = reg(t), root_ = (r && r.variantOf) || t;
+        const list = KIN[root_] || KIN[t] || KIN_LEAF[isToon(t) ? 'toon' : 'real'];
+        return root_ !== t ? [root_].concat(list) : list;   // a variant's first kin is the type it is a variant of
+    }
+    function withKin(onCourse, count) {
+        const total = onCourse.reduce(function (a, t) { return a + count[t]; }, 0);
+        const kin = [];
+        onCourse.forEach(function (t) {
+            kinOf(t).forEach(function (k) {
+                if (kin.length + onCourse.length < MAX_TYPES && onCourse.indexOf(k) < 0 && kin.indexOf(k) < 0 && reg(k) && !isPalm(k) && fitsBiome(k)) kin.push(k);
+            });
+        });
+        const out = onCourse.map(function (t) { return { type: t, w: count[t] }; });
+        if (!kin.length) return out;
+        // weights falling off along the list (3, 2, 1, ...), together KIN_SHARE of the forest
+        const ws = kin.map(function (k, i) { return kin.length - i; }), sw = ws.reduce(function (a, b) { return a + b; }, 0);
+        const kinTotal = total * KIN_SHARE / (1 - KIN_SHARE);
+        return out.concat(kin.map(function (k, i) { return { type: k, w: kinTotal * ws[i] / sw }; }));
+    }
+
     // the types a vegetation is made of, with weights: a forest is the trees already on the course (as many as they are), else the library's
     function pick(list, n) { return list.slice(0, n).map(function (t) { return { type: t, w: 1 }; }); }
     function poolFor(veg) {
@@ -99,7 +134,8 @@
             const count = {};
             (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES' && !isPalm(o.type)) count[o.type] = (count[o.type] || 0) + 1; });
             const onCourse = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, MAX_TYPES);
-            if (onCourse.length) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
+            if (onCourse.length >= 3) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
+            if (onCourse.length) return withKin(onCourse, count);
             // the painted style: the painted forest mix. The realistic light: the library's trees, less those marked autoVeg: false (the
             // painted ones, a style of their own: there they are only used when picked, CUSTOM, or placed)
             if (toonWorld()) { const f = toonForest(); if (f.length) return f; }

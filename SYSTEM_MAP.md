@@ -574,7 +574,7 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 ### Skogen runt banan i målad stil (`arcade-surround-veg.js`, 2026-12)
 - **Bältet följer stilen.** I målad stil (`toonWorldUniform`, standard) sås skogen runt banan (`FOREST`, `SPARSE`) ur en fast blandning målade träd när banan inte har egna träd: `toon_lush` 3, `toon_lush_b` 2, `toon_leaf_dense` 2, `toon_spruce` 1 (`TOON_FOREST`). I `SNOW`/`WINTER` granar A/B/C och en björk (`TOON_FOREST_WINTER`). Biomets palett färgar dem som de placerade träden, så hösten blir röd. I realistisk stil gäller det gamla: bibliotekets träd utom de med `autoVeg: false`.
 - **Palmer och öken** tar typer av stilen i bruk (`styled`), annars alla: målad palm och målade kaktusar i målad stil. Öknen tar kaktusarna först och aldrig den blommande busken (förut kom de tre första buskarna med och kaktusarna aldrig).
-- **Träd på banan går före** stilen, som förut: skogen är banans egna trädtyper i samma proportioner.
+- **Träd på banan går före** stilen: skogen är banans egna trädtyper i samma proportioner. **Har banan bara en eller två typer** blir de 70 % av skogen och resten deras närmaste släktingar (`KIN`, vikter 3:2:1, upp till 4 typer): björk → gran, tall, gran B; tall → gran, björk, gran C; gran → gran B/C, tall, björk; frodigt → frodigt B/C, tätt; tätt och ek → de frodiga och varandra; en variant tar först sin egen familj. Typer utan egen lista (pelare, häng, ungt, paraply) får stilens lövträd. Tre eller fler typer på banan: exakt som förut. Utan släkting i biblioteket blir det bara banans typ.
 - **Stilbytet** (`setToonStyle`) bygger om bältet (`SurroundVeg.schedule`).
 - Test: `tests/test_surround_veg.js` del 6.
 ### De målade trädens krockform, vind och årstid (2026-12)

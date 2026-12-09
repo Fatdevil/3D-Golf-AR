@@ -9,6 +9,7 @@
  *    line, saved with the rest; arcade.html shows them in play and test only.
  * 6. The style: the painted style grows the painted forest mix (spruces in winter), palms and cacti of the style in use; the realistic light
  *    the library's other trees; switching the style regrows the belt.
+ * 7. A course with one or two kinds of tree: they make 70 % of the forest, the rest their nearest kin (a birch course: spruce and pine).
  * Run: node tests/test_surround_veg.js
  */
 const fs = require('fs');
@@ -127,7 +128,34 @@ console.log('\n6. Stilen');
   check('realistisk stil: bibliotekets andra träd och palmer', types('FOREST') === 'hybrid_oak' && types('PALMS') === 'hybrid_palm', types('FOREST') + ' / ' + types('PALMS'));
   check('realistisk öken: målade växter när inga andra finns', V.poolFor('DESERT')[0].type === 'toon_cactus');
   win.placedTrees = [{ type: 'toon_lush' }, { type: 'toon_lush' }];
-  check('träd på banan går före stilen', types('FOREST') === 'toon_lush');
+  check('träd på banan går före stilen (med sina släktingar)', types('FOREST') === 'toon_lush,toon_lush_b,toon_leaf_dense', types('FOREST'));
+}
+
+console.log('\n7. Släktingar till en ensam trädtyp');
+{
+  const T = function (name, extra) { return Object.assign({ subcat: 'TREES', name: name, style: 'toon', autoVeg: false }, extra || {}); };
+  const reg = {
+    toon_birch: T('Björk'), toon_pine: T('Tall'), toon_spruce: T('Gran'), toon_spruce_b: T('Gran B', { variantOf: 'toon_spruce' }),
+    toon_spruce_c: T('Gran C', { variantOf: 'toon_spruce' }), toon_lush: T('Frodigt'), toon_lush_b: T('Frodigt B', { variantOf: 'toon_lush' }),
+    toon_leaf_dense: T('Tätt'), toon_poplar: T('Pelare'), oak: { subcat: 'TREES', name: 'Ek' }, pine: { subcat: 'TREES', name: 'Tall' }, birch: { subcat: 'TREES', name: 'Björk' }
+  };
+  const win = { ASSET_REGISTRY: reg, surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: { value: 1 } };
+  const V = load(win);
+  const many = function (t, n) { const a = []; for (let i = 0; i < n; i++) a.push({ type: t }); return a; };
+  win.placedTrees = many('toon_birch', 10);
+  let f = V.poolFor('FOREST');
+  const share = function (f, t) { let a = 0, b = 0; f.forEach(function (p) { b += p.w; if (p.type === t) a += p.w; }); return a / b; };
+  check('en björkbana: björk, gran, tall och gran B', f.map(function (p) { return p.type; }).join(',') === 'toon_birch,toon_spruce,toon_pine,toon_spruce_b', JSON.stringify(f));
+  check('björken är 70 % av skogen, släktingarna fallande (3:2:1)', Math.abs(share(f, 'toon_birch') - 0.7) < 1e-9 && f[1].w > f[2].w && f[2].w > f[3].w, JSON.stringify(f));
+  win.placedTrees = many('toon_spruce_b', 4);
+  check('en variant tar sin familjs släktingar', V.poolFor('FOREST').map(function (p) { return p.type; }).join(',') === 'toon_spruce_b,toon_spruce,toon_spruce_c,toon_pine');
+  win.placedTrees = many('toon_poplar', 3);
+  check('en typ utan egen lista: stilens lövträd', V.poolFor('FOREST').map(function (p) { return p.type; }).join(',') === 'toon_poplar,toon_lush,toon_lush_b,toon_leaf_dense');
+  win.placedTrees = many('toon_birch', 5).concat(many('toon_pine', 5));
+  f = V.poolFor('FOREST');
+  check('två typer: båda och släktingar upp till fyra, banans 70 %', f.length === 4 && f[0].type === 'toon_birch' && f[1].type === 'toon_pine' && Math.abs(share(f, 'toon_birch') + share(f, 'toon_pine') - 0.7) < 1e-9, JSON.stringify(f));
+  win.placedTrees = many('oak', 2).concat(many('pine', 1), many('birch', 1));
+  check('tre typer på banan: exakt som förut', JSON.stringify(V.poolFor('FOREST')) === JSON.stringify([{ type: 'oak', w: 2 }, { type: 'pine', w: 1 }, { type: 'birch', w: 1 }]), JSON.stringify(V.poolFor('FOREST')));
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const fn = html.slice(html.indexOf('window.setToonStyle = function'), html.indexOf('window.setToonStyle = function') + 700);
   check('arcade.html: stilbytet bygger om bältet', /SurroundVeg\.schedule\(\)/.test(fn));
