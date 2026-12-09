@@ -302,7 +302,7 @@
                     m.setMatrixAt(i, mtx);
                     // (the colour as a placed tree of the type gets it: the biome's palette by position; a brightness off 1 would turn the
                     // tint shader on with a white colour and grey the crown)
-                    const col = typeof root.propColors === 'function' ? root.propColors({ x: p[0], z: p[1] }, true) : null;
+                    const col = typeof root.propColors === 'function' ? root.propColors({ x: p[0], z: p[1], type: t }, true) : null;
                     if (col) { m.setColorAt(i, col.canopy); g.attributes.instanceTrunkColor.setXYZ(i, col.trunk.r, col.trunk.g, col.trunk.b); }
                     else { m.setColorAt(i, new THREE.Color(1, 1, 1)); g.attributes.instanceTrunkColor.setXYZ(i, 1, 1, 1); }
                     cx += p[0]; cz += p[1]; cy += p[4]; maxS = Math.max(maxS, p[2]);

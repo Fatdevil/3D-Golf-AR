@@ -159,6 +159,11 @@ console.log('\n7. Släktingar till en ensam trädtyp');
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const fn = html.slice(html.indexOf('window.setToonStyle = function'), html.indexOf('window.setToonStyle = function') + 700);
   check('arcade.html: stilbytet bygger om bältet', /SurroundVeg\.schedule\(\)/.test(fn));
+  // the autumn palette colours the leaf trees only: the spruces, the pines and the palms are marked evergreen and keep their green
+  const tints = fs.readFileSync(path.join(__dirname, '..', 'arcade-biome-tints.js'), 'utf8');
+  check('höstpaletterna är för lövträd (deciduous)', /'AUTUMN':[^\n]*deciduous: true/.test(tints) && /'DESERT_AUTUMN':[^\n]*deciduous: true/.test(tints) && !/'WINTER':[^\n]*deciduous/.test(tints));
+  check('granarna, tallarna och palmerna är evergreen, lövträden inte', ['hybrid_pine', 'hybrid_palm', 'toon_spruce', 'toon_spruce_b', 'toon_spruce_c', 'toon_pine', 'toon_palm'].every(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*evergreen: true').test(html); }) && !['toon_birch', 'toon_lush', 'toon_oak'].some(function (k) { return new RegExp('window\\.ASSET_REGISTRY\\.' + k + ' = \\{[^}]*evergreen').test(html); }));
+  check('propColors hoppar över höstfärgen för ett evergreen, och bältet ger typen', /bt\.deciduous && rg && rg\.evergreen/.test(html) && /&& !seasonal\)/.test(html) && /propColors\(\{ x: p\[0\], z: p\[1\], type: t \}, true\)/.test(src));
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
