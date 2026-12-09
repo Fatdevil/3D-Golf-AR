@@ -151,8 +151,8 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     let s = await state();
     check('failed download: says the models could not be fetched', /kunde inte hämtas/.test(s.empty || ''), JSON.stringify(s.empty));
     check('failed download: offers "Försök igen"', s.emptyBtn === 'Försök igen', s.emptyBtn);
-    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm, the cartoon oak, birch and spruce, the painted broadleaf tree, its dense form, the lush tree (A; B and C are its variants), the columnar, weeping, young and umbrella trees and the painted palm) are listed anyway, under that line
-    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 15 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
+    // the built-in models (files in the repository: the hybrid oak, birch, pine and palm, the cartoon oak, birch, pine and spruce, the painted broadleaf tree, its dense form, the lush tree (A; B and C are its variants), the columnar, weeping, young and umbrella trees and the painted palm) are listed anyway, under that line
+    check('failed download: the built-in hybrid trees are still listed, under the message', s.cards.length === 16 && s.cards.every(function (c) { return /^(hybrid|toon)_/.test(c.key) && c.img; }), JSON.stringify(s.cards.map(function (c) { return c.key; })));
     // the spruce comes in three (A, B, C): only A has a card, and picking it places all three at random; another model places itself
     const vp = await page.evaluate(function () {
       const seen = {}, birch = {};

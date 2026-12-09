@@ -4602,12 +4602,12 @@
     };
     window.ASSET_REGISTRY.hybrid_pine = {
         icon: '🌲', name: 'Tall (detaljerad)', cat: 'nature', subcat: 'TREES', file: 'trees/hybrid-pine.glb?v=1', thumbnail: 'trees/hybrid-pine-thumb.webp?v=1',
-        targetHeight: 16, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.0, createdAt: '2026-12-05',
+        targetHeight: 16, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.0, createdAt: '2026-12-05', evergreen: true,
         physics: {"type":"profile","height":16,"reach":6.092,"crownY":5.333,"trunk":{"r":0.278,"cx":0.198,"cz":-0.373,"h":5.333,"guessed":false},"slices":[{"y0":0,"y1":1.333,"r":0.369,"cx":0.146,"cz":-0.323},{"y0":1.333,"y1":2.667,"r":0.262,"cx":0.19,"cz":-0.358},{"y0":2.667,"y1":4,"r":0.231,"cx":0.213,"cz":-0.384},{"y0":4,"y1":5.333,"r":0.294,"cx":0.242,"cz":-0.425},{"y0":5.333,"y1":6.667,"r":5.371,"cx":0.718,"cz":0.058},{"y0":6.667,"y1":8,"r":5.466,"cx":0.044,"cz":-0.113},{"y0":8,"y1":9.333,"r":5.102,"cx":0.08,"cz":-0.335},{"y0":9.333,"y1":10.667,"r":4.593,"cx":0.128,"cz":-0.452},{"y0":10.667,"y1":12,"r":4.359,"cx":0.379,"cz":-0.427},{"y0":12,"y1":13.333,"r":4.245,"cx":0.32,"cz":-0.859},{"y0":13.333,"y1":14.667,"r":3.475,"cx":-0.156,"cz":-0.326},{"y0":14.667,"y1":16,"r":2.659,"cx":-0.18,"cz":-0.713}]}
     };
     window.ASSET_REGISTRY.hybrid_palm = {
         icon: '🌴', name: 'Palm (detaljerad)', cat: 'nature', subcat: 'TREES', file: 'trees/hybrid-palm.glb?v=1', thumbnail: 'trees/hybrid-palm-thumb.webp?v=1',
-        targetHeight: 9.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.3, createdAt: '2026-12-05',
+        targetHeight: 9.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 1.3, createdAt: '2026-12-05', evergreen: true,
         physics: {"type":"profile","height":9.5,"reach":4.023,"crownY":3.958,"trunk":{"r":0.247,"cx":-1.44,"cz":0.483,"h":3.958,"guessed":false},"slices":[{"y0":0,"y1":0.792,"r":0.298,"cx":-1.7,"cz":0.528},{"y0":0.792,"y1":1.583,"r":0.222,"cx":-1.609,"cz":0.513},{"y0":1.583,"y1":2.375,"r":0.235,"cx":-1.474,"cz":0.491},{"y0":2.375,"y1":3.167,"r":0.247,"cx":-1.306,"cz":0.461},{"y0":3.167,"y1":3.958,"r":0.253,"cx":-1.112,"cz":0.425},{"y0":3.958,"y1":4.75,"r":1.936,"cx":0.391,"cz":0.239},{"y0":4.75,"y1":5.542,"r":2.497,"cx":0.067,"cz":-0.096},{"y0":5.542,"y1":6.333,"r":3.349,"cx":0.077,"cz":0.037},{"y0":6.333,"y1":7.125,"r":3.496,"cx":-0.138,"cz":-0.012},{"y0":7.125,"y1":7.917,"r":3.575,"cx":0.447,"cz":-0.03},{"y0":7.917,"y1":8.708,"r":3.278,"cx":-0.019,"cz":0.359},{"y0":8.708,"y1":9.5,"r":2.811,"cx":0.03,"cz":0.235}]}
     };
     // A cartoon oak (--species=toonoak): the oak's trunk and branches, its crown a few big masses and some smaller lumps (2026-12: rebuilt
@@ -4632,21 +4632,30 @@
         crownShade: true, faceCards: true,   // (2026-12) fuller from above: no hanging card is seen edge-on
         physics: {"type":"profile","height":13,"reach":4.109,"crownY":2.167,"trunk":{"r":0.149,"cx":-0.42,"cz":0.091,"h":3,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.083,"r":0.252,"cx":-0.444,"cz":0.093},{"y0":1.083,"y1":2.167,"r":1.098,"cx":-0.298,"cz":-0.316},{"y0":2.167,"y1":3.25,"r":1.956,"cx":-0.328,"cz":0.093},{"y0":3.25,"y1":4.333,"r":2.661,"cx":-0.786,"cz":0.02},{"y0":4.333,"y1":5.417,"r":2.951,"cx":-0.313,"cz":-0.099},{"y0":5.417,"y1":6.5,"r":3.104,"cx":-0.117,"cz":-0.037},{"y0":6.5,"y1":7.583,"r":3.507,"cx":-0.29,"cz":0.268},{"y0":7.583,"y1":8.667,"r":3.607,"cx":-0.258,"cz":0.186},{"y0":8.667,"y1":9.75,"r":3.697,"cx":-0.075,"cz":0.405},{"y0":9.75,"y1":10.833,"r":3.454,"cx":-0.258,"cz":0.104},{"y0":10.833,"y1":11.917,"r":3.206,"cx":-0.074,"cz":-0.313},{"y0":11.917,"y1":13,"r":2.937,"cx":0.002,"cz":-0.205}]}
     };
+    // A painted Scots pine (2026-12), built in the rebuilt birch's way: a tall bare orange-brown trunk with dead stubs, whorls of near-level
+    // boughs high up, the crown flat pads of small needle tufts with four levels of light baked in (a cool blue-green). Each card faces the
+    // camera with a turn of its own (cardSpin: the tufts are round). autoVeg false, used when picked or placed.
+    window.ASSET_REGISTRY.toon_pine = {
+        icon: '🌲', name: 'Tall (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-pine.glb?v=1', thumbnail: 'trees/toon-pine-thumb.webp?v=1',
+        targetHeight: 16, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.43, createdAt: '2026-12-09', autoVeg: false, style: 'toon', evergreen: true,
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":16,"reach":5.416,"crownY":5.333,"trunk":{"r":0.24,"cx":0.187,"cz":0.088,"h":6.75,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.333,"r":0.385,"cx":0.123,"cz":0.163},{"y0":1.333,"y1":2.667,"r":0.274,"cx":0.167,"cz":0.128},{"y0":2.667,"y1":4,"r":0.254,"cx":0.177,"cz":0.098},{"y0":4,"y1":5.333,"r":0.289,"cx":0.192,"cz":0.007},{"y0":5.333,"y1":6.667,"r":2.32,"cx":-1.838,"cz":0.224},{"y0":6.667,"y1":8,"r":4.585,"cx":-0.575,"cz":-0.6},{"y0":8,"y1":9.333,"r":4.884,"cx":0.099,"cz":-0.12},{"y0":9.333,"y1":10.667,"r":4.738,"cx":0.079,"cz":0.123},{"y0":10.667,"y1":12,"r":3.696,"cx":-0.241,"cz":-0.152},{"y0":12,"y1":13.333,"r":3.887,"cx":-0.161,"cz":0},{"y0":13.333,"y1":14.667,"r":3.369,"cx":0.7,"cz":0.497},{"y0":14.667,"y1":16,"r":2.263,"cx":-0.113,"cz":-0.515}]}
+    };
     window.ASSET_REGISTRY.toon_spruce = {
         icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=3', thumbnail: 'trees/toon-spruce-thumb.webp?v=3',
-        targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variants: ['toon_spruce_b', 'toon_spruce_c'],
         physics: {"type":"profile","height":15,"reach":4.979,"crownY":0,"trunk":{"r":0.592,"cx":0,"cz":0.049,"h":6,"guessed":true},"slices":[{"y0":0,"y1":1.25,"r":4.929,"cx":0,"cz":0.049},{"y0":1.25,"y1":2.5,"r":3.861,"cx":-0.098,"cz":-0.113},{"y0":2.5,"y1":3.75,"r":3.619,"cx":0.011,"cz":-0.108},{"y0":3.75,"y1":5,"r":3.053,"cx":-0.057,"cz":0.035},{"y0":5,"y1":6.25,"r":2.735,"cx":0.096,"cz":-0.033},{"y0":6.25,"y1":7.5,"r":2.499,"cx":-0.019,"cz":-0.032},{"y0":7.5,"y1":8.75,"r":2.08,"cx":-0.018,"cz":-0.104},{"y0":8.75,"y1":10,"r":1.802,"cx":0.003,"cz":-0.088},{"y0":10,"y1":11.25,"r":1.516,"cx":0.059,"cz":-0.06},{"y0":11.25,"y1":12.5,"r":1.095,"cx":-0.015,"cz":-0.079},{"y0":12.5,"y1":13.75,"r":0.796,"cx":0.028,"cz":-0.131},{"y0":13.75,"y1":15,"r":0.625,"cx":0.038,"cz":-0.109}]}
     };
     window.ASSET_REGISTRY.toon_spruce_b = {
         icon: '🌲', name: 'Gran B (tecknad, smal)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-b.glb?v=2', thumbnail: 'trees/toon-spruce-b-thumb.webp?v=2',
-        targetHeight: 16.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.49, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        targetHeight: 16.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.49, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variantOf: 'toon_spruce',
         physics: {"type":"profile","height":16.5,"reach":5.049,"crownY":0,"trunk":{"r":0.565,"cx":0.097,"cz":-0.325,"h":6.6,"guessed":true},"slices":[{"y0":0,"y1":1.375,"r":4.71,"cx":0.097,"cz":-0.325},{"y0":1.375,"y1":2.75,"r":3.343,"cx":-0.009,"cz":-0.205},{"y0":2.75,"y1":4.125,"r":3.026,"cx":-0.166,"cz":-0.18},{"y0":4.125,"y1":5.5,"r":2.579,"cx":-0.356,"cz":-0.178},{"y0":5.5,"y1":6.875,"r":2.365,"cx":-0.393,"cz":-0.481},{"y0":6.875,"y1":8.25,"r":2.088,"cx":-0.457,"cz":-0.362},{"y0":8.25,"y1":9.625,"r":1.79,"cx":-0.386,"cz":-0.381},{"y0":9.625,"y1":11,"r":1.393,"cx":-0.29,"cz":-0.383},{"y0":11,"y1":12.375,"r":1.211,"cx":-0.296,"cz":-0.462},{"y0":12.375,"y1":13.75,"r":0.896,"cx":-0.501,"cz":-0.448},{"y0":13.75,"y1":15.125,"r":0.665,"cx":-0.468,"cz":-0.475},{"y0":15.125,"y1":16.5,"r":0.625,"cx":-0.51,"cz":-0.484}]}
     };
     window.ASSET_REGISTRY.toon_spruce_c = {
         icon: '🌲', name: 'Gran C (tecknad, bred)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-c.glb?v=2', thumbnail: 'trees/toon-spruce-c-thumb.webp?v=2',
-        targetHeight: 13.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
+        targetHeight: 13.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variantOf: 'toon_spruce',
         physics: {"type":"profile","height":13.5,"reach":6.55,"crownY":0,"trunk":{"r":0.779,"cx":0.045,"cz":0.029,"h":5.4,"guessed":true},"slices":[{"y0":0,"y1":1.125,"r":6.496,"cx":0.045,"cz":0.029},{"y0":1.125,"y1":2.25,"r":5.528,"cx":0.188,"cz":0.08},{"y0":2.25,"y1":3.375,"r":4.22,"cx":0.162,"cz":-0.027},{"y0":3.375,"y1":4.5,"r":3.825,"cx":0.166,"cz":-0.06},{"y0":4.5,"y1":5.625,"r":3.467,"cx":0.183,"cz":-0.048},{"y0":5.625,"y1":6.75,"r":2.522,"cx":0.441,"cz":-0.052},{"y0":6.75,"y1":7.875,"r":2.211,"cx":0.303,"cz":-0.162},{"y0":7.875,"y1":9,"r":1.905,"cx":0.467,"cz":-0.165},{"y0":9,"y1":10.125,"r":1.51,"cx":0.492,"cz":-0.213},{"y0":10.125,"y1":11.25,"r":1.353,"cx":0.344,"cz":-0.158},{"y0":11.25,"y1":12.375,"r":1.279,"cx":0.25,"cz":-0.183},{"y0":12.375,"y1":13.5,"r":0.625,"cx":0.733,"cz":-0.272}]}
     };
@@ -4760,7 +4769,7 @@
     // turn it brown), and it is hard to the ball (a cylinder round the column, round the biggest barrels), as the rocks are.
     window.ASSET_REGISTRY.toon_palm = {
         icon: '🌴', name: 'Palm (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-palm.glb?v=2', thumbnail: 'trees/toon-palm-thumb.webp?v=2',
-        targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
+        targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-07', autoVeg: false, style: 'toon', evergreen: true,
         physics: {"type":"profile","height":9,"reach":3.661,"crownY":3.75,"trunk":{"r":0.278,"cx":-1.054,"cz":0.203,"h":3.75,"guessed":false},"slices":[{"y0":0,"y1":0.75,"r":0.331,"cx":-1.304,"cz":0.248},{"y0":0.75,"y1":1.5,"r":0.26,"cx":-1.217,"cz":0.231},{"y0":1.5,"y1":2.25,"r":0.27,"cx":-1.084,"cz":0.209},{"y0":2.25,"y1":3,"r":0.278,"cx":-0.924,"cz":0.179},{"y0":3,"y1":3.75,"r":0.281,"cx":-0.742,"cz":0.145},{"y0":3.75,"y1":4.5,"r":1.908,"cx":0.202,"cz":-0.156},{"y0":4.5,"y1":5.25,"r":2.742,"cx":0.066,"cz":0.01},{"y0":5.25,"y1":6,"r":3.17,"cx":0.175,"cz":-0.092},{"y0":6,"y1":6.75,"r":3.488,"cx":-0.157,"cz":0.072},{"y0":6.75,"y1":7.5,"r":3.395,"cx":-0.064,"cz":0.068},{"y0":7.5,"y1":8.25,"r":3.364,"cx":0.016,"cz":-0.12},{"y0":8.25,"y1":9,"r":2.709,"cx":0.128,"cz":-0.584}]}
     };
     window.ASSET_REGISTRY.toon_cactus = {
@@ -5825,6 +5834,7 @@
         window.toonWorldUniform.value = on ? 1.0 : 0.0;
         if (remember !== false) { try { localStorage.setItem('golf_style', on ? 'toon' : 'real'); } catch (e) { /* storage blocked: not remembered */ } }
         if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);   // the painted air follows the style
+        if (window.SurroundVeg) window.SurroundVeg.schedule();   // the forest round the course is grown from the style's own trees
         return !!on;
     };
     (function () {
@@ -8784,13 +8794,16 @@
         return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: tone };
     }
 
-    // A prop's canopy and trunk colour (its own, else the biome's; times its brightness)
+    // A prop's canopy and trunk colour (its own, else the biome's; times its brightness). A palette of the season's leaf colours
+    // (deciduous: autumn) skips an evergreen (ASSET_REGISTRY evergreen: true: the spruces, the pines, the palms keep their green; t.type)
     function propColors(t, isColorable) {
         let bFactor = t.brightness !== undefined ? t.brightness : 1.0;
         let cCol;
+        const bt = window._currentBiomeTint, rg = t.type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
+        const seasonal = !!(bt && bt.deciduous && rg && rg.evergreen);
         if (t.color && t.color !== '#ffffff' && isColorable) {
             cCol = new THREE.Color(t.color);
-        } else if (isColorable && window._currentBiomeTint && window._currentBiomeTint.canopy[0] !== '#ffffff') {
+        } else if (isColorable && bt && bt.canopy[0] !== '#ffffff' && !seasonal) {
             let palette = window._currentBiomeTint.canopy;
             let hash = Math.abs(Math.sin(t.x * 12.9898 + t.z * 78.233) * 43758.5453) % 1;
             let colorIdx = Math.floor(hash * palette.length);

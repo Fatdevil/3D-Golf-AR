@@ -74,6 +74,58 @@
     }
     function playing() { const m = typeof root.getAppMode === 'function' ? root.getAppMode() : 'PLAY'; return m === 'PLAY' || m === 'TEST'; }
 
+    // the painted style (arcade.html setToonStyle, on by default): the vegetation is grown from the painted models, the realistic light from
+    // the others, so the belt matches the trees placed on the course
+    function toonWorld() { return !root.toonWorldUniform || root.toonWorldUniform.value > 0.5; }
+    function isToon(t) { const r = reg(t); return !!r && r.style === 'toon'; }
+    // the types of the style in use, when there are any; else all of them (a palm or a cactus of the other style beats none)
+    function styled(list) { const want = toonWorld(), own = list.filter(function (t) { return isToon(t) === want; }); return own.length ? own : list; }
+    // the painted forest: a mix of the painted trees, with weights (MAX_TYPES at most: each is a model to load and a picture to take).
+    // Snow and winter grow spruces with a birch; everything else the lush leaf trees (A and B, so the wood does not look copied), the dense
+    // one and a spruce for a pointed outline here and there. The biome's palette tints them as the placed trees (autumn turns them red).
+    const TOON_FOREST = [{ type: 'toon_lush', w: 3 }, { type: 'toon_lush_b', w: 2 }, { type: 'toon_leaf_dense', w: 2 }, { type: 'toon_spruce', w: 1 }];
+    const TOON_FOREST_WINTER = [{ type: 'toon_spruce', w: 3 }, { type: 'toon_spruce_b', w: 2 }, { type: 'toon_spruce_c', w: 2 }, { type: 'toon_birch', w: 1 }];
+    function toonForest() {
+        const winter = /SNOW|WINTER/.test(String(root.ACTIVE_BIOME || ''));
+        return (winter ? TOON_FOREST_WINTER : TOON_FOREST).filter(function (p) { return reg(p.type) && fitsBiome(p.type); })
+            .slice(0, MAX_TYPES).map(function (p) { return { type: p.type, w: p.w }; });
+    }
+
+    // A course with only one or two kinds of tree grows its forest mostly of them (70 %), the rest of their nearest kin, so a birch course
+    // has a birch wood with spruce and pine in it, not a thousand copies of one birch. The kin of a type (or of the type it is a variant
+    // of), in order; a type not listed takes the leaf trees of its style.
+    const KIN_SHARE = 0.3;
+    const KIN = {
+        toon_birch: ['toon_spruce', 'toon_pine', 'toon_spruce_b'],
+        toon_pine: ['toon_spruce', 'toon_birch', 'toon_spruce_c'],
+        toon_spruce: ['toon_spruce_b', 'toon_spruce_c', 'toon_pine', 'toon_birch'],
+        toon_lush: ['toon_lush_b', 'toon_lush_c', 'toon_leaf_dense'],
+        toon_leaf_dense: ['toon_lush', 'toon_lush_b', 'toon_oak'],
+        toon_oak: ['toon_lush', 'toon_leaf_dense', 'toon_lush_b'],
+        hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
+    };
+    const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };
+    function kinOf(t) {
+        const r = reg(t), root_ = (r && r.variantOf) || t;
+        const list = KIN[root_] || KIN[t] || KIN_LEAF[isToon(t) ? 'toon' : 'real'];
+        return root_ !== t ? [root_].concat(list) : list;   // a variant's first kin is the type it is a variant of
+    }
+    function withKin(onCourse, count) {
+        const total = onCourse.reduce(function (a, t) { return a + count[t]; }, 0);
+        const kin = [];
+        onCourse.forEach(function (t) {
+            kinOf(t).forEach(function (k) {
+                if (kin.length + onCourse.length < MAX_TYPES && onCourse.indexOf(k) < 0 && kin.indexOf(k) < 0 && reg(k) && !isPalm(k) && fitsBiome(k)) kin.push(k);
+            });
+        });
+        const out = onCourse.map(function (t) { return { type: t, w: count[t] }; });
+        if (!kin.length) return out;
+        // weights falling off along the list (3, 2, 1, ...), together KIN_SHARE of the forest
+        const ws = kin.map(function (k, i) { return kin.length - i; }), sw = ws.reduce(function (a, b) { return a + b; }, 0);
+        const kinTotal = total * KIN_SHARE / (1 - KIN_SHARE);
+        return out.concat(kin.map(function (k, i) { return { type: k, w: kinTotal * ws[i] / sw }; }));
+    }
+
     // the types a vegetation is made of, with weights: a forest is the trees already on the course (as many as they are), else the library's
     function pick(list, n) { return list.slice(0, n).map(function (t) { return { type: t, w: 1 }; }); }
     function poolFor(veg) {
@@ -82,20 +134,64 @@
             const count = {};
             (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES' && !isPalm(o.type)) count[o.type] = (count[o.type] || 0) + 1; });
             const onCourse = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).slice(0, MAX_TYPES);
-            if (onCourse.length) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
-            // (a model marked autoVeg: false, such as the cartoon oak, a style of its own, is only used when picked: CUSTOM, or placed)
+            if (onCourse.length >= 3) return onCourse.map(function (t) { return { type: t, w: count[t] }; });
+            if (onCourse.length) return withKin(onCourse, count);
+            // the painted style: the painted forest mix. The realistic light: the library's trees, less those marked autoVeg: false (the
+            // painted ones, a style of their own: there they are only used when picked, CUSTOM, or placed)
+            if (toonWorld()) { const f = toonForest(); if (f.length) return f; }
             return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
-        if (veg === 'PALMS') return pick(types('TREES').filter(isPalm), 3);
+        if (veg === 'PALMS') return pick(styled(types('TREES').filter(isPalm)), 3);
         if (veg === 'DESERT') {
-            const plants = pick(types('PLANTS').filter(isDesertPlant).concat(types('TREES').filter(function (t) { return !isPalm(t) && isDesertPlant(t); })), 3);
-            const palms = pick(types('TREES').filter(isPalm), 1).map(function (p) { p.w = 0.25; return p; });
+            // cacti first (the library lists the bushes before them, and the first three were all bushes, the flowering one included)
+            const cand = styled(types('PLANTS').filter(isDesertPlant).concat(types('TREES').filter(function (t) { return !isPalm(t) && isDesertPlant(t); })));
+            const cact = function (t) { return /cact|kaktus/i.test(nameOf(t)) ? 0 : 1; };
+            const plants = pick(cand.filter(function (t) { return !/flower|blom/i.test(nameOf(t)); }).sort(function (a, b) { return cact(a) - cact(b); }), 3);
+            const palms = pick(styled(types('TREES').filter(isPalm)), 1).map(function (p) { p.w = 0.25; return p; });
             return plants.concat(palms);
         }
         return [];
     }
 
     // ---- the belt -----------------------------------------------------------------------------------------------------------------------
+    // The forest's shape (2026-12): a forest is not trees spread evenly (that read as an orchard, a savanna from above). A smooth noise
+    // over the ground makes groves and clearings: a tree is kept with KEEP times the grove's strength there (0 in a clearing, 1 in a
+    // grove). Next to the plate the forest closes into a wall (EDGE m deep), and trees are bigger inside a grove. The kinds of tree stand
+    // in clumps: each type has a noise of its own that raises its weight where it is high (CLUMP), so the spruces stand together among
+    // the birches instead of one by one. More candidates (CAND_K) make up for the clearings, so a belt keeps about as many trees.
+    const GROVE_M = 150, GROVE_FINE_M = 45, EDGE = 45, CLUMP = 2.4, CLUMP_M = 60, CAND_K = 3.6;
+    // (2026-12) denser where it shows: EDGE_K more candidates in the first EDGE_BAND m; behind them FAR_THIN fewer trees, FAR_GROW bigger
+    const EDGE_BAND = 60, EDGE_K = 7, FAR_THIN = 0.45, FAR_GROW = 0.5;
+    function hash2(s, i, j) { let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2147483587)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+    function noise2(s, x, y) {
+        const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+        const a = hash2(s, i, j), b = hash2(s, i + 1, j), c = hash2(s, i, j + 1), d = hash2(s, i + 1, j + 1);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+    function smooth(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+    // the grove's strength at x, z (0-1), d m out from the plate's edge; the forest's edge wall only where a forest grows
+    function grove(seed, x, z, d, veg) {
+        const nz = noise2(seed * 31 + 7, x / GROVE_M, z / GROVE_M) * 0.65 + noise2(seed * 31 + 8, x / GROVE_FINE_M, z / GROVE_FINE_M) * 0.35;
+        let g = smooth(0.42, 0.62, nz);
+        if (veg === 'FOREST' || veg === 'CUSTOM') g = Math.max(g, Math.exp(-Math.max(0, d) / EDGE));
+        return g;
+    }
+    // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
+    const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
+    function backRowType(pool) {
+        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
+        for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
+        return null;
+    }
+    // one type of the pool at x, z: its weight raised where its own noise is high, so each kind stands in clumps
+    function clumpPick(seed, pool, x, z, which) {
+        const ws = pool.map(function (p, k) { return p.w * Math.exp(CLUMP * (noise2(seed * 53 + 101 + k, x / CLUMP_M, z / CLUMP_M) - 0.5) * 2); });
+        let tot = 0; ws.forEach(function (w) { tot += w; });
+        let acc = which * tot;
+        for (let k = 0; k < pool.length; k++) { acc -= ws[k]; if (acc <= 0) return pool[k].type; }
+        return pool[pool.length - 1].type;
+    }
     function rng(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
     // the side whose weight is largest at x, z (as the surround plane's shader: E is +x, S is +z, W is -x, N is -z)
     function sideAt(x, z) {
@@ -142,6 +238,9 @@
             sideVeg[s] = v;
             if (v !== 'NONE' && !pools[v]) { pools[v] = poolFor(v); if (!pools[v].length) missing.push(v); }
         });
+        // the back row (backRow): broad trees of the forest's style, loaded with the rest
+        const back = SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; }) ? backRowType(pools.FOREST || []) : null;
+        if (back) pools.BACK = [{ type: back, w: 1 }];
         // the models: ask for those not loaded; build again when they are
         let waiting = 0;
         Object.keys(pools).forEach(function (v) {
@@ -158,19 +257,60 @@
         const r = rng(cfg.seed || 1);
         const per = {};   // type -> side -> [x, z, s, rnd]
         let n = 0;
-        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * Math.max(0, cfg.density) * autoScale));
+        const seed = cfg.seed || 1;
+        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * CAND_K * Math.max(0, cfg.density) * autoScale));
         for (let i = 0; i < candidates && n < MAX_TREES; i++) {
             const x = (r() * 2 - 1) * outer, z = (r() * 2 - 1) * outer, keep = r(), which = r(), sc = r(), tint = r();
             if (Math.abs(x) < half && Math.abs(z) < half) continue;
             const side = sideAt(x, z), v = sideVeg[side];
-            if (v === 'NONE' || !pools[v] || !pools[v].length || keep > (KEEP[v] || 0.5)) continue;
+            if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = grove(seed, x, z, d, v);
+            // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
+            if (keep > (KEEP[v] || 0.5) * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
             const pool = pools[v];
-            let tot = 0; pool.forEach(function (p) { tot += p.w; });
-            let acc = which * tot, t = pool[pool.length - 1].type;
-            for (let k = 0; k < pool.length; k++) { acc -= pool[k].w; if (acc <= 0) { t = pool[k].type; break; } }
+            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
-            (byType[side] || (byType[side] = [])).push([x, z, 0.75 + sc * 0.55, tint, 0]);
+            // bigger in the middle of a grove (older trees), smaller at its fringe and out in a clearing
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g) * (1 + FAR_GROW * smooth(60, 240, d)), tint, 0]);
             n++;
+        }
+        // the edge band: the first rows seen from the course hide everything behind them, so that is where density shows. Extra trees in
+        // the first EDGE_BAND m (EDGE_K times the belt's candidates, thinning out over EDGE m), their own random stream
+        const re = rng(((cfg.seed || 1) * 4093 + 29) >>> 0), bandOuter = half + EDGE_BAND;
+        const bandCand = Math.round(4 * (bandOuter * bandOuter - half * half) * PER_M2 * EDGE_K * Math.max(0, cfg.density) * autoScale);
+        for (let i = 0; i < bandCand && n < MAX_TREES; i++) {
+            const x = (re() * 2 - 1) * bandOuter, z = (re() * 2 - 1) * bandOuter, keep = re(), which = re(), sc = re(), tint = re();
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half;
+            if (d < 0 || d > EDGE_BAND) continue;
+            const side = sideAt(x, z), v = sideVeg[side];
+            if ((v !== 'FOREST' && v !== 'CUSTOM') || !pools[v] || !pools[v].length) continue;
+            const g = grove(seed, x, z, 1e9, v);   // the grove alone (no wall): a little variation along the edge
+            if (keep > (KEEP[v] || 0.5) * Math.max(0.55, g) * Math.exp(-d / EDGE)) continue;
+            const pool = pools[v];
+            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
+            const byType = per[t] || (per[t] = {});
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, 0]);
+            n++;
+        }
+        // the back row: two staggered rows of big broad trees along the belt's outer edge, where the forest's sides grow a forest. From the
+        // course only their crowns show over the trees in front: a closed skyline instead of flat ground up to the haze (2026-12; a
+        // painted wall there read as a stage flat)
+        if (back) {
+            const rb = rng(((cfg.seed || 1) * 6151 + 41) >>> 0);
+            for (let row = 0; row < BACK_ROWS.length; row++) {
+                const R = outer - BACK_ROWS[row];
+                for (let a = -R + rb() * BACK_STEP; a < R && n < MAX_TREES + BACK_MAX; a += BACK_STEP * (0.75 + rb() * 0.5) / Math.max(0.3, autoScale)) {
+                    for (let e = 0; e < 4; e++) {
+                        const j = (rb() - 0.5) * BACK_STEP * 0.8;
+                        const x = e === 0 ? a : (e === 1 ? R + j : (e === 2 ? -a : -R - j)), z = e === 0 ? -R - j : (e === 1 ? a : (e === 2 ? R + j : -a));
+                        const side = sideAt(x, z), sc = rb(), tint = rb();
+                        if (sideVeg[side] !== 'FOREST') continue;
+                        const byType = per[back] || (per[back] = {});
+                        (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, 0]);
+                        n++;
+                    }
+                }
+            }
         }
         // the OB areas on the plate (their own random stream: changing the belt does not move them)
         const obVeg = sideVeg.OB, obPool = pools[obVeg];
@@ -214,7 +354,7 @@
                     m.setMatrixAt(i, mtx);
                     // (the colour as a placed tree of the type gets it: the biome's palette by position; a brightness off 1 would turn the
                     // tint shader on with a white colour and grey the crown)
-                    const col = typeof root.propColors === 'function' ? root.propColors({ x: p[0], z: p[1] }, true) : null;
+                    const col = typeof root.propColors === 'function' ? root.propColors({ x: p[0], z: p[1], type: t }, true) : null;
                     if (col) { m.setColorAt(i, col.canopy); g.attributes.instanceTrunkColor.setXYZ(i, col.trunk.r, col.trunk.g, col.trunk.b); }
                     else { m.setColorAt(i, new THREE.Color(1, 1, 1)); g.attributes.instanceTrunkColor.setXYZ(i, 1, 1, 1); }
                     cx += p[0]; cz += p[1]; cy += p[4]; maxS = Math.max(maxS, p[2]);
@@ -357,7 +497,7 @@
     const api = {
         SIDES: SIDES, VEG: VEG,
         config: function () { return clone(cfg); },
-        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt,
+        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld, grove: grove, clumpPick: clumpPick, backRowType: backRowType,
         meshes: function () { return meshes.slice(); },
         count: function () { let c = 0; meshes.forEach(function (m) { const u = m.userData.surroundVeg; if (!u.top && !u.shadow) c += m.count; }); return c; },
         status: function () { return lastStatus; },

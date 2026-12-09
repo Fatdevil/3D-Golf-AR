@@ -404,6 +404,10 @@ function serve() {
       window.ASSET_REGISTRY.zz_oak2 = { file: 'Oaktree.glb', subcat: 'TREES', targetHeight: 12, name: 'Oak tree' };
       window.ASSET_REGISTRY.zz_palm2 = { file: 'Oaktree_1.glb', subcat: 'TREES', targetHeight: 14, name: 'Palm (test)' };
       const was = Object.assign({}, window.surroundConfig), wasVeg = window.SurroundVeg.config();
+      // (the realistic light: in the painted style the forest is the painted trees' own mix, arcade-surround-veg.js toonForest, and the
+      // library's test oak would not be used)
+      const toonWas = window.toonWorldUniform.value;
+      window.setToonStyle(false, false);
       window.surroundConfig = { N: 'fescueColor', E: 'wasteColor', S: 'oceanColor', W: 'NONE' };
       window.SurroundVeg.setSide('W', 'NONE');
       await new Promise(function (r) { const t0 = Date.now(); (function wait() { window.SurroundVeg.build(); if ((window.SurroundVeg.count() > 0 && !/Laddar|Loading/.test(window.SurroundVeg.status())) || Date.now() - t0 > 60000) r(); else setTimeout(wait, 1500); })(); });
@@ -496,7 +500,7 @@ function serve() {
       const outsideSeen = differs(eastNone, eastCards), topsAdded = differs(downStand, downBoth);
       check('2D trees: the standing cards face the camera (seen from outside the belt) and the lying cards add crowns looking steeply down',
             outsideSeen > 500 && topsAdded > 500, 'pixels: from outside ' + outsideSeen + ', crowns from above ' + topsAdded);
-      window.surroundConfig = was; window.SurroundVeg.setSide('W', wasVeg.sides.W); window.SurroundVeg.clear();
+      window.surroundConfig = was; window.SurroundVeg.setSide('W', wasVeg.sides.W); window.setToonStyle(toonWas > 0.5, false); window.SurroundVeg.clear();
       delete window.ASSET_REGISTRY.zz_oak2; delete window.ASSET_REGISTRY.zz_palm2;
     })();
     // the shader programs are compiled ahead (the start, a round, a hole change, a prop rebuild): the ball's dot exists, hidden, and a second
