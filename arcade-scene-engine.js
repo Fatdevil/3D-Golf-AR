@@ -186,7 +186,8 @@
 
         // the light colours only (a biome change moves the warmth): not the sky, the fog or the intensities
         window.refreshSunLight = function () {
-            if (((window.ACTIVE_BIOME || '') === 'MOON') !== !!window._skyMoon && typeof window.setTimeOfDay === 'function') { window.setTimeOfDay(window.currentTimeOfDay); return; }   // to or from the moon: its sky
+            // the moon, or a change to or from it: the whole sky (its own light colours live in setTimeOfDay)
+            if ((((window.ACTIVE_BIOME || '') === 'MOON') || window._skyMoon) && typeof window.setTimeOfDay === 'function') { window.setTimeOfDay(window.currentTimeOfDay); return; }
             let p = getInterpolatedPreset(window.currentTimeOfDay);
             let warm = window.getSunWarmth() * sunStrength(p);
             let ambC = warmLight(p.ambColor, SUN_TINT.amb, warm), dirC = warmLight(p.dirColor, SUN_TINT.dir, warm);
