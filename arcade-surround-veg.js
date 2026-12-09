@@ -43,6 +43,7 @@
     function nameOf(t) { const r = reg(t); return String((r && (r.name || (r.polyAttribution && r.polyAttribution.title))) || t); }
     function isPalm(t) { return /palm/i.test(nameOf(t)); }
     function isDesertPlant(t) { return /cact|kaktus|succul|agave|yucca|shrub|bush|buske|sage|joshua/i.test(nameOf(t)); }
+    function moonBiome() { return /MOON/.test(String(root.ACTIVE_BIOME || '')); }
     function desertBiome() { return /DESERT/.test(String(root.ACTIVE_BIOME || '')); }
     function types(sub) { return Object.keys(root.ASSET_REGISTRY || {}).filter(function (k) { const r = reg(k); return r && r.subcat === sub; }); }
     function fitsBiome(t) {
@@ -128,7 +129,11 @@
 
     // the types a vegetation is made of, with weights: a forest is the trees already on the course (as many as they are), else the library's
     function pick(list, n) { return list.slice(0, n).map(function (t) { return { type: t, w: 1 }; }); }
+    // the moon (2026-12): no trees grow there. Every side that would grow something grows grey crags and blocks instead (the trees
+    // placed on the course stay where they are, a choice of the course's own; only the belt changes)
+    const MOON_POOL = [{ type: 'moon_crag', w: 2 }, { type: 'moon_crag_b', w: 3 }, { type: 'moon_block', w: 3 }, { type: 'moon_block_b', w: 2 }];
     function poolFor(veg) {
+        if (moonBiome() && veg !== 'CUSTOM' && veg !== 'NONE') { const m = MOON_POOL.filter(function (p) { return reg(p.type); }); if (m.length) return m.map(function (p) { return { type: p.type, w: p.w }; }); }
         if (veg === 'CUSTOM') return (cfg.custom || []).filter(reg).slice(0, 8).map(function (t) { return { type: t, w: 1 }; });
         if (veg === 'FOREST' || veg === 'SPARSE') {
             const count = {};
@@ -180,6 +185,7 @@
     const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
     function backRowType(pool) {
         let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
         const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
         for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
         return null;

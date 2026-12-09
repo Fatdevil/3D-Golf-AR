@@ -23,7 +23,7 @@
 <script src="i18n.js?v=61"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=2"></script>
+<script src="prop-collision.js?v=3"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
@@ -39,7 +39,7 @@
 <script src="terrain-shells.js?v=74"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=19"></script>
+<script src="arcade-scene-engine.js?v=22"></script>
 <script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
@@ -47,7 +47,7 @@
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=3"></script>
-<script src="arcade-surround-veg.js?v=11"></script>
+<script src="arcade-surround-veg.js?v=12"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -4823,6 +4823,30 @@
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
     toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
     toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    // The moon (2026-12): the same rocks in grey regolith (build_toon_rocks.py --palette=moon, no moss), a crashed rocket and an old lander
+    // (tools/props/build_moon_props.py). Only in the moon world. The rocket's nose is dug 2.4 m into the ground (yOffset).
+    const MOON = { biomes: ['MOON'], createdAt: '2026-12-09' };
+    toonRock('moon_stone', 'Månsten (målad)', 'moon-stone', 0.6, 0.47, 0.1, MOON);
+    toonRock('moon_boulder', 'Månblock (målat)', 'moon-boulder', 1.5, 1.3, 0.1, Object.assign({ variants: ['moon_boulder_b', 'moon_boulder_c'] }, MOON));
+    toonRock('moon_boulder_b', 'Månblock B (målat, upprätt)', 'moon-boulder-b', 2.22, 1.01, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_boulder_c', 'Månblock C (målat, kluvet)', 'moon-boulder-c', 1.34, 1.47, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
+    toonRock('moon_cliff', 'Månklippa (målad)', 'moon-cliff', 7.5, 3.6, 0.2, Object.assign({ variants: ['moon_cliff_b'] }, MOON));
+    toonRock('moon_cliff_b', 'Månklippa B (målad, låg avsats)', 'moon-cliff-b', 5.07, 4.1, 0.2, Object.assign({ variantOf: 'moon_cliff' }, MOON));
+    // its collider follows the tilted body and the fins (prop-collision.js segments; the points from build_moon_props.py's body axis, in
+    // the frame the game places the model in); radius stays for the grass's clearance round it
+    toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4,
+        physics: { type: 'segments', radius: 4, height: 12.65, solid: true,
+                   segs: [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }] } }, MOON));
+    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
+    // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
+    // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)
+    [['moon_crag', 'moon_cliff', 22], ['moon_crag_b', 'moon_cliff_b', 15], ['moon_block', 'moon_boulder_b', 8], ['moon_block_b', 'moon_boulder_c', 5],
+     ['moon_rim', 'moon_cliff_b', 12]].forEach(function (p) {
+        const s0 = window.ASSET_REGISTRY[p[1]];
+        const def = Object.assign({}, s0, { targetHeight: p[2], shoreDecor: true, physics: {} });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY[p[0]] = def;
+    });
     // Painted mountain ranges (2026-12, tools/mountains/build_toon_mountains.py): one long low-poly band of peaks per model (1.5-1.7 km
     // long), painted face by face like the toon rocks, the front (+z in the model) meant to face the course. Backdrop figures: taller than
     // the backdrop map's 80 m, so they sit on its shelf, push the fog out (backdrop.js sceneryMaxRadius) and stand outside the plate,
@@ -4899,10 +4923,12 @@
     // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
     [['toon_cactus', 'waste_cactus'], ['toon_cactus_b', 'waste_cactus_b'], ['toon_bush_low', 'waste_bush'],
      ['toon_stone', 'waste_stone'], ['toon_stone_b', 'waste_stone_b'], ['toon_stone_c', 'waste_stone_c'],
-     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b']].forEach(function (p) {
+     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b'],
+     ['moon_stone', 'waste_moon_stone'], ['moon_boulder', 'waste_moon_boulder'], ['moon_boulder_b', 'waste_moon_boulder_b'],
+     ['moon_rocket', 'waste_moon_rocket'], ['moon_lander', 'waste_moon_lander']].forEach(function (p) {
         const s0 = window.ASSET_REGISTRY[p[0]];
         if (!s0) return;
-        const hard = /^waste_cactus/.test(p[1]);
+        const hard = /^waste_(cactus|moon_rocket|moon_lander)/.test(p[1]);   // the cacti and the moon's wrecks stop the ball
         const def = Object.assign({}, s0, { shoreDecor: true, physics: hard ? s0.physics : {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY[p[1]] = def;
@@ -6679,7 +6705,8 @@
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
-        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
+        uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
+        uMoonGround: { value: 0 },   // 1 in the moon world: the rough is regolith, grit, stones and craters (MOON REGOLITH)   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
         uBrushOn: { value: 0.0 },
@@ -6751,6 +6778,7 @@
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
+        shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6774,6 +6802,7 @@
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
+            uniform float uMoonGround;
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -7002,6 +7031,66 @@
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;
                     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.02, 0.86), clamp(macro * 2.0, 0.0, 1.0) * (0.25 + 0.5 * gRough) * uDetail);
+                    }
+                    // MOON REGOLITH (2026-12): on the moon the rough is not grass but grey dust, grit, stones and craters, coarser the deeper the
+                    // lie (semi-rough fine dust with a few pebbles, rough grit, pebbles and small craters, deep rough coarse with more stones
+                    // and craters, darker). The lies play as before. The craters: a bowl, dark on the side toward the sun (its wall faces away)
+                    // and lit on the far side, and a raised rim, lit toward the sun.
+                    if (uMoonGround > 0.5 && (gType == 0.0 || gType == 1.0 || gType == 2.0 || gType == 6.0)) {
+                        float mDeep = gType == 1.0 ? 1.0 : 0.0, mSemi = gType == 2.0 ? 1.0 : 0.0, mRough = 1.0 - mDeep - mSemi;
+                        vec3 mc = diffuseColor.rgb;
+                        float mLum = dot(mc, vec3(0.299, 0.587, 0.114));
+                        mc = mix(vec3(mLum), mc, 0.55) * (1.0 - 0.08 * mDeep);
+                        float mf = gdNoise(gp * 0.035 + 5.0) * 0.6 + gdNoise(gp * 0.12 + 2.0) * 0.4;
+                        mc *= mix(0.9, 1.1, smoothstep(0.35, 0.65, mf));   // fields of lighter and darker dust
+                        float mgr = gdNoise(gp * 9.0 + 3.0) * 0.6 + gdNoise(gp * 23.0) * 0.4;
+                        float mgF = (1.0 - smoothstep(0.02, 0.09, pxm)) * (0.45 + 0.55 * (mRough + mDeep));
+                        mc *= 1.0 + (smoothstep(0.6, 0.66, mgr) * 0.09 - smoothstep(0.38, 0.32, mgr) * 0.11) * mgF;
+                        vec3 mSun = normalize(uBkSun);
+                        vec2 mSd = length(mSun.xz) > 0.01 ? normalize(mSun.xz) : vec2(0.0, 1.0);
+                        vec2 mTo = -vec2(mSd.x, -mSd.y);   // toward the sun, in this space (as the waste's pebbles)
+                        // craters: small (cells of 7 m) and larger (cells of 26 m, rough and deep rough only)
+                        for (int L = 0; L < 2; L++) {
+                            float cs = L == 0 ? 7.0 : 26.0;
+                            float prob = L == 0 ? (0.05 * mSemi + 0.14 * mRough + 0.24 * mDeep) : (0.06 * mRough + 0.12 * mDeep);
+                            float far = 1.0 - smoothstep(L == 0 ? 0.25 : 0.6, L == 0 ? 0.6 : 1.4, pxm);
+                            if (far <= 0.0 || prob <= 0.0) continue;
+                            vec2 pc = gp / cs, pi = floor(pc), pf = fract(pc);
+                            if (gdHash(pi + 91.0 + float(L) * 13.0) > prob) continue;
+                            vec2 po = vec2(gdHash(pi + 3.7), gdHash(pi + 8.3)) * 0.4 + 0.3;
+                            float cr = mix(0.12, 0.28, gdHash(pi + 12.0));
+                            vec2 q = (pf - po) / cr;
+                            float d = length(q);
+                            if (d > 1.35) continue;
+                            float side = d > 1e-3 ? dot(q / d, mTo) : 0.0;
+                            float aa = max(pxm / (cs * cr), 0.02);
+                            float bowl = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
+                            float rim = smoothstep(0.92, 1.02, d) * (1.0 - smoothstep(1.08, 1.35, d));
+                            float k = bowl * (-0.26 * max(0.0, side) * smoothstep(0.2, 1.0, d) + 0.12 * max(0.0, -side) * d - 0.05)
+                                    + rim * (0.14 * max(0.0, side) - 0.08 * max(0.0, -side) + 0.03);
+                            mc *= 1.0 + k * far;
+                        }
+                        // pebbles (cell 0.45 m) and stones (cell 2.6 m), more the deeper the lie, a shadow away from the sun
+                        for (int L = 0; L < 2; L++) {
+                            float cs = L == 0 ? 0.45 : 2.6;
+                            float far = L == 0 ? 1.0 - smoothstep(0.03, 0.12, pxm) : 1.0 - smoothstep(0.12, 0.45, pxm);
+                            if (far <= 0.0) continue;
+                            float prob = L == 0 ? (0.05 * mSemi + 0.16 * mRough + 0.3 * mDeep) : (0.03 * mSemi + 0.08 * mRough + 0.16 * mDeep);
+                            vec2 pc = gp / cs, pi = floor(pc), pf = fract(pc);
+                            if (gdHash(pi + float(L) * 37.0 + 5.0) > prob) continue;
+                            vec2 po = vec2(gdHash(pi + 3.1), gdHash(pi + 7.7)) * 0.5 + 0.25;
+                            float pr = L == 0 ? mix(0.07, 0.17, gdHash(pi + 11.0)) : mix(0.04, 0.09, gdHash(pi + 11.0));
+                            vec2 pv = (pf - po) * vec2(1.0, mix(0.7, 1.0, gdHash(pi + 2.0)));
+                            float pd = length(pv), aa = max(pxm / cs, 0.01);
+                            float pIn = 1.0 - smoothstep(pr - aa, pr + aa, pd);
+                            vec2 sv = pv + vec2(mSd.x, -mSd.y) * pr * 0.7;
+                            float pSh = (1.0 - smoothstep(pr - aa, pr + aa, length(sv))) * (1.0 - pIn);
+                            float lit = clamp(dot(pv / max(pr, 1e-3), mTo) * 0.5 + 0.5, 0.0, 1.0);
+                            vec3 pCol = vec3(mLum) * mix(0.85, 1.35, gdHash(pi + 5.0)) * mix(0.8, 1.15, step(0.5, lit));
+                            mc = mix(mc, mc * 0.62, pSh * far * 0.85);   // hard, dark shadows: no air
+                            mc = mix(mc, pCol, pIn * far);
+                        }
+                        diffuseColor.rgb = mc;
                     }
                     // WASTE AREA (2026-12): packed sand and grit, not a bunker. Large rounded fields of packed (darker) and loose (lighter) ground,
                     // long faint wind streaks, fine grit near the camera, pebbles (one in three cells of 45 cm, 3-9 cm, a lit top and a shadow
@@ -7805,7 +7894,7 @@
     
 </script>
 <script src="arcade-water.js?v=4"></script>
-<script src="arcade-waste-decor.js?v=1"></script>
+<script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=4"></script>
 <script>
     
