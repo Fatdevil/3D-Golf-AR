@@ -3,7 +3,7 @@
 //  - compute(o): where they go, from the painted ground alone (no randomness that is not the place's own: the same course gives the
 //    same plants every time it is opened). A pure function (the node tests).
 //      the desert   tall cacti (rare, well away from play), barrel cacti, low scrub in loose groups, stones and boulders here and there
-//      other worlds stones, a few boulders and a little scrub (no cacti); the moon: stones and boulders
+//      other worlds stones, a few boulders and a little scrub (no cacti); the moon: stones and boulders, in its rough and deep rough too
 //    Only on WASTE, with clear ground round each piece: nothing within CLEAR[kind] m of fairway, foregreen, green, tee or a bunker, and
 //    nothing near a hole's green or tees. Groups come from a coarse noise, so the waste has bare stretches and dressed ones.
 //  - Drawn by arcade-shore.js with the shore plants (window.shoreDecor, the waste_* types in arcade.html): never saved, the ball goes
@@ -53,7 +53,10 @@
         const lvl = o.level === undefined ? 1 : o.level;
         if (!lvl || typeof o.surfaceAt !== 'function') return [];
         const half = (o.size || 600) / 2 - 2, kinds = kindsFor(o.biome), out = [], holes = o.holes || [];
-        const isWaste = function (x, z) { return o.surfaceAt(x, z) === 'WASTE'; };
+        // the moon (MOON REGOLITH): its stones and boulders lie in the rough and the deep rough too, not only on the waste
+        const moon = /MOON/.test(String(o.biome || ''));
+        const GROUND = { WASTE: 1 }, MOON_STONE = { WASTE: 1, ROUGH: 1, 'DEEP ROUGH': 1, FESCUE: 1 }, MOON_BOULDER = { WASTE: 1, 'DEEP ROUGH': 1 };
+        const isWaste = function (x, z, kind) { const t = o.surfaceAt(x, z); return !!(moon ? (kind === 'boulder' ? MOON_BOULDER : MOON_STONE) : GROUND)[t]; };
         // clear ground: the spot is waste and nothing in play within r (16 points on two rings)
         const clear = function (x, z, r) {
             for (let i = 0; i < holes.length; i++) { const h = holes[i], dx = x - h.x, dz = z - h.z; if (dx * dx + dz * dz < h.r * h.r) return false; }
@@ -79,7 +82,7 @@
                     const p = K.p * share * (lvl === 2 ? 1.6 : 1) * Math.max(0, Math.min(1, (grp - 0.35) / 0.3));
                     if (hash(ix, iz, 21 + ki) >= p) continue;
                     const x = gx + (hash(ix, iz, 31 + ki) - 0.5) * cell * 0.8, z = gz + (hash(ix, iz, 41 + ki) - 0.5) * cell * 0.8;
-                    if (!isWaste(x, z) || !clear(x, z, K.clear)) continue;
+                    if (!isWaste(x, z, kind) || !clear(x, z, K.clear)) continue;
                     const types = TYPES[kind], type = types[Math.floor(hash(ix, iz, 51 + ki) * types.length)];
                     const s = kind === 'cactus' ? 0.6 + 0.5 * hash(ix, iz, 61) : (kind === 'stone' || kind === 'boulder' ? 0.5 + 1.1 * hash(ix, iz, 62) : 0.7 + 0.6 * hash(ix, iz, 63));
                     got.push({ type: type, x: x, z: z, y: o.heightAt ? o.heightAt(x, z) : 0, scale: s, rot: hash(ix, iz, 71 + ki) * 6.283, k: hash(ix, iz, 81 + ki) });

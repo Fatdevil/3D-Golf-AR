@@ -220,6 +220,7 @@
             // dark shadows (the sky lights nothing). The ground near the horizon fades into the black only far off.
             let moon = (window.ACTIVE_BIOME || '') === 'MOON';
             window._skyMoon = moon;
+            if (window.terrainShaderUniforms && window.terrainShaderUniforms.uMoonGround) window.terrainShaderUniforms.uMoonGround.value = moon ? 1 : 0;   // MOON REGOLITH (arcade.html)
             window._skyWorldAir = !moon && !!worldAir(window.ACTIVE_BIOME);
             if (moon) {
                 let day = sunStrength(p);

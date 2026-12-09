@@ -73,5 +73,17 @@ const cw = rgb(all.DESERT_COLD.wasteColor), lum = 0.2126 * cw[0] + 0.7152 * cw[1
 check('the cold and winter desert\'s waste is a pale frosted sand', lum > 150 && all.DESERT_WINTER.wasteColor === all.DESERT_COLD.wasteColor, all.DESERT_COLD.wasteColor + ' ' + Math.round(lum));
 check('a course saved with the old desert palette is still known', /if \(rCol === '#b45309'\) return 'DESERT';/.test(html) && /if \(rCol === '#9a3412'\) return 'DESERT_SUNSET';/.test(html));
 
+// MOON REGOLITH: on the moon stones lie in the rough and deep rough too (boulders only in deep rough and waste); elsewhere only on waste
+(function () {
+  const surf = function (x, z) { return Math.abs(z) < 25 ? 'FAIRWAY' : (x < 0 ? 'ROUGH' : 'DEEP ROUGH'); };
+  const moon = W.compute({ size: 600, surfaceAt: surf, biome: 'MOON', level: 1 });
+  const summer = W.compute({ size: 600, surfaceAt: surf, biome: 'GLOBAL', level: 1 });
+  const inRough = moon.filter(function (d) { return d.x < 0; }), boulderInRough = inRough.some(function (d) { return /boulder/.test(d.type); });
+  check('the moon: stones in the rough and deep rough, boulders not in the plain rough, none on the fairway', inRough.length > 20 && moon.some(function (d) { return d.x > 0; }) && !boulderInRough && moon.every(function (d) { return Math.abs(d.z) >= 25; }), moon.length + ' / rough ' + inRough.length);
+  check('a summer world: nothing in the rough (only on waste)', summer.length === 0, summer.length);
+  const htmlM = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+  check('the moon\'s ground: regolith, craters and stones in the ground shader, on with the moon', /MOON REGOLITH/.test(htmlM) && /uniform float uMoonGround;/.test(htmlM) && /uMoonGround\.value = moon \? 1 : 0/.test(fs.readFileSync(path.join(root, 'arcade-scene-engine.js'), 'utf8')));
+})();
+
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\nAll waste decor checks passed');
 process.exit(failed ? 1 : 0);
