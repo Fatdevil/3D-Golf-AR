@@ -52,13 +52,22 @@
         waterGeo.attributes.position.needsUpdate = true;
     };
     
+    // The water at a position (scene x, z) for the ball and the lie (localGetTerrainAt, physicsTerrainAt): the wetness between the four grid
+    // points around and their surface (WaterCore.sample). A grid point is wet when the ground there is below its surface + 0.1 m.
+    window.waterSampleAt = function (x, z) {
+        const wd = window.waterData;
+        if (!wd) return null;
+        const pos = planeGeo.attributes.position.array;
+        return WaterCore.sample(x, z, window.TERRAIN_SEGS, TERRAIN_SIZE, function (i) { return wd[i] > -90 && pos[i * 3 + 2] < wd[i] + 0.1; }, function (i) { return wd[i]; });
+    };
+
     window.waterMat = new THREE.MeshLambertMaterial({ 
         color: 0x38bdf8, 
         transparent: true, 
         opacity: 1.0, 
         alphaMap: waterTex, 
         depthWrite: true,
-        alphaTest: 0.05
+        alphaTest: 0.5   // the edge at half wet, where the ball finds water (rebuildWaterMask, WaterCore.sample)
     });
     const waterMesh = new THREE.Mesh(waterGeo, window.waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
@@ -481,19 +490,19 @@
         let count = (window.TERRAIN_SEGS + 1) * (window.TERRAIN_SEGS + 1);
         let segs = window.TERRAIN_SEGS;
         
-        // === SMOOTH EDGES: Draw mask at low resolution, then upscale with bilinear interpolation ===
-        // This eliminates staircase artifacts by letting the browser's image scaling smooth the edges.
-        let LR = 1024; // Low-res canvas size
-        if (!window._waterLowResCanvas) {
-            window._waterLowResCanvas = document.createElement('canvas');
-            window._waterLowResCanvas.width = LR;
-            window._waterLowResCanvas.height = LR;
+        // The picture is the wetness the ball reads (WaterCore.sample): one pixel per grid point, white where the point is wet (the ground
+        // there below its surface + 0.1 m), drawn on the 4096 picture with each pixel's centre on its grid point (maskPlacement) and bilinear
+        // smoothing. The water mesh is cut at one half (alphaTest 0.5) and localGetTerrainAt calls a position water from one half, so the
+        // edge the player sees is the edge the ball finds.
+        const G = segs + 1;
+        if (!window._waterFlagCanvas || window._waterFlagCanvas.width !== G) {
+            window._waterFlagCanvas = document.createElement('canvas');
+            window._waterFlagCanvas.width = G;
+            window._waterFlagCanvas.height = G;
         }
-        let lrCtx = window._waterLowResCanvas.getContext('2d');
-        let imgData = new ImageData(LR, LR);
+        let fCtx = window._waterFlagCanvas.getContext('2d');
+        let imgData = fCtx.createImageData(G, G);
         let wData = window.waterData;
-        // a grid point is water when the ground there is below its surface + 0.1 m: the same rule as the ball (localGetTerrainAt).
-        // Each wet point fills its own cell of the picture (half a grid step each way, water-core.js), so the water shows where the ball finds it.
         const wetAt = function (i) { const wz = wData[i]; return wz > -90 && tPosArr[i * 3 + 2] < wz + 0.1; };
         if (!visualOnly) {
             // the water over ground that has been raised above it is taken away for good
@@ -501,17 +510,23 @@
                 if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
             }
         }
-        WaterCore.paintMask(LR, segs, wetAt, imgData.data);
+        const px = imgData.data;
+        for (let i = 0; i < count; i++) {
+            const v = wetAt(i) ? 255 : 0, k = i * 4;
+            px[k] = v; px[k + 1] = v; px[k + 2] = v; px[k + 3] = 255;
+        }
+        fCtx.putImageData(imgData, 0, 0);
         // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)
         window._waterLevels = WaterCore.levels(wData, segs, window.TERRAIN_SIZE || 600, wetAt);
-        lrCtx.putImageData(imgData, 0, 0);
-        
-        // Scale up to 4096 with smooth bilinear interpolation — this is where the magic happens!
-        // The browser naturally blends the low-res pixels into smooth gradients at edges.
-        wCtx.clearRect(0, 0, 4096, 4096);
+        // the wind's waves die out toward the shore (the render loop in arcade.html), so the edge does not move with them
+        window._waterWaveDamp = WaterCore.waveDamp(WATER_SEGS, segs, window.TERRAIN_SIZE || 600, wetAt, 6);
+
+        const pl = WaterCore.maskPlacement(segs, 4096);
+        wCtx.fillStyle = '#000000';
+        wCtx.fillRect(0, 0, 4096, 4096);
         wCtx.imageSmoothingEnabled = true;
-        wCtx.imageSmoothingQuality = 'high';
-        wCtx.drawImage(window._waterLowResCanvas, 0, 0, 4096, 4096);
+        wCtx.imageSmoothingQuality = 'low';   // bilinear: the canvas then holds the interpolated wetness (the higher qualities filter wider)
+        wCtx.drawImage(window._waterFlagCanvas, pl.dx, pl.dy, pl.dw, pl.dh);
         
         if (!visualOnly && window.syncWaterVisual) window.syncWaterVisual();
         // the shore plants follow the water (arcade-shore.js): also after the visual-only rebuilds (a finished water stroke, undo / redo,

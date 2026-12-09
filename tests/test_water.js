@@ -1,4 +1,4 @@
-// The drawn water (water-core.js, arcade-water.js, arcade_mobile.html): the picture shows the water where the ball finds it, the mirror
+// The drawn water (water-core.js, arcade-water.js, arcade_mobile.html): the picture is cut where the ball finds water, the mirror
 // reflects in the pond's own level, the lake has the biome's colour, the shore style is saved with the course, and the phone page has the water.
 const fs = require('fs');
 const path = require('path');
@@ -11,53 +11,56 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
 const SEGS = 600, SIZE = 600, LR = 1024;
 
-console.log('1. Rutan i vattenbilden');
+console.log('1. Vattenandelen mellan höjdpunkterna');
 {
-  // every pixel belongs to some cell, and the cells are centred on their grid points
-  const cover = new Uint8Array(LR);
-  let worst = 0;
-  for (let g = 0; g <= SEGS; g++) {
-    const s = W.cellSpan(g, SEGS, LR);
-    for (let x = s[0]; x < s[1]; x++) cover[x]++;
-    if (g > 0 && g < SEGS) worst = Math.max(worst, Math.abs((s[0] + s[1]) / 2 - g * LR / SEGS));
-  }
-  check('cellerna täcker hela bilden utan luckor', cover.every(c => c >= 1));
-  check('varje cell är centrerad på sin punkt (högst en pixel fel)', worst <= 1, worst);
-  const one = W.cellSpan(300, SEGS, LR);
-  const px = 300 * LR / SEGS, mPerPx = SIZE / LR;
-  check('en cell når ungefär lika långt åt båda hållen (förut −0,5 och +1,5 steg)', Math.abs((px - one[0]) - (one[1] - px)) * mPerPx < 0.7, [px - one[0], one[1] - px]);
-  check('och inte längre än ca 0,5 m + en pixel', (one[1] - px) * mPerPx < 0.5 + 2 * mPerPx, (one[1] - px) * mPerPx);
+  const n = (SEGS + 1) * (SEGS + 1), lv = new Float32Array(n).fill(-99);
+  const row = SEGS + 1, g = (x, z) => (z + 300) * row + (x + 300);   // grid point at whole metres
+  lv[g(10, 10)] = 2; lv[g(11, 10)] = 4;
+  const wetAt = i => lv[i] > -90, levelOf = i => lv[i];
+  const at = (x, z) => W.sample(x, z, SEGS, SIZE, wetAt, levelOf);
+  check('på en våt punkt: helt vått och dess nivå', at(10, 10).wet === 1 && at(10, 10).level === 2);
+  check('mitt emellan en våt och en torr punkt: hälften', Math.abs(at(9.5, 10).wet - 0.5) < 1e-9 && Math.abs(at(10, 10.5).wet - 0.5) < 1e-9);
+  check('nivån vägs mellan våta hörn', Math.abs(at(10.5, 10).level - 3) < 1e-9 && at(10.25, 10).level === 2.5);
+  check('ingen våt punkt runt: torrt, ingen nivå', at(50, 50).wet === 0 && at(50, 50).level === null);
+  check('vatten från hälften och med marken under ytan + 0,1 m', W.isWaterAt({ wet: 0.5, level: 0 }, 0.05) && !W.isWaterAt({ wet: 0.49, level: 0 }, -1) && !W.isWaterAt({ wet: 1, level: 0 }, 0.2) && !W.isWaterAt(null, 0));
+  check('kanten på plattan läses utan fel', at(-300, -300).wet === 0 && at(300, 300).wet === 0 && at(400, 0).wet === 0);
 }
 
-console.log('2. Bilden och bollen är överens');
+console.log('2. Bilden ligger på bollens kant');
 {
-  // a round pond, 20 m across, its surface at 0 m over ground at -1 m
-  const n = (SEGS + 1) * (SEGS + 1), water = new Float32Array(n).fill(-99), ground = new Float32Array(n).fill(0.5);
-  const half = SIZE / 2, step = SIZE / SEGS;
-  for (let i = 0; i < n; i++) {
-    const x = -half + (i % (SEGS + 1)) * step, z = -half + Math.floor(i / (SEGS + 1)) * step;
-    if (Math.hypot(x - 40, z + 25) < 10) { water[i] = 0; ground[i] = -1; }
-  }
-  const wetAt = i => W.isUnder(ground[i], water[i]);
-  const img = W.paintMask(LR, SEGS, wetAt);
-  const look = W.createLookup(water, SEGS, SIZE);
-  // walk a ring of points around the edge and compare the picture's pixel with what the ball finds (nearest grid point)
-  let disagree = 0, total = 0;
-  for (let a = 0; a < 360; a += 2) {
-    for (let r = 7; r <= 13; r += 0.25) {
-      const x = 40 + r * Math.cos(a * Math.PI / 180), z = -25 + r * Math.sin(a * Math.PI / 180);
-      const i = W.indexAt(x, z, SEGS, SIZE), ball = wetAt(i) && look.levelAt(x, z) !== null;
-      const pxX = Math.floor((x + half) / SIZE * LR), pxZ = Math.floor((z + half) / SIZE * LR);
-      const pic = img[(pxZ * LR + pxX) * 4] === 255;
-      // the picture has 0.59 m pixels and the grid 1 m cells: within one pixel of a cell's edge either answer is fair
-      const fx = (x + half) / step, fz = (z + half) / step;
-      const toEdge = Math.min(0.5 - Math.abs(fx - Math.round(fx)), 0.5 - Math.abs(fz - Math.round(fz))) * step;
-      const nearEdge = toEdge < SIZE / LR;
-      total++;
-      if (pic !== ball && !nearEdge) disagree++;
+  // a pixel per grid point, its centre on the point: drawn bilinearly the picture is the same interpolation as sample()
+  let worst = 0;
+  [[600, 4096], [600, 1024], [400, 1024]].forEach(([segs, px]) => {
+    const p = W.maskPlacement(segs, px);
+    for (const k of [0, 1, 299, segs]) worst = Math.max(worst, Math.abs(p.dx + (k + 0.5) * p.dw / (segs + 1) - k * px / segs));
+  });
+  check('varje pixels mitt hamnar på sin höjdpunkt', worst < 1e-9, worst);
+  // against the old rule (the nearest grid point): the same edge along the grid lines, corners cut by at most ~0.35 m
+  const n = (SEGS + 1) * (SEGS + 1), lv = new Float32Array(n).fill(-99), half = SIZE / 2;
+  for (let i = 0; i < n; i++) { const x = -half + (i % (SEGS + 1)), z = -half + Math.floor(i / (SEGS + 1)); if (Math.hypot(x - 40, z + 25) < 10) lv[i] = 0; }
+  const wetAt = i => lv[i] > -90, levelOf = i => lv[i];
+  let far = 0;
+  for (let a = 0; a < 360; a += 1) for (let r = 7; r <= 13; r += 0.05) {
+    const x = 40 + r * Math.cos(a * Math.PI / 180), z = -25 + r * Math.sin(a * Math.PI / 180);
+    const now = W.sample(x, z, SEGS, SIZE, wetAt, levelOf).wet >= 0.5, old = wetAt(W.indexAt(x, z, SEGS, SIZE));
+    if (now !== old) {
+      // how far into the old cell: from the nearest cell edge
+      const fx = x + half, fz = z + half;
+      far = Math.max(far, Math.min(0.5 - Math.abs(fx - Math.round(fx)), 0.5 - Math.abs(fz - Math.round(fz))) + Math.max(0, 0));
     }
   }
-  check('bilden visar vatten där bollen hittar vatten, runt hela dammen', disagree === 0, { disagree, total });
+  check('nära den gamla regeln: skillnad bara i hörnen, under 0,36 m in i en cell', far < 0.36, far);
+}
+
+console.log('2b. Vågorna dör ut mot stranden');
+{
+  const n = (SEGS + 1) * (SEGS + 1), lv = new Float32Array(n).fill(-99), half = SIZE / 2;
+  for (let i = 0; i < n; i++) { const x = -half + (i % (SEGS + 1)), z = -half + Math.floor(i / (SEGS + 1)); if (Math.abs(x) <= 30 && Math.abs(z) <= 30) lv[i] = 0; }
+  const d = W.waveDamp(100, SEGS, SIZE, i => lv[i] > -90, 6);
+  const v = (x, z) => d[((z + half) / 6) * 101 + (x + half) / 6];
+  check('mitt i dammen: fulla vågor', v(0, 0) === 1);
+  check('vid stranden: nästan inga, och torrt: inga', v(30, 0) < 0.2 && v(36, 0) === 0, [v(30, 0), v(36, 0)]);
+  check('6 m ut från stranden: fulla', v(24, 0) === 1, v(24, 0));
 }
 
 console.log('3. Uppslag, nivåer och spegelns damm');
@@ -81,7 +84,11 @@ console.log('4. I spelet');
 {
   const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
         mobile = read('arcade_mobile.html'), i18n = read('i18n.js');
-  check('vattenbilden ritas med samma celler (WaterCore.paintMask) och samma regel som bollen', /WaterCore\.paintMask\(LR, segs, wetAt, imgData\.data\)/.test(water) && /tPosArr\[i \* 3 \+ 2\] < wz \+ 0\.1/.test(water) && !/startX = Math\.floor\(px - halfPPS\)/.test(water));
+  check('vattenbilden: en pixel per höjdpunkt, mitten på punkten, bilinjärt uppskalad, samma regel för våt punkt som bollen', /const pl = WaterCore\.maskPlacement\(segs, 4096\)/.test(water) && /imageSmoothingQuality = 'low'/.test(water) && /wCtx\.drawImage\(window\._waterFlagCanvas, pl\.dx, pl\.dy, pl\.dw, pl\.dh\)/.test(water) && /tPosArr\[i \* 3 \+ 2\] < wz \+ 0\.1/.test(water));
+  check('vattnet skärs vid hälften (alphaTest 0.5)', /alphaTest: 0\.5/.test(water) && !/alphaTest: 0\.05/.test(water));
+  check('läget och bollfysiken läser samma vattenandel (båda ställena i arcade.html)', (html.match(/let wSample = window\.waterSampleAt \? window\.waterSampleAt\(threeX, threeZ\) : null;\s*if \(WaterCore\.isWaterAt\(wSample, height\)\)/g) || []).length === 2 && !/waterHeight = window\.waterData\[idx\]/.test(html));
+  check('vågorna dämpas mot stranden', /window\._waterWaveDamp = WaterCore\.waveDamp\(/.test(water) && /Math\.sin\(t \* 2\.5 \+ phase \* 0\.3\) \* amp \* damp/.test(html));
+  check('en sparad JPEG-vattenbild ersätter inte den som ritas ur höjderna', /arr\.terrain_watermask && !\(window\.waterData && window\.waterData\.some\(v => v > -90\)\)/.test(load));
   check('water-core.js laddas före arcade-water.js', html.indexOf('<script src="water-core.js') > 0 && html.indexOf('<script src="water-core.js') < html.indexOf('<script src="arcade-water.js'));
   check('spegeln speglar i dammens nivå (WaterCore.levelNear över _waterLevels)', /window\._waterLevels = WaterCore\.levels\(/.test(water) && /waterY = WaterCore\.levelNear\(window\._waterLevels/.test(water));
   check('insjön får biomets waterColor, havet oceanColor; inget fast blått', /cfg\.oceanColor \|\| '#1e3a5f'\) : \(cfg\.waterColor \|\| '#38bdf8'\)/.test(water) && !/waterMat\.color\.setHex\(0x38bdf8\)/.test(water));
@@ -89,7 +96,7 @@ console.log('4. I spelet');
   check('strandkanten sparas med banan (båda sparningarna)', (save.match(/shoreStyle: window\.currentShoreStyle \|\| undefined/g) || []).length === 2);
   check('strandkanten laddas (SAND för en äldre bana) och återställs inte vid start', /window\.setShoreStyle\(\(arr\.theme_data && arr\.theme_data\.shoreStyle\) \|\| 'SAND', true\)/.test(load) && /window\.setShoreStyle\(window\.currentShoreStyle \|\| 'SAND', true\)/.test(water) && !/window\.setShoreStyle\('SAND'\);/.test(water));
   check('ett eget val av strandkant sparar banan, en laddning gör det inte', /if \(!quiet && window\.debounceSaveCourse\) window\.debounceSaveCourse\(\);/.test(water));
-  check('mobilsidan läser vattnet: WATER med samma regel, och bollen möter ytan', /<script src="water-core\.js/.test(mobile) && /if \(waterLookup && WaterCore\.isUnder\(window\.getTerrainHeight\(x, -y\), waterLookup\.levelAt\(x, -y\)\)\) return 'WATER';/.test(mobile) && /if \(type === 'WATER'\) \{ const lv = window\._waterLevelAt\(x, -y\); if \(lv !== null\) ty = lv; \}/.test(mobile));
+  check('mobilsidan läser vattnet: WATER med samma regel, och bollen möter ytan', /<script src="water-core\.js/.test(mobile) && /WaterCore\.sample\(x, z, waterGrid\.segs/.test(mobile) && /return WaterCore\.isWaterAt\(s, window\.getTerrainHeight\(x, z\)\) \? s\.level : null;/.test(mobile) && /if \(waterGrid && window\._waterLevelAt\(x, -y\) !== null\) return 'WATER';/.test(mobile) && /if \(type === 'WATER'\) \{ const lv = window\._waterLevelAt\(x, -y\); if \(lv !== null\) ty = lv; \}/.test(mobile) && /alphaTest: 0\.5/.test(mobile));
   check('mobilsidan ritar vattnet', /function addWaterSurface\(water, segs, type\)/.test(mobile) && /addWaterSurface\(waterArr, wSegs, mapData\.waterType\)/.test(mobile));
   check('vattennivåns text säger vad reglaget gör, på båda språken', (i18n.match(/"tb_watertable_hint"/g) || []).length === 2 && !/water appears where terrain is below this height/.test(html));
 }

@@ -7050,8 +7050,9 @@
                 // --- AUTOMATIC SHORELINE BANK (Sand / Mud / Stone) ---
                 if (uShoreBlend > 0.01) {
                     float waterVal = texture2D(uWaterMap, vUv).r;
-                    if (waterVal > 0.003) {
-                        float shoreFactor = smoothstep(0.003, 0.035, waterVal) * uShoreBlend;
+                    // the picture holds the wetness (the water is cut at 0.5): the band is the half metre or so outside the water's edge
+                    if (waterVal > 0.03) {
+                        float shoreFactor = smoothstep(0.03, 0.2, waterVal) * uShoreBlend;
                         diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor, shoreFactor);
                     }
                 }
@@ -8102,13 +8103,12 @@
         let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
         let biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
         
-        let waterHeight = -99;
-        if (window.waterData) {
-            waterHeight = window.waterData[idx];
-        }
-        if (waterHeight > -90 && height < waterHeight + 0.1) {
+        // water: at least half wet between the four grid points around, and the ground here under the surface (water-core.js), the
+        // same edge the water picture is cut at
+        let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
+        if (WaterCore.isWaterAt(wSample, height)) {
             biomeType = 'WATER';
-            height = waterHeight; 
+            height = wSample.level;
         }
         if (threeX < -TERRAIN_SIZE/2 || threeX > TERRAIN_SIZE/2 || threeZ < -TERRAIN_SIZE/2 || threeZ > TERRAIN_SIZE/2) {
             biomeType = 'OB';
@@ -11748,14 +11748,11 @@
         } else {
             biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
         }
-        let waterHeight = -99;
-        if (window.waterData) {
-            waterHeight = window.waterData[idx];
-        }
-        
-        if (waterHeight > -90 && height < waterHeight + 0.1) {
+        // water: the same edge as localGetTerrainAt and the water picture (water-core.js)
+        let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
+        if (WaterCore.isWaterAt(wSample, height)) {
             biomeType = 'WATER';
-            height = waterHeight; 
+            height = wSample.level;
         }
         return {
             z: height,
@@ -18138,7 +18135,9 @@ window.triggerExplosion = function(x, y, z) {
                         let baseZ = window.waterBaseZ[tIdx];
                         if (baseZ > -90) {
                             let phase = wArr[vi] * wdx + wArr[vi + 1] * wdy;
-                            wArr[vi + 2] = baseZ + Math.sin(t * 2.5 + phase * 0.3) * amp;
+                            // 0 at the shore, full 6 m out (WaterCore.waveDamp): a moving surface moved the edge on a gentle bank
+                            let damp = window._waterWaveDamp ? window._waterWaveDamp[vi / 3] : 1;
+                            wArr[vi + 2] = baseZ + Math.sin(t * 2.5 + phase * 0.3) * amp * damp;
                         }
                     }
                 }

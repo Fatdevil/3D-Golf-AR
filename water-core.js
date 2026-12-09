@@ -1,10 +1,13 @@
 // The drawn water's shared rules, without a browser (window.WaterCore; module.exports in node). Used by arcade.html (arcade-water.js) and
 // arcade_mobile.html, so the two pages agree on where the water is.
 //   - The water layer (terrain_heightmap.water, window.waterData) holds the water surface's height per terrain grid point, -99 where there is none.
-//   - A point is water when its nearest grid point has a surface and the ground there is below it + 0.1 m (localGetTerrainAt).
-//   - The water picture (the mask) fills the cell around each wet grid point: half a grid step each way, the same cell the nearest-point
-//     lookup gives it. Before 2026-12 the picture's cell ran from -0.5 to +1.5 steps, so the water showed about 1 m further out on two sides
-//     than the ball found it.
+//   - A grid point is wet when it has a surface and the ground at the point is below it + 0.1 m.
+//   - A position is water when the wetness there, the four surrounding grid points' wet flags interpolated (bilinear), is at least one half,
+//     and the ground at the position is below the surface + 0.1 m (sample + isWaterAt: localGetTerrainAt, physicsTerrainAt, the phone page).
+//   - The water picture (the mask) is that same interpolation: one pixel per grid point, its centre on the point (maskPlacement), scaled up
+//     smoothly (bilinear). The water mesh is cut at one half (alphaTest 0.5), so the water shows exactly where the ball finds it.
+//     Before 2026-12 the mesh was cut at 0.05 of a blurred picture whose cells ran from -0.5 to +1.5 grid steps: the water showed up to
+//     1.8 m further out than the ball found it.
 (function (root) {
     'use strict';
 
@@ -16,10 +19,30 @@
     // the ground at height `ground` is under water with the surface `level` (null / -99: no water)
     function isUnder(ground, level) { return hasWater(level) && ground < level + MARGIN; }
 
-    // The pixels [start, end) a wet grid point g (0..segs) covers in a picture of lr pixels, along one axis: its cell, centred on it.
-    function cellSpan(g, segs, lr) {
-        const pps = lr / segs;
-        return [Math.max(0, Math.floor((g - 0.5) * pps)), Math.min(lr, Math.ceil((g + 0.5) * pps))];
+    // The wetness at a world position (x, z: scene coordinates, the plate centred on 0): the wet flags of the four surrounding grid points
+    // interpolated, and the surface there (the wet corners' levels, weighted the same way; null when no corner is wet).
+    // wetAt(i): grid point i is wet; levelOf(i): its surface.
+    function sample(x, z, segs, size, wetAt, levelOf) {
+        const half = size / 2, step = size / segs, row = segs + 1;
+        const fx = Math.max(0, Math.min(segs, (x + half) / step)), fz = Math.max(0, Math.min(segs, (z + half) / step));
+        const ix = Math.min(segs - 1, Math.floor(fx)), iz = Math.min(segs - 1, Math.floor(fz));
+        const tx = fx - ix, tz = fz - iz, i0 = iz * row + ix;
+        const idx = [i0, i0 + 1, i0 + row, i0 + row + 1], wt = [(1 - tx) * (1 - tz), tx * (1 - tz), (1 - tx) * tz, tx * tz];
+        let wet = 0, lv = 0;
+        for (let k = 0; k < 4; k++) {
+            if (wt[k] > 0 && wetAt(idx[k])) { wet += wt[k]; lv += levelOf(idx[k]) * wt[k]; }
+        }
+        return { wet: wet, level: wet > 0 ? lv / wet : null };
+    }
+
+    // a sampled position is water: at least half wet, and the ground at the position (groundY) is under the surface + 0.1 m
+    function isWaterAt(s, groundY) { return !!s && s.wet >= 0.5 && s.level !== null && groundY < s.level + MARGIN; }
+
+    // Where a picture of (segs + 1)² pixels, one per grid point, goes on a canvas of px × px covering the plate, so that each pixel's centre
+    // lands on its grid point: drawn with bilinear smoothing, the canvas then holds the interpolated wetness (sample) everywhere.
+    function maskPlacement(segs, px) {
+        const s = px / segs;
+        return { dx: -0.5 * s, dy: -0.5 * s, dw: (segs + 1) * s, dh: (segs + 1) * s };
     }
 
     // The nearest grid point of a world position (x, z: three.js scene coordinates, the plate centred on 0), as an index into the layer.
@@ -42,23 +65,6 @@
                 return v > NONE ? v : null;
             }
         };
-    }
-
-    // The water picture as RGBA bytes (lr × lr): white and opaque where there is water, black and opaque elsewhere (the alpha mask reads
-    // the colour). wetAt(i) says whether grid point i is wet. Rows follow the grid's z, columns its x, like the painted map.
-    function paintMask(lr, segs, wetAt, out) {
-        const data = out || new Uint8ClampedArray(lr * lr * 4);
-        for (let j = 0; j < data.length; j += 4) { data[j] = 0; data[j + 1] = 0; data[j + 2] = 0; data[j + 3] = 255; }
-        const n = (segs + 1) * (segs + 1);
-        for (let i = 0; i < n; i++) {
-            if (!wetAt(i)) continue;
-            const sx = cellSpan(i % (segs + 1), segs, lr), sz = cellSpan(Math.floor(i / (segs + 1)), segs, lr);
-            for (let y = sz[0]; y < sz[1]; y++) {
-                const row = y * lr * 4;
-                for (let x = sx[0]; x < sx[1]; x++) { const k = row + x * 4; data[k] = 255; data[k + 1] = 255; data[k + 2] = 255; }
-            }
-        }
-        return data;
     }
 
     // The ponds' levels: each distinct surface height with the centre of its wet points (x, z in the scene) and how many there are.
@@ -88,8 +94,35 @@
         return best ? best.level : fallback;
     }
 
-    const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, cellSpan: cellSpan, indexAt: indexAt,
-                  createLookup: createLookup, paintMask: paintMask, levels: levels, levelNear: levelNear };
+    // Damping of the wind's waves at each vertex of the water mesh (wsegs × wsegs over the plate): 0 at the shore, 1 from `reach` m out.
+    // The waves move the surface up and down; at the shore that moved the line where water meets the ground (the edge "pumped").
+    function waveDamp(wsegs, segs, size, wetAt, reach) {
+        const step = size / segs, wstep = size / wsegs, row = segs + 1, r = Math.ceil(reach / step);
+        const out = new Float32Array((wsegs + 1) * (wsegs + 1));
+        for (let wz = 0; wz <= wsegs; wz++) {
+            for (let wx = 0; wx <= wsegs; wx++) {
+                const gx = Math.round(wx * wstep / step), gz = Math.round(wz * wstep / step);
+                if (!wetAt(gz * row + gx)) continue;
+                let best = reach;
+                for (let dz = -r; dz <= r; dz++) {
+                    const z = gz + dz;
+                    if (z < 0 || z > segs) continue;
+                    for (let dx = -r; dx <= r; dx++) {
+                        const x = gx + dx;
+                        if (x < 0 || x > segs) continue;
+                        const d = Math.hypot(dx, dz) * step;
+                        if (d < best && !wetAt(z * row + x)) best = d;
+                    }
+                }
+                out[wz * (wsegs + 1) + wx] = best / reach;
+            }
+        }
+        return out;
+    }
+
+    const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
+                  indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
+                  waveDamp: waveDamp };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.WaterCore = api;
 })(typeof window !== 'undefined' ? window : this);

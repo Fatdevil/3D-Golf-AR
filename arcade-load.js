@@ -1446,7 +1446,8 @@
                         img.src = arr.terrain_biomemap;
                     }
                     
-                    if(arr.terrain_watermask) {
+                    // the water picture is drawn from the water heights (rebuildWaterMask): a saved JPEG copy only for a course without them
+                    if(arr.terrain_watermask && !(window.waterData && window.waterData.some(v => v > -90))) {
                         let wImg = new Image();
                         wImg.onload = () => {
                             if (typeof wCtx !== 'undefined') wCtx.drawImage(wImg, 0, 0);
