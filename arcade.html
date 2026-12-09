@@ -23,7 +23,7 @@
 <script src="i18n.js?v=61"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=2"></script>
+<script src="prop-collision.js?v=3"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
@@ -39,7 +39,7 @@
 <script src="terrain-shells.js?v=74"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=21"></script>
+<script src="arcade-scene-engine.js?v=22"></script>
 <script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
@@ -4832,7 +4832,11 @@
     toonRock('moon_boulder_c', 'Månblock C (målat, kluvet)', 'moon-boulder-c', 1.34, 1.47, 0.1, Object.assign({ variantOf: 'moon_boulder' }, MOON));
     toonRock('moon_cliff', 'Månklippa (målad)', 'moon-cliff', 7.5, 3.6, 0.2, Object.assign({ variants: ['moon_cliff_b'] }, MOON));
     toonRock('moon_cliff_b', 'Månklippa B (målad, låg avsats)', 'moon-cliff-b', 5.07, 4.1, 0.2, Object.assign({ variantOf: 'moon_cliff' }, MOON));
-    toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4 }, MOON));
+    // its collider follows the tilted body and the fins (prop-collision.js segments; the points from build_moon_props.py's body axis, in
+    // the frame the game places the model in); radius stays for the grass's clearance round it
+    toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4,
+        physics: { type: 'segments', radius: 4, height: 12.65, solid: true,
+                   segs: [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }] } }, MOON));
     toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
     // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
     // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)

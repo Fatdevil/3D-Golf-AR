@@ -556,7 +556,7 @@
                 '  gl_FragColor = vec4(col, 1.0);',
                 '}'
             ].join('\n'),
-            depthWrite: false, fog: false
+            depthWrite: true, fog: false   // its opaque disc hides the stars behind it (they are further out, 14 km, and drawn after it)
         });
         const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 48, 24), earthMat);
         earthMesh.rotation.z = 0.41;   // the earth's tilt

@@ -44,13 +44,31 @@ check('no waste, nothing', W.compute({ size: 600, biome: 'DESERT', surfaceAt: fu
 console.log('In the game');
 check('the waste types are never-saved decor', /\['toon_cactus', 'waste_cactus'\]/.test(html) && /shoreDecor: true, physics: hard \? s0\.physics : \{\}, rockRadius/.test(html));
 check('only the cacti and the moon\'s wrecks are hard: stones, boulders and scrub let the ball through', /const hard = \/\^waste_\(cactus\|moon_rocket\|moon_lander\)\/\.test\(p\[1\]\);/.test(html));
-check('the moon\'s rocks, rocket and lander are in the catalogue, for the moon only', /toonRock\('moon_rocket', [^\n]*MOON\)\);/.test(html) && /const MOON = \{ biomes: \['MOON'\]/.test(html));
+check('the moon\'s rocks, rocket and lander are in the catalogue, for the moon only', /toonRock\('moon_rocket', [\s\S]{0,500}?MOON\)\);/.test(html) && /const MOON = \{ biomes: \['MOON'\]/.test(html));
 check('the cacti keep their solid cylinder', /ASSET_REGISTRY\.toon_cactus = [\s\S]{0,1200}?solid: true/.test(html) && /ASSET_REGISTRY\.toon_cactus_b = [\s\S]{0,1200}?solid: true/.test(html));
 check('the shore builds the list of hard decor', /root\._decorColliders = list\.filter\(/.test(shore));
 check('the ball is checked against the hard decor', /const dc = window\._decorColliders;[\s\S]{0,400}window\.propHitAt\(o, threeX, threeZ, z\)/.test(html));
 check('drawn with the shore plants', /root\.WasteDecor\.compute\(/.test(shore) && /TYPES\.concat\(root\.WasteDecor \? root\.WasteDecor\.TYPES : \[\]\)/.test(shore));
 check('rebuilt after the paint changes', /window\.rebuildRoughMask = function\(\) \{\s*if \(!window\.terrainBiomeData\) return;\s*if \(window\.ShorePlants\) window\.ShorePlants\.schedule\(\);/.test(html));
 check('the script is loaded before the shore plants', html.indexOf('<script src="arcade-waste-decor.js') > 0 && html.indexOf('<script src="arcade-waste-decor.js') < html.indexOf('<script src="arcade-shore.js'));
+
+console.log('The crashed rocket\'s collider');
+(function () {
+  const g = { window: null }; g.window = g;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8'), g);
+  const segs = [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }];
+  g.ASSET_REGISTRY = { R: { physics: { type: 'segments', radius: 4, height: 12.65, solid: true, segs: segs } } };
+  const o = { type: 'R', x: 100, z: 50, scale: 1, rot: 0 };
+  const at = function (x, y, z, rot) { o.rot = rot || 0; return g.propHitAt(o, o.x + x, o.z + z, y); };
+  const mid = at(0.6, 2.05, 1.4);
+  check('a ball on the tilted body hits it, hard', !!mid && mid.solid === true);
+  check('under the raised tail is empty', at(3.49, 1.0, 9.27) === null);
+  check('high above the body is empty', at(0.6, 8, 1.4) === null);
+  const c = Math.cos(1), s = Math.sin(1);   // turned 1 rad: the same body spot, turned with it (HitboxFit's turn)
+  const t = at(1.77 * c + 4.54 * s, 3.84, -1.77 * s + 4.54 * c, 1);
+  check('the collider turns with the rocket', !!t && t.solid === true && at(1.77, 3.84, 4.54, 1) === null && !!at(1.77, 3.84, 4.54, 0));
+  check('the rocket uses it in the game', /toonRock\('moon_rocket'[\s\S]{0,300}type: 'segments'/.test(html));
+})();
 
 console.log('Desert palettes');
 const ctx = { window: {} };
