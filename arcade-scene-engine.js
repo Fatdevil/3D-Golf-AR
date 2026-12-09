@@ -335,6 +335,7 @@
 
             // 6c. Stars
             updateStarsForTimeOfDay(hour);
+            updateEarth();   // the earth in the moon's sky
 
             // 6c2. The painted light's tints and gain (THE GOLDEN HOUR above)
             if (window.toonLightUniforms) {
@@ -483,6 +484,97 @@
         scene.add(starField);
         window._starOpacity = 0;
 
+        // ============================================================
+        // THE EARTH IN THE MOON'S SKY (2026-12)
+        // ============================================================
+        // A painted globe, larger than life (about 7 degrees across; the real one is 2), high in the moon's black sky: a deep blue
+        // sea, green and ochre land, white polar caps and swirls of cloud, lit by the sun (its phase follows the time of day: a
+        // crescent at dawn, a lit disc at noon), with a thin blue rim of air on its edge. It follows the camera like the stars and
+        // turns slowly. Only in the moon world (window._skyMoon). The texture is painted at start, no file.
+        const EARTH_DIST = 11000, EARTH_R = 680, EARTH_DIR = new THREE.Vector3(-0.55, 0.28, -0.72).normalize();
+        function _paintEarth() {
+            const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
+            const g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+            // a seeded value noise, wrapped in longitude
+            let seed = 7; const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+            const GN = 64, grid = []; for (let i = 0; i < GN * GN; i++) grid.push(rnd());
+            const vn = function (x, y) {
+                const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+                const at = function (a, b) { return grid[(((b % GN) + GN) % GN) * GN + (((a % GN) + GN) % GN)]; };
+                const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+                return (at(xi, yi) * (1 - sx) + at(xi + 1, yi) * sx) * (1 - sy) + (at(xi, yi + 1) * (1 - sx) + at(xi + 1, yi + 1) * sx) * sy;
+            };
+            const fbm0 = function (x, y, o) { let v = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { v += a * vn(x * f, y * f); a *= 0.5; f *= 2; } return v; };
+            // seamless round the globe: blended with itself one period (8 units of u) back
+            const fbm = function (x, y, o) { const P = 8, w = (((x % P) + P) % P) / P, xx = ((x % P) + P) % P; return fbm0(xx, y, o) * (1 - w) + fbm0(xx - P + 64, y, o) * w; };
+            for (let y = 0; y < H; y++) {
+                const lat = (y / H - 0.5) * Math.PI, cl = Math.abs(Math.sin(lat));
+                for (let x = 0; x < W; x++) {
+                    const u = x / W * 8, v = y / H * 4;   // (u: one period of the seamless noise round the globe)
+                    const land = fbm(u, v, 5) + 0.08 * Math.cos(lat * 2.0);
+                    const cloud = fbm(u + 3, v * 2.6 + 3, 5), band = 0.5 + 0.5 * Math.sin(lat * 6 + fbm(u + 5, v * 2, 3) * 4);
+                    let r, gg, b;
+                    if (land > 0.54) {   // land: green, drier and ochre in the dry belts, darker high up
+                        const dry = Math.max(0, Math.min(1, (fbm(u + 1, v * 3, 3) - 0.56) * 3.5)) * Math.max(0, 1 - Math.abs(cl - 0.42) * 3.2);   // deserts in the dry belts, here and there
+                        const hi = Math.min(1, (land - 0.54) * 4);
+                        r = 66 + dry * 120 - hi * 18; gg = 118 + dry * 40 - hi * 30; b = 54 + dry * 14 - hi * 10;
+                    } else {             // sea: deep blue, lighter in the shallows by the coasts
+                        const sh = Math.max(0, (land - 0.46) / 0.08);
+                        r = 22 + sh * 30; gg = 62 + sh * 60; b = 138 + sh * 50;
+                    }
+                    if (cl > 0.84 + (vn(u * 4, v * 4) - 0.5) * 0.08) { r = 236; gg = 242; b = 248; }   // the polar caps
+                    const cw = Math.max(0, Math.min(1, (cloud - 0.47 + 0.12 * band - 0.06) * 3.0)) * 0.92;   // swirls of cloud
+                    r += (250 - r) * cw; gg += (252 - gg) * cw; b += (255 - b) * cw;
+                    const k = (y * W + x) * 4; d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255;
+                }
+            }
+            g.putImageData(img, 0, 0);
+            const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+            if ('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+            return t;
+        }
+        const earthMat = new THREE.ShaderMaterial({
+            uniforms: { uMap: { value: null }, uSun: { value: new THREE.Vector3(0, 1, 0) } },
+            vertexShader: [
+                'varying vec2 vUv; varying vec3 vN; varying vec3 vV;',
+                'void main() {',
+                '  vUv = uv; vN = normalize(mat3(modelMatrix) * normal);',
+                '  vec4 w = modelMatrix * vec4(position, 1.0); vV = normalize(cameraPosition - w.xyz);',
+                '  gl_Position = projectionMatrix * viewMatrix * w;',
+                '}'
+            ].join('\n'),
+            fragmentShader: [
+                'uniform sampler2D uMap; uniform vec3 uSun; varying vec2 vUv; varying vec3 vN; varying vec3 vV;',
+                'void main() {',
+                '  vec3 n = normalize(vN); float l = dot(n, normalize(uSun));',
+                '  float day = smoothstep(-0.08, 0.25, l);',
+                '  vec3 c = texture2D(uMap, vUv).rgb;',
+                '  vec3 col = c * (0.05 + 1.05 * day);',
+                '  float rim = pow(1.0 - max(0.0, dot(n, normalize(vV))), 2.6);',
+                '  col += vec3(0.35, 0.62, 1.0) * rim * (0.25 + 0.95 * smoothstep(-0.25, 0.4, l));',
+                '  gl_FragColor = vec4(col, 1.0);',
+                '}'
+            ].join('\n'),
+            depthWrite: false, fog: false
+        });
+        const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R, 48, 24), earthMat);
+        earthMesh.rotation.z = 0.41;   // the earth's tilt
+        earthMesh.frustumCulled = false; earthMesh.visible = false; earthMesh.renderOrder = -900;
+        scene.add(earthMesh);
+        function updateEarth() {
+            const on = !!window._skyMoon;
+            if (on && !earthMat.uniforms.uMap.value) earthMat.uniforms.uMap.value = _paintEarth();
+            earthMesh.visible = on;
+            // where: low over the far end of the first hole, a little to the side (seen from its tee, behind the green)
+            const h = window.courseHoles && window.courseHoles[0], t = h && h.tees && (h.tees.yellow || Object.values(h.tees).filter(Boolean)[0]);
+            if (on && h && h.flag && t) {
+                const a = Math.atan2(h.flag.z - t.z, h.flag.x - t.x) + 0.32;
+                EARTH_DIR.set(Math.cos(a), 0.27, Math.sin(a)).normalize();
+            }
+            if (on && G.sunMesh) earthMat.uniforms.uSun.value.copy(G.sunMesh.position).normalize();
+        }
+        window.getEarthMesh = function () { return earthMesh; };
+
         function updateStarsForTimeOfDay(hour) {
             let opacity = 0;
             // (not before 19:30: at 19 the stars were pink specks in a sunset sky)
@@ -497,6 +589,10 @@
 
         // Twinkle — called from render loop
         window.animateStars = function() {
+            if (earthMesh.visible && typeof camera !== 'undefined' && camera) {   // the earth: far off, following the camera, turning slowly
+                earthMesh.position.copy(camera.position).addScaledVector(EARTH_DIR, EARTH_DIST);
+                earthMesh.rotation.y = performance.now() * 0.00002;
+            }
             if (window._starOpacity < 0.01) return;
             
             // Keep celestial sphere locked to camera so stars stay at astronomical distance
