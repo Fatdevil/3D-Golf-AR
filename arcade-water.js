@@ -285,6 +285,8 @@
         
         update(cam) {
             if (!this.enabled || !cam) return;
+            // no water on the plate (rebuildWaterMask found no pond): no second drawing of the scene for a mirror nobody sees
+            if (!window._waterLevels || !window._waterLevels.length) return;
             let waterY = (window.waterTableLevel != null) ? window.waterTableLevel : -2.0;
             // the slider only sets the height of new water: a pond drawn at another level (or on a hill) is mirrored in its own level.
             // The pond is the one nearest to where the camera looks (the view ray down to the water, at most 300 m; 150 m ahead when level).
@@ -397,11 +399,37 @@
     }
 
     // === WATER QUALITY & SHORELINE CONTROLLER FUNCTIONS ===
-    window.waterQuality = 'MED'; // Default: MED (Sky + Glint, 0% FPS loss)
+    // The water's quality is a graphics setting of the device, not of the course: the player's choice (OFF / MED / HIGH) is kept in
+    // localStorage (golf_water_q), default MED (sky and glint, no extra cost). HIGH (the true mirror) draws the whole scene a second time,
+    // so the automatic graphics level (arcade-auto-quality.js) caps it at MED from its level 3 (setWaterAutoCap): the player's choice stays
+    // stored and comes back when the level goes up again. window.waterQuality is the player's choice, window.waterQualityShown the one drawn.
+    const WATER_QUALITIES = ['OFF', 'MED', 'HIGH'];
+    window.waterQuality = (function () { let q = null; try { q = localStorage.getItem('golf_water_q'); } catch (e) { /* storage blocked */ } return WATER_QUALITIES.indexOf(q) >= 0 ? q : 'MED'; })();
+    window._waterAutoCap = window._waterAutoCap || null;   // the automatic level may have set it before this file loaded
     window.currentShoreStyle = 'SAND'; // Default: Sand #c2b082
 
-    window.setWaterQuality = function(quality) {
+    // the quality drawn: the player's, at most the automatic level's cap
+    function shownWaterQuality() {
+        const q = window.waterQuality, cap = window._waterAutoCap;
+        return (cap && WATER_QUALITIES.indexOf(q) > WATER_QUALITIES.indexOf(cap)) ? cap : q;
+    }
+
+    // the player's choice (the buttons; remember === false: not stored)
+    window.setWaterQuality = function (quality, remember) {
+        if (WATER_QUALITIES.indexOf(quality) < 0) quality = 'MED';
         window.waterQuality = quality;
+        if (remember !== false) { try { localStorage.setItem('golf_water_q', quality); } catch (e) { /* storage blocked: not remembered */ } }
+        applyWaterQuality();
+    };
+    // the automatic graphics level's cap (null: none)
+    window.setWaterAutoCap = function (cap) {
+        window._waterAutoCap = WATER_QUALITIES.indexOf(cap) >= 0 ? cap : null;
+        applyWaterQuality();
+    };
+
+    function applyWaterQuality() {
+        const chosen = window.waterQuality, quality = shownWaterQuality();
+        window.waterQualityShown = quality;
         let qVal = (quality === 'HIGH') ? 2.0 : (quality === 'OFF' ? 0.0 : 1.0);
         
         if (window.waterShaderUniforms) {
@@ -420,18 +448,18 @@
             }
         }
         
-        // Sync UI badges & buttons
-        let badgeText = (quality === 'HIGH') ? 'HIGH (Spegel)' : (quality === 'OFF' ? 'Av' : 'MED (Himmel)');
-        ['water-refl-badge', 'env-refl-badge'].forEach(id => {
-            let el = document.getElementById(id);
-            if (el) el.textContent = badgeText;
-        });
+        // the buttons show the player's choice; the badge what is drawn, and says so when the automatic level has lowered it
+        const tr = (k, fb) => (window.t && window.t(k) !== k) ? window.t(k) : fb;
+        let badgeText = (quality === 'HIGH') ? tr('gfx_water_badge_high', 'Spegel') : (quality === 'OFF' ? tr('gfx_water_badge_off', 'Av') : tr('gfx_water_badge_med', 'Himmel/glans'));
+        if (quality !== chosen) badgeText += ' · ' + tr('gfx_water_badge_capped', 'sänkt av automatisk grafik');
+        const badge = document.getElementById('env-refl-badge');
+        if (badge) badge.textContent = badgeText;
         
-        ['water-refl-btn-', 'env-refl-btn-'].forEach(prefix => {
+        ['env-refl-btn-'].forEach(prefix => {
             ['off', 'med', 'high'].forEach(key => {
                 let btn = document.getElementById(prefix + key);
                 if (!btn) return;
-                if (key.toUpperCase() === quality) {
+                if (key.toUpperCase() === chosen) {
                     btn.style.background = '#38bdf8';
                     btn.style.color = '#0f172a';
                     btn.style.borderColor = '#38bdf8';
@@ -444,7 +472,7 @@
                 }
             });
         });
-    };
+    }
 
     const SHORE_STYLES = ['SAND', 'MUD', 'STONE', 'OFF'];
     window.currentShoreWidth = 'MEDIUM';
@@ -548,7 +576,7 @@
     // Initialize default water quality and shoreline style
     // (a course that loaded meanwhile has set its own shore style: it is kept)
     setTimeout(() => {
-        window.setWaterQuality(window.waterQuality || 'MED');
+        applyWaterQuality();
         window.setShoreStyle(window.currentShoreStyle || 'SAND', true);
         window.setShoreWidth(window.currentShoreWidth || 'MEDIUM', true);
     }, 100);
@@ -569,7 +597,7 @@
         let segs = window.TERRAIN_SEGS;
         
         // The picture is the wetness the ball reads (WaterCore.sample): one pixel per grid point, white where the point is wet (the ground
-        // there below its surface + 0.1 m), drawn on the 4096 picture with each pixel's centre on its grid point (maskPlacement) and bilinear
+        // there below its surface + 0.1 m), drawn on the water picture (1024, WATER_MASK_PX) with each pixel's centre on its grid point (maskPlacement) and bilinear
         // smoothing. The water mesh is cut at one half (alphaTest 0.5) and localGetTerrainAt calls a position water from one half, so the
         // edge the player sees is the edge the ball finds.
         const G = segs + 1;
@@ -608,9 +636,9 @@
         if (window.terrainShaderUniforms && window.terrainShaderUniforms.uShoreStep) window.terrainShaderUniforms.uShoreStep.value = stepM;
         window._waterWaveDamp = WaterCore.waveDamp(WATER_SEGS, segs, window.TERRAIN_SIZE || 600, wetAt, 6);
 
-        const pl = WaterCore.maskPlacement(segs, 4096);
+        const maskPx = wCtx.canvas.width, pl = WaterCore.maskPlacement(segs, maskPx);
         wCtx.fillStyle = '#000000';
-        wCtx.fillRect(0, 0, 4096, 4096);
+        wCtx.fillRect(0, 0, maskPx, maskPx);
         wCtx.imageSmoothingEnabled = true;
         wCtx.imageSmoothingQuality = 'low';   // bilinear: the canvas then holds the interpolated wetness (the higher qualities filter wider)
         wCtx.drawImage(window._waterFlagCanvas, pl.dx, pl.dy, pl.dw, pl.dh);
@@ -620,5 +648,4 @@
         // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
         if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
-        window._waterMaskDirty = true;
     }

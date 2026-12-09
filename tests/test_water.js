@@ -84,7 +84,7 @@ console.log('4. I spelet');
 {
   const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
         mobile = read('arcade_mobile.html'), i18n = read('i18n.js');
-  check('vattenbilden: en pixel per höjdpunkt, mitten på punkten, bilinjärt uppskalad, samma regel för våt punkt som bollen', /const pl = WaterCore\.maskPlacement\(segs, 4096\)/.test(water) && /imageSmoothingQuality = 'low'/.test(water) && /wCtx\.drawImage\(window\._waterFlagCanvas, pl\.dx, pl\.dy, pl\.dw, pl\.dh\)/.test(water) && /tPosArr\[i \* 3 \+ 2\] < wz \+ 0\.1/.test(water));
+  check('vattenbilden: en pixel per höjdpunkt, mitten på punkten, bilinjärt uppskalad, samma regel för våt punkt som bollen', /const maskPx = wCtx\.canvas\.width, pl = WaterCore\.maskPlacement\(segs, maskPx\)/.test(water) && /imageSmoothingQuality = 'low'/.test(water) && /wCtx\.drawImage\(window\._waterFlagCanvas, pl\.dx, pl\.dy, pl\.dw, pl\.dh\)/.test(water) && /tPosArr\[i \* 3 \+ 2\] < wz \+ 0\.1/.test(water));
   check('vattnet skärs vid hälften (alphaTest 0.5)', /alphaTest: 0\.5/.test(water) && !/alphaTest: 0\.05/.test(water));
   check('läget och bollfysiken läser samma vattenandel (båda ställena i arcade.html)', (html.match(/let wSample = window\.waterSampleAt \? window\.waterSampleAt\(threeX, threeZ\) : null;\s*if \(WaterCore\.isWaterAt\(wSample, height\)\)/g) || []).length === 2 && !/waterHeight = window\.waterData\[idx\]/.test(html));
   check('vågorna dämpas mot stranden', /window\._waterWaveDamp = WaterCore\.waveDamp\(/.test(water) && /Math\.sin\(t \* 2\.5 \+ phase \* 0\.3\) \* amp \* damp/.test(html));
@@ -130,6 +130,21 @@ console.log('5. Målat vatten och målad strandkant (steg 3)');
   check('strandkantens färg kommer från biomet, inga fasta färger', /window\.applyShoreColor = function/.test(water) && !/0xd4c4a0|0x8b7355|0x7a7a7a/.test(water));
   check('bredden sparas med banan (båda sparningarna) och laddas (MEDIUM för en äldre bana)', (save.match(/shoreWidth: window\.currentShoreWidth \|\| undefined/g) || []).length === 2 && /window\.setShoreWidth\(\(arr\.theme_data && arr\.theme_data\.shoreWidth\) \|\| 'MEDIUM', true\)/.test(load));
   check('knapparna Smal/Mellan/Bred finns, på båda språken', ['NARROW', 'MEDIUM', 'WIDE'].every(k => html.includes("water-shorew-btn-" + k.toLowerCase() + '" onclick="setShoreWidth(\'' + k + '\')')) && ['tb_shore_width', 'tb_width_narrow', 'tb_width_medium', 'tb_width_wide'].every(k => (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2));
+}
+
+console.log('6. Inställningar och minne (steg 4)');
+{
+  const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
+        aq = read('arcade-auto-quality.js'), i18n = read('i18n.js');
+  check('vattenbilden är 1024 × 1024 (inte 4096)', /const WATER_MASK_PX = 1024;/.test(html) && /waterCanvas\.width = WATER_MASK_PX; waterCanvas\.height = WATER_MASK_PX;/.test(html) && !/wCtx\.fillRect\(0, ?0, ?4096, ?4096\)/.test(html + load + water));
+  check('en gammal sparad 4096-vattenbild skalas ned när den läses', /wCtx\.drawImage\(wImg, 0, 0, wCtx\.canvas\.width, wCtx\.canvas\.height\)/.test(load));
+  check('ingen JPEG av vattenbilden vid sparning (servern sparade den aldrig)', !/terrain_watermask:/.test(save) && !/wCtx\.canvas\.toDataURL/.test(save));
+  check('vattenkvaliteten är spelarens grafikval: sparas på enheten, inte med banan', /localStorage\.setItem\('golf_water_q', quality\)/.test(water) && /localStorage\.getItem\('golf_water_q'\)/.test(water) && !/waterQuality/.test(save));
+  check('knapparna ligger i grafikmenyn, inte i vattenverktyget', ['off', 'med', 'high'].every(k => html.includes('id="env-refl-btn-' + k + '"')) && !/id="water-refl-btn-/.test(html) && html.indexOf('id="env-refl-btn-high"') > html.indexOf('id="env-grass-group"'));
+  check('automatisk grafik sänker spegeln till himmel/glans från nivå 3, aldrig uppåt', /water: null \},\s*\{[^}]*water: null \},\s*\{[^}]*water: 'MED' \},\s*\{[^}]*water: 'MED' \},\s*\{[^}]*water: 'MED' \}/.test(aq) && /root\.setWaterAutoCap\(L\.water\)/.test(aq));
+  check('taket är ett tak: spelarens val ligger kvar, det ritade är det lägsta av de två', /cap && WATER_QUALITIES\.indexOf\(q\) > WATER_QUALITIES\.indexOf\(cap\)\) \? cap : q/.test(water) && /window\.waterQualityShown === 'HIGH' && window\._planarWaterReflector/.test(html));
+  check('spegeln ritar inget när plattan saknar vatten', /if \(!window\._waterLevels \|\| !window\._waterLevels\.length\) return;/.test(water));
+  check('grafikmenyns vattentexter finns på båda språken', ['env_water_q', 'env_water_q_hint', 'tb_mirror_moved', 'gfx_water_badge_capped'].every(k => (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2));
 }
 
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\n✅ All water checks passed');

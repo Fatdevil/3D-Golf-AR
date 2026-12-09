@@ -76,7 +76,7 @@
                 if (window.syncWaterVisual) window.syncWaterVisual();
                 if (typeof wCtx !== 'undefined') {
                     wCtx.fillStyle = '#000000';
-                    wCtx.fillRect(0, 0, 4096, 4096);
+                    wCtx.fillRect(0, 0, wCtx.canvas.width, wCtx.canvas.height);
                     if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                 }
             }
@@ -131,7 +131,7 @@
                         }
                         if (typeof wCtx !== 'undefined') {
                             wCtx.fillStyle = '#000000';
-                            wCtx.fillRect(0, 0, 4096, 4096);
+                            wCtx.fillRect(0, 0, wCtx.canvas.width, wCtx.canvas.height);
                             if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                         }
 
@@ -211,7 +211,7 @@
         }
         if (typeof wCtx !== 'undefined') {
             wCtx.fillStyle = '#000000';
-            wCtx.fillRect(0, 0, 4096, 4096);
+            wCtx.fillRect(0, 0, wCtx.canvas.width, wCtx.canvas.height);
         }
 
         // Base ground color re-fill based on biome
@@ -1376,7 +1376,7 @@
                     // Clear water mask to black (no water visible)
                     if (typeof wCtx !== 'undefined') {
                         wCtx.fillStyle = '#000000';
-                        wCtx.fillRect(0, 0, 4096, 4096);
+                        wCtx.fillRect(0, 0, wCtx.canvas.width, wCtx.canvas.height);
                         if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                     }
                     
@@ -1451,7 +1451,7 @@
                     if(arr.terrain_watermask && !(window.waterData && window.waterData.some(v => v > -90))) {
                         let wImg = new Image();
                         wImg.onload = () => {
-                            if (typeof wCtx !== 'undefined') wCtx.drawImage(wImg, 0, 0);
+                            if (typeof wCtx !== 'undefined') wCtx.drawImage(wImg, 0, 0, wCtx.canvas.width, wCtx.canvas.height);   // saved at 4096 before 2026-12
                             if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                         };
                         wImg.src = arr.terrain_watermask;

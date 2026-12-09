@@ -1102,6 +1102,12 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
   - *Bredd:* Smal 0,5 / Mellan 1 / Bred 2 m (`setShoreWidth`, knapparna `water-shorew-btn-*`), sparas i `theme_data.shoreWidth` (Mellan för äldre banor).
   - *Gräsets tuvor* (`terrain-shells.js`) håller sig utanför bandet: gränsen är `uShoreCut` (`window.shoreCutUniform` = `WaterCore.shoreCut(bredd)`) i stället för fasta 0,05.
   - Inte gjort: mobilsidan har fortfarande en enfärgad vattenyta, och strandväxterna följer inte vattnets färgband.
+- **Steg 4: inställningar och minne.**
+  - *Vattenbilden* är 1024 × 1024 (`WATER_MASK_PX` i `arcade.html`), inte 4096. Den bär bara 601² höjdpunkter, så 4096 gav inget mer men tog 16 gånger minnet (ca 140 MB med kopian på grafikkortet och mipmaps). Uppmätt runt en damm: bild och boll skiljer på 16 av 3 720 punkter, högst 0,04 m. Allt som ritar på `wCtx` läser storleken från `wCtx.canvas.width`.
+  - *Ingen JPEG-kopia vid sparning:* `terrain_watermask` skickades med varje sparning men servern lade den aldrig i databasen (den finns inte i INSERT/UPDATE). Bilden ritas alltid ur vattenhöjderna. En gammal kopia som ändå finns i en bana läses fortfarande, nedskalad, men bara för en bana utan vattenhöjder.
+  - *Vattenkvaliteten* (Av / Himmel & glans / Äkta spegel) är en grafikinställning för enheten, inte för banan: `localStorage` `golf_water_q`, Himmel & glans från början. Knapparna ligger i grafikmenyn (Miljö → 3D-Gräs & Partiklar, under ground detail, `env-refl-btn-*`). Vattenverktyget har bara en rad som pekar dit.
+  - *Automatisk grafik* (`arcade-auto-quality.js`, `water` i `LEVELS`) sänker Äkta spegel till Himmel & glans från nivå 3 med `setWaterAutoCap`. Det är ett tak som för tuvorna: spelarens val (`window.waterQuality`) ligger kvar och kommer tillbaka när nivån går upp. Det som ritas är `window.waterQualityShown`, och etiketten säger "sänkt av automatisk grafik" när de skiljer sig. Spegeln slås aldrig på av den automatiska grafiken.
+  - *Spegeln* ritar ingenting på en platta utan vatten (`_waterLevels` tom).
 - Test: `tests/test_water.js`.
 
 ## Terrängens rutnät: samma på alla enheter (2026-11)

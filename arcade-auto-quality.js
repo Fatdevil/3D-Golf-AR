@@ -8,6 +8,8 @@
  *   4  ground detail off, the 2D trees thinned to 60 %, the 3D grass at most LOW, the 2D grass at most LOW, the trees on the plate
  *      drawn as cards from 105 m instead of 150 m
  *   5  pixel ratio 1, the 2D trees at 40 %, the 3D grass off, the trees on the plate as cards from 75 m
+ * From level 3 the water's true mirror (HIGH, which draws the whole scene a second time) is capped at sky & glint (MED): a cap, like the
+ * tufts', so the player's choice (golf_water_q, arcade-water.js) comes back when the level goes up again. The mirror is never turned on.
  * (the 3D grass level, grass, is kept in the table but no longer drawn: the layered grass was removed.) The tuft level is a cap on the player's choice, not a choice of its own: the player's level stays stored and comes back
  * when the level goes up again (setGrassAutoCap, terrain-shells.js setCardCap). The 2D grass is never turned on by this.
  * Bloom (PostFX HIGH) is never chosen by it: it is the player's. An option the player has set (golf_post_q, golf_ground_detail in
@@ -29,11 +31,11 @@
     const LEVELS = [
         // grass: the highest 3D grass level (null: the player's), cards: the highest 2D grass level, far: the distance at which the trees
         // on the plate turn into cards, as a share of its normal 150 m
-        { post: 'LOW', detail: true,  pixel: Infinity, veg: 1,   grass: null,  cards: null,  far: 1 },
-        { post: 'OFF', detail: true,  pixel: Infinity, veg: 1,   grass: null,  cards: null,  far: 1 },
-        { post: 'OFF', detail: true,  pixel: 1.25,     veg: 1,   grass: null,  cards: null,  far: 1 },
-        { post: 'OFF', detail: false, pixel: 1.25,     veg: 0.6, grass: 'LOW', cards: 'LOW', far: 0.7 },
-        { post: 'OFF', detail: false, pixel: 1,        veg: 0.4, grass: 'OFF', cards: 'LOW', far: 0.5 }
+        { post: 'LOW', detail: true,  pixel: Infinity, veg: 1,   grass: null,  cards: null,  far: 1,   water: null },
+        { post: 'OFF', detail: true,  pixel: Infinity, veg: 1,   grass: null,  cards: null,  far: 1,   water: null },
+        { post: 'OFF', detail: true,  pixel: 1.25,     veg: 1,   grass: null,  cards: null,  far: 1,   water: 'MED' },
+        { post: 'OFF', detail: false, pixel: 1.25,     veg: 0.6, grass: 'LOW', cards: 'LOW', far: 0.7, water: 'MED' },
+        { post: 'OFF', detail: false, pixel: 1,        veg: 0.4, grass: 'OFF', cards: 'LOW', far: 0.5, water: 'MED' }
     ];
     const WINDOW_MS = 3000, SETTLE_MS = 1500, HITCH_MS = 250, MIN_FRAMES = 5;
     const SLOW_MS = 1000 / 45, SMOOTH_MS = 1000 / 57, SMOOTH_P90 = 21, SMOOTH_WINDOWS = 3, BLOCK_MS = 60000;
@@ -110,6 +112,8 @@
         if (root.SurroundVeg && root.SurroundVeg.setAutoScale) root.SurroundVeg.setAutoScale(L.veg);
         if (typeof root.setGrassAutoCap === 'function') root.setGrassAutoCap(L.grass, L.cards);
         root._autoCardFar = L.far;
+        // the water's mirror: a cap on the player's choice (arcade-water.js may load after the first apply: then it reads _waterAutoCap)
+        if (typeof root.setWaterAutoCap === 'function') root.setWaterAutoCap(L.water); else root._waterAutoCap = L.water;
         store('golf_auto_q', String(level + 1));
         syncUI();
     }
