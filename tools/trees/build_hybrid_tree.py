@@ -32,7 +32,7 @@ TMP = os.environ.get('TREE_TMP') or tempfile.mkdtemp(prefix='tree_')
 os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
-NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
+NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
         'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
@@ -1362,6 +1362,9 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     if sp == 'toonbirch':
         T, extra = grow_birch(random.Random(SEED * 17 + len('birch')))     # the birch's trunk and branches
         cards = toon_birch_cards2
+    elif sp == 'toonpine':
+        T, extra = grow_pine(random.Random(SEED * 17 + len('pine')))       # the realistic pine's trunk and boughs
+        cards = toon_pine_cards2
     elif sp == 'toonleaf':
         T, extra = grow_leaftree(rnd)
         cards = toon_leaf_cards2
@@ -1728,13 +1731,16 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=N
                     uu = (u - 0.08) / 0.92
                     lobe = 0.72 + 0.28 * abs(math.cos(uu * math.pi * 2.5))
                     return L * (k + 0.04) * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.6 * (0.8 + 0.3 * uu) * lobe
+            elif shape == 'needle':                      # a pine needle: long and thin, pointed at both ends
+                def width(u, L=L):
+                    return L * 0.045 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.6
             else:
                 def width(u, L=L, k=k):
                     if u < 0.07:
                         return L * 0.02
                     uu = (u - 0.07) / 0.93
                     return L * k * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.7 * (1.15 - 0.45 * uu)
-            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape in ('oak', 'birch') else 8, nv=4, cup=0.0)
+            leaf = strip_leaf(L, width, _leaf_col(lv, shade), nu=12 if shape in ('oak', 'birch') else (5 if shape == 'needle' else 8), nv=4, cup=0.0)
             place_leaf(V, F, C, leaf, Vector((p.x, p.y, 0.4 + 0.002 * i)) - dirv * L * 0.45, dirv, 0.0)
         if extra:                                        # drawn on top of every leaf (the flowering bush's blossoms)
             extra(V, F, C, rnd, 0.4 + 0.002 * n + 0.01)
@@ -1773,6 +1779,38 @@ def birch_masses(tips, rnd, k=11):
 def toon_birch_cards2(tips, rnd):
     """The birch's lumps filled as the lush tree's crown, each a little taller than wide (squash 1.25)."""
     return toon_dense_cards(birch_masses(tips, rnd), rnd, density=24.0, size=(1.15, 1.45), depth_k=1.0, low_k=0.05, squash=1.25)
+
+
+# A painted Scots pine (--species=toonpine → toon-pine.glb, 2026-12), in the rebuilt birch's way: the realistic pine's skeleton (a tall
+# bare trunk with dead stubs, whorls of near-level boughs high up), its branch tips grouped into flat pads (k-means, wider than tall),
+# each pad filled with small sprays of needles in tufts, four levels of light baked in, a cool blue-green. Orange-brown bark, greyer
+# and darker low down.
+PINE_LEVELS = (('#0e221f', '#142e2a', '#1a3833'), ('#1a3b34', '#224a40', '#2b5a4c'),
+               ('#2b5946', '#366b53', '#437f62'), ('#447853', '#558b61', '#6aa072'))
+
+
+def render_pine_spray(variant, path):
+    leaf_spray(path, 9700, PINE_LEVELS, variant, 110, (0.2, 0.27), 0.16, 'needle')
+
+
+def toon_pine_cards2(tips, rnd):
+    """The pine's tips grouped into 9 pads, each flatter than wide (squash 0.62): the cloud-like layered crown of an old pine."""
+    return toon_dense_cards(birch_masses(tips, rnd, k=9), rnd, density=15.0, size=(1.6, 2.0), depth_k=1.0, low_k=0.05, squash=0.62)
+
+
+def make_toon_pine_bark():
+    """Flat orange-brown (the pine's upper trunk) with darker grey-brown plates; v runs along the trunk."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(53)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.62, 0.36, 0.22], np.float32)
+    plate = np.array([0.36, 0.25, 0.19], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    p = vn(10, 4)
+    img[p < 0.42] = plate
+    img[(p >= 0.42) & (vn(40, 6) > 0.72)] = base * 1.12
+    return save_bark(img, 'toonpine')
 
 
 # The spruces rebuilt (2026-12): the same boughs and the same painted needles, but the atlas's four cells are four levels of light (the
@@ -2663,6 +2701,7 @@ def build_toon_shore(sp):
 
 TOON_DEF = {
     'toonbirch': dict(render=render_birch_spray, bark=make_toon_birch_bark, H=13.0),
+    'toonpine': dict(render=render_pine_spray, bark=make_toon_pine_bark, H=16.0),
     'toonspruce': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=15.0),
     'toonspruceb': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=16.5),
     'toonsprucec': dict(render=render_toon_spruce_bough, bark=make_toon_spruce_bark, H=13.5),
@@ -2781,7 +2820,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

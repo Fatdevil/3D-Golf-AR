@@ -4632,6 +4632,15 @@
         crownShade: true, faceCards: true,   // (2026-12) fuller from above: no hanging card is seen edge-on
         physics: {"type":"profile","height":13,"reach":4.109,"crownY":2.167,"trunk":{"r":0.149,"cx":-0.42,"cz":0.091,"h":3,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.083,"r":0.252,"cx":-0.444,"cz":0.093},{"y0":1.083,"y1":2.167,"r":1.098,"cx":-0.298,"cz":-0.316},{"y0":2.167,"y1":3.25,"r":1.956,"cx":-0.328,"cz":0.093},{"y0":3.25,"y1":4.333,"r":2.661,"cx":-0.786,"cz":0.02},{"y0":4.333,"y1":5.417,"r":2.951,"cx":-0.313,"cz":-0.099},{"y0":5.417,"y1":6.5,"r":3.104,"cx":-0.117,"cz":-0.037},{"y0":6.5,"y1":7.583,"r":3.507,"cx":-0.29,"cz":0.268},{"y0":7.583,"y1":8.667,"r":3.607,"cx":-0.258,"cz":0.186},{"y0":8.667,"y1":9.75,"r":3.697,"cx":-0.075,"cz":0.405},{"y0":9.75,"y1":10.833,"r":3.454,"cx":-0.258,"cz":0.104},{"y0":10.833,"y1":11.917,"r":3.206,"cx":-0.074,"cz":-0.313},{"y0":11.917,"y1":13,"r":2.937,"cx":0.002,"cz":-0.205}]}
     };
+    // A painted Scots pine (2026-12), built in the rebuilt birch's way: a tall bare orange-brown trunk with dead stubs, whorls of near-level
+    // boughs high up, the crown flat pads of small needle tufts with four levels of light baked in (a cool blue-green). Each card faces the
+    // camera with a turn of its own (cardSpin: the tufts are round). autoVeg false, used when picked or placed.
+    window.ASSET_REGISTRY.toon_pine = {
+        icon: '🌲', name: 'Tall (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-pine.glb?v=1', thumbnail: 'trees/toon-pine-thumb.webp?v=1',
+        targetHeight: 16, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.43, createdAt: '2026-12-09', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":16,"reach":5.416,"crownY":5.333,"trunk":{"r":0.24,"cx":0.187,"cz":0.088,"h":6.75,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.333,"r":0.385,"cx":0.123,"cz":0.163},{"y0":1.333,"y1":2.667,"r":0.274,"cx":0.167,"cz":0.128},{"y0":2.667,"y1":4,"r":0.254,"cx":0.177,"cz":0.098},{"y0":4,"y1":5.333,"r":0.289,"cx":0.192,"cz":0.007},{"y0":5.333,"y1":6.667,"r":2.32,"cx":-1.838,"cz":0.224},{"y0":6.667,"y1":8,"r":4.585,"cx":-0.575,"cz":-0.6},{"y0":8,"y1":9.333,"r":4.884,"cx":0.099,"cz":-0.12},{"y0":9.333,"y1":10.667,"r":4.738,"cx":0.079,"cz":0.123},{"y0":10.667,"y1":12,"r":3.696,"cx":-0.241,"cz":-0.152},{"y0":12,"y1":13.333,"r":3.887,"cx":-0.161,"cz":0},{"y0":13.333,"y1":14.667,"r":3.369,"cx":0.7,"cz":0.497},{"y0":14.667,"y1":16,"r":2.263,"cx":-0.113,"cz":-0.515}]}
+    };
     window.ASSET_REGISTRY.toon_spruce = {
         icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=3', thumbnail: 'trees/toon-spruce-thumb.webp?v=3',
         targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon',

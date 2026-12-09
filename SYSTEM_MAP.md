@@ -567,6 +567,10 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 - De gamla klumpfunktionerna (`render_toon_birch_clump`, `birch_leaf_shape`, `toon_birch_cards`, `TOON_BIRCH_TONES`, `TOON_SPRUCE_TONES`) är borttagna.
 
 
+### Målad tall (`--species=toonpine` → `trees/toon-pine.glb`, `toon_pine`, 2026-12)
+- Byggd som den ombyggda björken: den realistiska tallens skelett (`grow_pine`: hög kal stam med döda grenstumpar, kransar av nästan vågräta grenar högt upp). Grentopparna grupperas i 9 platta kuddar (`birch_masses` k=9, `squash` 0.62) som fylls med kort av barrtofsar (`leaf_spray` med formen `'needle'`: långa smala barr i en stjärna), fyra ljusnivåer inbakade, sval blågrön (`PINE_LEVELS`). Orangebrun bark med gråbruna plattor (`make_toon_pine_bark`).
+- Registret: `cardSpin` (tofsarna är runda), `faceCards`, `crownShade`, krockform med stammen ur veden. 2 071 trianglar, 0,43 MB.
+
 ### Skogen runt banan i målad stil (`arcade-surround-veg.js`, 2026-12)
 - **Bältet följer stilen.** I målad stil (`toonWorldUniform`, standard) sås skogen runt banan (`FOREST`, `SPARSE`) ur en fast blandning målade träd när banan inte har egna träd: `toon_lush` 3, `toon_lush_b` 2, `toon_leaf_dense` 2, `toon_spruce` 1 (`TOON_FOREST`). I `SNOW`/`WINTER` granar A/B/C och en björk (`TOON_FOREST_WINTER`). Biomets palett färgar dem som de placerade träden, så hösten blir röd. I realistisk stil gäller det gamla: bibliotekets träd utom de med `autoVeg: false`.
 - **Palmer och öken** tar typer av stilen i bruk (`styled`), annars alla: målad palm och målade kaktusar i målad stil. Öknen tar kaktusarna först och aldrig den blommande busken (förut kom de tre första buskarna med och kaktusarna aldrig).
