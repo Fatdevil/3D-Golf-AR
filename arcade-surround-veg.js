@@ -154,6 +154,34 @@
     }
 
     // ---- the belt -----------------------------------------------------------------------------------------------------------------------
+    // The forest's shape (2026-12): a forest is not trees spread evenly (that read as an orchard, a savanna from above). A smooth noise
+    // over the ground makes groves and clearings: a tree is kept with KEEP times the grove's strength there (0 in a clearing, 1 in a
+    // grove). Next to the plate the forest closes into a wall (EDGE m deep), and trees are bigger inside a grove. The kinds of tree stand
+    // in clumps: each type has a noise of its own that raises its weight where it is high (CLUMP), so the spruces stand together among
+    // the birches instead of one by one. More candidates (CAND_K) make up for the clearings, so a belt keeps about as many trees.
+    const GROVE_M = 150, GROVE_FINE_M = 45, EDGE = 45, CLUMP = 2.4, CLUMP_M = 60, CAND_K = 3.6;
+    function hash2(s, i, j) { let h = (Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) + Math.imul(s | 0, 2147483587)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+    function noise2(s, x, y) {
+        const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+        const a = hash2(s, i, j), b = hash2(s, i + 1, j), c = hash2(s, i, j + 1), d = hash2(s, i + 1, j + 1);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+    function smooth(e0, e1, x) { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+    // the grove's strength at x, z (0-1), d m out from the plate's edge; the forest's edge wall only where a forest grows
+    function grove(seed, x, z, d, veg) {
+        const nz = noise2(seed * 31 + 7, x / GROVE_M, z / GROVE_M) * 0.65 + noise2(seed * 31 + 8, x / GROVE_FINE_M, z / GROVE_FINE_M) * 0.35;
+        let g = smooth(0.42, 0.62, nz);
+        if (veg === 'FOREST' || veg === 'CUSTOM') g = Math.max(g, Math.exp(-Math.max(0, d) / EDGE));
+        return g;
+    }
+    // one type of the pool at x, z: its weight raised where its own noise is high, so each kind stands in clumps
+    function clumpPick(seed, pool, x, z, which) {
+        const ws = pool.map(function (p, k) { return p.w * Math.exp(CLUMP * (noise2(seed * 53 + 101 + k, x / CLUMP_M, z / CLUMP_M) - 0.5) * 2); });
+        let tot = 0; ws.forEach(function (w) { tot += w; });
+        let acc = which * tot;
+        for (let k = 0; k < pool.length; k++) { acc -= ws[k]; if (acc <= 0) return pool[k].type; }
+        return pool[pool.length - 1].type;
+    }
     function rng(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
     // the side whose weight is largest at x, z (as the surround plane's shader: E is +x, S is +z, W is -x, N is -z)
     function sideAt(x, z) {
@@ -216,18 +244,20 @@
         const r = rng(cfg.seed || 1);
         const per = {};   // type -> side -> [x, z, s, rnd]
         let n = 0;
-        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * Math.max(0, cfg.density) * autoScale));
+        const seed = cfg.seed || 1;
+        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * CAND_K * Math.max(0, cfg.density) * autoScale));
         for (let i = 0; i < candidates && n < MAX_TREES; i++) {
             const x = (r() * 2 - 1) * outer, z = (r() * 2 - 1) * outer, keep = r(), which = r(), sc = r(), tint = r();
             if (Math.abs(x) < half && Math.abs(z) < half) continue;
             const side = sideAt(x, z), v = sideVeg[side];
-            if (v === 'NONE' || !pools[v] || !pools[v].length || keep > (KEEP[v] || 0.5)) continue;
+            if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
+            const g = grove(seed, x, z, Math.max(Math.abs(x), Math.abs(z)) - half, v);
+            if (keep > (KEEP[v] || 0.5) * g) continue;
             const pool = pools[v];
-            let tot = 0; pool.forEach(function (p) { tot += p.w; });
-            let acc = which * tot, t = pool[pool.length - 1].type;
-            for (let k = 0; k < pool.length; k++) { acc -= pool[k].w; if (acc <= 0) { t = pool[k].type; break; } }
+            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
-            (byType[side] || (byType[side] = [])).push([x, z, 0.75 + sc * 0.55, tint, 0]);
+            // bigger in the middle of a grove (older trees), smaller at its fringe and out in a clearing
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, 0]);
             n++;
         }
         // the OB areas on the plate (their own random stream: changing the belt does not move them)
@@ -415,7 +445,7 @@
     const api = {
         SIDES: SIDES, VEG: VEG,
         config: function () { return clone(cfg); },
-        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld,
+        vegOf: vegOf, poolFor: poolFor, sideAt: sideAt, toonWorld: toonWorld, grove: grove, clumpPick: clumpPick,
         meshes: function () { return meshes.slice(); },
         count: function () { let c = 0; meshes.forEach(function (m) { const u = m.userData.surroundVeg; if (!u.top && !u.shadow) c += m.count; }); return c; },
         status: function () { return lastStatus; },
