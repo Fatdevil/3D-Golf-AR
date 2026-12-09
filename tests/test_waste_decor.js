@@ -39,7 +39,11 @@ check('the moon: stones only', !m.waste_bush && !m.waste_cactus && m.waste_stone
 check('no waste, nothing', W.compute({ size: 600, biome: 'DESERT', surfaceAt: function () { return 'ROUGH'; } }).length === 0);
 
 console.log('In the game');
-check('the waste types are never-saved decor without a hitbox', /\['toon_cactus', 'waste_cactus'\]/.test(html) && /shoreDecor: true, physics: \{\}, rockRadius/.test(html));
+check('the waste types are never-saved decor', /\['toon_cactus', 'waste_cactus'\]/.test(html) && /shoreDecor: true, physics: hard \? s0\.physics : \{\}, rockRadius/.test(html));
+check('only the cacti are hard: stones, boulders and scrub let the ball through', /const hard = \/\^waste_cactus\/\.test\(p\[1\]\);/.test(html));
+check('the cacti keep their solid cylinder', /ASSET_REGISTRY\.toon_cactus = [\s\S]{0,1200}?solid: true/.test(html) && /ASSET_REGISTRY\.toon_cactus_b = [\s\S]{0,1200}?solid: true/.test(html));
+check('the shore builds the list of hard decor', /root\._decorColliders = list\.filter\(/.test(shore));
+check('the ball is checked against the hard decor', /const dc = window\._decorColliders;[\s\S]{0,400}window\.propHitAt\(o, threeX, threeZ, z\)/.test(html));
 check('drawn with the shore plants', /root\.WasteDecor\.compute\(/.test(shore) && /TYPES\.concat\(root\.WasteDecor \? root\.WasteDecor\.TYPES : \[\]\)/.test(shore));
 check('rebuilt after the paint changes', /window\.rebuildRoughMask = function\(\) \{\s*if \(!window\.terrainBiomeData\) return;\s*if \(window\.ShorePlants\) window\.ShorePlants\.schedule\(\);/.test(html));
 check('the script is loaded before the shore plants', html.indexOf('<script src="arcade-waste-decor.js') > 0 && html.indexOf('<script src="arcade-waste-decor.js') < html.indexOf('<script src="arcade-shore.js'));

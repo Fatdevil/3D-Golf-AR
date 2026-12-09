@@ -4881,13 +4881,15 @@
         window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
     });
     // and the waste areas' dressing (arcade-waste-decor.js): cacti, barrel cacti, low scrub and stones, drawn the same way (never saved,
-    // the ball goes through them, the editor does not pick them)
+    // the editor does not pick them). The cacti keep their hitbox (a hard cylinder, as a placed cactus): the ball bounces off them
+    // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
     [['toon_cactus', 'waste_cactus'], ['toon_cactus_b', 'waste_cactus_b'], ['toon_bush_low', 'waste_bush'],
      ['toon_stone', 'waste_stone'], ['toon_stone_b', 'waste_stone_b'], ['toon_stone_c', 'waste_stone_c'],
      ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b']].forEach(function (p) {
         const s0 = window.ASSET_REGISTRY[p[0]];
         if (!s0) return;
-        const def = Object.assign({}, s0, { shoreDecor: true, physics: {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
+        const hard = /^waste_cactus/.test(p[1]);
+        const def = Object.assign({}, s0, { shoreDecor: true, physics: hard ? s0.physics : {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY[p[1]] = def;
     });
@@ -7760,7 +7762,7 @@
 </script>
 <script src="arcade-water.js?v=4"></script>
 <script src="arcade-waste-decor.js?v=1"></script>
-<script src="arcade-shore.js?v=3"></script>
+<script src="arcade-shore.js?v=4"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -11935,6 +11937,16 @@
                 for(let i=0; i<window.placedTrees.length; i++) {
                     let hit = window.propHitAt(window.placedTrees[i], threeX, threeZ, z);   // prop-collision.js
                     if (hit) return hit;
+                }
+                // the game's own decor that is hard to the ball (the waste's cacti: arcade-shore.js keeps the list)
+                const dc = window._decorColliders;
+                if (dc) {
+                    for (let i = 0; i < dc.length; i++) {
+                        const o = dc[i], ddx = o.x - threeX, ddz = o.z - threeZ;
+                        if (ddx * ddx + ddz * ddz > 9) continue;   // (no decor hitbox is wider than 3 m: a cheap reject first)
+                        let hit = window.propHitAt(o, threeX, threeZ, z);
+                        if (hit) return hit;
+                    }
                 }
                 
                 // === SPLINE OBJECTS COLLISION (Fences, Walls, OB Stakes) ===

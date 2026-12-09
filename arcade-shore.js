@@ -172,6 +172,8 @@
         }
         root.shoreDecor = list;
         const reg = root.ASSET_REGISTRY || {};
+        // the decor that is hard to the ball (the waste's cacti): the collision callback looks only through these
+        root._decorColliders = list.filter(function (t) { const d = reg[t.type]; return !!(d && d.physics && d.physics.type); });
         TYPES.concat(root.WasteDecor ? root.WasteDecor.TYPES : []).forEach(function (type) {
             if (!reg[type]) return;
             const used = list.some(function (t) { return t.type === type; });
