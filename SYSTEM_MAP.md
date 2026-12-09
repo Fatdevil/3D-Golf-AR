@@ -1238,6 +1238,15 @@ Tre bergskedjor finns som färdiga modeller: Alperna (`toon_range_alps`, 444 m),
 - **Test:** `npm run smoke:backdrop`.
 - **Storlek:** filerna är 0,7–1,4 MB, eftersom ytorna är platta och varje triangel har egna hörn. De laddas bara när en bana använder dem.
 
+## Waste area: eget utseende och vildgräs (2026-12)
+
+Waste ser likadan ut på alla banor; biomets `wasteColor` ger färgen (ockra i öknen, beige på en sommarbana, grå på månen). En ökenplatta är helt waste (arcade-load.js fyller den med `wasteColor`), och Ritningen bygger fairway, ruff, tee och green ovanpå.
+
+- **Marken** (arcade.html, terrängshadern, `WASTE AREA`): `uGdCols[7]` är waste-färgen; en pixel närmast den (inom 0,04, inte närmare green/fairway) är typ 5. Den får inga fyrkantiga färgfält (`pAmp *= 1 - gWaste`) utan egna: mjuka fält av packad (mörkare) och lös (ljusare) sand, svaga vindstråk i vissa fält, fint grus nära kameran, småstenar (cell 0,45 m, var fjärde, med skugga bort från solen) och större stenar längre bort (cell 2,6 m). Ytan blekas lite (mindre mättad, ×1,16). Kanten mot gräset: 12 prov på en ring om 1,1 m (först 4 snabba på 1,6 m, så insidan av en stor waste slipper dem); gräs är "inte waste och inte sand"; nära gräset fransar gräset ut i sanden efter en brusgräns, med en svag skugga. Ingen bunkerkant.
+- **Masken** (`rebuildRoughMask`, penseln, polygonmålningen i smart-builder.js): waste är B=128 (semi B=255).
+- **Vildgräset** (terrain-shells.js): B=128 är klass 4. Kantkartan stannar vid den, inga blommor på den. Tuvor (atlasceller 1 och 3, 0,6 m) i fläckar (`clusterNoise` på grövre skala över `WASTE_PATCH` 0,6) och enstaka mellan dem; täthet `WASTE_DENSITY` × ruffens mängd, i öknen ×0,35. Färg `wasteGrassColor`: torr oliv (sommar), salvia (öken), halm (höst), blek (vinter), ingen på månen; ett biom kan ange `wasteGrassColor`. Tuvans fot smälter in i den blekta waste-färgen (`uWasteGround`).
+- **Test:** `tests/test_waste_area.js`.
+
 ## Bergskedjor: årstider, sommarfilter, egna berg och stämningen Berg (2026-12)
 
 - **Årstidspaletter.** Kedjorna målas från en 4×4-palettbild. `seasonPalettes: { winter, autumn }` i registret pekar på `mountains/toon-range-palette-{winter,autumn}.png` (byggs av `build_toon_mountains.py`, tabellen `SEASONS`). `window.applySeasonPalette(type)` byter `material.map` (sommarkartan sparas i `userData.summerMap`); anropas i `changeBiome` och när modellen laddas. Materialet delas av alla kopior, så bytet målar om alla. Vinter: snö på sluttningar och vita backar; höst: gul gräsmark, rödbrun ljung, guldiga backar.

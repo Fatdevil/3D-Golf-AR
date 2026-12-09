@@ -36,7 +36,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=65"></script>
+<script src="terrain-shells.js?v=66"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=13"></script>
@@ -6502,6 +6502,9 @@
         let sR = parseInt(sHex.slice(1,3),16), sG = parseInt(sHex.slice(3,5),16), sB = parseInt(sHex.slice(5,7),16);
         let fHex = cfg.foregreenColor || '#9acb67';
         let fR = parseInt(fHex.slice(1,3),16), fG = parseInt(fHex.slice(3,5),16), fB = parseInt(fHex.slice(5,7),16);
+        // Waste colour: its own class in the mask (B=128), for the wild grass on waste (terrain-shells.js)
+        let wsHex = cfg.wasteColor || '#c2af7c';
+        let wsR = parseInt(wsHex.slice(1,3),16), wsG = parseInt(wsHex.slice(3,5),16), wsB = parseInt(wsHex.slice(5,7),16);
         // Bunker sand color
         let bHex = cfg.bunkerColor || '#e0d8a4';
         let bR = parseInt(bHex.slice(1,3),16), bG = parseInt(bHex.slice(3,5),16), bB = parseInt(bHex.slice(5,7),16);
@@ -6536,6 +6539,7 @@
             let distSemi  = (r-sR)*(r-sR) + (g-sG)*(g-sG) + (b-sB)*(b-sB);
             let distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
             let distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
+            let distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
 
             // Exclusion: if closer to green or fairway, it's NOT grass
             let distGreen   = (r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB);
@@ -6551,11 +6555,12 @@
             if (distSemi  < threshSF && distSemi  < bestDist && distSemi  < noGrass) { bestDist = distSemi;  bestType = 2; }
             if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
             if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
+            if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
 
-            // R=rough(255)/foregreen(128), G=deep(255)/sand(128), B=semi(255), A=always 255
+            // R=rough(255)/foregreen(128), G=deep(255)/sand(128), B=semi(255)/waste(128), A=always 255
             mData.data[i]     = bestType === 0 ? 255 : (bestType === 3 ? 128 : 0);
             mData.data[i + 1] = bestType === 1 ? 255 : (bestType === 4 ? 128 : 0);
-            mData.data[i + 2] = bestType === 2 ? 255 : 0;
+            mData.data[i + 2] = bestType === 2 ? 255 : (bestType === 5 ? 128 : 0);
             mData.data[i + 3] = 255;  // Alpha always opaque
             if (LE) lastOut = dst32[i >> 2];
         }
@@ -6572,7 +6577,7 @@
                 else if (mData.data[i] > 64) cF++;        // R=128 = foregreen
                 else if (mData.data[i+1] > 200) cD++;     // G=255 = deep
                 else if (mData.data[i+1] > 64) cB++;      // G=128 = sand
-                else if (mData.data[i+2] > 0) cS++;       // B=255 = semi
+                else if (mData.data[i+2] > 200) cS++;     // B=255 = semi (B=128: waste, counted as none)
                 else cN++;
             }
             let total = cR + cD + cS + cF + cB + cN;
@@ -6630,7 +6635,7 @@
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
-        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6].map(function () { return new THREE.Color(); }) },
+        uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new THREE.Color(); }) },
         uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
@@ -6650,7 +6655,7 @@
     window.syncGroundDetailColors = function () {
         const cfg = window.CURRENT_BIOME_CONFIG || {};
         const hex = [cfg.roughColor || '#4c7d32', cfg.fescueColor || '#315b2b', cfg.semiColor || '#659a3f', cfg.foregreenColor || '#9acb67',
-                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f'];
+                     cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c'];
         const key = hex.join(',');
         if (key === _gdColsKey) return;
         _gdColsKey = key;
@@ -6719,7 +6724,7 @@
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
-            uniform vec3 uGdCols[7];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway
+            uniform vec3 uGdCols[8];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
             uniform float uBrushR;
@@ -6838,10 +6843,13 @@
                     if (gd2 < 0.0384 && gd2 < gBest && gd2 < gNo) { gBest = gd2; gType = 2.0; }
                     if (gd3 < 0.0384 && gd3 < gBest && gd3 < gNo) { gBest = gd3; gType = 3.0; }
                     if (gd4 < 0.0461 && gd4 < gBest) { gBest = gd4; gType = 4.0; }
+                    float gd7 = dot(gc - uGdCols[7], gc - uGdCols[7]);
+                    if (gd7 < 0.04 && gd7 < gBest && gd7 < gNo) { gBest = gd7; gType = 5.0; }   // waste: its own look (WASTE AREA below)
                     float gRough = (gType == 0.0 || gType == 1.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     float gFore = gType == 3.0 ? 1.0 : 0.0;
                     float gSand = gType == 4.0 ? 1.0 : 0.0;
+                    float gWaste = gType == 5.0 ? 1.0 : 0.0;
                     float microAmp = 0.05;
                     microAmp = mix(microAmp, 0.13, gRough);
                     microAmp = mix(microAmp, 0.09, gSemi);
@@ -6862,6 +6870,7 @@
                     float pAmp = mix(0.04, 0.075, gRough);
                     pAmp = mix(pAmp, 0.055, gSemi);
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
+                    pAmp *= 1.0 - gWaste;   // waste: its own rounded fields below (the square fields read as camouflage on a whole desert)
                     float dab = gdNoise(gp * 1.4 + 11.0);
                     float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade;
                     // the rough as a sward (uRoughSward, terrain-shells.js ROUGH_STYLES): its tufts are gone, so the ground itself reads as
@@ -6933,6 +6942,81 @@
                     float macro = gdNoise(gp * 0.08) * 0.65 + gdNoise(gp * 0.023 + 5.0) * 0.35 - 0.5;
                     diffuseColor.rgb *= 1.0 + (micro * 2.0 * microAmp * microFade + macro * 2.0 * macroAmp) * uDetail;
                     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.02, 0.86), clamp(macro * 2.0, 0.0, 1.0) * (0.25 + 0.5 * gRough) * uDetail);
+                    }
+                    // WASTE AREA (2026-12): packed sand and grit, not a bunker. Large rounded fields of packed (darker) and loose (lighter) ground,
+                    // long faint wind streaks, fine grit near the camera, pebbles (one in three cells of 45 cm, 3-9 cm, a lit top and a shadow
+                    // away from the sun) and a few larger stones farther out, and a ragged edge where the grass frays into it (no dug lip).
+                    // The colour is the biome's wasteColor, so the same waste is ochre in the desert, beige on a summer course, grey on the moon.
+                    if (gWaste > 0.5) {
+                        vec3 wc = diffuseColor.rgb;
+                        float wLum = dot(wc, vec3(0.299, 0.587, 0.114));
+                        wc = (vec3(wLum) + (wc - vec3(wLum)) * 0.85) * 1.16;   // sun-bleached: a little lighter and less saturated than the paint
+                        wLum *= 1.16;
+                        float wf = gdNoise(gp * 0.05 + 7.0) * 0.55 + gdNoise(gp * 0.15 + 1.0) * 0.3 + gdNoise(gp * 0.45 + 4.0) * 0.15;
+                        float wStep = smoothstep(0.43, 0.5, wf) * 0.55 + smoothstep(0.6, 0.67, wf) * 0.45;   // 0 packed .. 1 loose
+                        wc *= mix(vec3(0.88, 0.88, 0.92), vec3(1.07, 1.05, 1.0), wStep);
+                        vec2 wd = vec2(0.8, 0.6);
+                        float stk = gdNoise(vec2(dot(gp, wd) * 0.07, dot(gp, vec2(-wd.y, wd.x)) * 0.9) + 13.0);
+                        float stkF = (1.0 - smoothstep(0.1, 0.6, pxm)) * smoothstep(0.45, 0.6, gdNoise(gp * 0.035 + 21.0));   // drifts in some fields only
+                        wc *= 1.0 + (smoothstep(0.64, 0.7, stk) * 0.06 - smoothstep(0.3, 0.24, stk) * 0.035) * stkF;
+                        float gr = gdNoise(gp * 9.0 + 3.0) * 0.6 + gdNoise(gp * 23.0) * 0.4;
+                        float grF = 1.0 - smoothstep(0.02, 0.09, pxm);
+                        wc *= 1.0 + (smoothstep(0.6, 0.66, gr) * 0.07 - smoothstep(0.38, 0.32, gr) * 0.09) * grF;
+                        vec3 wSun = normalize(uBkSun);
+                        vec2 wSd = length(wSun.xz) > 0.01 ? normalize(wSun.xz) : vec2(0.0, 1.0);
+                        // pebbles (cell 0.45 m) and stones (cell 2.6 m): a disc, its top lit toward the sun, a shadow on the far side
+                        for (int L = 0; L < 2; L++) {
+                            float cs = L == 0 ? 0.45 : 2.6;
+                            float far = L == 0 ? 1.0 - smoothstep(0.03, 0.12, pxm) : 1.0 - smoothstep(0.12, 0.45, pxm);
+                            if (far <= 0.0) continue;
+                            vec2 pc = gp / cs, pi = floor(pc), pf = fract(pc);
+                            float ph = gdHash(pi + float(L) * 37.0);
+                            if (ph > (L == 0 ? 0.24 : 0.1)) continue;
+                            vec2 po = vec2(gdHash(pi + 3.1), gdHash(pi + 7.7)) * 0.5 + 0.25;
+                            float pr = L == 0 ? mix(0.06, 0.16, gdHash(pi + 11.0)) : mix(0.04, 0.08, gdHash(pi + 11.0));   // in cells
+                            vec2 pv = (pf - po) * vec2(1.0, mix(0.75, 1.0, gdHash(pi + 2.0)));
+                            float pd = length(pv);
+                            float aa = max(pxm / cs, 0.01);
+                            float pIn = 1.0 - smoothstep(pr - aa, pr + aa, pd);
+                            vec2 sv = pv + vec2(wSd.x, -wSd.y) * pr * 0.55;   // the shadow: the disc moved away from the sun
+                            float pSh = (1.0 - smoothstep(pr - aa, pr + aa, length(sv))) * (1.0 - pIn);
+                            float lit = clamp(dot(-pv / max(pr, 1e-3), vec2(wSd.x, -wSd.y)) * 0.5 + 0.5, 0.0, 1.0);
+                            float tone = mix(0.95, 1.3, gdHash(pi + 5.0));   // stones a little lighter than the sand, some pale
+                            vec3 pCol = mix(vec3(wLum), wc, 0.55) * tone * mix(0.86, 1.12, step(0.5, lit));
+                            wc = mix(wc, wc * vec3(0.8, 0.8, 0.88), pSh * far * 0.8);
+                            wc = mix(wc, pCol, pIn * far);
+                        }
+                        // the ragged edge: 12 samples on a ring of 1.1 m; where the grass is near, it frays into the waste (a noise threshold that
+                        // falls with the distance) and a faint shadow lies along it
+                        // (first a quick look at 4 points: deep inside a large waste, as in the desert, the 12 are skipped)
+                        float wNear = 0.0;
+                        for (int k = 0; k < 4; k++) {
+                            vec2 d = vec2(cos(float(k) * 1.5708 + 0.785), sin(float(k) * 1.5708 + 0.785));
+                            vec3 sc = texture2D(map, vUv + vec2(d.x, -d.y) * (1.6 / 600.0)).rgb;
+                            wNear += smoothstep(0.02, 0.04, dot(sc - uGdCols[7], sc - uGdCols[7]));
+                        }
+                        if (pxm < 0.5 && wNear > 0.01) {
+                            float wG = 0.0;
+                            vec3 wGc = vec3(0.0);
+                            for (int k = 0; k < 12; k++) {
+                                vec2 d = vec2(cos(float(k) * 0.5236), sin(float(k) * 0.5236));
+                                vec3 sc = texture2D(map, vUv + vec2(d.x, -d.y) * (1.1 / 600.0)).rgb;
+                                float g7 = dot(sc - uGdCols[7], sc - uGdCols[7]);
+                                float isG = smoothstep(0.02, 0.04, g7) * smoothstep(0.035, 0.07, dot(sc - uGdCols[4], sc - uGdCols[4]));   // not waste, not sand
+                                wG += isG;
+                                wGc += sc * isG;
+                            }
+                            if (wG > 0.3) {
+                                wGc /= wG;
+                                float wDist = 1.1 * cos(3.14159 * clamp(wG / 12.0, 0.0, 0.5));
+                                float fr = gdNoise(gp * 1.6 + 2.0) * 0.5 + gdNoise(gp * 4.5) * 0.3 + gdNoise(gp * 11.0) * 0.2;
+                                float wFar = 1.0 - smoothstep(0.25, 0.5, pxm);
+                                float tuft = (1.0 - smoothstep(-0.03, 0.03, wDist / 1.1 - (fr - 0.2) * 1.15)) * wFar;
+                                wc *= 1.0 - (1.0 - smoothstep(0.0, 0.4, wDist)) * 0.12 * wFar;
+                                wc = mix(wc, wGc * (0.85 + 0.2 * fr), tuft);
+                            }
+                        }
+                        diffuseColor.rgb = wc;
                     }
                 }
                 
@@ -16252,12 +16336,15 @@
                     maskColor = 'rgb(0, 0, 255)'; // B=255 -> discard grass in shader
                 } else if (sSurf === 'foregreen') {
                     maskColor = 'rgb(128, 0, 0)'; // R=128 -> discard grass in shader
+                } else if (sSurf === 'waste') {
+                    maskColor = 'rgb(0, 0, 128)'; // B=128 -> the wild grass on waste
                 } else if (sSurf === 'custom') {
                     let cfg = window.CURRENT_BIOME_CONFIG || {};
                     let hex = '#' + targetPaintColor.getHexString();
                     if (hex === (cfg.roughColor || '#4c7d32')) maskColor = 'rgb(255, 0, 0)';
                     else if (hex === (cfg.fescueColor || '#315b2b')) maskColor = 'rgb(0, 255, 0)';
                     else if (hex === (cfg.bunkerColor || '#e0d8a4')) maskColor = 'rgb(0, 128, 0)';
+                    else if (hex === (cfg.wasteColor || '#c2af7c')) maskColor = 'rgb(0, 0, 128)';
                     else maskColor = 'rgb(0, 0, 0)';
                 }
 
@@ -19362,7 +19449,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=9"></script>
 <script src="bunker-studio.js?v=4"></script>
 <script src="tee-studio.js?v=7"></script>
-<script src="smart-builder.js?v=77"></script>
+<script src="smart-builder.js?v=78"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=7"></script>
 <script src="dock-icons.js?v=2"></script>

@@ -6194,6 +6194,7 @@ window.executeSplineSmartGreen = function() {
             else if (surface === 'bunker') maskColor = 'rgb(0, 128, 0)';
             else if (surface === 'semi') maskColor = 'rgb(0, 0, 255)';
             else if (surface === 'foregreen') maskColor = 'rgb(128, 0, 0)';
+            else if (surface === 'waste') maskColor = 'rgb(0, 0, 128)';
             else if (surface === 'custom') {
                 let cfg = window.CURRENT_BIOME_CONFIG || {};
                 if (color === (cfg.roughColor || '#4c7d32')) maskColor = 'rgb(255, 0, 0)';
