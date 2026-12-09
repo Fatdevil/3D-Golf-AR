@@ -552,7 +552,9 @@
     // Saved once all are out. done(list of placed figures) is called at the end.
     function surroundWithRanges(sides, done) {
         const K = { E: 0, S: 1, W: 2, N: 3 }, jobs = Object.keys(sides || {}).filter(function (k) { return K[k] !== undefined && reg(sides[k]); });
-        const placed = [], t0 = Date.now();
+        const placed = [];
+        let t0 = Date.now();
+        jobs.forEach(function (k) { footprintOf(sides[k]); });   // start every download now, not when its side comes up
         (function next() {
             if (!jobs.length) {
                 const types = {};
@@ -565,11 +567,12 @@
             }
             const side = jobs[0], type = sides[side], fp = footprintOf(type);
             if (!fp) {
-                if (Date.now() - t0 > CHECK_WAIT_MS) jobs.shift();   // never loaded: leave the side without
+                if (Date.now() - t0 > CHECK_WAIT_MS) { jobs.shift(); t0 = Date.now(); }   // never loaded: leave the side without, next model gets its own wait
                 setTimeout(next, 400);
                 return;
             }
             jobs.shift();
+            t0 = Date.now();
             placed.push(placeRange(type, fp, K[side]));
             next();
         })();
