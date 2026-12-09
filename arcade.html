@@ -4880,10 +4880,21 @@
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
     });
+    // and the waste areas' dressing (arcade-waste-decor.js): cacti, barrel cacti, low scrub and stones, drawn the same way (never saved,
+    // the ball goes through them, the editor does not pick them)
+    [['toon_cactus', 'waste_cactus'], ['toon_cactus_b', 'waste_cactus_b'], ['toon_bush_low', 'waste_bush'],
+     ['toon_stone', 'waste_stone'], ['toon_stone_b', 'waste_stone_b'], ['toon_stone_c', 'waste_stone_c'],
+     ['toon_boulder', 'waste_boulder'], ['toon_boulder_b', 'waste_boulder_b']].forEach(function (p) {
+        const s0 = window.ASSET_REGISTRY[p[0]];
+        if (!s0) return;
+        const def = Object.assign({}, s0, { shoreDecor: true, physics: {}, rockRadius: s0.subcat === 'ROCKS' && s0.physics ? s0.physics.radius : undefined });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY[p[1]] = def;
+    });
     
 
 </script>
-<script src="arcade-biomes.js?v=7"></script>
+<script src="arcade-biomes.js?v=8"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -4987,6 +4998,8 @@
                     return bKey;
                 }
             }
+            if (rCol === '#b45309') return 'DESERT';          // the desert palettes before their rough became dry grass (2026-12): a course saved
+            if (rCol === '#9a3412') return 'DESERT_SUNSET';   // with them keeps its own palette, and a biome switch from it still knows where it came from
             if (rCol === '#7a6530') return 'AUTUMN';
             if (rCol === '#4a5a35') return 'WINTER';
             return 'GLOBAL';
@@ -6482,6 +6495,7 @@
 
     window.rebuildRoughMask = function() {
         if (!window.terrainBiomeData) return;
+        if (window.ShorePlants) window.ShorePlants.schedule();   // the waste's cacti and stones follow the paint (arcade-waste-decor.js)
         // CODEX H3 FIX: If 3D grass is OFF, skip the 16.8M pixel CPU loop and mark dirty (not while the 2D grass is on: it is placed from this mask)
         if (!window._terrainShells || (!window._terrainShells.cardsOn && !window._terrainShells.flowersOn)) {
             window._roughMaskDirty = true;
@@ -7745,7 +7759,8 @@
     
 </script>
 <script src="arcade-water.js?v=4"></script>
-<script src="arcade-shore.js?v=2"></script>
+<script src="arcade-waste-decor.js?v=1"></script>
+<script src="arcade-shore.js?v=3"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 

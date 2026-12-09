@@ -13,6 +13,8 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(__dirname, '..');
 const SHOTS = process.env.SHOTS;
+// the desert's built-in palette, read from arcade-biomes.js (the map colours must follow it)
+const window_desert = (function () { const ctx = { window: {} }; require('vm').runInNewContext(fs.readFileSync(path.join(ROOT, 'arcade-biomes.js'), 'utf8'), ctx); return ctx.window.CLOUD_BIOMES.DESERT; })();
 
 function need(mod) {
   try { return require(path.join(TESTS, 'node_modules', mod)); }
@@ -608,8 +610,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   check('painted OB on the plate: the planner sees it (not as water) and will not build or play across it', ground.api && ground.inside === true && ground.outside === false && ground.waterThere === false
     && ground.across[0] === 'ob' && ground.away[0] !== 'ob', JSON.stringify(ground));
   check('the terrain picture shows painted OB with a red cast', ground.api && ground.obPx[0] - ground.obPx[1] > ground.plainPx[0] - ground.plainPx[1] + 25, JSON.stringify([ground.obPx, ground.plainPx]));
-  check('the map colours come from the course palette: summer close to the old map colours, the desert lime and yellow', ground.api && near(ground.summer.fairway, '#7bbf55', 14)
-    && near(ground.summer.green, '#a3dd7a', 18) && near(ground.desert.fairway, '#a3e635', 14) && /^#f[c-f][d-f][0-9a-f][0-9a-f][0-9a-f]$/.test(ground.desert.sand) && parseInt(ground.desert.sand.slice(5), 16) < 0x90 && ground.back, JSON.stringify([ground.summer, ground.desert]));
+  // (the desert's palette since 2026-12: an irrigated green fairway and pale sand, where it was lime and bright yellow)
+  check('the map colours come from the course palette: summer close to the old map colours, the desert its own fairway and sand', ground.api && near(ground.summer.fairway, '#7bbf55', 14)
+    && near(ground.summer.green, '#a3dd7a', 18) && near(ground.desert.fairway, window_desert.fairwayColor, 14) && near(ground.desert.sand, window_desert.bunkerColor, 24) && ground.back, JSON.stringify([ground.summer, ground.desert]));
   check('no page errors', errors.length === 0, errors.join(' | '));
   await browser.close();
   srv.close();
