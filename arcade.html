@@ -31,7 +31,7 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=3"></script>
 <script src="arcade-surface.js?v=2"></script>
-<script src="water-core.js?v=4"></script>
+<script src="water-core.js?v=3"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
@@ -13928,10 +13928,6 @@
                     // Use global water table level (from slider, default -0.5m)
                     waterLevelTarget = (window.waterTableLevel != null) ? window.waterTableLevel : -0.5;
                 }
-                // how far this stroke's banks run (WaterCore.pondReach): from the highest ground round where it starts, at 1.5 brush radii
-                let pr = currentBrushSize * 1.5, hRef = window.getTerrainHeight(lastHitPoint.x, lastHitPoint.z);
-                for (let k = 0; k < 8; k++) hRef = Math.max(hRef, window.getTerrainHeight(lastHitPoint.x + Math.cos(k * 0.785) * pr, lastHitPoint.z + Math.sin(k * 0.785) * pr));
-                window._pondReach = WaterCore.pondReach(hRef, waterLevelTarget);
             }
 
         } else {
@@ -16606,7 +16602,7 @@
         let wPosArray = window.waterData;
 
         // Bounding Box optimization: only iterate over vertices under the brush zone (e.g. 400 instead of 361,201)
-        let effectiveRadius = (currentTool === 'WATER' && sculptDirection === 1) ? radius + Math.max(12, (window._pondReach || 3) + 1) : radius;   // the water mesh's margin and the pond's banks
+        let effectiveRadius = (currentTool === 'WATER' && sculptDirection === 1) ? radius + 12 : radius;
         let minX = Math.min(p1.x, p2.x) - effectiveRadius;
         let maxX = Math.max(p1.x, p2.x) + effectiveRadius;
         let minZ = Math.min(p1.z, p2.z) - effectiveRadius;
@@ -16704,16 +16700,6 @@
 
 
             
-            // the pond's shape (WaterCore.pondTarget): a soft bowl inside the water's edge and a gentle bank out past the brush, the
-            // ground lowered toward it a little each frame, never below it (holding the brush does not dig a pit)
-            if (currentTool === 'WATER' && sculptDirection === 1) {
-                let pTarget = WaterCore.pondTarget(dist, radius, waterLevelTarget, positions[i*3 + 2], window._pondReach || 3);
-                if (pTarget < positions[i*3 + 2]) {
-                    positions[i*3 + 2] += (pTarget - positions[i*3 + 2]) * 0.3;
-                    updatePos = true;
-                }
-            }
-
             if (dist < radius) {
                 // the brush falloff, with the hardness of the sculpt brush (water keeps its soft edge); the brush on the ground shows the same
                 let falloff = window.brushFalloff(dist, radius, currentTool === 'WATER' ? 0 : window._sculptHardness);
@@ -16850,9 +16836,14 @@
                             wCtx.globalCompositeOperation = 'source-over';
                             if(waterTex) waterTex.needsUpdate = true;
                         }
+                    } else {
+                        // Normal mode: dig terrain down to create lake bed
+                        // The water mesh is already set as a flat plane (above)
+                        // Alpha mask controls visibility — water appears as terrain dips below waterLevelTarget
+                        let bottomTarget = waterLevelTarget - 2.5;
+                        positions[i*3 + 2] += (bottomTarget - positions[i*3 + 2]) * 0.3 * falloff;
                     }
-                    // normal mode: the dig is the pond's shape above (WaterCore.pondTarget), inside and outside the brush
-                    if (sculptDirection === -1) updatePos = true;
+                    updatePos = true;
                 }
 
                 // SF-11: Floor lock respects Flatten and Ridge; bypassed ONLY for Water lake basins
@@ -16875,8 +16866,7 @@
             planeGeo.attributes.position.needsUpdate = true;
             // Sync chunk positions (fast, normals deferred to mouseup)
             if (window._terrainChunks) {
-                window._terrainChunks.markDirty(p2.x, p2.z, currentTool === 'WATER' ? effectiveRadius : radius);
-                if (currentTool === 'WATER') window._terrainChunks.markDirty(p1.x, p1.z, effectiveRadius);   // the pond's banks reach past the brush
+                window._terrainChunks.markDirty(p2.x, p2.z, radius);
                 window._terrainChunks.syncDirtyPositions();
             }
             // the tufts and flowers follow the ground: built again a moment after the stroke rests or ends

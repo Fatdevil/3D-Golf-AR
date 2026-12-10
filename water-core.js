@@ -209,35 +209,10 @@
         return out;
     }
 
-    // THE POND'S SHAPE (2026-12): the height the water tool digs a ground point toward, so a pond gets a soft bowl and gentle banks instead
-    // of a flat bottom 2.5 m down behind a sheer wall at the brush's edge (the old dig moved every point 30 % a frame toward that bottom,
-    // the brush's softness only set how fast, so holding it dug a pit). d: the point's distance from the stroke (m), radius: the brush's,
-    // level: the water's surface, ground: the point's height now, reach: how far the bank runs out past the water's edge (pondReach).
-    //   inside the water's edge (POND_EDGE of the radius): a bowl, POND_DEPTH deep in the middle, shallow toward the edge (smoothstep)
-    //   outside it: a bank rising POND_SLOPE (1 in 5) from the water's level; over the last 30 % of the reach it eases into the ground,
-    //   so it never ends in a step
-    // The tool only lowers the ground toward this (never raises it), so holding the brush or going over a pond again does not dig deeper.
-    const POND_EDGE = 0.85, POND_DEPTH = 1.5, POND_SLOPE = 0.2, POND_REACH_MIN = 3, POND_REACH_MAX = 30;
-    function smooth01(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-    function pondTarget(d, radius, level, ground, reach) {
-        const re = radius * POND_EDGE;
-        if (d <= re) return Math.min(ground, level - POND_DEPTH * (1 - smooth01(d / re)));
-        const out = d - re;
-        if (out >= reach) return ground;
-        const bank = level + out * POND_SLOPE;
-        const ease = smooth01((out / reach - 0.7) / 0.3);
-        return Math.min(ground, bank + (ground - bank) * ease);
-    }
-    // how far the bank must run to climb from the water to the ground round the pond (hRef, the highest of it), at 1 in 5, plus a little
-    // for the easing; at least 3 m, at most 30 m (higher ground than that gets a steeper bank in its outer part)
-    function pondReach(hRef, level) {
-        return Math.max(POND_REACH_MIN, Math.min(POND_REACH_MAX, (hRef - level) / POND_SLOPE * 1.3));
-    }
-
     const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
                   waveDamp: waveDamp, distanceToWet: distanceToWet, wetBounds: wetBounds, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreCut: shoreCut, shoreField: shoreField,
-                  shoreDistance: shoreDistance, pondTarget: pondTarget, pondReach: pondReach, POND_EDGE: POND_EDGE, POND_DEPTH: POND_DEPTH, POND_SLOPE: POND_SLOPE };
+                  shoreDistance: shoreDistance };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.WaterCore = api;
 })(typeof window !== 'undefined' ? window : this);
