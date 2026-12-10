@@ -100,6 +100,42 @@ function serve() {
     function check(name, ok, detail) { out.push({ name: name, ok: !!ok, detail: detail || '' }); }
     window.confirm = function () { return true; };
     setMode('TEST'); window.GREEN_STIMP = 10;
+    // the eagles (arcade-eagles.js): scenery high over the ball, never a prop (no physics), they bank into the turn and beat their
+    // wings now and then; off removes them and on brings them back
+    await (async function () {
+      const E = window.Eagles;
+      for (let i = 0; i < 40 && E && E.count() === 0; i++) await new Promise(function (r) { setTimeout(r, 250); });
+      const birds = E ? E.birds() : [];
+      const b = birds[0];
+      let high = false, inProps = true, banked = false, beat = false;
+      if (b) {
+        const p = b.position, g = window.getTerrainHeight ? window.getTerrainHeight(p.x, p.z) : 0;
+        high = p.y - g > 50;
+        inProps = window.placedTrees.some(function (t) { return t.obj === b || t.type === 'toon_eagle'; });
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(b.quaternion);
+        // banked into the turn: the wing tip nearer the circle's centre is the lower one
+        const c = E._circle(0);
+        b.updateMatrixWorld(true);
+        const tipA = new THREE.Vector3(1.2, 0, 0).applyMatrix4(b.matrixWorld), tipB = new THREE.Vector3(-1.2, 0, 0).applyMatrix4(b.matrixWorld);
+        const dA = Math.hypot(tipA.x - c.x, tipA.z - c.z), dB = Math.hypot(tipB.x - c.x, tipB.z - c.z);
+        const inner = dA < dB ? tipA : tipB, outer = dA < dB ? tipB : tipA;
+        banked = up.y < 0.99 && up.y > 0.8 && inner.y < outer.y;
+        let mesh = null; b.traverse(function (o) { if (o.isMesh && o.morphTargetInfluences) mesh = o; });
+        for (let i = 0; i < 160 && !beat; i++) {     // force a burst and watch a few frames
+          if (i === 0 && E._forceBeat) E._forceBeat();
+          await new Promise(function (r) { requestAnimationFrame(r); });
+          if (mesh && (mesh.morphTargetInfluences[0] > 0.05 || mesh.morphTargetInfluences[1] > 0.05)) beat = true;
+        }
+      }
+      E && E.setEnabled(false);
+      const off = E ? E.count() : -1;
+      E && E.setEnabled(true);
+      let back = 0;
+      for (let i = 0; i < 20 && E && !back; i++) { await new Promise(function (r) { setTimeout(r, 100); }); back = E.count(); }
+      check('eagles: one circles high over the play (> 50 m), is no prop, banks into the turn and beats its wings; off removes it, on brings it back',
+        birds.length >= 1 && high && !inProps && banked && beat && off === 0 && back >= 1,
+        JSON.stringify({ n: birds.length, high: high, inProps: inProps, banked: banked, beat: beat, off: off, back: back }));
+    })();
     // placed props are drawn per 128 m square: a square outside the view is skipped (frustum culling on, a sphere around its own props),
     // and a ray still picks the prop it hits (the square's instanceId is mapped back to the prop's index)
     (function () {

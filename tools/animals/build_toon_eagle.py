@@ -34,12 +34,12 @@ SEED = int(os.environ.get('EAGLE_SEED', '7'))
 
 # the palette (sRGB): one cell per tone, 5 x 5 cells of 128 px. Lit / plain / dark variants carry the painted light.
 TONES = [
-    ('bodylit', '#7a5839'), ('body', '#654630'), ('bodydark', '#3a2a20'),
-    ('headlit', '#dccb9f'), ('head', '#bba47b'), ('headdark', '#857257'),
+    ('bodylit', '#7a5839'), ('body', '#654630'), ('bodydark', '#5a4432'),
+    ('headlit', '#dccb9f'), ('head', '#bba47b'), ('headdark', '#a08c6a'),
     ('covertlit', '#a8875d'), ('covert', '#866746'),
     ('flightlit', '#4f3b2c'), ('flight', '#33261d'),
-    ('underwing', '#3d2e25'), ('underflight', '#5a5048'),
-    ('tail', '#f4f0e6'), ('tailshade', '#d4d0c6'),
+    ('underwing', '#614a38'), ('underflight', '#8a7c6e'),
+    ('tail', '#f4f0e6'), ('tailshade', '#e4e0d6'),
     ('beak', '#efbf3f'), ('beakdark', '#b4861f'), ('feet', '#e4b43a'),
     ('eye', '#16110d'), ('talon', '#262220'),
 ]
