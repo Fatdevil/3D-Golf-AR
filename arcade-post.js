@@ -149,7 +149,7 @@
         if (typeof document !== 'undefined') {
             LEVELS.forEach(function (l) {
                 const b = document.getElementById('post-q-' + l.toLowerCase());
-                if (b) { b.style.background = l === q ? '#4ade80' : '#334155'; b.style.color = l === q ? '#0f172a' : '#94a3b8'; }
+                if (b) { b.classList.toggle('is-active', l === q); b.setAttribute('aria-pressed', l === q ? 'true' : 'false'); }
             });
         }
         return level;

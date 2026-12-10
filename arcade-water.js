@@ -475,22 +475,9 @@
         const badge = document.getElementById('env-refl-badge');
         if (badge) badge.textContent = badgeText;
         
-        ['env-refl-btn-'].forEach(prefix => {
-            ['off', 'med', 'high'].forEach(key => {
-                let btn = document.getElementById(prefix + key);
-                if (!btn) return;
-                if (key.toUpperCase() === chosen) {
-                    btn.style.background = '#38bdf8';
-                    btn.style.color = '#0f172a';
-                    btn.style.borderColor = '#38bdf8';
-                    btn.style.fontWeight = 'bold';
-                } else {
-                    btn.style.background = '#1e293b';
-                    btn.style.color = '#94a3b8';
-                    btn.style.borderColor = '#334155';
-                    btn.style.fontWeight = 'normal';
-                }
-            });
+        ['off', 'med', 'high'].forEach(key => {
+            const btn = document.getElementById('env-refl-btn-' + key);
+            if (btn) window.segPress(btn, key.toUpperCase() === chosen);
         });
     }
 

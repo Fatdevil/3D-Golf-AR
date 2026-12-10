@@ -69,8 +69,8 @@
             const btn = document.getElementById('render-scale-' + b[0]);
             if (!btn) return;
             const on = chosen === b[1];
-            btn.style.background = on ? '#4ade80' : '#334155';
-            btn.style.color = on ? '#0f172a' : '#94a3b8';
+            btn.classList.toggle('is-active', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         const badge = document.getElementById('render-scale-badge'), r = rendererOrNull();
         if (!badge || !r) return;
