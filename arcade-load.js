@@ -317,6 +317,8 @@
         if (kitPlate) {
             window.PlateKit.apply(kitPlate, { pos: pos, half: half, segs: tSegs, waterData: window.waterData, waterBaseZ: window.waterBaseZ,
                 pCtx: window.pCtx, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
+            // a plate whose water is the sea (the coast): an ocean, so it meets the sea beyond the plate without a seam (a lake is lighter)
+            if (window.setWaterType) window.setWaterType(kitPlate.ocean ? 'OCEAN' : 'LAKE');
         }
         else if (template === 'flat' || template === 'flat_sand' || template === 'lunar_flat' || template === 'clean') {
             // Already 0
