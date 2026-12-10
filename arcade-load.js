@@ -310,7 +310,15 @@
         // --- TEMPLATE GENERATORS ---
 
         // 1. Pure Flat (Classic Flat / Flat Sand / Lunar Flat / Clean Slate)
-        if (template === 'flat' || template === 'flat_sand' || template === 'lunar_flat' || template === 'clean') {
+        // the designed plates (arcade-plates.js, 2026-12): organic lakes, winding creeks and valleys, real dunes, canyons and craters.
+        // The ids they do not cover (the flat ones and the older plates no card shows any more) use the generators below.
+        const plateWorld = String(biome).indexOf('DESERT') === 0 ? 'desert' : (biome === 'MOON' ? 'moon' : 'grass');
+        const kitPlate = window.PlateKit && window.PlateKit.build(template, plateWorld);
+        if (kitPlate) {
+            window.PlateKit.apply(kitPlate, { pos: pos, half: half, segs: tSegs, waterData: window.waterData, waterBaseZ: window.waterBaseZ,
+                pCtx: window.pCtx, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
+        }
+        else if (template === 'flat' || template === 'flat_sand' || template === 'lunar_flat' || template === 'clean') {
             // Already 0
         }
         

@@ -26,9 +26,13 @@ check('the catalogue has grass, desert and moon plates', CATALOG && CATALOG.gras
 check('each world starts with its flat plate', CATALOG.grass[0].id === 'flat' && CATALOG.desert[0].id === 'flat_sand' && CATALOG.moon[0].id === 'lunar_flat');
 
 const templates = new Set((load.match(/template === '([a-z_]+)'/g) || []).map(function (m) { return m.slice("template === '".length, -1); }));
+global.window = global.window || {};
+require(path.join(root, 'arcade-plates.js'));
+const Kit = global.window.PlateKit;
 ['grass', 'desert', 'moon'].forEach(function (w) {
   CATALOG[w].forEach(function (v) {
-    check(w + '/' + v.id + ': a built-in plate', templates.has(v.id));
+    check(w + '/' + v.id + ': a built-in plate', templates.has(v.id) || Kit.has(v.id, w));
+    check(w + '/' + v.id + ': a designed plate unless it is the flat one', Kit.has(v.id, w) || /flat/.test(v.id));
     check(w + '/' + v.id + ': names and texts in Swedish and English', !!(v.name_sv && v.name_en && v.desc_sv && v.desc_en));
     check(w + '/' + v.id + ': its picture exists', !!v.preview_image && fs.existsSync(path.join(root, v.preview_image)), v.preview_image);
   });

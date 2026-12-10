@@ -5021,7 +5021,8 @@
         let oldNoiseEnabled = !!window.lastRecolorHadNoise;
         window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
         
-        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
+        // water too: painted water (the starter plates paint their lakes) otherwise went to the nearest grass colour and read as GREEN at narrow edges
+        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links', 'water'];
         let colorMap = [];
         keys.forEach(k => {
             let oldHex = oldConfig[k + 'Color'];
@@ -10362,7 +10363,8 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=29"></script>
+<script src="arcade-plates.js?v=1"></script>
+<script src="arcade-load.js?v=30"></script>
 <script>
     
     let isFlying = false;
