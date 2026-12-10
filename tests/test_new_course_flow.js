@@ -55,9 +55,8 @@ check('surround-veg: links land grows a few trees', /'linksColor'\) return 'SPAR
 
 // a new plate: plain rough (links fescue for Links, snow for winter, waste in the desert)
 const fill = block(load, '// Base ground color re-fill based on biome', 'pCtx.fillRect(0, 0, 4096, 4096)');
-check('a new plate starts on plain rough', /CURRENT_BIOME_CONFIG\.roughColor/.test(fill) && !/let baseColor = [^;]*fescueColor/.test(fill));
-check('the Links mood starts on links fescue', /startMood === 'links'[^;]*linksColor/.test(fill));
-check('a winter plate starts on snow', /WINTER[^\n]*\n?[^\n]*fescueColor/.test(fill));
+// (the start ground itself: plateStartKey, checked below with the surround that starts on it)
+check('a new plate fills its start ground from plateStartKey', /window\.plateStartKey\(biome, startMood\)/.test(fill));
 
 // the season: a late answer from /api/biomes must not put a chosen winter back to summer
 const fcb = block(arcade, 'fetchCloudBiomes', 'window.fetchCloudAssets();');
@@ -71,6 +70,14 @@ check('the page asks i18n.js for the language', !/window\.GolfI18n/.test(page) &
 
 // the painted fields in the rough: round and soft, not the old square camouflage (one grid noise at 9 m in two hard steps)
 check('painted ground fields are warped off the grid (no square camouflage)', /mat2\(0\.80, -0\.60, 0\.60, 0\.80\) \* gp/.test(arcade) && !/smoothstep\(0\.46, 0\.52, pn\)/.test(arcade));
+
+// what lies beyond a new plate starts on the plate's own ground: a desert in waste, winter in snow, the moon in regolith, not a green
+// rough ring round every plate; and a side where the plate runs out into the sea goes on as sea
+const psk = (function () { const w = {}; const m = load.match(/window\.plateStartKey = function[\s\S]*?\n\};/); new Function('window', m[0])(w); return w.plateStartKey; })();
+check('the start ground key per world (plain rough, links fescue for Links, snow in winter, waste in every desert, regolith on the moon)', psk('DESERT') === 'wasteColor' && psk('DESERT_COLD') === 'wasteColor' && psk('DESERT_SUNSET') === 'wasteColor' && psk('WINTER') === 'fescueColor' && psk('MOON') === 'roughColor' && psk('GLOBAL') === 'roughColor' && psk('AUTUMN') === 'roughColor' && psk('GLOBAL', 'links') === 'linksColor' && psk('WINTER', 'links') === 'linksColor');
+check('the plate paints its start ground with that key', /const startKey = window\.plateStartKey\(biome, startMood\)/.test(load));
+check('the surround starts on the same key, and a wet plate edge goes on as water', /let key = hasMood \? [^;]+ : startKey;/.test(load) && /if \(edgeWet\(side\)\) key = waterKey;/.test(load));
+check('a course without a saved surround falls back to the plate\'s ground, not rough', /window\.plateStartKey\(window\.ACTIVE_BIOME\)/.test(arcade));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll new-course checks passed');
 process.exit(bad ? 1 : 0);
