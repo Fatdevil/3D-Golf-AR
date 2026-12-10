@@ -1139,7 +1139,7 @@
             <input type="range" id="noise-scale-slider" min="1" max="50" value="15" oninput="window.noiseScale = this.value / 100; document.getElementById('noise-scale-val').textContent = (this.value/100).toFixed(2);" style="width:100%; cursor:pointer;">
             <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px;"><span><span data-i18n="tb_bighills">Stora kullar</span></span><span><span data-i18n="tb_finedetail">Fin detalj</span></span></div>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-top:6px;"><span data-i18n="tb_amplitude">Amplitud</span> <span id="noise-amp-val" class="field-val">1,0 m</span></label>
-            <input type="range" id="noise-amp-slider" min="1" max="30" value="10" oninput="window.noiseAmplitude = this.value / 10; document.getElementById('noise-amp-val').textContent = (this.value/window.fmtM(10), 1);" style="width:100%; cursor:pointer;">
+            <input type="range" id="noise-amp-slider" min="1" max="30" value="10" oninput="window.noiseAmplitude = this.value / 10; document.getElementById('noise-amp-val').textContent = window.fmtM(this.value / 10, 1);" style="width:100%; cursor:pointer;">
             <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px;"><span><span data-i18n="tb_subtle">Subtil 0,1 m</span></span><span><span data-i18n="tb_dramatic">Dramatisk 3,0 m</span></span></div>
         </div>
 
