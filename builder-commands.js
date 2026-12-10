@@ -234,6 +234,7 @@
         });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markRail); else markRail();
+    root.addEventListener('golf_lang_changed', markRail);   // a language switch writes the tooltips again, without their key
 
     // ---- the first time in the builder: a short card at the top of the dock with the keys that matter ----
     // Only where there is a keyboard and a mouse (a touch screen has no use for keys), and only until it is closed once

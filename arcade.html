@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=66"></script>
+<script src="i18n.js?v=67"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -397,7 +397,7 @@
     <div id="top-bar">
         <!-- LEFT: Meny, Bannamn, Sparstatus, Historik/Sudd & Visa-meny -->
         <div class="top-left">
-            <button id="btn-hamburger" type="button" class="ui-btn-icon" onclick="toggleMenu()" title="Meny & Inställningar" aria-label="Meny & Inställningar" aria-expanded="false">
+            <button id="btn-hamburger" type="button" class="ui-btn-icon" onclick="toggleMenu()" title="Meny & Inställningar" aria-label="Meny & Inställningar" data-i18n-title="tip_menu" data-i18n-aria="tip_menu" aria-expanded="false">
                 <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
             <button id="topbar-course-name" type="button" onclick="var m=document.getElementById('publish-modal'); if(m){m.style.display='flex'; if(window.updatePublishPreview) updatePublishPreview(); var inp=document.getElementById('course-name-input'); if(inp){ inp.focus(); inp.select(); }}" title="Klicka för att byta namn på banan">Ny bana</button>
@@ -407,24 +407,24 @@
             </div>
             <div class="topbar-divider topbar-name-sep"></div>
             <div id="topbar-undo-group">
-                <button id="topbar-btn-undo" type="button" class="ui-btn-icon" onclick="performUndo()" style="opacity:0.4;" title="Ångra senaste ändring (Cmd+Z / Ctrl+Z)" aria-label="Ångra">
+                <button id="topbar-btn-undo" type="button" class="ui-btn-icon" onclick="performUndo()" style="opacity:0.4;" title="Ångra senaste ändring (Cmd+Z / Ctrl+Z)" aria-label="Ångra" data-i18n-title="tip_undo" data-i18n-aria="aria_undo">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
                 </button>
-                <button id="topbar-btn-redo" type="button" class="ui-btn-icon" onclick="performRedo()" style="opacity:0.4;" title="Gör om ångrad ändring (Cmd+Shift+Z / Ctrl+Y)" aria-label="Gör om">
+                <button id="topbar-btn-redo" type="button" class="ui-btn-icon" onclick="performRedo()" style="opacity:0.4;" title="Gör om ångrad ändring (Cmd+Shift+Z / Ctrl+Y)" aria-label="Gör om" data-i18n-title="tip_redo" data-i18n-aria="aria_redo">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
                 </button>
                 <div class="topbar-divider"></div>
-                <button id="topbar-btn-eraser" type="button" class="ui-btn-icon" onclick="toggleEraserTool()" aria-pressed="false" title="Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)" aria-label="Suddverktyg">
+                <button id="topbar-btn-eraser" type="button" class="ui-btn-icon" onclick="toggleEraserTool()" aria-pressed="false" title="Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)" aria-label="Suddverktyg" data-i18n-title="tip_eraser" data-i18n-aria="aria_eraser">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
                     <span class="eraser-active-label" data-i18n="eraser_active">Suddverktyg</span>
                 </button>
                 <!-- the command palette (builder-commands.js): every tool, step, view and action by name -->
-                <button id="topbar-btn-command" type="button" class="ui-btn-icon" onclick="window.BuilderCommands && window.BuilderCommands.open()" title="Sök verktyg och kommandon (Ctrl+K)" aria-label="Sök verktyg och kommandon" aria-keyshortcuts="Control+K Meta+K">
+                <button id="topbar-btn-command" type="button" class="ui-btn-icon" onclick="window.BuilderCommands && window.BuilderCommands.open()" title="Sök verktyg och kommandon (Ctrl+K)" aria-label="Sök verktyg och kommandon" data-i18n-title="tip_command" data-i18n-aria="aria_command" aria-keyshortcuts="Control+K Meta+K">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 </button>
             </div>
             <div id="topbar-view-group">
-                <button id="btn-view-menu" type="button" class="ui-btn-secondary" onclick="toggleViewMenu()" aria-expanded="false" aria-haspopup="true" title="Visa rutnät &amp; greenlutning">
+                <button id="btn-view-menu" type="button" class="ui-btn-secondary" onclick="toggleViewMenu()" aria-expanded="false" aria-haspopup="true" title="Visa rutnät &amp; greenlutning" data-i18n-title="tip_view_menu">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                     <span class="btn-label" data-i18n="topbar_view">Visa</span>
                     <span id="view-menu-dot" aria-hidden="true"></span>
@@ -475,7 +475,7 @@
         <!-- CENTER: Hål-navigator (Huvudfokus centrerat i toppen) -->
         <div class="top-center">
             <div id="topbar-hole-nav">
-                <button type="button" class="hole-nav-step" onclick="changeHole(-1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Föregående hål" aria-label="Föregående hål">
+                <button type="button" class="hole-nav-step" onclick="changeHole(-1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Föregående hål" aria-label="Föregående hål" data-i18n-title="tip_prev_hole" data-i18n-aria="tip_prev_hole">
                     <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
                 </button>
                 <div style="display: flex; align-items: center; gap: 6px;">
@@ -484,18 +484,18 @@
                     <span style="color: #475569; font-size: 11px;">•</span>
                     <!-- Interaktiv Par-väljare direkt i topplisten -->
                     <div class="hole-par-pill">
-                        <button type="button" class="hole-par-btn" onclick="changeHolePar(-1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Minska Par" aria-label="Minska Par">−</button>
+                        <button type="button" class="hole-par-btn" onclick="changeHolePar(-1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Minska Par" aria-label="Minska Par" data-i18n-title="tip_par_down" data-i18n-aria="tip_par_down">−</button>
                         <span id="topbar-hole-par" style="color: #fbbf24; font-weight: 800; font-size: 12px; min-width: 34px; text-align: center;">Par 4</span>
-                        <button type="button" class="hole-par-btn" onclick="changeHolePar(1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Öka Par" aria-label="Öka Par">+</button>
+                        <button type="button" class="hole-par-btn" onclick="changeHolePar(1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Öka Par" aria-label="Öka Par" data-i18n-title="tip_par_up" data-i18n-aria="tip_par_up">+</button>
                     </div>
                     <span class="hole-nav-dist-sep" style="color: #475569; font-size: 11px;">•</span>
                     <span id="topbar-hole-dist" style="color: #38bdf8; font-weight: 800; font-size: 12px; min-width: 38px;" title="Avstånd från aktiv tee till flagga">---m</span>
                 </div>
-                <button type="button" class="hole-nav-step" onclick="changeHole(1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Nästa hål" aria-label="Nästa hål">
+                <button type="button" class="hole-nav-step" onclick="changeHole(1); if(typeof updateSBHoleDisplay==='function') updateSBHoleDisplay();" title="Nästa hål" aria-label="Nästa hål" data-i18n-title="tip_next_hole" data-i18n-aria="tip_next_hole">
                     <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
                 <!-- the course map (blueprint.js): open from any hole; the dot shows a plan that is kept but not built yet -->
-                <button id="topbar-btn-map" type="button" onclick="if (typeof openHoleBlueprint === 'function') openHoleBlueprint();" data-i18n-title="bp_map_btn" title="Banans karta" aria-label="Banans karta">
+                <button id="topbar-btn-map" type="button" onclick="if (typeof openHoleBlueprint === 'function') openHoleBlueprint();" data-i18n-title="bp_map_btn" title="Banans karta" aria-label="Banans karta" data-i18n-aria="aria_map">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
                     <span class="bp-badge" style="display:none; position:absolute; top:-3px; right:-3px; width:10px; height:10px; border-radius:50%; background:#facc15; border:2px solid #0f172a;"></span>
                 </button>
@@ -504,15 +504,15 @@
         
         <!-- RIGHT: Publicera (sekundär), Spara & spela (enda gröna primärknappen) & Hub -->
         <div class="top-right">
-            <button id="btn-publish" type="button" class="ui-btn-secondary" onclick="document.getElementById('publish-modal').style.display='flex'; if(window.updatePublishPreview) updatePublishPreview();" title="Dela eller publicera bana">
+            <button id="btn-publish" type="button" class="ui-btn-secondary" onclick="document.getElementById('publish-modal').style.display='flex'; if(window.updatePublishPreview) updatePublishPreview();" title="Dela eller publicera bana" data-i18n-title="tip_publish">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 <span class="btn-label" data-i18n="ed_publish">Publicera</span>
             </button>
-            <button id="btn-mode-play" type="button" class="ui-btn-primary" onclick="saveAndPlay()" title="Sparar banan och startar spelet" aria-label="Spara & spela">
+            <button id="btn-mode-play" type="button" class="ui-btn-primary" onclick="saveAndPlay()" title="Sparar banan och startar spelet" aria-label="Spara & spela" data-i18n-title="tip_save_play" data-i18n-aria="aria_save_play">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                 <span class="btn-label" data-i18n="ed_save_play">Spara &amp; spela</span>
             </button>
-            <a id="btn-home" href="arcade_hub.html" class="ui-btn-icon" title="Tillbaka till Hub" aria-label="Tillbaka till Hub">
+            <a id="btn-home" href="arcade_hub.html" class="ui-btn-icon" title="Tillbaka till Hub" aria-label="Tillbaka till Hub" data-i18n-title="tip_home" data-i18n-aria="tip_home">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             </a>
         </div>
@@ -941,7 +941,7 @@
 
     <!-- PRO UI: VÄNSTER VERKTYGSLISTA (Nivå 1 - Fast vänsterrail med monokroma SVG-ikoner) -->
     <div id="left-toolbar">
-        <button id="btn-dock-toggle" type="button" onclick="window.toggleBuilderDock && window.toggleBuilderDock()" title="Fäll in / öppna verktygspanel" aria-label="Fäll in / öppna verktygspanel" aria-expanded="true">
+        <button id="btn-dock-toggle" type="button" onclick="window.toggleBuilderDock && window.toggleBuilderDock()" title="Fäll in / öppna verktygspanel" aria-label="Fäll in / öppna verktygspanel" data-i18n-aria="tip_dock_toggle" aria-expanded="true">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
         </button>
         <button id="tool-inspect" type="button" class="ui-btn-tool" onclick="setTool('INSPECT')" title="Markera och granska banan utan att ändra marken (Esc)" data-i18n-title="tip_tool_inspect">
@@ -1012,7 +1012,7 @@
     <section id="builder-dock-drawer" aria-label="Verktygspanel">
         <header id="builder-dock-header">
             <span id="builder-dock-title">Forma</span>
-            <button id="builder-dock-collapse-btn" type="button" onclick="window.setBuilderDockCollapsed && window.setBuilderDockCollapsed(true)" title="Fäll in panel" aria-label="Fäll in panel"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>
+            <button id="builder-dock-collapse-btn" type="button" onclick="window.setBuilderDockCollapsed && window.setBuilderDockCollapsed(true)" title="Fäll in panel" aria-label="Fäll in panel" data-i18n-title="tip_dock_collapse" data-i18n-aria="tip_dock_collapse"><svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg></button>
         </header>
         <section id="builder-dock-scroll">
     <!-- PRO UI: FLYOUT UNDERKATEGORIER (Nivå 2) -->
@@ -1102,7 +1102,7 @@
                 <input type="range" id="strength-slider" min="1" max="10" value="2" oninput="window.sculptStrength = parseInt(this.value) * 0.01; document.getElementById('strength-val').textContent = this.value + 'x'" title="Penselns styrka" data-i18n-title="tip_strength">
                 <!-- Hardness: how much of the brush works at full strength before it falls off (0: soft over the whole radius) -->
                 <label for="sculpt-hardness-slider" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-top:10px; display:flex; justify-content:space-between;"><span data-i18n="tb_hardness">Hårdhet</span><span id="sculpt-hardness-val" class="field-val">0 %</span></label>
-                <input type="range" id="sculpt-hardness-slider" min="0" max="90" value="0" step="5" oninput="window.setSculptHardness(this.value / 100)" style="width:100%; cursor:pointer;" title="Mjuk kant – hård kant">
+                <input type="range" id="sculpt-hardness-slider" min="0" max="90" value="0" step="5" oninput="window.setSculptHardness(this.value / 100)" style="width:100%; cursor:pointer;" title="Mjuk kant – hård kant" data-i18n-title="tip_hardness_soft_hard">
                 <div style="display:flex; justify-content:space-between; color:#64748b; font-size:9px; margin-top:-2px;"><span data-i18n="tb_hard_soft">Mjuk</span><span data-i18n="tb_hard_hard">Hård</span></div>
                 <div style="color:#64748b; font-size:10px; line-height:1.35; margin-top:8px;" data-i18n="tb_brush_keys">Å / ¨ ändrar storleken, Shift + Å / ¨ styrkan. Platta till: Alt-klick tar höjden.</div>
             </div>
@@ -1114,7 +1114,7 @@
         <!-- Water Settings (visible when WATER tool active) -->
         <div id="water-settings-group" class="prop-panel" style="display:none;">
             <div style="margin-bottom:6px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte.">
+                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte." data-i18n-title="tip_water_level">
                     <span data-i18n="tb_watertable">🌊 Vattennivå</span>
                     <span id="water-table-val" class="field-val">-2,0 m</span>
                 </label>
@@ -1430,10 +1430,10 @@
 
         <!-- RAMP SPECIFIC SETTINGS -->
         <div id="ramp-settings" class="prop-panel" style="display:none; flex-direction:column; gap:5px; margin-top:10px; padding-top:10px; border-top:1px solid #334155;">
-            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Ramp End Height</label>
+            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;" data-i18n="ramp_end_height">Rampens sluthöjd</label>
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#f8fafc;">
                 <input type="checkbox" id="ramp-snap-cb" checked onchange="window.rampSnapToGround = this.checked; document.getElementById('ramp-offset-container').style.opacity = this.checked ? '0.3' : '1'; document.getElementById('ramp-offset-slider').disabled = this.checked;" style=" cursor:pointer;">
-                Match Ground Height
+                <span data-i18n="ramp_match_ground">Följ markens höjd</span>
             </label>
             <div id="ramp-offset-container" style="display:flex; flex-direction:column; gap:5px; opacity:0.3;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1594,7 +1594,7 @@
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_objects">Objekt</span></label>
             <div id="nature-search-wrap" class="nature-search" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="nature-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="nat_search_ph" placeholder="Sök på namn" aria-label="Sök bland objekten" data-i18n-title="nat_search_ph" oninput="window.setNatureSearch(this.value)" onkeydown="if(event.key==='Escape'&&this.value){this.value='';window.setNatureSearch('');event.stopPropagation();}">
+                <input id="nature-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="nat_search_ph" placeholder="Sök på namn" aria-label="Sök bland objekten" data-i18n-aria="aria_nature_search" data-i18n-title="nat_search_ph" oninput="window.setNatureSearch(this.value)" onkeydown="if(event.key==='Escape'&&this.value){this.value='';window.setNatureSearch('');event.stopPropagation();}">
             </div>
             <div id="nature-biome-note" class="nature-biome-note" hidden><span></span><button type="button" onclick="window.showOnlyActiveBiome()"></button></div>
             <div id="nature-assets-grid" aria-live="polite">
@@ -2276,14 +2276,14 @@
             <!-- Compact Hole & Par selector row (Hidden in Green Studio - top bar handles hole & par) -->
             <div id="sb-hole-selector-row" style="display:none; justify-content:space-between; align-items:center; background:#1e293b; border-radius:8px; padding:4px 6px; border:1px solid #334155;">
                 <div style="display:flex; align-items:center; gap:2px;">
-                    <button onclick="changeHole(-1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Föregående hål">&lt;</button>
+                    <button onclick="changeHole(-1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Föregående hål" data-i18n-title="tip_prev_hole">&lt;</button>
                     <span id="sb-hole-display" style="color:#4ade80; font-weight:bold; font-size:11px;">Hole 1 (Par 4) ○</span>
-                    <button onclick="changeHole(1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Nästa hål">&gt;</button>
+                    <button onclick="changeHole(1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Nästa hål" data-i18n-title="tip_next_hole">&gt;</button>
                 </div>
                 <div style="display:flex; align-items:center; gap:2px;">
-                    <button onclick="changeHolePar(-1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Minska Par">-</button>
+                    <button onclick="changeHolePar(-1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Minska Par" data-i18n-title="tip_par_down">-</button>
                     <span id="sb-par-display" style="color:#fbbf24; font-weight:bold; font-size:11px;">Par 4</span>
-                    <button onclick="changeHolePar(1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Öka Par">+</button>
+                    <button onclick="changeHolePar(1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:2px 6px; font-size:13px;" title="Öka Par" data-i18n-title="tip_par_up">+</button>
                 </div>
             </div>
 
@@ -2320,10 +2320,10 @@
 
                     <!-- Actions: Undo point & Clear -->
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten">
+                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten" data-i18n-title="tip_undo_point">
                             ↶ <span data-i18n="gs_undo_point">Ångra punkt</span>
                         </button>
-                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början">
+                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början" data-i18n-title="tip_restart_shape">
                             🔄 <span data-i18n="gs_reset">Börja om</span>
                         </button>
                     </div>
@@ -2653,10 +2653,10 @@
 
                     <!-- Actions: Undo point & Clear -->
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten">
+                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten" data-i18n-title="tip_undo_point">
                             ↶ <span data-i18n="gs_undo_point">Ångra punkt</span>
                         </button>
-                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början">
+                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början" data-i18n-title="tip_restart_shape">
                             🔄 <span data-i18n="gs_reset">Börja om</span>
                         </button>
                     </div>
@@ -2888,10 +2888,10 @@
 
                     <!-- Actions: Undo point & Clear -->
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten">
+                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten" data-i18n-title="tip_undo_point">
                             ↶ <span data-i18n="gs_undo_point">Ångra punkt</span>
                         </button>
-                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början">
+                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början" data-i18n-title="tip_restart_shape">
                             🔄 <span data-i18n="gs_reset">Börja om</span>
                         </button>
                     </div>
@@ -3110,10 +3110,10 @@
 
                     <!-- Actions: Undo point & Clear -->
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten">
+                        <button type="button" onclick="window.undoSmartGreenPoint()" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Ångra sista punkten" data-i18n-title="tip_undo_point">
                             ↶ <span data-i18n="gs_undo_point">Ångra punkt</span>
                         </button>
-                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början">
+                        <button type="button" onclick="window.clearSmartGreen()" style="background:#1e293b; color:#f87171; border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;" title="Börja om från början" data-i18n-title="tip_restart_shape">
                             🔄 <span data-i18n="gs_reset">Börja om</span>
                         </button>
                     </div>
@@ -3540,7 +3540,7 @@
             }
             if (railToggle) {
                 railToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                railToggle.title = collapsed ? 'Öppna verktygspanel' : 'Fäll in verktygspanel';
+                railToggle.title = collapsed ? window.t('tip_dock_open') : window.t('tip_dock_close');
                 railToggle.style.opacity = canShow ? '1' : '0.45';
             }
             if (typeof window.updateBottomHUDLayout === 'function') {
@@ -5617,9 +5617,23 @@
     function natLang() { return (typeof window.getGolfLanguage === 'function' && window.getGolfLanguage() === 'en') ? 'en' : 'sv'; }
     function natBiomeName(b) { let m = NATURE_BIOME_NAMES[natLang()]; return m[b] || String(b || '').toLowerCase(); }
     // Old models were named after their id ("CACTUS_1"): show those as "Cactus 1"; a name typed in the admin page stays as it is
+    // English names for the built-in models, which are named in Swedish in ASSET_REGISTRY (a name typed in the admin page stays as it is)
+    const NATURE_NAMES_EN = {
+        'Ek (detaljerad)': 'Oak (detailed)', 'Björk (detaljerad)': 'Birch (detailed)', 'Tall (detaljerad)': 'Pine (detailed)', 'Palm (detaljerad)': 'Palm (detailed)',
+        'Ek (tecknad)': 'Oak (cartoon)', 'Björk (tecknad)': 'Birch (cartoon)', 'Gran (tecknad)': 'Spruce (cartoon)',
+        'Gran B (tecknad, smal)': 'Spruce B (cartoon, slim)', 'Gran C (tecknad, bred)': 'Spruce C (cartoon, broad)',
+        'Tall (målad)': 'Pine (painted)', 'Palm (målad)': 'Palm (painted)', 'Lövträd (målat)': 'Leafy tree (painted)',
+        'Lövträd, tätt (målat)': 'Leafy tree, dense (painted)', 'Lövträd, frodigt (målat)': 'Leafy tree, lush (painted)',
+        'Lövträd, frodigt B (målat)': 'Leafy tree, lush B (painted)', 'Lövträd, frodigt C (målat)': 'Leafy tree, lush C (painted)',
+        'Pelarträd (målat)': 'Columnar tree (painted)', 'Hängträd (målat)': 'Weeping tree (painted)', 'Ungt träd (målat)': 'Young tree (painted)',
+        'Paraplyträd (målat)': 'Umbrella tree (painted)', 'Buske (målad)': 'Bush (painted)', 'Blommande buske (målad)': 'Flowering bush (painted)',
+        'Låg buske, kant (målad)': 'Low bush, edge (painted)', 'Kaktus (målad)': 'Cactus (painted)', 'Tunnkaktusar (målade)': 'Barrel cacti (painted)',
+        'Vass (målad)': 'Reeds (painted)', 'Näckrosblad (målade)': 'Lily pads (painted)'
+    };
     window.natureDisplayName = function(asset, key) {
         let n = String((asset && asset.name) || key || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
         if (n && n === n.toUpperCase() && /[A-ZÅÄÖ]/.test(n)) n = n.charAt(0) + n.slice(1).toLowerCase();
+        if (natLang() === 'en' && NATURE_NAMES_EN[n]) n = NATURE_NAMES_EN[n];
         return n || String(key || '');
     };
     function natHeight(h) {
@@ -8773,7 +8787,7 @@
         let hole = courseHoles[currentHoleIndex];
         if (!hole.flag || !hole.tees) {
             distEl.textContent = '---m';
-            distEl.title = 'Place Tee and Flag to calculate hole distance';
+            distEl.title = window.t('tip_hole_dist_none');
             return;
         }
         
@@ -8801,7 +8815,9 @@
         let meters = Math.round(totalDist);
         let yards = Math.round(totalDist * 1.09361);
         distEl.textContent = meters + 'm';
-        distEl.title = 'Distance: ' + meters + 'm (' + yards + ' yds) from Tee to Flag' + (hole.aimPoint ? ' via Aim Point' : '');
+        distEl.title = (window.getGolfLanguage && window.getGolfLanguage() === 'en')
+            ? 'Distance: ' + meters + ' m (' + yards + ' yds) from tee to flag' + (hole.aimPoint ? ' via the aim point' : '')
+            : 'Avstånd: ' + meters + ' m (' + yards + ' yd) från tee till flagga' + (hole.aimPoint ? ' via siktpunkten' : '');
     };
 
     // === FREE-LINE MEASURE SYSTEM (up to 20) ===
@@ -19566,7 +19582,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=8"></script>
 <script src="smart-builder.js?v=80"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=7"></script>
+<script src="builder-commands.js?v=8"></script>
 <script src="dock-icons.js?v=3"></script>
 <script src="studio-reanchor.js?v=6"></script>
 <script src="hole-generator.js?v=35"></script>

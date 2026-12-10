@@ -154,6 +154,37 @@
             "tip_tool_props": "Place trees, bushes, rocks, fences and decorations",
             "tip_tool_env": "Sky, weather, light and the horizon around the course",
             "tip_pro_toggle": "Switch between basic and pro tools",
+            "tip_menu": "Menu & settings",
+            "tip_undo": "Undo the last change (Cmd+Z / Ctrl+Z)",
+            "aria_undo": "Undo",
+            "tip_redo": "Redo the undone change (Cmd+Shift+Z / Ctrl+Y)",
+            "aria_redo": "Redo",
+            "tip_eraser": "Eraser – click objects in 3D to delete them (Esc cancels)",
+            "aria_eraser": "Eraser",
+            "tip_command": "Search tools and commands (Ctrl+K)",
+            "aria_command": "Search tools and commands",
+            "tip_view_menu": "Show grid & green slope",
+            "tip_prev_hole": "Previous hole",
+            "tip_next_hole": "Next hole",
+            "tip_par_down": "Lower par",
+            "tip_par_up": "Raise par",
+            "aria_map": "Course map",
+            "tip_publish": "Share or publish the course",
+            "aria_save_play": "Save & play",
+            "tip_save_play": "Saves the course and starts the game",
+            "tip_home": "Back to the hub",
+            "tip_dock_collapse": "Collapse panel",
+            "tip_dock_toggle": "Collapse / open the tool panel",
+            "tip_dock_open": "Open the tool panel",
+            "tip_dock_close": "Collapse the tool panel",
+            "tip_undo_point": "Undo the last point",
+            "tip_restart_shape": "Start over",
+            "tip_hardness_soft_hard": "Soft edge – hard edge",
+            "tip_water_level": "The height of the water you draw next. Existing water and the ground do not change.",
+            "aria_nature_search": "Search the objects",
+            "tip_hole_dist_none": "Place a tee and a flag to measure the hole",
+            "ramp_end_height": "Ramp end height",
+            "ramp_match_ground": "Match the ground height",
             "tip_hardness": "Brush hardness",
             "tip_props_random": "Add random rotation and ±20% scale to props",
             "tip_clear_line": "Clear line",
@@ -1013,6 +1044,37 @@
             "tip_tool_props": "Placera träd, buskar, stenar, staket och dekor",
             "tip_tool_env": "Himmel, väder, ljus och horisonten runt banan",
             "tip_pro_toggle": "Växla mellan grundverktyg och proffsverktyg",
+            "tip_menu": "Meny & Inställningar",
+            "tip_undo": "Ångra senaste ändring (Cmd+Z / Ctrl+Z)",
+            "aria_undo": "Ångra",
+            "tip_redo": "Gör om ångrad ändring (Cmd+Shift+Z / Ctrl+Y)",
+            "aria_redo": "Gör om",
+            "tip_eraser": "Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)",
+            "aria_eraser": "Suddverktyg",
+            "tip_command": "Sök verktyg och kommandon (Ctrl+K)",
+            "aria_command": "Sök verktyg och kommandon",
+            "tip_view_menu": "Visa rutnät & greenlutning",
+            "tip_prev_hole": "Föregående hål",
+            "tip_next_hole": "Nästa hål",
+            "tip_par_down": "Minska Par",
+            "tip_par_up": "Öka Par",
+            "aria_map": "Banans karta",
+            "tip_publish": "Dela eller publicera bana",
+            "aria_save_play": "Spara & spela",
+            "tip_save_play": "Sparar banan och startar spelet",
+            "tip_home": "Tillbaka till Hub",
+            "tip_dock_collapse": "Fäll in panel",
+            "tip_dock_toggle": "Fäll in / öppna verktygspanel",
+            "tip_dock_open": "Öppna verktygspanel",
+            "tip_dock_close": "Fäll in verktygspanel",
+            "tip_undo_point": "Ångra sista punkten",
+            "tip_restart_shape": "Börja om från början",
+            "tip_hardness_soft_hard": "Mjuk kant – hård kant",
+            "tip_water_level": "Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte.",
+            "aria_nature_search": "Sök bland objekten",
+            "tip_hole_dist_none": "Placera tee och flagga för att mäta hålet",
+            "ramp_end_height": "Rampens sluthöjd",
+            "ramp_match_ground": "Följ markens höjd",
             "tip_hardness": "Penselns hårdhet",
             "tip_props_random": "Slumpa vridning och ±20 % storlek på objekten",
             "tip_clear_line": "Rensa linjen",
@@ -1753,6 +1815,12 @@
         if (DICTIONARY.en[key]) {
             return DICTIONARY.en[key];
         }
+        // a page's own words (arcade.html window.TRANSLATIONS): its data-i18n keys were never translated before
+        const page = (typeof window !== 'undefined' && window.TRANSLATIONS) || null;
+        if (page) {
+            if (page[lang] && page[lang][key]) return page[lang][key];
+            if (page.en && page.en[key]) return page.en[key];
+        }
         return key;
     }
 
@@ -1793,6 +1861,21 @@
             const key = el.getAttribute('data-i18n-title');
             const translation = t(key);
             if (translation && translation !== key) el.title = translation;
+        });
+
+        // Elements with data-i18n-aria (an icon button's name for screen readers)
+        document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+            const key = el.getAttribute('data-i18n-aria');
+            const translation = t(key);
+            if (translation && translation !== key) el.setAttribute('aria-label', translation);
+        });
+
+        // the builder's lengths ("6,1 m" / "6.1 m") follow the language: written in the page's Swedish form, or before a switch
+        document.querySelectorAll('.field-val').forEach(el => {
+            const m = /^([+\-\u2212]?)(\d+)(?:[.,](\d+))?\s?m$/.exec(el.textContent.trim());
+            if (!m) return;
+            const v = parseFloat((m[1] === '' || m[1] === '+' ? '' : '-') + m[2] + '.' + (m[3] || '0'));
+            el.textContent = window.fmtM(v, m[3] ? m[3].length : 0, m[1] === '+');
         });
     }
 
