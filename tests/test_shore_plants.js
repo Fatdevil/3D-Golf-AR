@@ -100,7 +100,15 @@ const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 });
 check('the reeds are soft to the ball (their fitted profile), a lily pad has no hitbox', /ASSET_REGISTRY\.toon_reed = \{[\s\S]*?physics: \{"type":"profile"/.test(html) && /ASSET_REGISTRY\.toon_lily = \{[^}]*physics: \{\}/.test(html));
 check('the shore_* types copy the models with no hitbox and are marked shoreDecor', /\['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'\]\.forEach/.test(html) && /shoreDecor: true, physics: \{\}/.test(html) && /window\.ASSET_REGISTRY\['shore_' \+ src\.replace\('toon_', ''\)\] = def/.test(html));
-check('compute() uses only those types', lots.every(function (o) { return S.TYPES.indexOf(o.type) >= 0; }) && S.TYPES.length === 5);
+check('compute() uses only those types', lots.every(function (o) { return S.TYPES.indexOf(o.type) >= 0; }) && S.TYPES.length === 6);
+// the moon: its water is ice, so no reeds or lily pads, and the stones round it are the moon's grey ones
+const moon = run({ level: 'lots', moon: true });
+check('the moon: no reeds or lily pads round the ice, grey moon stones instead', moon.length > 0 && !moon.some(function (o) { return o.type === 'shore_reed' || o.type === 'shore_lily'; }) && moon.every(function (o) { return /^waste_moon_/.test(o.type); }), moon.length + '');
+// the desert: palm groves on the land round the water, 4.5-10 m back, never in play
+const des = run({ level: 'lots', desert: true }), palms = des.filter(function (o) { return o.type === 'shore_palm'; });
+check('the desert: palms round the water (at most 60), none on earth', palms.length > 0 && palms.length <= 60 && !lots.some(function (o) { return o.type === 'shore_palm'; }), palms.length + '');
+check('the palms stand clear of play', palms.every(function (p) { return [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].every(function (d) { const t = base.surfaceAt ? base.surfaceAt(p.x + d[0], p.z + d[1]) : null; return !(t && /FAIRWAY|GREEN|TEE|SAND/.test(t)); }); }));
+check('the desert palm keeps the placed palm\'s hitbox (the trunk stops the ball)', /window\.ASSET_REGISTRY\.shore_palm = def/.test(html) && /Object\.assign\(\{\}, window\.ASSET_REGISTRY\.toon_palm, \{ shoreDecor: true \}\)/.test(html));
 
 console.log('in the game:');
 check('the pools draw shoreDecor types from window.shoreDecor, and they are not picked', /\(rdef && rdef\.shoreDecor\) \? \(window\.shoreDecor \|\| \[\]\) : window\.placedTrees/.test(html) && /shoreDecor\)\) window\._propMeshes\.push\(iMesh\)/.test(html));

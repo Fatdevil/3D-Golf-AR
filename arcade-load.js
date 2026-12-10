@@ -892,8 +892,9 @@
             }
             // "Mountains": a range on every side, beyond the forest (backdrop.js surroundWithRanges). The builder's own backdrop mountains
             // (Admin: Bakgrundsberg) come first, then the painted ones: the Alps on the far horizon (N), the ski resort and the highland;
-            // "Desert": mesas on N, E and W
-            if ((mood === 'mountain' || mood === 'desert') && !practice) {
+            // "Desert": mesas on N, E and W. "By the sea": fjord walls rising out of the sea on both sides (E and W), the far horizon
+            // (N, land) and the side behind the tees (S, open sea) left open
+            if ((mood === 'mountain' || mood === 'desert' || mood === 'sea') && !practice) {
                 const fits = function (t) { const d = window.ASSET_REGISTRY[t]; return !!d && d.backdropRange && (!window.assetFitsBiome || window.assetFitsBiome(d.biomes, window.ACTIVE_BIOME)); };
                 // (waits up to 10 s for the library, whose own mountains come first, and for backdrop.js)
                 (function go(tries) {
@@ -902,6 +903,10 @@
                         return;
                     }
                     if (!(window.Backdrop && window.Backdrop.surroundWithRanges)) return;
+                    if (mood === 'sea') {
+                        if (fits('toon_range_fjord')) window.Backdrop.surroundWithRanges({ E: 'toon_range_fjord', W: 'toon_range_fjord' });
+                        return;
+                    }
                     const own = Object.keys(window.ASSET_REGISTRY).filter(function (t) { return window.ASSET_REGISTRY[t].isCloud && fits(t); });
                     // the desert: mesas on the far horizon and both sides, the side behind the tees left open
                     const list = own.concat((mood === 'desert' ? ['toon_range_mesa', 'toon_range_mesa-b', 'toon_range_mesa-b']

@@ -4849,7 +4849,8 @@
     toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4,
         physics: { type: 'segments', radius: 4, height: 12.65, solid: true,
                    segs: [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }] } }, MOON));
-    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
+    // the lander a little larger than life (11 m, as the rocket's 12.6): at its true 6 m it was a speck from the tee
+    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 11, 4.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
     // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
     // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)
     [['moon_crag', 'moon_cliff', 22], ['moon_crag_b', 'moon_cliff_b', 15], ['moon_block', 'moon_boulder_b', 8], ['moon_block_b', 'moon_boulder_c', 5],
@@ -4930,6 +4931,12 @@
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
     });
+    // the desert's palms round water (arcade-shore.js, an oasis): they keep the placed palm's hitbox, so the trunk stops the ball
+    (function () {
+        const def = Object.assign({}, window.ASSET_REGISTRY.toon_palm, { shoreDecor: true });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY.shore_palm = def;
+    })();
     // and the waste areas' dressing (arcade-waste-decor.js): cacti, barrel cacti, low scrub and stones, drawn the same way (never saved,
     // the editor does not pick them). The cacti keep their hitbox (a hard cylinder, as a placed cactus): the ball bounces off them
     // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
@@ -4948,7 +4955,7 @@
     
 
 </script>
-<script src="arcade-biomes.js?v=12"></script>
+<script src="arcade-biomes.js?v=13"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -7921,9 +7928,9 @@
     };
     
 </script>
-<script src="arcade-water.js?v=8"></script>
+<script src="arcade-water.js?v=9"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
-<script src="arcade-shore.js?v=4"></script>
+<script src="arcade-shore.js?v=5"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -10351,7 +10358,7 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=1"></script>
-<script src="arcade-load.js?v=32"></script>
+<script src="arcade-load.js?v=33"></script>
 <script>
     
     let isFlying = false;
