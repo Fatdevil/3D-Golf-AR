@@ -8,6 +8,8 @@
  *   4  ground detail off, the 2D trees thinned to 60 %, the painted grass tufts at most LOW, the trees on the plate
  *      drawn as cards from 105 m instead of 150 m
  *   5  pixel ratio 1, the 2D trees at 40 %, the trees on the plate as cards from 75 m
+ * From level 4 a budget of pixels a frame too (maxPx: the 1440p count at 4, the 1080p count at 5; arcade-render-scale.js): a big screen (a 4K projector) is
+ * drawn below its own resolution, at most down to half of it each way. A render scale the player has chosen (golf_render_scale) is theirs.
  * From level 3 the water's true mirror (HIGH, which draws the whole scene a second time) is capped at sky & glint (MED): a cap, like the
  * tufts', so the player's choice (golf_water_q, arcade-water.js) comes back when the level goes up again. The mirror is never turned on.
  * The tuft level is a cap on the player's choice, not a choice of its own: the player's level stays stored and comes back
@@ -31,11 +33,13 @@
     const LEVELS = [
         // cards: the highest level of the painted grass tufts (null: the player's), far: the distance at which the trees
         // on the plate turn into cards, as a share of its normal 150 m
-        { post: 'LOW', detail: true,  pixel: Infinity, veg: 1,   cards: null,  far: 1,   water: null },
-        { post: 'OFF', detail: true,  pixel: Infinity, veg: 1,   cards: null,  far: 1,   water: null },
-        { post: 'OFF', detail: true,  pixel: 1.25,     veg: 1,   cards: null,  far: 1,   water: 'MED' },
-        { post: 'OFF', detail: false, pixel: 1.25,     veg: 0.6, cards: 'LOW', far: 0.7, water: 'MED' },
-        { post: 'OFF', detail: false, pixel: 1,        veg: 0.4, cards: 'LOW', far: 0.5, water: 'MED' }
+        // maxPx: pixels a frame at most (arcade-render-scale.js): a big screen is drawn below its own resolution, at most down to half of it
+        // each way (2560 × 1440 and 1920 × 1080 pixels; a 4K screen at level 5 is drawn at half its width and height)
+        { post: 'LOW', detail: true,  pixel: Infinity, maxPx: Infinity, veg: 1,   cards: null,  far: 1,   water: null },
+        { post: 'OFF', detail: true,  pixel: Infinity, maxPx: Infinity, veg: 1,   cards: null,  far: 1,   water: null },
+        { post: 'OFF', detail: true,  pixel: 1.25,     maxPx: Infinity, veg: 1,   cards: null,  far: 1,   water: 'MED' },
+        { post: 'OFF', detail: false, pixel: 1.25,     maxPx: 2560 * 1440, veg: 0.6, cards: 'LOW', far: 0.7, water: 'MED' },
+        { post: 'OFF', detail: false, pixel: 1,        maxPx: 1920 * 1080, veg: 0.4, cards: 'LOW', far: 0.5, water: 'MED' }
     ];
     const WINDOW_MS = 3000, SETTLE_MS = 1500, HITCH_MS = 250, MIN_FRAMES = 5;
     const SLOW_MS = 1000 / 45, SMOOTH_MS = 1000 / 57, SMOOTH_P90 = 21, SMOOTH_WINDOWS = 3, BLOCK_MS = 60000;
@@ -90,7 +94,7 @@
     function stored(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
     function store(key, v) { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, v); } catch (e) { /* storage blocked */ } }
     // a lever the player has set is theirs
-    function locked() { return { post: stored('golf_post_q') !== null, detail: stored('golf_ground_detail') !== null }; }
+    function locked() { return { post: stored('golf_post_q') !== null, detail: stored('golf_ground_detail') !== null, scale: stored('golf_render_scale') !== null }; }
 
     let st = { level: 0, smooth: 0, blocked: {}, upAt: null };
     let on = true, started = false, dts = [], last = 0, windowStart = 0, settleUntil = 0, lastStats = null;
@@ -99,8 +103,9 @@
         const L = LEVELS[level], lk = locked();
         if (!lk.post && root.PostFX && root.PostFX.level() !== L.post) root.PostFX.setLevel(L.post, false);
         if (!lk.detail && typeof root.setGroundDetail === 'function') root.setGroundDetail(L.detail, false);
-        if (root._autoPixelCap !== L.pixel) {
+        if (root._autoPixelCap !== L.pixel || root._autoMaxPx !== L.maxPx) {
             root._autoPixelCap = L.pixel;
+            root._autoMaxPx = L.maxPx;
             let r = null;
             try { r = renderer; } catch (e) { /* not made yet */ }
             if (r && typeof root.getCapPixelRatio === 'function') {
@@ -108,6 +113,7 @@
                 r.setPixelRatio(root.getCapPixelRatio());
                 if (w > 0 && h > 0) r.setSize(w, h, false);
             }
+            if (root.RenderScale && root.RenderScale.syncUI) root.RenderScale.syncUI();
         }
         if (root.SurroundVeg && root.SurroundVeg.setAutoScale) root.SurroundVeg.setAutoScale(L.veg);
         if (typeof root.setGrassAutoCap === 'function') root.setGrassAutoCap(L.cards);
@@ -162,7 +168,11 @@
     function setOn(v) {
         on = !!v; store('golf_auto_q_on', on ? null : '0');
         st.smooth = 0; st.blocked = {}; dts = []; windowStart = 0;
-        if (on) { store('golf_post_q', null); store('golf_ground_detail', null); apply(st.level); }
+        if (on) {
+            store('golf_post_q', null); store('golf_ground_detail', null); store('golf_render_scale', null);
+            if (root.RenderScale && root.RenderScale.apply) root.RenderScale.apply();
+            apply(st.level);
+        }
         syncUI();
         return on;
     }
@@ -177,10 +187,12 @@
         const el = document.getElementById('auto-q-status');
         if (el) {
             const fps = lastStats ? Math.round(1000 / lastStats.mean) : null, lk = locked();
-            const mine = (lk.post ? [tr('auto_q_mine_post', 'ljus & färg')] : []).concat(lk.detail ? [tr('auto_q_mine_detail', 'markdetalj')] : []);
+            const mine = (lk.post ? [tr('auto_q_mine_post', 'ljus & färg')] : []).concat(lk.detail ? [tr('auto_q_mine_detail', 'markdetalj')] : [])
+                .concat(lk.scale ? [tr('auto_q_mine_scale', 'upplösning')] : []);
             el.textContent = tr('auto_q_level', 'Nivå') + ' ' + (st.level + 1) + '/' + LEVELS.length + (fps ? ' · ' + fps + ' fps' : '') +
                 (on ? '' : ' · ' + tr('auto_q_off', 'låst')) + (mine.length ? ' · ' + tr('auto_q_mine', 'ditt val') + ': ' + mine.join(', ') : '');
         }
+        if (root.RenderScale && root.RenderScale.syncUI) root.RenderScale.syncUI();
     }
 
     root.AutoQuality = {
