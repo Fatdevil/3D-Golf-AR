@@ -25,6 +25,13 @@
         }
     `;
 
+    // The shared limit for the tufts around water (arcade-water.js sets it with the shore band's width: WaterCore.shoreCut); before the water
+    // is set up, the band of a narrow shore (0.45 m).
+    function shoreCutUniform() {
+        if (typeof window === 'undefined') return { value: 0.436 };
+        return window.shoreCutUniform || (window.shoreCutUniform = { value: 0.436 });
+    }
+
     // ─── Grass cards: 2D tufts on crossed quads in a ring around the camera ─────────────
     // Each card is two crossed quads showing a painted tuft from grass/tuft-atlas.webp (rendered in Blender, see TUFT_URL;
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
@@ -48,6 +55,7 @@
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         #endif
         varying vec3 vCol;
         varying vec3 vGround;     // the ground's own colour at the root (before light), so the tuft's foot melts into it
@@ -69,7 +77,7 @@
             #ifdef CARD_WATER_VERTEX
             // no tuft in water: the test is at the root, the same for every pixel of the card, so it is made once per corner here and a
             // wet card is moved out of the picture (all its corners, so no pixel of it is drawn); without vertex textures, per pixel below
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
@@ -113,6 +121,7 @@
     const CARD_FRAG = `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         uniform float uMaxDist;
         uniform vec3 uLightDir;
         uniform vec3 uDirColor;
@@ -148,7 +157,7 @@
             vec4 a = texture2D(uAtlas, vUv);                        // r: tone step, g: straw accent, b: ink outline, a: coverage
             if (a.a < 0.5) discard;
             #ifndef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) discard;
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) discard;
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
@@ -348,6 +357,7 @@
         uniform float uWorld;
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         #endif
         varying vec2 vUv;
         varying float vDist;
@@ -356,7 +366,7 @@
         void main() {
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
             int ci = int(iParam.z + 0.5);
             vec4 cell = uCell[ci];
@@ -386,6 +396,7 @@
     const FLOWER_FRAG = `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
+        uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         uniform float uMaxDist;
         uniform vec3 uLightDir;
         uniform vec3 uDirColor;
@@ -400,7 +411,7 @@
             vec4 a = texture2D(uAtlas, vUv);
             if (a.a < 0.42) discard;
             #ifndef CARD_WATER_VERTEX
-            if (texture2D(uWaterMap, vWaterUv).r > 0.05) discard;
+            if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) discard;
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
@@ -437,16 +448,14 @@
 
     // ─── Manager ─────────────────────────────────────────────────
     class TerrainShellManager {
-        constructor(masterGeo, masterMesh, scene, biomeTex, roughMaskTex, waterTex) {
+        constructor(masterGeo, masterMesh, scene, biomeTex, _unused, waterTex) {   // (the 5th argument was the 3D grass's rough mask)
             this.masterGeo = masterGeo;
             this.masterMesh = masterMesh;
             this.scene = scene;
             this.biomeTex = biomeTex;
-            this.roughMaskTex = roughMaskTex || null;
             this.waterTex = waterTex || (typeof window !== 'undefined' ? window.waterTex : null) || null;
             this.quality = 'OFF';   // (the 3D grass is gone: always OFF, kept for the files that read it)
             this.shells = [];       // (always empty, likewise)
-            this.edgeWidth = 5.5;   // metres: the edge map's reach from a border (the flowers keep off the fairway's edge with it)
             // 2D grass: on by default; ?grasscards=0 turns it off (and remembers it), ?grasscards=1 on again
             let cardFlag = null;
             try {
@@ -501,7 +510,8 @@
             this.cards = new Map();  // chunk key -> { mesh, count }
             this._cardMat = null;
             this._cardAtlas = null;
-            this._cls = null;        // 1024x1024 grass class per cell: 0 none, 1 rough, 2 deep, 3 semi
+            this._cls = null;        // 1024x1024 grass class per cell: 0 none, 1 rough, 2 deep, 3 semi, 4 waste, 5 links fescue (setClassMap)
+            this._classStale = true; // the map is out of date (built only while the tufts or the flowers are on)
             this._frame = 0;
             this._windDir = new THREE.Vector2(0, -1);
             this._windStr = 0;
@@ -601,11 +611,11 @@
 
         refresh() { this._clearCards(); }
 
-        // a feature was switched on while the map was skipped: repaint the rough mask, which hands over a fresh mask and builds it
-        _ensureEdgeMap() {
-            if (!this._edgeStale || typeof window.rebuildRoughMask !== 'function') return false;
+        // the tufts or the flowers were switched on while the class map was skipped: build it (rebuildRoughMask hands it over, setClassMap)
+        _ensureClassMap() {
+            if (!this._classStale || typeof window.rebuildRoughMask !== 'function') return false;
             window.rebuildRoughMask();
-            return !this._edgeStale;
+            return !this._classStale;
         }
 
         // The 2D grass's own amount or height for a class ('rough' or 'deep'; the grass menu's sliders). The height is a uniform (live,
@@ -646,10 +656,10 @@
 
         setCards(on) {
             this.cardsOn = !!on;
-            // the cards are placed from the class map built with the edge map; with the 3D grass off it may never have been built
-            // (or the terrain was repainted while both grass modes were off: the mask is dirty and the class map out of date)
-            if (this.cardsOn && (!this._cls || window._roughMaskDirty)) this._edgeStale = true;
-            if (this.cardsOn) this._ensureEdgeMap();
+            // the cards are placed from the class map; it may never have been built (or the terrain was repainted while the tufts and the
+            // flowers were both off: the map is out of date)
+            if (this.cardsOn && (!this._cls || window._roughMaskDirty)) this._classStale = true;
+            if (this.cardsOn) this._ensureClassMap();
             else this._clearCards();
         }
 
@@ -669,7 +679,7 @@
             g.dispose();
         }
 
-        // the level the 2D grass runs at: its own, or the 3D grass's (MED while that is off)
+        // the level the tufts run at: their own, or with AUTO HIGH on a computer and MED on a phone; at most the automatic graphics' cap
         cardLevel() {
             const q = this.cardQuality !== 'AUTO' ? this.cardQuality : (_isMobile ? 'MED' : 'HIGH');
             // the automatic graphics level's cap (arcade-auto-quality.js): never above it, never turned on by it
@@ -825,7 +835,7 @@
                 this._cardMat = new THREE.ShaderMaterial({
                     uniforms: {
                         uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector3(1, 1, 1) },
-                        uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: preset.radius },
+                        uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: preset.radius },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
                         uWasteCol: { value: this._wasteCol.clone() }, uWasteGround: { value: this._wasteGround.clone() }, uLinksCol: { value: this._linksCol.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
@@ -876,8 +886,8 @@
         setFlowers(on) {
             this.flowersOn = !!on;
             // placed from the class map, like the 2D grass: build it if it was skipped or is out of date
-            if (this.flowersOn && (!this._cls || window._roughMaskDirty)) this._edgeStale = true;
-            if (this.flowersOn) this._ensureEdgeMap();
+            if (this.flowersOn && (!this._cls || window._roughMaskDirty)) this._classStale = true;
+            if (this.flowersOn) this._ensureClassMap();
             else this._clearFlowers();
         }
 
@@ -1034,7 +1044,7 @@
                 uniforms: {
                     uAtlas: { value: tex }, uCols: { value: FLOWER_COLS }, uSize: { value: this.flowerSize }, uWorld: { value: window.TERRAIN_SIZE || 600 },
                     uCell: { value: cells }, uHead: { value: heads },
-                    uWaterMap: { value: this._dummyWaterTex }, uMaxDist: { value: 40 },
+                    uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: 40 },
                     uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
                     uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }
                 },
@@ -1083,63 +1093,13 @@
             return n;
         }
 
-        // maskRGBA: the rough mask (srcSize x srcSize, R=rough G=deep B=semi). Builds a coarse "closeness to a border" map:
-        // 1 on and next to a border with anything that is not shell grass (fairway, green, sand), fading to 0 over edgeWidth.
-        setEdgeMapFromMask(maskRGBA, srcSize) {
-            // the map costs several 1024x1024 passes: only built while a feature that uses it is on (else on demand, see _ensureEdgeMap)
-            if (!this.cardsOn && !this.flowersOn) { this._edgeStale = true; return; }
-            this._edgeStale = false;
-            const n = 1024, step = Math.max(1, Math.floor(srcSize / n)), half = step >> 1;
-            const worldSize = window.TERRAIN_SIZE || 600;
-            const width = Math.max(1.5, this.edgeWidth / (worldSize / n));   // in cells
-            const d = new Float32Array(n * n), INF = 1e9;
-            const cls = new Uint8Array(n * n);
-            for (let y = 0; y < n; y++) {
-                const row = (y * step + half) * srcSize;
-                for (let x = 0; x < n; x++) {
-                    const i = (row + x * step + half) * 4;
-                    const c = maskRGBA[i] === 255 ? 1 : (maskRGBA[i + 1] === 255 ? 2 : (maskRGBA[i + 2] === 255 ? 3 : (maskRGBA[i + 2] === 128 ? 4 : (maskRGBA[i + 1] === 64 ? 5 : 0))));
-                    cls[y * n + x] = c;
-                    d[y * n + x] = c && c !== 4 ? INF : 0;   // waste is not grass: the border map stops at it
-                }
-            }
+        // The grass class map (n × n, n = 1024: 0 none, 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue) from the painted ground
+        // (arcade.html rebuildRoughMask). The tufts and the flowers are placed from it, so they are built again.
+        setClassMap(cls, n) {
+            if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
-            for (let y = 0; y < n; y++) {            // distance to the nearest non-grass cell (two-pass chamfer)
-                for (let x = 0; x < n; x++) {
-                    let v = d[y * n + x];
-                    if (x > 0) v = Math.min(v, d[y * n + x - 1] + 1);
-                    if (y > 0) {
-                        v = Math.min(v, d[(y - 1) * n + x] + 1);
-                        if (x > 0) v = Math.min(v, d[(y - 1) * n + x - 1] + 1.414);
-                        if (x < n - 1) v = Math.min(v, d[(y - 1) * n + x + 1] + 1.414);
-                    }
-                    d[y * n + x] = v;
-                }
-            }
-            const out = new Uint8Array(n * n);
-            for (let y = n - 1; y >= 0; y--) {
-                for (let x = n - 1; x >= 0; x--) {
-                    let v = d[y * n + x];
-                    if (x < n - 1) v = Math.min(v, d[y * n + x + 1] + 1);
-                    if (y < n - 1) {
-                        v = Math.min(v, d[(y + 1) * n + x] + 1);
-                        if (x < n - 1) v = Math.min(v, d[(y + 1) * n + x + 1] + 1.414);
-                        if (x > 0) v = Math.min(v, d[(y + 1) * n + x - 1] + 1.414);
-                    }
-                    d[y * n + x] = v;
-                    // a DataTexture has row 0 at v=0, the canvas-based mask has it at v=1: rows are stored flipped
-                    out[(n - 1 - y) * n + x] = Math.round(255 * (1 - Math.min(v / width, 1)));
-                }
-            }
-            this._edgeData = out; this._edgeN = n;
-            const old = this._edgeTex;
-            const tex = new THREE.DataTexture(out, n, n, THREE.LuminanceFormat, THREE.UnsignedByteType);
-            tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-            tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-            tex.needsUpdate = true;
-            this._edgeTex = tex;
-            if (old && old.dispose) old.dispose();
-            this._clearCards();   // the class map changed
+            this._classStale = false;
+            this._clearCards();   // the flowers with them
         }
 
         getStats() { return { total: 0, visible: 0, extraTris: 0 }; }

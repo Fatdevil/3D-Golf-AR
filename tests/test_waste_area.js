@@ -2,8 +2,8 @@
  * The waste area (2026-12): its own look in the ground shader and its own wild grass, the same on every course (the biome gives the colours).
  * 1. The ground shader tells waste from the painted colour (uGdCols[7] = wasteColor) and gives it its own look: no square fields, grit,
  *    pebbles with a shadow, a ragged edge where the grass frays into it (the ring counts grass as "not waste and not sand").
- * 2. The rough mask has a waste class (B=128) from the paint, the brush and the polygon paint; terrain-shells.js reads it as class 4,
- *    the border map stops at it, no flowers on it, and the wild grass grows on it in patches (none on the moon, sparse in the desert).
+ * 2. The grass class map has a waste class (4) from the paint (arcade.html rebuildRoughMask, read by terrain-shells.js setClassMap):
+ *    no flowers on it, and the wild grass grows on it in patches (none on the moon, sparse in the desert).
  * Run: node tests/test_waste_area.js
  */
 const fs = require('fs');
@@ -29,13 +29,12 @@ check('the ragged edge counts grass as not waste and not sand',
   /float isG = smoothstep\(0\.02, 0\.04, g7\) \* smoothstep\(0\.035, 0\.07, dot\(sc - uGdCols\[4\], sc - uGdCols\[4\]\)\);/.test(html));
 check('the bunker lip stays off waste (only sand or unknown ground)', /gGreen < 0\.5 && \(gSand > 0\.5 \|\| gType < -0\.5\)/.test(html));
 
-console.log('Rough mask');
-check('waste class from the paint (B=128)', /bestType === 2 \? 255 : \(bestType === 5 \? 128 : 0\)/.test(html) && /distWaste < threshBK && distWaste < bestDist && distWaste < noGrass/.test(html));
-check('the brush writes waste as B=128', /sSurf === 'waste'\) \{\s*maskColor = 'rgb\(0, 0, 128\)'/.test(html));
-check('the polygon paint writes waste as B=128', /surface === 'waste'\) maskColor = 'rgb\(0, 0, 128\)'/.test(smart));
+console.log('Grass class map');
+check('waste class (4) from the paint', /const CLASS_OF = \[1, 2, 3, 0, 0, 4, 5\];/.test(html) && /distWaste < threshBK && distWaste < bestDist && distWaste < noGrass/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
+check('no 4096 rough mask any more (nothing read it): the brush and the polygon paint do not paint one', !/roughMaskCtx|roughMaskCanvas|roughMaskTex/.test(html + smart));
 
 console.log('Wild grass');
-check('class 4 from B=128, not grass for the border map', /maskRGBA\[i \+ 2\] === 128 \? 4 : /.test(shells) && /d\[y \* n \+ x\] = c && c !== 4 \? INF : 0;/.test(shells));
+check('the class map is taken as it is (no border map)', /setClassMap\(cls, n\) \{/.test(shells) && !/setEdgeMapFromMask|_edgeTex/.test(shells));
 check('no flowers on waste', /if \(!fc \|\| fc === 4\) continue;/.test(shells));
 check('the tuft shader has the waste colour for class 3', /iClass < 2\.5 \? uSemiCol : \(iClass < 3\.5 \? uWasteCol/.test(shells) && /if \(iClass > 2\.5 && iClass < 3\.5\) vGround = uWasteGround;/.test(shells));
 // the colour and density functions, run

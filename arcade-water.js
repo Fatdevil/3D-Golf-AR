@@ -52,13 +52,22 @@
         waterGeo.attributes.position.needsUpdate = true;
     };
     
+    // The water at a position (scene x, z) for the ball and the lie (localGetTerrainAt, physicsTerrainAt): the wetness between the four grid
+    // points around and their surface (WaterCore.sample). A grid point is wet when the ground there is below its surface + 0.1 m.
+    window.waterSampleAt = function (x, z) {
+        const wd = window.waterData;
+        if (!wd) return null;
+        const pos = planeGeo.attributes.position.array;
+        return WaterCore.sample(x, z, window.TERRAIN_SEGS, TERRAIN_SIZE, function (i) { return wd[i] > -90 && pos[i * 3 + 2] < wd[i] + 0.1; }, function (i) { return wd[i]; });
+    };
+
     window.waterMat = new THREE.MeshLambertMaterial({ 
         color: 0x38bdf8, 
         transparent: true, 
         opacity: 1.0, 
         alphaMap: waterTex, 
         depthWrite: true,
-        alphaTest: 0.05
+        alphaTest: 0.5   // the edge at half wet, where the ball finds water (rebuildWaterMask, WaterCore.sample)
     });
     const waterMesh = new THREE.Mesh(waterGeo, window.waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
@@ -96,6 +105,8 @@
         shader.uniforms.uReflectorTex = window.waterShaderUniforms.uReflectorTex;
         shader.uniforms.uTextureMatrix = window.waterShaderUniforms.uTextureMatrix;
         shader.uniforms.uHasReflector = window.waterShaderUniforms.uHasReflector;
+        // the painted world (window.setToonStyle): the painted water below
+        shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
 
         shader.vertexShader = `
             varying vec3 vWaterWorldPos;
@@ -131,6 +142,7 @@
             uniform vec3 uSunColor;
             uniform sampler2D uReflectorTex;
             uniform float uHasReflector;
+            uniform float uToonWorld;
         ` + shader.fragmentShader;
 
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -138,19 +150,42 @@
             `
             #include <dithering_fragment>
 
+            // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = depth / 3 m.
+            float wWet = 1.0, wDepth = 1.5;
+            #ifdef USE_ALPHAMAP
+                vec4 wPic = texture2D(alphaMap, vUv);
+                wWet = wPic.g;
+                wDepth = wPic.b * 3.0;
+            #endif
+            bool wToon = uToonWorld > 0.5;
+            vec3 baseCol = gl_FragColor.rgb;
+            float windFactor = clamp(uWindSpeed / 25.0, 0.0, 1.0);
+
+            // the painted water (the cartoon world, the default; ?style=real keeps the old look): flat bands after the depth, a light
+            // water line along the shore, and the rest below in flat steps
+            if (wToon) {
+                vec3 shallow = min(baseCol * 1.2 + vec3(0.05, 0.07, 0.06), vec3(1.0));
+                vec3 deep = baseCol * vec3(0.64, 0.73, 0.84);
+                baseCol = mix(shallow, baseCol, smoothstep(0.42, 0.5, wDepth));
+                baseCol = mix(baseCol, deep, smoothstep(1.3, 1.42, wDepth));
+                // the water line: the last quarter metre or so before the edge (wetness 0.5 at the edge, rising about 1 per metre)
+                float wLine = 1.0 - smoothstep(0.7, 0.76, wWet);
+                baseCol = mix(baseCol, mix(baseCol, vec3(0.95, 0.98, 1.0), 0.7), wLine);
+            }
+            gl_FragColor.rgb = baseCol;
+
             if (uWaterQuality > 0.5) {
                 vec3 V = normalize(cameraPosition - vWaterWorldPos);
                 
                 // Wind-driven wave ripples
                 // At 0 MPH: waveAmp = 0.0 -> perfectly flat glass-like surface (spegelblankt)
-                // At >0 MPH: gentle silky ripples scaling smoothly with wind speed
-                float windFactor = clamp(uWindSpeed / 25.0, 0.0, 1.0);
-                float waveAmp = windFactor * 0.045;
+                // At >0 MPH: gentle silky ripples scaling smoothly with wind speed (the painted water: light dashes instead, below)
+                float waveAmp = wToon ? 0.0 : windFactor * 0.045;
+                float wSpeed = uWindSpeed * 0.12;
 
                 vec3 rippleN = vec3(0.0, 1.0, 0.0);
                 if (waveAmp > 0.0002) {
                     vec2 waveUv = vWaterWorldPos.xz * 0.12;
-                    float wSpeed = uWindSpeed * 0.12;
                     vec2 flow = uWindDir * (uTime * wSpeed * 0.07);
 
                     float wave1 = sin(waveUv.x * 3.5 + flow.x * 2.0 + waveUv.y * 1.5);
@@ -181,6 +216,18 @@
                 float sunSpec = pow(dotNH, 160.0) * 3.5;
                 vec3 sunGlint = uSunColor * sunSpec;
 
+                if (wToon) {
+                    // the sky in three flat steps (none from above, a little at a slant, more toward the horizon), the sky colour in two
+                    fresnel = fresnel < 0.1 ? 0.0 : (fresnel < 0.4 ? 0.28 : 0.55);
+                    skyReflect = mix(horizonSky, uSkyColor, step(0.35, skyFactor));
+                    // the sun as a flat light patch, broken into strokes across the light (a painted glint, not a point)
+                    vec2 sunXZ = normalize(uSunDir.xz + vec2(0.0001));
+                    float across = dot(vWaterWorldPos.xz, vec2(-sunXZ.y, sunXZ.x));
+                    float strokes = step(0.15, sin(across * 1.7 + sin(dot(vWaterWorldPos.xz, sunXZ) * 0.4) * 1.5));
+                    float glint = step(0.9, pow(max(0.0, dot(vec3(0.0, 1.0, 0.0), H)), 60.0)) * strokes;
+                    sunGlint = mix(uSunColor, vec3(1.0), 0.5) * glint * 0.85;
+                }
+
                 vec3 reflectColor = skyReflect;
                 if (uWaterQuality > 1.5 && uHasReflector > 0.5) {
                     vec4 projCoords = vReflectCoord;
@@ -192,9 +239,18 @@
                     reflectColor = mirrorSample.rgb;
                 }
 
-                vec3 baseCol = gl_FragColor.rgb;
                 vec3 finalCol = mix(baseCol, reflectColor, fresnel);
-                finalCol += sunGlint * (0.35 + 0.65 * fresnel);
+                finalCol += sunGlint * (wToon ? 1.0 : (0.35 + 0.65 * fresnel));
+
+                // painted ripples: short light dashes that drift with the wind, more of them the harder it blows
+                if (wToon && windFactor > 0.01) {
+                    vec2 wd = normalize(uWindDir + vec2(0.0001));
+                    float along = dot(vWaterWorldPos.xz, wd), side = dot(vWaterWorldPos.xz, vec2(-wd.y, wd.x));
+                    float row = sin(along * 1.1 - uTime * (0.6 + wSpeed * 0.25) + sin(side * 0.31) * 2.2);
+                    float gap = sin(side * 0.9 + along * 0.13 + floor(along * 0.55) * 1.7);
+                    float dash = step(0.94 - 0.05 * windFactor, row) * step(0.25, gap);
+                    finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
+                }
                 gl_FragColor.rgb = finalCol;
             }
             `
@@ -229,7 +285,18 @@
         
         update(cam) {
             if (!this.enabled || !cam) return;
+            // no water on the plate (rebuildWaterMask found no pond): no second drawing of the scene for a mirror nobody sees
+            if (!window._waterLevels || !window._waterLevels.length) return;
             let waterY = (window.waterTableLevel != null) ? window.waterTableLevel : -2.0;
+            // the slider only sets the height of new water: a pond drawn at another level (or on a hill) is mirrored in its own level.
+            // The pond is the one nearest to where the camera looks (the view ray down to the water, at most 300 m; 150 m ahead when level).
+            if (window._waterLevels && window._waterLevels.length) {
+                cam.getWorldDirection(this.lookAtPos);
+                let ahead = 150;
+                if (this.lookAtPos.y < -0.05) ahead = Math.min(300, (cam.position.y - waterY) / -this.lookAtPos.y);
+                ahead = Math.max(0, ahead);
+                waterY = WaterCore.levelNear(window._waterLevels, cam.position.x + this.lookAtPos.x * ahead, cam.position.z + this.lookAtPos.z * ahead, waterY);
+            }
             if (cam.position.y <= waterY + 0.1) return; // Underwater / touching water
             
             this.reflectorWorldPos.set(0, waterY, 0);
@@ -291,20 +358,10 @@
             this.textureMatrix.multiply(this.virtualCamera.projectionMatrix);
             this.textureMatrix.multiply(this.virtualCamera.matrixWorldInverse);
             
-            // SMART CULLING: Exclude waterMesh, 3D grass shells and particle engine
+            // SMART CULLING: the water itself and the particles are left out of the mirror
             let waterVis = (typeof waterMesh !== 'undefined') ? waterMesh.visible : false;
             if (typeof waterMesh !== 'undefined') waterMesh.visible = false;
             
-            let savedShellVis = [];
-            if (window._terrainShells && Array.isArray(window._terrainShells.shells)) {
-                for (let i = 0; i < window._terrainShells.shells.length; i++) {
-                    let s = window._terrainShells.shells[i];
-                    if (s && s.mesh) {
-                        savedShellVis.push({ s: s, vis: s.mesh.visible });
-                        s.mesh.visible = false;
-                    }
-                }
-            }
             let particleVis = false;
             if (window.ParticleEngine && window.ParticleEngine.group) {
                 particleVis = window.ParticleEngine.group.visible;
@@ -319,12 +376,6 @@
             
             // Restore visibility
             if (typeof waterMesh !== 'undefined') waterMesh.visible = waterVis;
-            if (savedShellVis.length > 0) {
-                for (let i = 0; i < savedShellVis.length; i++) {
-                    let item = savedShellVis[i];
-                    if (item.s && item.s.mesh) item.s.mesh.visible = item.vis;
-                }
-            }
             if (window.ParticleEngine && window.ParticleEngine.group) {
                 window.ParticleEngine.group.visible = particleVis;
             }
@@ -332,11 +383,37 @@
     }
 
     // === WATER QUALITY & SHORELINE CONTROLLER FUNCTIONS ===
-    window.waterQuality = 'MED'; // Default: MED (Sky + Glint, 0% FPS loss)
+    // The water's quality is a graphics setting of the device, not of the course: the player's choice (OFF / MED / HIGH) is kept in
+    // localStorage (golf_water_q), default MED (sky and glint, no extra cost). HIGH (the true mirror) draws the whole scene a second time,
+    // so the automatic graphics level (arcade-auto-quality.js) caps it at MED from its level 3 (setWaterAutoCap): the player's choice stays
+    // stored and comes back when the level goes up again. window.waterQuality is the player's choice, window.waterQualityShown the one drawn.
+    const WATER_QUALITIES = ['OFF', 'MED', 'HIGH'];
+    window.waterQuality = (function () { let q = null; try { q = localStorage.getItem('golf_water_q'); } catch (e) { /* storage blocked */ } return WATER_QUALITIES.indexOf(q) >= 0 ? q : 'MED'; })();
+    window._waterAutoCap = window._waterAutoCap || null;   // the automatic level may have set it before this file loaded
     window.currentShoreStyle = 'SAND'; // Default: Sand #c2b082
 
-    window.setWaterQuality = function(quality) {
+    // the quality drawn: the player's, at most the automatic level's cap
+    function shownWaterQuality() {
+        const q = window.waterQuality, cap = window._waterAutoCap;
+        return (cap && WATER_QUALITIES.indexOf(q) > WATER_QUALITIES.indexOf(cap)) ? cap : q;
+    }
+
+    // the player's choice (the buttons; remember === false: not stored)
+    window.setWaterQuality = function (quality, remember) {
+        if (WATER_QUALITIES.indexOf(quality) < 0) quality = 'MED';
         window.waterQuality = quality;
+        if (remember !== false) { try { localStorage.setItem('golf_water_q', quality); } catch (e) { /* storage blocked: not remembered */ } }
+        applyWaterQuality();
+    };
+    // the automatic graphics level's cap (null: none)
+    window.setWaterAutoCap = function (cap) {
+        window._waterAutoCap = WATER_QUALITIES.indexOf(cap) >= 0 ? cap : null;
+        applyWaterQuality();
+    };
+
+    function applyWaterQuality() {
+        const chosen = window.waterQuality, quality = shownWaterQuality();
+        window.waterQualityShown = quality;
         let qVal = (quality === 'HIGH') ? 2.0 : (quality === 'OFF' ? 0.0 : 1.0);
         
         if (window.waterShaderUniforms) {
@@ -355,18 +432,18 @@
             }
         }
         
-        // Sync UI badges & buttons
-        let badgeText = (quality === 'HIGH') ? 'HIGH (Spegel)' : (quality === 'OFF' ? 'Av' : 'MED (Himmel)');
-        ['water-refl-badge', 'env-refl-badge'].forEach(id => {
-            let el = document.getElementById(id);
-            if (el) el.textContent = badgeText;
-        });
+        // the buttons show the player's choice; the badge what is drawn, and says so when the automatic level has lowered it
+        const tr = (k, fb) => (window.t && window.t(k) !== k) ? window.t(k) : fb;
+        let badgeText = (quality === 'HIGH') ? tr('gfx_water_badge_high', 'Spegel') : (quality === 'OFF' ? tr('gfx_water_badge_off', 'Av') : tr('gfx_water_badge_med', 'Himmel/glans'));
+        if (quality !== chosen) badgeText += ' · ' + tr('gfx_water_badge_capped', 'sänkt av automatisk grafik');
+        const badge = document.getElementById('env-refl-badge');
+        if (badge) badge.textContent = badgeText;
         
-        ['water-refl-btn-', 'env-refl-btn-'].forEach(prefix => {
+        ['env-refl-btn-'].forEach(prefix => {
             ['off', 'med', 'high'].forEach(key => {
                 let btn = document.getElementById(prefix + key);
                 if (!btn) return;
-                if (key.toUpperCase() === quality) {
+                if (key.toUpperCase() === chosen) {
                     btn.style.background = '#38bdf8';
                     btn.style.color = '#0f172a';
                     btn.style.borderColor = '#38bdf8';
@@ -379,24 +456,39 @@
                 }
             });
         });
+    }
+
+    const SHORE_STYLES = ['SAND', 'MUD', 'STONE', 'OFF'];
+    window.currentShoreWidth = 'MEDIUM';
+
+    // The shore band's colour from the biome, its width, and the grass's limit around the water. Called by setShoreStyle, setShoreWidth and
+    // applyWaterColor (a biome change). Sand is the biome's bunker sand toward its waste (a bank must not read as a bunker), mud a dark brown
+    // toward its rough, stone a grey toward its waste.
+    window.applyShoreColor = function () {
+        const u = window.terrainShaderUniforms;
+        if (!u || !u.uShoreWidth) return;
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const C = function (h, fb) { try { return new THREE.Color(h || fb); } catch (e) { return new THREE.Color(fb); } };
+        const style = window.currentShoreStyle;
+        let col;
+        if (style === 'MUD') col = C(cfg.roughColor, '#4c7d32').lerp(C('#5a4833'), 0.7).multiplyScalar(0.85);
+        else if (style === 'STONE') col = C(cfg.wasteColor, '#c2af7c').lerp(C('#8a8a85'), 0.6);
+        else col = C(cfg.bunkerColor, '#e0d8a4').lerp(C(cfg.wasteColor, '#c2af7c'), 0.45).multiplyScalar(0.94);
+        u.uShoreColor.value.copy(col);
+        u.uShoreBlend.value = style === 'OFF' ? 0.0 : 1.0;
+        u.uShoreWidth.value = WaterCore.SHORE_WIDTHS[window.currentShoreWidth] || 1.0;
+        u.uShoreReach.value = WaterCore.SHORE_REACH;
+        // the tufts keep out of the band (with no band: the half metre by the water, as before)
+        const cut = window.shoreCutUniform || (window.shoreCutUniform = { value: 0 });
+        cut.value = WaterCore.shoreCut(style === 'OFF' ? 0.45 : u.uShoreWidth.value);
     };
 
-    window.setShoreStyle = function(style) {
+    // the water tool's "Strandkant": saved with the course (theme_data.shoreStyle, arcade-save.js); a course saved before has SAND
+    window.setShoreStyle = function(style, quiet) {
+        if (SHORE_STYLES.indexOf(style) < 0) style = 'SAND';
         window.currentShoreStyle = style;
-        if (window.terrainShaderUniforms) {
-            if (style === 'OFF') {
-                window.terrainShaderUniforms.uShoreBlend.value = 0.0;
-            } else if (style === 'MUD') {
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0x5a4833);
-            } else if (style === 'STONE') {
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0x737068);
-            } else { // 'SAND' (default)
-                window.terrainShaderUniforms.uShoreBlend.value = 1.0;
-                window.terrainShaderUniforms.uShoreColor.value.setHex(0xc2b082);
-            }
-        }
+        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
+        window.applyShoreColor();
         
         ['water-shore-btn-', 'env-shore-btn-'].forEach(prefix => {
             ['sand', 'mud', 'stone', 'off'].forEach(key => {
@@ -417,25 +509,47 @@
         });
     };
 
+    // the water tool's "Bredd" for the shore: NARROW 0.5 m, MEDIUM 1 m (the default), WIDE 2 m (WaterCore.SHORE_WIDTHS); saved with the course
+    // (theme_data.shoreWidth). Only the shader's limits move: the water picture stays.
+    window.setShoreWidth = function (w, quiet) {
+        if (!WaterCore.SHORE_WIDTHS[w]) w = 'MEDIUM';
+        window.currentShoreWidth = w;
+        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
+        window.applyShoreColor();
+        ['narrow', 'medium', 'wide'].forEach(function (k) {
+            const b = document.getElementById('water-shorew-btn-' + k);
+            if (!b) return;
+            const on = k.toUpperCase() === w;
+            b.style.background = on ? '#38bdf8' : '#1e293b';
+            b.style.color = on ? '#0f172a' : '#94a3b8';
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.fontWeight = on ? 'bold' : 'normal';
+        });
+    };
+
     // === GLOBAL WATER TABLE ===
     window.waterTableLevel = -2.0; // Default: 2m below surface
     window.currentWaterType = 'LAKE';
     
+    // The water's colour: the biome's sea colour (oceanColor) for an ocean, its water colour (waterColor) for a lake. Called by setWaterType
+    // and when the biome changes (arcade.html, arcade-load.js), so the type chosen is kept when the season changes.
+    window.applyWaterColor = function () {
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const hex = window.currentWaterType === 'OCEAN' ? (cfg.oceanColor || '#1e3a5f') : (cfg.waterColor || '#38bdf8');
+        try { window.waterMat.color.set(hex); } catch (e) { window.waterMat.color.set(window.currentWaterType === 'OCEAN' ? '#1e3a5f' : '#38bdf8'); }
+        window.waterMat.opacity = 1.0;
+        if (window.applyShoreColor) window.applyShoreColor();   // the shore's colour follows the biome too
+    };
+
     window.setWaterType = function(type) {
-        window.currentWaterType = type;
+        window.currentWaterType = type === 'OCEAN' ? 'OCEAN' : 'LAKE';
+        window.applyWaterColor();
         let lakeBtn = document.getElementById('water-type-lake-btn');
         let oceanBtn = document.getElementById('water-type-ocean-btn');
         if (type === 'OCEAN') {
-            // Use biome ocean color (darker, deeper look)
-            let oceanHex = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.oceanColor) || '#1e3a5f';
-            window.waterMat.color.setHex(parseInt(oceanHex.replace('#', '0x')));
-            window.waterMat.opacity = 1.0;
             if (oceanBtn) { oceanBtn.style.background = '#1e3a5f'; oceanBtn.style.color = '#e2e8f0'; oceanBtn.style.border = '2px solid #38bdf8'; }
             if (lakeBtn) { lakeBtn.style.background = '#1e293b'; lakeBtn.style.color = '#94a3b8'; lakeBtn.style.border = '1px solid #334155'; }
         } else {
-            // Standard lake color (bright blue)
-            window.waterMat.color.setHex(0x38bdf8);
-            window.waterMat.opacity = 1.0;
             if (lakeBtn) { lakeBtn.style.background = '#38bdf8'; lakeBtn.style.color = '#0f172a'; lakeBtn.style.border = 'none'; }
             if (oceanBtn) { oceanBtn.style.background = '#1e293b'; oceanBtn.style.color = '#94a3b8'; oceanBtn.style.border = '1px solid #334155'; }
         }
@@ -444,9 +558,11 @@
     };
 
     // Initialize default water quality and shoreline style
+    // (a course that loaded meanwhile has set its own shore style: it is kept)
     setTimeout(() => {
-        window.setWaterQuality('MED');
-        window.setShoreStyle('SAND');
+        applyWaterQuality();
+        window.setShoreStyle(window.currentShoreStyle || 'SAND', true);
+        window.setShoreWidth(window.currentShoreWidth || 'MEDIUM', true);
     }, 100);
 
     // Regenerate water alpha mask from heightmap data
@@ -464,77 +580,56 @@
         let count = (window.TERRAIN_SEGS + 1) * (window.TERRAIN_SEGS + 1);
         let segs = window.TERRAIN_SEGS;
         
-        // === SMOOTH EDGES: Draw mask at low resolution, then upscale with bilinear interpolation ===
-        // This eliminates staircase artifacts by letting the browser's image scaling smooth the edges.
-        let LR = 1024; // Low-res canvas size
-        if (!window._waterLowResCanvas) {
-            window._waterLowResCanvas = document.createElement('canvas');
-            window._waterLowResCanvas.width = LR;
-            window._waterLowResCanvas.height = LR;
+        // The picture is the wetness the ball reads (WaterCore.sample): one pixel per grid point, white where the point is wet (the ground
+        // there below its surface + 0.1 m), drawn on the water picture (1024, WATER_MASK_PX) with each pixel's centre on its grid point (maskPlacement) and bilinear
+        // smoothing. The water mesh is cut at one half (alphaTest 0.5) and localGetTerrainAt calls a position water from one half, so the
+        // edge the player sees is the edge the ball finds.
+        const G = segs + 1;
+        if (!window._waterFlagCanvas || window._waterFlagCanvas.width !== G) {
+            window._waterFlagCanvas = document.createElement('canvas');
+            window._waterFlagCanvas.width = G;
+            window._waterFlagCanvas.height = G;
         }
-        let lrCtx = window._waterLowResCanvas.getContext('2d');
-        let lrPPS = LR / segs; // ~1.7 pixels per segment at 1024/600
-        let halfPPS = lrPPS * 0.5;
-        let diam = lrPPS * 2;
-        
-        let imgData = new ImageData(LR, LR);
-        let data = imgData.data;
-        
-        // Pre-fill with black (alpha 255)
-        for (let j = 0; j < data.length; j += 4) {
-            data[j+3] = 255; // Alpha
-            // RGB defaults to 0
-        }
-        
-        for (let i = 0; i < count; i++) {
-            let wz = window.waterData[i];
-            if (wz > -90) {
-                let terrainZ = tPosArr[i * 3 + 2];
-                if (terrainZ < wz + 0.1) {
-                    let gx = i % (segs + 1);
-                    let gz = Math.floor(i / (segs + 1));
-                    let px = gx * lrPPS;
-                    let py = gz * lrPPS;
-                    
-                    let startX = Math.floor(px - halfPPS);
-                    let startY = Math.floor(py - halfPPS);
-                    let endX = Math.ceil(px - halfPPS + diam);
-                    let endY = Math.ceil(py - halfPPS + diam);
-                    
-                    // Clamp to canvas bounds
-                    startX = Math.max(0, startX);
-                    startY = Math.max(0, startY);
-                    endX = Math.min(LR, endX);
-                    endY = Math.min(LR, endY);
-                    
-                    for (let y = startY; y < endY; y++) {
-                        let rowOffset = y * LR * 4;
-                        for (let x = startX; x < endX; x++) {
-                            let idx = rowOffset + x * 4;
-                            data[idx] = 255;     // R
-                            data[idx+1] = 255;   // G
-                            data[idx+2] = 255;   // B
-                        }
-                    }
-                } else if (!visualOnly) {
-                    window.waterData[i] = -99;
-                    if (window.waterBaseZ) window.waterBaseZ[i] = -99;
-                }
+        let fCtx = window._waterFlagCanvas.getContext('2d');
+        let imgData = fCtx.createImageData(G, G);
+        let wData = window.waterData;
+        const wetAt = function (i) { const wz = wData[i]; return wz > -90 && tPosArr[i * 3 + 2] < wz + 0.1; };
+        if (!visualOnly) {
+            // the water over ground that has been raised above it is taken away for good
+            for (let i = 0; i < count; i++) {
+                if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
             }
         }
-        lrCtx.putImageData(imgData, 0, 0);
-        
-        // Scale up to 4096 with smooth bilinear interpolation — this is where the magic happens!
-        // The browser naturally blends the low-res pixels into smooth gradients at edges.
-        wCtx.clearRect(0, 0, 4096, 4096);
+        // green: the wet flag (the alpha map reads green; the water is cut at one half). Red: the shore field, 1 in the water and from 0.5 at
+        // the edge down to 0 at 3.5 m out (WaterCore.shoreField: the ground shader's shore band, the grass keeps out of it). Blue: the
+        // depth, surface minus ground, 0-3 m (the painted water's bands). All three are scaled up together, so each is interpolated.
+        const px = imgData.data, stepM = (window.TERRAIN_SIZE || 600) / segs;
+        const dist = WaterCore.distanceToWet(segs, wetAt, Math.ceil(WaterCore.SHORE_REACH / stepM) + 2);
+        const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
+        for (let i = 0; i < count; i++) {
+            const k = i * 4, wet = dist[i] === 0;
+            px[k] = Math.round(field[i] * 255);
+            px[k + 1] = wet ? 255 : 0;
+            px[k + 2] = wet ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
+            px[k + 3] = 255;
+        }
+        fCtx.putImageData(imgData, 0, 0);
+        // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)
+        window._waterLevels = WaterCore.levels(wData, segs, window.TERRAIN_SIZE || 600, wetAt);
+        // the wind's waves die out toward the shore (the render loop in arcade.html), so the edge does not move with them
+        if (window.terrainShaderUniforms && window.terrainShaderUniforms.uShoreStep) window.terrainShaderUniforms.uShoreStep.value = stepM;
+        window._waterWaveDamp = WaterCore.waveDamp(WATER_SEGS, segs, window.TERRAIN_SIZE || 600, wetAt, 6);
+
+        const maskPx = wCtx.canvas.width, pl = WaterCore.maskPlacement(segs, maskPx);
+        wCtx.fillStyle = '#000000';
+        wCtx.fillRect(0, 0, maskPx, maskPx);
         wCtx.imageSmoothingEnabled = true;
-        wCtx.imageSmoothingQuality = 'high';
-        wCtx.drawImage(window._waterLowResCanvas, 0, 0, 4096, 4096);
+        wCtx.imageSmoothingQuality = 'low';   // bilinear: the canvas then holds the interpolated wetness (the higher qualities filter wider)
+        wCtx.drawImage(window._waterFlagCanvas, pl.dx, pl.dy, pl.dw, pl.dh);
         
         if (!visualOnly && window.syncWaterVisual) window.syncWaterVisual();
         // the shore plants follow the water (arcade-shore.js): also after the visual-only rebuilds (a finished water stroke, undo / redo,
         // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
         if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
-        window._waterMaskDirty = true;
     }

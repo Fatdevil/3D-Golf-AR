@@ -117,7 +117,8 @@ check('sculpt och ångra/gör om räknar upp terrängversionen',
   check('läget (localGetTerrainAt) använder terrainSlopeAt', /window\.terrainSlopeAt\(threeX, threeZ\)/.test(lie));
   check('bollens höjd (physicsTerrainAt) är den ritade marken, inte närmaste hörn', /let height = window\.getTerrainSurfaceHeight\(threeX, threeZ\);/.test(phys) && !/let height = positions\[idx \* 3 \+ 2\]/.test(phys));
   check('lägets höjd (localGetTerrainAt) likaså', /let height = window\.getTerrainSurfaceHeight\(threeX, threeZ\);/.test(lie) && !/let height = positions\[idx \* 3 \+ 2\]/.test(lie));
-  check('vattnet läses fortfarande per hörn (så lagras det)', /window\.waterData\[idx\]/.test(phys) && /window\.waterData\[idx\]/.test(lie));
+  // the water is stored per corner and read between them (water-core.js): the same edge as the water picture (2026-12)
+  check('vattnet lagras per hörn och läses mellan dem, som vattenbilden (waterSampleAt)', /window\.waterSampleAt\(threeX, threeZ\)/.test(phys) && /window\.waterSampleAt\(threeX, threeZ\)/.test(lie) && !/window\.waterData\[idx\]/.test(phys + lie));
   check('lutningsvyn (sampleGreenGradient) använder terrainSlopeAt', /window\.terrainSlopeAt\(wx, wz\)/.test(grad) && !/getTerrainHeight\(wx \+ d/.test(grad));
 }
 
