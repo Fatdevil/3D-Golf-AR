@@ -176,15 +176,7 @@
                 let tabBtn = document.getElementById('sbk-tab-' + t);
                 let content = document.getElementById('sbk-content-' + t);
                 if (tabBtn) {
-                    if (t === tabName) {
-                        tabBtn.style.background = '#fbbf24';
-                        tabBtn.style.color = '#0f172a';
-                        tabBtn.style.boxShadow = '0 2px 8px rgba(251, 191, 36, 0.35)';
-                    } else {
-                        tabBtn.style.background = 'transparent';
-                        tabBtn.style.color = '#94a3b8';
-                        tabBtn.style.boxShadow = 'none';
-                    }
+                    window.segPress(tabBtn, t === tabName);
                 }
                 if (content) {
                     content.style.display = (t === tabName) ? 'block' : 'none';
@@ -427,9 +419,7 @@
             let flagBtn = document.getElementById('sbk-lip-to-flag-btn');
             if (flagBtn) {
                 let active = !!bd.lipToFlag;
-                flagBtn.style.background = active ? 'rgba(251,191,36,0.25)' : '#0f172a';
-                flagBtn.style.color = active ? '#fbbf24' : '#94a3b8';
-                flagBtn.style.borderColor = active ? '#fbbf24' : '#334155';
+                window.segPress(flagBtn, active);
             }
         }
 
@@ -665,9 +655,7 @@
                 let card = document.getElementById('sbk-preset-' + s);
                 if (card) {
                     let match = (s.toUpperCase() === shape.toUpperCase());
-                    card.style.background = match ? 'rgba(251, 191, 36, 0.25)' : '#1e293b';
-                    card.style.borderColor = match ? '#fbbf24' : '#334155';
-                    card.style.color = match ? '#fbbf24' : '#cbd5e1';
+                    window.segPress(card, match);
                 }
             });
 
@@ -676,13 +664,13 @@
             let dV = document.getElementById('sb-bunker-depth-val');
             let depth = bd.depth !== undefined ? bd.depth : 0.8;
             if (dS && document.activeElement !== dS) dS.value = depth;
-            if (dV) dV.textContent = depth.toFixed(1) + 'm';
+            if (dV) dV.textContent = window.fmtM(depth, 1);
 
             let lS = document.getElementById('sb-bunker-lip');
             let lV = document.getElementById('sb-bunker-lip-val');
             let lip = bd.lipHeight !== undefined ? bd.lipHeight : 0.3;
             if (lS && document.activeElement !== lS) lS.value = lip;
-            if (lV) lV.textContent = lip.toFixed(2) + 'm';
+            if (lV) lV.textContent = window.fmtM(lip, 2);
 
             // Sand & Finish Tab: Sand Type Cards
             let curSand = bd.sandType || 'BIOME';
@@ -690,9 +678,7 @@
                 let card = document.getElementById('sbk-sand-' + st);
                 if (card) {
                     let match = (st.toUpperCase() === curSand.toUpperCase());
-                    card.style.background = match ? 'rgba(251, 191, 36, 0.25)' : '#1e293b';
-                    card.style.borderColor = match ? '#fbbf24' : '#334155';
-                    card.style.color = match ? '#fbbf24' : '#cbd5e1';
+                    window.segPress(card, match);
                 }
             });
 

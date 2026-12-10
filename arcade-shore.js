@@ -215,12 +215,7 @@
         level = LEVELS[l] === undefined ? 'some' : l;
         ['off', 'some', 'lots'].forEach(function (k) {
             const b = typeof document !== 'undefined' && document.getElementById('water-plants-btn-' + k);
-            if (!b) return;
-            const on = k === level;
-            b.style.background = on ? '#38bdf8' : '#1e293b';
-            b.style.color = on ? '#0f172a' : '#94a3b8';
-            b.style.borderColor = on ? '#38bdf8' : '#334155';
-            b.style.fontWeight = on ? 'bold' : 'normal';
+            if (b && root.segPress) root.segPress(b, k === level);
         });
         if (!quiet) { if (root.debounceSaveCourse) root.debounceSaveCourse(); schedule(); }   // saved with the course (theme_data)
     }

@@ -366,7 +366,7 @@
             document.getElementById('edit-prop-scale-val').textContent = currentScale.toFixed(1) + 'x' + physicalHeightStr;
             
             if (yOffSlider) yOffSlider.value = currentYOff;
-            document.getElementById('edit-prop-yoffset-val').textContent = currentYOff.toFixed(1) + 'm';
+            document.getElementById('edit-prop-yoffset-val').textContent = window.fmtM(currentYOff, 1);
             
             document.getElementById('edit-prop-rot').value = Math.round((prop.rot || 0) * (180 / Math.PI));
             document.getElementById('edit-prop-rot-val').textContent = Math.round((prop.rot || 0) * (180 / Math.PI)) + '°';
@@ -449,7 +449,7 @@
         }
         
         document.getElementById('edit-prop-scale-val').textContent = scale.toFixed(1) + 'x' + physicalHeightStr;
-        document.getElementById('edit-prop-yoffset-val').textContent = yOffset.toFixed(1) + 'm';
+        document.getElementById('edit-prop-yoffset-val').textContent = window.fmtM(yOffset, 1);
         document.getElementById('edit-prop-rot-val').textContent = Math.round(rotDeg) + '°';
         document.getElementById('edit-prop-tilt-val').textContent = Math.round(tiltDeg) + '°';
         document.getElementById('edit-prop-roll-val').textContent = Math.round(rollDeg) + '°';

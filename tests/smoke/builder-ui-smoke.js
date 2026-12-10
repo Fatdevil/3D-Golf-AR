@@ -505,7 +505,7 @@ async function setupContext(browser, viewport, extraOpts) {
     JSON.stringify(topbarCheck));
 
   currentStep = 'pr2-svg-class-preservation';
-  // PR 2: Verify JS updates (setTool, toggleProMode, setMode, Studios, updateSmartGreenHUD) never erase .ui-btn-tool, SVG icons, or data-i18n
+  // PR 2: Verify JS updates (setTool, setMode, Studios, updateSmartGreenHUD) never erase .ui-btn-tool, SVG icons, or data-i18n
   const preserveCheck = await page.evaluate(function () {
     ['SMART_BUILDER', 'SCULPT', 'PAINT', 'WATER', 'PROPS', 'ENV', 'INSPECT'].forEach(function (t) { setTool(t); });
     const railButtons = ['tool-inspect', 'tool-smartbuilder', 'tool-sculpt-group', 'tool-paint', 'tool-water', 'tool-objects-group', 'tool-env-group'];
@@ -514,11 +514,11 @@ async function setupContext(browser, viewport, extraOpts) {
       return !!(el && el.classList.contains('ui-btn-tool') && el.querySelector('svg') && el.querySelector('.btn-label'));
     });
 
-    // toggleProMode twice must preserve SVG icon and toggle label cleanly
-    toggleProMode();
-    const proOnHasSvg = !!document.querySelector('#btn-pro-toggle svg') && document.querySelector('#btn-pro-toggle .btn-label').textContent === 'PRO';
-    toggleProMode();
-    const proOffHasSvg = !!document.querySelector('#btn-pro-toggle svg') && document.querySelector('#btn-pro-toggle .btn-label').textContent === 'BASIC';
+    // no BASIC/PRO switch: every Forma tool and Färglägg are always there
+    const allTools = !document.getElementById('btn-pro-toggle') && typeof window.toggleProMode === 'undefined' &&
+      ['flyout-sculpt-flatten', 'flyout-sculpt-ramp', 'flyout-sculpt-ridge', 'flyout-sculpt-noise', 'flyout-obj-colorize'].every(function (id) {
+        const b = document.getElementById(id); return !!b && !b.classList.contains('pro-sub');
+      });
 
     // setMode('TEST') -> setMode('BUILD') must preserve SVGs and Course 'Spara & spela'
     courseHoles[0].tees.yellow = { x: 0, y: 0, z: 0, rot: 0 };
@@ -544,10 +544,10 @@ async function setupContext(browser, viewport, extraOpts) {
       return !!(b && b.classList.contains('ui-btn-primary') && b.querySelector('svg') && lbl && lbl.getAttribute('data-i18n'));
     });
 
-    return { railIntact, proOnHasSvg, proOffHasSvg, buildBtnHasSvg, playBtnIntact, studiosIntact };
+    return { railIntact, allTools, buildBtnHasSvg, playBtnIntact, studiosIntact };
   });
-  check('setTool, toggleProMode, setMode, and all 4 Studios preserve .ui-btn-tool/.ui-btn-primary classes, SVGs, and data-i18n spans',
-    preserveCheck.railIntact && preserveCheck.proOnHasSvg && preserveCheck.proOffHasSvg &&
+  check('setTool, setMode, and all 4 Studios preserve .ui-btn-tool/.ui-btn-primary classes, SVGs, and data-i18n spans',
+    preserveCheck.railIntact && preserveCheck.allTools &&
     preserveCheck.buildBtnHasSvg && preserveCheck.playBtnIntact && preserveCheck.studiosIntact,
     JSON.stringify(preserveCheck));
 
@@ -608,19 +608,14 @@ async function setupContext(browser, viewport, extraOpts) {
     out.dockCollapsedByIcon = document.body.classList.contains('dock-collapsed');
     clickIcon('#btn-dock-toggle');
     out.dockReopenedByIcon = !document.body.classList.contains('dock-collapsed');
-    const proBefore = document.querySelector('#btn-pro-toggle .btn-label').textContent;
-    clickIcon('#btn-pro-toggle');
-    const proAfter = document.querySelector('#btn-pro-toggle .btn-label').textContent;
-    clickIcon('#btn-pro-toggle');
-    out.proToggledByIcon = proBefore !== proAfter && document.querySelector('#btn-pro-toggle .btn-label').textContent === proBefore && iconIntact('#btn-pro-toggle');
     return out;
   });
   await page.waitForTimeout(300);
-  check('clicks on the SVG icons of undo, redo, map, publish, every rail button, the dock toggle and PRO run their buttons and keep the icons',
+  check('clicks on the SVG icons of undo, redo, map, publish, every rail button, the dock toggle run their buttons and keep the icons',
     svgClicks.undoEnabledBefore && svgClicks.undoClicked && svgClicks.redoEnabledAfterUndo && svgClicks.redoClicked &&
     svgClicks.redoDisabledAfterRedo && svgClicks.undoRedoIcons && svgClicks.mapClicked && svgClicks.mapOpen && svgClicks.mapIcon &&
     svgClicks.publishClicked && svgClicks.publishOpen && svgClicks.publishIcon &&
-    svgClicks.rail.every(function (r) { return r.ok; }) && svgClicks.dockCollapsedByIcon && svgClicks.dockReopenedByIcon && svgClicks.proToggledByIcon,
+    svgClicks.rail.every(function (r) { return r.ok; }) && svgClicks.dockCollapsedByIcon && svgClicks.dockReopenedByIcon,
     JSON.stringify(svgClicks));
 
   currentStep = 'draft-tee-aim';
@@ -1487,7 +1482,7 @@ async function setupContext(browser, viewport, extraOpts) {
     return { n: btns.length, withSvg: btns.filter(function (b) { return b.querySelector('svg.flyout-ico'); }).length,
       withEmoji: btns.filter(function (b) { return emoji.test(b.textContent); }).map(function (b) { return b.id; }) };
   });
-  check('every button in the dock\'s lists and the hole steps has a line icon, none an emoji', icons.n >= 21 && icons.withSvg === icons.n && icons.withEmoji.length === 0, JSON.stringify(icons));
+  check('every button in the dock\'s lists and the hole steps has a line icon, none an emoji', icons.n >= 20 && icons.withSvg === icons.n && icons.withEmoji.length === 0, JSON.stringify(icons));
 
   // the hints follow the language: Swedish without English words, English without Swedish
   const hintsIn = function () {
@@ -1533,15 +1528,15 @@ async function setupContext(browser, viewport, extraOpts) {
   const smallest = Math.min.apply(null, Object.keys(sizes).map(function (k) { return sizes[k].min; }));
   check('no text in the dock is smaller than 10.5 px in any of the six tools (was 8-10 px)', smallest >= 10.5, JSON.stringify(sizes));
 
-  // Måla's surfaces look like their ground: stripes on green and fairway, grain on rough and sand, ripples on water, hatching on OB
+  // Måla's surfaces look like their ground: stripes on green and fairway, grain on rough and sand, hatching on OB; water is a link to the Vatten tool, not a paint
   const samples = await ppage.evaluate(function () {
     setTool('PAINT');
     const bg = function (id) { return getComputedStyle(document.getElementById(id)).backgroundImage; };
-    return { green: bg('sp-green'), rough: bg('sp-rough'), bunker: bg('sp-bunker'), water: bg('sp-water'), ob: bg('sp-ob'), color: getComputedStyle(document.getElementById('sp-green')).backgroundColor };
+    return { green: bg('sp-green'), rough: bg('sp-rough'), bunker: bg('sp-bunker'), water: !document.getElementById('sp-water') && !!document.getElementById('sp-water-link'), ob: bg('sp-ob'), color: getComputedStyle(document.getElementById('sp-green')).backgroundColor };
   });
-  check('Måla shows surface samples (mown stripes, grass and sand grain, water ripples, OB hatching) over the surface colour',
+  check('Måla shows surface samples (mown stripes, grass and sand grain, OB hatching) over the surface colour, and links to Vatten instead of painting water',
     /repeating-linear-gradient/.test(samples.green) && /svg/.test(samples.green) && /svg/.test(samples.rough) && /svg/.test(samples.bunker) &&
-    /radial-gradient/.test(samples.water) && /repeating-linear-gradient/.test(samples.ob) && samples.color !== 'rgba(0, 0, 0, 0)',
+    samples.water === true && /repeating-linear-gradient/.test(samples.ob) && samples.color !== 'rgba(0, 0, 0, 0)',
     JSON.stringify({ green: samples.green.slice(0, 60), rough: samples.rough.slice(0, 40), color: samples.color }));
   // the dock's emoji are line icons, also in text the scripts write as they run (the hole step's header, the next-step card)
   const known = await ppage.evaluate(function () { return window.DockIcons.known(); });
@@ -1577,7 +1572,6 @@ async function setupContext(browser, viewport, extraOpts) {
 
   // Objekt: one row of categories; Byggblock is in it for everyone and opens the building blocks catalogue, with the block builder a button there
   const objects = await ppage.evaluate(function () {
-    if (document.getElementById('left-flyout-toolbar').classList.contains('pro-mode')) toggleProMode();
     setTool('PROPS');
     const tabs = getComputedStyle(document.getElementById('props-category-tabs')).display;
     const btn = document.getElementById('flyout-obj-blocks');

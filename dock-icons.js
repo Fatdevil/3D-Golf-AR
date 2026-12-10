@@ -1,7 +1,8 @@
 // Line icons for the emoji in the builder's dock and its hint box. The dock's panels and the Studios write their labels with emoji
 // (in the HTML and in the text the scripts set as they run); here each known emoji becomes a line icon in the rail's style
 // (currentColor, so it follows the button's state), and the coloured status dots become real dots. An emoji that is not in the
-// table (a biome's palm or cactus, say) is left as it is. Selects, inputs and text areas are never touched.
+// table (a biome's palm or cactus, say) is left as it is, and so is everything inside data-keep-emoji (the flower kinds, whose colour
+// is the point). Selects, inputs and text areas are never touched.
 (function (root) {
     'use strict';
     const P = {
@@ -52,7 +53,33 @@
         '🍂': '<path d="M5 20c0-7 5-12 14-13-1 9-6 13-12 13"/><path d="M5 20l8-8"/>',
         '🌅': '<path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 10.6l1.4 1.4M18.4 10.6 17 12M3 21h18"/>',
         '🌇': '<path d="M3 20h18"/><path d="M7 20a5 5 0 0 1 10 0"/><path d="M12 9V4M9.5 6.5 12 9l2.5-2.5"/>',
-        '🌙': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'
+        '🌙': '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+        '🌾': '<path d="M12 21V7"/><path d="M12 11c-2-1-3-3-3-5 2 1 3 3 3 5zM12 11c2-1 3-3 3-5-2 1-3 3-3 5zM12 16c-2-1-3-3-3-5 2 1 3 3 3 5zM12 16c2-1 3-3 3-5-2 1-3 3-3 5z"/>',
+        '🏜': '<path d="M2 19c3-4 6-5 10-3s7 1 10-2"/><path d="M2 15c3-3 5-4 8-3"/><circle cx="17" cy="6" r="2.5"/>',
+        '🌬': '<path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/>',
+        '🔨': '<path d="m14 6 4 4"/><path d="M5 21 15 11"/><path d="M12 4l3-1 6 6-1 3-2 1-7-7z"/>',
+        '🧽': '<rect x="3" y="8" width="18" height="10" rx="3"/><path d="M7 12h.01M11 14h.01M15 12h.01M17 15h.01"/>',
+        '📉': '<path d="M3 3v18h18"/><path d="m7 8 4 4 3-2 5 6"/>',
+        '📊': '<path d="M3 21h18"/><path d="M6 17v-5M11 17V7M16 17v-8"/>',
+        '⬅': '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+        '↩': '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+        '🚩': '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+        'ℹ': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+        '✔': '<path d="m5 12 5 5 9-10"/>',
+        '✅': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
+        '⚠': '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+        '〰': '<path d="M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/>',
+        '🌦': '<circle cx="8" cy="7" r="2.5"/><path d="M7 16a4 4 0 0 1 .5-8 5 5 0 0 1 9.6 1.5A3.3 3.3 0 0 1 16.5 16z"/><path d="m9 19-1 2M13 19l-1 2"/>',
+        '🗓': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        '🌍': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>',
+        '🚧': '<rect x="3" y="7" width="18" height="7" rx="1"/><path d="m7 7-4 7M13 7l-4 7M19 7l-4 7"/><path d="M6 14v6M18 14v6"/>',
+        '🌋': '<path d="m3 20 6-10h6l6 10z"/><path d="M10 10 9 5M14 10l1-5M12 9V3"/>',
+        '🌕': '<circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r="1.5"/><circle cx="14.5" cy="14.5" r="1"/>',
+        '🌈': '<path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/>',
+        '🚀': '<path d="M5 19c0-3 1-5 3-6l3 3c-1 2-3 3-6 3z"/><path d="M9 13c2-6 6-9 12-10-1 6-4 10-10 12z"/><circle cx="15" cy="9" r="1.5"/>',
+        '⛏': '<path d="M14 10 4 20"/><path d="M5 7c4-3 9-3 13 0M16 4c3 4 3 9 0 13"/>',
+        '💠': '<path d="m12 3 9 9-9 9-9-9z"/><path d="m12 8 4 4-4 4-4-4z"/>',
+        '🌼': '<circle cx="12" cy="10" r="2"/><path d="M12 4a2 2 0 0 1 0 4M12 12a2 2 0 0 1 0 4M6 10a2 2 0 0 1 4 0M14 10a2 2 0 0 1 4 0"/><path d="M12 16v5"/>'
     };
     const DOTS = { '🟢': '#22c55e', '🟡': '#facc15', '🟠': '#f97316', '🔴': '#ef4444', '🔵': '#3b82f6', '🟣': '#a855f7', '⚪': '#e2e8f0', '⚫': '#0f172a' };
     const keys = Object.keys(P).concat(Object.keys(DOTS)).sort(function (a, b) { return b.length - a.length; });
@@ -75,7 +102,7 @@
     }
     function skipped(node) {
         for (let n = node.parentNode; n && n.nodeType === 1; n = n.parentNode) {
-            if (SKIP[n.tagName] || n.namespaceURI === 'http://www.w3.org/2000/svg' || n.classList.contains('dock-ico')) return true;
+            if (SKIP[n.tagName] || n.namespaceURI === 'http://www.w3.org/2000/svg' || n.classList.contains('dock-ico') || n.hasAttribute('data-keep-emoji')) return true;
         }
         return false;
     }
@@ -105,7 +132,7 @@
     }
 
     // the dock and the hint box, now and whenever their text changes
-    const ROOTS = ['builder-dock-scroll', 'tool-hints'];
+    const ROOTS = ['builder-dock-scroll', 'tool-hints', 'graphics-panel'];
     let pending = new Set(), queued = false;
     function flush() {
         queued = false;

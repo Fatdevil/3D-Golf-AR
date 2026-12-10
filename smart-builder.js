@@ -4487,7 +4487,7 @@ window.onTeeHeightSlider = function(val) {
     if (!tb) return;
     tb.raiseHeight = parseFloat(val);
     let valEl = document.getElementById('st-raise-height-val');
-    if (valEl) valEl.textContent = (tb.raiseHeight >= 0 ? '+' : '') + tb.raiseHeight.toFixed(1) + 'm';
+    if (valEl) valEl.textContent = window.fmtM(tb.raiseHeight, 1, true);
     applyTeePipeline(hole, false, false, tb);
     if (window.TeeStudio) window.TeeStudio.rebuildHandles(hole, tb);
     if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
@@ -4499,7 +4499,7 @@ window.onTeeBlendSlider = function(val) {
     if (!tb) return;
     tb.blendRadius = parseFloat(val);
     let valEl = document.getElementById('st-raise-blend-val');
-    if (valEl) valEl.textContent = tb.blendRadius.toFixed(1) + 'm';
+    if (valEl) valEl.textContent = window.fmtM(tb.blendRadius, 1);
     applyTeePipeline(hole, false, false, tb);
     if (window.TeeStudio) window.TeeStudio.rebuildHandles(hole, tb);
     if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
@@ -7043,7 +7043,6 @@ window.executeSplineMountain = function() {
             html += '<button type="button" onclick="generateRandomHoleWithProgress()" style="width:100%; margin-bottom:8px; background:linear-gradient(90deg,#a855f7,#6366f1); color:#fff; border:none; border-radius:6px; padding:7px 8px; font-weight:bold; font-size:12px; cursor:pointer;">🎲 ' + tr('hg_button', 'Slumpa ett hål') + ' (Par ' + Math.max(3, Math.min(6, par)) + ')</button>' +
                 '<button type="button" onclick="openHoleBlueprint()" style="width:100%; margin-bottom:6px; background:#1e293b; color:#e2e8f0; border:1px solid #6366f1; border-radius:6px; padding:7px 8px; font-weight:bold; font-size:12px; cursor:pointer;">🗺️ ' +
                     (keptPlan ? tr('bp_button_resume', 'Fortsätt planen ({n} hål)').replace('{n}', keptPlan) : tr('bp_button', 'Placera på karta')) + '</button>' +
-                '<button type="button" onclick="openBackdropMap()" style="width:100%; margin-bottom:6px; background:#1e293b; color:#e2e8f0; border:1px solid #f59e0b; border-radius:6px; padding:7px 8px; font-weight:bold; font-size:12px; cursor:pointer;">' + tr('bd_button', '🏔️ Bakgrund (berg, hav, båtar)') + '</button>' +
                 '<div style="color:#64748b; font-size:10px; margin-bottom:6px;">' + tr('hg_hint', 'Appen lägger ut tee, fairway, green och bunkrar – du ändrar sedan som du vill.') + '</div>' +
                 hgAdvancedHtml(par);
         }

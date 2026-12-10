@@ -145,6 +145,57 @@
             "tool_water": "Water",
             "tool_props": "Objects",
             "tool_env": "Environment",
+            "tip_tool_inspect": "Select and inspect the course without changing the terrain (Esc)",
+            "tip_tool_range_tee": "Place and turn the Range Tee (where the balls are hit from)",
+            "tip_tool_course": "Draw tees, greens, fairways and bunkers",
+            "tip_tool_sculpt": "Raise, lower, smooth and shape the terrain",
+            "tip_tool_paint": "Paint grass, fescue, sand and other surfaces",
+            "tip_tool_water": "Create lakes and water hazards",
+            "tip_tool_props": "Place trees, bushes, rocks, fences and decorations",
+            "tip_tool_env": "Sky, weather, light and the horizon around the course",
+            "tip_menu": "Menu & settings",
+            "tip_undo": "Undo the last change (Cmd+Z / Ctrl+Z)",
+            "aria_undo": "Undo",
+            "tip_redo": "Redo the undone change (Cmd+Shift+Z / Ctrl+Y)",
+            "aria_redo": "Redo",
+            "tip_eraser": "Eraser – click objects in 3D to delete them (Esc cancels)",
+            "aria_eraser": "Eraser",
+            "tip_command": "Search tools and commands (Ctrl+K)",
+            "aria_command": "Search tools and commands",
+            "tip_view_menu": "Show grid & green slope",
+            "tip_prev_hole": "Previous hole",
+            "tip_next_hole": "Next hole",
+            "tip_par_down": "Lower par",
+            "tip_par_up": "Raise par",
+            "aria_map": "Course map",
+            "tip_publish": "Share or publish the course",
+            "aria_save_play": "Save & play",
+            "tip_save_play": "Saves the course and starts the game",
+            "tip_home": "Back to the hub",
+            "tip_dock_collapse": "Collapse panel",
+            "tip_dock_toggle": "Collapse / open the tool panel",
+            "tip_dock_open": "Open the tool panel",
+            "tip_dock_close": "Collapse the tool panel",
+            "tip_undo_point": "Undo the last point",
+            "tip_restart_shape": "Start over",
+            "tip_hardness_soft_hard": "Soft edge – hard edge",
+            "tip_water_level": "The height of the water you draw next. Existing water and the ground do not change.",
+            "aria_nature_search": "Search the objects",
+            "tip_hole_dist_none": "Place a tee and a flag to measure the hole",
+            "ramp_end_height": "Ramp end height",
+            "ramp_match_ground": "Match the ground height",
+            "tip_hardness": "Brush hardness",
+            "tip_props_random": "Add random rotation and ±20% scale to props",
+            "tip_clear_line": "Clear line",
+            "tip_mtn_rough": "How rough or smooth the mountain surface is",
+            "tip_forest_skip": "The forest skips fairway, green, tee and bunker areas",
+            "tip_mtn_height": "Height of the mountain's highest point",
+            "tip_color_jagged": "How jagged the colour transitions are",
+            "tip_peak_color": "How much of the mountain gets the light peak colour",
+            "tip_no_pattern": "No pattern",
+            "tip_ramp_offset": "Height relative to the start",
+            "tip_props_mix": "Mix the selected props at random when placing",
+            "tip_strength": "Brush strength",
             "tool_block": "Block",
             "tool_measure": "Measure",
             "tool_eraser": "Eraser",
@@ -210,9 +261,9 @@
             "tb_amplitude": "Amplitude",
             "tb_subtle": "Subtle 0.1 m",
             "tb_dramatic": "Dramatic 3.0 m",
-            "tb_single": "🖱️ SINGLE",
-            "tb_brushmode": "🖌️ BRUSH",
-            "tb_polygon": "📐 POLYGON",
+            "tb_single": "🖱️ Single",
+            "tb_brushmode": "🖌️ Brush",
+            "tb_polygon": "📐 Polygon",
             "tb_undopoint": "↩️ Undo point",
             "tb_clear": "🗑️ Clear",
             "tb_spacing": "Spacing",
@@ -235,7 +286,7 @@
             "tb_cat_blocks": "🧱 Blocks",
             "tb_freehand": "🧱 Freehand blocks",
             "tb_freehand_d": "Build your own structures, obstacles and walls directly with 3D cubes.",
-            "env_water_moved": "Water reflection and the shore are set under Water.", "env_water_go": "Go to Water",
+            "env_water_moved": "The shore is set under Water, the water's mirror in the menu ☰ → Graphics.", "env_water_go": "Go to Water",
             "gs_pin_zones": "Show pin spots", "gs_tp_title": "Test putt", "gs_tp_clear": "Remove all balls", "gs_tp_soft": "Soft green", "gs_tp_club": "Club green", "gs_tp_fast": "Fast green", "gs_tp_tour": "Tour green",
             "menu_test_hole": "Test this hole",
             "menu_redo": "Redo", "menu_eraser": "Eraser", "menu_search": "Search tools",
@@ -256,7 +307,7 @@
             "tb_objects": "Objects",
             "tb_tip": "💡 Tip:",
             "tb_tip_d": "Click on a placed prop on the course to fine-tune it and save it as a default template for new placements.",
-            "tb_freehand_paint": "🖌️ FREEHAND",
+            "tb_freehand_paint": "🖌️ Freehand",
             "tb_fillpoly": "🎨 FILL POLYGON",
             "pub_title": "☁️ Save & Publish",
             "pub_sub": "Save to the cloud to play later or share with others.",
@@ -339,7 +390,9 @@
             "mtn_hill_done": "⛰️ Hill built!",
             "sub_flatten": "Flatten",
             "sub_ramp": "Ramp",
-            "sub_ridge": "Ridge",
+            "sub_ridge": "Terrace",
+            "paint_water_link": "Water? Use the Water tool →",
+            "menu_graphics": "Graphics", "gfx_title": "Graphics", "gfx_sub": "Applies to this device, not saved with the course.", "gfx_close": "Close",
             "sub_noise": "Noise",
 
             // Flyout Navigation
@@ -355,7 +408,6 @@
             "flyout_env_sun": "Light & Time",
             "flyout_env_weather": "Weather & Wind",
             "flyout_env_surround": "Horizon & Ocean",
-            "flyout_env_grass": "Grass & Particles",
 
             // Environment Panels
             "env_sun_header": "Lighting & Time of Day",
@@ -988,6 +1040,57 @@
             "tool_water": "Vatten",
             "tool_props": "Objekt",
             "tool_env": "Miljö",
+            "tip_tool_inspect": "Markera och granska banan utan att ändra marken (Esc)",
+            "tip_tool_range_tee": "Placera och vrid Range Tee (där bollarna slås från)",
+            "tip_tool_course": "Rita tee, green, fairway och bunkrar",
+            "tip_tool_sculpt": "Höj, sänk, jämna ut och forma marken",
+            "tip_tool_paint": "Måla gräs, fescue, sand och andra ytor",
+            "tip_tool_water": "Skapa sjöar och vattenhinder",
+            "tip_tool_props": "Placera träd, buskar, stenar, staket och dekor",
+            "tip_tool_env": "Himmel, väder, ljus och horisonten runt banan",
+            "tip_menu": "Meny & Inställningar",
+            "tip_undo": "Ångra senaste ändring (Cmd+Z / Ctrl+Z)",
+            "aria_undo": "Ångra",
+            "tip_redo": "Gör om ångrad ändring (Cmd+Shift+Z / Ctrl+Y)",
+            "aria_redo": "Gör om",
+            "tip_eraser": "Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)",
+            "aria_eraser": "Suddverktyg",
+            "tip_command": "Sök verktyg och kommandon (Ctrl+K)",
+            "aria_command": "Sök verktyg och kommandon",
+            "tip_view_menu": "Visa rutnät & greenlutning",
+            "tip_prev_hole": "Föregående hål",
+            "tip_next_hole": "Nästa hål",
+            "tip_par_down": "Minska Par",
+            "tip_par_up": "Öka Par",
+            "aria_map": "Banans karta",
+            "tip_publish": "Dela eller publicera bana",
+            "aria_save_play": "Spara & spela",
+            "tip_save_play": "Sparar banan och startar spelet",
+            "tip_home": "Tillbaka till Hub",
+            "tip_dock_collapse": "Fäll in panel",
+            "tip_dock_toggle": "Fäll in / öppna verktygspanel",
+            "tip_dock_open": "Öppna verktygspanel",
+            "tip_dock_close": "Fäll in verktygspanel",
+            "tip_undo_point": "Ångra sista punkten",
+            "tip_restart_shape": "Börja om från början",
+            "tip_hardness_soft_hard": "Mjuk kant – hård kant",
+            "tip_water_level": "Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte.",
+            "aria_nature_search": "Sök bland objekten",
+            "tip_hole_dist_none": "Placera tee och flagga för att mäta hålet",
+            "ramp_end_height": "Rampens sluthöjd",
+            "ramp_match_ground": "Följ markens höjd",
+            "tip_hardness": "Penselns hårdhet",
+            "tip_props_random": "Slumpa vridning och ±20 % storlek på objekten",
+            "tip_clear_line": "Rensa linjen",
+            "tip_mtn_rough": "Hur skrovlig eller slät bergets yta är",
+            "tip_forest_skip": "Skogen hoppar över fairway, green, tee och bunkrar",
+            "tip_mtn_height": "Höjden på bergets högsta punkt",
+            "tip_color_jagged": "Hur taggiga färgövergångarna är",
+            "tip_peak_color": "Hur mycket av berget som får den ljusa toppfärgen",
+            "tip_no_pattern": "Inget mönster",
+            "tip_ramp_offset": "Höjd jämfört med starten",
+            "tip_props_mix": "Blanda de valda objekten slumpvis när du placerar",
+            "tip_strength": "Penselns styrka",
             "tool_block": "Byggblock",
             "tool_measure": "Mät avstånd",
             "tool_eraser": "Radera",
@@ -1053,9 +1156,9 @@
             "tb_amplitude": "Amplitud",
             "tb_subtle": "Subtil 0,1 m",
             "tb_dramatic": "Dramatisk 3,0 m",
-            "tb_single": "🖱️ ENSKILD",
-            "tb_brushmode": "🖌️ PENSEL",
-            "tb_polygon": "📐 POLYGON",
+            "tb_single": "🖱️ Enskild",
+            "tb_brushmode": "🖌️ Pensel",
+            "tb_polygon": "📐 Polygon",
             "tb_undopoint": "↩️ Ångra punkt",
             "tb_clear": "🗑️ Rensa",
             "tb_spacing": "Avstånd",
@@ -1078,7 +1181,7 @@
             "tb_cat_blocks": "🧱 Byggblock",
             "tb_freehand": "🧱 Frihandsblock",
             "tb_freehand_d": "Bygg egna strukturer, hinder och väggar direkt med 3D-kuber.",
-            "env_water_moved": "Vattenspegling och strandkant ställer du in under Vatten.", "env_water_go": "Till Vatten",
+            "env_water_moved": "Strandkanten ställer du in under Vatten, vattenspegeln i menyn ☰ → Grafik.", "env_water_go": "Till Vatten",
             "gs_pin_zones": "Visa flaggplatser", "gs_tp_title": "Testputt", "gs_tp_clear": "Ta bort alla bollar", "gs_tp_soft": "Mjuk green", "gs_tp_club": "Klubbgreen", "gs_tp_fast": "Snabb green", "gs_tp_tour": "Tourgreen",
             "menu_test_hole": "Testa det här hålet",
             "menu_redo": "Gör om", "menu_eraser": "Suddverktyg", "menu_search": "Sök verktyg",
@@ -1099,7 +1202,7 @@
             "tb_objects": "Objekt",
             "tb_tip": "💡 Tips:",
             "tb_tip_d": "Klicka på ett utlagt objekt på banan för att finjustera det och spara det som mall för nya.",
-            "tb_freehand_paint": "🖌️ FRIHAND",
+            "tb_freehand_paint": "🖌️ Frihand",
             "tb_fillpoly": "🎨 FYLL POLYGON",
             "pub_title": "☁️ Spara & publicera",
             "pub_sub": "Spara i molnet för att spela senare eller dela med andra.",
@@ -1182,7 +1285,9 @@
             "mtn_hill_done": "⛰️ Kulle byggd!",
             "sub_flatten": "Platta till",
             "sub_ramp": "Ramp",
-            "sub_ridge": "Ås",
+            "sub_ridge": "Terrass",
+            "paint_water_link": "Vatten? Använd verktyget Vatten →",
+            "menu_graphics": "Grafik", "gfx_title": "Grafik", "gfx_sub": "Gäller den här enheten, sparas inte med banan.", "gfx_close": "Stäng",
             "sub_noise": "Kupering",
 
             // Flyout Navigation
@@ -1198,7 +1303,6 @@
             "flyout_env_sun": "Ljus & Tid",
             "flyout_env_weather": "Väder & Vind",
             "flyout_env_surround": "Horisont & Hav",
-            "flyout_env_grass": "Gräs & Partiklar",
 
             // Environment Panels
             "env_sun_header": "Ljus & Tid på dygnet",
@@ -1208,7 +1312,7 @@
             "env_day": "☀️ Dag",
             "env_golden": "🌇 Gyllene",
             "env_night": "🌙 Natt",
-            "env_fog": "Dimma (Fog Density)",
+            "env_fog": "Dimma",
             "env_fog_clear": "Klar sikt",
             "env_fog_dense": "Tät dimma",
             "env_weather_header": "Väder & Vind",
@@ -1721,6 +1825,12 @@
         if (DICTIONARY.en[key]) {
             return DICTIONARY.en[key];
         }
+        // a page's own words (arcade.html window.TRANSLATIONS): its data-i18n keys were never translated before
+        const page = (typeof window !== 'undefined' && window.TRANSLATIONS) || null;
+        if (page) {
+            if (page[lang] && page[lang][key]) return page[lang][key];
+            if (page.en && page.en[key]) return page.en[key];
+        }
         return key;
     }
 
@@ -1762,6 +1872,21 @@
             const translation = t(key);
             if (translation && translation !== key) el.title = translation;
         });
+
+        // Elements with data-i18n-aria (an icon button's name for screen readers)
+        document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+            const key = el.getAttribute('data-i18n-aria');
+            const translation = t(key);
+            if (translation && translation !== key) el.setAttribute('aria-label', translation);
+        });
+
+        // the builder's lengths ("6,1 m" / "6.1 m") follow the language: written in the page's Swedish form, or before a switch
+        document.querySelectorAll('.field-val').forEach(el => {
+            const m = /^([+\-\u2212]?)(\d+)(?:[.,](\d+))?\s?m$/.exec(el.textContent.trim());
+            if (!m) return;
+            const v = parseFloat((m[1] === '' || m[1] === '+' ? '' : '-') + m[2] + '.' + (m[3] || '0'));
+            el.textContent = window.fmtM(v, m[3] ? m[3].length : 0, m[1] === '+');
+        });
     }
 
     function updateSwitcherUI() {
@@ -1797,6 +1922,15 @@
     window.t = t;
     window.isTouchUI = isTouchUI;
     window.getGolfLanguage = getLang;
+    // One look for every "pick one" button in the builder (arcade.css .seg-btn): the chosen one gets is-active and aria-pressed
+    window.segPress = function (b, on) { if (b) { b.classList.toggle('is-active', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } };
+    // A length for the builder's value boxes: "6 m", "6,1 m" in Swedish, "6.1 m" in English; signed adds + before positive values
+    window.fmtM = function (v, decimals, signed) {
+        const n = parseFloat(v);
+        if (!isFinite(n)) return '–';
+        const str = n.toFixed(decimals == null ? (Math.abs(n) >= 10 || Number.isInteger(n) ? 0 : 1) : decimals);
+        return (signed && n >= 0 ? '+' : '') + (getLang() === 'sv' ? str.replace('.', ',') : str) + '\u00a0m';
+    };
     window.setGolfLanguage = setLanguage;
     window.applyGolfI18n = applyToDOM;
     window.createGolfLangSwitcher = createSwitcherHTML;

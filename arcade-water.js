@@ -528,19 +528,7 @@
         
         ['water-shore-btn-', 'env-shore-btn-'].forEach(prefix => {
             ['sand', 'mud', 'stone', 'off'].forEach(key => {
-                let btn = document.getElementById(prefix + key);
-                if (!btn) return;
-                if (key.toUpperCase() === style) {
-                    btn.style.background = '#38bdf8';
-                    btn.style.color = '#0f172a';
-                    btn.style.borderColor = '#38bdf8';
-                    btn.style.fontWeight = 'bold';
-                } else {
-                    btn.style.background = '#1e293b';
-                    btn.style.color = '#94a3b8';
-                    btn.style.borderColor = '#334155';
-                    btn.style.fontWeight = 'normal';
-                }
+                window.segPress(document.getElementById(prefix + key), key.toUpperCase() === style);
             });
         });
     };
@@ -553,13 +541,7 @@
         if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
         window.applyShoreColor();
         ['narrow', 'medium', 'wide'].forEach(function (k) {
-            const b = document.getElementById('water-shorew-btn-' + k);
-            if (!b) return;
-            const on = k.toUpperCase() === w;
-            b.style.background = on ? '#38bdf8' : '#1e293b';
-            b.style.color = on ? '#0f172a' : '#94a3b8';
-            b.style.borderColor = on ? '#38bdf8' : '#334155';
-            b.style.fontWeight = on ? 'bold' : 'normal';
+            window.segPress(document.getElementById('water-shorew-btn-' + k), k.toUpperCase() === w);
         });
     };
 
@@ -585,15 +567,8 @@
     window.setWaterType = function(type) {
         window.currentWaterType = type === 'OCEAN' ? 'OCEAN' : 'LAKE';
         window.applyWaterColor();
-        let lakeBtn = document.getElementById('water-type-lake-btn');
-        let oceanBtn = document.getElementById('water-type-ocean-btn');
-        if (type === 'OCEAN') {
-            if (oceanBtn) { oceanBtn.style.background = '#1e3a5f'; oceanBtn.style.color = '#e2e8f0'; oceanBtn.style.border = '2px solid #38bdf8'; }
-            if (lakeBtn) { lakeBtn.style.background = '#1e293b'; lakeBtn.style.color = '#94a3b8'; lakeBtn.style.border = '1px solid #334155'; }
-        } else {
-            if (lakeBtn) { lakeBtn.style.background = '#38bdf8'; lakeBtn.style.color = '#0f172a'; lakeBtn.style.border = 'none'; }
-            if (oceanBtn) { oceanBtn.style.background = '#1e293b'; oceanBtn.style.color = '#94a3b8'; oceanBtn.style.border = '1px solid #334155'; }
-        }
+        window.segPress(document.getElementById('water-type-lake-btn'), window.currentWaterType === 'LAKE');
+        window.segPress(document.getElementById('water-type-ocean-btn'), window.currentWaterType === 'OCEAN');
         // the shore plants depend on the water type (an ocean gets only stones, arcade-shore.js): place them again
         if (window.ShorePlants) window.ShorePlants.schedule();
     };

@@ -248,7 +248,12 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     await wait(500);
     return {
       pausedAfterClose: paused, last: window._bpLastBuild, overlay: !!document.getElementById('bp-overlay'),
-      nextCard: (document.getElementById('bp-next') || {}).textContent || null,
+      nextCard: (function () {
+        // keep the card's first button: the card goes away by itself after 15 s, and a slow runner can pass that before the next step
+        const c = document.getElementById('bp-next');
+        window._bpNextGoForTest = c ? c.querySelectorAll('button')[0] : null;
+        return c ? c.textContent : null;
+      })(),
       mowPicked: mowPicked, mowBefore: mowBefore, mowAfter: window._smartMowPattern,
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
@@ -281,8 +286,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   // the card offering the next step leads to the Omgivning tab
   const next = await page.evaluate(async function () {
     const card = document.getElementById('bp-next');
-    if (!card) return { card: false };
-    const go = card.querySelectorAll('button')[0];
+    const go = card ? card.querySelectorAll('button')[0] : window._bpNextGoForTest;
+    if (!go) return { card: false };
     go.click();
     await new Promise(function (r) { setTimeout(r, 800); });
     const st = window.Backdrop && window.Backdrop.state();
