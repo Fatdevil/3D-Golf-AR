@@ -56,6 +56,7 @@ check('coastal: the sea to the east, land to the west', co.water(280, 0) && !co.
   const cst = K.build('coastal', 'grass');
   check('the coast plate marks its water as the sea', !!cst && cst.ocean === true);
   check('a plate with sea starts as an ocean (else a lake)', /window\.setWaterType\(kitPlate\.ocean \? 'OCEAN' : 'LAKE'\)/.test(ld));
+  check('the sea beyond the plate lies under the plate\'s water (no hairline at the step)', /surroundPlane\.position\.y = anySea \? -0\.6 : -0\.1/.test(ah));
   check('the sea beyond the plate gets the water\'s depth and sky', /uniform vec4 oceanSides;/.test(ah) && /oceanSides\.value\.set\(sea\(eK\), sea\(sK\), sea\(wK\), sea\(nK\)\)/.test(ah));
   check('the moon: a grey cut round a bunker (and the ice), not brown earth', /bkEarth = mix\(bkEarth, [^;]*uMoonGround\);/.test(ah));
 }

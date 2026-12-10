@@ -7781,6 +7781,12 @@
         if (window.surroundMat.userData.oceanSides) {
             const sea = function (k) { return k === 'oceanColor' ? 1 : 0; };
             window.surroundMat.userData.oceanSides.value.set(sea(eK), sea(sK), sea(wK), sea(nK));
+            // with the sea on a side, the ground beyond lies just under the plate's water: 0.4 m above it, the step where the two meet
+            // showed as a light hairline across the sea. Land edges are locked at y=0, so they still cover it there.
+            if (window.surroundPlane) {
+                const anySea = sea(eK) + sea(sK) + sea(wK) + sea(nK) > 0;
+                window.surroundPlane.position.y = anySea ? -0.6 : -0.1;   // the plate's sea lies at -0.5
+            }
         }
     };
     
