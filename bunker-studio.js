@@ -676,13 +676,13 @@
             let dV = document.getElementById('sb-bunker-depth-val');
             let depth = bd.depth !== undefined ? bd.depth : 0.8;
             if (dS && document.activeElement !== dS) dS.value = depth;
-            if (dV) dV.textContent = depth.toFixed(1) + 'm';
+            if (dV) dV.textContent = window.fmtM(depth, 1);
 
             let lS = document.getElementById('sb-bunker-lip');
             let lV = document.getElementById('sb-bunker-lip-val');
             let lip = bd.lipHeight !== undefined ? bd.lipHeight : 0.3;
             if (lS && document.activeElement !== lS) lS.value = lip;
-            if (lV) lV.textContent = lip.toFixed(2) + 'm';
+            if (lV) lV.textContent = window.fmtM(lip, 2);
 
             // Sand & Finish Tab: Sand Type Cards
             let curSand = bd.sandType || 'BIOME';

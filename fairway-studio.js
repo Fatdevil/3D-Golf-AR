@@ -974,7 +974,7 @@
             let srV = document.getElementById('sf-semirough-val');
             let srw = fd.semiRoughWidth !== undefined ? fd.semiRoughWidth : 2.0;
             if (srS && document.activeElement !== srS && window._sfDrag !== 'sf-semirough-width') srS.value = srw;
-            if (srV && window._sfDrag !== 'sf-semirough-width') srV.textContent = srw.toFixed(1) + 'm';
+            if (srV && window._sfDrag !== 'sf-semirough-width') srV.textContent = window.fmtM(srw, 1);
 
             // Flik 2 (Bredd & Terräng): Rough
             let rCb = document.getElementById('sf-rough-cb');
@@ -983,7 +983,7 @@
             let rV = document.getElementById('sf-rough-val');
             let rw = fd.roughWidth !== undefined ? fd.roughWidth : 5.0;
             if (rS && document.activeElement !== rS && window._sfDrag !== 'sf-rough-width') rS.value = rw;
-            if (rV && window._sfDrag !== 'sf-rough-width') rV.textContent = rw.toFixed(0) + 'm';
+            if (rV && window._sfDrag !== 'sf-rough-width') rV.textContent = window.fmtM(rw, 0);
 
             // Flik 2 (Bredd & Terräng): slope cap
             let msS = document.getElementById('sf-max-slope');

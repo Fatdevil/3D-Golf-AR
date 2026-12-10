@@ -4487,7 +4487,7 @@ window.onTeeHeightSlider = function(val) {
     if (!tb) return;
     tb.raiseHeight = parseFloat(val);
     let valEl = document.getElementById('st-raise-height-val');
-    if (valEl) valEl.textContent = (tb.raiseHeight >= 0 ? '+' : '') + tb.raiseHeight.toFixed(1) + 'm';
+    if (valEl) valEl.textContent = window.fmtM(tb.raiseHeight, 1, true);
     applyTeePipeline(hole, false, false, tb);
     if (window.TeeStudio) window.TeeStudio.rebuildHandles(hole, tb);
     if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
@@ -4499,7 +4499,7 @@ window.onTeeBlendSlider = function(val) {
     if (!tb) return;
     tb.blendRadius = parseFloat(val);
     let valEl = document.getElementById('st-raise-blend-val');
-    if (valEl) valEl.textContent = tb.blendRadius.toFixed(1) + 'm';
+    if (valEl) valEl.textContent = window.fmtM(tb.blendRadius, 1);
     applyTeePipeline(hole, false, false, tb);
     if (window.TeeStudio) window.TeeStudio.rebuildHandles(hole, tb);
     if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);

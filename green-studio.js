@@ -1457,7 +1457,7 @@
             if (fgSlider) {
                 let w = (gd.foregreenWidth !== undefined) ? gd.foregreenWidth : 1.0;
                 if (document.activeElement !== fgSlider) fgSlider.value = w;
-                if (fgVal) fgVal.textContent = w.toFixed(2) + 'm';
+                if (fgVal) fgVal.textContent = window.fmtM(w, 2);
             }
 
             // Lutning & Höjd Tab: Blend (Slänt) Slider
@@ -1466,7 +1466,7 @@
             if (blendSlider) {
                 let b = (gd.blendDistance !== undefined) ? gd.blendDistance : 8.0;
                 if (document.activeElement !== blendSlider) blendSlider.value = b;
-                if (blendVal) blendVal.textContent = b.toFixed(0) + 'm';
+                if (blendVal) blendVal.textContent = window.fmtM(b, 0);
             }
 
             // Lutning Tab: Presets, Slider, Toggles
@@ -1496,7 +1496,7 @@
             let elevVal = document.getElementById('gs-elev-val');
             let ev = gd.elevationOffset !== undefined ? gd.elevationOffset : 0.0;
             if (elevSlider && document.activeElement !== elevSlider) elevSlider.value = ev;
-            if (elevVal) elevVal.textContent = (ev >= 0 ? '+' : '') + ev.toFixed(1) + 'm';
+            if (elevVal) elevVal.textContent = window.fmtM(ev, 1, true);
 
             // Mot flaggan switch
             let flagCb = document.getElementById('gs-tilt-to-flag-cb');

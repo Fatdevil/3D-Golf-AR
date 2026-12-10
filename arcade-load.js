@@ -1440,7 +1440,7 @@
                         let slider = document.getElementById('water-table-slider');
                         let val = document.getElementById('water-table-val');
                         if (slider) slider.value = mapData.waterTableLevel;
-                        if (val) val.textContent = parseFloat(mapData.waterTableLevel).toFixed(1) + 'm';
+                        if (val) val.textContent = window.fmtM(parseFloat(mapData.waterTableLevel), 1);
                     }
                     if (mapData.waterType) {
                         setTimeout(() => { if (window.setWaterType) window.setWaterType(mapData.waterType); }, 100);
