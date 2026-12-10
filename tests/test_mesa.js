@@ -33,7 +33,9 @@ check('fits every desert world, not the green, winter or moon world',
   !['GLOBAL', 'WINTER', 'AUTUMN', 'MOON'].some(function (b) { return fits(['DESERT'], b); }));
 
 console.log('The desert mood');
-check('a new desert course gets the ranges too', /if \(\(mood === 'mountain' \|\| mood === 'desert'\) && !practice\)/.test(load));
+check('a new desert course gets the ranges too', /if \(\(mood === 'mountain' \|\| mood === 'desert'[^)]*\) && !practice\)/.test(load));
+console.log('The sea mood');
+check('a new course by the sea gets fjord walls on both sea sides', /mood === 'sea'\) \{\s*if \(fits\('toon_range_fjord'\)\) window\.Backdrop\.surroundWithRanges\(\{ E: 'toon_range_fjord', W: 'toon_range_fjord' \}\)/.test(load));
 check('the big mesa on the far horizon, mesa B on both sides', /mood === 'desert' \? \['toon_range_mesa', 'toon_range_mesa-b', 'toon_range_mesa-b'\]/.test(load));
 check('the side behind the tees is left open in the desert', /if \(mood !== 'desert'\) sides\.S = /.test(load));
 

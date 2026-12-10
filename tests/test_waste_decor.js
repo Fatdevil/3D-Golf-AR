@@ -107,5 +107,14 @@ check('a course saved with the old desert palette is still known', /if \(rCol ==
   check('the moon\'s ground: regolith, craters and stones in the ground shader, on with the moon', /MOON REGOLITH/.test(htmlM) && /uniform float uMoonGround;/.test(htmlM) && /uMoonGround\.value = moon \? 1 : 0/.test(fs.readFileSync(path.join(root, 'arcade-scene-engine.js'), 'utf8')));
 })();
 
+// the moon's water is ice (arcade-water.js MOON ICE): pale, matt, cracked, no waves or mirror; the lander large enough to see from the tee
+(function () {
+  const water = fs.readFileSync(path.join(root, 'arcade-water.js'), 'utf8'), biomes = fs.readFileSync(path.join(root, 'arcade-biomes.js'), 'utf8');
+  check('the moon\'s water is ice: its own look, on with the moon, without the waves and the mirror',
+    /MOON ICE/.test(water) && /uIce\.value = window\.ACTIVE_BIOME === 'MOON'/.test(water) && /uWaterQuality > 0\.5 && uIce < 0\.5/.test(water));
+  check('the moon\'s ice is pale grey-blue, not indigo', !/6366f1/.test(biomes) && /waterColor: '#b9c6d4'/.test(biomes));
+  check('the lander is about as tall as the rocket (11 m)', /toonRock\('moon_lander', '[^']+', 'moon-lander', 11, 4\.4,/.test(html));
+})();
+
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\nAll waste decor checks passed');
 process.exit(failed ? 1 : 0);

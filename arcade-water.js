@@ -90,7 +90,8 @@
         uSunColor: { value: new THREE.Color(0xfffbeb) },
         uReflectorTex: { value: _dummyReflectTex },
         uTextureMatrix: { value: new THREE.Matrix4() },
-        uHasReflector: { value: 0.0 }
+        uHasReflector: { value: 0.0 },
+        uIce: { value: 0.0 }   // the moon: water ice in the craters, not liquid (window.applyWaterColor sets it from the biome)
     };
 
     window.waterMat.onBeforeCompile = (shader) => {
@@ -105,6 +106,7 @@
         shader.uniforms.uReflectorTex = window.waterShaderUniforms.uReflectorTex;
         shader.uniforms.uTextureMatrix = window.waterShaderUniforms.uTextureMatrix;
         shader.uniforms.uHasReflector = window.waterShaderUniforms.uHasReflector;
+        shader.uniforms.uIce = window.waterShaderUniforms.uIce;
         // the painted world (window.setToonStyle): the painted water below
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
 
@@ -143,6 +145,18 @@
             uniform sampler2D uReflectorTex;
             uniform float uHasReflector;
             uniform float uToonWorld;
+            uniform float uIce;
+            // the ice's cells (a cheap Voronoi): the distance to the nearest and second-nearest cell point, for the cracks
+            vec2 iceHash(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+            vec2 iceCells(vec2 p) {
+                vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                    vec2 g = vec2(float(x), float(y)), o = iceHash(i + g);
+                    float d = length(g + o - f);
+                    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                }
+                return vec2(d1, d2);
+            }
         ` + shader.fragmentShader;
 
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -174,7 +188,7 @@
             }
             gl_FragColor.rgb = baseCol;
 
-            if (uWaterQuality > 0.5) {
+            if (uWaterQuality > 0.5 && uIce < 0.5) {
                 vec3 V = normalize(cameraPosition - vWaterWorldPos);
                 
                 // Wind-driven wave ripples
@@ -252,6 +266,28 @@
                     finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
                 }
                 gl_FragColor.rgb = finalCol;
+            }
+            // MOON ICE (2026-12): on the moon the water is ice in the craters: pale and matt, broken into plates by dark cracks (two
+            // sizes of cells), frost speckles near the camera and a white rim at the shore. No waves, no mirror, no sun glint.
+            if (uIce > 0.5) {
+                vec3 ice = gl_FragColor.rgb;
+                float pxw = length(fwidth(vWaterWorldPos.xz));
+                // the cells bent by a slow warp, so the plates are irregular floes, not tiles; only some of the fine cracks are drawn
+                vec2 ip = vWaterWorldPos.xz + vec2(sin(vWaterWorldPos.z * 0.09), sin(vWaterWorldPos.x * 0.11)) * 3.0;
+                vec2 c1 = iceCells(ip / 13.0), c2 = iceCells(ip / 3.5 + 11.0);
+                float crack1 = 1.0 - smoothstep(0.015, 0.015 + pxw / 13.0 * 2.0 + 0.012, c1.y - c1.x);
+                float crack2 = (1.0 - smoothstep(0.012, 0.012 + pxw / 3.5 * 2.0 + 0.012, c2.y - c2.x)) * (1.0 - smoothstep(0.05, 0.2, pxw));
+                crack2 *= step(0.55, iceHash(floor(ip / 3.5 + 11.0)).y);
+                float plate = iceHash(floor(ip / 13.0 + 0.5)).x;
+                ice *= 0.95 + 0.08 * plate;                               // each floe a little lighter or darker
+                ice = mix(ice, ice * vec3(0.74, 0.79, 0.86), max(crack1, crack2 * 0.55));
+                // frost: small round speckles in one cell of 33 cm in ten, near the camera only
+                vec2 fc = vWaterWorldPos.xz * 3.0, fh = iceHash(floor(fc));
+                float frost = step(0.9, fh.y) * (1.0 - smoothstep(0.08, 0.14, length(fract(fc) - 0.3 - 0.4 * fh))) * (1.0 - smoothstep(0.02, 0.08, pxw));
+                ice = mix(ice, min(ice * 1.25 + vec3(0.08), vec3(1.0)), frost * 0.6);
+                float rim = 1.0 - smoothstep(0.62, 0.8, wWet);           // frost along the shore
+                ice = mix(ice, min(ice * 1.2 + vec3(0.12), vec3(1.0)), rim * 0.8);
+                gl_FragColor.rgb = ice;
             }
             `
         );
@@ -538,6 +574,11 @@
         const hex = window.currentWaterType === 'OCEAN' ? (cfg.oceanColor || '#1e3a5f') : (cfg.waterColor || '#38bdf8');
         try { window.waterMat.color.set(hex); } catch (e) { window.waterMat.color.set(window.currentWaterType === 'OCEAN' ? '#1e3a5f' : '#38bdf8'); }
         window.waterMat.opacity = 1.0;
+        window.waterShaderUniforms.uIce.value = window.ACTIVE_BIOME === 'MOON' ? 1.0 : 0.0;   // the moon: ice, not water
+        // the shore's dressing depends on the world (arcade-shore.js): reeds and lilies on earth, grey stones on the moon, palms in the desert
+        const shoreWorld = window.ACTIVE_BIOME === 'MOON' ? 'moon' : (/^DESERT/.test(window.ACTIVE_BIOME || '') ? 'desert' : 'earth');
+        if (window._shoreWorld !== undefined && window._shoreWorld !== shoreWorld && window.ShorePlants) window.ShorePlants.schedule();
+        window._shoreWorld = shoreWorld;
         if (window.applyShoreColor) window.applyShoreColor();   // the shore's colour follows the biome too
     };
 

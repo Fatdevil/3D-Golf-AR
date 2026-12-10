@@ -49,5 +49,17 @@ check('island: a green on the island, dry', isl.paint(14, 52) === 'greenColor' &
 const co = K.build('coastal', 'grass');
 check('coastal: the sea to the east, land to the west', co.water(280, 0) && !co.water(-200, 0));
 
+// the coast's sea is an ocean, and the sea beyond the plate is drawn as the plate's water: no seam between them
+{
+  const fsx = require('fs'), px = require('path'), rt = px.join(__dirname, '..');
+  const ld = fsx.readFileSync(px.join(rt, 'arcade-load.js'), 'utf8'), ah = fsx.readFileSync(px.join(rt, 'arcade.html'), 'utf8');
+  const cst = K.build('coastal', 'grass');
+  check('the coast plate marks its water as the sea', !!cst && cst.ocean === true);
+  check('a plate with sea starts as an ocean (else a lake)', /window\.setWaterType\(kitPlate\.ocean \? 'OCEAN' : 'LAKE'\)/.test(ld));
+  check('the sea beyond the plate lies under the plate\'s water (no hairline at the step)', /surroundPlane\.position\.y = anySea \? -0\.6 : -0\.1/.test(ah));
+  check('the sea beyond the plate gets the water\'s depth and sky', /uniform vec4 oceanSides;/.test(ah) && /oceanSides\.value\.set\(sea\(eK\), sea\(sK\), sea\(wK\), sea\(nK\)\)/.test(ah));
+  check('the moon: a grey cut round a bunker (and the ice), not brown earth', /bkEarth = mix\(bkEarth, [^;]*uMoonGround\);/.test(ah));
+}
+
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll plate checks passed');
 process.exit(bad ? 1 : 0);

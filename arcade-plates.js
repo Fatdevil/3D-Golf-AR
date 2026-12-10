@@ -187,6 +187,7 @@
                 return mix(land, sea, ss(-1.5, 3.5, dd));
             },
             water: function (x, y) { return d(x, y) > 2.5; },
+            ocean: true,   // the sea: drawn as an ocean (oceanColor), the same as the sea beyond the plate (arcade-load.js)
             paint: function (x, y) {
                 const dd = d(x, y);
                 if (dd > 1.5) return 'waterColor';

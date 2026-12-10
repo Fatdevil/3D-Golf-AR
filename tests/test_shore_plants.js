@@ -85,6 +85,7 @@ check('the sea: stones only (no reeds, no lily pads)', sea.every(function (o) { 
 
 console.log('models:');
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'arcade-shore.js'), 'utf8');
 [['toon_reed', 'toon-reed', 1.6, 300], ['toon_lily', 'toon-lily', 0.12, 150]].forEach(function (c) {
   const key = c[0], name = c[1];
   const file = path.join(root, 'trees', name + '.glb');
@@ -100,7 +101,25 @@ const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 });
 check('the reeds are soft to the ball (their fitted profile), a lily pad has no hitbox', /ASSET_REGISTRY\.toon_reed = \{[\s\S]*?physics: \{"type":"profile"/.test(html) && /ASSET_REGISTRY\.toon_lily = \{[^}]*physics: \{\}/.test(html));
 check('the shore_* types copy the models with no hitbox and are marked shoreDecor', /\['toon_reed', 'toon_lily', 'toon_stone', 'toon_stone_b', 'toon_stone_c'\]\.forEach/.test(html) && /shoreDecor: true, physics: \{\}/.test(html) && /window\.ASSET_REGISTRY\['shore_' \+ src\.replace\('toon_', ''\)\] = def/.test(html));
-check('compute() uses only those types', lots.every(function (o) { return S.TYPES.indexOf(o.type) >= 0; }) && S.TYPES.length === 5);
+check('compute() uses only those types', lots.every(function (o) { return S.TYPES.indexOf(o.type) >= 0; }) && S.TYPES.length === 6);
+// the moon: its water is ice, so no reeds or lily pads, and the stones round it are the moon's grey ones
+const moon = run({ level: 'lots', moon: true });
+check('the moon: no reeds or lily pads round the ice, grey moon stones instead', moon.length > 0 && !moon.some(function (o) { return o.type === 'shore_reed' || o.type === 'shore_lily'; }) && moon.every(function (o) { return /^waste_moon_/.test(o.type); }), moon.length + '');
+// the desert: palm groves on the land round the water, 4.5-10 m back, never in play
+const des = run({ level: 'lots', desert: true }), palms = des.filter(function (o) { return o.type === 'shore_palm'; });
+check('the desert: palms round the water (at most 60), none on earth', palms.length > 0 && palms.length <= 60 && !lots.some(function (o) { return o.type === 'shore_palm'; }), palms.length + '');
+check('the palms stand clear of play', palms.every(function (p) { return [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].every(function (d) { const t = base.surfaceAt ? base.surfaceAt(p.x + d[0], p.z + d[1]) : null; return !(t && /FAIRWAY|GREEN|TEE|SAND/.test(t)); }); }));
+// a narrow slanted fairway strip (2 m wide) through the land round the pond: five probes 8 m apart missed it, the disc must not
+const strip = function (x, z) { const d = Math.abs((x - 20) * 0.6 - z * 0.8 + 37); return d < 1 ? 'FAIRWAY' : 'ROUGH'; };
+const desAll = [];
+for (const off of [0, 3, 6, 9, 12, 15, 18, 21]) {
+  const sf = function (x, z) { return strip(x, z - off); };
+  run({ level: 'lots', desert: true, surfaceAt: sf }).filter(function (o) { return o.type === 'shore_palm'; }).forEach(function (p) { desAll.push([p, sf]); });
+}
+const nearStrip = desAll.filter(function (e) { const p = e[0]; for (let dz = -8; dz <= 8; dz += 0.5) for (let dx = -8; dx <= 8; dx += 0.5) { if (dx * dx + dz * dz <= 56 && e[1](p.x + dx, p.z + dz) === 'FAIRWAY') return true; } return false; });
+check('a palm keeps 8 m from a narrow slanted fairway (the whole disc is probed, not five points)', desAll.length > 0 && nearStrip.length === 0, desAll.length + ' palms, ' + nearStrip.length + ' within 7.5 m');
+check('the collision callback rejects decor by its own scaled reach, not a fixed 3 m', /o\._hitR2 \|\| 9/.test(html) && /t\._hitR2 = r \* r/.test(src));
+check('the desert palm keeps the placed palm\'s hitbox (the trunk stops the ball)', /window\.ASSET_REGISTRY\.shore_palm = def/.test(html) && /Object\.assign\(\{\}, window\.ASSET_REGISTRY\.toon_palm, \{ shoreDecor: true \}\)/.test(html));
 
 console.log('in the game:');
 check('the pools draw shoreDecor types from window.shoreDecor, and they are not picked', /\(rdef && rdef\.shoreDecor\) \? \(window\.shoreDecor \|\| \[\]\) : window\.placedTrees/.test(html) && /shoreDecor\)\) window\._propMeshes\.push\(iMesh\)/.test(html));
