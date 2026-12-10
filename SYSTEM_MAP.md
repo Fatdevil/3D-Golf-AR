@@ -1158,7 +1158,21 @@ Mätt på ett genererat hål (kameran i roughen, 3D-gräs MED): minikartan ritad
 
   **Gräset och korten:** nivån sätter tak, inga egna val. `window.setGrassAutoCap(kort)` (i arcade.html) skickar tuvornas tak till `setCardCap` i `terrain-shells.js` (`cardLevel()` tar det minsta). Nivån slår aldrig på tuvorna. Kortavståndet går via `window._autoCardFar` (andel av `PROP_IMPOSTOR_FAR`/`NEAR` i `updatePropLod`).
 
-  Pixeltaket går via `window._autoPixelCap` i `getCapPixelRatio`.
+  Pixeltaket går via `window._autoPixelCap` i `getCapPixelRatio`. Från nivå 4 finns också en pixelbudget (`maxPx`, `window._autoMaxPx`): 2560 × 1440 pixlar på nivå 4 och 1920 × 1080 på nivå 5. Se *Renderingsskala* nedan.
+
+- **Renderingsskala (`arcade-render-scale.js`, `window.RenderScale`, 2026-12):** hur många pixlar 3D-bilden ritas i. Webbläsaren skalar upp den till fönstret. En bildrutas kostnad är mest dess pixlar, och förut stannade den automatiska grafiken vid pixelkvot 1, så en projektor i 4K ritades alltid i 8,3 miljoner pixlar.
+  - `getScreenPixelRatio()` (arcade.html): skärmens egen kvot, högst 2 på dator och 1,5 på telefon (och testernas `golf_test_pixel_cap`).
+  - `getCapPixelRatio()` frågar `RenderScale.ratio({ dpr, choice, autoCap, maxPx, w, h })`:
+    - *Auto* (inget sparat): nivåns pixeltak, och från nivå 4 budgeten. Ett fönster med fler pixlar än budgeten ritas i `sqrt(budget / pixlar)`, aldrig under halva skärmens upplösning åt varje håll (`MIN` 0,5). Ett 4K-fönster ritas i 2560 × 1440 på nivå 4 och 1920 × 1080 på nivå 5. En telefon eller en vanlig skärm ligger under budgeten och påverkas inte.
+    - *Spelarens val* (`localStorage` `golf_render_scale`: 1, 0,75 eller 0,5): den andelen av skärmens egen kvot, oavsett nivå. Det räknas som "ditt val: upplösning" i statusraden och glöms när automatisk grafik slås på, som ljus & färg och markdetalj.
+  - Grafikmenyn: Upplösning med Auto / 100 % / 75 % / 50 % (`setRenderScale`), och en etikett med den ritade upplösningen och andelen.
+  - Minikartan ritas i skärmens egen kvot, så den förblir skarp vid lägre skala (den ritas sällan).
+  - Uppmätt med ett fönster i 4K och programvarurendering: nivå 1 3840 × 2160, 2 333 ms per bild; nivå 4 2560 × 1440, 1 067 ms; nivå 5 1920 × 1080, 617 ms. Test: `tests/test_render_scale.js`.
+- **Minne per platta (2026-12, plattrapportens steg 0):**
+  - *Greenmasken* (`greenMaskCanvas`, minikartans lutningsfärger på greenerna) är 1024² i stället för 4096²: en pixel per 4 × 4 av den målade marken (0,59 m), läst i mitten av blocket. Bilden för ombyggnaden återanvänds. Förut 64 MB canvas, ~85 MB på grafikkortet och en ny bild på 64 MB vid varje ombyggnad. Uppmätt: webbläsarens renderingsprocess 780 → 720 MB med referenshål 2 i spelläge.
+  - *Mobilsidan* ritar marken från kopian som underlaget läses ur (`biomeDataCache`, en `DataTexture` vänd med `repeat (1, -1)`), och släpper canvasen. Sidan målar aldrig på marken efter laddningen, så den höll bilden två gånger (64 MB vardera). Uppmätt: renderingsprocessen 527 → 464 MB. Bilden ovanifrån är pixel för pixel som förut, och underlaget läses som förut.
+  - *Ångra* får använda 192 MB på dator och 96 MB på pekskärm (en iPad bygger också här). Ett formningssteg är ~1,4 MB, så båda räcker till 100 steg.
+  - Kvar: i arcade.html finns den målade marken både som canvas (som byggverktyget målar på) och som kopia (`terrainBiomeData`, som underlaget läses ur), 64 MB vardera, även i spelläge. Test: `tests/test_memory.js`.
 
   **Beslutsregler (`decide`, ren funktion):**
   - Fönster om 3 s. Hack över 250 ms räknas inte, utom när de är minst en fjärdedel av bilderna, för då är de bildtakten. Ett fönster räknas från 5 bilder, så att en mycket trög enhet också stegar ner.
