@@ -1696,7 +1696,7 @@ function serve() {
       };
       out.water = { vertex: !!(sh._cardMat.defines && 'CARD_WATER_VERTEX' in sh._cardMat.defines), vertexTextures: window._vertexTextures, dry: await wetPx(tex(0)), wet: await wetPx(tex(255)) };
       const btn = document.getElementById('grass-x-cards-1');
-      out.shown = !!btn && btn.style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+      out.shown = !!btn && btn.classList.contains('is-active');
       out.stored = localStorage.getItem('golf_grass_cards_v2') === '1';
       window.setGrassExtra('cards', '0');
       out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards_v2') === '0';
