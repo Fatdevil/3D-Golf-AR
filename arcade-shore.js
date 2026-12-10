@@ -16,7 +16,7 @@
     'use strict';
     const LEVELS = { off: 0, some: 1, lots: 2 };
     const NO_GO = { FAIRWAY: 1, FOREGREEN: 1, GREEN: 1, TEE: 1, SAND: 1 };
-    const MAX = { reed: 1600, lily: 500, stone: 400 };
+    const MAX = { reed: 1600, lily: 500, stone: 400, palm: 60 };
 
     // a hash of a point and a salt to [0, 1)
     function hash(ix, iz, salt) {
@@ -35,7 +35,7 @@
 
     /**
      * o: { segs, size, ground (heights per vertex, (segs+1)^2), water (water heights, -99 none), surfaceAt(x, z) -> type,
-     *      holes: [{ x, z, r }] (playing areas to keep clear), level, ocean }
+     *      holes: [{ x, z, r }] (playing areas to keep clear), level, ocean, moon (no reeds or lilies, grey stones), desert (palm groves) }
      * returns [{ type, x, z, y, scale, rot }] in three.js metres (x, z; y the height of the plant's foot)
      */
     function compute(o) {
@@ -87,7 +87,14 @@
             const t = o.surfaceAt ? o.surfaceAt(x, z) : null;
             return !(t && NO_GO[t]);
         };
-        const out = [], count = { reed: 0, lily: 0, stone: 0 };
+        // the whole disc round a point, probed every 2 m (the five points alone missed a narrow or slanted fairway in between)
+        const clearAround = function (x, z, r) {
+            for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) {
+                if (dx * dx + dz * dz <= r * r && !clear(x + dx, z + dz)) return false;
+            }
+            return true;
+        };
+        const out = [], count = { reed: 0, lily: 0, stone: 0, palm: 0 };
         const reedThr = lvl === 2 ? 0.34 : 0.48, reedP = lvl === 2 ? 0.95 : 0.8;
         const lilyThr = lvl === 2 ? 0.45 : 0.55, lilyP = lvl === 2 ? 0.3 : 0.18;
         const stoneP = lvl === 2 ? 0.3 : 0.18;
@@ -95,6 +102,15 @@
             for (let sx = 0; sx < m; sx++) {
                 const s = sz * m + sx, d = dist[s];
                 if (d === 255) continue;
+                // the desert: palms in groves on the land round the water (an oasis), 4.5-10 m back from the edge, kept 8 m clear of play
+                if (o.desert && !wet[s] && d >= 3 && d <= 7 && count.palm < MAX.palm && noise(sx * sstep, sz * sstep, 26, 21) > 0.52 && hash(sx, sz, 22) < (lvl === 2 ? 0.07 : 0.045)) {
+                    const px = -half + Math.min(segs, sx * k) * step + (hash(sx, sz, 23) - 0.5) * sstep, pz = -half + Math.min(segs, sz * k) * step + (hash(sx, sz, 24) - 0.5) * sstep;
+                    if (clearAround(px, pz, 8)) {
+                        out.push({ type: 'shore_palm', x: px, z: pz, y: groundAt(px, pz), scale: 0.8 + 0.45 * hash(sx, sz, 25), rot: hash(sx, sz, 26) * 6.283 });
+                        count.palm++;
+                    }
+                    continue;
+                }
                 const gx = Math.min(segs, sx * k), gz = Math.min(segs, sz * k);
                 const jx = (hash(sx, sz, 11) - 0.5) * sstep * 0.8, jz = (hash(sx, sz, 12) - 0.5) * sstep * 0.8;
                 const x = -half + gx * step + jx, z = -half + gz * step + jz;
@@ -111,20 +127,22 @@
                     const p = w / all > 0.55 ? stoneP : stoneP * 0.12;
                     if (hash(sx, sz, 13) < p && clear(x, z)) {
                         const v = hash(sx, sz, 14);
-                        out.push({ type: v < 0.5 ? 'shore_stone' : v < 0.8 ? 'shore_stone_b' : 'shore_stone_c', x: x, z: z, y: g,
+                        // the moon: its grey regolith stones and blocks round the ice (arcade-waste-decor.js's types)
+                        const st = o.moon ? (v < 0.75 ? 'waste_moon_stone' : 'waste_moon_boulder') : (v < 0.5 ? 'shore_stone' : v < 0.8 ? 'shore_stone_b' : 'shore_stone_c');
+                        out.push({ type: st, x: x, z: z, y: g,
                                    scale: 0.6 + 0.6 * hash(sx, sz, 15), rot: hash(sx, sz, 16) * 6.283 });
                         count.stone++;
                         continue;
                     }
                 }
-                if ((d === 1 || (lvl === 2 && wet[s] && d === 2)) && !o.ocean && count.reed < MAX.reed && noise(x, z, 14, 5) > reedThr && r < reedP) {
+                if ((d === 1 || (lvl === 2 && wet[s] && d === 2)) && !o.ocean && !o.moon && count.reed < MAX.reed && noise(x, z, 14, 5) > reedThr && r < reedP) {
                     if (clear(x, z)) {
                         out.push({ type: 'shore_reed', x: x, z: z, y: g, scale: 0.7 + 0.55 * hash(sx, sz, 4), rot: hash(sx, sz, 6) * 6.283 });
                         count.reed++;
                     }
                     continue;
                 }
-                if (wet[s] && !o.ocean && d >= 2 && d <= 6 && count.lily < MAX.lily && noise(x, z, 9, 7) > lilyThr && r < lilyP) {
+                if (wet[s] && !o.ocean && !o.moon && d >= 2 && d <= 6 && count.lily < MAX.lily && noise(x, z, 9, 7) > lilyThr && r < lilyP) {
                     if (clear(x, z)) {
                         out.push({ type: 'shore_lily', x: x, z: z, y: wl[s] + 0.01, scale: 1.0 + 0.7 * hash(sx, sz, 8), rot: hash(sx, sz, 9) * 6.283 });
                         count.lily++;
@@ -136,7 +154,7 @@
         return out;
     }
 
-    const TYPES = ['shore_reed', 'shore_lily', 'shore_stone', 'shore_stone_b', 'shore_stone_c'];
+    const TYPES = ['shore_reed', 'shore_lily', 'shore_stone', 'shore_stone_b', 'shore_stone_c', 'shore_palm'];
 
     // ── the game: the course's water and ground, the setting, the props ──────────────────────────────────────────────────
     let level = 'some', timer = null;
@@ -159,6 +177,8 @@
         const list = compute({
             segs: root.TERRAIN_SEGS, size: root.TERRAIN_SIZE || 600, ground: ground, water: root.waterData, level: level,
             ocean: root.currentWaterType === 'OCEAN', holes: holesClear(),
+            moon: root.ACTIVE_BIOME === 'MOON',
+            desert: /^DESERT/.test(root.ACTIVE_BIOME || ''),   // palms round the water   // the moon's water is ice: no reeds or lily pads, grey stones round it
             surfaceAt: function (x, z) { const t = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return t ? t.type : null; }
         });
         // and the waste areas' cacti, scrub and stones (arcade-waste-decor.js), drawn the same way
@@ -173,7 +193,12 @@
         root.shoreDecor = list;
         const reg = root.ASSET_REGISTRY || {};
         // the decor that is hard to the ball (the waste's cacti): the collision callback looks only through these
+        // (each with how far its hitbox reaches, scaled: the collision callback's cheap reject; a palm's crown reaches ~3.7 m x scale)
         root._decorColliders = list.filter(function (t) { const d = reg[t.type]; return !!(d && d.physics && d.physics.type); });
+        root._decorColliders.forEach(function (t) {
+            const ph = reg[t.type].physics, r = Math.max(ph.reach || 0, ph.radius || 0, 3) * (t.scale || 1) + 0.5;
+            t._hitR2 = r * r;
+        });
         TYPES.concat(root.WasteDecor ? root.WasteDecor.TYPES : []).forEach(function (type) {
             if (!reg[type]) return;
             const used = list.some(function (t) { return t.type === type; });

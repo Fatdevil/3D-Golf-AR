@@ -90,7 +90,8 @@
         uSunColor: { value: new THREE.Color(0xfffbeb) },
         uReflectorTex: { value: _dummyReflectTex },
         uTextureMatrix: { value: new THREE.Matrix4() },
-        uHasReflector: { value: 0.0 }
+        uHasReflector: { value: 0.0 },
+        uIce: { value: 0.0 }   // the moon: water ice in the craters, not liquid (window.applyWaterColor sets it from the biome)
     };
 
     window.waterMat.onBeforeCompile = (shader) => {
@@ -105,6 +106,7 @@
         shader.uniforms.uReflectorTex = window.waterShaderUniforms.uReflectorTex;
         shader.uniforms.uTextureMatrix = window.waterShaderUniforms.uTextureMatrix;
         shader.uniforms.uHasReflector = window.waterShaderUniforms.uHasReflector;
+        shader.uniforms.uIce = window.waterShaderUniforms.uIce;
         // the painted world (window.setToonStyle): the painted water below
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
 
@@ -143,6 +145,18 @@
             uniform sampler2D uReflectorTex;
             uniform float uHasReflector;
             uniform float uToonWorld;
+            uniform float uIce;
+            // the ice's cells (a cheap Voronoi): the distance to the nearest and second-nearest cell point, for the cracks
+            vec2 iceHash(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+            vec2 iceCells(vec2 p) {
+                vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+                for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                    vec2 g = vec2(float(x), float(y)), o = iceHash(i + g);
+                    float d = length(g + o - f);
+                    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                }
+                return vec2(d1, d2);
+            }
         ` + shader.fragmentShader;
 
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -174,7 +188,7 @@
             }
             gl_FragColor.rgb = baseCol;
 
-            if (uWaterQuality > 0.5) {
+            if (uWaterQuality > 0.5 && uIce < 0.5) {
                 vec3 V = normalize(cameraPosition - vWaterWorldPos);
                 
                 // Wind-driven wave ripples
@@ -252,6 +266,28 @@
                     finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
                 }
                 gl_FragColor.rgb = finalCol;
+            }
+            // MOON ICE (2026-12): on the moon the water is ice in the craters: pale and matt, broken into plates by dark cracks (two
+            // sizes of cells), frost speckles near the camera and a white rim at the shore. No waves, no mirror, no sun glint.
+            if (uIce > 0.5) {
+                vec3 ice = gl_FragColor.rgb;
+                float pxw = length(fwidth(vWaterWorldPos.xz));
+                // the cells bent by a slow warp, so the plates are irregular floes, not tiles; only some of the fine cracks are drawn
+                vec2 ip = vWaterWorldPos.xz + vec2(sin(vWaterWorldPos.z * 0.09), sin(vWaterWorldPos.x * 0.11)) * 3.0;
+                vec2 c1 = iceCells(ip / 13.0), c2 = iceCells(ip / 3.5 + 11.0);
+                float crack1 = 1.0 - smoothstep(0.015, 0.015 + pxw / 13.0 * 2.0 + 0.012, c1.y - c1.x);
+                float crack2 = (1.0 - smoothstep(0.012, 0.012 + pxw / 3.5 * 2.0 + 0.012, c2.y - c2.x)) * (1.0 - smoothstep(0.05, 0.2, pxw));
+                crack2 *= step(0.55, iceHash(floor(ip / 3.5 + 11.0)).y);
+                float plate = iceHash(floor(ip / 13.0 + 0.5)).x;
+                ice *= 0.95 + 0.08 * plate;                               // each floe a little lighter or darker
+                ice = mix(ice, ice * vec3(0.74, 0.79, 0.86), max(crack1, crack2 * 0.55));
+                // frost: small round speckles in one cell of 33 cm in ten, near the camera only
+                vec2 fc = vWaterWorldPos.xz * 3.0, fh = iceHash(floor(fc));
+                float frost = step(0.9, fh.y) * (1.0 - smoothstep(0.08, 0.14, length(fract(fc) - 0.3 - 0.4 * fh))) * (1.0 - smoothstep(0.02, 0.08, pxw));
+                ice = mix(ice, min(ice * 1.25 + vec3(0.08), vec3(1.0)), frost * 0.6);
+                float rim = 1.0 - smoothstep(0.62, 0.8, wWet);           // frost along the shore
+                ice = mix(ice, min(ice * 1.2 + vec3(0.12), vec3(1.0)), rim * 0.8);
+                gl_FragColor.rgb = ice;
             }
             `
         );
@@ -520,6 +556,11 @@
         const hex = window.currentWaterType === 'OCEAN' ? (cfg.oceanColor || '#1e3a5f') : (cfg.waterColor || '#38bdf8');
         try { window.waterMat.color.set(hex); } catch (e) { window.waterMat.color.set(window.currentWaterType === 'OCEAN' ? '#1e3a5f' : '#38bdf8'); }
         window.waterMat.opacity = 1.0;
+        window.waterShaderUniforms.uIce.value = window.ACTIVE_BIOME === 'MOON' ? 1.0 : 0.0;   // the moon: ice, not water
+        // the shore's dressing depends on the world (arcade-shore.js): reeds and lilies on earth, grey stones on the moon, palms in the desert
+        const shoreWorld = window.ACTIVE_BIOME === 'MOON' ? 'moon' : (/^DESERT/.test(window.ACTIVE_BIOME || '') ? 'desert' : 'earth');
+        if (window._shoreWorld !== undefined && window._shoreWorld !== shoreWorld && window.ShorePlants) window.ShorePlants.schedule();
+        window._shoreWorld = shoreWorld;
         if (window.applyShoreColor) window.applyShoreColor();   // the shore's colour follows the biome too
     };
 
@@ -566,27 +607,42 @@
             window._waterFlagCanvas.height = G;
         }
         let fCtx = window._waterFlagCanvas.getContext('2d');
-        let imgData = fCtx.createImageData(G, G);
         let wData = window.waterData;
-        const wetAt = function (i) { const wz = wData[i]; return wz > -90 && tPosArr[i * 3 + 2] < wz + 0.1; };
-        if (!visualOnly) {
-            // the water over ground that has been raised above it is taken away for good
-            for (let i = 0; i < count; i++) {
-                if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
-            }
+        // the wet points in one pass (the water over ground that has been raised above it is taken away for good), and their bounds:
+        // the shore field and the depth are worked out only around them (WaterCore.wetBounds' box), which keeps a stroke of the water
+        // tool cheap (it rebuilds on every move)
+        const wet = new Uint8Array(count);
+        let x0 = G, x1 = -1, z0 = G, z1 = -1;
+        for (let i = 0; i < count; i++) {
+            const wz = wData[i];
+            if (!(wz > -90)) continue;
+            if (tPosArr[i * 3 + 2] < wz + 0.1) {
+                wet[i] = 1;
+                const x = i % G, z = (i - x) / G;
+                if (x < x0) x0 = x; if (x > x1) x1 = x;
+                if (z < z0) z0 = z; if (z > z1) z1 = z;
+            } else if (!visualOnly) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
         }
+        const wetAt = function (i) { return wet[i] === 1; };
         // green: the wet flag (the alpha map reads green; the water is cut at one half). Red: the shore field, 1 in the water and from 0.5 at
         // the edge down to 0 at 3.5 m out (WaterCore.shoreField: the ground shader's shore band, the grass keeps out of it). Blue: the
         // depth, surface minus ground, 0-3 m (the painted water's bands). All three are scaled up together, so each is interpolated.
-        const px = imgData.data, stepM = (window.TERRAIN_SIZE || 600) / segs;
-        const dist = WaterCore.distanceToWet(segs, wetAt, Math.ceil(WaterCore.SHORE_REACH / stepM) + 2);
-        const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
-        for (let i = 0; i < count; i++) {
-            const k = i * 4, wet = dist[i] === 0;
-            px[k] = Math.round(field[i] * 255);
-            px[k + 1] = wet ? 255 : 0;
-            px[k + 2] = wet ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
-            px[k + 3] = 255;
+        const stepM = (window.TERRAIN_SIZE || 600) / segs, pad = Math.ceil(WaterCore.SHORE_REACH / stepM) + 2;
+        if (!window._waterFlagData || window._waterFlagData.width !== G) window._waterFlagData = fCtx.createImageData(G, G);
+        const imgData = window._waterFlagData, px = imgData.data;
+        new Uint32Array(px.buffer).fill(0xFF000000);   // black, opaque (the byte order of a little-endian machine, as every browser's)
+        if (x1 >= 0) {
+            const box = { x0: Math.max(0, x0 - pad), x1: Math.min(segs, x1 + pad), z0: Math.max(0, z0 - pad), z1: Math.min(segs, z1 + pad) };
+            const dist = WaterCore.distanceToWet(segs, wetAt, pad, box);
+            const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
+            for (let z = box.z0; z <= box.z1; z++) {
+                for (let x = box.x0; x <= box.x1; x++) {
+                    const i = z * G + x, k = i * 4, w = wet[i] === 1;
+                    px[k] = Math.round(field[i] * 255);
+                    px[k + 1] = w ? 255 : 0;
+                    px[k + 2] = w ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
+                }
+            }
         }
         fCtx.putImageData(imgData, 0, 0);
         // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)

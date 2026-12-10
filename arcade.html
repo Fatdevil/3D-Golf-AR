@@ -31,7 +31,7 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=3"></script>
 <script src="arcade-surface.js?v=2"></script>
-<script src="water-core.js?v=2"></script>
+<script src="water-core.js?v=3"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
@@ -4462,11 +4462,23 @@
         return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     };
 
+    // A cap for the browser tests (localStorage golf_test_pixel_cap, e.g. 0.5): CI draws with software rendering (SwiftShader), where a
+    // frame's cost is its pixels; at 1280 x 800 a frame took seconds and a click right after a load could wait past 30 s. Not set by the
+    // page itself; read once.
+    let _testPixelCap = null;
+    function testPixelCap() {
+        if (_testPixelCap === null) {
+            let v = NaN;
+            try { v = parseFloat(localStorage.getItem('golf_test_pixel_cap')); } catch (e) { /* storage blocked */ }
+            _testPixelCap = v > 0 && v <= 4 ? v : Infinity;
+        }
+        return _testPixelCap;
+    }
     window.getCapPixelRatio = function() {
         let isMobileDevice = window.isTouchDevice() || window.innerWidth <= 768;
         let maxRatio = isMobileDevice ? 1.5 : 2.0;
         // the automatic graphics level (arcade-auto-quality.js) can lower the cap when frames are slow
-        return Math.min(window.devicePixelRatio || 1, maxRatio, window._autoPixelCap || Infinity);
+        return Math.min(window.devicePixelRatio || 1, maxRatio, window._autoPixelCap || Infinity, testPixelCap());
     };
 
     window.initAutoPerformanceLOD = function() {
@@ -4786,7 +4798,8 @@
     toonRock('moon_rocket', 'Kraschad raket (målad)', 'moon-rocket', 12.65, 3.2, 0.05, Object.assign({ icon: '🚀', yOffset: -2.4,
         physics: { type: 'segments', radius: 4, height: 12.65, solid: true,
                    segs: [{ a: [-2.25, -2.4, -6.5], b: [3.49, 6.51, 9.27], r: 1.75 }, { a: [2.10, 4.35, 5.45], b: [4.27, 7.73, 11.43], r: 3.3 }] } }, MOON));
-    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 5.95, 2.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
+    // the lander a little larger than life (11 m, as the rocket's 12.6): at its true 6 m it was a speck from the tee
+    toonRock('moon_lander', 'Månlandare (målad)', 'moon-lander', 11, 4.4, 0.03, Object.assign({ icon: '🛸' }, MOON));
     // the moon's surround (arcade-surround-veg.js): its forest is these crags and blocks, drawn as the belt's cards; bigger than the
     // catalogue's (a crag is a crater rim seen from far), not in the catalogue (shoreDecor: the editor does not list or pick them)
     [['moon_crag', 'moon_cliff', 22], ['moon_crag_b', 'moon_cliff_b', 15], ['moon_block', 'moon_boulder_b', 8], ['moon_block_b', 'moon_boulder_c', 5],
@@ -4867,6 +4880,12 @@
         delete def.variants; delete def.variantOf;
         window.ASSET_REGISTRY['shore_' + src.replace('toon_', '')] = def;
     });
+    // the desert's palms round water (arcade-shore.js, an oasis): they keep the placed palm's hitbox, so the trunk stops the ball
+    (function () {
+        const def = Object.assign({}, window.ASSET_REGISTRY.toon_palm, { shoreDecor: true });
+        delete def.variants; delete def.variantOf;
+        window.ASSET_REGISTRY.shore_palm = def;
+    })();
     // and the waste areas' dressing (arcade-waste-decor.js): cacti, barrel cacti, low scrub and stones, drawn the same way (never saved,
     // the editor does not pick them). The cacti keep their hitbox (a hard cylinder, as a placed cactus): the ball bounces off them
     // (window._decorColliders, the collision callback); the scrub and the stones are let through, as the shore's are
@@ -4885,7 +4904,7 @@
     
 
 </script>
-<script src="arcade-biomes.js?v=12"></script>
+<script src="arcade-biomes.js?v=13"></script>
 <script>
     
     window.CURRENT_BIOME_CONFIG = {
@@ -6992,6 +7011,8 @@
                             float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
                             float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
                             vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.74, 0.6, 0.45), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            // the moon: grey regolith in the cut, not brown earth (its pale crater ice also reads as sand here: no orange ring round it)
+                            bkEarth = mix(bkEarth, vec3(dot(bkEarth, vec3(0.299, 0.587, 0.114))) * vec3(0.92, 0.95, 1.0), uMoonGround);
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
@@ -7491,7 +7512,8 @@
         colorE: { value: new THREE.Color(0x315b2b) },
         colorS: { value: new THREE.Color(0x315b2b) },
         colorW: { value: new THREE.Color(0x315b2b) },
-        blendPower: { value: 1.5 }
+        blendPower: { value: 1.5 },
+        oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
     };
     
     window.surroundMat.onBeforeCompile = (shader) => {
@@ -7500,6 +7522,12 @@
         shader.uniforms.colorS = window.surroundMat.userData.colorS;
         shader.uniforms.colorW = window.surroundMat.userData.colorW;
         shader.uniforms.blendPower = window.surroundMat.userData.blendPower;
+        // the sea beyond the plate: drawn as the plate's own water (arcade-water.js) is, so the two meet without a seam
+        shader.uniforms.oceanSides = window.surroundMat.userData.oceanSides;
+        const wsu = window.waterShaderUniforms || {};
+        shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
+        shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
+        shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
         
         shader.vertexShader = `
             varying vec3 vSurroundWorldPos;
@@ -7518,7 +7546,12 @@
             uniform vec3 colorS;
             uniform vec3 colorW;
             uniform float blendPower;
+            uniform vec4 oceanSides;
+            uniform vec3 uSkyColor;
+            uniform float uWaterQuality;
+            uniform float uToonWorld;
             varying vec3 vSurroundWorldPos;
+            float sOceanW;
         ` + shader.fragmentShader;
         
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -7542,8 +7575,33 @@
              
              float sum = wE + wS + wW + wN;
              vec3 finalColor = (colorE * wE + colorS * wS + colorW * wW + colorN * wN) / sum;
+             sOceanW = (oceanSides.x * wE + oceanSides.y * wS + oceanSides.z * wW + oceanSides.w * wN) / sum;
              
              diffuseColor.rgb = finalColor;
+            `
+        );
+        // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <dithering_fragment>',
+            `#include <dithering_fragment>
+             if (sOceanW > 0.001) {
+                 vec3 sea = gl_FragColor.rgb;
+                 bool sToon = uToonWorld > 0.5;
+                 if (sToon) sea *= vec3(0.64, 0.73, 0.84);
+                 if (uWaterQuality > 0.5) {
+                     vec3 V = normalize(cameraPosition - vSurroundWorldPos);
+                     float fresnel = 0.04 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
+                     float skyFactor = clamp(V.y, 0.0, 1.0);
+                     vec3 horizonSky = mix(uSkyColor, vec3(0.72, 0.86, 0.96), 0.25);
+                     vec3 skyReflect = mix(horizonSky, uSkyColor, pow(skyFactor, 0.55));
+                     if (sToon) {
+                         fresnel = fresnel < 0.1 ? 0.0 : (fresnel < 0.4 ? 0.28 : 0.55);
+                         skyReflect = mix(horizonSky, uSkyColor, step(0.35, skyFactor));
+                     }
+                     sea = mix(sea, skyReflect, fresnel);
+                 }
+                 gl_FragColor.rgb = mix(gl_FragColor.rgb, sea, sOceanW);
+             }
             `
         );
     };
@@ -7682,6 +7740,16 @@
             window.surroundMat.userData.colorE.value.copy(cE);
             window.surroundMat.userData.colorS.value.copy(cS);
             window.surroundMat.userData.colorW.value.copy(cW);
+        }
+        if (window.surroundMat.userData.oceanSides) {
+            const sea = function (k) { return k === 'oceanColor' ? 1 : 0; };
+            window.surroundMat.userData.oceanSides.value.set(sea(eK), sea(sK), sea(wK), sea(nK));
+            // with the sea on a side, the ground beyond lies just under the plate's water: 0.4 m above it, the step where the two meet
+            // showed as a light hairline across the sea. Land edges are locked at y=0, so they still cover it there.
+            if (window.surroundPlane) {
+                const anySea = sea(eK) + sea(sK) + sea(wK) + sea(nK) > 0;
+                window.surroundPlane.position.y = anySea ? -0.6 : -0.1;   // the plate's sea lies at -0.5
+            }
         }
     };
     
@@ -7872,9 +7940,9 @@
     };
     
 </script>
-<script src="arcade-water.js?v=9"></script>
+<script src="arcade-water.js?v=10"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
-<script src="arcade-shore.js?v=5"></script>
+<script src="arcade-shore.js?v=7"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -10303,8 +10371,8 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-plates.js?v=1"></script>
-<script src="arcade-load.js?v=33"></script>
+<script src="arcade-plates.js?v=2"></script>
+<script src="arcade-load.js?v=35"></script>
 <script>
     
     let isFlying = false;
@@ -12054,7 +12122,7 @@
                 if (dc) {
                     for (let i = 0; i < dc.length; i++) {
                         const o = dc[i], ddx = o.x - threeX, ddz = o.z - threeZ;
-                        if (ddx * ddx + ddz * ddz > 9) continue;   // (no decor hitbox is wider than 3 m: a cheap reject first)
+                        if (ddx * ddx + ddz * ddz > (o._hitR2 || 9)) continue;   // (a cheap reject first: its own scaled reach, arcade-shore.js)
                         let hit = window.propHitAt(o, threeX, threeZ, z);
                         if (hit) return hit;
                     }

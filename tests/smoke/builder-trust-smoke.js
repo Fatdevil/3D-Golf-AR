@@ -5,7 +5,8 @@
 //     the server (?edit=), and not following into another or a new course
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Terrass, Kupering, Stämpel and Mät
-//   - water reflection and the shore set in one place (Vatten), with the way there from Miljö; the measure bar in Swedish
+//   - the shore set in one place (Vatten), with the way there from Miljö, and the water reflection a graphics choice of the
+//     device (☰ → Grafik, not the water tool); the measure bar in Swedish
 //   - the shape studios on an iPad: Green from the first point to where the flag can stand; Tee and Bunker held balls taken away
 //   npm run smoke:trust
 const http = require('http');
@@ -65,7 +66,7 @@ function check(name, ok, detail) {
 async function setupContext(browser, opts) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' }, opts || {}));
   await ctx.addInitScript(function () {
-    try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_os_lang', 'sv'); localStorage.setItem('golf_builder_tips_seen', '1'); } catch (e) {}
+    try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_os_lang', 'sv'); localStorage.setItem('golf_builder_tips_seen', '1'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {}
   });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
     const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });

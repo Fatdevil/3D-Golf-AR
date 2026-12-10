@@ -120,8 +120,8 @@
         roughColor: '#334155',       // Dark basalt floor
         fescueColor: '#3c414d',      // Deep rough: grey lunar regolith under the black sky (was navy #1e293b, which read as night)
         linksColor: '#90826a',         // Fescue (links): dry, airy straw grass, milder than the deep rough
-        waterColor: '#6366f1',       // Cosmic fluid / ice lake
-        oceanColor: '#1e1b4b',
+        waterColor: '#b9c6d4',       // water ice in the craters (arcade-water.js MOON ICE): pale grey-blue, matt
+        oceanColor: '#7c8a9c',       // a wide ice sheet: a shade darker
         horizonColor: '#0f172a'      // Dark cosmic horizon
     };
 
