@@ -90,7 +90,7 @@ const des = ['DESERT', 'DESERT_SUNSET', 'DESERT_COLD'].map(function (k) { return
 check('each desert world\'s rough is its own (the biome is known by it)', new Set(des).size === 3 && des.every(function (r) { return others.indexOf(r) < 0; }), des.join(' '));
 const load = fs.readFileSync(path.join(root, 'arcade-load.js'), 'utf8');
 check('every desert plate starts as waste (not fescue: the winter desert came up as a near-black field of tall grass)',
-  /if \(String\(biome\)\.indexOf\('DESERT'\) === 0\) baseColor = window\.CURRENT_BIOME_CONFIG\.wasteColor/.test(load));
+  /if \(biome\.indexOf\('DESERT'\) === 0\) return 'wasteColor';/.test(load) && /const startKey = window\.plateStartKey\(biome, startMood\)/.test(load));
 const cw = rgb(all.DESERT_COLD.wasteColor), lum = 0.2126 * cw[0] + 0.7152 * cw[1] + 0.0722 * cw[2];
 check('the cold and winter desert\'s waste is a pale frosted sand', lum > 150 && all.DESERT_WINTER.wasteColor === all.DESERT_COLD.wasteColor, all.DESERT_COLD.wasteColor + ' ' + Math.round(lum));
 check('a course saved with the old desert palette is still known', /if \(rCol === '#b45309'\) return 'DESERT';/.test(html) && /if \(rCol === '#9a3412'\) return 'DESERT_SUNSET';/.test(html));

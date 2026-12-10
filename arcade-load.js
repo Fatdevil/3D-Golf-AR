@@ -1,3 +1,16 @@
+// the ground a new plate starts on, as a palette key; the land round it (the surround) starts on the same, so a plate and what lies
+// beyond it match: every desert world starts as waste (only the plain one was before: a winter or autumn desert plate came up as
+// fescue, in the winter desert a near-black navy field of tall grass), the moon as its grey regolith (rough), winter as the snow
+// (the deep rough: plain rough there is a dark cold green), the Links mood on links fescue, the rest as plain rough (2026-12; it was
+// deep rough, the hardest lie, all over the plate)
+window.plateStartKey = function (biome, mood) {
+    biome = String(biome || window.ACTIVE_BIOME || '');
+    if (biome.indexOf('DESERT') === 0) return 'wasteColor';
+    if (biome === 'MOON') return 'roughColor';
+    if (mood === 'links') return 'linksColor';
+    if (biome === 'WINTER' || biome === 'SNOW') return 'fescueColor';
+    return 'roughColor';
+};
     // === HEIGHTMAP RESAMPLE UTILITY (top-level — used by ALL load paths) ===
     // Bilinear interpolation to convert heightmap between different TERRAIN_SEGS
     window._resampleHeightmap = function(srcArr, srcSegs, dstSegs) {
@@ -219,13 +232,9 @@
             // a new plate starts as plain rough (2026-12; it was deep rough, the hardest lie, all over the plate): the course is painted
             // on it. The Links mood starts on links fescue (the dunes' straw grass)
             const startMood = new URLSearchParams(window.location.search).get('mood');
-            let baseColor = startMood === 'links' ? (window.CURRENT_BIOME_CONFIG.linksColor || '#a8984e') : (window.CURRENT_BIOME_CONFIG.roughColor || '#4c7d32');
-            // every desert world (DESERT, its sunset, cold, winter and autumn) starts as waste; only the plain one was before, so a
-            // winter or autumn desert plate came up as fescue (in the winter desert a near-black navy field of tall grass)
-            if (String(biome).indexOf('DESERT') === 0) baseColor = window.CURRENT_BIOME_CONFIG.wasteColor || '#c2853a';
-            else if (biome === 'MOON') baseColor = window.CURRENT_BIOME_CONFIG.roughColor || '#334155';
-            // winter: the deep rough is the snow, so a winter plate still starts white (plain rough there is a dark cold green)
-            else if ((biome === 'WINTER' || biome === 'SNOW') && startMood !== 'links') baseColor = window.CURRENT_BIOME_CONFIG.fescueColor || '#fafcff';
+            const FALLBACK = { linksColor: '#a8984e', roughColor: '#4c7d32', wasteColor: '#c2853a', fescueColor: '#fafcff' };
+            const startKey = window.plateStartKey(biome, startMood);
+            let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
             
             pCtx.fillStyle = baseColor;
             pCtx.fillRect(0, 0, 4096, 4096);
@@ -884,12 +893,30 @@
                 links:    { N: 'oceanColor', rest: 'linksColor' },       // the sea on the far side, open fescue land with a few trees round the rest
                 winter:   { N: 'horizonColor', rest: 'fescueColor' }     // like the forest, in snow
             };
-            if (mood && Object.prototype.hasOwnProperty.call(MOOD_EDGES, mood) && typeof window.updateSurroundColors === 'function') {
+            // without a mood the land beyond starts on the plate's own ground (plateStartKey): a desert plate in waste, a winter one in
+            // snow, not a green rough ring round them. With or without one, a side where the plate itself runs out into water (the
+            // coastal plate's sea) goes on as that water, not as land and a forest
+            const hasMood = mood && Object.prototype.hasOwnProperty.call(MOOD_EDGES, mood);
+            if (!practice && typeof window.updateSurroundColors === 'function') {
+                const startKey = window.plateStartKey(biome, mood), H = ((window.TERRAIN_SIZE || 600) / 2) - 4;
+                const edgeWet = function (side) {
+                    if (typeof window.waterSampleAt !== 'function') return false;
+                    let wet = 0, n = 0;
+                    for (let t = -H + 10; t <= H - 10; t += 20, n++) {
+                        const p = side === 'N' ? [t, -H] : side === 'S' ? [t, H] : side === 'E' ? [H, t] : [-H, t];
+                        const w = window.waterSampleAt(p[0], p[1]); if (w && w.wet > 0.5) wet++;
+                    }
+                    return wet * 2 >= n;
+                };
+                const waterKey = window.currentWaterType === 'OCEAN' ? 'oceanColor' : 'waterColor';
                 ['N', 'E', 'S', 'W'].forEach(function (side) {
                     const sel = document.getElementById('surr-' + side);
-                    if (sel) sel.value = side === 'N' ? MOOD_EDGES[mood].N : MOOD_EDGES[mood].rest;
+                    if (!sel) return;
+                    let key = hasMood ? (side === 'N' ? MOOD_EDGES[mood].N : MOOD_EDGES[mood].rest) : startKey;
+                    if (edgeWet(side)) key = waterKey;
+                    sel.value = key;
                 });
-                window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                if (hasMood) window._surroundTouched = true;   // the next-step guide counts the surroundings as started
                 window.updateSurroundColors();
             }
             // "Mountains": a range on every side, beyond the forest (backdrop.js surroundWithRanges). The builder's own backdrop mountains

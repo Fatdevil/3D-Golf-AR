@@ -7814,7 +7814,9 @@
             
             window.surroundConfig = { N: mapKey, E: mapKey, S: mapKey, W: mapKey };
         } else {
-            window.surroundConfig = { N: 'roughColor', E: 'roughColor', S: 'roughColor', W: 'roughColor' };
+            // nothing saved: the plate's own start ground (arcade-load.js plateStartKey), not a green rough ring round a desert or snow
+            const k = typeof window.plateStartKey === 'function' ? window.plateStartKey(window.ACTIVE_BIOME) : 'roughColor';
+            window.surroundConfig = { N: k, E: k, S: k, W: k };
         }
         
         // Update UI — ground color dropdowns only
@@ -10407,7 +10409,7 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=34"></script>
+<script src="arcade-load.js?v=35"></script>
 <script>
     
     let isFlying = false;
