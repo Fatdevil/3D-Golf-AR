@@ -482,14 +482,8 @@
             // its level: AUTO (HIGH on a computer, MED on a phone or tablet), else LOW / MED / HIGH
             this.cardQuality = 'AUTO';
             try { const cq = localStorage.getItem('golf_grass_cards_q'); if (CARD_QUALITIES.indexOf(cq) >= 0) this.cardQuality = cq; } catch (e) { /* storage blocked */ }
-            try {
-                for (const c of CARD_CLASSES) {
-                    const a = localStorage.getItem('golf_grass_cards_' + c + '_amount'), h = localStorage.getItem('golf_grass_cards_' + c + '_height');
-                    if (a !== null) this.cardTune[c].amount = clampCardAmount(a);
-                    if (h !== null) this.cardTune[c].height = clampCardHeight(h);
-                }
-                if (localStorage.getItem('golf_grass_cards_semi') === '0') this.cardSemi = false;
-            } catch (e) { /* storage blocked: the defaults */ }
+            // (the amount and height per class, semi-rough, and the flowers' amount and size are the course's look: setCourseLook, from the
+            // course's theme_data.grass when it loads; they start at the defaults)
             // Flowers: on by default; ?flowers=0 turns them off (and remembers it), ?flowers=1 on again. Amount 0-300 %, size 50-200 %.
             let flowerFlag = null;
             try {
@@ -499,11 +493,6 @@
             } catch (e) { /* storage blocked: stays on */ }
             this.flowersOn = flowerFlag !== '0';
             this.flowerAmount = 1; this.flowerSize = 1;
-            try {
-                const fa = localStorage.getItem('golf_flowers_amount'), fs = localStorage.getItem('golf_flowers_size');
-                if (fa !== null) this.flowerAmount = clampFlowerAmount(fa);
-                if (fs !== null) this.flowerSize = clampFlowerSize(fs);
-            } catch (e) { /* storage blocked */ }
             this.flowers = new Map();   // chunk key -> { mesh, count }
             this._flowerMat = null;
             this._flowerBiome = null;
@@ -627,6 +616,51 @@
                 const a = clampCardAmount(value);
                 if (a !== t.amount) { t.amount = a; this._clearCards(); }
             } else if (kind === 'height') t.height = clampCardHeight(value);
+        }
+
+        // The course's look of its grass and flowers, saved with the course (theme_data.grass): the amount and height of the 2D grass per
+        // class, semi-rough like the rough or bare, and the flowers' amount and size. Whether they are drawn at all, and how finely (the
+        // tufts and flowers on / off, the level) is the device's choice, in the Grafik panel.
+        courseLook() {
+            return {
+                rough: { amount: this.cardTune.rough.amount, height: this.cardTune.rough.height },
+                deep: { amount: this.cardTune.deep.amount, height: this.cardTune.deep.height },
+                semi: this.cardSemi,
+                flowerAmount: this.flowerAmount,
+                flowerSize: this.flowerSize
+            };
+        }
+        // a look to apply; anything missing (an older course) takes the default
+        setCourseLook(look) {
+            const l = look && typeof look === 'object' ? look : {};
+            for (const c of CARD_CLASSES) {
+                const t = l[c] && typeof l[c] === 'object' ? l[c] : {};
+                this.setCardTuning(c, 'amount', isFinite(parseFloat(t.amount)) ? t.amount : 1);
+                this.setCardTuning(c, 'height', isFinite(parseFloat(t.height)) ? t.height : 1);
+            }
+            this.setCardSemi(l.semi !== false);
+            this.setFlowerTuning('amount', isFinite(parseFloat(l.flowerAmount)) ? l.flowerAmount : 1);
+            this.setFlowerTuning('size', isFinite(parseFloat(l.flowerSize)) ? l.flowerSize : 1);
+        }
+        // the look this device kept before it was the course's (localStorage, up to 2026-12), or null when it kept none
+        static legacyLook() {
+            try {
+                const g = function (k) { return localStorage.getItem(k); };
+                const keys = ['golf_grass_cards_rough_amount', 'golf_grass_cards_rough_height', 'golf_grass_cards_deep_amount', 'golf_grass_cards_deep_height',
+                    'golf_grass_cards_semi', 'golf_flowers_amount', 'golf_flowers_size'];
+                if (!keys.some(function (k) { return g(k) !== null; })) return null;
+                const num = function (k) { const v = g(k); return v === null ? undefined : parseFloat(v); };
+                return {
+                    rough: { amount: num('golf_grass_cards_rough_amount'), height: num('golf_grass_cards_rough_height') },
+                    deep: { amount: num('golf_grass_cards_deep_amount'), height: num('golf_grass_cards_deep_height') },
+                    semi: g('golf_grass_cards_semi') !== '0',
+                    flowerAmount: num('golf_flowers_amount'), flowerSize: num('golf_flowers_size')
+                };
+            } catch (e) { return null; }
+        }
+        static forgetLegacyLook() {
+            try { ['golf_grass_cards_rough_amount', 'golf_grass_cards_rough_height', 'golf_grass_cards_deep_amount', 'golf_grass_cards_deep_height',
+                'golf_grass_cards_semi', 'golf_flowers_amount', 'golf_flowers_size'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* storage blocked */ }
         }
 
         // The rough's style, 'sward' or 'tufts' (see ROUGH_STYLES): the chunks are built again and the ground's grain follows

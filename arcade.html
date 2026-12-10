@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=71"></script>
+<script src="i18n.js?v=72"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -37,7 +37,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=75"></script>
+<script src="terrain-shells.js?v=76"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
@@ -1039,6 +1039,7 @@
             <button id="flyout-env-sun" class="flyout-btn active" onclick="selectEnvCategory('SUN', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> <span data-i18n="flyout_env_sun">Ljus & Tid</span></button>
             <button id="flyout-env-weather" class="flyout-btn" onclick="selectEnvCategory('WEATHER', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 16z"/><path d="m9 19-1 2M13 19l-1 2M17 19l-1 2"/></svg> <span data-i18n="flyout_env_weather">Väder & Vind</span></button>
             <button id="flyout-env-surround" class="flyout-btn" onclick="selectEnvCategory('SURROUND', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/></svg> <span data-i18n="flyout_env_surround">Horisont & Hav</span></button>
+            <button id="flyout-env-grass" class="flyout-btn" onclick="selectEnvCategory('GRASS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c1-5 0-9-2-12"/><path d="M10 20c0-6 1-10 4-14"/><path d="M15 20c0-4 2-7 6-9"/><path d="M2 20h20"/></svg> <span data-i18n="flyout_env_grass">Gräs & Partiklar</span></button>
         </div>
     </div>
 
@@ -1960,6 +1961,56 @@
                 <input type="range" id="winddir-slider" min="0" max="359" value="0" step="1" oninput="updateWindDirPreview(this.value)" style="width:100%; cursor:pointer;">
                 <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px; margin-top:2px;">
                     <span>N (0°)</span><span>Ö/E (90°)</span><span>S (180°)</span><span>V/W (270°)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. GRÄS & PARTIKLAR: the course's look of its grass, flowers and particles, saved with the course (theme_data.grass and
+             particleIntensity / particleSize); whether the tufts and flowers are drawn at all is the device's, in ☰ → Grafik -->
+        <div id="env-grass-group" class="prop-panel" style="display:none; flex-direction:column; gap:10px;">
+            <div style="color:#4ade80; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; border-bottom:1px solid rgba(74,222,128,0.2); padding-bottom:6px;">
+                <span>🌿</span> <span data-i18n="env_grass_header">Gräs & blommor</span>
+            </div>
+            <div data-i18n="env_grass_course_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.</div>
+            <div id="env-grass-device-note" style="display:none; font-size:9px; color:#fbbf24; line-height:1.4;"><span data-i18n="env_grass_device_off">Grästuvor eller blommor är av på den här enheten.</span> <button type="button" onclick="openGraphicsPanel()" data-i18n="env_grass_device_open" style="background:none; border:none; color:#38bdf8; font-size:9px; padding:0; cursor:pointer; text-decoration:underline;">Slå på under ☰ → Grafik</button></div>
+            <div id="grass-cards-tuning">
+                <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_rough_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: höjd</span><span id="grass-cards-rough-height-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-rough-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('rough', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: mängd</span><span id="grass-cards-deep-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-deep-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('deep', 'amount', this.value, false)" onchange="setGrassCardTuning('deep', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: höjd</span><span id="grass-cards-deep-height-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-deep-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:8px;"><span data-i18n="env_grass_cards_semi" style="color:#94a3b8; font-size:9px; font-weight:bold;">Semi-rough (som rough)</span></div>
+                        <div class="seg"><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)">På</button></div>
+            </div>
+            <div id="flowers-tuning" style="padding-top:8px; border-top:1px solid #334155;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_flowers_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: mängd</span><span id="flowers-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="flowers-amount" min="0" max="3" step="0.25" value="1" oninput="setFlowerTuning('amount', this.value, false)" onchange="setFlowerTuning('amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_flowers_size" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: storlek</span><span id="flowers-size-val" class="field-val">100%</span></div>
+                        <input type="range" id="flowers-size" min="0.5" max="2" step="0.05" value="1" oninput="setFlowerTuning('size', this.value, false)" onchange="setFlowerTuning('size', this.value, true)" style="width:100%; cursor:pointer;">
+            </div>
+            <div style="padding-top:10px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🍂 <span data-i18n="env_particles_label">PARTIKLAR (LÖV & POLLEN)</span></label>
+                    <span id="particle-int-label" style="color:#38bdf8; font-size:10px; font-weight:bold;">60%</span>
+                </div>
+                <input type="range" id="set-particle-intensity" min="0" max="1" step="0.05" value="0.6" oninput="if(window.ParticleEngine) { window.ParticleEngine.setIntensity(this.value); if (window.markEnvEdited) window.markEnvEdited(); document.getElementById('particle-int-label').textContent=Math.round(this.value*100)+'%'; }" style="width:100%; cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
+                    <span data-i18n="env_particles_none">Inga</span><span data-i18n="env_particles_max">Maximalt</span>
+                </div>
+
+                <div style="margin-top:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <label style="color:#94a3b8; font-size:10px; font-weight:bold;">📐 <span data-i18n="env_particle_size">PARTIKELSTORLEK</span></label>
+                        <span id="particle-size-label" style="color:#38bdf8; font-size:10px; font-weight:bold;">1.0×</span>
+                    </div>
+                    <input type="range" id="set-particle-size" min="0.2" max="4.0" step="0.1" value="1.0" oninput="if(window.ParticleEngine) { window.ParticleEngine.setSize(this.value); if (window.markEnvEdited) window.markEnvEdited(); document.getElementById('particle-size-label').textContent=parseFloat(this.value).toFixed(1)+'×'; }" style="width:100%; cursor:pointer;">
+                    <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
+                        <span data-i18n="env_particle_tiny">Små</span><span data-i18n="env_particle_huge">Stora</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -3205,9 +3256,12 @@
         window.syncGrassExtraUI = function() {
             const sh = window._terrainShells; if (!sh) return;
             const cur = { cards: sh.cardsOn ? '1' : '0', flowers: sh.flowersOn ? '1' : '0' };
-            // the 2D grass's sliders: shown while it is on, at its values
-            const tune = document.getElementById('grass-cards-tuning');
-            if (tune) tune.style.display = sh.cardsOn ? 'block' : 'none';
+            // the 2D grass's level: shown while it is on (the device's); the course's look (Miljö → Gräs & Partiklar) is always shown,
+            // with a note when this device draws no tufts or flowers
+            const lvl = document.getElementById('grass-cards-level-row');
+            if (lvl) lvl.style.display = sh.cardsOn ? 'block' : 'none';
+            const note = document.getElementById('env-grass-device-note');
+            if (note) note.style.display = (sh.cardsOn && sh.flowersOn) ? 'none' : 'block';
             ['AUTO', 'LOW', 'MED', 'HIGH'].forEach(function(q) {
                 const b = document.getElementById('grass-cq-' + q); if (!b) return;
                 window.segPress(b, sh.cardQuality === q);
@@ -3222,9 +3276,6 @@
                 const el = document.getElementById('grass-cards-semi-' + b[0]); if (!el) return;
                 window.segPress(el, sh.cardSemi === b[1]);
             });
-            // the flowers' sliders: shown while they are on
-            const ftune = document.getElementById('flowers-tuning');
-            if (ftune) ftune.style.display = sh.flowersOn ? 'block' : 'none';
             [['amount', sh.flowerAmount], ['size', sh.flowerSize]].forEach(function(f) {
                 const el = document.getElementById('flowers-' + f[0]), val = document.getElementById('flowers-' + f[0] + '-val');
                 if (el && typeof f[1] === 'number') { el.value = String(f[1]); if (val) val.textContent = Math.round(f[1] * 100) + '%'; }
@@ -3235,10 +3286,24 @@
                     window.segPress(b, cur[kind] === v);
                 });
             });
+            // the particles (saved with the course too)
+            if (window.ParticleEngine) {
+                const pi = window.ParticleEngine.getIntensity(), ps = window.ParticleEngine.getSize();
+                const ie = document.getElementById('set-particle-intensity'), il = document.getElementById('particle-int-label');
+                const se = document.getElementById('set-particle-size'), sl = document.getElementById('particle-size-label');
+                if (ie && typeof pi === 'number') { ie.value = String(pi); if (il) il.textContent = Math.round(pi * 100) + '%'; }
+                if (se && typeof ps === 'number') { se.value = String(ps); if (sl) sl.textContent = ps.toFixed(1) + '×'; }
+            }
+        };
+
+        // A change to the course's environment look (the grass, flowers, particles): the course is edited and saved
+        window.markEnvEdited = function() {
+            window._editRev = (window._editRev || 0) + 1;
+            if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse();
         };
 
         // The 2D grass's amount and height sliders per class ('rough', 'deep'): the label follows the slider; apply = false only updates the
-        // label (the amount is applied when the slider is let go, as it rebuilds the tufts). Kept in localStorage.
+        // label (the amount is applied when the slider is let go, as it rebuilds the tufts). The course's look: saved with the course.
         // The automatic graphics level's cap (arcade-auto-quality.js): the highest level of the painted tufts (null: none). Not stored:
         // the player's own level is drawn again when the cap is lifted.
         window.setGrassAutoCap = function(cards) {
@@ -3259,24 +3324,25 @@
             if (val) val.textContent = Math.round(parseFloat(v) * 100) + '%';
             const sh = window._terrainShells; if (!sh || !apply || typeof sh.setCardTuning !== 'function' || !sh.cardTune || !sh.cardTune[cls]) return;
             sh.setCardTuning(cls, kind, v);
-            try { localStorage.setItem('golf_grass_cards_' + cls + '_' + kind, String(sh.cardTune[cls][kind])); } catch (e) { /* storage blocked: not remembered */ }
+            window.markEnvEdited();
         };
 
         // The flowers' amount (0-300 %) and size (50-200 %): the label follows the slider, the value is applied when it is let go
-        // (both rebuild the flowers around the camera). Kept in localStorage.
+        // (both rebuild the flowers around the camera). The course's look: saved with the course.
         window.setFlowerTuning = function(kind, v, apply) {
             const val = document.getElementById('flowers-' + kind + '-val');
             if (val) val.textContent = Math.round(parseFloat(v) * 100) + '%';
             const sh = window._terrainShells; if (!sh || !apply || typeof sh.setFlowerTuning !== 'function') return;
             sh.setFlowerTuning(kind, v);
-            try { localStorage.setItem('golf_flowers_' + kind, String(kind === 'amount' ? sh.flowerAmount : sh.flowerSize)); } catch (e) { /* storage blocked: not remembered */ }
+            window.markEnvEdited();
         };
 
-        // 2D grass on semi-rough or not (on, it takes the rough's amount and height): kept in localStorage
+        // 2D grass on semi-rough or not (on, it takes the rough's amount and height): the course's look, saved with the course
         window.setGrassCardSemi = function(on) {
             const sh = window._terrainShells; if (!sh || typeof sh.setCardSemi !== 'function') return;
+            const was = sh.cardSemi;
             sh.setCardSemi(on);
-            try { localStorage.setItem('golf_grass_cards_semi', sh.cardSemi ? '1' : '0'); } catch (e) { /* storage blocked: not remembered */ }
+            if (sh.cardSemi !== was) window.markEnvEdited();
             window.syncGrassExtraUI();
         };
 
@@ -3966,7 +4032,7 @@
         <div class="graphics-panel-head">
             <div>
                 <div id="graphics-panel-title" class="graphics-panel-title" data-i18n="gfx_title">Grafik</div>
-                <div class="graphics-panel-sub" data-i18n="gfx_sub">Gäller den här enheten, sparas inte med banan.</div>
+                <div class="graphics-panel-sub" data-i18n="gfx_sub">Gäller den här enheten. Gräsets utseende sparas med banan, under Miljö → Gräs & Partiklar.</div>
             </div>
             <button type="button" class="graphics-panel-close" onclick="closeGraphicsPanel()" data-i18n-title="gfx_close" data-i18n-aria="gfx_close" title="Stäng" aria-label="Stäng">×</button>
         </div>
@@ -3979,33 +4045,16 @@
                 <div id="grass-cards-section">
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_grass_cards" style="color:#94a3b8; font-size:9px; font-weight:bold;">Målade grästuvor</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-cards-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('cards','0')">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-cards-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('cards','1')">På</button></div>
-                    <!-- the 2D grass's own amount and height (shown while it is on): the height changes live, the amount when the slider is let go -->
-                    <div id="grass-cards-tuning" style="display:none; margin-top:6px;">
+                    <!-- the 2D grass's level (shown while it is on); its amount and height are the course's look, in Miljö → Gräs & Partiklar -->
+                    <div id="grass-cards-level-row" style="display:none; margin-top:6px;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_level" style="color:#94a3b8; font-size:9px; font-weight:bold;">2D-gräs: nivå</span></div>
                         <div class="seg" style="margin-bottom:6px;"><button type="button" class="seg-btn" aria-pressed="false" id="grass-cq-AUTO" data-i18n="env_grass_cards_level_auto" onclick="setGrassCardQuality('AUTO')">Auto</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cq-LOW" data-i18n="env_grass_cards_level_low" onclick="setGrassCardQuality('LOW')">Låg</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cq-MED" data-i18n="env_grass_cards_level_med" onclick="setGrassCardQuality('MED')">Medel</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cq-HIGH" data-i18n="env_grass_cards_level_high" onclick="setGrassCardQuality('HIGH')">Hög</button></div>
-                        <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_rough_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: höjd</span><span id="grass-cards-rough-height-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-rough-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('rough', 'height', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: mängd</span><span id="grass-cards-deep-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-deep-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('deep', 'amount', this.value, false)" onchange="setGrassCardTuning('deep', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: höjd</span><span id="grass-cards-deep-height-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-deep-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:8px;"><span data-i18n="env_grass_cards_semi" style="color:#94a3b8; font-size:9px; font-weight:bold;">Semi-rough (som rough)</span></div>
-                        <div class="seg"><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)">På</button></div>
                     </div>
                 </div>
                 <!-- Flowers: meadow flowers in patches in the rough (rendered in Blender: tools/flowers), near the camera; not in autumn, winter, desert -->
                 <div id="flowers-section" style="margin-top:10px; padding-top:8px; border-top:1px solid #334155;">
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')">På</button></div>
-                    <div id="flowers-tuning" style="display:none; margin-top:6px;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_flowers_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: mängd</span><span id="flowers-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="flowers-amount" min="0" max="3" step="0.25" value="1" oninput="setFlowerTuning('amount', this.value, false)" onchange="setFlowerTuning('amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_flowers_size" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: storlek</span><span id="flowers-size-val" class="field-val">100%</span></div>
-                        <input type="range" id="flowers-size" min="0.5" max="2" step="0.05" value="1" oninput="setFlowerTuning('size', this.value, false)" onchange="setFlowerTuning('size', this.value, true)" style="width:100%; cursor:pointer;">
-                    </div>
                 </div>
             </div>
 
@@ -4035,28 +4084,6 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_water_q" style="color:#94a3b8; font-size:9px; font-weight:bold;">Vatten</span><span id="env-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;"></span></div>
                 <div class="seg" style="grid-template-columns:1fr 1.3fr 1.1fr; margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="env-refl-btn-off" data-i18n="tb_off" onclick="setWaterQuality('OFF')">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="env-refl-btn-med" data-i18n="tb_sky_gloss" onclick="setWaterQuality('MED')">💧 Himmel/Glans</button><button type="button" class="seg-btn" aria-pressed="false" id="env-refl-btn-high" data-i18n="tb_true_mirror" onclick="setWaterQuality('HIGH')">🪞 Äkta spegel</button></div>
                 <div data-i18n="env_water_q_hint" style="color:#475569; font-size:8px; margin-top:4px;">Äkta spegel ritar scenen en gång till. Den automatiska grafiken stänger av den när spelet går trögt och sätter på den igen när det finns marginal.</div>
-            </div>
-
-            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🍂 <span data-i18n="env_particles_label">PARTIKLAR (LÖV & POLLEN)</span></label>
-                    <span id="particle-int-label" style="color:#4ade80; font-size:10px; font-weight:bold;">60%</span>
-                </div>
-                <input type="range" id="set-particle-intensity" min="0" max="1" step="0.05" value="0.6" oninput="if(window.ParticleEngine) { window.ParticleEngine.setIntensity(this.value); document.getElementById('particle-int-label').textContent=Math.round(this.value*100)+'%'; }" style="width:100%; cursor:pointer;">
-                <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
-                    <span data-i18n="env_particles_none">Inga</span><span data-i18n="env_particles_max">Maximalt</span>
-                </div>
-
-                <div style="margin-top:8px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <label style="color:#94a3b8; font-size:10px; font-weight:bold;">📐 <span data-i18n="env_particle_size">PARTIKELSTORLEK</span></label>
-                        <span id="particle-size-label" style="color:#4ade80; font-size:10px; font-weight:bold;">1.0×</span>
-                    </div>
-                    <input type="range" id="set-particle-size" min="0.2" max="4.0" step="0.1" value="1.0" oninput="if(window.ParticleEngine) { window.ParticleEngine.setSize(this.value); document.getElementById('particle-size-label').textContent=parseFloat(this.value).toFixed(1)+'×'; }" style="width:100%; cursor:pointer;">
-                    <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
-                        <span data-i18n="env_particle_tiny">Små</span><span data-i18n="env_particle_huge">Stora</span>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -5530,7 +5557,6 @@
 
     window._activeEnvCategory = 'SUN';
     window.selectEnvCategory = function(cat, el) {
-        if (cat === 'GRASS') { window.openGraphicsPanel(); return; }   // the old tab: its settings are the device's, in ☰ → Grafik
         window._activeEnvCategory = cat;
         document.querySelectorAll('#flyout-env-strip .flyout-btn').forEach(b => b.classList.remove('active'));
         if (el) {
@@ -5547,6 +5573,8 @@
         safeSetDisplay('env-sun-group', (cat === 'SUN') ? 'flex' : 'none');
         safeSetDisplay('env-weather-group', (cat === 'WEATHER') ? 'flex' : 'none');
         safeSetDisplay('env-surround-group', (cat === 'SURROUND') ? 'flex' : 'none');
+        safeSetDisplay('env-grass-group', (cat === 'GRASS') ? 'flex' : 'none');
+        if (cat === 'GRASS' && window.syncGrassExtraUI) window.syncGrassExtraUI();
     };
 
     window.selectHoleComponent = function(type, el) {
@@ -10385,14 +10413,14 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=18"></script>
+<script src="arcade-save.js?v=19"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=35"></script>
+<script src="arcade-load.js?v=36"></script>
 <script>
     
     let isFlying = false;
@@ -14628,6 +14656,7 @@
         safeSetDisplay('env-sun-group', (toolName === 'ENV' && window._activeEnvCategory === 'SUN') ? 'flex' : 'none');
         safeSetDisplay('env-weather-group', (toolName === 'ENV' && window._activeEnvCategory === 'WEATHER') ? 'flex' : 'none');
         safeSetDisplay('env-surround-group', (toolName === 'ENV' && window._activeEnvCategory === 'SURROUND') ? 'flex' : 'none');
+        safeSetDisplay('env-grass-group', (toolName === 'ENV' && window._activeEnvCategory === 'GRASS') ? 'flex' : 'none');
         
         // Auto-switch right toolbar to TOOLS tab so the user sees the active tool settings
         if (window.switchRightTab) window.switchRightTab('TOOLS');
@@ -14679,7 +14708,7 @@
         const tap = touchUI ? H('Tryck', 'Tap') : H('Vänsterklick', 'Left click');
         const eraseByTool = H('Ta bort: <b>Suddverktyget i toppmenyn</b>', 'Remove: <b>the Eraser in the top bar</b>');
         if (toolName === 'INSPECT') hintHtml = H('<b>Markera</b>: titta runt utan att ändra banan', '<b>Select</b>: look around without changing the course');
-        else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder och horisont. Grafiken finns i menyn ☰', '<b>Environment</b>: light, weather and horizon. Graphics are in the ☰ menu');
+        else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder, horisont och gräsets utseende. Enhetens grafik finns i menyn ☰', '<b>Environment</b>: light, weather, horizon and the grass\'s look. The device\'s graphics are in the ☰ menu');
         else if (toolName === 'BLOCK') hintHtml = touchUI ? tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + eraseByTool
             : tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + H('Högerklick: <b>Ta bort</b>', 'Right click: <b>Remove</b>');
         else if (toolName === 'PROPS') hintHtml = touchUI ? tap + ': <b>' + H('Placera objekt', 'Place an object') + '</b><br>' + eraseByTool
