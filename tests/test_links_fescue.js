@@ -41,8 +41,8 @@ const near = Object.keys(B).map(id => {
 }).filter(x => x[1] < 1500);
 check('the fescue colour stands well apart from the other ground colours in every world', near.length === 0, JSON.stringify(near));
 check('the lie: fescue on its colour, deep rough on its own', Object.keys(B).every(id => S.classify(...rgb(B[id].linksColor), B[id]) === 'FESCUE' && (id === 'WINTER' || id === 'SNOW' || S.classify(...rgb(B[id].fescueColor), B[id]) === 'DEEP ROUGH')));
-check('the rough mask gives it its own class (G=64), the brush and the polygon paint too',
-  /bestType === 6 \? 64 : 0/.test(html) && /maskColor = 'rgb\(0, 64, 0\)'; \/\/ G=64 -> the links fescue/.test(html) && /surface === 'links'\) maskColor = 'rgb\(0, 64, 0\)'/.test(fs.readFileSync(path.join(root, 'smart-builder.js'), 'utf8')));
+check('the grass class map gives it its own class (5) from the paint',
+  /const CLASS_OF = \[1, 2, 3, 0, 0, 4, 5\];/.test(html) && /distLinks < threshRD && distLinks < bestDist && distLinks < noGrass\) \{ bestDist = distLinks; bestType = 6; \}/.test(html));
 check('a palette button and a smart-paint button', /id="pal-links"/.test(html) && /id="sp-links"/.test(html));
 
 console.log('Milder than the deep rough');
@@ -66,7 +66,7 @@ const m = shells.match(/const CARD_CLASS_CELLS = (\[.*\]);/);
 const cells = m ? JSON.parse(m[1]) : null;
 check('the fescue (class 5) shows only the fescue cells, mostly the tussock', cells && cells[5].every(c => c === 4 || c === 5) && cells[5].filter(c => c === 4).length > cells[5].length / 2);
 check('the deep rough and the other classes keep their tufts', cells && JSON.stringify(cells[2]) === '[1,1,0,0,1,0,0,3]' && JSON.stringify(cells[1]) === '[0,2,0,0,2,0]' && JSON.stringify(cells[4]) === '[1,1,3,0]');
-check('class 5 from the mask, the links colour in the tuft shader', /maskRGBA\[i \+ 1\] === 64 \? 5 : 0/.test(shells) && /\(iClass < 3\.5 \? uWasteCol : uLinksCol\)/.test(shells) && /float isFes = iClass > 3\.5 \? 1\.0 : 0\.0;/.test(shells));
+check('class 5 from the mask, the links colour in the tuft shader', /5 links fescue \(setClassMap\)/.test(shells) && /\(iClass < 3\.5 \? uWasteCol : uLinksCol\)/.test(shells) && /float isFes = iClass > 3\.5 \? 1\.0 : 0\.0;/.test(shells));
 
 console.log('Per world');
 const t = shells.match(/const FESCUE_LINKS = \{([\s\S]*?)\};/);

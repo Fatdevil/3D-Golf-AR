@@ -1596,25 +1596,24 @@ function serve() {
       return { shells: sh.shells.length, quality: sh.quality, semi: sh.semiHeight, rough: sh.roughHeight, deep: sh.deepHeight, wind: wind,
                touch: typeof window.isTouchDevice === 'function' && window.isTouchDevice() === false, oldUi: !!document.getElementById('grass-q-med') || !!document.getElementById('grass-x-edge-1') };
     });
-    // the closeness-to-border map (flowers keep off the fairway's edge): 1 next to a fairway edge, 0 far inside the grass; built only
-    // while something uses it
+    // the grass class map (the tufts and flowers are placed from it): rough where rough is painted, none on the fairway; built only while
+    // the tufts or the flowers are on, and built when one of them is switched on
     const edge = await pp.evaluate(async function () {
       const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
       const flowersWas = sh.flowersOn, cardsWas = sh.cardsOn; sh.setFlowers(false); sh.setCards(false);
-      window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
+      const cfg = window.CURRENT_BIOME_CONFIG || {};
+      window.pCtx.fillStyle = cfg.roughColor || '#4c7d32'; window.pCtx.fillRect(0, 0, 4096, 4096);
+      window.pCtx.fillStyle = cfg.fairwayColor || '#79b84f'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
-      window._roughMaskDirty = false; window.rebuildRoughMask();
-      const lazy = {};
+      sh._cls = null; window.rebuildRoughMask();
+      const skipped = sh._cls === null && window._roughMaskDirty === true;
       sh.setFlowers(true);
-      if (typeof sh._ensureEdgeMap === 'function') sh._ensureEdgeMap();
-      const t = sh._edgeTex, n = t && t.image.width, at = function (x) { return t.image.data[512 * n + Math.round((x / 600 + 0.5) * n)]; };
-      lazy.built = n === 1024;
-      const out = { lazy: lazy, nextToEdge: n ? at(0.3) : -1, mid: n ? at(1.5) : -1, far: n ? at(20) : -1, onFairway: n ? at(-10) : -1 };
+      const c = sh._cls, at = function (x) { return c[512 * 1024 + Math.round((x / 600 + 0.5) * 1024)]; };
+      const out = { skipped: skipped, built: !!c && c.length === 1024 * 1024, rough: c ? at(20) : -1, fairway: c ? at(-10) : -1, noOldMask: !window.roughMaskCanvas && !window.roughMaskTex && !('_edgeTex' in sh) };
       sh.setFlowers(flowersWas); sh.setCards(cardsWas);
       return out;
     });
-    checks.push({ name: 'edge map: 1 next to a fairway edge, 0 far inside the grass', ok: edge.lazy.built && edge.nextToEdge > 150 && edge.mid > 40 && edge.mid < edge.nextToEdge && edge.far === 0, detail: JSON.stringify(edge) });
+    checks.push({ name: 'grass class map: skipped while the tufts and flowers are off, built when one is switched on: rough where rough is painted, none on the fairway; no 4096 rough mask or border map', ok: edge.skipped && edge.built && edge.rough === 1 && edge.fairway === 0 && edge.noOldMask, detail: JSON.stringify(edge) });
     // the flowers grow only where they are painted (arcade-flowers.js): none on a course without painted flowers; painted on the rough (the
     // right half above) they are built in chunks around the camera, painted over the fairway (the left half) none grow, nor in winter
     const flowers = await pp.evaluate(async function () {

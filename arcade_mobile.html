@@ -255,6 +255,7 @@
     <script src="collection-round.js?v=1"></script>
     <script src="arcade-game-core.js"></script>
     <script src="arcade-surface.js?v=1"></script>
+    <script src="water-core.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
@@ -452,7 +453,18 @@
             // with the course's own palette (theme_data.config; the standard palette when it has none): the same classifier as arcade.html.
             // Without a painted map everything is fairway. A page can replace window._terrainTypeAt.
             let paletteConfig = {};
+            // The drawn water (terrain_heightmap.water): its own layer, not painted into the map, so it is read here with the same rule as
+            // arcade.html (water-core.js). Without it a ball in a lake played from the lake bed as rough, with no penalty.
+            // water: { arr: the surfaces, segs, wet: a flag per grid point }, set when the course has water
+            let waterGrid = null;
+            const waterSample = (x, z) => waterGrid ? WaterCore.sample(x, z, waterGrid.segs, TERRAIN_SIZE, i => waterGrid.wet[i] === 1, i => waterGrid.arr[i]) : null;
+            // the surface at a scene position where it is water, else null
+            window._waterLevelAt = function (x, z) {
+                const s = waterSample(x, z);
+                return WaterCore.isWaterAt(s, window.getTerrainHeight(x, z)) ? s.level : null;
+            };
             window._terrainTypeAt = function (x, y) {
+                if (waterGrid && window._waterLevelAt(x, -y) !== null) return 'WATER';
                 if (!window.biomeDataCache) return 'FAIRWAY';
                 const gx = (x + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096;
                 const gy = (-y + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096;
@@ -461,6 +473,43 @@
                 const idx = (iy * 4096 + ix) * 4;
                 return window.SurfaceClassifier.classify(window.biomeDataCache[idx], window.biomeDataCache[idx + 1], window.biomeDataCache[idx + 2], paletteConfig);
             };
+
+            // The water as arcade.html draws it, simpler: a flat surface per pond (100 × 100 points over the plate) whose picture shows it only
+            // where the ground is under it (the same cells as arcade.html, water-core.js), in the biome's lake or sea colour.
+            function addWaterSurface(water, segs, type) {
+                const half = TERRAIN_SIZE / 2, LR = 1024, WS = 100, G = segs + 1;
+                // the picture: one pixel per grid point, its centre on the point, scaled up bilinearly = the wetness the ball reads; cut at one half
+                const flags = document.createElement('canvas');
+                flags.width = G; flags.height = G;
+                const fx = flags.getContext('2d'), img = fx.createImageData(G, G);
+                for (let i = 0; i < G * G; i++) { const v = waterGrid.wet[i] ? 255 : 0; img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
+                fx.putImageData(img, 0, 0);
+                const cv = document.createElement('canvas');
+                cv.width = LR; cv.height = LR;
+                const cx = cv.getContext('2d'), pl = WaterCore.maskPlacement(segs, LR);
+                cx.fillStyle = '#000'; cx.fillRect(0, 0, LR, LR);
+                cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'low';
+                cx.drawImage(flags, pl.dx, pl.dy, pl.dw, pl.dh);
+                const mask = new THREE.CanvasTexture(cv);
+                mask.magFilter = THREE.LinearFilter;
+                let first = null;
+                for (let i = 0; i < water.length && first === null; i++) if (water[i] > WaterCore.NONE) first = water[i];
+                const near = WaterCore.createLookup(water, segs, TERRAIN_SIZE);
+                const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, WS, WS), wp = geo.attributes.position.array, ws = TERRAIN_SIZE / WS;
+                for (let wz = 0; wz <= WS; wz++) {
+                    for (let wx = 0; wx <= WS; wx++) {
+                        const lv = near.levelAt(-half + wx * ws, -half + wz * ws);
+                        wp[(wz * (WS + 1) + wx) * 3 + 2] = lv !== null ? lv : first;
+                    }
+                }
+                geo.attributes.position.needsUpdate = true;
+                const colour = type === 'OCEAN' ? (paletteConfig.oceanColor || '#1e3a5f') : (paletteConfig.waterColor || '#38bdf8');
+                const mat = new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, alphaMap: mask, alphaTest: 0.5, depthWrite: true });
+                try { mat.color.set(colour); } catch (e) { /* not a colour: the standard blue */ }
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.rotation.x = -Math.PI / 2;
+                scene.add(mesh);
+            }
 
             window.courseHoles = [];
             let holes = [];
@@ -507,6 +556,23 @@
                         }
                         pos.needsUpdate = true;
                         planeGeo.computeVertexNormals();
+                    }
+                    const waterArr = !Array.isArray(mapData) && Array.isArray(mapData.water) ? mapData.water : null;
+                    if (waterArr) {
+                        const wSegs = mapData.segs || Math.round(Math.sqrt(waterArr.length) - 1);
+                        if (WaterCore.createLookup(waterArr, wSegs, TERRAIN_SIZE)) {
+                            // a grid point is wet when the ground there (the saved grid when it is the same, else the page's own) is under its surface + 0.1 m
+                            const half = TERRAIN_SIZE / 2, step = TERRAIN_SIZE / wSegs, row = wSegs + 1;
+                            const same = Array.isArray(groundArr) && groundArr.length === waterArr.length;
+                            const wet = new Uint8Array(waterArr.length);
+                            for (let i = 0; i < waterArr.length; i++) {
+                                if (!(waterArr[i] > WaterCore.NONE)) continue;
+                                const g = same ? groundArr[i] : window.getTerrainHeight(-half + (i % row) * step, -half + Math.floor(i / row) * step);
+                                wet[i] = WaterCore.isUnder(g, waterArr[i]) ? 1 : 0;
+                            }
+                            waterGrid = { arr: waterArr, segs: wSegs, wet: wet };
+                            addWaterSurface(waterArr, wSegs, mapData.waterType);
+                        }
                     }
                 }
                 let holesStr = coursePayload.holes;
@@ -1088,7 +1154,10 @@
                     cupPositionLocal: [holePos.x, -holePos.z, holePos.y],
                     getTerrainAt: (x, y, z) => {
                         let ty = window.getTerrainHeight ? window.getTerrainHeight(x, -y) : 0;
-                        return { z: ty, normal: window._terrainNormalAt(x, y), type: window._terrainTypeAt(x, y) };
+                        const type = window._terrainTypeAt(x, y);
+                        // water: the ball meets the surface, not the lake bed (as localGetTerrainAt in arcade.html)
+                        if (type === 'WATER') { const lv = window._waterLevelAt(x, -y); if (lv !== null) ty = lv; }
+                        return { z: ty, normal: window._terrainNormalAt(x, y), type: type };
                     }
                 });
                 

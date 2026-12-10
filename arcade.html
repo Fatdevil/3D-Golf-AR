@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=61"></script>
+<script src="i18n.js?v=64"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -31,12 +31,13 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=2"></script>
 <script src="arcade-surface.js?v=2"></script>
+<script src="water-core.js?v=2"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=74"></script>
+<script src="terrain-shells.js?v=75"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
@@ -46,7 +47,7 @@
 <script src="arcade-particle-engine.js?v=3"></script>
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=2"></script>
-<script src="arcade-auto-quality.js?v=3"></script>
+<script src="arcade-auto-quality.js?v=5"></script>
 <script src="arcade-surround-veg.js?v=12"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
@@ -1067,7 +1068,7 @@
             <button id="flyout-env-sun" class="flyout-btn active" onclick="selectEnvCategory('SUN', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> <span data-i18n="flyout_env_sun">Ljus & Tid</span></button>
             <button id="flyout-env-weather" class="flyout-btn" onclick="selectEnvCategory('WEATHER', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 16z"/><path d="m9 19-1 2M13 19l-1 2M17 19l-1 2"/></svg> <span data-i18n="flyout_env_weather">Väder & Vind</span></button>
             <button id="flyout-env-surround" class="flyout-btn" onclick="selectEnvCategory('SURROUND', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/></svg> <span data-i18n="flyout_env_surround">Horisont & Hav</span></button>
-            <button id="flyout-env-grass" class="flyout-btn" onclick="selectEnvCategory('GRASS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c1-5 0-9-2-12"/><path d="M10 20c0-6 1-10 4-14"/><path d="M15 20c0-4 2-7 6-9"/><path d="M2 20h20"/></svg> <span data-i18n="flyout_env_grass">3D-Gräs & Partiklar</span></button>
+            <button id="flyout-env-grass" class="flyout-btn" onclick="selectEnvCategory('GRASS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c1-5 0-9-2-12"/><path d="M10 20c0-6 1-10 4-14"/><path d="M15 20c0-4 2-7 6-9"/><path d="M2 20h20"/></svg> <span data-i18n="flyout_env_grass">Gräs & Partiklar</span></button>
         </div>
     </div>
 
@@ -1114,12 +1115,14 @@
         <!-- Water Settings (visible when WATER tool active) -->
         <div id="water-settings-group" class="prop-panel" style="display:none;">
             <div style="margin-bottom:6px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Global underground water level — water appears where terrain is below this height">
-                    <span data-i18n="tb_watertable">🌊 Grundvatten</span>
+                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte.">
+                    <span data-i18n="tb_watertable">🌊 Vattennivå</span>
                     <span id="water-table-val" style="color:#38bdf8; margin-left:auto;">-2.0m</span>
                 </label>
                 <input type="range" id="water-table-slider" min="-10" max="2" value="-2.0" step="0.5" oninput="window.waterTableLevel = parseFloat(this.value); document.getElementById('water-table-val').textContent = parseFloat(this.value).toFixed(1) + 'm';" style="width:100%; accent-color:#38bdf8; cursor:pointer; margin-top:3px;">
                 <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px;"><span><span data-i18n="tb_deep">Djupt −10 m</span></span><span><span data-i18n="tb_surface">Yta +2 m</span></span></div>
+                <!-- the slider only sets the height of new water: it does not fill the ground by itself -->
+                <div style="color:#64748b; font-size:9px; margin-top:3px; line-height:1.3;" data-i18n="tb_watertable_hint">Höjden på vattnet du ritar härnäst. Ritar du i vatten som redan finns följer du dess nivå.</div>
             </div>
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-bottom:4px; display:block;"><span data-i18n="tb_watertype">Vattentyp</span></label>
@@ -1129,18 +1132,8 @@
                 </div>
             </div>
 
-            <!-- Water Reflection Quality -->
-            <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_mirror">🪞 Spegelyta & vågor</span></label>
-                    <span id="water-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;">MED (Himmel)</span>
-                </div>
-                <div style="display:grid; grid-template-columns: 1fr 1.3fr 1.1fr; gap:4px;">
-                    <button id="water-refl-btn-off" onclick="setWaterQuality('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off">Av</span></button>
-                    <button id="water-refl-btn-med" onclick="setWaterQuality('MED')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_sky_gloss">💧 Himmel/Glans</span></button>
-                    <button id="water-refl-btn-high" onclick="setWaterQuality('HIGH')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_true_mirror">🪞 Äkta spegel</span></button>
-                </div>
-            </div>
+            <!-- the water's quality (mirror) is a graphics setting of the device: Environment → grass & particles, under the automatic graphics -->
+            <div data-i18n="tb_mirror_moved" style="margin-top:6px; padding-top:6px; border-top:1px solid #334155; color:#64748b; font-size:9px;">Spegel och glans på vattnet ställs in under Miljö → Gräs & Partiklar, med den övriga grafiken.</div>
 
             <!-- Shoreline Bank Styling -->
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
@@ -1152,6 +1145,13 @@
                     <button id="water-shore-btn-mud" onclick="setShoreStyle('MUD')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_mud">🍂 Lera</span></button>
                     <button id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_stone">🪨 Sten</span></button>
                     <button id="water-shore-btn-off" onclick="setShoreStyle('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_off_x">❌ Av</span></button>
+                </div>
+                <!-- the shore's width (arcade-water.js setShoreWidth, saved with the course) -->
+                <div style="display:grid; grid-template-columns:auto 1fr 1fr 1fr; gap:4px; margin-top:4px; align-items:center;">
+                    <span style="color:#64748b; font-size:9px;" data-i18n="tb_shore_width">Bredd</span>
+                    <button id="water-shorew-btn-narrow" onclick="setShoreWidth('NARROW')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_width_narrow">Smal</span></button>
+                    <button id="water-shorew-btn-medium" onclick="setShoreWidth('MEDIUM')" style="background:#38bdf8; color:#0f172a; border:1px solid #38bdf8; padding:6px 2px; font-size:9px; border-radius:5px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_width_medium">Mellan</span></button>
+                    <button id="water-shorew-btn-wide" onclick="setShoreWidth('WIDE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:6px 2px; font-size:9px; border-radius:5px; cursor:pointer;"><span data-i18n="tb_width_wide">Bred</span></button>
                 </div>
             </div>
 
@@ -2205,7 +2205,7 @@
                     <!-- the 2D grass's own amount and height (shown while it is on): the height changes live, the amount when the slider is let go -->
                     <div id="grass-cards-tuning" style="display:none; margin-top:6px;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_level" style="color:#94a3b8; font-size:9px; font-weight:bold;">2D-gräs: nivå</span></div>
-                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:6px;"><button id="grass-cq-AUTO" data-i18n="env_grass_cards_level_auto" onclick="setGrassCardQuality('AUTO')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Som 3D</button><button id="grass-cq-LOW" onclick="setGrassCardQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">LOW</button><button id="grass-cq-MED" onclick="setGrassCardQuality('MED')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">MED</button><button id="grass-cq-HIGH" onclick="setGrassCardQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">HIGH</button></div>
+                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:6px;"><button id="grass-cq-AUTO" data-i18n="env_grass_cards_level_auto" onclick="setGrassCardQuality('AUTO')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Auto</button><button id="grass-cq-LOW" onclick="setGrassCardQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">LOW</button><button id="grass-cq-MED" onclick="setGrassCardQuality('MED')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">MED</button><button id="grass-cq-HIGH" onclick="setGrassCardQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">HIGH</button></div>
                         <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" style="color:#4ade80; font-size:9px; font-weight:bold;">100%</span></div>
                         <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; accent-color:#4ade80; cursor:pointer;">
@@ -2238,7 +2238,7 @@
                 <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_auto_q_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">⚡ Automatisk grafik</span></div>
                 <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:6px;"><button id="auto-q-0" data-i18n="env_grass_opt_off" onclick="setAutoQuality(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="auto-q-1" data-i18n="env_grass_opt_on" onclick="setAutoQuality(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
                 <div id="auto-q-status" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
-                <div data-i18n="env_auto_q_hint" style="color:#475569; font-size:8px; margin-top:2px; margin-bottom:8px;">Sänker ljus & färg, upplösning, markdetalj och 2D-träd när spelet går trögt, och höjer igen när det finns marginal. Det du själv väljer nedan rör den inte.</div>
+                <div data-i18n="env_auto_q_hint" style="color:#475569; font-size:8px; margin-top:2px; margin-bottom:8px;">Sänker ljus & färg, upplösning, markdetalj, 2D-träd och vattnets spegel när spelet går trögt, och höjer igen när det finns marginal. Ljus & färg och markdetalj som du själv väljer nedan rör den inte.</div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
                 </div>
@@ -2250,6 +2250,10 @@
                 <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
                 <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                <!-- the water's quality (arcade-water.js setWaterQuality, stored in golf_water_q): the automatic graphics caps the mirror from its level 3 -->
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_water_q" style="color:#94a3b8; font-size:9px; font-weight:bold;">Vatten</span><span id="env-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;"></span></div>
+                <div style="display:grid; grid-template-columns:1fr 1.3fr 1.1fr; gap:4px; margin-top:4px;"><button id="env-refl-btn-off" data-i18n="tb_off" onclick="setWaterQuality('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">Av</button><button id="env-refl-btn-med" data-i18n="tb_sky_gloss" onclick="setWaterQuality('MED')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">💧 Himmel/Glans</button><button id="env-refl-btn-high" data-i18n="tb_true_mirror" onclick="setWaterQuality('HIGH')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">🪞 Äkta spegel</button></div>
+                <div data-i18n="env_water_q_hint" style="color:#475569; font-size:8px; margin-top:4px;">Äkta spegel ritar scenen en gång till. Den automatiska grafiken stänger av den när spelet går trögt och sätter på den igen när det finns marginal.</div>
             </div>
 
             <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
@@ -3384,10 +3388,9 @@
 
         // The 2D grass's amount and height sliders per class ('rough', 'deep'): the label follows the slider; apply = false only updates the
         // label (the amount is applied when the slider is let go, as it rebuilds the tufts). Kept in localStorage.
-        // The 2D grass's own level (AUTO = the 3D grass's, MED while that is off): kept in localStorage
-        // The automatic graphics level's caps (arcade-auto-quality.js): grass the highest 3D grass level, cards the highest 2D grass
-        // level (null: none). Not stored: the player's own levels are drawn again when the caps are lifted.
-        window.setGrassAutoCap = function(grass, cards) {
+        // The automatic graphics level's cap (arcade-auto-quality.js): the highest level of the painted tufts (null: none). Not stored:
+        // the player's own level is drawn again when the cap is lifted.
+        window.setGrassAutoCap = function(cards) {
             const sh = window._terrainShells;
             if (sh && typeof sh.setCardCap === 'function') sh.setCardCap(cards || null);
             else window._grassCardCapPending = cards || null;   // the grass manager is made later: the cap is handed over then
@@ -5465,9 +5468,8 @@
             }
             
             // Uppdatera vatten
-            if (typeof window.waterMat !== 'undefined' && window.waterMat) {
-                window.waterMat.color.setHex(parseInt(window.CURRENT_BIOME_CONFIG.waterColor.replace('#','0x')));
-            }
+            // the biome's lake or sea colour, after the water type (arcade-water.js)
+            if (typeof window.applyWaterColor === 'function') window.applyWaterColor();
             
             // Uppdatera HTML-paletten
             let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links'];
@@ -6529,135 +6531,93 @@
         window.greenMaskTex.needsUpdate = true;
     };
 
-    // === ROUGH MASK TEXTURE (v7: used by TerrainShellManager for robust grass placement) ===
-    // R channel = rough intensity (0-255), G channel = deep rough intensity (0-255)
-    // Eliminates fragile color matching in the shell fragment shader
-    window.roughMaskCanvas = document.createElement('canvas');
-    window.roughMaskCanvas.width = 4096; window.roughMaskCanvas.height = 4096;
-    window.roughMaskCtx = window.roughMaskCanvas.getContext('2d', { willReadFrequently: true });
-    // CODEX H2 FIX: Default to black (R=0, G=0 = no grass) so initial boot never blankets the world in grass
-    window.roughMaskCtx.fillStyle = '#000000';
-    window.roughMaskCtx.fillRect(0, 0, 4096, 4096);
+    // === GRASS CLASS MAP: where the tufts and flowers grow (terrain-shells.js setClassMap) ===
+    // The painted ground (terrainBiomeData, 4096²) read at the centre of each of 1024 × 1024 cells (every 4th pixel, about 0.6 m) and
+    // classified by the nearest biome colour: 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
+    // sand, water). Built only while the tufts or the flowers are on; otherwise marked dirty (_roughMaskDirty) and built when one of them
+    // is switched on (TerrainShellManager._ensureClassMap). Until 2026-12 a 4096² rough mask canvas (64 MB, painted live under the brush)
+    // and a closeness-to-border map were made for the layered 3D grass; the 3D grass is gone and nothing read them: the class map is
+    // the same cells the tufts were placed from then.
     window._roughMaskDirty = true;
-    window.roughMaskTex = new THREE.CanvasTexture(window.roughMaskCanvas);
-    window.roughMaskTex.magFilter = THREE.NearestFilter;
-    window.roughMaskTex.minFilter = THREE.NearestFilter;
-    window.roughMaskTex.premultiplyAlpha = false;
+    const GRASS_CLASS_N = 1024;
 
     window.rebuildRoughMask = function() {
         if (!window.terrainBiomeData) return;
         if (window.ShorePlants) window.ShorePlants.schedule();   // the waste's cacti and stones follow the paint (arcade-waste-decor.js)
-        // CODEX H3 FIX: If 3D grass is OFF, skip the 16.8M pixel CPU loop and mark dirty (not while the 2D grass is on: it is placed from this mask)
+        // nothing to place: the map waits until the tufts or the flowers are switched on
         if (!window._terrainShells || (!window._terrainShells.cardsOn && !window._terrainShells.flowersOn)) {
             window._roughMaskDirty = true;
             return;
         }
         window._roughMaskDirty = false;
 
-        let mData = window.roughMaskCtx.createImageData(4096, 4096);
-        let tData = window.terrainBiomeData;
-        let cfg = window.CURRENT_BIOME_CONFIG || {};
+        const tData = window.terrainBiomeData, src = Math.round(Math.sqrt(tData.length / 4));
+        const n = GRASS_CLASS_N, step = Math.max(1, Math.floor(src / n)), half = step >> 1;
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const rgb = function (hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; };
+        const [rR, rG, rB] = rgb(cfg.roughColor || '#4c7d32');
+        const [dR, dG, dB] = rgb(cfg.fescueColor || '#315b2b');
+        const [sR, sG, sB] = rgb(cfg.semiColor || '#659a3f');
+        const [fR, fG, fB] = rgb(cfg.foregreenColor || '#9acb67');
+        const [wsR, wsG, wsB] = rgb(cfg.wasteColor || '#c2af7c');
+        const [bR, bG, bB] = rgb(cfg.bunkerColor || '#e0d8a4');
+        // green and fairway: never grass
+        const [gR, gG, gB] = rgb(cfg.greenColor || '#8acf72');
+        const [wR, wG, wB] = rgb(cfg.fairwayColor || '#79b84f');
 
-        // Parse all 4 grass biome colors
-        let rHex = cfg.roughColor || '#4c7d32';
-        let rR = parseInt(rHex.slice(1,3),16), rG = parseInt(rHex.slice(3,5),16), rB = parseInt(rHex.slice(5,7),16);
-        let dHex = cfg.fescueColor || '#315b2b';
-        let dR = parseInt(dHex.slice(1,3),16), dG = parseInt(dHex.slice(3,5),16), dB = parseInt(dHex.slice(5,7),16);
-        let sHex = cfg.semiColor || '#659a3f';
-        let sR = parseInt(sHex.slice(1,3),16), sG = parseInt(sHex.slice(3,5),16), sB = parseInt(sHex.slice(5,7),16);
-        let fHex = cfg.foregreenColor || '#9acb67';
-        let fR = parseInt(fHex.slice(1,3),16), fG = parseInt(fHex.slice(3,5),16), fB = parseInt(fHex.slice(5,7),16);
-        // Waste colour: its own class in the mask (B=128), for the wild grass on waste (terrain-shells.js)
-        let lkHex = cfg.linksColor || '#a8984e';   // the links fescue: its own class in the mask (G=64)
-        let lkR = parseInt(lkHex.slice(1,3),16), lkG = parseInt(lkHex.slice(3,5),16), lkB = parseInt(lkHex.slice(5,7),16);
-        let wsHex = cfg.wasteColor || '#c2af7c';
-        let wsR = parseInt(wsHex.slice(1,3),16), wsG = parseInt(wsHex.slice(3,5),16), wsB = parseInt(wsHex.slice(5,7),16);
-        // Bunker sand color
-        let bHex = cfg.bunkerColor || '#e0d8a4';
-        let bR = parseInt(bHex.slice(1,3),16), bG = parseInt(bHex.slice(3,5),16), bB = parseInt(bHex.slice(5,7),16);
-        // Exclusion colors: green and fairway should NEVER get 3D grass/sand
-        let gHex = cfg.greenColor || '#8acf72';
-        let gR = parseInt(gHex.slice(1,3),16), gG = parseInt(gHex.slice(3,5),16), gB = parseInt(gHex.slice(5,7),16);
-        let wHex = cfg.fairwayColor || '#79b84f';
-        let wR = parseInt(wHex.slice(1,3),16), wG = parseInt(wHex.slice(3,5),16), wB = parseInt(wHex.slice(5,7),16);
+        const [lkR, lkG, lkB] = rgb(cfg.linksColor || '#a8984e');   // the links fescue: its own class
 
-        // Threshold per biome type
-        let threshRD = 3500;   // rough & deep rough (noisy paint)
-        let threshSF = 2500;   // semi-rough & foregreen (cleaner)
-        let threshBK = 3000;   // bunker sand
+        // thresholds (squared colour distance): rough, deep rough & links fescue (noisy paint), semi-rough & foregreen (cleaner), sand and waste
+        const threshRD = 3500, threshSF = 2500, threshBK = 3000;
+        // the class of each nearest colour: rough, deep, semi, foregreen, sand, waste, links fescue
+        const CLASS_OF = [1, 2, 3, 0, 0, 4, 5];
 
-        // Big flat areas repeat the same colour: reuse the previous classification when the pixel colour
-        // is unchanged (was ~570 ms, a full 7-distance test for all 16.8 M pixels)
+        // big flat areas repeat the same colour: reuse the previous classification when the pixel is unchanged
         const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
         const src32 = LE ? new Uint32Array(tData.buffer, tData.byteOffset, tData.length >> 2) : null;
-        const dst32 = LE ? new Uint32Array(mData.data.buffer) : null;
         let lastC = -1, lastOut = 0;
+        const cls = new Uint8Array(n * n);
 
-        for (let i = 0; i < tData.length; i += 4) {
-            if (LE) {
-                const c = src32[i >> 2];
-                if (c === lastC) { dst32[i >> 2] = lastOut; continue; }
-                lastC = c;
+        for (let y = 0; y < n; y++) {
+            const row = (y * step + half) * src;
+            for (let x = 0; x < n; x++) {
+                const p = row + x * step + half, i = p * 4;
+                if (LE) {
+                    const c = src32[p];
+                    if (c === lastC) { cls[y * n + x] = lastOut; continue; }
+                    lastC = c;
+                }
+                const r = tData[i], g = tData[i + 1], b = tData[i + 2];
+                const distRough = (r-rR)*(r-rR) + (g-rG)*(g-rG) + (b-rB)*(b-rB);
+                const distDeep  = (r-dR)*(r-dR) + (g-dG)*(g-dG) + (b-dB)*(b-dB);
+                const distSemi  = (r-sR)*(r-sR) + (g-sG)*(g-sG) + (b-sB)*(b-sB);
+                const distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
+                const distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
+                const distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
+                const distLinks = (r-lkR)*(r-lkR) + (g-lkG)*(g-lkG) + (b-lkB)*(b-lkB);
+                // closer to green or fairway: not grass (sand does not need that check)
+                const noGrass = Math.min((r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB), (r-wR)*(r-wR) + (g-wG)*(g-wG) + (b-wB)*(b-wB));
+                // exclusive closest match
+                let bestDist = Infinity, bestType = -1;
+                if (distRough < threshRD && distRough < bestDist && distRough < noGrass) { bestDist = distRough; bestType = 0; }
+                if (distDeep  < threshRD && distDeep  < bestDist && distDeep  < noGrass) { bestDist = distDeep;  bestType = 1; }
+                if (distSemi  < threshSF && distSemi  < bestDist && distSemi  < noGrass) { bestDist = distSemi;  bestType = 2; }
+                if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
+                if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
+                if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
+                if (distLinks < threshRD && distLinks < bestDist && distLinks < noGrass) { bestDist = distLinks; bestType = 6; }
+                lastOut = bestType < 0 ? 0 : CLASS_OF[bestType];
+                cls[y * n + x] = lastOut;
             }
-            let r = tData[i], g = tData[i+1], b = tData[i+2];
-
-            let distRough = (r-rR)*(r-rR) + (g-rG)*(g-rG) + (b-rB)*(b-rB);
-            let distDeep  = (r-dR)*(r-dR) + (g-dG)*(g-dG) + (b-dB)*(b-dB);
-            let distSemi  = (r-sR)*(r-sR) + (g-sG)*(g-sG) + (b-sB)*(b-sB);
-            let distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
-            let distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
-            let distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
-            let distLinks = (r-lkR)*(r-lkR) + (g-lkG)*(g-lkG) + (b-lkB)*(b-lkB);
-
-            // Exclusion: if closer to green or fairway, it's NOT grass
-            let distGreen   = (r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB);
-            let distFairway = (r-wR)*(r-wR) + (g-wG)*(g-wG) + (b-wB)*(b-wB);
-            let noGrass = Math.min(distGreen, distFairway);
-
-            // Exclusive closest-match: only one channel per pixel
-            // Grass biomes must be closer than green/fairway; sand doesn't need that check
-            let bestDist = Infinity;
-            let bestType = -1;
-            if (distRough < threshRD && distRough < bestDist && distRough < noGrass) { bestDist = distRough; bestType = 0; }
-            if (distDeep  < threshRD && distDeep  < bestDist && distDeep  < noGrass) { bestDist = distDeep;  bestType = 1; }
-            if (distSemi  < threshSF && distSemi  < bestDist && distSemi  < noGrass) { bestDist = distSemi;  bestType = 2; }
-            if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
-            if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
-            if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
-            if (distLinks < threshRD && distLinks < bestDist && distLinks < noGrass) { bestDist = distLinks; bestType = 6; }
-
-            // R=rough(255)/foregreen(128), G=deep(255)/sand(128)/links fescue(64), B=semi(255)/waste(128), A=always 255
-            mData.data[i]     = bestType === 0 ? 255 : (bestType === 3 ? 128 : 0);
-            mData.data[i + 1] = bestType === 1 ? 255 : (bestType === 4 ? 128 : (bestType === 6 ? 64 : 0));
-            mData.data[i + 2] = bestType === 2 ? 255 : (bestType === 5 ? 128 : 0);
-            mData.data[i + 3] = 255;  // Alpha always opaque
-            if (LE) lastOut = dst32[i >> 2];
         }
-        // the shells draw all their layers only near borders (fairway, green, sand): a coarse closeness-to-border map
-        if (window._terrainShells && typeof window._terrainShells.setEdgeMapFromMask === 'function') window._terrainShells.setEdgeMapFromMask(mData.data, 4096);
-        window.roughMaskCtx.putImageData(mData, 0, 0);
-        window.roughMaskTex.needsUpdate = true;
+        window._terrainShells.setClassMap(cls, n);
 
-        // Debug: count mask distribution (only when explicitly requested)
+        // Debug: the share of each class (only when asked for)
         if (window._debugRoughMask) {
-            let cR = 0, cD = 0, cS = 0, cF = 0, cB = 0, cN = 0;
-            for (let i = 0; i < mData.data.length; i += 4) {
-                if (mData.data[i] > 200) cR++;            // R=255 = rough
-                else if (mData.data[i] > 64) cF++;        // R=128 = foregreen
-                else if (mData.data[i+1] > 200) cD++;     // G=255 = deep
-                else if (mData.data[i+1] > 64) cB++;      // G=128 = sand
-                else if (mData.data[i+2] > 200) cS++;     // B=255 = semi (B=128: waste, counted as none)
-                else cN++;
-            }
-            let total = cR + cD + cS + cF + cB + cN;
-            console.log('🌿 RoughMask — Rough:', cR, '(' + (cR/total*100).toFixed(1) + '%) | Deep:', cD, '(' + (cD/total*100).toFixed(1) + '%) | Semi:', cS, '(' + (cS/total*100).toFixed(1) + '%) | Fore:', cF, '(' + (cF/total*100).toFixed(1) + '%) | Sand:', cB, '(' + (cB/total*100).toFixed(1) + '%) | None:', cN);
-        }
-
-        // Update shell uniforms
-        if (window._terrainShells) {
-            for (let s of window._terrainShells.shells) {
-                s.mat.uniforms.uRoughMask.value = window.roughMaskTex;
-            }
+            const cnt = [0, 0, 0, 0, 0];
+            for (let i = 0; i < cls.length; i++) cnt[cls[i]]++;
+            const pc = function (k) { return (cnt[k] / cls.length * 100).toFixed(1) + '%'; };
+            console.log('🌿 Grass classes: rough', pc(1), '| deep', pc(2), '| semi', pc(3), '| waste', pc(4), '| none', pc(0));
         }
     };
 
@@ -6669,11 +6629,15 @@
         }, delay);
     };
 
+    // The water picture (arcade-water.js rebuildWaterMask): one pixel per terrain grid point (601²) scaled up bilinearly. 1024 holds that
+    // (0.59 m a pixel): 4096 held nothing more and took 16 times the memory (the canvas, its copy on the GPU and the mipmaps, ~140 MB).
+    const WATER_MASK_PX = 1024;
+    window.WATER_MASK_PX = WATER_MASK_PX;
     const waterCanvas = document.createElement('canvas');
-    waterCanvas.width = 4096; waterCanvas.height = 4096;
+    waterCanvas.width = WATER_MASK_PX; waterCanvas.height = WATER_MASK_PX;
     const wCtx = waterCanvas.getContext('2d');
     wCtx.fillStyle = '#000000'; 
-    wCtx.fillRect(0, 0, 4096, 4096);
+    wCtx.fillRect(0, 0, WATER_MASK_PX, WATER_MASK_PX);
     const waterTex = new THREE.CanvasTexture(waterCanvas);
     waterTex.magFilter = THREE.LinearFilter;
     window.waterTex = waterTex;
@@ -6701,6 +6665,9 @@
         uWaterMap: { value: waterTex },
         uShoreColor: { value: new THREE.Color(0xc2b082) }, // Default: Sand #c2b082
         uShoreBlend: { value: 1.0 },
+        uShoreWidth: { value: 1.0 },   // the shore band's width (m, the water tool's "Bredd", arcade-water.js setShoreWidth)
+        uShoreReach: { value: 3.5 },   // the reach the shore field is encoded with in the water picture's red (WaterCore.SHORE_REACH)
+        uShoreStep: { value: 1.0 },    // the terrain grid step (m): the wetness rises about one per step from the water's edge
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
@@ -6770,6 +6737,9 @@
         shader.uniforms.uWaterMap = window.terrainShaderUniforms.uWaterMap;
         shader.uniforms.uShoreColor = window.terrainShaderUniforms.uShoreColor;
         shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
+        shader.uniforms.uShoreWidth = window.terrainShaderUniforms.uShoreWidth;
+        shader.uniforms.uShoreReach = window.terrainShaderUniforms.uShoreReach;
+        shader.uniforms.uShoreStep = window.terrainShaderUniforms.uShoreStep;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
         window.roughSwardUniform = window.roughSwardUniform || { value: 1 };   // the rough's style (terrain-shells.js, ROUGH_STYLES)
         shader.uniforms.uRoughSward = window.roughSwardUniform;
@@ -6798,6 +6768,9 @@
             uniform sampler2D uWaterMap;
             uniform vec3 uShoreColor;
             uniform float uShoreBlend;
+            uniform float uShoreWidth;
+            uniform float uShoreReach;
+            uniform float uShoreStep;
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
@@ -7169,12 +7142,22 @@
                     }
                 }
                 
-                // --- AUTOMATIC SHORELINE BANK (Sand / Mud / Stone) ---
-                if (uShoreBlend > 0.01) {
-                    float waterVal = texture2D(uWaterMap, vUv).r;
-                    if (waterVal > 0.003) {
-                        float shoreFactor = smoothstep(0.003, 0.035, waterVal) * uShoreBlend;
-                        diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor, shoreFactor);
+                // --- THE SHORE (Sand / Mud / Stone): a painted bank of uShoreWidth m along the water, in the biome's colours ---
+                // The water picture (rebuildWaterMask): green = wetness (the water from one half), red = the shore field (WaterCore.shoreField).
+                {
+                    vec4 wPic = texture2D(uWaterMap, vUv);
+                    // metres from the water's edge: in the cell next to the water from the wetness, further out from the shore field.
+                    // Worked out (with its fwidth) for every pixel, outside any branch: a derivative taken inside one is undefined at its edge
+                    float sd = wPic.g > 0.0 ? (0.5 - wPic.g) * uShoreStep : (1.0 - wPic.r * 2.0) * uShoreReach;
+                    float aa = clamp(fwidth(sd), 0.02, 0.5);
+                    if (uShoreBlend > 0.01 && wPic.g < 0.5) {
+                        float sw = uShoreWidth * (0.85 + 0.3 * gdNoise(vTerrW.xz * 0.7));   // an uneven, painted outer edge
+                        float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
+                        vec3 sc = uShoreColor * (gdNoise(vTerrW.xz * 1.9) > 0.55 ? 1.06 : 0.97);   // two flat tones
+                        float wetLine = 1.0 - smoothstep(0.22 - aa, 0.22 + aa, sd);               // damp, darker at the water
+                        sc = mix(sc, uShoreColor * 0.66, wetLine);
+                        sc *= 1.0 - 0.12 * smoothstep(sw - 0.3, sw - 0.05, sd);                   // a faint shade where it meets the grass
+                        diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
                     }
                 }
                 
@@ -7472,10 +7455,9 @@
     window._arcadePCtx = pCtx;
     window._arcadeMapTex = mapTex;
 
-    // === SHELL TEXTURING: Volumetric 3D grass for rough/deep rough ===
-    // v6: Shells render directly on master geometry — no chunk dependency
+    // === GRASS: the painted tufts and the flowers around the camera (terrain-shells.js) ===
     if (window.TerrainShellManager) {
-        window._terrainShells = new TerrainShellManager(planeGeo, plane, scene, mapTex, window.roughMaskTex, waterTex);
+        window._terrainShells = new TerrainShellManager(planeGeo, plane, scene, mapTex, null, waterTex);
         if (window._grassCardCapPending !== undefined) { window._terrainShells.setCardCap(window._grassCardCapPending); delete window._grassCardCapPending; }   // the automatic graphics level's 2D grass cap, set before the shells existed
     }
 
@@ -7893,7 +7875,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=4"></script>
+<script src="arcade-water.js?v=8"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=4"></script>
 <script>
@@ -8224,13 +8206,12 @@
         let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
         let biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
         
-        let waterHeight = -99;
-        if (window.waterData) {
-            waterHeight = window.waterData[idx];
-        }
-        if (waterHeight > -90 && height < waterHeight + 0.1) {
+        // water: at least half wet between the four grid points around, and the ground here under the surface (water-core.js), the
+        // same edge the water picture is cut at
+        let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
+        if (WaterCore.isWaterAt(wSample, height)) {
             biomeType = 'WATER';
-            height = waterHeight; 
+            height = wSample.level;
         }
         if (threeX < -TERRAIN_SIZE/2 || threeX > TERRAIN_SIZE/2 || threeZ < -TERRAIN_SIZE/2 || threeZ > TERRAIN_SIZE/2) {
             biomeType = 'OB';
@@ -10317,13 +10298,13 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=16"></script>
+<script src="arcade-save.js?v=18"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
-<script src="arcade-load.js?v=27"></script>
+<script src="arcade-load.js?v=28"></script>
 <script>
     
     let isFlying = false;
@@ -11870,14 +11851,11 @@
         } else {
             biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
         }
-        let waterHeight = -99;
-        if (window.waterData) {
-            waterHeight = window.waterData[idx];
-        }
-        
-        if (waterHeight > -90 && height < waterHeight + 0.1) {
+        // water: the same edge as localGetTerrainAt and the water picture (water-core.js)
+        let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
+        if (WaterCore.isWaterAt(wSample, height)) {
             biomeType = 'WATER';
-            height = waterHeight; 
+            height = wSample.level;
         }
         return {
             z: height,
@@ -14980,14 +14958,12 @@
         if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
         
         wCtx.fillStyle = '#000000';
-        wCtx.fillRect(0,0,4096,4096);
+        wCtx.fillRect(0, 0, WATER_MASK_PX, WATER_MASK_PX);
         waterTex.needsUpdate = true;
 
         // Invalidate texture caches so saveLevel captures new clean canvases
         window._biomeDirty = true;
-        window._waterMaskDirty = true;
         window._cachedBiomeDataUrl = null;
-        window._cachedWaterMaskDataUrl = null;
 
         // Reset overlays
         if(window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
@@ -16480,59 +16456,6 @@
             pCtx.shadowBlur = 0; // Reset
             if(mapTex) mapTex.needsUpdate = true;
 
-            // REAL-TIME 3D GRASS MASK SYNC:
-            // Update roughMaskCtx simultaneously so 3D grass instantly parts/clears under the brush in 60 FPS
-            if (window.roughMaskCtx) {
-                let rmCtx = window.roughMaskCtx;
-                let sSurf = window._smartPaintSurface || 'fairway';
-                let maskColor = 'rgb(0, 0, 0)'; // default: clear grass (fairway, green, waste, water, ob)
-                if (sSurf === 'rough') {
-                    maskColor = 'rgb(255, 0, 0)'; // R=255 -> 3D rough grass
-                } else if (sSurf === 'fescue') {
-                    maskColor = 'rgb(0, 255, 0)'; // G=255 -> 3D deep rough grass
-                } else if (sSurf === 'bunker') {
-                    maskColor = 'rgb(0, 128, 0)'; // G=128 (0.502) -> discard grass in shader
-                } else if (sSurf === 'semi') {
-                    maskColor = 'rgb(0, 0, 255)'; // B=255 -> discard grass in shader
-                } else if (sSurf === 'foregreen') {
-                    maskColor = 'rgb(128, 0, 0)'; // R=128 -> discard grass in shader
-                } else if (sSurf === 'waste') {
-                    maskColor = 'rgb(0, 0, 128)'; // B=128 -> the wild grass on waste
-                } else if (sSurf === 'links') {
-                    maskColor = 'rgb(0, 64, 0)'; // G=64 -> the links fescue
-                } else if (sSurf === 'custom') {
-                    let cfg = window.CURRENT_BIOME_CONFIG || {};
-                    let hex = '#' + targetPaintColor.getHexString();
-                    if (hex === (cfg.roughColor || '#4c7d32')) maskColor = 'rgb(255, 0, 0)';
-                    else if (hex === (cfg.fescueColor || '#315b2b')) maskColor = 'rgb(0, 255, 0)';
-                    else if (hex === (cfg.bunkerColor || '#e0d8a4')) maskColor = 'rgb(0, 128, 0)';
-                    else if (hex === (cfg.wasteColor || '#c2af7c')) maskColor = 'rgb(0, 0, 128)';
-                    else if (hex === (cfg.linksColor || '#a8984e')) maskColor = 'rgb(0, 64, 0)';
-                    else maskColor = 'rgb(0, 0, 0)';
-                }
-
-                rmCtx.globalCompositeOperation = 'source-over';
-                rmCtx.lineCap = (currentBrushShape === 'SQUARE' && p1.distanceTo(p2) >= 0.1) ? 'butt' : 'round';
-                rmCtx.lineJoin = 'round';
-                rmCtx.strokeStyle = maskColor;
-                rmCtx.fillStyle = maskColor;
-                rmCtx.lineWidth = cRad * 2;
-                rmCtx.beginPath();
-                if (p1.distanceTo(p2) < 0.1) {
-                    if (currentBrushShape === 'SQUARE') {
-                        let cr = cRad * 0.15;
-                        rmCtx.roundRect(pCtx2X - cRad, pCtx2Z - cRad, cRad*2, cRad*2, cr);
-                    } else {
-                        rmCtx.arc(pCtx2X, pCtx2Z, cRad, 0, Math.PI*2);
-                    }
-                    rmCtx.fill();
-                } else {
-                    rmCtx.moveTo(pCtx1X, pCtx1Z);
-                    rmCtx.lineTo(pCtx2X, pCtx2Z);
-                    rmCtx.stroke();
-                }
-                if (window.roughMaskTex) window.roughMaskTex.needsUpdate = true;
-            }
 
             strokeHasModified = true;
             return; // Vi skulpterar inga höjder vid ren målning!
@@ -16770,9 +16693,9 @@
                         }
                         // Clear water alpha mask at this point
                         if(typeof wCtx !== 'undefined') {
-                            let clearX = ((vx + TERRAIN_SIZE/2) / TERRAIN_SIZE) * 4096;
-                            let clearZ = ((vz + TERRAIN_SIZE/2) / TERRAIN_SIZE) * 4096;
-                            let clearR = (radius / TERRAIN_SIZE) * 4096;
+                            let clearX = ((vx + TERRAIN_SIZE/2) / TERRAIN_SIZE) * WATER_MASK_PX;
+                            let clearZ = ((vz + TERRAIN_SIZE/2) / TERRAIN_SIZE) * WATER_MASK_PX;
+                            let clearR = (radius / TERRAIN_SIZE) * WATER_MASK_PX;
                             wCtx.globalCompositeOperation = 'destination-out';
                             wCtx.beginPath();
                             wCtx.arc(clearX, clearZ, clearR * falloff, 0, Math.PI*2);
@@ -16813,7 +16736,7 @@
                 window._terrainChunks.markDirty(p2.x, p2.z, radius);
                 window._terrainChunks.syncDirtyPositions();
             }
-            // the 3D grass follows the ground while the stroke is going on (throttled), not only on release
+            // the tufts and flowers follow the ground: built again a moment after the stroke rests or ends
             if (window._terrainShells && typeof window._terrainShells.queueRegionBounds === 'function') window._terrainShells.queueRegionBounds(minX, maxX, minZ, maxZ);   // the whole corridor from the last pointer position
         }
         
@@ -18263,7 +18186,9 @@ window.triggerExplosion = function(x, y, z) {
                         let baseZ = window.waterBaseZ[tIdx];
                         if (baseZ > -90) {
                             let phase = wArr[vi] * wdx + wArr[vi + 1] * wdy;
-                            wArr[vi + 2] = baseZ + Math.sin(t * 2.5 + phase * 0.3) * amp;
+                            // 0 at the shore, full 6 m out (WaterCore.waveDamp): a moving surface moved the edge on a gentle bank
+                            let damp = window._waterWaveDamp ? window._waterWaveDamp[vi / 3] : 1;
+                            wArr[vi + 2] = baseZ + Math.sin(t * 2.5 + phase * 0.3) * amp * damp;
                         }
                     }
                 }
@@ -18306,7 +18231,7 @@ window.triggerExplosion = function(x, y, z) {
         if (window._terrainShells) window._terrainShells.update(performance.now() / 1000, camera);
 
         // Water Shader: Dynamic wave ripples, sun glitter & planar mirror reflection
-        if (window.waterShaderUniforms && window.waterQuality !== 'OFF') {
+        if (window.waterShaderUniforms && window.waterQualityShown !== 'OFF') {
             let wu = window.waterShaderUniforms;
             wu.uTime.value = now * 0.001;
             let wMph = (typeof window.currentWindMph === 'number') ? window.currentWindMph : 0;
@@ -18327,7 +18252,7 @@ window.triggerExplosion = function(x, y, z) {
                 wu.uSunColor.value.copy(dirLight.color);
             }
 
-            if (window.waterQuality === 'HIGH' && window._planarWaterReflector) {
+            if (window.waterQualityShown === 'HIGH' && window._planarWaterReflector) {
                 window._planarWaterReflector.update(camera);
             }
         }

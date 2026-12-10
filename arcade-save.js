@@ -397,15 +397,8 @@
         }
         let biome = window._cachedBiomeDataUrl;
 
-        if (window._cachedWaterMaskDataUrl === undefined || window._waterMaskDirty) {
-            if (typeof wCtx !== 'undefined' && wCtx.canvas) {
-                window._cachedWaterMaskDataUrl = wCtx.canvas.toDataURL('image/jpeg', 0.8);
-            } else {
-                window._cachedWaterMaskDataUrl = null;
-            }
-            window._waterMaskDirty = false;
-        }
-        let w_mask = window._cachedWaterMaskDataUrl;
+        // the water picture is not saved: it is drawn from the water heights (w_hm) on load, and the server never stored the JPEG copy
+        // (terrain_watermask is not in its INSERT / UPDATE); making it cost a toDataURL of the whole canvas on every save
 
         let fullData = {
             _fullSave: true,
@@ -431,7 +424,6 @@
                 waterType: window.currentWaterType || 'CLEAR'
             },
             terrain_biomemap: biome,
-            terrain_watermask: w_mask,
             theme_data: {
                 collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined,   // the plate's place in a collection (collection-build.js)
                 biomeId: window.ACTIVE_BIOME || 'GLOBAL',
@@ -440,7 +432,9 @@
                 particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0,
                 weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR',
                 enableOrganicNoise: !!window.ENABLE_ORGANIC_NOISE,
-                shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined   // the water tool's "Kantväxter" (arcade-shore.js)
+                shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined,   // the water tool's "Kantväxter" (arcade-shore.js)
+                shoreStyle: window.currentShoreStyle || undefined,   // the water tool's "Strandkant" (arcade-water.js)
+                shoreWidth: window.currentShoreWidth || undefined   // and its "Bredd"
             }
         };
 
@@ -852,7 +846,6 @@
         let hm = Array.from(planeGeo.attributes.position.array).filter((v, i) => i % 3 === 2); 
         let w_hm = window.waterData ? Array.from(window.waterData) : [];
         let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8);
-        let w_mask = (typeof wCtx !== 'undefined') ? wCtx.canvas.toDataURL('image/jpeg', 0.8) : null;
 
         try {
             // Count playable holes (have at least one tee + flag)
@@ -870,12 +863,11 @@
                 trees: dumpTrees,
                 terrain_heightmap: JSON.stringify({ground: hm, water: w_hm, segs: TERRAIN_SEGS, size: window.TERRAIN_SIZE || 600, terrainGrid: window._terrainGridSegs || TERRAIN_SEGS, waterTableLevel: window.waterTableLevel, waterType: window.currentWaterType}),
                 terrain_biomemap: biome,
-                terrain_watermask: w_mask,
                 is_draft: options.isDraft,
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
                 builder_holes: options.isDraft ? undefined : window.serializeHolesFull(),
                 is_range: (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode,
-                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined },
+                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 
