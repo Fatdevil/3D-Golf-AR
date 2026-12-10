@@ -1,0 +1,73 @@
+// The new-course page and how the builder takes it over (new_course.html → arcade.html?autorun=new_build → arcade-load.js):
+// every plate card is a built-in plate with a picture, every mood points at a card of its own world, the builder gives each
+// mood its surroundings, a new plate starts on plain rough, a late /api/biomes answer keeps the chosen season, and the builder
+// has season buttons.
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const root = path.join(__dirname, '..');
+const read = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+let bad = 0;
+function check(name, ok, info) { console.log((ok ? '✅ ' : '❌ ') + name + (ok || info === undefined ? '' : '  → ' + info)); if (!ok) bad++; }
+
+const page = read('new_course.html');
+const load = read('arcade-load.js');
+const arcade = read('arcade.html');
+const i18n = read('i18n.js');
+
+// the page's catalogue and moods, evaluated as they are written
+function block(src, start, end) { const i = src.indexOf(start); const j = src.indexOf(end, i); return src.slice(i, j); }
+const ctx = {};
+vm.runInNewContext(block(page, 'const CATALOG = {', 'const SEASONS = {').replace('const CATALOG', 'this.CATALOG'), ctx);
+vm.runInNewContext(block(page, 'const MOODS = {', 'function selectMood').replace('const MOODS', 'this.MOODS'), ctx);
+const CATALOG = ctx.CATALOG, MOODS = ctx.MOODS;
+check('the catalogue has grass, desert and moon plates', CATALOG && CATALOG.grass.length >= 8 && CATALOG.desert.length >= 6 && CATALOG.moon.length >= 3,
+  CATALOG && [CATALOG.grass.length, CATALOG.desert.length, CATALOG.moon.length].join('/'));
+check('each world starts with its flat plate', CATALOG.grass[0].id === 'flat' && CATALOG.desert[0].id === 'flat_sand' && CATALOG.moon[0].id === 'lunar_flat');
+
+const templates = new Set((load.match(/template === '([a-z_]+)'/g) || []).map(function (m) { return m.slice("template === '".length, -1); }));
+global.window = global.window || {};
+require(path.join(root, 'arcade-plates.js'));
+const Kit = global.window.PlateKit;
+['grass', 'desert', 'moon'].forEach(function (w) {
+  CATALOG[w].forEach(function (v) {
+    check(w + '/' + v.id + ': a built-in plate', templates.has(v.id) || Kit.has(v.id, w));
+    check(w + '/' + v.id + ': a designed plate unless it is the flat one', Kit.has(v.id, w) || /flat/.test(v.id));
+    check(w + '/' + v.id + ': names and texts in Swedish and English', !!(v.name_sv && v.name_en && v.desc_sv && v.desc_en));
+    check(w + '/' + v.id + ': its picture exists', !!v.preview_image && fs.existsSync(path.join(root, v.preview_image)), v.preview_image);
+  });
+});
+
+Object.keys(MOODS).forEach(function (k) {
+  const m = MOODS[k];
+  check('mood ' + k + ': its plate is a card of its world', (CATALOG[m.world] || []).some(function (v) { return v.id === m.variant; }), m.world + '/' + m.variant);
+  check('mood ' + k + ': a card on the page', page.indexOf('data-mood="' + k + '"') >= 0);
+  check('mood ' + k + ': named in Swedish and English', (i18n.match(new RegExp('"mood_' + k + '":', 'g')) || []).length >= 2);
+});
+['links', 'winter', 'moon'].forEach(function (k) { check('the new mood ' + k + ' exists', !!MOODS[k]); });
+check('the moon card is shown', !/id="world-card-moon"[^>]*display:\s*none/.test(page));
+
+// the builder: the surroundings of each earthly mood
+const edges = block(load, 'const MOOD_EDGES = {', '};');
+['forest', 'sea', 'mountain', 'desert', 'links', 'winter'].forEach(function (k) { check('builder: surroundings for ' + k, new RegExp('\\b' + k + ':\\s*\\{').test(edges)); });
+check('builder: links land is a surround choice', (arcade.match(/<option value="linksColor"/g) || []).length === 4);
+check('surround-veg: links land grows a few trees', /'linksColor'\) return 'SPARSE'|groundKey === 'linksColor'/.test(read('arcade-surround-veg.js')));
+
+// a new plate: plain rough (links fescue for Links, snow for winter, waste in the desert)
+const fill = block(load, '// Base ground color re-fill based on biome', 'pCtx.fillRect(0, 0, 4096, 4096)');
+check('a new plate starts on plain rough', /CURRENT_BIOME_CONFIG\.roughColor/.test(fill) && !/let baseColor = [^;]*fescueColor/.test(fill));
+check('the Links mood starts on links fescue', /startMood === 'links'[^;]*linksColor/.test(fill));
+check('a winter plate starts on snow', /WINTER[^\n]*\n?[^\n]*fescueColor/.test(fill));
+
+// the season: a late answer from /api/biomes must not put a chosen winter back to summer
+const fcb = block(arcade, 'fetchCloudBiomes', 'window.fetchCloudAssets();');
+check('a late /api/biomes answer keeps the chosen season', !/changeBiome\('ALL'\)/.test(fcb) && /changeBiome\(window\.ACTIVE_BIOME\)/.test(fcb));
+check('the builder has season buttons', /id="env-season-buttons"/.test(arcade) && /window\.setSeason = function/.test(arcade));
+const setSeason = block(arcade, 'window.setSeason = function', '};');
+check('a season change is marked unsaved before changeBiome saves the draft', setSeason.indexOf('_editRev') >= 0 && setSeason.indexOf('_editRev') < setSeason.indexOf('changeBiome(id)'));
+const restore = block(load, 'window.ACTIVE_BIOME = td.biomeId;', '}');
+check('a reopened course draws its season buttons', /renderSeasonButtons\(\)/.test(restore));
+check('the page asks i18n.js for the language', !/window\.GolfI18n/.test(page) && /window\.getGolfLanguage/.test(page));
+
+console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll new-course checks passed');
+process.exit(bad ? 1 : 0);
