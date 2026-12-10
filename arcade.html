@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=66">
+<link rel="stylesheet" href="arcade.css?v=67">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=68"></script>
+<script src="i18n.js?v=69"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -29,7 +29,7 @@
 <script src="arcade-feature-flags.js"></script>
 <script src="arcade-api-service.js?v=2"></script>
 <script src="ratings.js?v=2"></script>
-<script src="arcade-storage-service.js?v=2"></script>
+<script src="arcade-storage-service.js?v=3"></script>
 <script src="arcade-surface.js?v=2"></script>
 <script src="water-core.js?v=2"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
@@ -543,6 +543,10 @@
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span class="btn-label" data-i18n="ed_publish">Publicera</span>
         </button>
+        <button type="button" id="menu-btn-graphics" onclick="toggleMenu(); window.openGraphicsPanel();">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>
+            <span class="btn-label" data-i18n="menu_graphics">Grafik</span>
+        </button>
         <button type="button" onclick="window.location.href='arcade_hub.html'" style="color:#e2e8f0;">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="btn-label" data-i18n="nav_hub">Tillbaka till Hub</span>
@@ -797,6 +801,24 @@
             if (vb) vb.setAttribute('aria-expanded', open ? 'true' : 'false');
         }
         window.toggleMenu = toggleMenu;
+        // ☰ → Grafik: the device's graphics settings in a panel beside the course, so a change shows as it is made
+        window.openGraphicsPanel = function() {
+            let p = document.getElementById('graphics-panel');
+            if (!p) return;
+            p.hidden = false;
+            let c = p.querySelector('.graphics-panel-close');
+            if (c) c.focus();
+        };
+        window.closeGraphicsPanel = function() {
+            let p = document.getElementById('graphics-panel');
+            if (!p || p.hidden) return;
+            p.hidden = true;
+            let hb = document.getElementById('btn-hamburger');
+            if (hb) hb.focus();
+        };
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') { let p = document.getElementById('graphics-panel'); if (p && !p.hidden) { e.stopPropagation(); window.closeGraphicsPanel(); } }
+        }, true);
         window.toggleViewMenu = toggleViewMenu;
         window.closeTopbarMenus = function() { closeMainMenu(); closeViewMenu(); };
 
@@ -867,8 +889,6 @@
         });
         window.addEventListener('golf_lang_changed', function() {
             window.syncTopbarCourseName();
-            let tb = document.getElementById('left-toolbar');
-            syncProToggleUI(!!(tb && tb.classList.contains('pro-mode')));
         });
         window.formatDistStr = function(meters, dec=1) { return window.useMeters ? (meters).toFixed(dec) + ' m' : (meters * 1.09361).toFixed(dec) + ' yds'; };
         window.formatDistRaw = function(meters, dec=0) { return window.useMeters ? (meters).toFixed(dec) : (meters * 1.09361).toFixed(dec); };
@@ -889,53 +909,8 @@
             toggleMenu();
         };
         
-        function syncProToggleUI(isPro) {
-            let btn = document.getElementById('btn-pro-toggle');
-            if (!btn) return;
-            let lbl = btn.querySelector('.btn-label');
-            if (lbl) lbl.textContent = isPro ? 'PRO' : 'BASIC';
-            else btn.textContent = isPro ? 'PRO' : 'BASIC';
-            btn.setAttribute('aria-pressed', isPro ? 'true' : 'false');
-        }
-        window.toggleProMode = function() {
-            let tb = document.getElementById('left-toolbar');
-            let isPro = tb.classList.toggle('pro-mode');
-            syncProToggleUI(isPro);
-            // Sync pro-mode to sub-tool strips and flyout
-            ['sculpt-subtool-strip', 'objects-subtool-strip', 'left-flyout-toolbar'].forEach(id => {
-                let strip = document.getElementById(id);
-                if (strip) { if (isPro) strip.classList.add('pro-mode'); else strip.classList.remove('pro-mode'); }
-            });
-            ArcadeStorage.setProMode(isPro);
-            // If switching to BASIC and current tool is a pro-tool, fallback to SCULPT (within group) or INSPECT
-            if (!isPro && typeof currentTool !== 'undefined') {
-                let proTools = ['FLATTEN','RAMP','NOISE','SPLINE','RIDGE','FOREST','ERASER','COLORIZE'];
-                if (proTools.includes(currentTool)) {
-                    let sculptFamily = ['FLATTEN','RAMP','RIDGE','NOISE'];
-                    let objectsFamily = ['COLORIZE'];
-                    if (sculptFamily.includes(currentTool)) {
-                        if (typeof setTool === 'function') setTool('SCULPT');
-                    } else if (objectsFamily.includes(currentTool)) {
-                        if (typeof setTool === 'function') setTool('PROPS');
-                    } else {
-                        if (typeof setTool === 'function') setTool('INSPECT');
-                    }
-                }
-            }
-        };
-        // Restore PRO mode from localStorage on boot
         document.addEventListener('DOMContentLoaded', function() {
             if (window.initAutoPerformanceLOD) window.initAutoPerformanceLOD();
-            let isPro = !!ArcadeStorage.getProMode();
-            let tb = document.getElementById('left-toolbar');
-            if (isPro) {
-                if (tb) { tb.classList.add('pro-mode'); }
-                ['sculpt-subtool-strip', 'objects-subtool-strip', 'left-flyout-toolbar'].forEach(id => {
-                    let strip = document.getElementById(id);
-                    if (strip) strip.classList.add('pro-mode');
-                });
-            }
-            syncProToggleUI(isPro);
         });
     </script>
 
@@ -988,13 +963,6 @@
             <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
             <span class="btn-label" data-i18n="tool_env">Miljö</span>
         </button>
-        
-        <div class="toolbar-divider"></div>
-        
-        <button id="btn-pro-toggle" type="button" class="ui-btn-tool" onclick="toggleProMode()" aria-pressed="false" title="Växla mellan grundverktyg och proffsverktyg" data-i18n-title="tip_pro_toggle">
-            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-            <span class="btn-label">BASIC</span>
-        </button>
     </div>
 
     <div id="memory-budget-ui" style="position:absolute; top:20px; right:120px; background:rgba(15,23,42,0.9); padding:8px 15px; border-radius:8px; border:1px solid #475569; display:none; pointer-events:none; z-index:1000; flex-direction:column; align-items:center;">
@@ -1025,7 +993,7 @@
             <button id="flyout-obj-rocks" class="flyout-btn" onclick="selectObjectCategory('ROCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 6.5 10l5.5-3.5 6 3.5 3 8z"/><path d="m6.5 10 3.5 4 4-2"/></svg> <span data-i18n="flyout_obj_rocks">Stenar</span></button>
             <button id="flyout-obj-fences" class="flyout-btn" onclick="selectObjectCategory('FENCES', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V6l1.5-2.5L9 6v15"/><path d="M15 21V6l1.5-2.5L18 6v15"/><path d="M3 10h18"/><path d="M3 16h18"/></svg> <span data-i18n="flyout_obj_fences">Staket & Murar</span></button>
             <button id="flyout-obj-blocks" class="flyout-btn" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggblock</span></button>
-            <button id="flyout-obj-colorize" class="flyout-btn pro-sub" onclick="selectObjectCategory('COLORIZE', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-1-1-1.6-1-2.6 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg> <span data-i18n="flyout_obj_colorize">Färga</span></button>
+            <button id="flyout-obj-colorize" class="flyout-btn" onclick="selectObjectCategory('COLORIZE', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-1-1-1.6-1-2.6 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg> <span data-i18n="flyout_obj_colorize">Färga</span></button>
         </div>
 
         <!-- SCULPT FLYOUT STRIP -->
@@ -1034,10 +1002,10 @@
             <button id="flyout-sculpt-sculpt" class="flyout-btn active" onclick="setTool('SCULPT')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 19c4 0 5-8 10-8s6 8 10 8"/><path d="M12 8V3"/><path d="m9.5 5.5 2.5-2.5 2.5 2.5"/></svg> <span data-i18n="sub_sculpt">Forma</span></button>
             <button id="flyout-sculpt-smooth" class="flyout-btn" onclick="setTool('SMOOTH')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6-3 9 0"/><path d="M3 16h18"/></svg> <span data-i18n="sub_smooth">Jämna ut</span></button>
             <button id="flyout-sculpt-mtn" class="flyout-btn" onclick="setTool('MTN')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 20 6-11 4 6 3-4 5 9z"/></svg> <span data-i18n="sub_mtn">Berg</span></button>
-            <button id="flyout-sculpt-flatten" class="flyout-btn pro-sub" onclick="setTool('FLATTEN')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18"/><path d="M12 4v9"/><path d="m8 10 4 4 4-4"/></svg> <span data-i18n="sub_flatten">Platta till</span></button>
-            <button id="flyout-sculpt-ramp" class="flyout-btn pro-sub" onclick="setTool('RAMP')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18L3 8z"/></svg> <span data-i18n="sub_ramp">Ramp</span></button>
-            <button id="flyout-sculpt-ridge" class="flyout-btn pro-sub" onclick="setTool('RIDGE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h4v-4h4v-4h4V7h6"/></svg> <span data-i18n="sub_ridge">Ås</span></button>
-            <button id="flyout-sculpt-noise" class="flyout-btn pro-sub" onclick="setTool('NOISE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M2 19h20"/></svg> <span data-i18n="sub_noise">Kupering</span></button>
+            <button id="flyout-sculpt-flatten" class="flyout-btn" onclick="setTool('FLATTEN')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18"/><path d="M12 4v9"/><path d="m8 10 4 4 4-4"/></svg> <span data-i18n="sub_flatten">Platta till</span></button>
+            <button id="flyout-sculpt-ramp" class="flyout-btn" onclick="setTool('RAMP')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18L3 8z"/></svg> <span data-i18n="sub_ramp">Ramp</span></button>
+            <button id="flyout-sculpt-ridge" class="flyout-btn" onclick="setTool('RIDGE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h4v-4h4v-4h4V7h6"/></svg> <span data-i18n="sub_ridge">Terrass</span></button>
+            <button id="flyout-sculpt-noise" class="flyout-btn" onclick="setTool('NOISE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M2 19h20"/></svg> <span data-i18n="sub_noise">Kupering</span></button>
         </div>
 
         <!-- HOLES FLYOUT STRIP -->
@@ -1068,24 +1036,12 @@
             <button id="flyout-env-sun" class="flyout-btn active" onclick="selectEnvCategory('SUN', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg> <span data-i18n="flyout_env_sun">Ljus & Tid</span></button>
             <button id="flyout-env-weather" class="flyout-btn" onclick="selectEnvCategory('WEATHER', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16a4 4 0 0 1 .5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17.5 16z"/><path d="m9 19-1 2M13 19l-1 2M17 19l-1 2"/></svg> <span data-i18n="flyout_env_weather">Väder & Vind</span></button>
             <button id="flyout-env-surround" class="flyout-btn" onclick="selectEnvCategory('SURROUND', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/></svg> <span data-i18n="flyout_env_surround">Horisont & Hav</span></button>
-            <button id="flyout-env-grass" class="flyout-btn" onclick="selectEnvCategory('GRASS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c1-5 0-9-2-12"/><path d="M10 20c0-6 1-10 4-14"/><path d="M15 20c0-4 2-7 6-9"/><path d="M2 20h20"/></svg> <span data-i18n="flyout_env_grass">Gräs & Partiklar</span></button>
         </div>
     </div>
 
     <!-- PRO UI: EGENSKAPSPANEL (nu dockad till vänster i #builder-dock-drawer) -->
     <div id="right-toolbar">
         <div id="tab-content-TOOLS" style="display:flex; flex-direction:column; gap:10px;">
-            <!-- SCULPT SUB-TOOL SELECTOR STRIP -->
-            <div id="sculpt-subtool-strip" class="prop-panel" style="display:flex; flex-direction:row; flex-wrap:wrap; gap:4px; padding:8px; justify-content:center; max-width:200px;">
-                <div style="width:100%; text-align:center; color:#64748b; font-size:9px; font-weight:bold; text-transform:uppercase; letter-spacing:1px; margin-bottom:2px;" data-i18n="sculpt_tools_header">Forma terräng</div>
-                <button onclick="setTool('SCULPT')" id="sub-sculpt" class="subtool-btn active"><span>⛰️</span> <span data-i18n="sub_sculpt">Forma</span></button>
-                <button onclick="setTool('SMOOTH')" id="sub-smooth" class="subtool-btn"><span>🧽</span> <span data-i18n="sub_smooth">Jämna ut</span></button>
-                <button onclick="setTool('MTN')" id="sub-mtn" class="subtool-btn"><span>🏔️</span> <span data-i18n="sub_mtn">Berg</span></button>
-                <button onclick="setTool('FLATTEN')" id="sub-flatten" class="subtool-btn pro-sub"><span>📐</span> <span data-i18n="sub_flatten">Platta till</span></button>
-                <button onclick="setTool('RAMP')" id="sub-ramp" class="subtool-btn pro-sub"><span>📉</span> <span data-i18n="sub_ramp">Ramp</span></button>
-                <button onclick="setTool('RIDGE')" id="sub-ridge" class="subtool-btn pro-sub"><span>📊</span> <span data-i18n="sub_ridge">Ås</span></button>
-                <button onclick="setTool('NOISE')" id="sub-noise" class="subtool-btn pro-sub"><span>🌊</span> <span data-i18n="sub_noise">Kupering</span></button>
-            </div>
             <!-- Inställningar för skulptering -->
             <div id="sculpt-settings-group" class="prop-panel" style="display:flex;">
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between; width:100%;"><span data-i18n="tb_brush">Penselstorlek</span> <span id="brush-size-val" class="field-val">6 m</span></label>
@@ -1465,12 +1421,6 @@
             </div>
         </div>
 
-        <!-- OBJECTS SUB-TOOL SELECTOR STRIP -->
-        <div id="objects-subtool-strip" class="prop-panel" style="display:none; flex-direction:row; flex-wrap:wrap; gap:4px; padding:8px; justify-content:center; max-width:200px;">
-            <div style="width:100%; text-align:center; color:#64748b; font-size:9px; font-weight:bold; text-transform:uppercase; letter-spacing:1px; margin-bottom:2px;">Object Tools</div>
-            <button onclick="setTool('PROPS')" id="sub-props" class="subtool-btn active"><span>🌴</span> Props</button>
-            <button onclick="setTool('COLORIZE')" id="sub-colorize" class="subtool-btn pro-sub"><span>🎨</span> Colorize</button>
-        </div>
 
         <!-- Naturväljare / PROPS -->
         <div id="nature-picker-group" class="prop-panel">
@@ -1516,7 +1466,6 @@
                     if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1000);
                 };
             </script>
-            <button type="button" onclick="openBackdropMap()" data-i18n="bd_button" style="width:100%; margin-bottom:6px; background:#1e293b; color:#e2e8f0; border:1px solid #f59e0b; border-radius:6px; padding:6px 8px; font-weight:bold; font-size:11px; cursor:pointer;">🏔️ Bakgrund (berg, hav, båtar)</button>
             <div class="seg" role="group" style="margin-bottom:6px;">
                 <button type="button" id="props-mode-single" onclick="setPropsMode('SINGLE')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_single">🖱️ Enskild</span></button>
                 <button type="button" id="props-mode-brush" onclick="setPropsMode('BRUSH')" class="seg-btn" aria-pressed="false" hidden><span data-i18n="tb_brushmode">🖌️ Pensel</span></button>
@@ -1818,9 +1767,9 @@
                         <button id="sp-links" onclick="setSmartPaintSurface('links')" class="sp-btn" style="background:#a8984e; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_fescue">Fescue</button>
                         <button id="sp-bunker" onclick="setSmartPaintSurface('bunker')" class="sp-btn" style="background:#e0d8a4; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_sand">Sand</button>
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
-                        <button id="sp-water" onclick="setSmartPaintSurface('water')" class="sp-btn" style="background:#38bdf8; color:#0f172a; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="tool_water">Water</button>
                         <button id="sp-ob" onclick="setSmartPaintSurface('ob')" class="sp-btn" style="background:#ef4444; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_ob">OB</button>
                     </div>
+                    <button type="button" id="sp-water-link" class="sp-water-link" onclick="setTool('WATER')" data-i18n="paint_water_link">Vatten? Använd verktyget Vatten →</button>
                     <div style="background:#1e293b; padding:5px 8px; border-radius:6px; margin-bottom:4px;">
                         <div style="display:flex; align-items:center; gap:6px;">
                             <span style="color:#94a3b8; font-size:8px; font-weight:bold; text-transform:uppercase;" data-i18n="sb_custom">Custom:</span>
@@ -2025,6 +1974,7 @@
             <div data-i18n="env_surround_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">
                 Välj vad som möter ögat vid banans kanter. Sparas automatiskt med hålet.
             </div>
+            <button type="button" id="env-backdrop-btn" class="env-backdrop-btn" onclick="openBackdropMap()"><span data-i18n="bd_button">🏔️ Bakgrund (berg, hav, båtar)</span></button>
 
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:4px;">
                 <div>
@@ -2171,99 +2121,14 @@
                 </div>
             </div>
 
-            <!-- the shore is set in the Vatten tool, the water's mirror (a graphics setting of the device) under Gräs & partiklar -->
+            <!-- the shore is set in the Vatten tool, the water's mirror (a graphics setting of the device) in ☰ → Grafik -->
             <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <span style="color:#94a3b8; font-size:12px;" data-i18n="env_water_moved">Strandkanten ställer du in under Vatten, vattenspegeln under Gräs & partiklar.</span>
+                <span style="color:#94a3b8; font-size:12px;" data-i18n="env_water_moved">Strandkanten ställer du in under Vatten, vattenspegeln i menyn ☰ → Grafik.</span>
                 <button type="button" onclick="var b=document.getElementById('tool-water'); if(b) b.click();" style="flex:none; background:transparent; color:#38bdf8; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;" data-i18n="env_water_go">Till Vatten</button>
             </div>
         </div>
 
         <!-- 4. GRÄS & BLOMMOR (målade tuvor) -->
-        <div id="env-grass-group" class="prop-panel" style="display:none; flex-direction:column; gap:10px;">
-            <div style="color:#4ade80; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; border-bottom:1px solid rgba(74,222,128,0.2); padding-bottom:6px;">
-                <span>🌿</span> <span data-i18n="env_grass_header">Gräs & blommor</span>
-            </div>
-
-            <div>
-                <div id="grass-cards-section">
-                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_grass_cards" style="color:#94a3b8; font-size:9px; font-weight:bold;">Målade grästuvor</span></div>
-                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="grass-x-cards-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('cards','0')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-x-cards-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('cards','1')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
-                    <!-- the 2D grass's own amount and height (shown while it is on): the height changes live, the amount when the slider is let go -->
-                    <div id="grass-cards-tuning" style="display:none; margin-top:6px;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_level" style="color:#94a3b8; font-size:9px; font-weight:bold;">2D-gräs: nivå</span></div>
-                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:6px;"><button id="grass-cq-AUTO" data-i18n="env_grass_cards_level_auto" onclick="setGrassCardQuality('AUTO')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Auto</button><button id="grass-cq-LOW" onclick="setGrassCardQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">LOW</button><button id="grass-cq-MED" onclick="setGrassCardQuality('MED')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">MED</button><button id="grass-cq-HIGH" onclick="setGrassCardQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">HIGH</button></div>
-                        <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_rough_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: höjd</span><span id="grass-cards-rough-height-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-rough-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('rough', 'height', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: mängd</span><span id="grass-cards-deep-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-deep-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('deep', 'amount', this.value, false)" onchange="setGrassCardTuning('deep', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: höjd</span><span id="grass-cards-deep-height-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-deep-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:8px;"><span data-i18n="env_grass_cards_semi" style="color:#94a3b8; font-size:9px; font-weight:bold;">Semi-rough (som rough)</span></div>
-                        <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px;"><button id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
-                    </div>
-                </div>
-                <!-- Flowers: meadow flowers in patches in the rough (rendered in Blender: tools/flowers), near the camera; not in autumn, winter, desert -->
-                <div id="flowers-section" style="margin-top:10px; padding-top:8px; border-top:1px solid #334155;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
-                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
-                    <div id="flowers-tuning" style="display:none; margin-top:6px;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_flowers_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: mängd</span><span id="flowers-amount-val" class="field-val">100%</span></div>
-                        <input type="range" id="flowers-amount" min="0" max="3" step="0.25" value="1" oninput="setFlowerTuning('amount', this.value, false)" onchange="setFlowerTuning('amount', this.value, true)" style="width:100%; cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_flowers_size" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: storlek</span><span id="flowers-size-val" class="field-val">100%</span></div>
-                        <input type="range" id="flowers-size" min="0.5" max="2" step="0.05" value="1" oninput="setFlowerTuning('size', this.value, false)" onchange="setFlowerTuning('size', this.value, true)" style="width:100%; cursor:pointer;">
-                    </div>
-                </div>
-            </div>
-
-            <!-- light and colour after the picture is drawn (arcade-post.js): off, grade, grade + bloom -->
-            <div id="post-quality-section" style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
-                <!-- the automatic graphics level (arcade-auto-quality.js): steps the options below down when frames are slow, up when there is room -->
-                <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_auto_q_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">⚡ Automatisk grafik</span></div>
-                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:6px;"><button id="auto-q-0" data-i18n="env_grass_opt_off" onclick="setAutoQuality(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="auto-q-1" data-i18n="env_grass_opt_on" onclick="setAutoQuality(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
-                <div id="auto-q-status" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
-                <div data-i18n="env_auto_q_hint" style="color:#475569; font-size:8px; margin-top:2px; margin-bottom:8px;">Sänker ljus & färg, upplösning, markdetalj, 2D-träd och vattnets spegel när spelet går trögt, och höjer igen när det finns marginal. Ljus & färg och markdetalj som du själv väljer nedan rör den inte.</div>
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
-                </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; margin-top:6px;">
-                    <button id="post-q-off" data-i18n="env_post_off" onclick="setPostQuality('OFF')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button>
-                    <button id="post-q-low" data-i18n="env_post_low" onclick="setPostQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Färg</button>
-                    <button id="post-q-high" data-i18n="env_post_high" onclick="setPostQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Färg + glöd</button>
-                </div>
-                <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
-                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
-                <!-- the water's quality (arcade-water.js setWaterQuality, stored in golf_water_q): the automatic graphics caps the mirror from its level 3 -->
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_water_q" style="color:#94a3b8; font-size:9px; font-weight:bold;">Vatten</span><span id="env-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;"></span></div>
-                <div style="display:grid; grid-template-columns:1fr 1.3fr 1.1fr; gap:4px; margin-top:4px;"><button id="env-refl-btn-off" data-i18n="tb_off" onclick="setWaterQuality('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">Av</button><button id="env-refl-btn-med" data-i18n="tb_sky_gloss" onclick="setWaterQuality('MED')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">💧 Himmel/Glans</button><button id="env-refl-btn-high" data-i18n="tb_true_mirror" onclick="setWaterQuality('HIGH')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">🪞 Äkta spegel</button></div>
-                <div data-i18n="env_water_q_hint" style="color:#475569; font-size:8px; margin-top:4px;">Äkta spegel ritar scenen en gång till. Den automatiska grafiken stänger av den när spelet går trögt och sätter på den igen när det finns marginal.</div>
-            </div>
-
-            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🍂 <span data-i18n="env_particles_label">PARTIKLAR (LÖV & POLLEN)</span></label>
-                    <span id="particle-int-label" style="color:#4ade80; font-size:10px; font-weight:bold;">60%</span>
-                </div>
-                <input type="range" id="set-particle-intensity" min="0" max="1" step="0.05" value="0.6" oninput="if(window.ParticleEngine) { window.ParticleEngine.setIntensity(this.value); document.getElementById('particle-int-label').textContent=Math.round(this.value*100)+'%'; }" style="width:100%; cursor:pointer;">
-                <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
-                    <span data-i18n="env_particles_none">Inga</span><span data-i18n="env_particles_max">Maximalt</span>
-                </div>
-
-                <div style="margin-top:8px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <label style="color:#94a3b8; font-size:10px; font-weight:bold;">📐 <span data-i18n="env_particle_size">PARTIKELSTORLEK</span></label>
-                        <span id="particle-size-label" style="color:#4ade80; font-size:10px; font-weight:bold;">1.0×</span>
-                    </div>
-                    <input type="range" id="set-particle-size" min="0.2" max="4.0" step="0.1" value="1.0" oninput="if(window.ParticleEngine) { window.ParticleEngine.setSize(this.value); document.getElementById('particle-size-label').textContent=parseFloat(this.value).toFixed(1)+'×'; }" style="width:100%; cursor:pointer;">
-                    <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
-                        <span data-i18n="env_particle_tiny">Små</span><span data-i18n="env_particle_huge">Stora</span>
-                    </div>
-                </div>
-            </div>
-        </div>
 
         <!-- === SMART BUILDER / HÅLBYGGARE PANEL (Nivå 3) === -->
         <div id="smart-green-action-panel" class="prop-panel" style="display:none; flex-direction:column; gap:8px; width:280px; max-width:calc(100vw - 20px); box-sizing:border-box;">
@@ -4096,6 +3961,101 @@
     </div>
 
     <!-- CONFIRM MODAL -->
+    <!-- GRAFIK: the device's graphics settings (all stored in localStorage, none saved with the course), opened from the menu -->
+    <div id="graphics-panel" class="graphics-panel" role="dialog" aria-modal="false" aria-labelledby="graphics-panel-title" hidden>
+        <div class="graphics-panel-head">
+            <div>
+                <div id="graphics-panel-title" class="graphics-panel-title" data-i18n="gfx_title">Grafik</div>
+                <div class="graphics-panel-sub" data-i18n="gfx_sub">Gäller den här enheten, sparas inte med banan.</div>
+            </div>
+            <button type="button" class="graphics-panel-close" onclick="closeGraphicsPanel()" data-i18n-title="gfx_close" data-i18n-aria="gfx_close" title="Stäng" aria-label="Stäng">×</button>
+        </div>
+        <div class="graphics-panel-body">
+            <div style="color:#4ade80; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; border-bottom:1px solid rgba(74,222,128,0.2); padding-bottom:6px;">
+                <span>🌿</span> <span data-i18n="env_grass_header">Gräs & blommor</span>
+            </div>
+
+            <div>
+                <div id="grass-cards-section">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_grass_cards" style="color:#94a3b8; font-size:9px; font-weight:bold;">Målade grästuvor</span></div>
+                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="grass-x-cards-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('cards','0')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-x-cards-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('cards','1')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                    <!-- the 2D grass's own amount and height (shown while it is on): the height changes live, the amount when the slider is let go -->
+                    <div id="grass-cards-tuning" style="display:none; margin-top:6px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_level" style="color:#94a3b8; font-size:9px; font-weight:bold;">2D-gräs: nivå</span></div>
+                        <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:6px;"><button id="grass-cq-AUTO" data-i18n="env_grass_cards_level_auto" onclick="setGrassCardQuality('AUTO')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Auto</button><button id="grass-cq-LOW" onclick="setGrassCardQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">LOW</button><button id="grass-cq-MED" onclick="setGrassCardQuality('MED')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">MED</button><button id="grass-cq-HIGH" onclick="setGrassCardQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">HIGH</button></div>
+                        <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_rough_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: höjd</span><span id="grass-cards-rough-height-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-rough-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('rough', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: mängd</span><span id="grass-cards-deep-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-deep-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('deep', 'amount', this.value, false)" onchange="setGrassCardTuning('deep', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: höjd</span><span id="grass-cards-deep-height-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-deep-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:8px;"><span data-i18n="env_grass_cards_semi" style="color:#94a3b8; font-size:9px; font-weight:bold;">Semi-rough (som rough)</span></div>
+                        <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px;"><button id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                    </div>
+                </div>
+                <!-- Flowers: meadow flowers in patches in the rough (rendered in Blender: tools/flowers), near the camera; not in autumn, winter, desert -->
+                <div id="flowers-section" style="margin-top:10px; padding-top:8px; border-top:1px solid #334155;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
+                    <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                    <div id="flowers-tuning" style="display:none; margin-top:6px;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_flowers_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: mängd</span><span id="flowers-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="flowers-amount" min="0" max="3" step="0.25" value="1" oninput="setFlowerTuning('amount', this.value, false)" onchange="setFlowerTuning('amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_flowers_size" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor: storlek</span><span id="flowers-size-val" class="field-val">100%</span></div>
+                        <input type="range" id="flowers-size" min="0.5" max="2" step="0.05" value="1" oninput="setFlowerTuning('size', this.value, false)" onchange="setFlowerTuning('size', this.value, true)" style="width:100%; cursor:pointer;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- light and colour after the picture is drawn (arcade-post.js): off, grade, grade + bloom -->
+            <div id="post-quality-section" style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
+                <!-- the automatic graphics level (arcade-auto-quality.js): steps the options below down when frames are slow, up when there is room -->
+                <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_auto_q_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">⚡ Automatisk grafik</span></div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:6px;"><button id="auto-q-0" data-i18n="env_grass_opt_off" onclick="setAutoQuality(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="auto-q-1" data-i18n="env_grass_opt_on" onclick="setAutoQuality(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                <div id="auto-q-status" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
+                <div data-i18n="env_auto_q_hint" style="color:#475569; font-size:8px; margin-top:2px; margin-bottom:8px;">Sänker ljus & färg, upplösning, markdetalj, 2D-träd och vattnets spegel när spelet går trögt, och höjer igen när det finns marginal. Ljus & färg och markdetalj som du själv väljer nedan rör den inte.</div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; margin-top:6px;">
+                    <button id="post-q-off" data-i18n="env_post_off" onclick="setPostQuality('OFF')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button>
+                    <button id="post-q-low" data-i18n="env_post_low" onclick="setPostQuality('LOW')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Färg</button>
+                    <button id="post-q-high" data-i18n="env_post_high" onclick="setPostQuality('HIGH')" style="background:#334155; color:#94a3b8; border:none; padding:6px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Färg + glöd</button>
+                </div>
+                <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
+                <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:4px;"><button id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Av</button><button id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)" style="background:#334155; color:#94a3b8; border:none; padding:5px 2px; font-size:10px; border-radius:6px; font-weight:bold; cursor:pointer;">På</button></div>
+                <!-- the water's quality (arcade-water.js setWaterQuality, stored in golf_water_q): the automatic graphics caps the mirror from its level 3 -->
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_water_q" style="color:#94a3b8; font-size:9px; font-weight:bold;">Vatten</span><span id="env-refl-badge" style="color:#38bdf8; font-size:9px; font-weight:bold;"></span></div>
+                <div style="display:grid; grid-template-columns:1fr 1.3fr 1.1fr; gap:4px; margin-top:4px;"><button id="env-refl-btn-off" data-i18n="tb_off" onclick="setWaterQuality('OFF')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">Av</button><button id="env-refl-btn-med" data-i18n="tb_sky_gloss" onclick="setWaterQuality('MED')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">💧 Himmel/Glans</button><button id="env-refl-btn-high" data-i18n="tb_true_mirror" onclick="setWaterQuality('HIGH')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; padding:5px 2px; font-size:10px; border-radius:6px; cursor:pointer;">🪞 Äkta spegel</button></div>
+                <div data-i18n="env_water_q_hint" style="color:#475569; font-size:8px; margin-top:4px;">Äkta spegel ritar scenen en gång till. Den automatiska grafiken stänger av den när spelet går trögt och sätter på den igen när det finns marginal.</div>
+            </div>
+
+            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🍂 <span data-i18n="env_particles_label">PARTIKLAR (LÖV & POLLEN)</span></label>
+                    <span id="particle-int-label" style="color:#4ade80; font-size:10px; font-weight:bold;">60%</span>
+                </div>
+                <input type="range" id="set-particle-intensity" min="0" max="1" step="0.05" value="0.6" oninput="if(window.ParticleEngine) { window.ParticleEngine.setIntensity(this.value); document.getElementById('particle-int-label').textContent=Math.round(this.value*100)+'%'; }" style="width:100%; cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
+                    <span data-i18n="env_particles_none">Inga</span><span data-i18n="env_particles_max">Maximalt</span>
+                </div>
+
+                <div style="margin-top:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                        <label style="color:#94a3b8; font-size:10px; font-weight:bold;">📐 <span data-i18n="env_particle_size">PARTIKELSTORLEK</span></label>
+                        <span id="particle-size-label" style="color:#4ade80; font-size:10px; font-weight:bold;">1.0×</span>
+                    </div>
+                    <input type="range" id="set-particle-size" min="0.2" max="4.0" step="0.1" value="1.0" oninput="if(window.ParticleEngine) { window.ParticleEngine.setSize(this.value); document.getElementById('particle-size-label').textContent=parseFloat(this.value).toFixed(1)+'×'; }" style="width:100%; cursor:pointer;">
+                    <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
+                        <span data-i18n="env_particle_tiny">Små</span><span data-i18n="env_particle_huge">Stora</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
     <div id="confirm-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; align-items:center; justify-content:center; pointer-events:auto;">
         <div style="background:#1e293b; padding:30px; border-radius:20px; border:2px solid #ef4444; width:400px; text-align:center; box-shadow: 0 10px 40px rgba(239,68,68,0.3);">
             <h2 style="color:#fff; margin-top:0; font-weight:900; font-size:24px;">⚠️ CLEAR ALL?</h2>
@@ -5538,6 +5498,7 @@
 
     window._activeEnvCategory = 'SUN';
     window.selectEnvCategory = function(cat, el) {
+        if (cat === 'GRASS') { window.openGraphicsPanel(); return; }   // the old tab: its settings are the device's, in ☰ → Grafik
         window._activeEnvCategory = cat;
         document.querySelectorAll('#flyout-env-strip .flyout-btn').forEach(b => b.classList.remove('active'));
         if (el) {
@@ -5554,7 +5515,6 @@
         safeSetDisplay('env-sun-group', (cat === 'SUN') ? 'flex' : 'none');
         safeSetDisplay('env-weather-group', (cat === 'WEATHER') ? 'flex' : 'none');
         safeSetDisplay('env-surround-group', (cat === 'SURROUND') ? 'flex' : 'none');
-        safeSetDisplay('env-grass-group', (cat === 'GRASS') ? 'flex' : 'none');
     };
 
     window.selectHoleComponent = function(type, el) {
@@ -14554,11 +14514,6 @@
             if (leftFlyout) leftFlyout.style.display = 'none';
         }
 
-        // Hide legacy right-toolbar strips
-        let sculptSubStrip = document.getElementById('sculpt-subtool-strip');
-        if (sculptSubStrip) sculptSubStrip.style.display = 'none';
-        let objectsSubStrip = document.getElementById('objects-subtool-strip');
-        if (objectsSubStrip) objectsSubStrip.style.display = 'none';
         
         safeSetDisplay('color-picker-group', (toolName === 'BLOCK') ? 'flex' : 'none');
         safeSetDisplay('nature-picker-group', (toolName === 'PROPS') ? 'flex' : 'none');
@@ -14583,7 +14538,6 @@
         safeSetDisplay('env-sun-group', (toolName === 'ENV' && window._activeEnvCategory === 'SUN') ? 'flex' : 'none');
         safeSetDisplay('env-weather-group', (toolName === 'ENV' && window._activeEnvCategory === 'WEATHER') ? 'flex' : 'none');
         safeSetDisplay('env-surround-group', (toolName === 'ENV' && window._activeEnvCategory === 'SURROUND') ? 'flex' : 'none');
-        safeSetDisplay('env-grass-group', (toolName === 'ENV' && window._activeEnvCategory === 'GRASS') ? 'flex' : 'none');
         
         // Auto-switch right toolbar to TOOLS tab so the user sees the active tool settings
         if (window.switchRightTab) window.switchRightTab('TOOLS');
@@ -14635,7 +14589,7 @@
         const tap = touchUI ? H('Tryck', 'Tap') : H('Vänsterklick', 'Left click');
         const eraseByTool = H('Ta bort: <b>Suddverktyget i toppmenyn</b>', 'Remove: <b>the Eraser in the top bar</b>');
         if (toolName === 'INSPECT') hintHtml = H('<b>Markera</b>: titta runt utan att ändra banan', '<b>Select</b>: look around without changing the course');
-        else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder, horisont och gräskvalitet', '<b>Environment</b>: light, weather, horizon and grass quality');
+        else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder och horisont. Grafiken finns i menyn ☰', '<b>Environment</b>: light, weather and horizon. Graphics are in the ☰ menu');
         else if (toolName === 'BLOCK') hintHtml = touchUI ? tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + eraseByTool
             : tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + H('Högerklick: <b>Ta bort</b>', 'Right click: <b>Remove</b>');
         else if (toolName === 'PROPS') hintHtml = touchUI ? tap + ': <b>' + H('Placera objekt', 'Place an object') + '</b><br>' + eraseByTool
@@ -14677,7 +14631,7 @@
                     `Left click: <b>Place a point</b><br>Right click: <b>Remove the last point</b><br>Place at least 3 points, then click Create ${typeNameEn}`);
             }
         }
-        else if (toolName === 'RIDGE') hintHtml = hold + ': <b>' + H('Dra en ås eller terrass över terrängen', 'Draw a ridge or tier across the terrain') + '</b>';
+        else if (toolName === 'RIDGE') hintHtml = hold + ': <b>' + H('Dra en kant: höjer ena sidan, sänker den andra', 'Draw an edge: raises one side, lowers the other') + '</b>';
         else if (toolName === 'MEASURE') hintHtml = touchUI
             ? H('Tryck: <b>Placera linje</b> (1:a = start, 2:a = slut) högst 20<br>Ta bort: <b>ÅNGRA SENASTE eller RENSA ALLA i rutan ovanför</b>',
                 'Tap: <b>Place a line</b> (1st = start, 2nd = end) up to 20<br>Remove: <b>UNDO LAST or CLEAR ALL in the box above</b>')
@@ -16437,7 +16391,7 @@
         let radius = currentBrushSize;
         // a pen presses harder or lighter (Apple Pencil, drawing tablets); mouse and finger always work at full strength
         let penScale = (window._penPressure != null) ? (0.15 + 0.85 * window._penPressure) : 1.0;
-        // the strength every terrain tool works from (Forma, Jämna ut, Platta till, Ås), with the pen's pressure in it
+        // the strength every terrain tool works from (Forma, Jämna ut, Platta till, Terrass), with the pen's pressure in it
         let toolStrength = (window.sculptStrength || 0.02) * penScale;
         let strength = toolStrength * sculptDirection * dtScale; 
         
@@ -19580,10 +19534,10 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=11"></script>
 <script src="bunker-studio.js?v=6"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=80"></script>
+<script src="smart-builder.js?v=81"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=8"></script>
-<script src="dock-icons.js?v=4"></script>
+<script src="builder-commands.js?v=9"></script>
+<script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=6"></script>
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>

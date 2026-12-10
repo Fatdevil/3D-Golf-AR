@@ -153,7 +153,6 @@
             "tip_tool_water": "Create lakes and water hazards",
             "tip_tool_props": "Place trees, bushes, rocks, fences and decorations",
             "tip_tool_env": "Sky, weather, light and the horizon around the course",
-            "tip_pro_toggle": "Switch between basic and pro tools",
             "tip_menu": "Menu & settings",
             "tip_undo": "Undo the last change (Cmd+Z / Ctrl+Z)",
             "aria_undo": "Undo",
@@ -287,7 +286,7 @@
             "tb_cat_blocks": "🧱 Blocks",
             "tb_freehand": "🧱 Freehand blocks",
             "tb_freehand_d": "Build your own structures, obstacles and walls directly with 3D cubes.",
-            "env_water_moved": "The shore is set under Water, the water's mirror under Grass & particles.", "env_water_go": "Go to Water",
+            "env_water_moved": "The shore is set under Water, the water's mirror in the menu ☰ → Graphics.", "env_water_go": "Go to Water",
             "gs_pin_zones": "Show pin spots", "gs_tp_title": "Test putt", "gs_tp_clear": "Remove all balls", "gs_tp_soft": "Soft green", "gs_tp_club": "Club green", "gs_tp_fast": "Fast green", "gs_tp_tour": "Tour green",
             "menu_test_hole": "Test this hole",
             "menu_redo": "Redo", "menu_eraser": "Eraser", "menu_search": "Search tools",
@@ -391,7 +390,9 @@
             "mtn_hill_done": "⛰️ Hill built!",
             "sub_flatten": "Flatten",
             "sub_ramp": "Ramp",
-            "sub_ridge": "Ridge",
+            "sub_ridge": "Terrace",
+            "paint_water_link": "Water? Use the Water tool →",
+            "menu_graphics": "Graphics", "gfx_title": "Graphics", "gfx_sub": "Applies to this device, not saved with the course.", "gfx_close": "Close",
             "sub_noise": "Noise",
 
             // Flyout Navigation
@@ -407,7 +408,6 @@
             "flyout_env_sun": "Light & Time",
             "flyout_env_weather": "Weather & Wind",
             "flyout_env_surround": "Horizon & Ocean",
-            "flyout_env_grass": "Grass & Particles",
 
             // Environment Panels
             "env_sun_header": "Lighting & Time of Day",
@@ -1043,7 +1043,6 @@
             "tip_tool_water": "Skapa sjöar och vattenhinder",
             "tip_tool_props": "Placera träd, buskar, stenar, staket och dekor",
             "tip_tool_env": "Himmel, väder, ljus och horisonten runt banan",
-            "tip_pro_toggle": "Växla mellan grundverktyg och proffsverktyg",
             "tip_menu": "Meny & Inställningar",
             "tip_undo": "Ångra senaste ändring (Cmd+Z / Ctrl+Z)",
             "aria_undo": "Ångra",
@@ -1177,7 +1176,7 @@
             "tb_cat_blocks": "🧱 Byggblock",
             "tb_freehand": "🧱 Frihandsblock",
             "tb_freehand_d": "Bygg egna strukturer, hinder och väggar direkt med 3D-kuber.",
-            "env_water_moved": "Strandkanten ställer du in under Vatten, vattenspegeln under Gräs & partiklar.", "env_water_go": "Till Vatten",
+            "env_water_moved": "Strandkanten ställer du in under Vatten, vattenspegeln i menyn ☰ → Grafik.", "env_water_go": "Till Vatten",
             "gs_pin_zones": "Visa flaggplatser", "gs_tp_title": "Testputt", "gs_tp_clear": "Ta bort alla bollar", "gs_tp_soft": "Mjuk green", "gs_tp_club": "Klubbgreen", "gs_tp_fast": "Snabb green", "gs_tp_tour": "Tourgreen",
             "menu_test_hole": "Testa det här hålet",
             "menu_redo": "Gör om", "menu_eraser": "Suddverktyg", "menu_search": "Sök verktyg",
@@ -1281,7 +1280,9 @@
             "mtn_hill_done": "⛰️ Kulle byggd!",
             "sub_flatten": "Platta till",
             "sub_ramp": "Ramp",
-            "sub_ridge": "Ås",
+            "sub_ridge": "Terrass",
+            "paint_water_link": "Vatten? Använd verktyget Vatten →",
+            "menu_graphics": "Grafik", "gfx_title": "Grafik", "gfx_sub": "Gäller den här enheten, sparas inte med banan.", "gfx_close": "Stäng",
             "sub_noise": "Kupering",
 
             // Flyout Navigation
@@ -1297,7 +1298,6 @@
             "flyout_env_sun": "Ljus & Tid",
             "flyout_env_weather": "Väder & Vind",
             "flyout_env_surround": "Horisont & Hav",
-            "flyout_env_grass": "Gräs & Partiklar",
 
             // Environment Panels
             "env_sun_header": "Ljus & Tid på dygnet",

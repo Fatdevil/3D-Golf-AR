@@ -132,7 +132,7 @@
     }
 
     // the dock and the hint box, now and whenever their text changes
-    const ROOTS = ['builder-dock-scroll', 'tool-hints'];
+    const ROOTS = ['builder-dock-scroll', 'tool-hints', 'graphics-panel'];
     let pending = new Set(), queued = false;
     function flush() {
         queued = false;

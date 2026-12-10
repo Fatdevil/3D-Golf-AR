@@ -11,19 +11,10 @@ window.ArcadeStorage = {
 
     // ----- KEYS -----
     KEYS: {
-        PRO_MODE:       'arcade_pro_mode',
         HUD_PREFS:      'golf_os_hud_prefs',
         CUSTOM_LEVEL:   'arcade_custom_level',
         CUSTOM_LEVEL_Z: 'arcade_custom_level_z',
         MY_DRAFTS:      'golf_os_my_drafts',
-    },
-
-    // ----- PRO MODE -----
-    getProMode() {
-        return localStorage.getItem(this.KEYS.PRO_MODE) === '1';
-    },
-    setProMode(enabled) {
-        localStorage.setItem(this.KEYS.PRO_MODE, enabled ? '1' : '0');
     },
 
     // ----- HUD PREFERENCES -----
