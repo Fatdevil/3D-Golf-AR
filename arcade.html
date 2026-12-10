@@ -6756,7 +6756,12 @@
     if (uToonWorld > 0.5) {
         vec3 tSunW = normalize((vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz);   // view -> world (the inverse rotation)
         float tRel = dot(normalize(vTerrN), tSunW) - tSunW.y;
-        gl_FragColor.rgb *= 1.0 + clamp(tRel * 6.5, -0.25, 0.14);   // less light than shade: a slope toward the sun must not glow
+        float tRl = clamp(tRel * 6.5, -0.25, 0.14);   // less light than shade: a slope toward the sun must not glow
+        // the painted sand (PAINTED SAND): its bowl in flat steps, a lit band, a mid shade and a deep cool shade, not a soft smudge
+        float tRs = smoothstep(0.03, 0.06, tRl) * 0.1 - smoothstep(-0.03, -0.06, tRl) * 0.1 - smoothstep(-0.13, -0.16, tRl) * 0.1;
+        tRl = mix(tRl, tRs, gSandLook);
+        gl_FragColor.rgb *= 1.0 + tRl;
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.05), gSandLook * smoothstep(-0.02, -0.08, tRl));
     }
     #endif
     #include <tonemapping_fragment>`;
@@ -6898,6 +6903,7 @@
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <map_fragment>`,
             `
+            float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
             #ifdef USE_MAP
                 vec4 rawColor = texture2D( map, vUv );
                 if (uPlayMode > 0.5) {
@@ -6998,8 +7004,48 @@
                     pAmp *= 1.0 - 0.5 * gFair;   // on the fairway half: a light field on a light mowing stripe read as a glowing patch
                     tc *= 1.0 + pStep * pAmp * 2.0 + dabs;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
-                    tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(1.15, 0.95, gFair));
+                    tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
+                    // PAINTED SAND (2026-12): the sand was a flat pale lemon that glowed from the tee (the ground's extra saturation and the
+                    // sun pulled the palette's pale beige toward yellow) with nothing painted in it. Now, only in how it is drawn (the map's
+                    // sand colour, which the lie is read from, is untouched):
+                    //   the tone: a warm sand a little less yellow and a little darker than the palette (a warm sand only: the grey and white
+                    //     sands of the snowy worlds and the moon keep theirs)
+                    //   painted fields: soft patches of 4-10 m in two flat steps, a warm light one and a cool shaded one
+                    //   rake lines: rows of furrows about 28 cm apart that bend slowly across the bunker, a dark furrow and a light crest in
+                    //     flat steps, near the camera only (they fade out before they can shimmer); none on the moon
+                    //   a fine grain of light and dark flecks close up
+                    //   the bowl's relief in flat painted steps with a cool shade (gSandLook -> GROUND_RELIEF_GLSL)
+                    if (gSand > 0.5) {
+                        vec3 sc0 = uGdCols[4];
+                        float sWarm = clamp((sc0.r - sc0.b) * 4.0, 0.0, 1.0) * (1.0 - uMoonGround);
+                        gSandLook = 1.0;
+                        vec3 sd = diffuseColor.rgb;
+                        float sL = dot(sd, vec3(0.299, 0.587, 0.114));
+                        sd = mix(sd, (vec3(sL) + (sd - vec3(sL)) * 0.86) * vec3(1.0, 0.985, 1.0) * 0.93, sWarm);
+                        // the fields
+                        vec2 sq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+                        sq += (vec2(gdNoise(gp * 0.09 + 13.0), gdNoise(gp * 0.09 + 29.0)) - 0.5) * 3.0;
+                        float sf = gdNoise(sq * 0.16) * 0.7 + gdNoise(sq * 0.45 + 5.0) * 0.3;
+                        float sHi = smoothstep(0.58, 0.64, sf), sLo = smoothstep(0.40, 0.34, sf);
+                        sd *= 1.0 + sHi * 0.03;
+                        sd = mix(sd, sd * vec3(0.93, 0.945, 0.99), sLo * 0.6);
+                        // the rake lines: a slowly bending coordinate across the rows (one direction per bunker area, warped by about 0.5 m)
+                        float rA = 0.7 + (gdNoise(gp * 0.025 + 71.0) - 0.5) * 1.4;
+                        float ru = dot(gp, vec2(cos(rA), sin(rA))) + (gdNoise(gp * 0.21 + 3.0) - 0.5) * 1.1 + (gdNoise(gp * 1.3 + 9.0) - 0.5) * 0.07;
+                        float rw = fract(ru / 0.28);
+                        float rFade = (1.0 - smoothstep(0.012, 0.045, pxm)) * (1.0 - uMoonGround);
+                        float rBreak = smoothstep(0.3, 0.5, gdNoise(gp * 0.55 + 17.0)) * (0.55 + 0.45 * gdNoise(gp * 2.1 + 23.0));   // the rake lifted here and there: rows break off
+                        float rFur = (1.0 - smoothstep(0.1, 0.18, abs(rw - 0.5))) * rBreak;  // the furrow
+                        float rCrest = (1.0 - smoothstep(0.06, 0.13, abs(rw - 0.25))) * rBreak; // its lit crest
+                        sd = mix(sd, sd * vec3(0.92, 0.93, 0.98), rFur * rFade * 0.6);
+                        sd *= 1.0 + rCrest * rFade * 0.03;
+                        // the grain
+                        float sg = gdNoise(gp * 11.0 + 7.0) * 0.6 + gdNoise(gp * 26.0) * 0.4;
+                        float gF = 1.0 - smoothstep(0.02, 0.07, pxm);
+                        sd *= 1.0 + (smoothstep(0.66, 0.7, sg) * 0.03 - smoothstep(0.34, 0.3, sg) * 0.035) * gF;
+                        diffuseColor.rgb = sd;
+                    }
                     // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
                     // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
                     // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:

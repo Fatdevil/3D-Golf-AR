@@ -653,6 +653,15 @@ Bunkern ser grävd ut i gräset: innanför kanten ligger en smal jordkant och en
 - **Sandens form** (djup, kanthöjd) styrs av bunkerverktyget (`applyBunkerPipeline`, `lipHeight`). Det här är bara målningen.
 - Testas av `tests/test_bunker_lip.js`.
 
+### Målad sand i bunkern (markshadern i `arcade.html`, PAINTED SAND, 2026-12)
+Sanden var en platt, citrongul yta som nästan lyste från tee. Markens extra mättnad (×1,15) och solljuset drog palettens ljusbeige `#e0d8a4` mot gult, och inget var målat i den. Nu ändras bara hur sanden ritas, i toon-världen. Kartans sandfärg, som underlaget läses ur, är orörd.
+- **Tonen:** sanden får ingen extra mättnad. En varm sand blir lite mindre gul (86 % mättnad) och lite mörkare (×0,93). Grå och vita sander (snövärldarna, `#cbd5e1`/`#e2e8f0`) och månen behåller sin ton (`sWarm` från palettens rött minus blått).
+- **Målade fält:** mjuka partier på 4–10 m i två platta steg, ett varmt ljust (+3 %) och ett svalt skuggat.
+- **Krattspår:** rader med ca 28 cm mellanrum som böjer sig långsamt över bunkern (riktningen varierar över ca 40 m och slingrar ±0,5 m). En mörk fåra och en ljus kam i platta steg. Raderna bryts här och där, där krattan lyfts. De syns bara nära kameran och tonas ut innan de kan flimra (pixelstorlek 1,2–4,5 cm). Inga på månen.
+- **Korn:** fina ljusa och mörka prickar på nära håll.
+- **Skålens relief i platta steg:** `gSandLook` (deklarerad före `map_fragment`) säger åt `GROUND_RELIEF_GLSL` att dela sandens lutning mot solen i steg i stället för en mjuk gradient: ett ljust band (+10 %), en mellanskugga (−10 %) och en djup skugga (−20 %), den svala skuggan blåaktig. Skålen läses som målad, inte som en suddig fläck.
+- **Bedömt på referenshål 2** (`VIEWS=bunker,bunkerclose,bunkerhigh,approach REF=REFHOLE2 node tools/reference-hole/shoot.js <mapp> <etikett>`; vyerna `bunker` 14 m från fairwaysidan, `bunkerclose` 5 m och `bunkerhigh` snett uppifrån är nya i `shoot.js`, liksom `VIEWS` för att bara ta vissa vyer). Från inspelet syns bunkrarna fortfarande tydligt, som varm sand i stället för gula fläckar.
+
 ### Greenen är underlag för bunkrar och tees (`smart-builder.js` `holdUpperLayersForGreen`, 2026-12)
 Bunkrar och tee-rutor sparar marken under sig (`origHeights`) och lägger sin grävning eller sitt plan ovanpå. När greenen görs om skriver `restoreGreenBase` tillbaka sin sparade mark ända ut till 11 m från greenkanten (blandning + 3 m). En bunker inom det avståndet tappade då sin grävning på greenens sida av linjen men behöll den på andra sidan, och det blev en klippa tvärs över sanden.
 
