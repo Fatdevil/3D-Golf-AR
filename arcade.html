@@ -7979,7 +7979,7 @@
 </script>
 <script src="arcade-water.js?v=9"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
-<script src="arcade-shore.js?v=5"></script>
+<script src="arcade-shore.js?v=6"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -12157,7 +12157,7 @@
                 if (dc) {
                     for (let i = 0; i < dc.length; i++) {
                         const o = dc[i], ddx = o.x - threeX, ddz = o.z - threeZ;
-                        if (ddx * ddx + ddz * ddz > 9) continue;   // (no decor hitbox is wider than 3 m: a cheap reject first)
+                        if (ddx * ddx + ddz * ddz > (o._hitR2 || 9)) continue;   // (a cheap reject first: its own scaled reach, arcade-shore.js)
                         let hit = window.propHitAt(o, threeX, threeZ, z);
                         if (hit) return hit;
                     }

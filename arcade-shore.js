@@ -87,6 +87,13 @@
             const t = o.surfaceAt ? o.surfaceAt(x, z) : null;
             return !(t && NO_GO[t]);
         };
+        // the whole disc round a point, probed every 2 m (the five points alone missed a narrow or slanted fairway in between)
+        const clearAround = function (x, z, r) {
+            for (let dz = -r; dz <= r; dz += 2) for (let dx = -r; dx <= r; dx += 2) {
+                if (dx * dx + dz * dz <= r * r && !clear(x + dx, z + dz)) return false;
+            }
+            return true;
+        };
         const out = [], count = { reed: 0, lily: 0, stone: 0, palm: 0 };
         const reedThr = lvl === 2 ? 0.34 : 0.48, reedP = lvl === 2 ? 0.95 : 0.8;
         const lilyThr = lvl === 2 ? 0.45 : 0.55, lilyP = lvl === 2 ? 0.3 : 0.18;
@@ -98,7 +105,7 @@
                 // the desert: palms in groves on the land round the water (an oasis), 4.5-10 m back from the edge, kept 8 m clear of play
                 if (o.desert && !wet[s] && d >= 3 && d <= 7 && count.palm < MAX.palm && noise(sx * sstep, sz * sstep, 26, 21) > 0.52 && hash(sx, sz, 22) < (lvl === 2 ? 0.07 : 0.045)) {
                     const px = -half + Math.min(segs, sx * k) * step + (hash(sx, sz, 23) - 0.5) * sstep, pz = -half + Math.min(segs, sz * k) * step + (hash(sx, sz, 24) - 0.5) * sstep;
-                    if (clear(px, pz) && clear(px + 8, pz) && clear(px - 8, pz) && clear(px, pz + 8) && clear(px, pz - 8)) {
+                    if (clearAround(px, pz, 8)) {
                         out.push({ type: 'shore_palm', x: px, z: pz, y: groundAt(px, pz), scale: 0.8 + 0.45 * hash(sx, sz, 25), rot: hash(sx, sz, 26) * 6.283 });
                         count.palm++;
                     }
@@ -186,7 +193,12 @@
         root.shoreDecor = list;
         const reg = root.ASSET_REGISTRY || {};
         // the decor that is hard to the ball (the waste's cacti): the collision callback looks only through these
+        // (each with how far its hitbox reaches, scaled: the collision callback's cheap reject; a palm's crown reaches ~3.7 m x scale)
         root._decorColliders = list.filter(function (t) { const d = reg[t.type]; return !!(d && d.physics && d.physics.type); });
+        root._decorColliders.forEach(function (t) {
+            const ph = reg[t.type].physics, r = Math.max(ph.reach || 0, ph.radius || 0, 3) * (t.scale || 1) + 0.5;
+            t._hitR2 = r * r;
+        });
         TYPES.concat(root.WasteDecor ? root.WasteDecor.TYPES : []).forEach(function (type) {
             if (!reg[type]) return;
             const used = list.some(function (t) { return t.type === type; });
