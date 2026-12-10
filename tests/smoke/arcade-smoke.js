@@ -2023,19 +2023,29 @@ function serve() {
       return { mode: appMode, far: far, shadows: shadows };
     });
     const beforeBelt = beltErrors.length;
+    // the belt is built when its tree models are loaded (it tries again every 1.5 s while one is loading, up to 30 s): wait for the
+    // build, not a fixed time (CI's software rendering is slow), and keep its status for the report
+    const beltBuilt = async function () {
+      const t = Date.now();
+      await pb.waitForFunction(function () { return window.SurroundVeg.count() > 0; }, null, { timeout: 60000, polling: 250 }).catch(function () {});
+      return Date.now() - t;
+    };
     await pb.evaluate(function () { window.SurroundVeg.setSide('N', 'CUSTOM'); window.SurroundVeg.toggleCustom('zz_belt'); });
-    await pb.waitForTimeout(3000);
+    const beltWait1 = await beltBuilt();
+    await pb.waitForTimeout(500);
     await pb.evaluate(function () { window.SurroundVeg.setAutoScale(0.6); });
-    await pb.waitForTimeout(2500);
+    await pb.waitForTimeout(500);
+    const beltWait2 = await beltBuilt();
+    await pb.waitForTimeout(1000);
     const beltState = await pb.evaluate(function () {
       const sh = window.SurroundVeg.meshes().filter(function (m) { return m.userData.surroundVeg.shadow; });
       let plate = null;
       for (const t in window.instancePools) { const p = window.instancePools[t]; if (p && p.chunks) p.chunks.forEach(function (c) { if (!plate && c.shadowMesh) plate = c.shadowMesh; }); }
-      return { trees: window.SurroundVeg.count(), shadowMeshes: sh.length, withColour: sh.filter(function (m) { return !!m.instanceColor; }).length, sharedMaterial: !!(plate && sh.length && sh[0].material === plate.material) };
+      return { trees: window.SurroundVeg.count(), status: window.SurroundVeg.status(), shadowMeshes: sh.length, withColour: sh.filter(function (m) { return !!m.instanceColor; }).length, sharedMaterial: !!(plate && sh.length && sh[0].material === plate.material) };
     });
     checks.push({ name: 'belt shadows grown after the plate\'s far-tree shadows were drawn: no frame throws (they share a material, both carry a colour per tree)',
       ok: beltSetup.mode === 'TEST' && beltSetup.shadows > 0 && beltState.trees > 0 && beltState.shadowMeshes > 0 && beltState.withColour === beltState.shadowMeshes && beltState.sharedMaterial && beltErrors.length === beforeBelt,
-      detail: JSON.stringify({ setup: beltSetup, belt: beltState, errorsBefore: beforeBelt, errorsAfter: beltErrors.length, first: beltErrors[beforeBelt] || '' }) });
+      detail: JSON.stringify({ setup: beltSetup, belt: beltState, waitedMs: [beltWait1, beltWait2], errorsBefore: beforeBelt, errorsAfter: beltErrors.length, first: beltErrors[beforeBelt] || '' }) });
     // The lying cards (a crown seen from above) are drawn only where the camera looks down at one steeply enough to show it: from eye
     // height none of them, from high above they are; the minimap, from above, gets the belt's. The test is on the safe side: every lying
     // card the shader would show from that camera belongs to a group that is drawn.
