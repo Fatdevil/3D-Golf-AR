@@ -127,15 +127,7 @@
                 let tabBtn = document.getElementById('st-tab-' + t);
                 let content = document.getElementById('st-content-' + t);
                 if (tabBtn) {
-                    if (t === tabName) {
-                        tabBtn.style.background = '#38bdf8';
-                        tabBtn.style.color = '#0f172a';
-                        tabBtn.style.boxShadow = '0 2px 8px rgba(56, 189, 248, 0.35)';
-                    } else {
-                        tabBtn.style.background = 'transparent';
-                        tabBtn.style.color = '#94a3b8';
-                        tabBtn.style.boxShadow = 'none';
-                    }
+                    window.segPress(tabBtn, t === tabName);
                 }
                 if (content) {
                     content.style.display = (t === tabName) ? 'block' : 'none';
@@ -436,9 +428,7 @@
                 let card = document.getElementById('st-mow-' + p);
                 if (card) {
                     let match = (p.toUpperCase() === curPattern.toUpperCase());
-                    card.style.background = match ? 'rgba(56, 189, 248, 0.25)' : '#1e293b';
-                    card.style.borderColor = match ? '#38bdf8' : '#334155';
-                    card.style.color = match ? '#38bdf8' : '#cbd5e1';
+                    window.segPress(card, match);
                 }
             });
 

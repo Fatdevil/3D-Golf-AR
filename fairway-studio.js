@@ -121,15 +121,7 @@
                 let tabBtn = document.getElementById('sf-tab-' + t);
                 let content = document.getElementById('sf-content-' + t);
                 if (tabBtn) {
-                    if (t === tabName) {
-                        tabBtn.style.background = '#79b84f';
-                        tabBtn.style.color = '#0f172a';
-                        tabBtn.style.boxShadow = '0 2px 8px rgba(125, 185, 82, 0.35)';
-                    } else {
-                        tabBtn.style.background = 'transparent';
-                        tabBtn.style.color = '#94a3b8';
-                        tabBtn.style.boxShadow = 'none';
-                    }
+                    window.segPress(tabBtn, t === tabName);
                 }
                 if (content) {
                     content.style.display = (t === tabName) ? 'block' : 'none';
@@ -1010,9 +1002,7 @@
                 let card = document.getElementById('sf-diff-' + d);
                 if (card) {
                     let match = (d.toUpperCase() === diff.toUpperCase());
-                    card.style.borderColor = match ? '#79b84f' : '#334155';
-                    card.style.background = match ? 'rgba(125, 185, 82, 0.25)' : '#1e293b';
-                    card.style.color = match ? '#79b84f' : '#94a3b8';
+                    window.segPress(card, match);
                 }
             });
 
@@ -1023,8 +1013,7 @@
                 let card = document.getElementById('sf-mow-' + p);
                 if (card) {
                     let match = (p.toUpperCase() === mp.toUpperCase());
-                    card.style.borderColor = match ? '#79b84f' : '#334155';
-                    card.style.background = match ? 'rgba(125, 185, 82, 0.25)' : '#1e293b';
+                    window.segPress(card, match);
                 }
             });
         }

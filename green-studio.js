@@ -211,15 +211,7 @@
                 let tabBtn = document.getElementById('gs-tab-' + t);
                 let content = document.getElementById('gs-content-' + t);
                 if (tabBtn) {
-                    if (t === tabName) {
-                        tabBtn.style.background = '#4ade80';
-                        tabBtn.style.color = '#0f172a';
-                        tabBtn.style.boxShadow = '0 2px 8px rgba(74, 222, 128, 0.3)';
-                    } else {
-                        tabBtn.style.background = 'transparent';
-                        tabBtn.style.color = '#94a3b8';
-                        tabBtn.style.boxShadow = 'none';
-                    }
+                    window.segPress(tabBtn, t === tabName);
                 }
                 if (content) {
                     content.style.display = (t === tabName) ? 'block' : 'none';
@@ -1484,10 +1476,7 @@
                 let btn = document.getElementById('gs-slope-card-' + d);
                 if (btn) {
                     let match = (d.toUpperCase() === curDiff.toUpperCase()) && Math.abs(curTilt - PRESET_TILT[d]) < 0.0005;
-                    btn.setAttribute('aria-pressed', match ? 'true' : 'false');
-                    btn.style.background = match ? 'rgba(56, 189, 248, 0.25)' : '#1e293b';
-                    btn.style.borderColor = match ? '#38bdf8' : '#334155';
-                    btn.style.color = match ? '#38bdf8' : '#94a3b8';
+                    window.segPress(btn, match);
                 }
             });
 
@@ -1519,8 +1508,7 @@
                 let card = document.getElementById('gs-mow-' + p);
                 if (card) {
                     let match = (p.toUpperCase() === mp.toUpperCase());
-                    card.style.borderColor = match ? '#4ade80' : '#334155';
-                    card.style.background = match ? 'rgba(74, 222, 128, 0.15)' : '#1e293b';
+                    window.segPress(card, match);
                 }
             });
         }

@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=64">
+<link rel="stylesheet" href="arcade.css?v=66">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=67"></script>
+<script src="i18n.js?v=68"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -1496,12 +1496,12 @@
                 function flowerSv() { return !(window.getGolfLanguage && window.getGolfLanguage() === 'en'); }
                 window.syncFlowerBrushUI = function () {
                     var FP = window.FlowerPaint; if (!FP) return;
-                    for (var k = 1; k <= 5; k++) { var b = document.getElementById('flower-kind-' + k); if (b) { b.style.background = FP.kind === k && !FP.erase ? '#f472b6' : '#334155'; } }
+                    for (var k = 1; k <= 5; k++) window.segPress(document.getElementById('flower-kind-' + k), FP.kind === k && !FP.erase);
                     var lab = document.getElementById('flower-kind-label');
                     if (lab) lab.textContent = FP.erase ? (flowerSv() ? 'Suddar blommor' : 'Erasing flowers') : FLOWER_NAMES[FP.kind][flowerSv() ? 0 : 1];
                     var p = document.getElementById('flower-mode-paint'), e = document.getElementById('flower-mode-erase');
-                    if (p) { p.style.background = FP.erase ? '#334155' : '#4ade80'; p.style.color = FP.erase ? '#94a3b8' : '#0f172a'; }
-                    if (e) { e.style.background = FP.erase ? '#ef4444' : '#334155'; e.style.color = FP.erase ? '#fff' : '#94a3b8'; }
+                    window.segPress(p, !FP.erase);
+                    window.segPress(e, FP.erase);
                     var cnt = document.getElementById('flower-count');
                     if (cnt) { var m2 = Math.round(FP.count() * Math.pow((window.TERRAIN_SIZE || 600) / FP.N, 2)); cnt.textContent = m2 ? (flowerSv() ? 'Blommor på ca ' : 'Flowers on about ') + m2 + ' m²' : (flowerSv() ? 'Inga blommor på banan' : 'No flowers on the course'); }
                 };
@@ -1527,17 +1527,17 @@
             <!-- the flower brush (arcade-flowers.js): paints where the meadow flowers grow, on grass only; right-click or Sudda erases -->
             <div id="props-flowers-actions" style="display:none; margin-bottom:6px;">
                 <div data-i18n="tb_flowers_hint" style="color:#94a3b8; font-size:9px; margin-bottom:6px;">Måla var blommorna ska växa (bara på gräs). Högerklick suddar. Penselns storlek ställs nedan.</div>
-                <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:3px; margin-bottom:6px;">
-                    <button id="flower-kind-1" onclick="setFlowerBrush(1)" data-i18n-title="tb_flower_mixed" title="Blandat" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">💐</button>
-                    <button id="flower-kind-2" onclick="setFlowerBrush(2)" data-i18n-title="tb_flower_poppy" title="Vallmo" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌺</button>
-                    <button id="flower-kind-3" onclick="setFlowerBrush(3)" data-i18n-title="tb_flower_cornflower" title="Blåklint" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">💠</button>
-                    <button id="flower-kind-4" onclick="setFlowerBrush(4)" data-i18n-title="tb_flower_daisy" title="Prästkrage" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌼</button>
-                    <button id="flower-kind-5" onclick="setFlowerBrush(5)" data-i18n-title="tb_flower_buttercup" title="Smörblomma" style="background:#334155; border:none; padding:5px 0; border-radius:5px; cursor:pointer; font-size:14px;">🌕</button>
+                <div class="seg" role="group" data-keep-emoji style="margin-bottom:6px;">
+                    <button type="button" id="flower-kind-1" onclick="setFlowerBrush(1)" data-i18n-title="tb_flower_mixed" title="Blandat" class="seg-btn seg-emoji is-active" aria-pressed="true">💐</button>
+                    <button type="button" id="flower-kind-2" onclick="setFlowerBrush(2)" data-i18n-title="tb_flower_poppy" title="Vallmo" class="seg-btn seg-emoji" aria-pressed="false">🌺</button>
+                    <button type="button" id="flower-kind-3" onclick="setFlowerBrush(3)" data-i18n-title="tb_flower_cornflower" title="Blåklint" class="seg-btn seg-emoji" aria-pressed="false">💠</button>
+                    <button type="button" id="flower-kind-4" onclick="setFlowerBrush(4)" data-i18n-title="tb_flower_daisy" title="Prästkrage" class="seg-btn seg-emoji" aria-pressed="false">🌼</button>
+                    <button type="button" id="flower-kind-5" onclick="setFlowerBrush(5)" data-i18n-title="tb_flower_buttercup" title="Smörblomma" class="seg-btn seg-emoji" aria-pressed="false">🌕</button>
                 </div>
-                <div id="flower-kind-label" style="color:#4ade80; font-size:10px; font-weight:bold; margin-bottom:6px;"></div>
-                <div style="display:flex; gap:4px; margin-bottom:4px;">
-                    <button id="flower-mode-paint" onclick="setFlowerErase(false)" style="flex:1; background:#4ade80; color:#0f172a; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_paint">Måla</span></button>
-                    <button id="flower-mode-erase" onclick="setFlowerErase(true)" style="flex:1; background:#334155; color:#94a3b8; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_erase">Sudda</span></button>
+                <div id="flower-kind-label" style="color:#7dd3fc; font-size:10px; font-weight:bold; margin-bottom:6px;"></div>
+                <div class="seg" role="group" style="margin-bottom:4px;">
+                    <button type="button" id="flower-mode-paint" onclick="setFlowerErase(false)" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_flower_paint">Måla</span></button>
+                    <button type="button" id="flower-mode-erase" onclick="setFlowerErase(true)" class="seg-btn seg-danger" aria-pressed="false"><span data-i18n="tb_flower_erase">Sudda</span></button>
                 </div>
                 <button id="flower-clear-all" onclick="clearAllFlowers()" style="width:100%; background:#7f1d1d; color:#fecaca; border:none; padding:7px 4px; border-radius:5px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="tb_flower_clear">Ta bort alla blommor</span></button>
                 <div id="flower-count" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
@@ -2171,9 +2171,9 @@
                 </div>
             </div>
 
-            <!-- water reflection and the shore are set in one place, the Vatten tool (they were also repeated here) -->
+            <!-- the shore is set in the Vatten tool, the water's mirror (a graphics setting of the device) under Gräs & partiklar -->
             <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <span style="color:#94a3b8; font-size:12px;" data-i18n="env_water_moved">Vattenspegling och strandkant ställer du in under Vatten.</span>
+                <span style="color:#94a3b8; font-size:12px;" data-i18n="env_water_moved">Strandkanten ställer du in under Vatten, vattenspegeln under Gräs & partiklar.</span>
                 <button type="button" onclick="var b=document.getElementById('tool-water'); if(b) b.click();" style="flex:none; background:transparent; color:#38bdf8; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;" data-i18n="env_water_go">Till Vatten</button>
             </div>
         </div>
@@ -2356,15 +2356,15 @@
                     </div>
                     <!-- 3-Tab Workflow Bar (1. Form, 2. Lutning, 3. Klippning) -->
                     <div style="display:flex; background:#0b1120; border:1px solid #1e293b; border-radius:10px; padding:3px; margin-bottom:10px; gap:4px;">
-                        <button type="button" id="gs-tab-form" onclick="window.GreenStudio.setTab('form')" style="flex:1; background:#4ade80; color:#0f172a; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 2px 8px rgba(74,222,128,0.3);">
+                        <button type="button" id="gs-tab-form" onclick="window.GreenStudio.setTab('form')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab is-active" aria-pressed="true">
                             <span style="font-size:12px;">📐</span>
                             <span><span data-i18n="gs_tab_shape">1. Form</span><span id="gs-tabchk-form"></span></span>
                         </button>
-                        <button type="button" id="gs-tab-lutning" onclick="window.GreenStudio.setTab('lutning')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="gs-tab-lutning" onclick="window.GreenStudio.setTab('lutning')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">⛰️</span>
                             <span><span data-i18n="gs_tab_slope">2. Sluttning</span><span id="gs-tabchk-lutning"></span></span>
                         </button>
-                        <button type="button" id="gs-tab-klippning" onclick="window.GreenStudio.setTab('klippning')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="gs-tab-klippning" onclick="window.GreenStudio.setTab('klippning')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">🚜</span>
                             <span><span data-i18n="gs_tab_grass">3. Gräs</span><span id="gs-tabchk-klippning"></span></span>
                         </button>
@@ -2407,16 +2407,16 @@
                         <!-- Lutningsmallar (Slope Preset Cards) -->
                         <div style="color:#94a3b8; font-size:8.5px; font-weight:700; text-transform:uppercase; margin-bottom:4px;" data-i18n="gs_slope_presets">Hur brant?</div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:8px;">
-                            <button type="button" id="gs-slope-card-flat" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='FLAT'; h.greenData.tiltPct=0.005; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:rgba(56,189,248,0.25); color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="gs-slope-card-flat" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='FLAT'; h.greenData.tiltPct=0.005; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card is-active" aria-pressed="true">
                                 <span data-i18n="gs_slope_flat">Platt</span> <span style="font-size:8px; opacity:0.8;">0.5%</span>
                             </button>
-                            <button type="button" id="gs-slope-card-easy" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='EASY'; h.greenData.tiltPct=0.015; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="gs-slope-card-easy" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='EASY'; h.greenData.tiltPct=0.015; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="gs_slope_easy">Lätt</span> <span style="font-size:8px; opacity:0.8;">1.5%</span>
                             </button>
-                            <button type="button" id="gs-slope-card-med" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='MED'; h.greenData.tiltPct=0.025; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="gs-slope-card-med" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='MED'; h.greenData.tiltPct=0.025; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="gs_slope_med">Medel</span> <span style="font-size:8px; opacity:0.8;">2.5%</span>
                             </button>
-                            <button type="button" id="gs-slope-card-hard" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='HARD'; h.greenData.tiltPct=0.04; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="gs-slope-card-hard" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.difficulty='HARD'; h.greenData.tiltPct=0.04; window.applyGreenPipeline(h,false,false); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="gs_slope_hard">Svår</span> <span style="font-size:8px; opacity:0.8;">4.0%</span>
                             </button>
                         </div>
@@ -2580,26 +2580,26 @@
                         
                         <!-- 4 Mowing Pattern Cards Grid -->
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px;">
-                            <div id="gs-mow-solid" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='SOLID'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">━</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_solid">Slät</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_solid_d">Klassisk ren gräsyta</div>
-                            </div>
-                            <div id="gs-mow-stripes" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='STRIPES'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">≡</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_stripes">Ränder</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_stripes_d">Klassiska linjer</div>
-                            </div>
-                            <div id="gs-mow-checkerboard" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='CHECKERBOARD'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">▦</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_check">Schack</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_check_d">Prestige-rutmönster</div>
-                            </div>
-                            <div id="gs-mow-diamond" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='DIAMOND'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">◈</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_diamond">Diamant</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_diamond_d">Diagonala rutor</div>
-                            </div>
+                            <button type="button" id="gs-mow-solid" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='SOLID'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">━</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_solid">Slät</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_solid_d">Klassisk ren gräsyta</span>
+                            </button>
+                            <button type="button" id="gs-mow-stripes" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='STRIPES'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">≡</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_stripes">Ränder</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_stripes_d">Klassiska linjer</span>
+                            </button>
+                            <button type="button" id="gs-mow-checkerboard" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='CHECKERBOARD'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">▦</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_check">Schack</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_check_d">Prestige-rutmönster</span>
+                            </button>
+                            <button type="button" id="gs-mow-diamond" onclick="let h=window.courseHoles[window.currentHoleIndex]; if(h&&h.greenData){ h.greenData.mowPattern='DIAMOND'; window.applyGreenPipeline(h,false,true); if(window.GreenStudio) window.GreenStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">◈</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="gs_mow_diamond">Diamant</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="gs_mow_diamond_d">Diagonala rutor</span>
+                            </button>
                         </div>
 
                         <!-- Info Banner explaining that Stimp & Firmness are set during Match / Round Setup -->
@@ -2674,15 +2674,15 @@
                 <div id="sbk-panel-built" style="display:none;">
                     <!-- 3-Tab Workflow Bar (1. Form, 2. Profil & Vall, 3. Sand & Finish) -->
                     <div style="display:flex; background:#0b1120; border:1px solid #1e293b; border-radius:10px; padding:3px; margin-bottom:10px; gap:4px;">
-                        <button type="button" id="sbk-tab-form" onclick="window.BunkerStudio.setTab('form')" style="flex:1; background:#fbbf24; color:#0f172a; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 2px 8px rgba(251,191,36,0.35);">
+                        <button type="button" id="sbk-tab-form" onclick="window.BunkerStudio.setTab('form')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab is-active" aria-pressed="true">
                             <span style="font-size:12px;">📐</span>
                             <span data-i18n="sbk_tab_form">1. Form</span>
                         </button>
-                        <button type="button" id="sbk-tab-profil" onclick="window.BunkerStudio.setTab('profil')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="sbk-tab-profil" onclick="window.BunkerStudio.setTab('profil')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">⛏️</span>
                             <span data-i18n="sbk_tab_profil">2. Profil & Vall</span>
                         </button>
-                        <button type="button" id="sbk-tab-sand" onclick="window.BunkerStudio.setTab('sand')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="sbk-tab-sand" onclick="window.BunkerStudio.setTab('sand')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">🏖️</span>
                             <span data-i18n="sbk_tab_sand">3. Sand & Finish</span>
                         </button>
@@ -2720,16 +2720,16 @@
                         <!-- Profil-mallar (Preset Cards) -->
                         <div style="color:#94a3b8; font-size:8.5px; font-weight:700; text-transform:uppercase; margin-bottom:4px;" data-i18n="sbk_models">Bunkermallar</div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:8px;">
-                            <button type="button" id="sbk-preset-bowl" onclick="window.setBunkerProfilePreset('BOWL')" style="background:rgba(251,191,36,0.25); color:#fbbf24; border:1px solid #fbbf24; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sbk-preset-bowl" onclick="window.setBunkerProfilePreset('BOWL')" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card is-active" aria-pressed="true">
                                 <span data-i18n="sbk_preset_bowl">Skålad</span> <span style="font-size:8px; opacity:0.8;">0.8m</span>
                             </button>
-                            <button type="button" id="sbk-preset-pot" onclick="window.setBunkerProfilePreset('POT')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sbk-preset-pot" onclick="window.setBunkerProfilePreset('POT')" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="sbk_preset_pot">Pot Bunker</span> <span style="font-size:8px; opacity:0.8;">1.6m</span>
                             </button>
-                            <button type="button" id="sbk-preset-flat" onclick="window.setBunkerProfilePreset('FLAT')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sbk-preset-flat" onclick="window.setBunkerProfilePreset('FLAT')" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="sbk_preset_flat">Platt botten</span> <span style="font-size:8px; opacity:0.8;">0.6m</span>
                             </button>
-                            <button type="button" id="sbk-preset-waste" onclick="window.setBunkerProfilePreset('WASTE')" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sbk-preset-waste" onclick="window.setBunkerProfilePreset('WASTE')" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 <span data-i18n="sbk_preset_waste">Waste Bunker</span> <span style="font-size:8px; opacity:0.8;">0.35m</span>
                             </button>
                         </div>
@@ -2756,7 +2756,7 @@
                         <div style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:8px 10px; margin-bottom:8px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                                 <span style="color:#94a3b8; font-size:8.5px; font-weight:700; text-transform:uppercase;" data-i18n="sbk_lip_direction">Vallriktning</span>
-                                <button type="button" id="sbk-lip-to-flag-btn" onclick="if(window.BunkerStudio) window.BunkerStudio.setLipToFlag()" style="background:#0f172a; color:#fbbf24; border:1px solid #fbbf24; border-radius:4px; padding:2px 6px; font-size:8.5px; font-weight:700; cursor:pointer;" data-i18n="sbk_lip_to_flag">
+                                <button type="button" id="sbk-lip-to-flag-btn" onclick="if(window.BunkerStudio) window.BunkerStudio.setLipToFlag()" style="border-radius:4px; padding:2px 6px; font-size:8.5px; font-weight:700" data-i18n="sbk_lip_to_flag" class="choice-card" aria-pressed="false">
                                     🚩 Mot flaggan
                                 </button>
                             </div>
@@ -2812,26 +2812,26 @@
                         <!-- Sand Type Header -->
                         <div style="color:#94a3b8; font-size:8.5px; font-weight:700; text-transform:uppercase; margin-bottom:4px;" data-i18n="sbk_sand_type">Sandtyp & Färg</div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:8px;">
-                            <div id="sbk-sand-augusta" onclick="window.setBunkerSandType('AUGUSTA')" style="background:#1e293b; border:1px solid #334155; border-radius:6px; padding:6px 4px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="width:14px; height:14px; border-radius:50%; background:#f4f1ea; border:1px solid #94a3b8; margin:0 auto 3px;"></div>
-                                <div style="font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_augusta">Augusta Vit</div>
-                                <div style="font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_augusta_sub">Kvartssand</div>
-                            </div>
-                            <div id="sbk-sand-golden" onclick="window.setBunkerSandType('GOLDEN')" style="background:rgba(251,191,36,0.25); border:1px solid #fbbf24; border-radius:6px; padding:6px 4px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="width:14px; height:14px; border-radius:50%; background:#e0d8a4; border:1px solid #b45309; margin:0 auto 3px;"></div>
-                                <div style="font-size:9.5px; font-weight:800; color:#fbbf24;" data-i18n="sbk_sand_golden">Gyllene Sand</div>
-                                <div style="font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_golden_sub">Klassisk park</div>
-                            </div>
-                            <div id="sbk-sand-links" onclick="window.setBunkerSandType('LINKS')" style="background:#1e293b; border:1px solid #334155; border-radius:6px; padding:6px 4px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="width:14px; height:14px; border-radius:50%; background:#c2b396; border:1px solid #78716c; margin:0 auto 3px;"></div>
-                                <div style="font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_links">Skotsk Links</div>
-                                <div style="font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_links_sub">Gråbrun ton</div>
-                            </div>
-                            <div id="sbk-sand-coastal" onclick="window.setBunkerSandType('COASTAL')" style="background:#1e293b; border:1px solid #334155; border-radius:6px; padding:6px 4px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="width:14px; height:14px; border-radius:50%; background:#ebd5b3; border:1px solid #d97706; margin:0 auto 3px;"></div>
-                                <div style="font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_coastal">Kust / Klit</div>
-                                <div style="font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_coastal_sub">Mjuk sanddyn</div>
-                            </div>
+                            <button type="button" id="sbk-sand-augusta" onclick="window.setBunkerSandType('AUGUSTA')" style="border-radius:6px; padding:6px 4px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; width:14px; height:14px; border-radius:50%; background:#f4f1ea; border:1px solid #94a3b8; margin:0 auto 3px;"></span>
+                                <span style="display:block; font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_augusta">Augusta Vit</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_augusta_sub">Kvartssand</span>
+                            </button>
+                            <button type="button" id="sbk-sand-golden" onclick="window.setBunkerSandType('GOLDEN')" style="border-radius:6px; padding:6px 4px; text-align:center" class="choice-card choice-card-stack is-active" aria-pressed="true">
+                                <span style="display:block; width:14px; height:14px; border-radius:50%; background:#e0d8a4; border:1px solid #b45309; margin:0 auto 3px;"></span>
+                                <span style="display:block; font-size:9.5px; font-weight:800; color:#fbbf24;" data-i18n="sbk_sand_golden">Gyllene Sand</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_golden_sub">Klassisk park</span>
+                            </button>
+                            <button type="button" id="sbk-sand-links" onclick="window.setBunkerSandType('LINKS')" style="border-radius:6px; padding:6px 4px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; width:14px; height:14px; border-radius:50%; background:#c2b396; border:1px solid #78716c; margin:0 auto 3px;"></span>
+                                <span style="display:block; font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_links">Skotsk Links</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_links_sub">Gråbrun ton</span>
+                            </button>
+                            <button type="button" id="sbk-sand-coastal" onclick="window.setBunkerSandType('COASTAL')" style="border-radius:6px; padding:6px 4px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; width:14px; height:14px; border-radius:50%; background:#ebd5b3; border:1px solid #d97706; margin:0 auto 3px;"></span>
+                                <span style="display:block; font-size:9.5px; font-weight:800; color:#cbd5e1;" data-i18n="sbk_sand_coastal">Kust / Klit</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b;" data-i18n="sbk_sand_coastal_sub">Mjuk sanddyn</span>
+                            </button>
                         </div>
 
                         <!-- Edge Sharpness / Sod Wall -->
@@ -2909,15 +2909,15 @@
                 <div id="sf-panel-built" style="display:none;">
                     <!-- 3-Tab Workflow Bar (1. Form, 2. Bredd & Terräng, 3. Klippning) -->
                     <div style="display:flex; background:#0b1120; border:1px solid #1e293b; border-radius:10px; padding:3px; margin-bottom:10px; gap:4px;">
-                        <button type="button" id="sf-tab-form" onclick="window.FairwayStudio.setTab('form')" style="flex:1; background:#79b84f; color:#0f172a; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 2px 8px rgba(125,185,82,0.35);">
+                        <button type="button" id="sf-tab-form" onclick="window.FairwayStudio.setTab('form')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab is-active" aria-pressed="true">
                             <span style="font-size:12px;">📐</span>
                             <span>1. Form</span>
                         </button>
-                        <button type="button" id="sf-tab-bredd" onclick="window.FairwayStudio.setTab('bredd')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="sf-tab-bredd" onclick="window.FairwayStudio.setTab('bredd')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">🌾</span>
                             <span>2. Bredd & Terräng</span>
                         </button>
-                        <button type="button" id="sf-tab-klippning" onclick="window.FairwayStudio.setTab('klippning')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="sf-tab-klippning" onclick="window.FairwayStudio.setTab('klippning')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">🚜</span>
                             <span>3. Klippning</span>
                         </button>
@@ -2975,16 +2975,16 @@
                         <!-- Terrain Waviness / Difficulty Cards -->
                         <div style="color:#94a3b8; font-size:8.5px; font-weight:700; text-transform:uppercase; margin-bottom:4px;" data-i18n="sf_terrain_profile_title">Böljande Mark (Terrängprofil)</div>
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:10px;">
-                            <button type="button" id="sf-diff-flat" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='FLAT'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:rgba(125,185,82,0.25); color:#79b84f; border:1px solid #79b84f; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sf-diff-flat" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='FLAT'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card is-active" aria-pressed="true">
                                 Platt <span style="font-size:8px; opacity:0.8;">Naturlig</span>
                             </button>
-                            <button type="button" id="sf-diff-easy" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='EASY'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sf-diff-easy" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='EASY'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 Lätt <span style="font-size:8px; opacity:0.8;">±0.4m</span>
                             </button>
-                            <button type="button" id="sf-diff-med" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='MED'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sf-diff-med" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='MED'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 Medel <span style="font-size:8px; opacity:0.8;">±0.65m</span>
                             </button>
-                            <button type="button" id="sf-diff-hard" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='HARD'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer; text-align:center;">
+                            <button type="button" id="sf-diff-hard" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.difficulty='HARD'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:6px; padding:6px 4px; font-size:10px; font-weight:700; text-align:center" class="choice-card" aria-pressed="false">
                                 Svår <span style="font-size:8px; opacity:0.8;">±0.85m</span>
                             </button>
                         </div>
@@ -3017,26 +3017,26 @@
                         
                         <!-- 4 Mowing Pattern Cards Grid -->
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px;">
-                            <div id="sf-mow-solid" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='SOLID'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">━</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_solid">Slät</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_solid_desc">Klassisk ren gräsyta</div>
-                            </div>
-                            <div id="sf-mow-stripes" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='STRIPES'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">≡</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_stripes">Ränder</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_stripes_desc">Klassiska linjer</div>
-                            </div>
-                            <div id="sf-mow-checkerboard" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='CHECKERBOARD'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">▦</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_checkerboard">Schack</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_checkerboard_desc">Prestige-rutmönster</div>
-                            </div>
-                            <div id="sf-mow-diamond" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='DIAMOND'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">◈</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_diamond">Diamant</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_diamond_desc">Diagonala rutor</div>
-                            </div>
+                            <button type="button" id="sf-mow-solid" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='SOLID'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">━</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_solid">Slät</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_solid_desc">Klassisk ren gräsyta</span>
+                            </button>
+                            <button type="button" id="sf-mow-stripes" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='STRIPES'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">≡</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_stripes">Ränder</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_stripes_desc">Klassiska linjer</span>
+                            </button>
+                            <button type="button" id="sf-mow-checkerboard" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='CHECKERBOARD'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">▦</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_checkerboard">Schack</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_checkerboard_desc">Prestige-rutmönster</span>
+                            </button>
+                            <button type="button" id="sf-mow-diamond" onclick="let h=window.courseHoles[window.currentHoleIndex]; let fd=window.getActiveFairway(h); if(fd){ fd.mowPattern='DIAMOND'; window.applyFairwayPipeline(h,false,true,fd); if(window.FairwayStudio) window.FairwayStudio.sync(); if(typeof window.debounceSaveCourse==='function') window.debounceSaveCourse(1500); }" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">◈</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_diamond">Diamant</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_diamond_desc">Diagonala rutor</span>
+                            </button>
                         </div>
 
                         <!-- Info Banner -->
@@ -3131,15 +3131,15 @@
                 <div id="st-panel-built" style="display:none;">
                     <!-- 3-Tab Workflow Bar (1. Form, 2. Höjd & Teer, 3. Klippning) -->
                     <div style="display:flex; background:#0b1120; border:1px solid #1e293b; border-radius:10px; padding:3px; margin-bottom:10px; gap:4px;">
-                        <button type="button" id="st-tab-form" onclick="window.TeeStudio.setTab('form')" style="flex:1; background:#38bdf8; color:#0f172a; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px; box-shadow:0 2px 8px rgba(56,189,248,0.35);">
+                        <button type="button" id="st-tab-form" onclick="window.TeeStudio.setTab('form')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab is-active" aria-pressed="true">
                             <span style="font-size:12px;">📐</span>
                             <span>1. Form</span>
                         </button>
-                        <button type="button" id="st-tab-hojd" onclick="window.TeeStudio.setTab('hojd')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="st-tab-hojd" onclick="window.TeeStudio.setTab('hojd')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">⛰️</span>
                             <span>2. Höjd & Teer</span>
                         </button>
-                        <button type="button" id="st-tab-klippning" onclick="window.TeeStudio.setTab('klippning')" style="flex:1; background:transparent; color:#94a3b8; border:none; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; cursor:pointer; transition:all 0.2s; display:flex; flex-direction:column; align-items:center; gap:2px;">
+                        <button type="button" id="st-tab-klippning" onclick="window.TeeStudio.setTab('klippning')" style="flex:1; border-radius:8px; padding:7px 2px; font-size:10px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px" class="studio-tab" aria-pressed="false">
                             <span style="font-size:12px;">🚜</span>
                             <span>3. Klippning</span>
                         </button>
@@ -3246,26 +3246,26 @@
                         
                         <!-- 4 Mowing Pattern Cards Grid -->
                         <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px;">
-                            <div id="st-mow-solid" onclick="window.setTeeMowPattern('SOLID')" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">━</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_solid">Slät</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_solid_desc">Klassisk ren gräsyta</div>
-                            </div>
-                            <div id="st-mow-stripes" onclick="window.setTeeMowPattern('STRIPES')" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">≡</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_stripes">Ränder</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_stripes_desc">Klassiska linjer</div>
-                            </div>
-                            <div id="st-mow-checkerboard" onclick="window.setTeeMowPattern('CHECKERBOARD')" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">▦</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_checkerboard">Schack</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_checkerboard_desc">Prestige-rutmönster</div>
-                            </div>
-                            <div id="st-mow-diamond" onclick="window.setTeeMowPattern('DIAMOND')" style="background:#1e293b; border:1px solid #334155; border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer; transition:all 0.2s;">
-                                <div style="font-size:16px; margin-bottom:4px;">◈</div>
-                                <div style="font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_diamond">Diamant</div>
-                                <div style="font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_diamond_desc">Diagonala rutor</div>
-                            </div>
+                            <button type="button" id="st-mow-solid" onclick="window.setTeeMowPattern('SOLID')" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">━</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_solid">Slät</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_solid_desc">Klassisk ren gräsyta</span>
+                            </button>
+                            <button type="button" id="st-mow-stripes" onclick="window.setTeeMowPattern('STRIPES')" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">≡</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_stripes">Ränder</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_stripes_desc">Klassiska linjer</span>
+                            </button>
+                            <button type="button" id="st-mow-checkerboard" onclick="window.setTeeMowPattern('CHECKERBOARD')" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">▦</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_checkerboard">Schack</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_checkerboard_desc">Prestige-rutmönster</span>
+                            </button>
+                            <button type="button" id="st-mow-diamond" onclick="window.setTeeMowPattern('DIAMOND')" style="border-radius:8px; padding:10px 6px; text-align:center" class="choice-card choice-card-stack" aria-pressed="false">
+                                <span style="display:block; font-size:16px; margin-bottom:4px;">◈</span>
+                                <span style="display:block; font-size:10px; font-weight:800; color:#cbd5e1;" data-i18n="mow_diamond">Diamant</span>
+                                <span style="display:block; font-size:7.5px; color:#64748b; margin-top:2px;" data-i18n="mow_diamond_desc">Diagonala rutor</span>
+                            </button>
                         </div>
 
                         <!-- Edge Sharpness Slider -->
@@ -19573,17 +19573,17 @@ window.triggerExplosion = function(x, y, z) {
     </script>
 
 <script src="studio-long-press.js?v=1"></script>
-<script src="green-studio.js?v=38"></script>
+<script src="green-studio.js?v=39"></script>
 <script src="green-testputt.js?v=2"></script>
 <script src="green-pin-zones.js?v=1"></script>
 <script src="builder-test-hole.js?v=3"></script>
-<script src="fairway-studio.js?v=10"></script>
-<script src="bunker-studio.js?v=5"></script>
-<script src="tee-studio.js?v=8"></script>
+<script src="fairway-studio.js?v=11"></script>
+<script src="bunker-studio.js?v=6"></script>
+<script src="tee-studio.js?v=9"></script>
 <script src="smart-builder.js?v=80"></script>
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=8"></script>
-<script src="dock-icons.js?v=3"></script>
+<script src="dock-icons.js?v=4"></script>
 <script src="studio-reanchor.js?v=6"></script>
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>

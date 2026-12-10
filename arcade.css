@@ -2175,6 +2175,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   .seg-btn:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 1px; }
   .seg-btn.is-active { background: #38bdf8; border-color: #38bdf8; color: #0f172a; }
   .seg-btn[hidden] { display: none; }
+  .seg-btn.seg-emoji { font-size: 15px; padding: 3px 0; }
+  .seg-btn.seg-danger.is-active { background: #ef4444; border-color: #ef4444; color: #fff; }   /* erasing: the one choice that removes */
   @media (prefers-reduced-motion: reduce) { .seg-btn { transition: none; } }
 
   /* every slider in the dock has the same accent, and every value box the same look: never in capitals ("6 m", not "6M") */
@@ -2189,6 +2191,32 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       white-space: nowrap;
   }
   #builder-dock-scroll label .field-val { margin-left: auto; }
+
+  /* the Studios (Tee, Green, Fairway, Bunker) in the same look: their tab bar (.studio-tab) and their cards for presets, sand and
+     mowing patterns (.choice-card). Before, each Studio painted its choice in its own colour (green, olive, yellow, blue) from its JS */
+  .studio-tab {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .studio-tab:hover { color: #e2e8f0; background: rgba(148, 163, 184, 0.08); }
+  .studio-tab.is-active { background: #38bdf8; color: #0f172a; }
+  .choice-card {
+      font: inherit;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .choice-card:hover { border-color: #475569; background: #243247; }
+  /* a card with stacked lines (an icon, a name, a line under it): the lines start at the top, so every card's name sits at one height */
+  .choice-card.choice-card-stack { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+  .choice-card.is-active { background: rgba(56, 189, 248, 0.16); border-color: #38bdf8; color: #7dd3fc; }
+  .studio-tab:focus-visible, .choice-card:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { .studio-tab, .choice-card { transition: none; } }
 
   /* =====================================================================================================================
      PLAY PHASES (every screen, course and range; body.phase-* is set by the render loop from playState and isPuttingMode)
@@ -2251,7 +2279,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   .gs-testputt-title { color: #e2e8f0; font-size: 12px; font-weight: 800; }
   .gs-testputt-stimp { display: inline-flex; background: #1e293b; border: 1px solid #334155; border-radius: 7px; padding: 2px; gap: 2px; }
   .gs-testputt-stimp button { background: transparent; border: none; color: #94a3b8; font-size: 11px; font-weight: 700; padding: 4px 7px; min-width: 32px; min-height: 26px; border-radius: 5px; cursor: pointer; }
-  .gs-testputt-stimp button.is-on { background: #fbbf24; color: #0f172a; }
+  .gs-testputt-stimp button.is-on { background: #38bdf8; color: #0f172a; }
   .gs-testputt-hint { color: #94a3b8; font-size: 11.5px; line-height: 1.4; }
   .gs-testputt-btn { width: 100%; }
   .gs-testputt-btn.is-on { background: rgba(251, 191, 36, 0.14); border-color: #fbbf24; color: #fde68a; }

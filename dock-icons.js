@@ -1,7 +1,8 @@
 // Line icons for the emoji in the builder's dock and its hint box. The dock's panels and the Studios write their labels with emoji
 // (in the HTML and in the text the scripts set as they run); here each known emoji becomes a line icon in the rail's style
 // (currentColor, so it follows the button's state), and the coloured status dots become real dots. An emoji that is not in the
-// table (a biome's palm or cactus, say) is left as it is. Selects, inputs and text areas are never touched.
+// table (a biome's palm or cactus, say) is left as it is, and so is everything inside data-keep-emoji (the flower kinds, whose colour
+// is the point). Selects, inputs and text areas are never touched.
 (function (root) {
     'use strict';
     const P = {
@@ -101,7 +102,7 @@
     }
     function skipped(node) {
         for (let n = node.parentNode; n && n.nodeType === 1; n = n.parentNode) {
-            if (SKIP[n.tagName] || n.namespaceURI === 'http://www.w3.org/2000/svg' || n.classList.contains('dock-ico')) return true;
+            if (SKIP[n.tagName] || n.namespaceURI === 'http://www.w3.org/2000/svg' || n.classList.contains('dock-ico') || n.hasAttribute('data-keep-emoji')) return true;
         }
         return false;
     }

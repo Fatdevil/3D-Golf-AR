@@ -265,16 +265,17 @@ const status = function (page) {
     const hud = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#measure-hud button'), function (b) { return b.textContent; }).join('|'); });
     check('the measure bar speaks Swedish', hud === 'Ångra senaste|Rensa alla', hud);
 
-    // 5. water reflection and the shore in one place
+    // 5. each water setting in one place: the shore in the Vatten tool, the mirror (a graphics setting of the device, "Vattnet
+    //    steg 4") under Miljö -> Gräs & partiklar
     const water = await page.evaluate(function () {
-      const dup = !!document.getElementById('env-refl-btn-off') || !!document.getElementById('env-shore-btn-sand');
-      const inWater = !!document.getElementById('water-refl-btn-off') && !!document.getElementById('water-shore-btn-sand');
+      const dup = !!document.getElementById('env-shore-btn-sand') || !!document.getElementById('water-refl-btn-off');
+      const inWater = !!document.getElementById('water-shore-btn-sand') && !!document.getElementById('env-refl-btn-off');
       window.selectEnvCategory('SURROUND');
       const go = Array.prototype.find.call(document.querySelectorAll('#env-surround-group button'), function (b) { return b.textContent.trim() === 'Till Vatten'; });
       if (go) go.click();
       return { dup: dup, inWater: inWater, go: !!go, tool: currentTool };
     });
-    check('water reflection and the shore only under Vatten', !water.dup && water.inWater, JSON.stringify(water));
+    check('the shore only under Vatten, the water mirror only under Gräs & partiklar', !water.dup && water.inWater, JSON.stringify(water));
     check('Miljö points the way: "Till Vatten" opens the water tool', water.go && water.tool === 'WATER', JSON.stringify(water));
     // 9. Testa hålet: in the menu and the search; a hole without a tee and a flag is not opened as a round
     const th = await page.evaluate(function () {
