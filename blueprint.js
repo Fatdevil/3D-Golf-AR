@@ -867,7 +867,10 @@
         x.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
         [txt, go, x].forEach(function (el) { card.appendChild(el); });
         document.body.appendChild(card);
-        setTimeout(function () { if (card.parentNode) card.remove(); }, 15000);
+        // the 15 s count from when the card is on screen: right after a build the page can be busy for many seconds on a slow computer
+        // (and in the browser tests, which draw in software), and a card timed from its creation went away before it was ever seen
+        const later = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (f) { setTimeout(f, 0); };
+        later(function () { later(function () { setTimeout(function () { if (card.parentNode) card.remove(); }, 15000); }); });
     }
     // failed: [{ no: hole number, why: text }]
     function runJobs(jobs, parts, k, failed) {

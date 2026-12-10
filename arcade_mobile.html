@@ -535,6 +535,19 @@
                         mapTex.needsUpdate = true;
                         try {
                             window.biomeDataCache = pCtx.getImageData(0, 0, 4096, 4096).data;
+                            // The ground is drawn from that same copy and the canvas is let go: the page never paints on the ground after the
+                            // load, so it held the picture twice (64 MB each) on a phone. The copy's rows run from the top as the canvas's
+                            // did; a picture from a typed array is not turned over on the way to the GPU, so the texture turns it (repeat -1)
+                            // to lie as the canvas texture did.
+                            const tex = new THREE.DataTexture(new Uint8Array(window.biomeDataCache.buffer), 4096, 4096, THREE.RGBAFormat);
+                            tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+                            tex.anisotropy = mapTex.anisotropy; tex.encoding = mapTex.encoding;
+                            tex.repeat.set(1, -1); tex.offset.set(0, 1);
+                            tex.needsUpdate = true;
+                            planeMat.map = tex; planeMat.needsUpdate = true;
+                            mapTex.dispose();
+                            pCanvas.width = 1; pCanvas.height = 1;
+                            window._groundTex = tex;
                         } catch(e) { console.warn("Could not cache biome data (CORS/taint issue)", e); }
                         biomeDone();
                     };
