@@ -6968,9 +6968,14 @@
                     // match), brush dabs in the rough near the camera, a little more saturation. The green stays clean.
                     float gGreen = (dot(gc - uGdCols[5], gc - uGdCols[5]) < 0.0384 && dot(gc - uGdCols[5], gc - uGdCols[5]) <= dot(gc - uGdCols[6], gc - uGdCols[6])) ? 1.0 : 0.0;
                     float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
-                    float pn = gdNoise(gp * 0.11) * 0.6 + gdNoise(gp * 0.041 + 3.0) * 0.4;
-                    float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
-                    float pAmp = mix(0.04, 0.075, gRough);
+                    // the painted fields (2026-12): large, rounded and soft. The old ones (one grid noise at 9 m, two hard steps) read as a
+                    // square camouflage from above; now the noise is turned off the grid's axes and bent by a slow warp, so the fields are
+                    // round blobs of 15-40 m, and their edges are wider and the step smaller
+                    vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+                    pq += (vec2(gdNoise(gp * 0.017 + 31.0), gdNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
+                    float pn = gdNoise(pq * 0.045) * 0.62 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
+                    float pStep = smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+                    float pAmp = mix(0.035, 0.055, gRough);
                     pAmp = mix(pAmp, 0.055, gSemi);
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
                     pAmp *= 1.0 - gWaste;   // waste: its own rounded fields below (the square fields read as camouflage on a whole desert)

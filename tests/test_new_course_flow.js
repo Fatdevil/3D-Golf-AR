@@ -69,5 +69,8 @@ const restore = block(load, 'window.ACTIVE_BIOME = td.biomeId;', '}');
 check('a reopened course draws its season buttons', /renderSeasonButtons\(\)/.test(restore));
 check('the page asks i18n.js for the language', !/window\.GolfI18n/.test(page) && /window\.getGolfLanguage/.test(page));
 
+// the painted fields in the rough: round and soft, not the old square camouflage (one grid noise at 9 m in two hard steps)
+check('painted ground fields are warped off the grid (no square camouflage)', /mat2\(0\.80, -0\.60, 0\.60, 0\.80\) \* gp/.test(arcade) && !/smoothstep\(0\.46, 0\.52, pn\)/.test(arcade));
+
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll new-course checks passed');
 process.exit(bad ? 1 : 0);
