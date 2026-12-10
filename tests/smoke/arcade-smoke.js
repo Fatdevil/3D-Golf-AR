@@ -1696,7 +1696,7 @@ function serve() {
       };
       out.water = { vertex: !!(sh._cardMat.defines && 'CARD_WATER_VERTEX' in sh._cardMat.defines), vertexTextures: window._vertexTextures, dry: await wetPx(tex(0)), wet: await wetPx(tex(255)) };
       const btn = document.getElementById('grass-x-cards-1');
-      out.shown = !!btn && btn.style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+      out.shown = !!btn && btn.classList.contains('is-active');
       out.stored = localStorage.getItem('golf_grass_cards_v2') === '1';
       window.setGrassExtra('cards', '0');
       out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards_v2') === '0';
@@ -1762,7 +1762,7 @@ function serve() {
       out.clamped = sh.cardTune.deep.amount === 6 && sh.cardTune.rough.height === 0.25 && sh.cardTune.rough.amount === 0;
       window.syncGrassExtraUI();
       out.synced = document.getElementById('grass-cards-deep-amount').value === '6' && document.getElementById('grass-cards-rough-height-val').textContent === '25%' &&
-        document.getElementById('grass-cards-semi-0').style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+        document.getElementById('grass-cards-semi-0').classList.contains('is-active');
       renderer.render(scene, cam);
       ['rough', 'deep'].forEach(function (c) { sh.setCardTuning(c, 'amount', 1); sh.setCardTuning(c, 'height', 1); ['amount', 'height'].forEach(function (k) { localStorage.removeItem('golf_grass_cards_' + c + '_' + k); }); });
       sh.setCardSemi(true); localStorage.removeItem('golf_grass_cards_semi');
@@ -1796,7 +1796,7 @@ function serve() {
       for (let i = 0; i < 80; i++) sh.update(i / 30, cam);
       out.lowLevel = sh.cardLevel(); out.nLow = count();
       out.stored = localStorage.getItem('golf_grass_cards_q') === 'LOW';
-      out.btn = document.getElementById('grass-cq-LOW').style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+      out.btn = document.getElementById('grass-cq-LOW').classList.contains('is-active');
       // sculpting: the stroke's syncHeights rebuilds the tufts from the new ground
       // (the chunks are dropped 300 ms after the last change; the page's own render loop builds them again around its camera at once, so
       // the drop is watched, not an empty map: wait for it, at most 3 s on a slow machine)
