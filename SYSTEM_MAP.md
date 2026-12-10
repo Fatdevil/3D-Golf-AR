@@ -1221,6 +1221,8 @@ En telefon eller surfplatta har inga musknappar. Texter som nämner vänster- oc
 
 ## Tester och CI (2026-10)
 `.github/workflows/ci.yml` kör på varje PR och push till main: `unit` (`node tests/run.js`, alla `tests/test_*.js`), `api` (`tests/e2e/collections-e2e.js`, `tests/e2e/ratings-e2e.js` och `tests/e2e/approach-e2e.js` mot Postgres) och `browser` (smoke, shape och courses-e2e i Chromium). Smokeprovet jämför mot `tests/smoke/baseline.json` (nya sidfel, förlorade `window`-globaler); webbläsarens egna globaler tas från en sida på samma origin så baslinjen inte beror på Chromium-version. Se `tests/README.md`.
+- **Webbläsartesterna** (`browser`-matrisen) körs bara med PR-etiketten `browser-tests` eller när flödet startas för hand (`workflow_dispatch`), för att spara Actions-minuter.
+- **Halv upplösning i de tunga webbläsartesterna:** CI ritar 3D-vyn i mjukvara (SwiftShader), där en bildrutas kostnad är dess pixlar. Vid 1280 × 800 tog en bildruta sekunder, och en klickning direkt efter laddning kunde vänta över 30 s (dock-1, dock-3, courses-e2e, trust, shots-e2e föll på det). `localStorage` `golf_test_pixel_cap` (t.ex. 0,5) sänker taket i `getCapPixelRatio`; sidan sätter det aldrig själv. Dock-, trust-, courses- och shots-testerna sätter 0,5. Uppmätt lokalt: en bildruta 683 → 267 ms, första klickningen efter laddning 12 → 7 s.
 
 ## Ballongjakt (minispel för barn) (2026-11)
 - **Start:** hubbens Games-kort öppnar en dialog (`#modal-games`) med Ballongjakt: `arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons`, alltså övningsrangen i testläge med spelet ovanpå. Inget sparas på enheten. Rangens egna paneler (sessionen och inspel) läggs undan medan spelet är uppe (`body.balloon-game`).
