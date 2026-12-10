@@ -591,27 +591,42 @@
             window._waterFlagCanvas.height = G;
         }
         let fCtx = window._waterFlagCanvas.getContext('2d');
-        let imgData = fCtx.createImageData(G, G);
         let wData = window.waterData;
-        const wetAt = function (i) { const wz = wData[i]; return wz > -90 && tPosArr[i * 3 + 2] < wz + 0.1; };
-        if (!visualOnly) {
-            // the water over ground that has been raised above it is taken away for good
-            for (let i = 0; i < count; i++) {
-                if (wData[i] > -90 && !wetAt(i)) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
-            }
+        // the wet points in one pass (the water over ground that has been raised above it is taken away for good), and their bounds:
+        // the shore field and the depth are worked out only around them (WaterCore.wetBounds' box), which keeps a stroke of the water
+        // tool cheap (it rebuilds on every move)
+        const wet = new Uint8Array(count);
+        let x0 = G, x1 = -1, z0 = G, z1 = -1;
+        for (let i = 0; i < count; i++) {
+            const wz = wData[i];
+            if (!(wz > -90)) continue;
+            if (tPosArr[i * 3 + 2] < wz + 0.1) {
+                wet[i] = 1;
+                const x = i % G, z = (i - x) / G;
+                if (x < x0) x0 = x; if (x > x1) x1 = x;
+                if (z < z0) z0 = z; if (z > z1) z1 = z;
+            } else if (!visualOnly) { wData[i] = -99; if (window.waterBaseZ) window.waterBaseZ[i] = -99; }
         }
+        const wetAt = function (i) { return wet[i] === 1; };
         // green: the wet flag (the alpha map reads green; the water is cut at one half). Red: the shore field, 1 in the water and from 0.5 at
         // the edge down to 0 at 3.5 m out (WaterCore.shoreField: the ground shader's shore band, the grass keeps out of it). Blue: the
         // depth, surface minus ground, 0-3 m (the painted water's bands). All three are scaled up together, so each is interpolated.
-        const px = imgData.data, stepM = (window.TERRAIN_SIZE || 600) / segs;
-        const dist = WaterCore.distanceToWet(segs, wetAt, Math.ceil(WaterCore.SHORE_REACH / stepM) + 2);
-        const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
-        for (let i = 0; i < count; i++) {
-            const k = i * 4, wet = dist[i] === 0;
-            px[k] = Math.round(field[i] * 255);
-            px[k + 1] = wet ? 255 : 0;
-            px[k + 2] = wet ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
-            px[k + 3] = 255;
+        const stepM = (window.TERRAIN_SIZE || 600) / segs, pad = Math.ceil(WaterCore.SHORE_REACH / stepM) + 2;
+        if (!window._waterFlagData || window._waterFlagData.width !== G) window._waterFlagData = fCtx.createImageData(G, G);
+        const imgData = window._waterFlagData, px = imgData.data;
+        new Uint32Array(px.buffer).fill(0xFF000000);   // black, opaque (the byte order of a little-endian machine, as every browser's)
+        if (x1 >= 0) {
+            const box = { x0: Math.max(0, x0 - pad), x1: Math.min(segs, x1 + pad), z0: Math.max(0, z0 - pad), z1: Math.min(segs, z1 + pad) };
+            const dist = WaterCore.distanceToWet(segs, wetAt, pad, box);
+            const field = WaterCore.shoreField(dist, stepM, WaterCore.SHORE_REACH);
+            for (let z = box.z0; z <= box.z1; z++) {
+                for (let x = box.x0; x <= box.x1; x++) {
+                    const i = z * G + x, k = i * 4, w = wet[i] === 1;
+                    px[k] = Math.round(field[i] * 255);
+                    px[k + 1] = w ? 255 : 0;
+                    px[k + 2] = w ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
+                }
+            }
         }
         fCtx.putImageData(imgData, 0, 0);
         // the ponds' levels and centres: the mirror reflects in the level of the pond in view (PlanarWaterReflector.update)

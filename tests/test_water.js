@@ -110,6 +110,15 @@ console.log('5. Målat vatten och målad strandkant (steg 3)');
   // ett hörn: det sneda avståndet ligger nära det raka
   const corner = W.distanceToWet(20, i => i === 0, 30), diag = corner[10 * 21 + 10];
   check('sneda avstånd inom några procent av det raka', Math.abs(diag - Math.hypot(10, 10)) / Math.hypot(10, 10) < 0.09, diag);
+  // samma avstånd när bara rutan runt vattnet räknas (vattenverktyget bygger om bilden vid varje drag)
+  {
+    const S = 120, R = S + 1, pond = i => { const x = i % R, z = (i - x) / R; return (x - 50) ** 2 + (z - 70) ** 2 < 90; };
+    const b = W.wetBounds(S, pond, 10), all = W.distanceToWet(S, pond, 8), part = W.distanceToWet(S, pond, 8, b);
+    let same = !!b;
+    if (b) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) if (all[z * R + x] !== part[z * R + x]) same = false;
+    check('rutan runt vattnet: vattnets gränser plus marginalen, inget vatten ger ingen ruta', b && b.x0 === 31 && b.x1 === 69 && b.z0 === 51 && b.z1 === 89 && W.wetBounds(S, () => false, 10) === null, b);
+    check('avståndet inom rutan är detsamma som när hela plattan räknas', same);
+  }
   const f = W.shoreField(d, 1, W.SHORE_REACH);
   check('strandfältet: 1 i vattnet, 0,5 vid kanten, 0 bortom räckvidden', f[5] === 1 && Math.abs(f[11] - 0.5 * (1 - 0.5 / 3.5)) < 1e-6 && f[19] === 0);
   let worst = 0;
