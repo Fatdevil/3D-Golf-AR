@@ -52,6 +52,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     async function device(seed) {
       const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+      // half resolution: CI draws in software, where a frame's cost is its pixels (arcade.html golf_test_pixel_cap)
+      await ctx.addInitScript(() => { try { localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {} });
       await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, r => { const k = Object.keys(CDN).find(n => r.request().url().endsWith(n)); if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort(); });
       await ctx.route(/^https:\/\/(?!cdn)/, r => r.abort());
       // the storage of a device that played before the shot bank (set once, before the first page)

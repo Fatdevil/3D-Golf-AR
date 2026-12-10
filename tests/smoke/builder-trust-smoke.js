@@ -5,7 +5,8 @@
 //     the server (?edit=), and not following into another or a new course
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Ås, Kupering, Stämpel and Mät
-//   - water reflection and the shore set in one place (Vatten), with the way there from Miljö; the measure bar in Swedish
+//   - the shore set in one place (Vatten), with the way there from Miljö, and the water reflection a graphics choice (Miljö → Gräs &
+//     Partiklar, not the water tool); the measure bar in Swedish
 //   - the shape studios on an iPad: Green from the first point to where the flag can stand; Tee and Bunker held balls taken away
 //   npm run smoke:trust
 const http = require('http');
@@ -65,7 +66,7 @@ function check(name, ok, detail) {
 async function setupContext(browser, opts) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' }, opts || {}));
   await ctx.addInitScript(function () {
-    try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_os_lang', 'sv'); localStorage.setItem('golf_builder_tips_seen', '1'); } catch (e) {}
+    try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_os_lang', 'sv'); localStorage.setItem('golf_builder_tips_seen', '1'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {}
   });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
     const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
@@ -265,16 +266,16 @@ const status = function (page) {
     const hud = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#measure-hud button'), function (b) { return b.textContent; }).join('|'); });
     check('the measure bar speaks Swedish', hud === 'Ångra senaste|Rensa alla', hud);
 
-    // 5. water reflection and the shore in one place
+    // 5. the shore in one place (Vatten); the reflection is the player's graphics choice, in the graphics menu only
     const water = await page.evaluate(function () {
-      const dup = !!document.getElementById('env-refl-btn-off') || !!document.getElementById('env-shore-btn-sand');
-      const inWater = !!document.getElementById('water-refl-btn-off') && !!document.getElementById('water-shore-btn-sand');
+      const dup = !!document.getElementById('env-shore-btn-sand') || !!document.getElementById('water-refl-btn-off');
+      const inWater = !!document.getElementById('water-shore-btn-sand') && !!document.getElementById('env-refl-btn-off');
       window.selectEnvCategory('SURROUND');
       const go = Array.prototype.find.call(document.querySelectorAll('#env-surround-group button'), function (b) { return b.textContent.trim() === 'Till Vatten'; });
       if (go) go.click();
       return { dup: dup, inWater: inWater, go: !!go, tool: currentTool };
     });
-    check('water reflection and the shore only under Vatten', !water.dup && water.inWater, JSON.stringify(water));
+    check('the shore only under Vatten, the reflection only in the graphics menu', !water.dup && water.inWater, JSON.stringify(water));
     check('Miljö points the way: "Till Vatten" opens the water tool', water.go && water.tool === 'WATER', JSON.stringify(water));
     // 9. Testa hålet: in the menu and the search; a hole without a tee and a flag is not opened as a round
     const th = await page.evaluate(function () {

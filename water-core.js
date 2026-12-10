@@ -96,38 +96,60 @@
 
     // The distance (in grid steps) from each grid point to the nearest wet one, up to maxSteps (beyond: Infinity); 0 on a wet point.
     // Two passes of a chamfer transform over the 8 neighbours (steps of 1 and √2): within a few per cent of the straight distance.
-    function distanceToWet(segs, wetAt, maxSteps) {
+    // box (optional, {x0, x1, z0, z1} in grid points, inclusive): only that part is worked out (the water's bounds widened by maxSteps,
+    // see wetBounds); every point outside it is Infinity. The water is usually a few ponds on the plate: the whole grid cost 4 times more.
+    function distanceToWet(segs, wetAt, maxSteps, box) {
         const row = segs + 1, n = row * row, d = new Float32Array(n), D = Math.SQRT2;
-        for (let i = 0; i < n; i++) d[i] = wetAt(i) ? 0 : Infinity;
-        for (let z = 0; z <= segs; z++) {
-            for (let x = 0; x <= segs; x++) {
+        const X0 = box ? Math.max(0, box.x0) : 0, X1 = box ? Math.min(segs, box.x1) : segs, Z0 = box ? Math.max(0, box.z0) : 0, Z1 = box ? Math.min(segs, box.z1) : segs;
+        d.fill(Infinity);
+        if (X0 > X1 || Z0 > Z1) return d;
+        for (let z = Z0; z <= Z1; z++) for (let x = X0; x <= X1; x++) { const i = z * row + x; if (wetAt(i)) d[i] = 0; }
+        for (let z = Z0; z <= Z1; z++) {
+            for (let x = X0; x <= X1; x++) {
                 const i = z * row + x;
                 let v = d[i];
                 if (v === 0) continue;
-                if (x > 0) v = Math.min(v, d[i - 1] + 1);
-                if (z > 0) {
+                if (x > X0) v = Math.min(v, d[i - 1] + 1);
+                if (z > Z0) {
                     v = Math.min(v, d[i - row] + 1);
-                    if (x > 0) v = Math.min(v, d[i - row - 1] + D);
-                    if (x < segs) v = Math.min(v, d[i - row + 1] + D);
+                    if (x > X0) v = Math.min(v, d[i - row - 1] + D);
+                    if (x < X1) v = Math.min(v, d[i - row + 1] + D);
                 }
                 d[i] = v;
             }
         }
-        for (let z = segs; z >= 0; z--) {
-            for (let x = segs; x >= 0; x--) {
+        for (let z = Z1; z >= Z0; z--) {
+            for (let x = X1; x >= X0; x--) {
                 const i = z * row + x;
                 let v = d[i];
                 if (v === 0) continue;
-                if (x < segs) v = Math.min(v, d[i + 1] + 1);
-                if (z < segs) {
+                if (x < X1) v = Math.min(v, d[i + 1] + 1);
+                if (z < Z1) {
                     v = Math.min(v, d[i + row] + 1);
-                    if (x < segs) v = Math.min(v, d[i + row + 1] + D);
-                    if (x > 0) v = Math.min(v, d[i + row - 1] + D);
+                    if (x < X1) v = Math.min(v, d[i + row + 1] + D);
+                    if (x > X0) v = Math.min(v, d[i + row - 1] + D);
                 }
                 d[i] = v > maxSteps ? Infinity : v;
             }
         }
         return d;
+    }
+
+    // The grid points' bounds of the wet points, widened by `pad` points ({x0, x1, z0, z1}), or null when nothing is wet.
+    function wetBounds(segs, wetAt, pad) {
+        const row = segs + 1;
+        let x0 = row, x1 = -1, z0 = row, z1 = -1;
+        for (let z = 0; z <= segs; z++) {
+            const base = z * row;
+            for (let x = 0; x <= segs; x++) {
+                if (!wetAt(base + x)) continue;
+                if (x < x0) x0 = x; if (x > x1) x1 = x;
+                if (z < z0) z0 = z; if (z > z1) z1 = z;
+            }
+        }
+        if (x1 < 0) return null;
+        pad = pad || 0;
+        return { x0: Math.max(0, x0 - pad), x1: Math.min(segs, x1 + pad), z0: Math.max(0, z0 - pad), z1: Math.min(segs, z1 + pad) };
     }
 
     // The shore band's widths (m) in the water tool, and the reach the band is encoded with (the picture's red, shoreField): 1.5 m past the
@@ -189,7 +211,7 @@
 
     const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
-                  waveDamp: waveDamp, distanceToWet: distanceToWet, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreCut: shoreCut, shoreField: shoreField,
+                  waveDamp: waveDamp, distanceToWet: distanceToWet, wetBounds: wetBounds, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreCut: shoreCut, shoreField: shoreField,
                   shoreDistance: shoreDistance };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.WaterCore = api;

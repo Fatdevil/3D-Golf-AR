@@ -84,7 +84,8 @@ function check(name, ok, detail) {
 async function setupContext(browser, viewport, extraOpts) {
   const ctx = await browser.newContext(Object.assign({ viewport: viewport, serviceWorkers: 'block' }, extraOpts || {}));
   await ctx.addInitScript(function () {
-    try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) {}
+    // half resolution: CI draws in software, where a frame's cost is its pixels (arcade.html golf_test_pixel_cap)
+    try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {}
   });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
     const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
