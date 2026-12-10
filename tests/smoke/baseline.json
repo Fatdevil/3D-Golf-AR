@@ -734,7 +734,6 @@
   "syncGroundDetailColors:function",
   "syncHoleAccordion:function",
   "syncOverlayMenu:function",
-  "syncProToggleUI:function",
   "syncPropShadowSun:function",
   "syncTerrainOverlays:function",
   "syncTopbarCourseName:function",
