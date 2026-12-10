@@ -5929,8 +5929,9 @@
     };
     window.setSeason = function (id) {
         if (!id || id === window.ACTIVE_BIOME || typeof window.changeBiome !== 'function') return;
-        window.changeBiome(id);
+        // dirty first: changeBiome saves the draft, and that save must already count the season as unsaved online
         window._editRev = (window._editRev || 0) + 1;   // saved with the course (theme_data.biomeId)
+        window.changeBiome(id);
         if (window.ShorePlants) window.ShorePlants.schedule();
         if (window.SurroundVeg) window.SurroundVeg.schedule();
     };
@@ -10345,7 +10346,7 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=1"></script>
-<script src="arcade-load.js?v=31"></script>
+<script src="arcade-load.js?v=32"></script>
 <script>
     
     let isFlying = false;

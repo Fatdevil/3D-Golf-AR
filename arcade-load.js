@@ -1202,6 +1202,8 @@
                             if (typeof window.refreshSunLight === 'function') window.refreshSunLight();
                             let select = document.getElementById('biome-select');
                             if(select) select.value = td.biomeId;
+                            // the season buttons follow the restored world (changeBiome isn't called on this path)
+                            if (typeof window.renderSeasonButtons === 'function') window.renderSeasonButtons();
                         }
                         
                         if (td.enableOrganicNoise !== undefined) {

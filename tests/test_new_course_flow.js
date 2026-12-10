@@ -63,6 +63,10 @@ check('a winter plate starts on snow', /WINTER[^\n]*\n?[^\n]*fescueColor/.test(f
 const fcb = block(arcade, 'fetchCloudBiomes', 'window.fetchCloudAssets();');
 check('a late /api/biomes answer keeps the chosen season', !/changeBiome\('ALL'\)/.test(fcb) && /changeBiome\(window\.ACTIVE_BIOME\)/.test(fcb));
 check('the builder has season buttons', /id="env-season-buttons"/.test(arcade) && /window\.setSeason = function/.test(arcade));
+const setSeason = block(arcade, 'window.setSeason = function', '};');
+check('a season change is marked unsaved before changeBiome saves the draft', setSeason.indexOf('_editRev') >= 0 && setSeason.indexOf('_editRev') < setSeason.indexOf('changeBiome(id)'));
+const restore = block(load, 'window.ACTIVE_BIOME = td.biomeId;', '}');
+check('a reopened course draws its season buttons', /renderSeasonButtons\(\)/.test(restore));
 check('the page asks i18n.js for the language', !/window\.GolfI18n/.test(page) && /window\.getGolfLanguage/.test(page));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll new-course checks passed');
