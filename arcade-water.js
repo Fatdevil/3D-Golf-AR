@@ -177,11 +177,35 @@
 
             // the painted water (the cartoon world, the default; ?style=real keeps the old look): flat bands after the depth, a light
             // water line along the shore, and the rest below in flat steps
+            // PAINTED WATER BANDS (2026-12): three flat bands by how far the shore is, as well as by depth, so a pond of even depth
+            // (the water tool digs one) is painted too: a warm shallow turquoise within about 1.8 m of the shore, a middle band out to
+            // about 4.5 m and a deep, darker blue in the middle. The shore's distance: the wetness on two rings (1.8 and 4.5 m, eight
+            // samples each) round the pixel; the dry samples also give the way to the shore (wBankDir, for the far bank's reflection).
+            float wNear1 = 0.0, wNear2 = 0.0;
+            vec2 wBankDir = vec2(0.0);
+            if (wToon && uIce < 0.5) {
+                #ifdef USE_ALPHAMAP
+                // the rings' radii wobble with the position, so the bands' edges wind like a painted line, not the 1 m grid's steps
+                vec2 wq = vWaterWorldPos.xz;
+                float wob = sin(wq.x * 0.61 + sin(wq.y * 0.37) * 1.7) * 0.5 + sin(wq.y * 0.83 - wq.x * 0.29) * 0.5;
+                float r1 = 1.8 + 0.45 * wob, r2 = 4.5 + 0.9 * wob;
+                for (int k = 0; k < 8; k++) {
+                    vec2 d = vec2(cos(float(k) * 0.7853982 + 0.39), sin(float(k) * 0.7853982 + 0.39));
+                    float a1 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r1 / 600.0)).g);
+                    float a2 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r2 / 600.0)).g);
+                    wNear1 += a1; wNear2 += a2;
+                    wBankDir += vec2(d.x, -d.y) * (a1 + a2 * 0.6);   // uv y runs against world z
+                }
+                wNear1 /= 8.0; wNear2 /= 8.0;
+                #endif
+            }
             if (wToon) {
-                vec3 shallow = min(baseCol * 1.2 + vec3(0.05, 0.07, 0.06), vec3(1.0));
-                vec3 deep = baseCol * vec3(0.64, 0.73, 0.84);
-                baseCol = mix(shallow, baseCol, smoothstep(0.42, 0.5, wDepth));
-                baseCol = mix(baseCol, deep, smoothstep(1.3, 1.42, wDepth));
+                vec3 shallow = min(baseCol * vec3(0.86, 0.96, 0.84) + vec3(0.07, 0.07, 0.01), vec3(1.0));
+                vec3 mid = baseCol * vec3(0.7, 0.8, 0.84);
+                vec3 deep = baseCol * vec3(0.52, 0.6, 0.7);
+                float wEdge = max(smoothstep(0.02, 0.08, wNear1), 1.0 - smoothstep(0.42, 0.5, wDepth));
+                float wMid = max(smoothstep(0.02, 0.08, wNear2), 1.0 - smoothstep(1.3, 1.42, wDepth));
+                baseCol = mix(mix(deep, mid, wMid), shallow, wEdge);
                 // the water line: the last quarter metre or so before the edge (wetness 0.5 at the edge, rising about 1 per metre)
                 float wLine = 1.0 - smoothstep(0.7, 0.76, wWet);
                 baseCol = mix(baseCol, mix(baseCol, vec3(0.95, 0.98, 1.0), 0.7), wLine);
@@ -240,6 +264,15 @@
                     float strokes = step(0.15, sin(across * 1.7 + sin(dot(vWaterWorldPos.xz, sunXZ) * 0.4) * 1.5));
                     float glint = step(0.9, pow(max(0.0, dot(vec3(0.0, 1.0, 0.0), H)), 60.0)) * strokes;
                     sunGlint = mix(uSunColor, vec3(1.0), 0.5) * glint * 0.85;
+                    // painted sky streaks: short light dashes (1-2 m) across the view where the water mirrors the sky (the slanting view only),
+                    // broken into pieces, slowly drifting
+                    vec2 vxz = normalize(-vec2(viewMatrix[0][2], viewMatrix[2][2]) + vec2(0.0001));   // the camera's own forward (one for the whole picture: rows across the view, not rays from the camera)
+                    float sAlong = dot(vWaterWorldPos.xz, vxz), sAcross = dot(vWaterWorldPos.xz, vec2(-vxz.y, vxz.x));
+                    float sRow = sin(sAlong * 1.5 + sin(sAcross * 0.09 + uTime * 0.05) * 2.0 + sin(sAcross * 0.33) * 0.6);
+                    float sGap = sin(sAcross * 1.25 + sin(sAcross * 0.21) * 2.0 + floor(sAlong * 0.48) * 2.3);
+                    float sStreak = step(0.86, sRow) * step(0.35, sGap) * step(0.2, fresnel);
+                    skyReflect = mix(skyReflect, mix(skyReflect, vec3(1.0), 0.3), sStreak);
+                    fresnel = max(fresnel, sStreak * 0.45);
                 }
 
                 vec3 reflectColor = skyReflect;
@@ -266,6 +299,15 @@
                     finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
                 }
                 gl_FragColor.rgb = finalCol;
+            }
+            // the far bank mirrored: a darker, greener band within about 4 m of the shore on the side away from the camera, in two flat
+            // steps (the grass bank seen in the water), none on the near side
+            if (wToon && uIce < 0.5 && wNear2 > 0.0) {
+                vec2 bankXZ = normalize(wBankDir + vec2(0.0001));
+                vec2 lookXZ = normalize(vWaterWorldPos.xz - cameraPosition.xz + vec2(0.0001));
+                float farSide = smoothstep(0.25, 0.55, dot(bankXZ, lookXZ));
+                float bank = max(smoothstep(0.02, 0.08, wNear2) * 0.55, smoothstep(0.02, 0.08, wNear1));
+                gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.5, 0.68, 0.52), bank * farSide * 0.75);
             }
             // MOON ICE (2026-12): on the moon the water is ice in the craters: pale and matt, broken into plates by dark cracks (two
             // sizes of cells), frost speckles near the camera and a white rim at the shore. No waves, no mirror, no sun glint.
