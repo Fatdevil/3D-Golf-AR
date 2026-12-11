@@ -392,7 +392,7 @@
             "sub_ramp": "Ramp",
             "sub_ridge": "Terrace",
             "paint_water_link": "Water? Use the Water tool →",
-            "menu_graphics": "Graphics", "gfx_title": "Graphics", "gfx_sub": "Applies to this device, not saved with the course.", "gfx_close": "Close",
+            "menu_graphics": "Graphics", "gfx_title": "Graphics", "gfx_sub": "Applies to this device. The grass's look is saved with the course, under Environment → Grass & Particles.", "gfx_close": "Close",
             "sub_noise": "Noise",
 
             // Flyout Navigation
@@ -407,7 +407,7 @@
             "flyout_env_header": "Environment & Sky",
             "flyout_env_sun": "Light & Time",
             "flyout_env_weather": "Weather & Wind",
-            "flyout_env_surround": "Horizon & Ocean",
+            "flyout_env_surround": "Horizon & Ocean", "flyout_env_grass": "Grass & Particles",
 
             // Environment Panels
             "env_sun_header": "Lighting & Time of Day",
@@ -436,7 +436,7 @@
             "env_surround_blend": "Horizon Transition",
             "env_blend_soft": "Soft blend",
             "env_blend_sharp": "Sharp edge",
-            "env_grass_header": "Grass & Flowers",
+            "env_grass_header": "Grass & Flowers", "env_grass_course_desc": "How the grass, flowers and particles look. Saved with the course.", "env_grass_device_off": "Grass tufts or flowers are off on this device.", "env_grass_device_open": "Turn on under ☰ → Graphics", "env_grass_cap_note": "At the low or medium graphics level (a phone, say) at most 200 % is drawn, in the same proportions.",
             "env_veg_header": "VEGETATION IN THE SURROUNDINGS",
             "env_veg_desc": "2D trees outside the course. \"Follow the ground\": forest on rough, palms on waste/sand, sparse forest by a mountain horizon, nothing on water.",
             "veg_opt_auto": "✨ Follow the ground",
@@ -495,7 +495,7 @@
             "env_grass_cards_deep_height": "Deep rough: height",
             "env_grass_cards_semi": "Semi-rough (as rough)",
             "env_grass_cards_level": "2D grass: level",
-            "env_grass_cards_level_auto": "Auto",
+            "env_grass_cards_level_auto": "Auto", "env_grass_cards_level_low": "Low", "env_grass_cards_level_med": "Medium", "env_grass_cards_level_high": "High",
             "env_grass_opt_off": "Off",
             "env_grass_opt_on": "On",
             "env_particles_label": "Particles (Leaves & Pollen)",
@@ -1287,7 +1287,7 @@
             "sub_ramp": "Ramp",
             "sub_ridge": "Terrass",
             "paint_water_link": "Vatten? Använd verktyget Vatten →",
-            "menu_graphics": "Grafik", "gfx_title": "Grafik", "gfx_sub": "Gäller den här enheten, sparas inte med banan.", "gfx_close": "Stäng",
+            "menu_graphics": "Grafik", "gfx_title": "Grafik", "gfx_sub": "Gäller den här enheten. Gräsets utseende sparas med banan, under Miljö → Gräs & Partiklar.", "gfx_close": "Stäng",
             "sub_noise": "Kupering",
 
             // Flyout Navigation
@@ -1302,7 +1302,7 @@
             "flyout_env_header": "Miljö & Atmosfär",
             "flyout_env_sun": "Ljus & Tid",
             "flyout_env_weather": "Väder & Vind",
-            "flyout_env_surround": "Horisont & Hav",
+            "flyout_env_surround": "Horisont & Hav", "flyout_env_grass": "Gräs & Partiklar",
 
             // Environment Panels
             "env_sun_header": "Ljus & Tid på dygnet",
@@ -1331,7 +1331,7 @@
             "env_surround_blend": "Övergång till horisont",
             "env_blend_soft": "Mjuk toning",
             "env_blend_sharp": "Skarp gräns",
-            "env_grass_header": "Gräs & blommor",
+            "env_grass_header": "Gräs & blommor", "env_grass_course_desc": "Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.", "env_grass_device_off": "Grästuvor eller blommor är av på den här enheten.", "env_grass_device_open": "Slå på under ☰ → Grafik", "env_grass_cap_note": "Med låg eller medel grafiknivå (t.ex. en mobil) ritas högst 200 %, i samma proportioner.",
             "env_veg_header": "VEGETATION I OMGIVNINGEN",
             "env_veg_desc": "2D-träd utanför banan. \"Efter marken\": skog på rough, palmer på waste/sand, gles skog vid bergshorisont, inget på vatten.",
             "veg_opt_auto": "✨ Efter marken",
@@ -1390,7 +1390,7 @@
             "env_grass_cards_deep_height": "Deep rough: höjd",
             "env_grass_cards_semi": "Semi-rough (som rough)",
             "env_grass_cards_level": "2D-gräs: nivå",
-            "env_grass_cards_level_auto": "Auto",
+            "env_grass_cards_level_auto": "Auto", "env_grass_cards_level_low": "Låg", "env_grass_cards_level_med": "Medel", "env_grass_cards_level_high": "Hög",
             "env_grass_opt_off": "Av",
             "env_grass_opt_on": "På",
             "env_particles_label": "Partiklar (Löv & Pollen)",

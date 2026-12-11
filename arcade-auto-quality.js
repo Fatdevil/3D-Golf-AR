@@ -182,7 +182,7 @@
         if (typeof document === 'undefined') return;
         ['0', '1'].forEach(function (v) {
             const b = document.getElementById('auto-q-' + v), act = (v === '1') === on;
-            if (b) { b.style.background = act ? '#4ade80' : '#334155'; b.style.color = act ? '#0f172a' : '#94a3b8'; }
+            if (b) { b.classList.toggle('is-active', act); b.setAttribute('aria-pressed', act ? 'true' : 'false'); }
         });
         const el = document.getElementById('auto-q-status');
         if (el) {

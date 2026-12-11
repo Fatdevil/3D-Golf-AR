@@ -1085,7 +1085,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   /* ☰ → Grafik: the device's graphics settings beside the course (not a blocking modal: the change shows as it is made) */
   .graphics-panel {
       position: fixed; top: calc(var(--builder-topbar-h, 48px) + 10px); right: 12px; z-index: 9000;
-      width: 320px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--builder-topbar-h, 48px) - 24px);
+      width: 320px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--builder-topbar-h, 48px) - 84px);   /* clear of the language and voice buttons below */
       display: flex; flex-direction: column; box-sizing: border-box;
       background: rgba(11, 17, 32, 0.96); border: 1px solid #334155; border-radius: 12px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); color: #e2e8f0; font-size: 12px;

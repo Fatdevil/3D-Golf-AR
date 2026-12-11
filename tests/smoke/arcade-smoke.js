@@ -1732,7 +1732,7 @@ function serve() {
       };
       out.water = { vertex: !!(sh._cardMat.defines && 'CARD_WATER_VERTEX' in sh._cardMat.defines), vertexTextures: window._vertexTextures, dry: await wetPx(tex(0)), wet: await wetPx(tex(255)) };
       const btn = document.getElementById('grass-x-cards-1');
-      out.shown = !!btn && btn.style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+      out.shown = !!btn && btn.classList.contains('is-active');
       out.stored = localStorage.getItem('golf_grass_cards_v2') === '1';
       window.setGrassExtra('cards', '0');
       out.off = sh.cardsOn === false && sh.cards.size === 0 && localStorage.getItem('golf_grass_cards_v2') === '0';
@@ -1751,11 +1751,15 @@ function serve() {
       const cam = new THREE.PerspectiveCamera(55, 1.5, 0.05, 2000); cam.position.set(6, 2, 0); cam.lookAt(12, 0, -6); cam.updateMatrixWorld(true);
       const perClass = function () { const n = [0, 0, 0]; for (const c of sh.cards.values()) { if (!c.mesh) continue; const k = c.mesh.geometry.attributes.iClass.array; for (let i = 0; i < c.count; i++) n[k[i]]++; } return n; };
       const build = function () { for (let i = 0; i < 80; i++) sh.update(i / 30, cam); return perClass(); };
-      const tune = document.getElementById('grass-cards-tuning');
+      // the level row (the device's) shows while the tufts are on; the course's look shows always, with a note while they are off
+      const tune = document.getElementById('grass-cards-level-row'), note = document.getElementById('env-grass-device-note');
+      window.setGrassExtra('flowers', '1');
       window.setGrassExtra('cards', '0');
-      out.hiddenOff = !!tune && tune.style.display === 'none';
+      out.hiddenOff = !!tune && tune.style.display === 'none' && !!note && note.style.display === 'block';
       window.setGrassExtra('cards', '1');
-      out.shownOn = tune.style.display === 'block';
+      out.shownOn = tune.style.display === 'block' && note.style.display === 'none';
+      window.setGrassExtra('flowers', '0');
+      const rev0 = window._editRev || 0;
       const clsWas = sh._cls, cls = new Uint8Array(1024 * 1024);
       for (let cx = 0; cx < 1024; cx++) { const x = (cx + 0.5) / 1024 * 600 - 300, c = x >= 0 && x < 10 ? 1 : (x >= 10 && x < 20 ? 2 : (x >= 20 && x < 30 ? 3 : 0)); if (c) for (let cz = 0; cz < 1024; cz++) cls[cz * 1024 + cx] = c; }
       sh._cls = cls;
@@ -1793,15 +1797,41 @@ function serve() {
       const u = sh._cardMat && sh._cardMat.uniforms.uCardH.value;
       out.uniform = !!u && Math.abs(u.x - 0.6) < 1e-9 && Math.abs(u.y - 2.4) < 1e-9 && Math.abs(u.z - 0.6) < 1e-9;
       out.noRebuild = JSON.stringify(perClass()) === JSON.stringify(n2);
-      out.stored = localStorage.getItem('golf_grass_cards_deep_amount') === '6' && localStorage.getItem('golf_grass_cards_rough_amount') === '0.5' && localStorage.getItem('golf_grass_cards_deep_height') === '2.4' && localStorage.getItem('golf_grass_cards_semi') === '0';
+      // the course's look: saved with the course (the course is marked edited), not on the device
+      const look = sh.courseLook();
+      out.stored = look.deep.amount === 6 && look.rough.amount === 0.5 && look.deep.height === 2.4 && look.semi === false && (window._editRev || 0) > rev0 &&
+        localStorage.getItem('golf_grass_cards_deep_amount') === null && localStorage.getItem('golf_grass_cards_semi') === null;
+      // a course's look applied (as on load), a course without one gets the defaults, and the look this device kept before is read once
+      sh.setCourseLook({ rough: { amount: 2, height: 1.5 }, deep: { amount: 0 }, semi: false, flowerAmount: 2, flowerSize: 0.5 });
+      const l2 = sh.courseLook();
+      out.applied = l2.rough.amount === 2 && l2.rough.height === 1.5 && l2.deep.amount === 0 && l2.deep.height === 1 && l2.semi === false && l2.flowerAmount === 2 && l2.flowerSize === 0.5;
+      sh.setCourseLook(null);
+      const l3 = sh.courseLook();
+      out.defaults = l3.rough.amount === 1 && l3.deep.height === 1 && l3.semi === true && l3.flowerAmount === 1 && l3.flowerSize === 1;
+      out.noLegacy = window.TerrainShellManager.legacyLook() === null;
+      localStorage.setItem('golf_grass_cards_deep_amount', '3'); localStorage.setItem('golf_grass_cards_semi', '0');
+      const lg = window.TerrainShellManager.legacyLook();
+      out.legacy = !!lg && lg.deep.amount === 3 && lg.semi === false && lg.rough.amount === undefined;
+      window.TerrainShellManager.forgetLegacyLook();
+      out.legacyGone = window.TerrainShellManager.legacyLook() === null;
+      // the cap at the LOW and MED levels: the densest class at most 200 %, the others scaled with it (the course's proportions kept)
+      sh.setCourseLook({ rough: { amount: 3 }, deep: { amount: 6 }, flowerAmount: 3 });
+      const qWas = sh.cardQuality;
+      sh.setCardQuality('HIGH'); const capHigh = sh.cardAmountScale();
+      sh.setCardQuality('MED'); const capMed = sh.cardAmountScale(), presetMed = sh._cardPreset().density;
+      sh.setCardQuality('LOW'); const capLow = sh.cardAmountScale();
+      sh.setCourseLook({ rough: { amount: 1.5 }, deep: { amount: 2 } }); const capUnder = sh.cardAmountScale();
+      sh.setCardQuality(qWas);
+      out.cap = { high: capHigh, med: capMed, low: capLow, under: capUnder, presetMed: presetMed };
+      out.capped = capHigh === 1 && Math.abs(capMed - 2 / 6) < 1e-9 && Math.abs(capLow - 2 / 6) < 1e-9 && capUnder === 1 && Math.abs(presetMed - 2.0 * 2 / 6) < 1e-9;
+      sh.setCourseLook(look);
       sh.setCardTuning('deep', 'amount', 10); sh.setCardTuning('rough', 'height', 0.1); sh.setCardTuning('rough', 'amount', -1);
       out.clamped = sh.cardTune.deep.amount === 6 && sh.cardTune.rough.height === 0.25 && sh.cardTune.rough.amount === 0;
       window.syncGrassExtraUI();
       out.synced = document.getElementById('grass-cards-deep-amount').value === '6' && document.getElementById('grass-cards-rough-height-val').textContent === '25%' &&
-        document.getElementById('grass-cards-semi-0').style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+        document.getElementById('grass-cards-semi-0').classList.contains('is-active');
       renderer.render(scene, cam);
-      ['rough', 'deep'].forEach(function (c) { sh.setCardTuning(c, 'amount', 1); sh.setCardTuning(c, 'height', 1); ['amount', 'height'].forEach(function (k) { localStorage.removeItem('golf_grass_cards_' + c + '_' + k); }); });
-      sh.setCardSemi(true); localStorage.removeItem('golf_grass_cards_semi');
+      sh.setCourseLook(null);
       sh.setRoughStyle('sward', false);
       sh._cls = clsWas; sh._clearCards();
       window.setGrassExtra('cards', '0');
@@ -1809,7 +1839,7 @@ function serve() {
       return out;
     });
     checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough only the low broad tuft, low (the ball test: under 0.25 m), a dense row along its edge with the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
-    checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); sliders shown while on; rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped and remembered', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
+    checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once; at the low and medium levels the densest class drawn at most 200 % (others in proportion)', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.capped && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows
     const dc = await pp.evaluate(async function () {
@@ -1826,13 +1856,13 @@ function serve() {
       out.nOff = count();
       // (the Environment panel itself is closed here: the section is not hidden itself)
       const sec = document.getElementById('grass-cards-section');
-      out.section = !!sec && sec.style.display !== 'none' && !document.getElementById('grass-height-controls') && document.getElementById('grass-cards-tuning').style.display === 'block';
+      out.section = !!sec && sec.style.display !== 'none' && !document.getElementById('grass-height-controls') && document.getElementById('grass-cards-level-row').style.display === 'block';
       window.setGrassCardQuality('LOW');
       out.dropped = sh.cards.size === 0;
       for (let i = 0; i < 80; i++) sh.update(i / 30, cam);
       out.lowLevel = sh.cardLevel(); out.nLow = count();
       out.stored = localStorage.getItem('golf_grass_cards_q') === 'LOW';
-      out.btn = document.getElementById('grass-cq-LOW').style.background.replace(/\s/g, '') === 'rgb(74,222,128)';
+      out.btn = document.getElementById('grass-cq-LOW').classList.contains('is-active');
       // sculpting: the stroke's syncHeights rebuilds the tufts from the new ground
       // (the chunks are dropped 300 ms after the last change; the page's own render loop builds them again around its camera at once, so
       // the drop is watched, not an empty map: wait for it, at most 3 s on a slow machine)

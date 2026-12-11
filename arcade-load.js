@@ -1276,6 +1276,15 @@
                     }
                 }
 
+                // === The grass's and flowers' look (terrain-shells.js): the course's own; a course saved before it had one takes the look
+                // this device kept then (so it looks as it did), else the defaults. The device's tufts / flowers on / off stay as they are.
+                if (window._terrainShells && window._terrainShells.setCourseLook) {
+                    let look = arr.theme_data && arr.theme_data.grass;
+                    if (!look && window.TerrainShellManager && window.TerrainShellManager.legacyLook) look = window.TerrainShellManager.legacyLook();
+                    window._terrainShells.setCourseLook(look || null);
+                    if (window.syncGrassExtraUI) window.syncGrassExtraUI();
+                }
+
                 if (arr.targets && Array.isArray(arr.targets)) {
                     arr.targets.forEach(function(a) {
                         if(Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.z)) {
