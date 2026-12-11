@@ -156,6 +156,19 @@ function serve() {
       check('landing effects: a touchdown throws dots, the path is unchanged, off throws nothing',
         !!L && liveOn > 0 && JSON.stringify(P) === before && liveOff === 0, JSON.stringify({ on: liveOn, off: liveOff }));
     })();
+    // contact shadows (arcade-contact-shadows.js): a rock placed on the plate darkens the ground at its foot in the shared picture,
+    // nothing far from it, and the picture is given to the ground's shader
+    (function () {
+      const C = window.ContactShadows, n0 = window.placedTrees.length;
+      let r = null;
+      if (C) {
+        window.placedTrees.push({ type: 'toon_boulder', x: 40, z: 40, y: window.getTerrainHeight(40, 40), scale: 1, rot: 0 });
+        C.refresh(true);
+        r = { foot: C.darknessAt(41.5, 40).obj, far: C.darknessAt(60, 40).obj, tex: !!(window.contactShadowUniforms.uContactMap.value && window.contactShadowUniforms.uContactMap.value.image.width > 1) };
+        window.placedTrees.splice(n0, 1); C.refresh(true);
+      }
+      check('contact shadows: dark at a rock\'s foot, none far away, the picture is in the shader', !!r && r.foot > 0.2 && r.far === 0 && r.tex, JSON.stringify(r));
+    })();
     // placed props are drawn per 128 m square: a square outside the view is skipped (frustum culling on, a sphere around its own props),
     // and a ray still picks the prop it hits (the square's instanceId is mapped back to the prop's index)
     (function () {

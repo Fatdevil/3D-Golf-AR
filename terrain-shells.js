@@ -61,6 +61,35 @@
     }
     if (typeof window !== 'undefined') window.CLOUD_SHADOW_GLSL = CLOUD_SHADOW_GLSL;
 
+    // ─── Contact shadows (2026-12, arcade-contact-shadows.js): the dark patch where things meet the ground ───
+    // uContactMap: a picture over the plate (the terrain's uv), luminance the objects' patches, alpha the ground's cavity (a slope's
+    // foot); uContactOn.x the objects' strength, .y the cavity's (0: off). contactShade(uv, cavityScale) gives 0..1; CONTACT_TINT
+    // is the cool shade it mixes in. Shared by the ground and the grass tufts, so a tuft in the patch is as dark as the ground under it.
+    const CONTACT_GLSL = `
+        uniform sampler2D uContactMap;
+        uniform vec4 uContactOn;
+        const vec3 CONTACT_TINT = vec3(0.5, 0.55, 0.66);
+        float contactShade(vec2 uv, float cavityScale) {
+            if (uContactOn.x <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+            vec4 c = texture2D(uContactMap, uv);
+            return clamp(c.r * uContactOn.x + c.a * uContactOn.y * cavityScale, 0.0, 0.85);
+        }
+    `;
+    function contactShadowUniforms() {
+        if (typeof window === 'undefined') return { uContactMap: { value: null }, uContactOn: { value: { x: 0, y: 0, z: 0, w: 0 } }, uBallC: { value: { x: 0, y: 0, z: 0, w: 0 } } };
+        if (!window.contactShadowUniforms) {
+            const blank = new THREE.DataTexture(new Uint8Array([0, 0]), 1, 1, THREE.LuminanceAlphaFormat, THREE.UnsignedByteType);
+            blank.needsUpdate = true;
+            window.contactShadowUniforms = {
+                uContactMap: { value: blank },
+                uContactOn: { value: new THREE.Vector4(0, 0, 0, 0) },
+                uBallC: { value: new THREE.Vector4(0, 0, 0, 0) }   // the ball: x, z, its height off the ground, on
+            };
+        }
+        return window.contactShadowUniforms;
+    }
+    if (typeof window !== 'undefined') { window.CONTACT_GLSL = CONTACT_GLSL; contactShadowUniforms(); }
+
     // ─── Grass cards: 2D tufts on crossed quads in a ring around the camera ─────────────
     // Each card is two crossed quads showing a painted tuft from grass/tuft-atlas.webp (rendered in Blender, see TUFT_URL;
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
@@ -147,7 +176,7 @@
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
     `;
-    const CARD_FRAG = CLOUD_SHADOW_GLSL + `
+    const CARD_FRAG = CLOUD_SHADOW_GLSL + CONTACT_GLSL + `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -215,7 +244,7 @@
                 float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
                 vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)), 1.0);
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
@@ -228,7 +257,7 @@
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
             // alpha 1: the page canvas is transparent (alpha: true), a softer alpha would let the page show through the blade edges
-            gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)), 1.0);
+            gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
         }
     `;
     // per quality: how far out the cards reach (m) and how many per square metre of grass; a phone gets 70 % of the reach
@@ -926,7 +955,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uCloudSh: cloudShadowUniform(),
+                        uFesLinks: window.fescueLinksUniform, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },

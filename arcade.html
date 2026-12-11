@@ -37,13 +37,14 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=80"></script>
+<script src="terrain-shells.js?v=81"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
 <script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=2"></script>
+<script src="arcade-contact-shadows.js?v=1"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=3"></script>
@@ -6890,6 +6891,9 @@
         shader.uniforms.uMtnSnow = window.terrainShaderUniforms.uMtnSnow;
         shader.uniforms.uCloudSh = window.terrainShaderUniforms.uCloudSh;
         shader.uniforms.uMapMode = window.terrainShaderUniforms.uMapMode;
+        shader.uniforms.uContactMap = window.contactShadowUniforms.uContactMap;
+        shader.uniforms.uContactOn = window.contactShadowUniforms.uContactOn;
+        shader.uniforms.uBallC = window.contactShadowUniforms.uBallC;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6921,6 +6925,8 @@
             uniform vec3 uMtnRock;     // the biome's rock colour
             uniform float uMtnSnow;    // 1 in a winter world: snow on the rock's ledges and tops
             ${window.CLOUD_SHADOW_GLSL}   // CLOUD SHADOWS (terrain-shells.js): uCloudSh, cloudShade(xz), CLOUD_SHADE_TINT
+            ${window.CONTACT_GLSL}   // CONTACT SHADOWS (terrain-shells.js, arcade-contact-shadows.js): uContactMap, contactShade(uv, cavity)
+            uniform vec4 uBallC;       // the ball's contact spot: x, z, its height off the ground, on
             uniform float uMapMode;    // the minimap (MAP MODE): calm ground, clean colours, outlines round the fairway and the green
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
@@ -7472,6 +7478,19 @@
                 // shared with the tufts and the surroundings so a shadow runs on over them. None on the moon, with the clouds off
                 // (?clouds=0) or when the sun is low (strength 0).
                 diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vTerrW.xz) * (1.0 - uMapMode));
+                // --- CONTACT SHADOWS (2026-12, arcade-contact-shadows.js): a soft cool shade where things meet the ground: round the
+                // foot of every placed object (and faintly under a tree's crown), at the foot of a slope (the cavity: not in a bunker
+                // or on a green, whose hollows are their shape), and a small spot under the ball that fades as it lifts off. Not in the minimap.
+                {
+                    vec3 cRaw = rawColor.rgb;
+                    float cCav = step(0.03, dot(cRaw - uGdCols[4], cRaw - uGdCols[4])) * step(0.03, dot(cRaw - uGdCols[5], cRaw - uGdCols[5])) * (1.0 - gSandLook);
+                    float cSh = contactShade(vUv, cCav);
+                    if (uBallC.w > 0.0) {
+                        float bD = length(vTerrW.xz - uBallC.xy);
+                        cSh = max(cSh, 0.6 * (1.0 - smoothstep(0.015, 0.075 + uBallC.z * 0.3, bD)) * (1.0 - smoothstep(0.0, 0.35, uBallC.z)));
+                    }
+                    diffuseColor.rgb *= mix(vec3(1.0), CONTACT_TINT, cSh * (1.0 - uMapMode));
+                }
                 // MAP MODE (the minimap, 2026-12): a little brighter and cleaner colours, and a dark line where the fairway and the green end
                 if (uMapMode > 0.5) {
                     float mL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));

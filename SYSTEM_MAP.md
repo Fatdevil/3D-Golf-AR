@@ -338,6 +338,14 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
 - **Gräsberg** (knappen 🌿 i panelen, `window._mtnGrass`, `window.mtnIsGrass`): en mjuk, rundad kulle (smoothstep) utan revben och fint brus, högst 0,28 × avståndet till kanten hög, så att ingen sida blir brantare än cirka 23°. Skuggningen målar sten först från cirka 27° (normalens y 0,89 i det mildaste fallet), så ett gräsberg blir alltid gräs. Det kräver en bredare form för samma höjd (30 m behöver ungefär 210 m bredd).
 - Vakter: `tests/smoke/arcade-smoke.js` (formen: aldrig över vald höjd, ingen platå, flack fot, revben; gräsbergets lutning; fri ritning stängs; ett läge).
 
+## Kontaktskuggor (2026-12)
+- `arcade-contact-shadows.js` (`window.ContactShadows`): en mjuk, sval skugga där saker möter marken, oberoende av solens skuggkarta (som bara täcker 80 m runt bollen). Under varje placerat föremål (`placedTrees`): mörkt runt foten (trädets stam, hela stenen) och svagt under ett träds krona. Vid foten av en sluttning (berg, kullar, vallar): marken mörknar där den böjer uppåt (kaviteten: den utjämnade höjden över markens egen höjd). Under bollen: en liten mörk fläck som bleknar när bollen lyfter.
+- Föremålen och kaviteten målas i en bild över hela plattan (1536 × 1536, luminans = föremålen, alfa = kaviteten) och ritas om bara när föremålen eller marken ändras (kontrolleras ungefär en gång i sekunden, signaturer över föremålen och höjderna). Bollen är en uniform (`uBallC`), ingen bild.
+- GLSL: `CONTACT_GLSL` i `terrain-shells.js` (`uContactMap`, `uContactOn`, `contactShade(uv, kavitet)`, `CONTACT_TINT`), delad av marken (`arcade.html`, efter molnskuggorna) och grästuvorna, så en tuva i skuggan är lika mörk som marken under. Bunkrar och greener får ingen kavitetsskugga (deras gropar är deras form). Av i minikartan.
+- Fotavtryck (`footprint`): profilträd stam/rotfot och `reach` för kronan, stenar och andra `physics.radius`, annars en del av höjden. Moln och bakgrundens berg får ingen; ett föremål som flyter (näckros, lyft med offset) får ingen.
+- `?contact=0` stänger av (sparas som `golf_contact`), `?contact=1` på igen. Av på AutoQualitys lägsta nivå. Inga extra trianglar eller ritanrop.
+- Tester: `tests/test_contact_shadows.js` och en kontroll i smoke-testet.
+
 ## Minikartan (2026-12)
 - **Siktet:** siktet är flaggan tills spelaren siktar (`window.aimTarget || flaggan`), så linjen, avstånden och texterna syns direkt från tee (förut var kartan tom på linjer tills man siktat). Siktar man på flaggan (inom 1,5 m) visas en linje och ett avstånd, så etiketterna inte hamnar på varandra.
 - **Markeringar:** bollen (vit), siktet (gult), flaggan (röd vimpel) och linjerna boll → sikte (streckad) → flagga, ritade i `#minimap-svg`. Avstånden i små mörka etiketter (`.mm-dist` i `arcade.css`) bredvid linjerna; bredden uppskattas från texten (att mäta den skulle lägga ut sidan varje bild).
