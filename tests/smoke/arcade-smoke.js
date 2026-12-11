@@ -1372,6 +1372,20 @@ function serve() {
           top <= 30.001 && top > 22 && nearTop < 0.03 && footMax < 30 * 0.06 && rMax - rMin > 2,
           JSON.stringify({ top: +top.toFixed(2), nearTop: +nearTop.toFixed(4), footMax: +footMax.toFixed(2), ring: [+rMin.toFixed(1), +rMax.toFixed(1)] }));
       }
+      // Gräsberg: rounded and smooth, every side under the rock's slope limit (about 27 degrees at the most lenient), capped low
+      {
+        const circ = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; circ.push(new THREE.Vector3(Math.cos(a) * 70, 0, 130 + Math.sin(a) * 70)); }
+        const f = window.mtnHillField(circ, 30, 1, { grass: true }), hAt = new Map();
+        f.inside.forEach(function (v) { hAt.set(v.gx + ',' + v.gz, v.newH); });
+        let steep = 0, top = 0;
+        f.inside.forEach(function (v) {
+          top = Math.max(top, v.newH - v.origH);
+          const r = hAt.get((v.gx + 1) + ',' + v.gz), u = hAt.get(v.gx + ',' + (v.gz + 1));
+          if (r !== undefined) steep = Math.max(steep, Math.abs(r - v.newH) / f.step);
+          if (u !== undefined) steep = Math.max(steep, Math.abs(u - v.newH) / f.step);
+        });
+        check('Gräsberg: no side steeper than about 25 degrees (always grass), at most 0.28 x the distance to the edge high', f.grass === true && steep < 0.47 && top <= f.maxD * 0.28 + 0.01 && top > 5, JSON.stringify({ steep: +steep.toFixed(3), top: +top.toFixed(2), maxD: +f.maxD.toFixed(1) }));
+      }
       // the outline: a dot that would cross the line drawn so far is refused
       window._mtnToolMode = 'SPLINE'; window.clearSpline();
       [[-60, -60], [60, -60], [60, 60]].forEach(function (c) { click(c[0], c[1]); });

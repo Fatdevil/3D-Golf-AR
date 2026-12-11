@@ -6415,7 +6415,12 @@ window.mtnOutlineCrosses = function(points, closed) {
 
 // The mountain's height for its shape: as chosen, but at most 0.8 x the distance from its top to the nearest edge of the
 // outline (about 40 degrees on average), so a narrow shape becomes a lower mountain instead of a wall.
-window.mtnHeightFor = function(height, maxD) { return Math.min(height, Math.max(2, maxD * 0.8)); };
+window.mtnHeightFor = function(height, maxD, grass) { return Math.min(height, Math.max(2, maxD * (grass ? 0.28 : 0.8))); };
+// Gräsberg (the panel's 🌿 button, window._mtnGrass): a rounded, smooth hill whose sides stay under the rock's slope limit (the
+// terrain shader paints rock from about 27 degrees at the most lenient: normal.y 0.89, THE MOUNTAINS), so it is always grass.
+// Its height is at most 0.28 x the distance from the top to the edge, the profile is a smoothstep (steepest 1.5 x that: about
+// 23 degrees), with no ribs and no fine relief (their small bumps are steep); only the slow summit noise, which is gentle.
+window.mtnIsGrass = function(opts) { return opts && opts.grass !== undefined ? !!opts.grass : !!window._mtnGrass; };
 // the slow noise that lowers parts of the crest (summits and saddles), at most 15 % (the roughness slider scales it, up to 1)
 function _mtnSummit(x, z, jagMul) {
     const fbm = window.fbm || function() { return 0; };
@@ -6423,10 +6428,11 @@ function _mtnSummit(x, z, jagMul) {
     return 1 - 0.15 * Math.min(1, jagMul) * (0.5 - 0.5 * n);
 }
 // The height at the top (the point farthest inside, maxD from the edge), as the field gives it: the preview's yellow pole
-window.mtnPeakHeight = function(x, z, height, jagMul, maxD) {
+window.mtnPeakHeight = function(x, z, height, jagMul, maxD, opts) {
     const fbm = window.fbm || function() { return 0; };
-    const H = window.mtnHeightFor(height, maxD);
-    return Math.max(0, H * _mtnSummit(x, z, jagMul) + H * jagMul * 0.05 * fbm(x * 0.1, z * 0.1, 3, 2.0, 0.5)) * _mtnEdgeFade(x, z, height);
+    const grass = window.mtnIsGrass(opts), H = window.mtnHeightFor(height, maxD, grass);
+    const fine = grass ? 0 : H * jagMul * 0.05 * fbm(x * 0.1, z * 0.1, 3, 2.0, 0.5);
+    return Math.max(0, H * _mtnSummit(x, z, jagMul) + fine) * _mtnEdgeFade(x, z, height);
 };
 // The heights a hill outline gives, as a pure calculation (nothing is written to the terrain). The builder and the 3D preview
 // both use it, so what the preview shows is exactly what the build makes.
@@ -6549,9 +6555,15 @@ window.mtnHillField = function(points, height, jagMul, opts) {
         //  - a little fine relief, as before
         // Roughness (jagMul, the slider / 50) scales the last three. Everything depends only on the vertex, its distance and
         // arc and maxD, so a coarse preview has exactly the build's heights at the vertices it samples.
-        const R = perimeter / (Math.PI * 2), H = window.mtnHeightFor(height, maxD);
+        const grass = window.mtnIsGrass(opts);
+        const R = perimeter / (Math.PI * 2), H = window.mtnHeightFor(height, maxD, grass);
         inside.forEach(v => {
             const t = v.d / maxD;
+            if (grass) {   // Gräsberg: rounded and smooth, always under the rock's slope limit (window.mtnIsGrass)
+                const sm = t * t * (3 - 2 * t);
+                v.newH = v.origH + H * _mtnSummit(v.x, v.z, jagMul) * sm * _mtnEdgeFade(v.x, v.z, height);
+                return;
+            }
             const prof = Math.pow(t, 1.6);
             const ang = v.arc / R, rr = R - v.d * 0.35;
             const g = 1 - 2 * Math.abs(fbm(Math.cos(ang) * rr * 0.07 + 5.1, Math.sin(ang) * rr * 0.07 - 2.9, 3, 2.0, 0.5)); // ridged: sharp ribs, wide gullies
@@ -6561,7 +6573,7 @@ window.mtnHillField = function(points, height, jagMul, opts) {
             v.newH = v.origH + Math.max(0, h) * _mtnEdgeFade(v.x, v.z, height);
         });
     }
-    return { inside: inside, maxD: maxD, height: window.mtnHeightFor(height, maxD), work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
+    return { inside: inside, maxD: maxD, height: window.mtnHeightFor(height, maxD, window.mtnIsGrass(opts)), grass: window.mtnIsGrass(opts), work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
 };
 
 window.executeSplineMountain = function() {
