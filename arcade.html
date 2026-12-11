@@ -43,6 +43,7 @@
 <script src="arcade-scene-engine.js?v=22"></script>
 <script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-eagles.js?v=2"></script>
+<script src="arcade-landing-fx.js?v=1"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=3"></script>
@@ -17735,6 +17736,8 @@ window.triggerExplosion = function(x, y, z) {
                     tracerPointsCount++;
                 }
             }
+            // the ground answers where the ball comes down: sand, grass, a splash (arcade-landing-fx.js; scenery only, the path is not changed)
+            if (window.LandingFx) window.LandingFx.scan(flightData.path, window._lastProcessedTick, newTick, speedMultiplier);
             window._lastProcessedTick = newTick + 1;
 
             // The tail of a fading style (Phantom) dims with the age of each vertex (5 ms per physics tick)

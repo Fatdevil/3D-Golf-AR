@@ -136,6 +136,26 @@ function serve() {
         birds.length >= 1 && high && !inProps && banked && beat && off === 0 && back >= 1,
         JSON.stringify({ n: birds.length, high: high, inProps: inProps, banked: banked, beat: beat, off: off, back: back }));
     })();
+    // the landing effects (arcade-landing-fx.js): a path that comes down on the plate throws dots where it lands, the path is not changed,
+    // and off throws nothing
+    await (async function () {
+      const L = window.LandingFx;
+      const T = { x: 10, z: -20 };   // a spot on the plate (no hole needed)
+      const gz = window.localGetTerrainAt(T.x, -T.z).z, P = [];
+      for (let i = 0; i < 60; i++) P.push({ x: T.x, y: -T.z + i * 0.05, z: gz + 0.3 - i * 0.075 * 0.005 * 40, vx: 0, vy: 10, vz: -15, phase: 'flight' });
+      P.push({ x: T.x, y: -T.z + 3, z: gz, vx: 0, vy: 6, vz: 4, phase: 'bounce' });
+      const before = JSON.stringify(P);
+      let liveOn = 0, liveOff = 0;
+      if (L) {
+        L.setEnabled(true); L.scan(P, 0, P.length - 1, 1);
+        for (let i = 0; i < 3; i++) await new Promise(function (r) { requestAnimationFrame(r); });
+        liveOn = L.live();
+        for (let i = 0; i < 40 && L.live() > 0; i++) await new Promise(function (r) { setTimeout(r, 100); });
+        L.setEnabled(false); L.scan(P.slice(), 0, P.length - 1, 1); liveOff = L.live(); L.setEnabled(true);
+      }
+      check('landing effects: a touchdown throws dots, the path is unchanged, off throws nothing',
+        !!L && liveOn > 0 && JSON.stringify(P) === before && liveOff === 0, JSON.stringify({ on: liveOn, off: liveOff }));
+    })();
     // placed props are drawn per 128 m square: a square outside the view is skipped (frustum culling on, a sphere around its own props),
     // and a ray still picks the prop it hits (the square's instanceId is mapped back to the prop's index)
     (function () {
