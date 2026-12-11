@@ -41,6 +41,7 @@ TONES = [
     ('moss', '#6a8f43'),     # moss on a top
     ('mossdark', '#4f7038'),
     ('warm', '#9c8470'),     # an iron-stained warm face, here and there
+    ('ink', '#2c2a2e'),      # the outline shell (INK_SHELL): a dark warm grey, as the tufts' and flowers' ink is the colour's shade
 ]
 # --palette=moon: grey regolith rock for the moon (no moss, no iron stain; a cool grey with dark, hard undersides)
 PALETTE = os.environ.get('ROCK_PALETTE', '')
@@ -51,10 +52,14 @@ if PALETTE == 'moon':
     TONES = [
         ('rim', '#c4c4c0'), ('top', '#a6a6a2'), ('upper', '#94948f'), ('side', '#7e7e7c'),
         ('lower', '#64646a'), ('under', '#3a3c44'), ('rimside', '#b0b0ab'),
-        ('moss', '#a6a6a2'), ('mossdark', '#9a9a96'), ('warm', '#8c8a84'),
+        ('moss', '#a6a6a2'), ('mossdark', '#9a9a96'), ('warm', '#8c8a84'), ('ink', '#26272c'),
     ]
 PREFIX = 'toon-moon-' if PALETTE == 'moon' else 'toon-'
 CELLS = {name: i for i, (name, _) in enumerate(TONES)}
+# the ink outline, as the painted tufts and flowers have one: an inverted hull, a copy of the rock pushed out along the vertex normals
+# by this share of the rock's largest size, its faces turned inside out (only its far side draws, round the silhouette) and painted
+# in the ink cell. Same mesh, same material: no extra draw call. INK_SHELL=0 builds the rocks without it.
+INK_SHELL = float(os.environ.get('ROCK_INK', '0.016'))
 ATLAS = 512
 GRID = 4
 CELL = ATLAS // GRID
@@ -149,6 +154,10 @@ def prism_points(rnd, cx, cz, r, h, sides=6):
     return pts
 
 
+PRE_BEVEL = []
+SHELL_MAX_TRIS = 2900      # glb-check fails a rock over 3000 triangles: a rock whose full shell would pass that gets the lighter one
+
+
 def hull_into(bm, pts):
     """The convex hull of pts, added to bm as its own piece."""
     tmp = bmesh.new()
@@ -157,6 +166,7 @@ def hull_into(bm, pts):
     bmesh.ops.convex_hull(tmp, input=list(tmp.verts))
     # merge the hull's coplanar triangles into flat facets (the look of a cut stone), then one chamfer on every edge
     bmesh.ops.dissolve_limit(tmp, angle_limit=math.radians(7), verts=list(tmp.verts), edges=list(tmp.edges))
+    PRE_BEVEL.append(tmp.copy())   # the hull before its chamfers: a lighter ink shell for the big rocks (add_ink_shell)
     bmesh.ops.bevel(tmp, geom=list(tmp.edges), offset=9, offset_type='PERCENT', segments=1, profile=0.5, affect='EDGES',
                     clamp_overlap=True)
     me = bpy.data.meshes.new('tmp')
@@ -278,12 +288,96 @@ def paint_faces(bm, kind, rnd):
     return counts
 
 
+def add_ink_shell(bm):
+    """The outline: every vertex copied and pushed out along its (smooth) normal, the faces copied with their order reversed, so
+    they face inward; a one-sided material then draws only the shell's far side, a dark rim round the rock. The shell never goes
+    below the rock's foot (the game stands a model on its lowest point) and all its uv lie in the middle of the ink cell.
+    A rock with many facets (the cliffs) takes its shell from the hulls before the chamfers (about half the triangles; the ink is
+    a little wider at the cut corners there)."""
+    ys = [v.co.y for v in bm.verts]
+    y0 = min(ys)
+    R = max(max(v.co.x for v in bm.verts) - min(v.co.x for v in bm.verts), max(ys) - y0,
+            max(v.co.z for v in bm.verts) - min(v.co.z for v in bm.verts))
+    t = INK_SHELL * R
+    uv = bm.loops.layers.uv.active
+    k = CELLS['ink']
+    cu, cv = ((k % GRID) + 0.5) / GRID, 1 - (k // GRID + 0.5) / GRID
+    tris = sum(len(f.verts) - 2 for f in bm.faces)
+    sources = [bm] if tris * 2 <= SHELL_MAX_TRIS else PRE_BEVEL
+    for src in sources:
+        src.normal_update()
+        faces = list(src.faces)
+        new = {}
+        for v in list(src.verts):
+            p = v.co + v.normal * t
+            p.y = max(p.y, y0)
+            new[v] = bm.verts.new(p)
+        for f in faces:
+            nf = bm.faces.new([new[l.vert] for l in reversed(f.loops)])
+            nf.material_index = 1      # its own material (…_ink): the game draws it without a shadow
+            for l in nf.loops:
+                l[uv].uv = (cu, cv)
+    bm.normal_update()
+
+
+def rock_material(name, palette):
+    """The palette material (one-sided; Cycles hides back faces and the ink shell's shadow for the catalogue picture)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    pb = nt.nodes['Principled BSDF']
+    pb.inputs['Roughness'].default_value = 1.0
+    tx = nt.nodes.new('ShaderNodeTexImage')
+    tx.image = bpy.data.images.load(palette, check_existing=True)   # one picture for both materials
+    tx.interpolation = 'Linear'
+    nt.links.new(tx.outputs['Color'], pb.inputs['Base Color'])
+    # one-sided (glTF doubleSided: false): the ink shell's near side must not draw. Cycles ignores the flag, so the catalogue
+    # picture hides back faces in the shader instead
+    m.use_backface_culling = True
+    out = nt.nodes['Material Output']
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    # and the shell casts no shadow in the picture (from the inside its faces face the rock: it would put the rock in the dark)
+    uvn = nt.nodes.new('ShaderNodeUVMap')
+    k = CELLS['ink']
+    dist = nt.nodes.new('ShaderNodeVectorMath')
+    dist.operation = 'DISTANCE'
+    dist.inputs[1].default_value = (((k % GRID) + 0.5) / GRID, 1 - (k // GRID + 0.5) / GRID, 0)
+    nt.links.new(uvn.outputs['UV'], dist.inputs[0])
+    isink = nt.nodes.new('ShaderNodeMath')
+    isink.operation = 'LESS_THAN'
+    isink.inputs[1].default_value = 0.05
+    nt.links.new(dist.outputs['Value'], isink.inputs[0])
+    lp = nt.nodes.new('ShaderNodeLightPath')
+    notcam = nt.nodes.new('ShaderNodeMath')
+    notcam.operation = 'SUBTRACT'
+    notcam.inputs[0].default_value = 1.0
+    nt.links.new(lp.outputs['Is Camera Ray'], notcam.inputs[1])
+    inkshadow = nt.nodes.new('ShaderNodeMath')
+    inkshadow.operation = 'MULTIPLY'
+    nt.links.new(isink.outputs['Value'], inkshadow.inputs[0])
+    nt.links.new(notcam.outputs['Value'], inkshadow.inputs[1])
+    fac = nt.nodes.new('ShaderNodeMath')
+    fac.operation = 'MAXIMUM'
+    nt.links.new(geo.outputs['Backfacing'], fac.inputs[0])
+    nt.links.new(inkshadow.outputs['Value'], fac.inputs[1])
+    nt.links.new(fac.outputs['Value'], mix.inputs['Fac'])
+    nt.links.new(pb.outputs['BSDF'], mix.inputs[1])
+    nt.links.new(tr.outputs['BSDF'], mix.inputs[2])
+    nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
+    return m
+
+
 def build(kind, palette, rnd):
     reset()
+    PRE_BEVEL.clear()
     bm = rock_shape(kind, rnd)
     bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-5)
     bm.normal_update()
     counts = paint_faces(bm, kind, rnd)
+    if INK_SHELL > 0:
+        add_ink_shell(bm)
     # built with y up (as the game has it); Blender has z up, and the glTF exporter turns Blender's z back into y
     bmesh.ops.rotate(bm, verts=list(bm.verts), cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, 'X'))
     me = bpy.data.meshes.new('toon_' + kind)
@@ -291,16 +385,11 @@ def build(kind, palette, rnd):
     bm.free()
     for p in me.polygons:
         p.use_smooth = False
-    m = bpy.data.materials.new('toon_%s_rock' % kind)
-    m.use_nodes = True
-    nt = m.node_tree
-    pb = nt.nodes['Principled BSDF']
-    pb.inputs['Roughness'].default_value = 1.0
-    tx = nt.nodes.new('ShaderNodeTexImage')
-    tx.image = bpy.data.images.load(palette)
-    tx.interpolation = 'Linear'
-    nt.links.new(tx.outputs['Color'], pb.inputs['Base Color'])
-    me.materials.append(m)
+    me.materials.append(rock_material('toon_%s_rock' % kind, palette))
+    if INK_SHELL > 0:
+        # the ink shell as a second material: the same palette, a name the game knows (no shadow from it: it wraps the rock, and its
+        # shadow would put the whole rock in the shade)
+        me.materials.append(rock_material('toon_%s_ink' % kind, palette))
     ob = bpy.data.objects.new('toon_%s_rock' % kind, me)
     bpy.context.scene.collection.objects.link(ob)
     tris = sum(len(p.vertices) - 2 for p in me.polygons)

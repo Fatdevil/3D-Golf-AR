@@ -3,6 +3,7 @@
 //   approach  95 m from the flag, on the line (the bunkers and the flag must stand out)
 //   putt      a ball 6 m from the hole, the putting camera's height (the ball must show clearly against the green)
 //   oak, oakside  the character tree from the line of play and from the side
+//   bunker, bunkerclose, bunkerhigh  the bunker nearest the flag from the fairway side (14 m), up close (5 m) and from above at an angle
 //   teegame   the game's own aim camera on the tee: 5 m behind the ball on the yellow tee, 2 m above it, looking at the hole's aim point
 //   puttgame  the game's putting camera (2.5 m behind the ball, 0.4 m up) for the same 6 m putt
 //   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
@@ -12,6 +13,7 @@
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
 //   node tools/reference-hole/shoot.js <outdir> [label] [extra query, e.g. "&style=real"]
 //   REF=REFHOLE2 node tools/reference-hole/shoot.js ...   the shaped hole (make.js ... shaped) instead of the flat control
+//   VIEWS=bunker,bunkerclose node tools/reference-hole/shoot.js ...   only these views (the rough walk is still measured)
 const fs = require('fs');
 const path = require('path');
 const C = require('./common.js');
@@ -45,7 +47,11 @@ const C = require('./common.js');
     const tree = window.placedTrees.filter(function (t) { return t.type === 'toon_oak'; })[0];
     // the sun from the opposite side: the light and its shadow follow userData.sunDir (arcade.html, updateShadowFocus)
     if (window.__SUN_FLIP) { const dl = window.G && window.G.dirLight; const sd = dl && dl.userData && dl.userData.sunDir; if (sd) { sd.x = -sd.x; sd.z = -sd.z; } }
-    return { tee: tee, aim: h.aimPoint || null, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
+    // the bunker nearest the flag: its centre (the mean of its outline)
+    const bks = (h.bunkers || []).filter(function (b) { return b.points && b.points.length >= 3; }).map(function (b) {
+      let x = 0, z = 0; b.points.forEach(function (p) { x += p.x; z += p.z; }); return { x: x / b.points.length, z: z / b.points.length };
+    }).sort(function (a, b) { return Math.hypot(a.x - h.flag.x, a.z - h.flag.z) - Math.hypot(b.x - h.flag.x, b.z - h.flag.z); });
+    return { tee: tee, aim: h.aimPoint || null, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, bunker: bks[0] || null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
   });
   const T = setup.tee, F = setup.flag, TR = setup.tree;
   const dx = F.x - T.x, dz = F.z - T.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
@@ -63,8 +69,13 @@ const C = require('./common.js');
     puttgame: { cam: [pb[0] - ux * 2.5, 0.4, pb[1] - uz * 2.5], camOn: pb, look: [F.x, F.z], ball: pb },
     puttcross: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b }; })(),
     puttcross_grid: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b, grid: true }; })(),
-    oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null
+    oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null,
+    // the bunker nearest the flag: from the fairway side 14 m short of it, from 5 m (the sand up close), and from above at an angle
+    bunker: setup.bunker ? { cam: [setup.bunker.x - ux * 14, 1.8, setup.bunker.z - uz * 14], look: [setup.bunker.x, setup.bunker.z] } : null,
+    bunkerclose: setup.bunker ? { cam: [setup.bunker.x - ux * 5, 1.7, setup.bunker.z - uz * 5], look: [setup.bunker.x, setup.bunker.z] } : null,
+    bunkerhigh: setup.bunker ? { cam: [setup.bunker.x - ux * 16 + uz * 8, 14, setup.bunker.z - uz * 16 - ux * 8], look: [setup.bunker.x, setup.bunker.z] } : null
   };
+  if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
   for (const k of Object.keys(V)) {
     const v = V[k]; if (!v) continue;
