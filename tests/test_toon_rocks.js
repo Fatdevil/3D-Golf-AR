@@ -77,10 +77,10 @@ check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
 check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
 check('the ink outline (a material named …_ink) casts no shadow, or it would shade the whole rock', /const isInk = !!\(subMat && !Array\.isArray\(subMat\) && \/_ink\$\/\.test\(subMat\.name \|\| ''\)\);\s*iMesh\.castShadow = !isInk;/.test(html));
-check('the rocks\' outline is always drawn (only a tree\'s, subcat TREES, follows the player\'s switch)', /if \(isInk && reg && reg\.subcat === 'TREES'\) \{ iMesh\.userData\.treeInk = true; iMesh\.visible = window\.treeInkOn\(\); \}/.test(html));
-check('the trees\' outline switch: off by default, ?treeink= and golf_tree_ink', /window\.treeInkOn = function[\s\S]{0,300}let on = false;[\s\S]{0,200}treeink=\(\[01\]\)[\s\S]{0,300}golf_tree_ink/.test(html));
-check('the cards\' near/far switch keeps a tree\'s outline hidden while it is off', /m\.visible = !far && !\(m\.userData\.treeInk && !window\.treeInkOn\(\)\)/.test(html));
-check('the outline switch is in the graphics settings', /id="tree-ink-0"[^>]*onclick="setTreeInk\(false\)"[\s\S]{0,300}id="tree-ink-1"[^>]*onclick="setTreeInk\(true\)"/.test(html));
+check('every outline (trees\' and rocks\') follows the player\'s switch', /if \(isInk\) \{ iMesh\.userData\.ink = true; iMesh\.visible = window\.inkOn\(\); \}/.test(html));
+check('the outline switch: off by default, ?ink= and golf_ink', /window\.inkOn = function[\s\S]{0,300}let on = false;[\s\S]{0,200}ink=\(\[01\]\)[\s\S]{0,300}golf_ink/.test(html));
+check('the cards\' near/far switch keeps an outline hidden while it is off', /m\.visible = !far && !\(m\.userData\.ink && !window\.inkOn\(\)\)/.test(html));
+check('the outline switch is in the graphics settings', /id="ink-0"[^>]*onclick="setInk\(false\)"[\s\S]{0,300}id="ink-1"[^>]*onclick="setInk\(true\)"/.test(html));
 const variants = { toon_stone: ['toon_stone_b', 'toon_stone_c'], toon_boulder: ['toon_boulder_b', 'toon_boulder_c'], toon_slab: ['toon_slab_b'], toon_cliff: ['toon_cliff_b'] };
 check('each rock lists its variants, and each variant names its rock (the catalogue shows only the first)', Object.keys(variants).every(function (k) {
   const m = new RegExp("toonRock\\('" + k + "', [^\\n]*variants: \\[([^\\]]*)\\]").exec(html);
