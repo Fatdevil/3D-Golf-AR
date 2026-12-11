@@ -44,7 +44,7 @@ check('an iPad (reports itself as a Macintosh with touch points) is a touch devi
 
 // the keys with a touch wording, read from the file: each must stand in both languages
 const touchKeys = Array.from(new Set((src.match(/"([a-z0-9_]+)_touch":/g) || []).map(function (m) { return m.slice(1, -8); })));
-check('there are touch wordings in the dictionary', touchKeys.length >= 10, touchKeys.length);
+check('there are touch wordings in the dictionary', touchKeys.length >= 8, touchKeys.length);   // (the ridge's two went with the ridge mode, 2026-12)
 const counts = {};
 (src.match(/"([a-z0-9_]+)_touch":/g) || []).forEach(function (m) { counts[m] = (counts[m] || 0) + 1; });
 check('every touch wording stands twice (English and Swedish)', Object.keys(counts).every(function (k) { return counts[k] === 2; }), counts);

@@ -22,7 +22,7 @@ check('winter worlds carry snow', /MTN_SNOW\s*=\s*\{[^}]*WINTER[^}]*SNOW/.test(h
 
 console.log('The builder');
 check('no Färga button', !/id="mtn-mode-paint"/.test(html));
-check('the mode list has no PAINT', /\['SPLINE', ?'RIDGE', ?'STAMP'\]/.test(html));
+check('one mode: no ridge or stamp buttons', !/id="mtn-mode-(ridge|stamp)"/.test(html));
 check('grass tufts and flowers stay off the rock', (shells.match(/if \(mtnRockAt\(gh, wx, wz, y\)\) continue;/g) || []).length === 2);
 
 console.log('Old paint on load');

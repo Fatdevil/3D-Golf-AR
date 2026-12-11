@@ -257,8 +257,8 @@ const status = function (page) {
       await page.waitForTimeout(250);
       return page.evaluate(function () { return { tool: currentTool, mtn: window._mtnToolMode || null }; });
     };
-    let r = await run('stämpel');
-    check('"stämpel" opens Berg on Stämpel', r.tool === 'MTN' && r.mtn === 'STAMP', JSON.stringify(r));
+    let r = await run('bergsrygg');
+    check('"bergsrygg" opens Berg (one mode: the outline)', r.tool === 'MTN' && r.mtn === 'SPLINE', JSON.stringify(r));
     r = await run('ås');
     check('"ås" opens the ridge tool', r.tool === 'RIDGE', JSON.stringify(r));
     r = await run('mät');

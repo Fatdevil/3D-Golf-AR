@@ -1002,8 +1002,8 @@ function serve() {
       delete fd._isSculpted; window.syncFairwaySculptFlag(fd);
       fd.maxSlopePct = 0; window.applyFairwayPipeline(hh, false, false, fd);
       check('switching off a loaded cap restores the baseline', window.getTerrainHeight(0, 150) > 3.9, 'centre ' + window.getTerrainHeight(0, 150).toFixed(2));
-      // terrain stamp / mountain tools are wrapped: a hill added inside the fairway is baked into its baseline
-      check('mountain and stamp tools bake into fairway baselines', ['applyTerrainStamp', 'executeRidgeMountain', 'executeSplineMountain'].every(function (nme) { return typeof window[nme] === 'function' && window[nme]._fairwayBaking === true; }));
+      // the mountain tool is wrapped: a hill added inside the fairway is baked into its baseline (the stamp and ridge are gone)
+      check('the mountain tool bakes into fairway baselines; no stamp or ridge builder is left', typeof window.executeSplineMountain === 'function' && window.executeSplineMountain._fairwayBaking === true && typeof window.applyTerrainStamp === 'undefined' && typeof window.executeRidgeMountain === 'undefined');
       const pre3 = new Float32Array(p);
       for (let i = 0; i < n; i++) { const x = p[i * 3], z = -p[i * 3 + 1]; p[i * 3 + 2] += 1 * Math.exp(-((x + 20) * (x + 20) + (z - 150) * (z - 150)) / 18); }
       const h3 = window.getTerrainHeight(-20, 150);
@@ -1352,26 +1352,36 @@ function serve() {
       check('what the preview computes is what the build writes (every vertex)', expected.inside.length > 1000 && worst < 1e-4, 'n ' + expected.inside.length + ' worst ' + worst);
       const afterSquare = window.getTerrainHeight(0, 0);
       check('mountain build refuses a crossing outline and builds a plain one', Math.abs(afterBowtie - h0) < 0.01 && afterSquare > h0 + 1, JSON.stringify([h0, afterBowtie, afterSquare]));
-      // the hill-only preview controls (colour legend, mesh toggle) show for hills and are hidden for ridges
+      // one mode: no ridge or stamp buttons, and an old caller asking for the ridge still gets the outline with its preview controls
       const ctl = document.getElementById('mtn-hill-preview-ctl');
-      window.setMtnMode('RIDGE'); const hiddenInRidge = ctl.style.display === 'none';
-      window.setMtnMode('SPLINE'); const shownInHill = ctl.style.display !== 'none';
-      check('hill preview controls are hidden in ridge mode and shown for hills', hiddenInRidge && shownInHill, JSON.stringify([hiddenInRidge, shownInHill]));
+      window.setMtnMode('RIDGE');
+      check('Berg has one mode (the outline): no ridge or stamp buttons, the preview controls show', !document.getElementById('mtn-mode-ridge') && !document.getElementById('mtn-mode-stamp') && window._mtnToolMode === 'SPLINE' && ctl.style.display !== 'none');
       window.setTool('MTN');
-      // ridge: an open line, a dot that would cross it is refused
-      window._mtnToolMode = 'RIDGE'; window.clearSpline();
+      // the shape: never above the chosen height, no flat top, a gentle foot, and ribs down the sides at full roughness
+      {
+        const circ = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; circ.push(new THREE.Vector3(Math.cos(a) * 70, 0, 130 + Math.sin(a) * 70)); }
+        const f = window.mtnHillField(circ, 30, 1);
+        let top = 0; f.inside.forEach(function (v) { top = Math.max(top, v.newH - v.origH); });
+        const nearTop = f.inside.filter(function (v) { return v.newH - v.origH > top * 0.95; }).length / f.inside.length;
+        const foot = f.inside.filter(function (v) { return v.d < f.maxD * 0.08; });
+        let footMax = 0; foot.forEach(function (v) { footMax = Math.max(footMax, v.newH - v.origH); });
+        // ribs: along a ring at mid height the height varies (a cone would be the same all round)
+        const ring = f.inside.filter(function (v) { const t = v.d / f.maxD; return t > 0.45 && t < 0.5; }).map(function (v) { return v.newH - v.origH; });
+        const rMin = Math.min.apply(null, ring), rMax = Math.max.apply(null, ring);
+        check('mountain shape: at most the chosen height, no plateau, a gentle foot, ribs down the sides',
+          top <= 30.001 && top > 22 && nearTop < 0.03 && footMax < 30 * 0.06 && rMax - rMin > 2,
+          JSON.stringify({ top: +top.toFixed(2), nearTop: +nearTop.toFixed(4), footMax: +footMax.toFixed(2), ring: [+rMin.toFixed(1), +rMax.toFixed(1)] }));
+      }
+      // the outline: a dot that would cross the line drawn so far is refused
+      window._mtnToolMode = 'SPLINE'; window.clearSpline();
       [[-60, -60], [60, -60], [60, 60]].forEach(function (c) { click(c[0], c[1]); });
       click(0, -100);
-      check('ridge line: a dot that would cross the line is refused', n() === 3, 'n ' + n());
+      check('mountain outline: a dot that would cross the line is refused', n() === 3, 'n ' + n());
       window.clearSpline();
       // control balls without crossing, but the smoothed curve between sharp turns loops over itself: refused at build as well
       {
         const V = function (c) { return new THREE.Vector3(c[0], 0, c[1]); };
         const sumH = function () { let t = 0; for (let x = -150; x <= 150; x += 15) for (let z = -150; z <= 150; z += 15) t += window.getTerrainHeight(x, z); return t; };
-        const ridge = [[-76, 77], [-3, 55], [-15, -8], [46, 56], [25, 99], [-21, 71], [23, 35]];
-        window.splinePoints.length = 0; ridge.forEach(function (c) { window.splinePoints.push(V(c)); });
-        const ridgeCtl = window.polylineSelfIntersects(window.splinePoints, false), ridgeSmooth = window.mtnOutlineCrosses(window.splinePoints, false);
-        const hb = sumH(); window.executeRidgeMountain(); const ha = sumH();
         // a hill outline of the same kind (found with a fixed pseudo-random search)
         let seed = 12345, rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, hill = null;
         for (let k = 0; k < 4000 && !hill; k++) {
@@ -1385,11 +1395,10 @@ function serve() {
           const b2 = sumH(); window.executeSplineMountain(); const a2 = sumH();
           hillOk = Math.abs(a2 - b2) < 0.01; hillDetail = JSON.stringify([hill, b2, a2]);
         }
-        check('build refuses a ridge and a hill whose control balls are fine but whose smoothed curve loops over itself',
-          !ridgeCtl && ridgeSmooth && Math.abs(ha - hb) < 0.01 && hillOk, JSON.stringify([ridgeCtl, ridgeSmooth, hb, ha, hillDetail]));
+        check('build refuses an outline whose control balls are fine but whose smoothed curve loops over itself', hillOk, hillDetail);
         window.clearSpline();
       }
-      // freehand ridge stroke (drag): a loop in the stroke is refused, the line never crosses itself
+      // freehand outline (drag): a loop in the stroke is refused, the line never crosses itself, and letting go closes the shape
       {
         const at = function (x, z) { const v = new THREE.Vector3(x, 0, z).project(camera); return { clientX: rect.left + (v.x * 0.5 + 0.5) * rect.width, clientY: rect.top + (-v.y * 0.5 + 0.5) * rect.height }; };
         const o0 = Object.assign({ bubbles: true, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' }, at(-60, -60));
@@ -1406,7 +1415,8 @@ function serve() {
           }
         }
         window.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o0, { buttons: 0 })));
-        check('ridge freehand stroke: the line never crosses itself (a loop is refused)', !crossed && maxN >= 3, 'crossed ' + crossed + ' maxN ' + maxN);
+        const closedAfter = !!window._mtnClosed;
+        check('freehand mountain outline: never crosses itself (a loop is refused) and closes when released', !crossed && maxN >= 3 && closedAfter, 'crossed ' + crossed + ' maxN ' + maxN + ' closed ' + closedAfter);
         window.clearSpline();
       }
     })();
@@ -2037,7 +2047,7 @@ function serve() {
     })();
     checks.push({ name: 'undo: placing, colouring (one step per press, none for the same colour again) and erasing an object are one undo step each, and undo brings the earlier state back',
       ok: objU.placed[0] === 1 && objU.placed[1] === 1 && objU.red[0] && objU.red[1] === 1 && objU.sameColour === 0 && objU.green[0] && objU.green[1] === 1 && objU.backRed && objU.erased[0] === -1 && objU.erased[1] === 1 && objU.back === 0, detail: JSON.stringify(objU) });
-    // a right-click with the block tool (or the mountain stamp) on the ground around the course used to take that ground out of the
+    // a right-click with the block tool (or the mountain tool) on the ground around the course used to take that ground out of the
     // picture until the page was reloaded: only a block is removed
     undoStep = 'right-click on the surroundings';
     await pu.evaluate(function () { camera.position.set(300, 70, 160); controls.target.set(300, 0, 0); controls.update(); });
@@ -2055,11 +2065,11 @@ function serve() {
     });
     const surU = { point: !!surPt };
     for (const tool of ['BLOCK', 'MTN']) {
-      await pu.evaluate(function (t) { setTool(t); if (t === 'MTN') window._mtnToolMode = 'STAMP'; }, tool);
+      await pu.evaluate(function (t) { setTool(t); }, tool);
       if (surPt) { await pu.mouse.move(surPt.x, surPt.y); await pu.waitForTimeout(200); await pu.mouse.click(surPt.x, surPt.y, { button: 'right' }); await pu.waitForTimeout(300); }
       surU[tool] = await pu.evaluate(function () { const inScene = !!window.surroundPlane.parent; if (!inScene) scene.add(window.surroundPlane); return inScene; });
     }
-    checks.push({ name: 'a right-click with the block tool or the mountain stamp on the ground around the course leaves that ground in the picture', ok: surU.point && surU.BLOCK === true && surU.MTN === true, detail: JSON.stringify(surU) });
+    checks.push({ name: 'a right-click with the block tool or the mountain tool on the ground around the course leaves that ground in the picture', ok: surU.point && surU.BLOCK === true && surU.MTN === true, detail: JSON.stringify(surU) });
     // The shadows under the belt's 2D trees share a material with the shadows under the far-away trees on the plate. Those carry a
     // colour per tree; the belt's did not, and three.js r128 keeps one program per material: once a plate shadow had been drawn, the
     // belt's shadow threw in every frame and the rest of the picture was not drawn. Here: far trees on the plate drawn as cards first,
