@@ -346,6 +346,11 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
 - `?contact=0` stänger av (sparas som `golf_contact`), `?contact=1` på igen. Av på AutoQualitys lägsta nivå. Inga extra trianglar eller ritanrop.
 - Tester: `tests/test_contact_shadows.js` och en kontroll i smoke-testet.
 
+## Fjärilar och dimma (2026-12)
+- `arcade-butterflies.js` (`window.Butterflies`): upp till 24 målade fjärilar (vit, citronfjäril, orange, blå) över de målade blommorna (`window.flowerMask`) nära kamerans mål. De flyger från blomma till blomma med en vinglig bana, sätter sig några sekunder med långsamt öppnande vingar och flyger efter en stund upp och bleknar bort. En bana utan målade blommor har inga. Ren dekor: ett ritanrop för alla (två vingar per instans, vingslaget i vertexskuggningen), ingen skugga. Inga på månen, i vinter-, snö- och kalla ökenvärldar, före 7 och efter 20, i regn, duggregn, storm eller tät dimma; hälften på AutoQuality 4, inga på 5; inga med reducerad rörelse. `?butterflies=0` stänger av (`golf_butterflies`).
+- Dimma (`arcade-scene-engine.js`, `window.mistLevel`, steg 2c i `setTimeOfDay`): ett blekt morgondis som kommer före soluppgången, ligger kvar tidigt på morgonen och lättar till ungefär halv tio (dimman dras in till 8–260 m och tar en blek färg; kupolens horisont följer med). Vädret Tät dimma (FOG) blev förut nästan osynligt i den målade stilen, eftersom dimman hölls bortom bakgrundens berg; nu dras den in till 0–90 m. Inget på månen och inget morgondis i den heta öknen. `?mist=0` stänger av morgondiset (`golf_mist`); vädrets dimma är spelarens eget val och ligger kvar.
+- Tester: `tests/test_butterflies_mist.js` och en kontroll i smoke-testet.
+
 ## Minikartan (2026-12)
 - **Siktet:** siktet är flaggan tills spelaren siktar (`window.aimTarget || flaggan`), så linjen, avstånden och texterna syns direkt från tee (förut var kartan tom på linjer tills man siktat). Siktar man på flaggan (inom 1,5 m) visas en linje och ett avstånd, så etiketterna inte hamnar på varandra.
 - **Markeringar:** bollen (vit), siktet (gult), flaggan (röd vimpel) och linjerna boll → sikte (streckad) → flagga, ritade i `#minimap-svg`. Avstånden i små mörka etiketter (`.mm-dist` i `arcade.css`) bredvid linjerna; bredden uppskattas från texten (att mäta den skulle lägga ut sidan varje bild).
