@@ -17,7 +17,9 @@
         DESERT: [5, 0.4, 0, 0.95], DESERT_SUNSET: [7, 0.4, 0, 0.95], DESERT_AUTUMN: [7, 0.4, 0, 0.95],
         DESERT_COLD: [10, 0.34, 0.04, 0.95], DESERT_WINTER: [10, 0.34, 0.04, 0.95], MOON: [0, 0.4, 0, 0]
     };
+    let forced = null;   // Clouds.setEnabled (the graphics panel): on or off for this device, over the address
     function off() {
+        if (forced !== null) return !forced;
         if (/[?&]clouds=0\b/.test(location.search)) return true;
         try { return localStorage.getItem('golf_clouds') === '0'; } catch (e) { return false; }
     }
@@ -209,6 +211,14 @@
         },
         rebuild: function () { world = null; ensure(); },
         count: function () { return mesh ? mesh.geometry.instanceCount : 0; },
+        // the graphics panel's switch: remembered as golf_clouds; the sky is built again (none when off)
+        setEnabled: function (on) {
+            forced = !!on;
+            try { localStorage.setItem('golf_clouds', on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+            world = null; ensure();
+            if (typeof root.setTimeOfDay === 'function') root.setTimeOfDay(root.currentTimeOfDay);   // the sky's tones on the new clouds
+        },
+        isEnabled: function () { return !off(); },
         mesh: function () { return mesh; },
         PER_WORLD: PER_WORLD
     };

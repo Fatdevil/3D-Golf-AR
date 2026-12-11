@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=80"></script>
+<script src="i18n.js?v=81"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -38,10 +38,10 @@
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
 <script src="terrain-shells.js?v=81"></script>
-<script src="arcade-perf-hud.js?v=3"></script>
+<script src="arcade-perf-hud.js?v=4"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=23"></script>
-<script src="arcade-clouds.js?v=5"></script>
+<script src="arcade-clouds.js?v=6"></script>
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=2"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
@@ -818,9 +818,32 @@
         }
         window.toggleMenu = toggleMenu;
         // ☰ → Grafik: the device's graphics settings in a panel beside the course, so a change shows as it is made
+        // THE ENVIRONMENT AND EFFECTS (2026-12): one switch each in the graphics panel; each module keeps its own setting
+        window.FX_SWITCHES = {
+            clouds: { get: function () { return !!(window.Clouds && window.Clouds.isEnabled && window.Clouds.isEnabled()); }, set: function (on) { if (window.Clouds && window.Clouds.setEnabled) window.Clouds.setEnabled(on); } },
+            contact: { get: function () { return !!(window.ContactShadows && window.ContactShadows.isEnabled()); }, set: function (on) { if (window.ContactShadows) window.ContactShadows.setEnabled(on); } },
+            eagles: { get: function () { return !!(window.Eagles && window.Eagles.isEnabled()); }, set: function (on) { if (window.Eagles) window.Eagles.setEnabled(on); } },
+            butterflies: { get: function () { return !!(window.Butterflies && window.Butterflies.isEnabled()); }, set: function (on) { if (window.Butterflies) window.Butterflies.setEnabled(on); } },
+            landfx: { get: function () { return !!(window.LandingFx && window.LandingFx.isEnabled()); }, set: function (on) { if (window.LandingFx) window.LandingFx.setEnabled(on); } },
+            mist: { get: function () { return !!(window.isMorningMistOn && window.isMorningMistOn()); }, set: function (on) { if (window.setMorningMist) window.setMorningMist(on); } },
+            perf: { get: function () { return !!(window.PerfHud && window.PerfHud.visible()); }, set: function (on) { if (window.PerfHud) window.PerfHud.setVisible(on); } }
+        };
+        window.syncFx = function () {
+            Object.keys(window.FX_SWITCHES).forEach(function (k) {
+                let on = window.FX_SWITCHES[k].get();
+                ['0', '1'].forEach(function (v) { let b = document.getElementById('fx-' + k + '-' + v); if (b && window.segPress) window.segPress(b, (v === '1') === on); });
+            });
+        };
+        window.setFx = function (k, on) {
+            let sw = window.FX_SWITCHES[k];
+            if (!sw) return;
+            sw.set(!!on);
+            window.syncFx();
+        };
         window.openGraphicsPanel = function() {
             let p = document.getElementById('graphics-panel');
             if (!p) return;
+            if (typeof window.syncFx === 'function') window.syncFx();   // the effects' switches show their state
             // the grass and flowers' buttons follow clicks only: show their state as the panel opens
             if (typeof window.syncGrassExtraUI === 'function') window.syncGrassExtraUI();
             p.hidden = false;
@@ -4058,6 +4081,26 @@
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')">På</button></div>
                 </div>
+            </div>
+
+            <!-- the environment and effects (2026-12): each one's own switch for this device (window.setFx, window.FX_SWITCHES); all stored in localStorage -->
+            <div id="fx-section" style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="fx_header" style="color:#cbd5e1; font-size:11px; font-weight:600;">🦋 Miljö och effekter</span></div>
+                <div data-i18n="fx_hint" style="color:#475569; font-size:8px; margin-top:4px;">Stäng av det du inte behöver om spelet går trögt. Prestandamätaren visar bildfrekvens, ritanrop och vad som körs.</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_clouds" style="color:#94a3b8; font-size:9px; font-weight:bold;">Moln och molnskuggor</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-clouds-0" data-i18n="env_grass_opt_off" onclick="setFx('clouds', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-clouds-1" data-i18n="env_grass_opt_on" onclick="setFx('clouds', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_contact" style="color:#94a3b8; font-size:9px; font-weight:bold;">Kontaktskuggor</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-contact-0" data-i18n="env_grass_opt_off" onclick="setFx('contact', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-contact-1" data-i18n="env_grass_opt_on" onclick="setFx('contact', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_eagles" style="color:#94a3b8; font-size:9px; font-weight:bold;">Örnar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-eagles-0" data-i18n="env_grass_opt_off" onclick="setFx('eagles', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-eagles-1" data-i18n="env_grass_opt_on" onclick="setFx('eagles', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_butterflies" style="color:#94a3b8; font-size:9px; font-weight:bold;">Fjärilar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-butterflies-0" data-i18n="env_grass_opt_off" onclick="setFx('butterflies', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-butterflies-1" data-i18n="env_grass_opt_on" onclick="setFx('butterflies', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_landfx" style="color:#94a3b8; font-size:9px; font-weight:bold;">Stänk när bollen landar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-landfx-0" data-i18n="env_grass_opt_off" onclick="setFx('landfx', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-landfx-1" data-i18n="env_grass_opt_on" onclick="setFx('landfx', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_mist" style="color:#94a3b8; font-size:9px; font-weight:bold;">Morgondis</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-mist-0" data-i18n="env_grass_opt_off" onclick="setFx('mist', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-mist-1" data-i18n="env_grass_opt_on" onclick="setFx('mist', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_perf" style="color:#94a3b8; font-size:9px; font-weight:bold;">Prestandamätare</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-perf-0" data-i18n="env_grass_opt_off" onclick="setFx('perf', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-perf-1" data-i18n="env_grass_opt_on" onclick="setFx('perf', true)">På</button></div>
             </div>
 
             <!-- light and colour after the picture is drawn (arcade-post.js): off, grade, grade + bloom -->
@@ -18545,7 +18588,7 @@ window.triggerExplosion = function(x, y, z) {
             window.PostFX.render(renderer, scene, camera);   // light and colour (graphics option): the grade, and the bloom on HIGH
         } else {
             renderer.render(scene, camera);
-            if (window.PerfHud) window.PerfHud.mainPass(renderer);   // ?fps=1: the frame-time meter reads the main picture's draw calls and triangles
+            if (window.PerfHud) window.PerfHud.mainPass(renderer);   // the performance meter reads the main picture's draw calls and triangles
         }
         
         // --- PLAY PHASE (body.phase-*): what the round's controls are for right now, so the CSS shows only those ---
@@ -19019,6 +19062,7 @@ window.triggerExplosion = function(x, y, z) {
                         renderer.render(scene, minimapCamera);
                     }
                 });
+                if (window.PerfHud) window.PerfHud.extraPass('map', renderer);   // the performance meter: what the minimap costs
                 if (mmU && mmU.uMapMode) mmU.uMapMode.value = 0;
                 if (mmInk) mmInk.value = mmInkWas;
                 if (mmCs) mmCs.value.z = mmCsWas;
