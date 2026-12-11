@@ -1,6 +1,7 @@
 /**
  * The painted rocks (rocks/toon-*.glb, made in Blender by tools/rocks/build_toon_rocks.py), without a browser:
- * 1. The file is a sound GLB: one mesh with one opaque material and a colour texture (the painted palette), light, standing on y = 0.
+ * 1. The file is a sound GLB: one mesh with an opaque one-sided material and a colour texture (the painted palette), and the ink
+ *    outline's material ("…_ink", the same palette; the game draws it without a shadow), light, standing on y = 0.
  * 2. arcade.html registers it as a rock for every biome in the painted style, keeps its own colours (keepColors) and gives it a hard
  *    cylinder for the ball that stays inside the rock's footprint at its target height.
  * 3. The admin page's upload check (glb-check.js) passes it as a rock, and the catalogue picture exists.
@@ -44,7 +45,9 @@ ROCKS.forEach(function (r) {
   const buf = fs.readFileSync(file);
   const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
   const mats = json.materials || [];
-  check('one opaque material with a colour texture', mats.length === 1 && !mats[0].alphaMode || (mats[0] && mats[0].alphaMode === 'OPAQUE'), JSON.stringify(mats));
+  check('the rock\'s material and the ink outline\'s, opaque and one-sided (the ink shell is an inverted hull: two-sided it would hide the rock)',
+    mats.length === 2 && /_rock$/.test(mats[0].name) && /_ink$/.test(mats[1].name) && mats.every(function (x) { return (!x.alphaMode || x.alphaMode === 'OPAQUE') && !x.doubleSided; }), JSON.stringify(mats));
+  check('both use the one palette picture', (json.images || []).length === 1 && mats.every(function (x) { return x.pbrMetallicRoughness && x.pbrMetallicRoughness.baseColorTexture; }));
   check('the material has the painted palette as its colour texture', !!(mats[0] && mats[0].pbrMetallicRoughness && mats[0].pbrMetallicRoughness.baseColorTexture));
   const m = glbMesh(buf);
   const tris = m.indices ? m.indices.length / 3 : m.positions.length / 9;
@@ -73,6 +76,7 @@ check('the toon uniforms declare uKeepColors (impostor cards and models share th
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
 check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
+check('the ink outline (a material named …_ink) casts no shadow, or it would shade the whole rock', /iMesh\.castShadow = !\(subMat && !Array\.isArray\(subMat\) && \/_ink\$\/\.test\(subMat\.name \|\| ''\)\)/.test(html));
 const variants = { toon_stone: ['toon_stone_b', 'toon_stone_c'], toon_boulder: ['toon_boulder_b', 'toon_boulder_c'], toon_slab: ['toon_slab_b'], toon_cliff: ['toon_cliff_b'] };
 check('each rock lists its variants, and each variant names its rock (the catalogue shows only the first)', Object.keys(variants).every(function (k) {
   const m = new RegExp("toonRock\\('" + k + "', [^\\n]*variants: \\[([^\\]]*)\\]").exec(html);

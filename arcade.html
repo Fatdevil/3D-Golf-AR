@@ -4784,7 +4784,7 @@
     // catalogue shows only the first.
     const toonRock = (key, name, kind, h, r, mb, more) => {
         window.ASSET_REGISTRY[key] = Object.assign({
-            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=2', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=2',
+            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=3', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=3',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
             keepColors: true, physics: { type: 'cylinder', radius: r, height: h, solid: true }
         }, more || {});
@@ -9158,7 +9158,10 @@
         const iMesh = new THREE.InstancedMesh(g, pool.subs[mi].material, cap);
         iMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
         iMesh.count = 0;
-        iMesh.castShadow = true;
+        // a painted rock's ink outline (build_toon_rocks.py: a shell round the rock, material "…_ink") casts no shadow: it wraps the
+        // rock, and its shadow would put the whole rock in the shade
+        const subMat = pool.subs[mi].material;
+        iMesh.castShadow = !(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
         iMesh.receiveShadow = true;
         if (pool.subs[mi].customDepthMaterial) iMesh.customDepthMaterial = pool.subs[mi].customDepthMaterial;   // (cards that face the sun: addFaceCards)
         iMesh.frustumCulled = true;   // the geometry's bounding sphere is the square's (world space; the mesh itself sits at the origin)
