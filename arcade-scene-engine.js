@@ -325,7 +325,7 @@
                     skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
                     let hc = skyDomeMat.uniforms.uHor.value, k = Math.min(1, m * (mist.dense ? 1 : 0.85));
                     hc.setRGB(lerpVal(hc.r, col[0] / 255, k), lerpVal(hc.g, col[1] / 255, k), lerpVal(hc.b, col[2] / 255, k));
-                    if (mist.dense) { let bc = skyDomeMat.uniforms.uBot.value; bc.setRGB(lerpVal(bc.r, col[0] / 255, 0.7), lerpVal(bc.g, col[1] / 255, 0.7), lerpVal(bc.b, col[2] / 255, 0.7)); }
+                    if (mist.dense) { [[skyDomeMat.uniforms.uBot.value, 0.75], [skyDomeMat.uniforms.uTop.value, 0.5]].forEach(function (e) { let c = e[0], k2 = e[1]; c.setRGB(lerpVal(c.r, col[0] / 255, k2), lerpVal(c.g, col[1] / 255, k2), lerpVal(c.b, col[2] / 255, k2)); }); }
                 }
             }
 
