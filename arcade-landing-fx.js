@@ -7,7 +7,7 @@
 //  Pure scenery: it only reads the flight's path (arcade.html calls scan() as the flight plays) and never changes the ball, the
 //  physics or the server's. A shot is the same with or without it.
 //  When: every touchdown, found in the path as a sudden rise of the ball's falling speed near the ground (the first landing and
-//  each bounce, and the stop in water); soft touches (a chip that rolls out, a putt) give nothing. The spray follows how hard and
+//  each bounce; and where the path ends in water, endInWater); soft touches (a chip that rolls out, a putt) give nothing. The spray follows how hard and
 //  in which direction the ball came down.
 //  The look: flat round dots with a darker rim (the painted ink), in the world's own ground colours (CURRENT_BIOME_CONFIG), the
 //  dust clouds flat and fading. One draw call for all the dots and up to four for the rings; nothing is built while playing.
@@ -37,6 +37,19 @@
             out.push({ k: k, x: p.x, y: p.y, z: (g !== null && g !== undefined && isFinite(g)) ? g : p.z, vx: q.vx, vy: q.vy, vz: q.vz });
         }
         return out;
+    }
+
+    // where the path ends in water: the physics stops the ball at the water (a shot coming down into it, or one rolling in) before it
+    // writes that tick, so the path ends just above or beside the water with no rebound for findImpacts to find. surfAt(x, y) gives
+    // { type, z }; the ball's next step (two ticks on along its velocity) is looked at. Returns { x, y, z, vx, vy, vz } or null.
+    function endInWater(path, surfAt) {
+        if (!path || !path.length || !surfAt) return null;
+        const p = path[path.length - 1];
+        if (p.phase === 'holed') return null;
+        const nx = p.x + (p.vx || 0) * 0.01, ny = p.y + (p.vy || 0) * 0.01;
+        const s = surfAt(nx, ny) || surfAt(p.x, p.y);
+        if (!s || s.type !== 'WATER') return null;
+        return { x: nx, y: ny, z: isFinite(s.z) ? s.z : p.z, vx: p.vx || 0, vy: p.vy || 0, vz: Math.min(p.vz || 0, -2) };
     }
 
     // what a surface throws up: 'sand', 'grit' (waste), 'turf' (fairway, tee, foregreen), 'green' (a few small flecks), 'rough' (semi, rough, deep,
@@ -250,7 +263,8 @@
         if (quality() >= 5) return;
         if (!points && !build()) return;
         timeScale = speed > 0 ? speed : 1; lastScan = performance.now();
-        if (seen) { const done = seen.get(path) || 0; from = Math.max(from, done + 1); seen.set(path, Math.max(done, to)); }
+        let done = 0;
+        if (seen) { done = seen.get(path) || 0; from = Math.max(from, done + 1); seen.set(path, Math.max(done, to)); }
         const gat = function (x, y) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, y) : null; return s ? s.z : null; };
         const hits = findImpacts(path, from, to, gat);
         for (let h = 0; h < hits.length; h++) {
@@ -258,6 +272,11 @@
             const surf = root.localGetTerrainAt ? root.localGetTerrainAt(p.x, p.y) : null;
             const kind = kindFor(surf ? surf.type : 'FAIRWAY', root.ACTIVE_BIOME, !!root._snowLayerActive);
             if (kind) burst(kind, p.x, p.z, -p.y, p.vx, p.vy, p.vz);
+        }
+        // the end of the path, once: into the water (see endInWater)
+        if (to >= path.length - 1 && (!seen || done < path.length - 1)) {
+            const w = endInWater(path, function (x, y) { return root.localGetTerrainAt ? root.localGetTerrainAt(x, y) : null; });
+            if (w) burst('water', w.x, w.z, -w.y, w.vx, w.vy, w.vz);
         }
     }
 
@@ -270,7 +289,7 @@
     if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(tick);
 
     root.LandingFx = {
-        findImpacts: findImpacts, kindFor: kindFor, strengthFor: strengthFor, KINDS: KINDS,
+        findImpacts: findImpacts, endInWater: endInWater, kindFor: kindFor, strengthFor: strengthFor, KINDS: KINDS,
         scan: scan,
         // for tests and the console: throw one effect at a point in the picture (x, height, z) as if the ball came down at speed vz
         test: function (kind, x, y, z, vz) { if (!points && !build()) return false; burst(kind, x, y, z, 0, 10, -(vz || 15)); return true; },

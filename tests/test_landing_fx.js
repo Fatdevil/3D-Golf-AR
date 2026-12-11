@@ -6,6 +6,9 @@ const root = path.join(__dirname, '..');
 let failed = 0;
 function check(name, ok, detail) { if (!ok) failed++; console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  ' + detail : '')); }
 const F = require(path.join(root, 'arcade-landing-fx.js'));
+if (!global.window) global.window = { GREEN_STIMP: 10, matchSettings: {} };
+require(path.join(root, 'physics.js'));
+const GP = global.window.GolfPhysics;
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const src = fs.readFileSync(path.join(root, 'arcade-landing-fx.js'), 'utf8');
 
@@ -53,6 +56,29 @@ check('the moon: dust', F.kindFor('ROUGH', 'MOON', false) === 'dust' && F.KINDS.
 check('out of bounds: nothing', F.kindFor('OB') === null);
 check('strength from the falling speed, 0.15 to 1', F.strengthFor(-1) === 0.15 && F.strengthFor(-20) === 1 && F.strengthFor(-40) === 1 && Math.abs(F.strengthFor(-10) - 0.5) < 1e-9);
 check('every kind has its dots', Object.keys(F.KINDS).every(function (k) { const K = F.KINDS[k]; return K.n > 0 && K.size[0] > 0 && K.size[1] >= K.size[0]; }));
+
+console.log('Into the water (the path ends at the water, with no rebound)');
+// real physics: water from 120 m on (physics y north); a full iron comes down in it, a low runner rolls in
+function sim(speed, launch, spin, waterFrom) {
+  const env = { getTerrainAt: function (x, y) { return { z: 0, normal: [0, 0, 1], type: y > waterFrom ? 'WATER' : 'FAIRWAY' }; }, checkCollisionCallback: function () { return null; }, wind: [0, 0, 0], temperatureC: 15 };
+  const log = console.log; console.log = function () {};
+  try { return GP.simulateFlight({ startPos: [0, 0, 0.3], azimDeg: 0, spinAxisDeg: 0, ballSpeedMph: speed, launchAngleDeg: launch, totalSpinRpm: spin, isLiveData: false, isTeeShot: true }, env); }
+  finally { console.log = log; }
+}
+const surfFor = function (waterFrom) { return function (x, y) { return { type: y > waterFrom ? 'WATER' : 'FAIRWAY', z: 0 }; }; };
+const inWater = sim(123, 16.1, 6000, 120);
+check('a shot coming down in the water ends in it', inWater.metrics.finalTerrainType === 'WATER', inWater.metrics.finalTerrainType);
+check('findImpacts finds no rebound there (why endInWater exists)', F.findImpacts(inWater.path, 0, inWater.path.length - 1, flat).every(function (h) { return h.y < 120; }));
+const wEnd = F.endInWater(inWater.path, surfFor(120));
+const lastP = inWater.path[inWater.path.length - 1];
+check('endInWater: a splash where it went in (by the path\'s last point, in the water), coming down', !!wEnd && wEnd.y > 120 && Math.abs(wEnd.y - lastP.y) < 1 && wEnd.vz < -5, JSON.stringify(wEnd));
+const runner = sim(60, 6, 2500, 80);
+const rEnd = F.endInWater(runner.path, surfFor(80));
+check('a ball rolling into the water: a splash too', runner.metrics.finalTerrainType === 'WATER' && !!rEnd && rEnd.vz <= -2, runner.metrics.finalTerrainType + ' ' + JSON.stringify(rEnd));
+const dry = sim(123, 16.1, 6000, 1e9);
+check('a ball that stops on dry ground: no splash', F.endInWater(dry.path, surfFor(1e9)) === null);
+check('a holed ball: no splash', F.endInWater([{ x: 0, y: 0, z: -0.05, vx: 0, vy: 0, vz: -1, phase: 'holed' }], surfFor(-1)) === null);
+check('scan looks at the end of the path once', /to >= path\.length - 1 && \(!seen \|\| done < path\.length - 1\)/.test(src) && /burst\('water', w\.x, w\.z, -w\.y/.test(src));
 
 console.log('In the game');
 check('arcade.html loads it', /<script src="arcade-landing-fx\.js\?v=\d+"><\/script>/.test(html));
