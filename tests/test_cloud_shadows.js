@@ -30,8 +30,8 @@ check('dry and lush patches in flat steps', /rDry = smoothstep/.test(r) && /rLus
 check('brush strokes fade out with distance', /sFade = 1\.0 - smoothstep\(0\.15, 0\.6, pxm\)/.test(r));
 check('none on the moon', (r.match(/1\.0 - uMoonGround/g) || []).length >= 3);
 
-const P = { 'arcade.html': /terrain-shells\.js\?v=80/ };
-check('terrain-shells.js cache version bumped', P['arcade.html'].test(html));
+const tsV = /terrain-shells\.js\?v=(\d+)/.exec(html);
+check('terrain-shells.js cache version bumped', !!tsV && +tsV[1] >= 80);
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nAll cloud shadow checks passed');

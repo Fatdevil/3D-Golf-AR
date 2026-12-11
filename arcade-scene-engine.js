@@ -133,6 +133,33 @@
         function lerpVal(a, b, t) { return a + (b - a) * t; }
         function lerpArr(a, b, t) { return a.map((v, i) => lerpVal(v, b[i], t)); }
 
+        // MIST (2026-12): a morning haze, light and pale, that comes up before sunrise, lies over the course in the early morning and
+        // lifts by about half past nine; and the weather's dense fog (Tät dimma), which the painted air used to all but hide (its fog
+        // was kept past the distant scenery). Nothing on the moon, and no morning haze in the hot desert. ?mist=0 turns the morning
+        // haze off (remembered as golf_mist); the weather's fog is the player's own choice and stays.
+        // mistLevel: 0..1 for the hour and the conditions; { amt, dense }.
+        let morningMistOn = true;
+        try {
+            let q = new URLSearchParams(location.search).get('mist');
+            if (q === '0' || q === '1') { morningMistOn = q === '1'; localStorage.setItem('golf_mist', q); }
+            else if (localStorage.getItem('golf_mist') === '0') morningMistOn = false;
+        } catch (e) { /* private mode */ }
+        function smoothStep(a, b, x) { let t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+        window.mistLevel = function (hour, o) {
+            o = o || {};
+            if (o.moon) return { amt: 0, dense: false };
+            if (o.weather === 'FOG') return { amt: 1, dense: true };
+            if (!o.morningOn || o.world === 'DESERT') return { amt: 0, dense: false };
+            let h = ((hour % 24) + 24) % 24;
+            return { amt: 0.8 * smoothStep(4.5, 6, h) * (1 - smoothStep(7.5, 9.5, h)), dense: false };
+        };
+        window.setMorningMist = function (on) {
+            morningMistOn = !!on;
+            try { localStorage.setItem('golf_mist', on ? '1' : '0'); } catch (e) { /* private mode */ }
+            if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);
+        };
+        window.isMorningMistOn = function () { return morningMistOn; };
+
         // --- WARM SUN ---
         // The daylight is a little yellow in the summer worlds: the same palette then reads fresher and more lime (the colours are not
         // changed, so the surface detection and the grass masks are not touched). It follows the strength of the sun (none at night),
@@ -280,6 +307,26 @@
                 skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
                 scene.fog.near = (moon ? p.fogNear : Math.min(p.fogNear, 150) * fogK) / fogMult;
                 scene.fog.far = Math.max((moon ? p.fogFar : Math.min(p.fogFar, 1100) * fogK) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
+            }
+
+            // 2c. MIST: the fog comes in near and turns pale (the far scenery goes soft and then out of sight); the dome's horizon
+            // and the fog take the mist's colour, so the sky meets the misted ground without an edge
+            let mist = window.mistLevel(hour, { moon: moon, weather: window.ACTIVE_WEATHER, world: window.ACTIVE_BIOME, morningOn: morningMistOn });
+            window._mistAmt = mist.amt;
+            if (mist.amt > 0) {
+                let m = mist.amt, fc = [scene.fog.color.r * 255, scene.fog.color.g * 255, scene.fog.color.b * 255];
+                let day = sunStrength(p);
+                let mc = mist.dense ? lerpArr([92, 98, 108], [206, 212, 218], day) : lerpArr(lerpArr([150, 140, 150], [238, 232, 224], day), fc, 0.25);
+                let col = lerpArr(fc, mc, Math.min(1, m * 1.1));
+                scene.fog.color.setRGB(col[0] / 255, col[1] / 255, col[2] / 255);
+                let mk = Math.min(1, m * 1.25), near = lerpVal(scene.fog.near, mist.dense ? 0 : 8, mk), far = lerpVal(scene.fog.far, mist.dense ? 90 : 260, mk);
+                scene.fog.near = near; scene.fog.far = Math.max(far, near + 60);
+                if (air) {
+                    skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
+                    let hc = skyDomeMat.uniforms.uHor.value, k = Math.min(1, m * (mist.dense ? 1 : 0.85));
+                    hc.setRGB(lerpVal(hc.r, col[0] / 255, k), lerpVal(hc.g, col[1] / 255, k), lerpVal(hc.b, col[2] / 255, k));
+                    if (mist.dense) { [[skyDomeMat.uniforms.uBot.value, 0.75], [skyDomeMat.uniforms.uTop.value, 0.5]].forEach(function (e) { let c = e[0], k2 = e[1]; c.setRGB(lerpVal(c.r, col[0] / 255, k2), lerpVal(c.g, col[1] / 255, k2), lerpVal(c.b, col[2] / 255, k2)); }); }
+                }
             }
 
             // 3. Ambient light

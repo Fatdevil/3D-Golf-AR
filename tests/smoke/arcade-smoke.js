@@ -156,6 +156,36 @@ function serve() {
       check('landing effects: a touchdown throws dots, the path is unchanged, off throws nothing',
         !!L && liveOn > 0 && JSON.stringify(P) === before && liveOff === 0, JSON.stringify({ on: liveOn, off: liveOff }));
     })();
+    // contact shadows (arcade-contact-shadows.js): a rock placed on the plate darkens the ground at its foot in the shared picture,
+    // nothing far from it, and the picture is given to the ground's shader
+    (function () {
+      const C = window.ContactShadows, n0 = window.placedTrees.length;
+      let r = null;
+      if (C) {
+        window.placedTrees.push({ type: 'toon_boulder', x: 40, z: 40, y: window.getTerrainHeight(40, 40), scale: 1, rot: 0 });
+        C.refresh(true);
+        r = { foot: C.darknessAt(41.5, 40).obj, far: C.darknessAt(60, 40).obj, tex: !!(window.contactShadowUniforms.uContactMap.value && window.contactShadowUniforms.uContactMap.value.image.width > 1) };
+        window.placedTrees.splice(n0, 1); C.refresh(true);
+      }
+      check('contact shadows: dark at a rock\'s foot, none far away, the picture is in the shader', !!r && r.foot > 0.2 && r.far === 0 && r.tex, JSON.stringify(r));
+    })();
+    // butterflies (arcade-butterflies.js) over painted flowers, none where there are none; the morning mist pulls the fog in
+    (function () {
+      const Bf = window.Butterflies, FP = window.FlowerPaint, saved = FP ? FP.encode() : null;
+      let r = null;
+      if (Bf && FP) {
+        const before = Bf.live();
+        const none = Bf.test(-150, -150, 4, 3) - before;    // nothing painted there
+        FP.paint(60, 60, 4, 1);
+        const some = Bf.test(60, 60, 4, 3) - before - none;
+        FP.decode(saved);
+        const h0 = window.currentTimeOfDay, n0 = window.G.scene.fog.near;
+        window.setTimeOfDay(6.5); const mistNear = window.G.scene.fog.near, mistAmt = window._mistAmt;
+        window.setTimeOfDay(h0);
+        r = { none: none, some: some, mist: +mistAmt.toFixed(2), near: Math.round(mistNear), noon: Math.round(n0) };
+      }
+      check('butterflies over painted flowers only; a morning haze pulls the fog in', !!r && r.none === 0 && r.some > 0 && r.mist > 0.5 && r.near < r.noon, JSON.stringify(r));
+    })();
     // placed props are drawn per 128 m square: a square outside the view is skipped (frustum culling on, a sphere around its own props),
     // and a ray still picks the prop it hits (the square's instanceId is mapped back to the prop's index)
     (function () {
