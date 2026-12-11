@@ -213,6 +213,10 @@
     // height 25-300 % of the shell heights. Semi-rough is on or off and then takes the rough's.
     const CARD_AMOUNT_MIN = 0, CARD_AMOUNT_MAX = 6, CARD_HEIGHT_MIN = 0.25, CARD_HEIGHT_MAX = 3;
     const CARD_QUALITIES = ['AUTO', 'LOW', 'MED', 'HIGH'];
+    // The course sets the amount (saved with it); at the LOW and MED levels (a phone, a slow machine, the automatic graphics stepping
+    // down) the densest class is drawn at most this much, the others scaled with it so the course keeps its proportions
+    const AMOUNT_CAP_LOW = 2;
+    function amountScale(level, maxAmount) { return (level === 'LOW' || level === 'MED') && maxAmount > AMOUNT_CAP_LOW ? AMOUNT_CAP_LOW / maxAmount : 1; }
     const CARD_CLASSES = ['rough', 'deep'];
     function clampCardAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(CARD_AMOUNT_MAX, Math.max(CARD_AMOUNT_MIN, a)) : 1; }
     function clampCardHeight(h) { h = parseFloat(h); return isFinite(h) ? Math.min(CARD_HEIGHT_MAX, Math.max(CARD_HEIGHT_MIN, h)) : 1; }
@@ -733,8 +737,11 @@
         _cardPreset() {
             const p = CARDS[this.cardLevel()];
             if (!p) return null;
-            return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density };
+            return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density * this.cardAmountScale() };
         }
+        // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
+        cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount)); }
+        flowerAmountScale() { return amountScale(this.flowerLevel(), this.flowerAmount); }
 
         // The placed rocks that reach into a square (x0, z0, size): [x, z, r * r] each, r their hard footprint (the ball's cylinder or
         // sphere, times the prop's scale). No tuft or flower grows inside a rock: the grass poked up through a flat slab. A rock placed,
@@ -1094,7 +1101,7 @@
             if (biome !== this._flowerBiome) { this._flowerBiome = biome; this._clearFlowers(); }
             const p = FLOWERS[this.flowerLevel()];
             if (!this.flowersOn || !p || !this._cls || !camera || !flowerBiome(biome) || this.flowerAmount <= 0 || !window.flowerMask || !window.flowerMask.painted) { if (this.flowers.size) this._clearFlowers(); return; }
-            const preset = { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density };
+            const preset = { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density * this.flowerAmountScale() };
             const u = this._flowerMaterial().uniforms;
             u.uTime.value = time; u.uWindStr.value = this._windStr; u.uWindDir.value.copy(this._windDir);
             u.uWaterMap.value = this.waterTex || window.waterTex || this._dummyWaterTex;

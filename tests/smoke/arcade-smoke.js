@@ -1778,6 +1778,16 @@ function serve() {
       out.legacy = !!lg && lg.deep.amount === 3 && lg.semi === false && lg.rough.amount === undefined;
       window.TerrainShellManager.forgetLegacyLook();
       out.legacyGone = window.TerrainShellManager.legacyLook() === null;
+      // the cap at the LOW and MED levels: the densest class at most 200 %, the others scaled with it (the course's proportions kept)
+      sh.setCourseLook({ rough: { amount: 3 }, deep: { amount: 6 }, flowerAmount: 3 });
+      const qWas = sh.cardQuality;
+      sh.setCardQuality('HIGH'); const capHigh = sh.cardAmountScale();
+      sh.setCardQuality('MED'); const capMed = sh.cardAmountScale(), presetMed = sh._cardPreset().density;
+      sh.setCardQuality('LOW'); const capLow = sh.cardAmountScale();
+      sh.setCourseLook({ rough: { amount: 1.5 }, deep: { amount: 2 } }); const capUnder = sh.cardAmountScale();
+      sh.setCardQuality(qWas);
+      out.cap = { high: capHigh, med: capMed, low: capLow, under: capUnder, presetMed: presetMed };
+      out.capped = capHigh === 1 && Math.abs(capMed - 2 / 6) < 1e-9 && Math.abs(capLow - 2 / 6) < 1e-9 && capUnder === 1 && Math.abs(presetMed - 2.0 * 2 / 6) < 1e-9;
       sh.setCourseLook(look);
       sh.setCardTuning('deep', 'amount', 10); sh.setCardTuning('rough', 'height', 0.1); sh.setCardTuning('rough', 'amount', -1);
       out.clamped = sh.cardTune.deep.amount === 6 && sh.cardTune.rough.height === 0.25 && sh.cardTune.rough.amount === 0;
@@ -1793,7 +1803,7 @@ function serve() {
       return out;
     });
     checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough only the low broad tuft, low (the ball test: under 0.25 m), a dense row along its edge with the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
-    checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
+    checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once; at the low and medium levels the densest class drawn at most 200 % (others in proportion)', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.capped && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows
     const dc = await pp.evaluate(async function () {

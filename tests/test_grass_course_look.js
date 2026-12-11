@@ -19,6 +19,7 @@ const inPanel = function (id) { const i = page.indexOf('id="' + id + '"'); retur
 check('the device settings stay in ☰ → Grafik', ['grass-x-cards-1', 'grass-cq-AUTO', 'grass-x-flowers-1'].every(inPanel) && !inPanel('set-particle-intensity'));
 check('the tab is there and switches its group', /id="flyout-env-grass"/.test(page) && /safeSetDisplay\('env-grass-group', \(cat === 'GRASS'\)/.test(page));
 check('a change to the particles saves the course', (page.match(/setIntensity\(this\.value\); if \(window\.markEnvEdited\)/g) || []).length === 1 && (page.match(/setSize\(this\.value\); if \(window\.markEnvEdited\)/g) || []).length === 1);
+check('at the LOW and MED levels the course amount is capped at 200 %, in proportion (grass and flowers)', /const AMOUNT_CAP_LOW = 2;/.test(shells) && /density: p\.density \* this\.cardAmountScale\(\)/.test(shells) && /density: p\.density \* this\.flowerAmountScale\(\)/.test(shells));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=72"></script>
+<script src="i18n.js?v=73"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -37,7 +37,7 @@
 <script src="terrain-auto-paint.js?v=8"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=76"></script>
+<script src="terrain-shells.js?v=77"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
@@ -1973,6 +1973,7 @@
             </div>
             <div data-i18n="env_grass_course_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.</div>
             <div id="env-grass-device-note" style="display:none; font-size:9px; color:#fbbf24; line-height:1.4;"><span data-i18n="env_grass_device_off">Grästuvor eller blommor är av på den här enheten.</span> <button type="button" onclick="openGraphicsPanel()" data-i18n="env_grass_device_open" style="background:none; border:none; color:#38bdf8; font-size:9px; padding:0; cursor:pointer; text-decoration:underline;">Slå på under ☰ → Grafik</button></div>
+            <div data-i18n="env_grass_cap_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Med låg eller medel grafiknivå (t.ex. en mobil) ritas högst 200 %, i samma proportioner.</div>
             <div id="grass-cards-tuning">
                 <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
