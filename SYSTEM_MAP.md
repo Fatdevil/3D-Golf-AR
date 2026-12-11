@@ -587,6 +587,12 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 - De gamla klumpfunktionerna (`render_toon_birch_clump`, `birch_leaf_shape`, `toon_birch_cards`, `TOON_BIRCH_TONES`, `TOON_SPRUCE_TONES`) är borttagna.
 
 
+### Kontur på stammarna (eken, björken, granarna, 2026-12)
+- Samma teknik som stenarnas kontur: ett tunt skal runt stammen och de grova grenarna, utskjutet längs normalerna med vända ytor (`Tubes._ink` i `build_hybrid_tree.py`), i ett eget enkelsidigt material `<art>_ink` (objektet `trunk_ink`). Spelet låter material som slutar på `_ink` bli utan skugga (`makeChunkMesh`), så konturen kastar ingen skugga.
+- Bara rör med radie minst `INK_MIN_R` 0,06 m får kontur (tunna kvistar blev mörkt brus). Skalets radie är `r*(1+INK_GROW)+INK_ADD` med `INK_GROW` 0,14 och `INK_ADD` 0,008 m, alltså en andel av rörets egen tjocklek. Konturfärgen är en mörk barkton per art (`INK_COLOR`: ek `#7a5f48`, björk `#77736a`, granar `#6e5a49`), inte svart.
+- Bara `INK_TREES` (`toonoak`, `toonbirch`, `toonspruce`, `toonspruceb`, `toonsprucec`). Trianglar: ek 4 366, björk 2 826, gran 3 660, gran B 2 468, gran C 3 560 (glb-check varnar, underkänner först över 5 000). Registret: `toon-oak.glb?v=8`, `toon-birch?v=3`, `toon-spruce?v=4`, `-b?v=3`, `-c?v=3`.
+- **Krockformen påverkas inte:** `tools/glb-mesh.js` hoppar över primitiver med `_ink`-material (de räknas bara i bboxen, som skalningen använder), så stammens krockradie mäts på barken. `tests/test_hybrid_tree.js` kollar materialet och att glb-mesh hoppar över det.
+
 ### Målad tall (`--species=toonpine` → `trees/toon-pine.glb`, `toon_pine`, 2026-12)
 - Byggd som den ombyggda björken: den realistiska tallens skelett (`grow_pine`: hög kal stam med döda grenstumpar, kransar av nästan vågräta grenar högt upp). Grentopparna grupperas i 9 platta kuddar (`birch_masses` k=9, `squash` 0.62) som fylls med kort av barrtofsar (`leaf_spray` med formen `'needle'`: långa smala barr i en stjärna), fyra ljusnivåer inbakade, sval blågrön (`PINE_LEVELS`). Orangebrun bark med gråbruna plattor (`make_toon_pine_bark`).
 - Registret: `cardSpin` (tofsarna är runda), `faceCards`, `crownShade`, krockform med stammen ur veden. 2 071 trianglar, 0,43 MB.

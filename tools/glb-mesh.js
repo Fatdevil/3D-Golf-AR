@@ -52,19 +52,24 @@ function glbMesh(buffer) {
                 if (p.extensions && p.extensions.KHR_draco_mesh_compression) throw new Error('Draco-komprimerad modell: hörnen går inte att läsa här.');
                 const pa = json.accessors[p.attributes.POSITION];
                 if (pa.componentType !== 5126) throw new Error('POSITION lagras inte som flyttal.');
-                const raw = readAccessor(json, bin, p.attributes.POSITION), base = positions.length / 3;
-                for (let i = 0; i < pa.count; i++) { const w = apply(m, [raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]]); positions.push(w[0], w[1], w[2]); }
+                const mat = p.material !== undefined && json.materials ? json.materials[p.material] : null;
+                // an ink outline (a painted rock's or tree's shell, material "…_ink": build_toon_rocks.py, build_hybrid_tree.py) is drawn,
+                // so it counts for the size (the game normalises with the whole model's box), but it is no surface: the hitbox is fitted
+                // without it (the ball must not bounce off the outline)
+                const ink = !!(mat && /_ink$/.test(mat.name || ''));
                 if (pa.min && pa.max) {
                     for (let c = 0; c < 8; c++) {
                         const w = apply(m, [c & 1 ? pa.max[0] : pa.min[0], c & 2 ? pa.max[1] : pa.min[1], c & 4 ? pa.max[2] : pa.min[2]]);
                         for (let k = 0; k < 3; k++) { if (w[k] < min[k]) min[k] = w[k]; if (w[k] > max[k]) max[k] = w[k]; }
                     }
                 }
+                if (ink) return;
+                const raw = readAccessor(json, bin, p.attributes.POSITION), base = positions.length / 3;
+                for (let i = 0; i < pa.count; i++) { const w = apply(m, [raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]]); positions.push(w[0], w[1], w[2]); }
                 const start = indices.length;
                 if (p.indices !== undefined) { const ix = readAccessor(json, bin, p.indices); for (let i = 0; i < ix.length; i++) indices.push(ix[i] + base); }
                 else for (let i = 0; i < pa.count; i++) indices.push(base + i);
                 // wood: the triangles of an opaque material (bark), as against alpha-masked leaf cards (hitbox-fit.js, opts.wood)
-                const mat = p.material !== undefined && json.materials ? json.materials[p.material] : null;
                 if (!mat || !mat.alphaMode || mat.alphaMode === 'OPAQUE') for (let i = start; i < indices.length; i++) wood.push(indices[i]);
             });
         }
