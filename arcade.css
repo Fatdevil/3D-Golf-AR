@@ -2019,8 +2019,11 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
 
       body.play-ui #minimap-container { top: 122px !important; bottom: auto !important; right: 8px !important; width: 88px !important; height: 136px !important; cursor: pointer; }
       body.play-ui.mm-open #minimap-container { width: 220px !important; height: 340px !important; z-index: 120 !important; }
-      body.play-ui:not(.mm-open) #minimap-container > div:first-child { height: 20px !important; justify-content: flex-end !important; padding: 0 6px !important; }
-      body.play-ui:not(.mm-open) #minimap-container > div:first-child > span:not(#minimap-expand) { display: none; }
+      body.play-ui:not(.mm-open) #minimap-container > div:first-child { height: 20px !important; padding: 0 6px !important; }
+      body.play-ui:not(.mm-open) #minimap-container > div:first-child > span:not(#minimap-expand):not(#mm-mini-dist) { display: none; }
+      body.play-ui:not(.mm-open) #minimap-container > div:first-child { justify-content: space-between !important; }
+      body.play-ui:not(.mm-open) #mm-mini-dist { display: inline !important; }   /* the small box: the distance to the flag */
+      body.play-ui:not(.mm-open) #minimap-lie,
       body.play-ui:not(.mm-open) #minimap-container > div:last-child,
       body.play-ui:not(.mm-open) #mm-dist-target,
       body.play-ui:not(.mm-open) #mm-dist-flag { display: none !important; }
@@ -2326,3 +2329,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #test-hole-done .thd-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
   #test-hole-done .thd-actions button { width: 100%; min-height: 42px; }
 
+
+/* MINIMAP distance labels (2026-12): small dark pills beside the lines, in the line's colour */
+#minimap-container .mm-dist { position: absolute; z-index: 2; transform: translate(0, -50%); font-size: 11px; font-weight: 800; white-space: nowrap;
+  background: rgba(15, 23, 42, 0.82); padding: 1px 7px; border-radius: 9px; pointer-events: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
