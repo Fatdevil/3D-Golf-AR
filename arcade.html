@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=75"></script>
+<script src="i18n.js?v=76"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -4078,8 +4078,8 @@
                 <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)">På</button></div>
-                <!-- the outline on the painted trees' trunks and the painted rocks (window.setInk, golf_ink): off by default, it adds triangles -->
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ink" style="color:#94a3b8; font-size:9px; font-weight:bold;">Konturer på träd och stenar (fler trianglar)</span></div>
+                <!-- the outlines (window.setInk, golf_ink): the painted trees' trunks and rocks (extra triangles), the bunkers' and the water's edge (in the ground and water shaders): off by default -->
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ink" style="color:#94a3b8; font-size:9px; font-weight:bold;">Konturer: träd, stenar, bunkrar, vatten</span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ink-0" data-i18n="env_grass_opt_off" onclick="setInk(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ink-1" data-i18n="env_grass_opt_on" onclick="setInk(true)">På</button></div>
                 <!-- the render scale (arcade-render-scale.js, stored in golf_render_scale): how many pixels the 3D picture is drawn in; Auto: the automatic graphics level's -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_render_scale" style="color:#94a3b8; font-size:9px; font-weight:bold;">Upplösning</span><span id="render-scale-badge" style="color:#4ade80; font-size:9px; font-weight:bold;"></span></div>
@@ -6778,6 +6778,7 @@
     };
     window.setInk = function (on, remember) {
         window._inkOutline = !!on;
+        (window.inkUniform || (window.inkUniform = { value: 0 })).value = on ? 1 : 0;   // the bunkers' and the water's edge (terrain and water shaders)
         if (remember !== false) { try { localStorage.setItem('golf_ink', on ? '1' : '0'); } catch (e) { /* storage blocked: not remembered */ } }
         // (a square shown as cards stays hidden: updatePropImpostors shows it with the switch when the camera comes near)
         for (const type in (window.instancePools || {})) {
@@ -6825,6 +6826,7 @@
     #include <tonemapping_fragment>`;
         shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
         shader.uniforms.uPlayMode = window.terrainShaderUniforms.uPlayMode;
+        shader.uniforms.uInk = window.inkUniform || (window.inkUniform = { value: 0 });
         shader.uniforms.uObColor = window.terrainShaderUniforms.uObColor;
         shader.uniforms.uRoughColor = window.terrainShaderUniforms.uRoughColor;
         shader.uniforms.uGridMode = window.terrainShaderUniforms.uGridMode;
@@ -6872,6 +6874,7 @@
             uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
+            uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -7142,6 +7145,13 @@
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                            // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the sand meets the grass,
+                            // about 7 cm wide close up and never thinner than a pixel and a bit, the sand's own colour much darkened
+                            if (uInk > 0.5 && uToonWorld > 0.5) {
+                                float bkInkW = max(0.07, pxm * 1.3);
+                                float bkInk = (1.0 - smoothstep(bkInkW - bkAA * 0.5, bkInkW + bkAA * 0.5, bkDist)) * bkFar;
+                                diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * vec3(0.36, 0.31, 0.26), bkInk);
+                            }
                         }
                     }
                     } else {
@@ -7294,6 +7304,12 @@
                     // Worked out (with its fwidth) for every pixel, outside any branch: a derivative taken inside one is undefined at its edge
                     float sd = wPic.g > 0.0 ? (0.5 - wPic.g) * uShoreStep : (1.0 - wPic.r * 2.0) * uShoreReach;
                     float aa = clamp(fwidth(sd), 0.02, 0.5);
+                    // THE OUTLINE (window.setInk): a dark line where the bank comes out of the water. The picture's blue is the depth,
+                    // the water's surface minus the ground (arcade-water.js rebuildWaterMask), below zero on the dry points next to the
+                    // water, so it crosses zero at the waterline; its slope over the ground turns it into metres from the line
+                    float tInkDep = wPic.b * 5.0 - 2.0;
+                    float tInkPx = max(length(fwidth(vTerrW.xz)), 1e-4);
+                    float tInkM = abs(tInkDep) * tInkPx / max(fwidth(tInkDep), 1e-5);
                     if (uShoreBlend > 0.01 && wPic.g < 0.5) {
                         float sw = uShoreWidth * (0.85 + 0.3 * gdNoise(vTerrW.xz * 0.7));   // an uneven, painted outer edge
                         float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
@@ -7302,6 +7318,12 @@
                         sc = mix(sc, uShoreColor * 0.66, wetLine);
                         sc *= 1.0 - 0.12 * smoothstep(sw - 0.3, sw - 0.05, sd);                   // a faint shade where it meets the grass
                         diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
+                    }
+                    // (after the shore band, which would paint over it)
+                    if (uInk > 0.5 && uToonWorld > 0.5 && wPic.r > 0.3 && tInkPx < 0.7) {
+                        float tInkW = max(0.15, tInkPx * 2.5);
+                        float tInk = 1.0 - smoothstep(tInkW - tInkPx * 0.5, tInkW + tInkPx * 0.5, tInkM);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor * vec3(0.3, 0.3, 0.32), tInk);
                     }
                 }
                 
@@ -8066,7 +8088,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=12"></script>
+<script src="arcade-water.js?v=13"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=7"></script>
 <script>

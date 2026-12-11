@@ -132,7 +132,7 @@ console.log('5. Målat vatten och målad strandkant (steg 3)');
 
   const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
         shells = read('terrain-shells.js'), i18n = read('i18n.js');
-  check('vattenbilden: rött strandfält, grönt våt, blått djup', /WaterCore\.distanceToWet\(segs/.test(water) && /WaterCore\.shoreField\(/.test(water) && /wDepth = wPic\.b \* 3\.0/.test(water));
+  check('vattenbilden: rött strandfält, grönt våt, blått djup', /WaterCore\.distanceToWet\(segs/.test(water) && /WaterCore\.shoreField\(/.test(water) && /wDepth = wPic\.b \* 5\.0 - 2\.0/.test(water));
   check('vattnet målas i band efter djup bara i den målade stilen', /bool wToon = uToonWorld > 0\.5/.test(water) && /shader\.uniforms\.uToonWorld = window\.toonWorldUniform/.test(water));
   check('strandbandets bredd, räckvidd och steg går till markskuggaren', ['uShoreWidth', 'uShoreReach', 'uShoreStep'].every(u => html.includes('uniform float ' + u) && html.includes('shader.uniforms.' + u + ' = window.terrainShaderUniforms.' + u)) && /terrainShaderUniforms\.uShoreStep\.value = stepM/.test(water));
   check('tuvorna läser bandets gräns i stället för ett fast 0,05', (shells.match(/\.r > uShoreCut/g) || []).length === 4 && !/\.r > 0\.05/.test(shells) && /cut\.value = WaterCore\.shoreCut\(/.test(water));
