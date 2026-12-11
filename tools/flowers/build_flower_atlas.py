@@ -31,6 +31,11 @@ SS = 2                     # renders are made at twice the size and scaled down
 ELEV = math.radians(15)    # the side view looks this much down on the flower
 HEAD_SCALE = 1.35          # heads a little larger than life, so they read from the golf camera
 SAMPLES = int(os.environ.get('FLOWER_SAMPLES', '48'))
+# painted (default): flat tone bands and a dark ink outline, like the painted grass tufts; FLOWER_STYLE=photo gives the old soft renders
+PAINTED = os.environ.get('FLOWER_STYLE', 'painted') != 'photo'
+PAINT_HEAD = 1.5           # painted: heads (petals, disc) this much larger, so they read among the tufts
+PAINT_STEM = 1.7           # painted: stems this much thicker (they get an ink outline too)
+INK_PX = 4                 # painted: outline width in render pixels (2 in the atlas), as the tufts' ink
 
 
 # ─── scene ──────────────────────────────────────────────────────────────────────────────────────
@@ -120,14 +125,21 @@ def smooth(e0, e1, x):
 
 class Builder:
     """Collects vertices, faces and vertex colours for one object (one material)."""
+    _next_id = [0]
+
     def __init__(self):
-        self.v, self.f, self.c = [], [], []
+        self.v, self.f, self.c, self.ids = [], [], [], []
 
     def add(self, verts, faces, cols, M=None):
         o = len(self.v)
         for p in verts:
             self.v.append((M @ Vector(p)) if M is not None else Vector(p))
         self.c.extend(cols)
+        # every piece (a petal, a leaf, the stem) gets its own flat id colour: the painted style inks the edges between pieces
+        Builder._next_id[0] += 1
+        r = random.Random(Builder._next_id[0] * 7919)
+        idc = (r.random(), r.random(), r.random())
+        self.ids.extend([idc] * len(verts))
         for fc in faces:
             self.f.append(tuple(i + o for i in fc))
 
@@ -138,6 +150,9 @@ class Builder:
         attr = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
         for i, col in enumerate(self.c):
             attr.data[i].color = (col[0], col[1], col[2], 1.0)
+        ida = me.color_attributes.new('Id', 'FLOAT_COLOR', 'POINT')
+        for i, col in enumerate(self.ids):
+            ida.data[i].color = (col[0], col[1], col[2], 1.0)
         if smooth_shade:
             for p in me.polygons:
                 p.use_smooth = True
@@ -341,6 +356,9 @@ def leaf_col(base, dark):
 
 def add_stem_and_leaves(Bg, H, seed, leaves, stem_r=0.0026, lean=0.06, bend=0.05, colbase=GREEN, coldark=GREEN_D, hair=0):
     pts = stem_points(H, lean, bend, seed)
+    if PAINTED:
+        stem_r *= PAINT_STEM
+        hair = 0           # sub-pixel hairs only turn into dark fuzz under the ink
     radii = [stem_r * (1.15 - 0.35 * (i / (len(pts) - 1))) for i in range(len(pts))]
     v, f, c = tube(pts, radii, lambda t: lerp(coldark, colbase, 0.3 + 0.7 * t), ring=8)
     Bg.add(v, f, c)
@@ -415,7 +433,7 @@ def cornflower(seed):
     a = rnd.uniform(0, 6.28)
     o = Vector((math.cos(a), math.sin(a), 0))
     sp = bezier(p, p + o * 0.02 + Vector((0, 0, 0.03)), p + o * 0.03 + Vector((0, 0, 0.07)), p + o * 0.035 + Vector((0, 0, 0.11)), 10)
-    v, f, c = tube(sp, [0.0012] * len(sp), lambda t: GREEN_GREY, ring=6)
+    v, f, c = tube(sp, [0.0012 * (PAINT_STEM if PAINTED else 1)] * len(sp), lambda t: GREEN_GREY, ring=6)
     Bg.add(v, f, c)
     v, f, c = sphere(sp[-1] + Vector((0, 0, 0.004)), 0.0035, 0.0035, 0.0055, lambda n: lerp(hexc('#506a48'), hexc('#a4b490'), 0.5 + 0.5 * n.z))
     Bg.add(v, f, c)
@@ -515,7 +533,7 @@ def buttercup(seed):
     a = rnd.uniform(0, 6.28)
     o = Vector((math.cos(a), math.sin(a), 0))
     sp = bezier(p, p + o * 0.02 + Vector((0, 0, 0.02)), p + o * 0.04 + Vector((0, 0, 0.05)), p + o * 0.045 + Vector((0, 0, 0.08)), 10)
-    v, f, c = tube(sp, [0.0011] * len(sp), lambda t: hexc('#5c8a3c'), ring=6)
+    v, f, c = tube(sp, [0.0011 * (PAINT_STEM if PAINTED else 1)] * len(sp), lambda t: hexc('#5c8a3c'), ring=6)
     Bg.add(v, f, c)
     heads = []
     top, d = point_on(pts, 1.0)
@@ -575,8 +593,166 @@ def camera(ortho, loc, rot, w, h):
 
 
 def render(path):
+    if PAINTED:
+        return render_painted(path)
     bpy.context.scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+# ─── the painted style ─────────────────────────────────────────────────────────────────────────
+# Three renders of the same view: the flat colour (emission of the vertex colour), the light (white surfaces under the
+# same sun and fill) and the pieces' ids. They are put together in numpy: the light is cut into three flat steps (a cool
+# shadow, the colour, a warm light), and a dark ink line runs round the silhouette and between the pieces.
+def _emit_mat(name, attr_name):
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    at = nt.nodes.new('ShaderNodeAttribute')
+    at.attribute_name = attr_name
+    em = nt.nodes.new('ShaderNodeEmission')
+    em.inputs['Strength'].default_value = 1.0
+    nt.links.new(at.outputs['Color'], em.inputs['Color'])
+    nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
+    return m
+
+
+def _light_mat():
+    m = bpy.data.materials.get('paint_light')
+    if m:
+        return m
+    m = bpy.data.materials.new('paint_light')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    df = nt.nodes.new('ShaderNodeBsdfDiffuse')
+    df.inputs['Color'].default_value = (0.8, 0.8, 0.8, 1)
+    tr = nt.nodes.new('ShaderNodeBsdfTranslucent')
+    tr.inputs['Color'].default_value = (0.8, 0.8, 0.8, 1)
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    mix.inputs['Fac'].default_value = 0.2
+    nt.links.new(df.outputs['BSDF'], mix.inputs[1])
+    nt.links.new(tr.outputs['BSDF'], mix.inputs[2])
+    nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
+    return m
+
+
+def _render_pass(path, mat, samples, denoise):
+    sc = bpy.context.scene
+    keep = {}
+    for ob in sc.objects:
+        if ob.type == 'MESH':
+            keep[ob.name] = ob.data.materials[0]
+            if mat is not None:
+                ob.data.materials[0] = mat
+    sc.cycles.samples = samples
+    try:
+        sc.cycles.use_denoising = denoise
+    except Exception:
+        pass
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    for ob in sc.objects:
+        if ob.type == 'MESH':
+            ob.data.materials[0] = keep[ob.name]
+
+
+def _load(path):
+    import numpy as np
+    from PIL import Image
+    return np.asarray(Image.open(path).convert('RGBA')).astype(np.float32) / 255.0
+
+
+def _box(x, r):
+    import numpy as np
+    y = x.copy()
+    for ax in (0, 1):
+        acc = y.copy()
+        for k in range(1, r + 1):
+            acc += np.roll(y, k, axis=ax) + np.roll(y, -k, axis=ax)
+        y = acc / (2 * r + 1)
+    return y
+
+
+def _dilate(m, r):
+    import numpy as np
+    y = m.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r + r:
+                y = np.maximum(y, np.roll(np.roll(m, dy, axis=0), dx, axis=1))
+    return y
+
+
+def _lin2srgb(c):
+    import numpy as np
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
+
+
+def _srgb2lin(c):
+    import numpy as np
+    return np.where(c <= 0.04045, c / 12.92, np.power((c + 0.055) / 1.055, 2.4))
+
+
+def render_painted(path):
+    import numpy as np
+    from PIL import Image
+    base = path[:-4]
+    _render_pass(base + '_col.png', _emit_mat('paint_col', 'Col'), 16, False)
+    _render_pass(base + '_id.png', _emit_mat('paint_id', 'Id'), 1, False)
+    _render_pass(base + '_light.png', _light_mat(), SAMPLES, True)
+    P = INK_PX + 8     # a transparent border while the edges are worked out (np.roll wraps: the stem's foot would ink the top)
+    pad = lambda x: np.pad(x, ((P, P), (P, P), (0, 0)))
+    col, idp, lit = pad(_load(base + '_col.png')), pad(_load(base + '_id.png')), pad(_load(base + '_light.png'))
+    a = col[..., 3]
+    solid = a > 0.5
+    # the colour, in linear light, a little smoothed so the vertex-colour noise does not survive the steps
+    albedo = _srgb2lin(col[..., :3])
+    w = _box(a[..., None] * 1.0, 1)
+    albedo = np.where(solid[..., None], _box(albedo * a[..., None], 1) / np.maximum(w, 1e-4), albedo)
+    # the light: the white render's brightness over the colour pass's coverage, smoothed, then cut in three steps
+    L = _srgb2lin(lit[..., :3]).mean(axis=-1) / np.maximum(lit[..., 3], 1e-4) / 0.8
+    L = _box(L * a, 2) / np.maximum(_box(a, 2), 1e-4)
+    shade = np.where(L < 0.75, 0, np.where(L < 1.1, 1, 2))   # about a fifth in shadow, a third lit
+    step = np.array([0.66, 1.0, 1.22], np.float32)[shade][..., None]
+    tint = np.array([[0.88, 0.94, 1.10], [1.0, 1.0, 1.0], [1.06, 1.03, 0.92]], np.float32)[shade]
+    paint = albedo * step * tint
+    # the ink: round the silhouette (a ring outside the coverage) and where one piece meets another
+    d = np.zeros(a.shape, np.float32)
+    ids, ida = idp[..., :3], idp[..., 3] > 0.5     # one sample: an edge pixel is either a piece or empty
+    for ax in (0, 1):
+        for k in (1, -1):
+            nb = np.roll(ids, k, axis=ax)
+            nba = np.roll(ida, k, axis=ax)
+            d = np.maximum(d, np.where(nba & ida & solid, np.abs(nb - ids).max(axis=-1), 0))
+    inner = _dilate((d > 0.08).astype(np.float32), max(1, INK_PX // 2 - 1)) > 0.5
+    cover = _dilate(solid.astype(np.float32), INK_PX) > 0.5
+    ring = cover & ~solid
+    # the ink colour: the nearest paint, darkened and pulled toward a deep green-blue (as the tufts' ink is the tone's dark shade)
+    near = paint.copy()
+    known = solid.astype(np.float32)
+    for r in (1, 2, 3, 4, 6):
+        acc = _box(near * known[..., None], r)
+        wk = _box(known, r)
+        est = acc / np.maximum(wk[..., None], 1e-6)
+        need = (known < 0.5) & (wk > 1e-6)
+        near = np.where(need[..., None], est, near)
+        known = np.maximum(known, need.astype(np.float32))
+    ink = near * 0.28 + np.array([0.004, 0.012, 0.010], np.float32)
+    # between the pieces a lighter line (the paint's own shade, as the tufts' inner ink): dark lines between white petals
+    # would turn a small daisy grey
+    inner_ink = paint * np.array([0.55, 0.6, 0.62], np.float32)
+    out = np.where(ring[..., None], ink, np.where((inner & solid)[..., None], inner_ink, paint))
+    alpha = np.where(cover, 1.0, 0.0)
+    rgb = _lin2srgb(out)
+    img = np.concatenate([rgb, alpha[..., None]], axis=-1)[P:-P, P:-P]
+    Image.fromarray((np.clip(img, 0, 1) * 255 + 0.5).astype('uint8'), 'RGBA').save(path)
 
 
 def build_and_render(name, fn, seed, pmat, col):
@@ -584,6 +760,22 @@ def build_and_render(name, fn, seed, pmat, col):
     _mats.clear()
     H, M, parts, top_size = fn(seed)
     top_size *= HEAD_SCALE
+    if PAINTED:
+        # larger heads: the petals and the disc grow about the head's centre (the branch's flower about its own)
+        top_size *= PAINT_HEAD
+        side = [B for B, tag in parts if tag in ('xp', 'xd') and B.v]
+        c2 = None
+        if side:
+            pts2 = [p for B in side for p in B.v]
+            c2 = sum(pts2, Vector((0, 0, 0))) / len(pts2)
+        for B, tag in parts:
+            if tag in ('p', 'd'):
+                c = M.translation
+            elif tag in ('xp', 'xd'):
+                c = c2
+            else:
+                continue
+            B.v = [c + (p - c) * PAINT_HEAD for p in B.v]
     mg = vc_mat('green', rough=0.6, transl=0.2, spec=0.2)
     mp = vc_mat('petal', **pmat)
     md = vc_mat('detail', rough=0.6, transl=0.05, spec=0.3)

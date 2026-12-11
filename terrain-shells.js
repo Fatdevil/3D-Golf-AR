@@ -415,20 +415,21 @@
             #endif
             float fade = 1.0 - smoothstep(uMaxDist * 0.6, uMaxDist, vDist);
             if (hash2(gl_FragCoord.xy) > fade) discard;
-            // the pictures are lit softly already: the scene's light scales them like the grass beside them
+            // the pictures are painted with their light (flat tone steps, ink): the scene's light scales them as it does the
+            // painted tufts beside them (no extra dimming, or the white daisies read grey)
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
-            gl_FragColor = vec4(a.rgb * vShade * light * 0.9, 1.0);
+            gl_FragColor = vec4(a.rgb * vShade * light, 1.0);
         }
     `;
-    const FLOWER_URL = 'flowers/flower-atlas.webp?v=1', FLOWER_URL_SM = 'flowers/flower-atlas-sm.webp?v=1';
+    const FLOWER_URL = 'flowers/flower-atlas.webp?v=2', FLOWER_URL_SM = 'flowers/flower-atlas-sm.webp?v=2';
     const FLOWER_COLS = 8;
     const FLOWER_KINDS = 4;      // two columns per kind
     // per column, from flowers/flower-atlas.json: card height, head height, head picture size, head offset x, head offset y (Blender)
     const FLOWER_CELLS = [
-        [0.536, 0.4471, 0.1148, -0.0107, 0.0033], [0.5373, 0.4485, 0.1148, -0.0111, 0.0018],
-        [0.5695, 0.4899, 0.1013, 0.01, 0.0169], [0.6171, 0.5375, 0.1013, 0.0207, -0.0056],
-        [0.4923, 0.4007, 0.1188, 0.012, 0.0009], [0.4963, 0.4046, 0.1188, 0.0107, 0.0057],
-        [0.4194, 0.3629, 0.0675, -0.0159, 0.0148], [0.4349, 0.3784, 0.0675, -0.0146, -0.0174]
+        [0.5752, 0.4471, 0.1721, -0.0107, 0.0033], [0.5766, 0.4485, 0.1721, -0.0111, 0.0018],
+        [0.6041, 0.4899, 0.1519, 0.01, 0.0169], [0.6517, 0.5375, 0.1519, 0.0207, -0.0056],
+        [0.533, 0.4007, 0.1782, 0.012, 0.0009], [0.5369, 0.4046, 0.1782, 0.0107, 0.0057],
+        [0.4425, 0.3629, 0.1013, -0.0159, 0.0148], [0.458, 0.3784, 0.1013, -0.0146, -0.0174]
     ];
     // per level: reach (m, a phone gets 70 %) and flowers per m² at the heart of a patch (amount 100 %)
     const FLOWERS = {
