@@ -168,6 +168,8 @@
                         img.onload = () => {
                             pCtx.drawImage(img, 0, 0);
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
+                            // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
+                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
@@ -1477,6 +1479,8 @@
                         img.onload = () => {
                             pCtx.drawImage(img, 0, 0);
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
+                            // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
+                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
                             // Fix loading race condition: update biome data and rebuild rough mask once loaded
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();

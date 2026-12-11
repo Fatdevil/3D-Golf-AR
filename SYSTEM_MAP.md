@@ -1360,6 +1360,13 @@ Waste ser likadan ut på alla banor; biomets `wasteColor` ger färgen (ockra i �
 - **Registret**: `biomes: ['DESERT']`, så de passar alla ökenvärldar (prefixregeln i `assetFitsBiome`) och visas inte på hyllan på gröna banor. ~34 000 och ~29 000 trianglar, 3,0 och 2,6 MB; laddas bara när en bana använder dem.
 - **Stämningen Öken** (arcade-load.js): en ny ökenbana får den stora mesan i norr och Mesa B i öster och väster (`surroundWithRanges`), bortom ökenväxterna; söder (bakom tee) lämnas öppen. Egna bakgrundsberg från Admin som passar öknen går först.
 - Vakter: `tests/test_mesa.js` och `tests/smoke/backdrop-range-smoke.js` (sex kedjor i registret, mesorna inte på hyllan på en grön bana).
+## Bergen målar sig själva (2026-12)
+- **Ingen Färga-flik längre.** Byggarens MTN har bara Spline, Ridge och Stamp. Man bygger formen och trycker Bygg; resten sköter markens skuggning.
+- **Skuggningen** (arcade.html, blocket `THE MOUNTAINS` före `THE SHORE`): på mark vars färg ligger närmast en ruffton (rough, deep, semi, links) och inte en spelyta, som är brant (`normal.y < 0.86`) och högre än 1,5 m, målas sten i världens bergfärg (`uMtnRock`) med vågräta band i två toner, sprickor nära kameran och trappsteg i ljuset (`gRockLook` i `GROUND_RELIEF_GLSL`). Gränsen är taggig (brus), foten och flackare fläckar blir gräs, och flackare höga avsatser får snö i vintervärldar (`uMtnSnow`). Fairway, green, tee och bunkrar målas aldrig om.
+- **Färgerna** (`MTN_ROCK` och `MTN_SNOW`, `window.syncMountainLook()` varje bildruta): en bergfärg per värld, snö i WINTER, SNOW och DESERT_WINTER, av på månen. En världs config kan ge en egen `mtnRockColor`. Biombyte byter berget direkt eftersom inget ligger i kartan.
+- **Bollen** ligger i den ruff som kartan har, alltså samma läge som på annan ruff. Grästuvor och blommor ställs inte på stenen (`mtnRockAt` i terrain-shells.js, samma gräns som skuggningen).
+- **Gamla banor** (`terrainAutoPaint.convertOldMountains`, anropad i båda laddvägarna i arcade-load.js innan `terrainBiomeData` läses): pixlar på mark över 1,5 m som ligger närmare en av de gamla förinställningarnas toner än varje yta blir det gräs som omger dem mest (räknat på kantpixlarna strax utanför), annars världens rough. Förut gav den gamla färgen slumpläge: waste eller deep rough på NORDIC, bunker på ALPINE- och DESERT-toppar, forgreen på FOREST.
+- Vakt: `tests/test_mountain_paint.js`.
 ## Ljusstyrka när man ställer ut modeller (2026-12)
 Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda modeller används den i `loadAsset` (0 eller 0,15), och för molnmodeller är det Admins "Brightness Boost". Det är aldrig en multiplikator.
 

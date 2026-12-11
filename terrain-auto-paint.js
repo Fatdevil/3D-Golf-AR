@@ -636,6 +636,89 @@
         console.log('❄️ Snow layer removed');
     }
 
+    // ── The old mountain paint, back to rough (2026-12) ────────────────────────
+    // The ground shader paints its own rock now (arcade.html, THE MOUNTAINS: steep high rough), so the builder's "Färga" is gone.
+    // A course painted with it carries the presets' colours in its map, and those read as other surfaces (the lie, the shader's
+    // sand and waste looks: a NORDIC mountain lay as waste, an ALPINE peak as a bunker, a FOREST peak as foregreen). On load,
+    // a pixel that is nearer one of the old tones than any of the biome's surfaces (and near it: the paint's own noise was about
+    // ±18), on ground above 1.5 m (the paint never went lower), becomes grass: the grass the painted area borders on most (rough,
+    // deep rough, semi-rough or links fescue, counted on the pixels just outside it), else the biome's rough. Only the 8 x 8 px
+    // blocks over high ground are read. Returns the number of pixels changed.
+    function convertOldMountains() {
+        const pCtx = window.pCtx || window._arcadePCtx, getHeight = window.getTerrainHeight;
+        if (!pCtx || !getHeight) return 0;
+        const W = pCtx.canvas.width, H = pCtx.canvas.height, size = window.TERRAIN_SIZE || 600, B = 8;
+        const tones = [];
+        for (const k in PRESETS) {
+            const p = PRESETS[k];
+            const sets = p.isBiomeAdaptive ? Object.keys(p).filter(function (b) { return p[b] && p[b].dirt; }).map(function (b) { return p[b]; }) : [p];
+            sets.forEach(function (t) { ['dirt', 'rock', 'cliff', 'peak'].forEach(function (z) { tones.push(hexToRGB(t[z])); }); });
+        }
+        const cfg = window.CURRENT_BIOME_CONFIG || {};
+        const surf = ['bunkerColor', 'wasteColor', 'teeColor', 'greenColor', 'foregreenColor', 'fairwayColor', 'semiColor', 'roughColor',
+                      'fescueColor', 'linksColor', 'waterColor', 'obColor'].map(function (k) { return cfg[k]; }).filter(Boolean).map(hexToRGB);
+        const rough = hexToRGB(cfg.roughColor || '#4c7d32');
+        const grass = ['roughColor', 'fescueColor', 'semiColor', 'linksColor'].map(function (k) { return cfg[k]; }).filter(Boolean).map(hexToRGB);
+        const bw = Math.floor(W / B), bh = Math.floor(H / B), high = new Uint8Array(bw * bh);
+        let x0 = bw, y0 = bh, x1 = -1, y1 = -1;
+        for (let by = 0; by < bh; by++) {
+            for (let bx = 0; bx < bw; bx++) {
+                const wx = ((bx + 0.5) * B / W - 0.5) * size, wz = ((by + 0.5) * B / H - 0.5) * size;
+                if (getHeight(wx, wz) > 1.5) {
+                    high[by * bw + bx] = 1;
+                    if (bx < x0) x0 = bx; if (bx > x1) x1 = bx; if (by < y0) y0 = by; if (by > y1) y1 = by;
+                }
+            }
+        }
+        if (x1 < 0) return 0;
+        // one block of margin, so the grass just outside the painted area is read too (the vote below)
+        x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(bw - 1, x1 + 1); y1 = Math.min(bh - 1, y1 + 1);
+        const ox = x0 * B, oy = y0 * B, iw = (x1 - x0 + 1) * B, ih = (y1 - y0 + 1) * B;
+        const img = pCtx.getImageData(ox, oy, iw, ih), px = img.data;
+        const mark = new Uint8Array(iw * ih);
+        let changed = 0;
+        for (let by = y0; by <= y1; by++) {
+            for (let bx = x0; bx <= x1; bx++) {
+                if (!high[by * bw + bx]) continue;
+                for (let yy = 0; yy < B; yy++) {
+                    for (let xx = 0; xx < B; xx++) {
+                        const o = ((by * B + yy - oy) * iw + (bx * B + xx - ox)) * 4, r = px[o], g = px[o + 1], b = px[o + 2];
+                        let dT = 1e9, dS = 1e9;
+                        for (let i = 0; i < tones.length; i++) { const d = colorDistSq(r, g, b, tones[i][0], tones[i][1], tones[i][2]); if (d < dT) dT = d; }
+                        if (dT > 1100) continue;
+                        for (let i = 0; i < surf.length; i++) { const d = colorDistSq(r, g, b, surf[i][0], surf[i][1], surf[i][2]); if (d < dS) dS = d; }
+                        if (dT >= dS) continue;
+                        mark[o >> 2] = 1;
+                        changed++;
+                    }
+                }
+            }
+        }
+        if (!changed) return 0;
+        // the grass round the painted area: its border pixels' nearest grass colour, the most common one wins
+        const votes = new Array(grass.length).fill(0);
+        for (let i = 0; i < mark.length; i++) {
+            if (!mark[i]) continue;
+            const x = i % iw, y = (i - x) / iw;
+            const nb = [x > 0 ? i - 1 : -1, x < iw - 1 ? i + 1 : -1, y > 0 ? i - iw : -1, y < ih - 1 ? i + iw : -1];
+            for (let n = 0; n < 4; n++) {
+                const j = nb[n]; if (j < 0 || mark[j]) continue;
+                const r = px[j * 4], g = px[j * 4 + 1], b = px[j * 4 + 2];
+                let best = -1, bd = 900;
+                for (let k = 0; k < grass.length; k++) { const d = colorDistSq(r, g, b, grass[k][0], grass[k][1], grass[k][2]); if (d < bd) { bd = d; best = k; } }
+                if (best >= 0) votes[best]++;
+            }
+        }
+        let win = -1; for (let k = 0; k < votes.length; k++) if (votes[k] > 0 && (win < 0 || votes[k] > votes[win])) win = k;
+        const fill = win >= 0 ? grass[win] : rough;
+        for (let i = 0; i < mark.length; i++) if (mark[i]) { px[i * 4] = fill[0]; px[i * 4 + 1] = fill[1]; px[i * 4 + 2] = fill[2]; }
+        pCtx.putImageData(img, ox, oy);
+        const mapTex = window.mapTex || window._arcadeMapTex;
+        if (mapTex) mapTex.needsUpdate = true;
+        console.log('🏔️ Old mountain paint back to rough: ' + changed + ' pixels (the ground paints its own rock now)');
+        return changed;
+    }
+
     // ── Expose ────────────────────────────────────────────────────────────────
     window.terrainAutoPaint = {
         paintNaturalTerrain: paintNaturalTerrain,
@@ -644,6 +727,7 @@
         applySnowLayer:      applySnowLayer,
         removeSnowLayer:     removeSnowLayer,
         PRESETS:              PRESETS,
+        convertOldMountains:  convertOldMountains,
     };
 
 })();
