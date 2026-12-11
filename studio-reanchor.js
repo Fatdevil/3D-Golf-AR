@@ -247,10 +247,10 @@
         };
     })();
 
-    // Terrain tools that do not go through the sculpt stroke (mountain spline / ridge, terrain stamp): whatever they change inside a
+    // Terrain tools that do not go through the sculpt stroke (the mountain outline): whatever they change inside a
     // fairway must be baked into its baseline, otherwise a later slope-cap / wave edit restores the ground from before the tool.
     // Green and tee are left to their own handling (bake only, no re-run).
-    ['applyTerrainStamp', 'executeRidgeMountain', 'executeSplineMountain'].forEach(function (name) {
+    ['executeSplineMountain'].forEach(function (name) {
         var orig = window[name];
         if (typeof orig !== 'function' || orig._fairwayBaking) return;
         var wrapped = function () {

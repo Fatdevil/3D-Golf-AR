@@ -32,6 +32,35 @@
         return window.shoreCutUniform || (window.shoreCutUniform = { value: 0.436 });
     }
 
+    // CLOUD SHADOWS (2026-12): the soft shadows of passing clouds, shared by the ground (arcade.html's terrain shader) and the tufts
+    // here, so a tuft is exactly as shaded as the ground under it. window.cloudShadowUniform: x, y how far the pattern has drifted
+    // with the wind (m), z the strength (0: none), w the cover (0..1); arcade.html window.syncCloudShadows sets it every frame.
+    // cloudShade(xz) is 0 in the sun and 1 in a cloud's shadow: a slow warped noise cut at the cover, 60-200 m patches, two flat
+    // steps with a soft edge of about 15 m (a painted shade, not a smooth gradient); multiply by CLOUD_SHADE_TINT.
+    const CLOUD_SHADOW_GLSL = `
+        uniform vec4 uCloudSh;
+        float csHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float csNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(csHash(i), csHash(i + vec2(1.0, 0.0)), u.x), mix(csHash(i + vec2(0.0, 1.0)), csHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        const vec3 CLOUD_SHADE_TINT = vec3(0.64, 0.7, 0.86);
+        float cloudShade(vec2 xz) {
+            if (uCloudSh.z <= 0.0) return 0.0;
+            vec2 cq = xz - uCloudSh.xy;
+            cq += (vec2(csNoise(cq * 0.004 + 7.0), csNoise(cq * 0.004 + 19.0)) - 0.5) * 120.0;
+            float cn = csNoise(cq * 0.0065) * 0.6 + csNoise(cq * 0.017 + 5.0) * 0.3 + csNoise(cq * 0.045 + 11.0) * 0.1;
+            float cT = 0.5 + (0.5 - uCloudSh.w) * 0.43;   // the noise's level that leaves about uCloudSh.w of the ground in shadow
+            return (smoothstep(cT - 0.012, cT + 0.012, cn) * 0.55 + smoothstep(cT + 0.022, cT + 0.042, cn) * 0.45) * uCloudSh.z;
+        }
+    `;
+    function cloudShadowUniform() {
+        if (typeof window === 'undefined') return { value: { x: 0, y: 0, z: 0, w: 0.35 } };
+        return window.cloudShadowUniform || (window.cloudShadowUniform = { value: new THREE.Vector4(0, 0, 0, 0.35) });
+    }
+    if (typeof window !== 'undefined') window.CLOUD_SHADOW_GLSL = CLOUD_SHADOW_GLSL;
+
     // ─── Grass cards: 2D tufts on crossed quads in a ring around the camera ─────────────
     // Each card is two crossed quads showing a painted tuft from grass/tuft-atlas.webp (rendered in Blender, see TUFT_URL;
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
@@ -118,7 +147,7 @@
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
     `;
-    const CARD_FRAG = `
+    const CARD_FRAG = CLOUD_SHADOW_GLSL + `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -186,7 +215,7 @@
                 float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
                 vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)), 1.0);
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)), 1.0);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
@@ -199,7 +228,7 @@
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
             // alpha 1: the page canvas is transparent (alpha: true), a softer alpha would let the page show through the blade edges
-            gl_FragColor = vec4(col * light, 1.0);
+            gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)), 1.0);
         }
     `;
     // per quality: how far out the cards reach (m) and how many per square metre of grass; a phone gets 70 % of the reach
@@ -897,7 +926,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform,
+                        uFesLinks: window.fescueLinksUniform, uCloudSh: cloudShadowUniform(),
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },

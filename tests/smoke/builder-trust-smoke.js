@@ -4,7 +4,7 @@
 //   - the course map's plan of unbuilt holes surviving a reload (the device's working copy), also when the course is opened from
 //     the server (?edit=), and not following into another or a new course
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
-//   - the command search finding Ramp, Terrass, Kupering, Stämpel and Mät
+//   - the command search finding Ramp, Terrass, Kupering and Mät
 //   - the shore set in one place (Vatten), with the way there from Miljö, and the water reflection a graphics choice of the
 //     device (☰ → Grafik, not the water tool); the measure bar in Swedish
 //   - the shape studios on an iPad: Green from the first point to where the flag can stand; Tee and Bunker held balls taken away
@@ -248,7 +248,7 @@ const status = function (page) {
 
     // 4. the command search
     const labels = await page.evaluate(function () { return window.BuilderCommands.list().map(function (c) { return c.label; }); });
-    check('the search lists Ramp, Terrass, Kupering, Stämpel and Mät avstånd', ['Ramp', 'Terrass', 'Kupering', 'Stämpel', 'Mät avstånd'].every(function (l) { return labels.indexOf(l) >= 0; }), labels.join(', '));
+    check('the search lists Ramp, Terrass, Kupering and Mät avstånd, and no Stämpel (gone, 2026-12)', ['Ramp', 'Terrass', 'Kupering', 'Mät avstånd'].every(function (l) { return labels.indexOf(l) >= 0; }) && labels.indexOf('Stämpel') < 0, labels.join(', '));
     const run = async function (q) {
       await page.evaluate(function () { window.setTool('INSPECT'); window.BuilderCommands.open(); });
       await page.keyboard.type(q);
@@ -257,8 +257,8 @@ const status = function (page) {
       await page.waitForTimeout(250);
       return page.evaluate(function () { return { tool: currentTool, mtn: window._mtnToolMode || null }; });
     };
-    let r = await run('stämpel');
-    check('"stämpel" opens Berg on Stämpel', r.tool === 'MTN' && r.mtn === 'STAMP', JSON.stringify(r));
+    let r = await run('bergsrygg');
+    check('"bergsrygg" opens Berg (one mode: the outline)', r.tool === 'MTN' && r.mtn === 'SPLINE', JSON.stringify(r));
     r = await run('ås');
     check('"ås" opens the ridge tool', r.tool === 'RIDGE', JSON.stringify(r));
     r = await run('mät');

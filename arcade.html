@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=77"></script>
+<script src="i18n.js?v=79"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -37,7 +37,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=79"></script>
+<script src="terrain-shells.js?v=80"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
@@ -1150,11 +1150,20 @@
         <!-- Terrain Auto-Paint Preset (shown for MTN tool) -->
         <div id="terrain-paint-group" class="prop-panel" style="display:none; flex-direction:column; gap:6px; width:220px; box-sizing:border-box;">
             <div data-i18n="mtn_intro" style="color:#94a3b8; font-size:10px; line-height:1.35;">Rita bergets form på marken och tryck Bygg. Branta, höga sidor blir sten av sig själva.</div>
+            <!-- the kind of mountain (2026-12): rock where it is steep, or a Gräsberg that stays under the rock's slope limit (window._mtnGrass) -->
             <div class="seg" role="group" style="margin-bottom:6px;">
-                <button type="button" id="mtn-mode-spline" onclick="setMtnMode('SPLINE')" data-i18n="mtn_tab_hill" class="seg-btn is-active" aria-pressed="true">⛰️ Kulle</button>
-                <button type="button" id="mtn-mode-ridge" onclick="setMtnMode('RIDGE')" data-i18n="mtn_tab_ridge" class="seg-btn" aria-pressed="false">🏔️ Bergsrygg</button>
-                <button type="button" id="mtn-mode-stamp" onclick="setMtnMode('STAMP')" data-i18n="mtn_tab_stamp" class="seg-btn" aria-pressed="false">🔨 Stämpel</button>
+                <button type="button" id="mtn-kind-rock" onclick="setMtnGrass(false)" data-i18n="mtn_kind_rock" class="seg-btn is-active" aria-pressed="true">⛰️ Berg</button>
+                <button type="button" id="mtn-kind-grass" onclick="setMtnGrass(true)" data-i18n="mtn_kind_grass" class="seg-btn" aria-pressed="false" title="Mjuk, rundad kulle som alltid blir gräs (behöver en bredare form)" data-i18n-title="tip_mtn_grass">🌿 Gräsberg</button>
             </div>
+            <script>
+                window._mtnGrass = false;
+                window.setMtnGrass = function (on) {
+                    window._mtnGrass = !!on;
+                    window.segPress(document.getElementById('mtn-kind-rock'), !on);
+                    window.segPress(document.getElementById('mtn-kind-grass'), !!on);
+                    if (window.refreshSplinePreview) window.refreshSplinePreview();
+                };
+            </script>
             <div id="mtn-paint-content" style="display:none;"><!-- (the old "Färga": the ground paints its own rock now, THE MOUNTAINS in the terrain shader) -->
             <label data-i18n="mtn_colors" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">🏔️ Bergsfärger</label>
             <input type="hidden" id="terrain-paint-preset" value="NORDIC">
@@ -1267,19 +1276,17 @@
                 </div>
             </div>
             </div> <!-- End mtn-paint-content -->
-            <div id="mtn-stamp-content" style="display:none;"></div>
             <div id="mtn-spline-content" style="display:none; flex-direction:column; gap:6px;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between;">
                     <span data-i18n="mtn_height">🏔️ Bergets höjd</span>
                     <span id="mtn-spline-height-val" class="field-val">25 m</span>
                 </label>
                 <div style="display:flex; gap:4px;">
-                    <button type="button" onclick="mtnHeightPreset(15)" class="mtn-preset" data-i18n="mtn_p_hill">Kulle</button>
-                    <button type="button" onclick="mtnHeightPreset(60)" class="mtn-preset" data-i18n="mtn_p_mtn">Berg</button>
-                    <button type="button" onclick="mtnHeightPreset(150)" class="mtn-preset" data-i18n="mtn_p_high">Högt berg</button>
-                    <button type="button" onclick="mtnHeightPreset(280)" class="mtn-preset" data-i18n="mtn_p_giant">Jätte</button>
+                    <button type="button" onclick="mtnHeightPreset(10)" class="mtn-preset" data-i18n="mtn_p_hill">Kulle</button>
+                    <button type="button" onclick="mtnHeightPreset(30)" class="mtn-preset" data-i18n="mtn_p_mtn">Berg</button>
+                    <button type="button" onclick="mtnHeightPreset(60)" class="mtn-preset" data-i18n="mtn_p_high">Högt berg</button>
                 </div>
-                <input type="range" id="mtn-spline-height" min="2" max="290" value="25" step="1"
+                <input type="range" id="mtn-spline-height" min="2" max="100" value="30" step="1"
                     oninput="document.getElementById('mtn-spline-height-val').textContent = window.fmtM(this.value); if (window.refreshSplinePreview) window.refreshSplinePreview();"
                     style="width:100%; cursor:pointer; margin-top:2px;" title="Höjden på bergets högsta punkt" data-i18n-title="tip_mtn_height">
                 
@@ -1301,7 +1308,7 @@
                     <label style="display:flex; align-items:center; gap:3px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="mtn-preview-wire" onchange="window._mtnPreviewWire=this.checked; if (window.refreshSplinePreview) window.refreshSplinePreview();"><span data-i18n="mtn_preview_wire">Visa som nät</span></label>
                 </div>
                 <div style="display:flex; gap:6px; margin-top:2px;">
-                    <button onclick="if(window._mtnToolMode === 'RIDGE' && typeof window.executeRidgeMountain === 'function') window.executeRidgeMountain(); else if (typeof window.executeSplineMountain === 'function') window.executeSplineMountain();" 
+                    <button onclick="if (typeof window.executeSplineMountain === 'function') window.executeSplineMountain();" 
                             style="flex:1; background:#38bdf8; color:#0f172a; border:none; padding:8px 6px; font-size:11px; border-radius:5px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
                         <span data-i18n="mtn_build">⛰️ Bygg berg</span>
                     </button>
@@ -1316,9 +1323,6 @@
                 <div id="mtn-help-plateau" style="color:#64748b; font-size:9px; line-height:1.3; margin-top:8px; padding:6px; background:#1e293b; border-radius:5px; border:1px dashed #334155;">
                     <span data-i18n="mtn_help_hill" data-i18n-html="true">💡 <b>Kulle:</b> Klicka för att rita en sluten form (minst 3 punkter). Kullen byggs inuti formen. Högerklick tar bort sista punkten. Nära plattans kant sänks berget mjukt mot noll.</span>
                 </div>
-                <div id="mtn-help-ridge" style="display:none; color:#64748b; font-size:9px; line-height:1.3; margin-top:8px; padding:6px; background:#1e293b; border-radius:5px; border:1px dashed #f59e0b44;">
-                    <span data-i18n="mtn_help_ridge" data-i18n-html="true">💡 <b>Bergsrygg:</b> Klicka för att sätta ut punkter, eller håll nere och dra för att rita fritt (minst 2 punkter). Dra i en prick för att flytta den, högerklicka på en prick för att ta bort den. Ryggen reser sig längs linjen. Nära plattans kant sänks berget mjukt mot noll.</span>
-                </div>
             </div>
             <script>
                 window._mtnToolMode = 'SPLINE';
@@ -1328,12 +1332,9 @@
                     document.getElementById('mtn-spline-height-val').textContent = window.fmtM(h);
                     if (window.refreshSplinePreview) window.refreshSplinePreview();
                 };
-                // The hint line under the canvas follows the active Berg mode
+                // The hint line under the canvas while the Berg panel shows (one mode since 2026-12: no ridge, no stamp)
                 window.mtnHintHtml = function () {
                     const t = function (k, fb) { return (window.t && window.t(k) !== k) ? window.t(k) : fb; };
-                    const m = window._mtnToolMode;
-                    if (m === 'RIDGE') return t('mtn_hint_ridge', 'Klicka eller dra: <b>rita linjen</b> · Dra en prick: flytta · Högerklick på prick: ta bort · Tryck <b>Bygg berg</b>');
-                    if (m === 'STAMP') return t('mtn_hint_stamp', 'Klicka på marken: <b>fånga eller klistra in en terrängstämpel</b>');
                     return t('mtn_hint_hill', 'Klicka: <b>rita formen</b> · Högerklick: ta bort sista punkten · Tryck <b>Bygg berg</b>');
                 };
                 // the hint line is built in code, so it is refreshed here when the language is switched
@@ -1342,48 +1343,19 @@
                     if (grp && hints && grp.style.display !== 'none') hints.innerHTML = window.mtnHintHtml();
                     if (window.refreshSplinePreview) window.refreshSplinePreview(); // the size text under the height slider is built in code
                 });
+                // Berg has one mode now (the old Bergsrygg and Stämpel are gone, 2026-12): a closed outline, clicked or drawn freehand.
+                // setMtnMode stays for the callers that open the tool; any mode is the outline.
                 function setMtnMode(mode) {
-                    window._mtnToolMode = mode;
-                    ['SPLINE', 'RIDGE', 'STAMP'].forEach(function (k) { window.segPress(document.getElementById('mtn-mode-' + k.toLowerCase()), mode === k); });
-                    document.getElementById('mtn-paint-content').style.display = mode === 'PAINT' ? 'block' : 'none';
-                    document.getElementById('mtn-stamp-content').style.display = mode === 'STAMP' ? 'block' : 'none';
-                    document.getElementById('mtn-spline-content').style.display = (mode === 'SPLINE' || mode === 'RIDGE') ? 'block' : 'none';
-                    document.getElementById('mtn-help-plateau').style.display = mode === 'SPLINE' ? 'block' : 'none';
-                    document.getElementById('mtn-help-ridge').style.display = mode === 'RIDGE' ? 'block' : 'none';
-                    document.getElementById('mtn-hill-preview-ctl').style.display = mode === 'SPLINE' ? 'flex' : 'none'; // the colour legend and mesh toggle belong to the hill preview only
-                    
-                    if (typeof window.clearSpline === 'function') {
-                        window.clearSpline();
-                    }
-                    // update the hint line while the Berg panel is the one showing
+                    window._mtnToolMode = 'SPLINE';
+                    document.getElementById('mtn-paint-content').style.display = 'none';
+                    document.getElementById('mtn-spline-content').style.display = 'block';
+                    document.getElementById('mtn-help-plateau').style.display = 'block';
+                    document.getElementById('mtn-hill-preview-ctl').style.display = 'flex';
+                    if (typeof window.clearSpline === 'function') window.clearSpline();
                     let grp = document.getElementById('terrain-paint-group'), hints = document.getElementById('tool-hints');
                     if (grp && hints && grp.style.display !== 'none') hints.innerHTML = window.mtnHintHtml();
-                    
-                    // Om vi byter från STAMP till PAINT måste penseln återställas
-                    if (mode === 'PAINT' && typeof window.updateBrushSize === 'function') {
-                        window.updateBrushSize();
-                        if (typeof sculptBrushCursor !== 'undefined') sculptBrushCursor.visible = false;
-                    }
-                    
-                    let el = document.getElementById('sb-stamp-controls');
-                    if(el) {
-                        el.style.display = 'block';
-                        document.getElementById('mtn-stamp-content').appendChild(el);
-                        if (mode === 'STAMP') {
-                            if (typeof window.renderStampLibrary === 'function') window.renderStampLibrary();
-                            let countEl = document.getElementById('stamp-count');
-                            if (countEl && window._stampLibrary) countEl.textContent = window._stampLibrary.length;
-                            
-                            if (typeof setStampMode === 'function') {
-                                if (!window._stampLibrary || window._stampLibrary.length === 0) {
-                                    setStampMode('NEW');
-                                } else {
-                                    setStampMode('PLACE');
-                                }
-                            }
-                        }
-                    }
                 }
+                window.setMtnMode = setMtnMode;
             </script>
         </div>
 
@@ -6733,6 +6705,9 @@
         uMtnOn: { value: 1 },
         uMtnRock: { value: new THREE.Color('#aaa092') },
         uMtnSnow: { value: 0 },
+        // CLOUD SHADOWS (window.syncCloudShadows): soft shadows of passing clouds drifting over the course with the wind.
+        // x, y: how far the pattern has drifted (m), z: strength (0 = none: the moon, clouds off, the sun low), w: cover (0..1)
+        uCloudSh: window.cloudShadowUniform || (window.cloudShadowUniform = { value: new THREE.Vector4(0, 0, 0, 0.35) }),   // shared with the tufts (terrain-shells.js)
         uMoonGround: { value: 0 },   // 1 in the moon world: the rough is regolith, grit, stones and craters (MOON REGOLITH)   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
@@ -6793,6 +6768,23 @@
     const MTN_SNOW = { WINTER: 1, SNOW: 1, DESERT_WINTER: 1 };
     window.MTN_ROCK_COLORS = MTN_ROCK;
     let _mtnKey = '';
+    // CLOUD SHADOWS (the terrain shader): the pattern drifts with the wind aloft (as the painted clouds: 3 m/s + 0.9 per mph), its
+    // cover follows the world's cloudiness (arcade-clouds.js PER_WORLD: none on the moon, few in the desert), and it fades out when
+    // the sun is low (the shadows are long and blurred then) or the clouds are switched off (?clouds=0 / golf_clouds).
+    let _csT = 0;
+    window.syncCloudShadows = function () {
+        const u = window.terrainShaderUniforms; if (!u || !u.uCloudSh) return;
+        const now = performance.now(), dt = _csT ? Math.min(0.25, (now - _csT) / 1000) : 0; _csT = now;
+        const mph = window.currentWindMph || 0, rad = (window.currentWindDir || 0) * Math.PI / 180, sp = 3 + mph * 0.9;
+        const v = u.uCloudSh.value;
+        v.x = (v.x + Math.sin(rad) * sp * dt) % 20000; v.y = (v.y + Math.cos(rad) * sp * dt) % 20000;
+        const C = window.Clouds, b = window.ACTIVE_BIOME || 'GLOBAL';
+        const conf = C && C.PER_WORLD ? (C.PER_WORLD[b] || C.PER_WORLD.GLOBAL) : [22];
+        const count = C && C.count ? C.count() : conf[0];
+        const sun = u.uBkSun ? u.uBkSun.value : null, sunUp = sun ? Math.min(1, Math.max(0, (sun.y / (sun.length() || 1) - 0.12) / 0.2)) : 1;
+        v.z = count > 0 ? 0.85 * sunUp : 0;
+        v.w = Math.min(0.42, 0.12 + conf[0] / 30 * 0.28);
+    };
     window.syncMountainLook = function () {
         const u = window.terrainShaderUniforms; if (!u || !u.uMtnRock) return;
         const b = window.ACTIVE_BIOME || 'GLOBAL', cfg = window.CURRENT_BIOME_CONFIG || {};
@@ -6867,6 +6859,7 @@
         shader.uniforms.uMtnOn = window.terrainShaderUniforms.uMtnOn;
         shader.uniforms.uMtnRock = window.terrainShaderUniforms.uMtnRock;
         shader.uniforms.uMtnSnow = window.terrainShaderUniforms.uMtnSnow;
+        shader.uniforms.uCloudSh = window.terrainShaderUniforms.uCloudSh;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6897,6 +6890,7 @@
             uniform float uMtnOn;      // THE MOUNTAINS: on (off on the moon)
             uniform vec3 uMtnRock;     // the biome's rock colour
             uniform float uMtnSnow;    // 1 in a winter world: snow on the rock's ledges and tops
+            ${window.CLOUD_SHADOW_GLSL}   // CLOUD SHADOWS (terrain-shells.js): uCloudSh, cloudShade(xz), CLOUD_SHADE_TINT
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
@@ -7088,6 +7082,27 @@
                     vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * (0.35 + 0.65 * gRough));
                     pAmp *= 1.0 - 0.5 * gFair;   // on the fairway half: a light field on a light mowing stripe read as a glowing patch
                     tc *= 1.0 + pStep * pAmp * 2.0 + dabs;
+                    // PAINTED ROUGH (2026-12): the rough read as one even dark green. Now, in the rough and deep rough (semi-rough half
+                    // as much; never the links fescue, which has its own look), as a painter would lay it in:
+                    //   three tones: dry, warm and lighter patches and lush, cooler and darker ones (25-60 m, rounded and warped like the
+                    //     fields above, two flat steps each) between the plain green
+                    //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
+                    //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
+                    float rAmt = (gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5;
+                    if (rAmt > 0.0) {
+                        vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
+                        rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
+                        float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
+                        float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
+                        float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rAmt * (1.0 - uMoonGround));
+                        float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
+                        vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
+                        float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
+                        float sFade = 1.0 - smoothstep(0.15, 0.6, pxm);
+                        tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * sFade * rAmt * (1.0 - uMoonGround);
+                    }
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
@@ -7391,6 +7406,12 @@
                     }
                 }
                 
+                // --- CLOUD SHADOWS (2026-12): soft shadows of passing clouds, 60-200 m across, drifting over the course with the wind
+                // (window.syncCloudShadows moves uCloudSh.xy). cloudShade and its tint come from terrain-shells.js CLOUD_SHADOW_GLSL,
+                // shared with the tufts and the surroundings so a shadow runs on over them. None on the moon, with the clouds off
+                // (?clouds=0) or when the sun is low (strength 0).
+                diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vTerrW.xz));
+
                 // --- BUILDER SPATIAL GRID & RANGE RINGS (zero extra tris) ---
                 if (uPlayMode < 0.5) {
                     vec2 wXZ = vec2((vUv.x - 0.5) * 600.0, (0.5 - vUv.y) * 600.0);
@@ -7740,6 +7761,7 @@
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
+        shader.uniforms.uCloudSh = window.cloudShadowUniform;   // the cloud shadows drift on over the surroundings (terrain-shells.js)
         
         shader.vertexShader = `
             varying vec3 vSurroundWorldPos;
@@ -7763,6 +7785,7 @@
             uniform float uWaterQuality;
             uniform float uToonWorld;
             varying vec3 vSurroundWorldPos;
+            ${window.CLOUD_SHADOW_GLSL}
             float sOceanW;
         ` + shader.fragmentShader;
         
@@ -7790,6 +7813,7 @@
              sOceanW = (oceanSides.x * wE + oceanSides.y * wS + oceanSides.z * wW + oceanSides.w * wN) / sum;
              
              diffuseColor.rgb = finalColor;
+             diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
             `
         );
         // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
@@ -13680,7 +13704,7 @@
                     removeMeasureAt(lastHitPoint);
                 }
             }
-        } else if(currentTool === 'SPLINE' || (currentTool === 'MTN' && (window._mtnToolMode === 'SPLINE' || window._mtnToolMode === 'RIDGE'))) {
+        } else if(currentTool === 'SPLINE' || currentTool === 'MTN') {
             window._splineDrag = null; window._freeStroke = null;
             const picked = (window.pickSplinePoint && splinePoints.length) ? window.pickSplinePoint(e.clientX, e.clientY, e.pointerType === 'touch' ? 24 : 14) : -1;
             const mtnHill = currentTool === 'MTN' && window._mtnToolMode === 'SPLINE';
@@ -13704,8 +13728,8 @@
                     if (crosses) { window.warnSelfCrossing(); }
                     else {
                         if (!tooClose) splinePoints.push(lastHitPoint.clone());
-                        // on a ridge, keep the button down and drag to draw freehand from this point
-                        if (!tooClose && currentTool === 'MTN' && window._mtnToolMode === 'RIDGE') {
+                        // Berg: keep the button down and drag to draw the outline freehand from this point (released, it closes)
+                        if (!tooClose && currentTool === 'MTN') {
                             window._freeStroke = { base: splinePoints.slice(0, splinePoints.length - 1), pts: [lastHitPoint.clone()], px: e.clientX, py: e.clientY, moved: false };
                         }
                     }
@@ -15539,29 +15563,12 @@
                     sculptBrushCursor.visible = true;
                     sculptBrushCursor.position.copy(intersects[0].point);
                     sculptBrushCursor.position.y += 0.5;
-                } else if((currentTool === 'MTN' && window._mtnToolMode === 'STAMP') || (currentTool === 'PAINT' && window._paintToolMode === 'POLYGON') || (currentTool === 'PROPS' && window._propsToolMode === 'POLYGON')) {
-                    // Show capture/place radius ring for STAMP mode, or brush cursor for POLYGON paint point-snapping
+                } else if((currentTool === 'PAINT' && window._paintToolMode === 'POLYGON') || (currentTool === 'PROPS' && window._propsToolMode === 'POLYGON')) {
+                    // the brush cursor for POLYGON paint point-snapping
                     sculptBrushCursor.visible = true;
                     sculptBrushCursor.position.copy(lastHitPoint);
                     sculptBrushCursor.position.y += 0.05; // slightly above terrain
                     
-                    if (currentTool === 'MTN' && window._mtnToolMode === 'STAMP') {
-                        // Update ring size to match stamp radius
-                    let stampRadius;
-                    if (window._stampMode === 'CAPTURE') {
-                        stampRadius = parseInt(document.getElementById('stamp-capture-radius').value) || 50;
-                        sculptBrushCursor.material.color.setHex(0xf59e0b); // Orange for capture
-                    } else {
-                        let activeStamp = (window._stampLibrary || [])[window._activeStampIndex];
-                        stampRadius = activeStamp ? (activeStamp.radius * (window._stampScale || 1.0)) : 30;
-                        sculptBrushCursor.material.color.setHex(0x38bdf8); // Blue for place
-                    }
-                    if (Math.abs(stampRadius - currentBrushSize) > 1) {
-                        sculptBrushCursor.geometry.dispose();
-                        sculptBrushCursor.geometry = new THREE.RingGeometry(stampRadius - 0.8, stampRadius, 64);
-                        currentBrushSize = stampRadius; // Prevent re-creating every frame
-                    }
-                    }
                 } else {
                     sculptBrushCursor.visible = false;
                     
@@ -15618,29 +15625,6 @@
         if(appMode !== 'BUILD') return;
         
         // (the MTN tool's old "Färga" click is gone: the ground paints its own rock, THE MOUNTAINS in the terrain shader)
-        if (currentTool === 'MTN' && window._mtnToolMode === 'STAMP') {
-            if (lastHitPoint) {
-                let pt = lastHitPoint;
-                if(window._stampMode === 'CAPTURE') {
-                    let radius = parseInt(document.getElementById('stamp-capture-radius').value) || 50;
-                    let name = document.getElementById('stamp-name-input').value.trim() || ('Stamp ' + ((window._stampLibrary || []).length + 1));
-                    window.captureTerrainStamp(pt.x, pt.z, radius, name);
-                    showBuildToast('📸 Terrain Stamp Captured!', '#f59e0b');
-                    let countEl = document.getElementById('stamp-count');
-                    if(countEl) countEl.textContent = (window._stampLibrary || []).length;
-                    document.getElementById('stamp-name-input').value = '';
-                } else if(window._stampMode === 'PLACE') {
-                    if(window._activeStampIndex >= 0 && window._activeStampIndex < (window._stampLibrary || []).length) {
-                        window.applyTerrainStamp(window._activeStampIndex, pt.x, pt.z);
-                        saveLevel();
-                    } else {
-                        showBuildToast('⚠️ Select a stamp from the library first!', '#f59e0b');
-                    }
-                }
-            }
-            return;
-        }
-        
         if (currentTool === 'HOLE' && lastHitPoint) {
             let hole = courseHoles[currentHoleIndex];
             
@@ -16223,13 +16207,12 @@
         if(splineHillMesh) { freePreview(splineHillMesh); splineHillMesh = null; }
         if(splinePoleGroup) { freePreview(splinePoleGroup); splinePoleGroup = null; }
 
-        let isMtnSpline = (currentTool === 'MTN' && (window._mtnToolMode === 'SPLINE' || window._mtnToolMode === 'RIDGE'));
-        let isMtnRidge = (currentTool === 'MTN' && window._mtnToolMode === 'RIDGE');
-        let isHillSpline = isMtnSpline && !isMtnRidge;
+        let isMtnSpline = currentTool === 'MTN';   // Berg: always a closed outline (no ridge mode since 2026-12)
+        let isHillSpline = isMtnSpline;
         if (splinePoints.length < 3) window._mtnClosed = false; // closed only means something with a real shape
         let hillClosed = isHillSpline && !!window._mtnClosed;
-        let dotColor = isMtnRidge ? 0xf59e0b : (isMtnSpline ? 0x38bdf8 : 0xec4899);
-        let startColor = isMtnRidge ? 0xfbbf24 : (isMtnSpline ? 0x60a5fa : 0x38bdf8);
+        let dotColor = isMtnSpline ? 0x38bdf8 : 0xec4899;
+        let startColor = isMtnSpline ? 0x60a5fa : 0x38bdf8;
 
         let sMat = new THREE.MeshBasicMaterial({ color: dotColor, depthTest: false });
         let sMatFirst = new THREE.MeshBasicMaterial({ color: startColor, depthTest: false });
@@ -16256,9 +16239,7 @@
             // a hill outline stays open (lighter line) until the shape is closed with the magnet, like green and fairway; the build closes it anyway
             let closedCurve = hillClosed;
             let curve = new THREE.CatmullRomCurve3(pts, closedCurve);
-            let curvePts = (isMtnRidge && window.mtnRidgeCurve)
-                ? window.mtnRidgeCurve(splinePoints).map(p => new THREE.Vector3(p.x, 0, p.z)) // exactly the line the builder follows
-                : curve.getPoints(50 * pts.length);
+            let curvePts = curve.getPoints(50 * pts.length);
             curvePts.forEach(cp => {
                 let surf = typeof localGetTerrainAt === 'function' ? localGetTerrainAt(cp.x, -cp.z) : null;
                 if (surf) cp.y = surf.z + 0.4;
@@ -16270,7 +16251,7 @@
             scene.add(splineLineMesh);
 
             // Hill preview: a see-through footprint of the shape and a pole that is as tall as the hill will be
-            if (isMtnSpline && !isMtnRidge && splinePoints.length >= 3) {
+            if (isMtnSpline && splinePoints.length >= 3) {
                 try {
                     // the footprint and the peak always use the closed outline: that is the shape the builder makes
                     let hillPts = curvePts;
@@ -16309,14 +16290,12 @@
                     let surfC = typeof localGetTerrainAt === 'function' ? localGetTerrainAt(cx, -cz) : null;
                     let gy = surfC ? surfC.z : maxGround;
                     let hh = parseFloat((document.getElementById('mtn-spline-height') || {}).value) || 25;
-                    // near the plate edge the builder lowers the hill toward zero, so the pole shows the height it will really get there
-                    // ...and the builder adds a little noise scaled by the roughness slider: use the same expression at the peak
+                    // the pole shows the height the builder really gives at the top: capped by how wide the shape is (window.mtnHeightFor),
+                    // the summit noise and the fade near the plate edge (window.mtnPeakHeight, the same expression as the build)
+                    const chosenH = hh, peakD = bestD >= 0 ? bestD : 1.5;
                     {
-                        const rawH = hh, jag = parseFloat((document.getElementById('mtn-spline-jagged') || {}).value);
-                        const jm = isNaN(jag) ? 1 : jag / 50;
-                        const noise = typeof window.fbm === 'function' ? window.fbm(cx * 0.1, cz * 0.1, 3, 2.0, 0.5) * (rawH * 0.15) * jm : 0;
-                        const fade = typeof window.mountainEdgeFade === 'function' ? window.mountainEdgeFade(cx, cz, rawH) : 1;
-                        hh = Math.max(0, (rawH + noise) * fade);
+                        const jag = parseFloat((document.getElementById('mtn-spline-jagged') || {}).value);
+                        hh = window.mtnPeakHeight ? window.mtnPeakHeight(cx, cz, chosenH, isNaN(jag) ? 1 : jag / 50, peakD) : chosenH;
                     }
                     splinePoleGroup = new THREE.Group();
                     let poleGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(cx, gy, cz), new THREE.Vector3(cx, gy + hh, cz)]);
@@ -16332,59 +16311,18 @@
                     if (info) {
                         let tpl = (typeof window.t === 'function' && window.t('mtn_hill_info') !== 'mtn_hill_info') ? window.t('mtn_hill_info') : 'Ca {w} × {d} m stor · {h} m hög';
                         info.textContent = tpl.replace('{w}', Math.round(maxX - minX)).replace('{d}', Math.round(maxZ - minZ)).replace('{h}', Math.round(hh));
-                        // height against the distance from the peak to the nearest edge: above 1 the slope is steeper than 45 degrees (a spike)
-                        // if even the finest search found no point inside, the shape is only a few metres wide: count it as thin (half the grid spacing)
-                        const steep = hh / Math.max(bestD >= 0 ? bestD : 3, 0.5) > 1.0;
-                        if (steep) {
-                            const w = (typeof window.t === 'function' && window.t('mtn_steep') !== 'mtn_steep') ? window.t('mtn_steep') : '⚠️ Mycket brant! Gör kullen bredare eller lägre.';
-                            info.textContent += '  ' + w;
+                        // a shape too narrow for the chosen height gives a lower mountain (no walls): say so, and how to get a higher one
+                        const capped = window.mtnHeightFor && window.mtnHeightFor(chosenH, peakD, !!window._mtnGrass) < chosenH - 0.5;
+                        if (capped) {
+                            const w = (typeof window.t === 'function' && window.t('mtn_narrow') !== 'mtn_narrow') ? window.t('mtn_narrow') : 'Formen är för smal för {H} m. Rita den bredare för ett högre berg.';
+                            info.textContent += '  ' + w.replace('{H}', Math.round(chosenH));
                         }
-                        info.style.color = steep ? '#f87171' : '#facc15';
+                        info.style.color = '#facc15';
                     }
                 } catch (err) { console.warn('Hill preview failed', err); }
             }
         }
-        // Ridge preview: the width it will get (see-through strip), a pole at the middle with the real height and a size line
-        if (isMtnRidge && splinePoints.length >= 2 && window.mtnRidgeCurve) {
-            try {
-                const line = window.mtnRidgeCurve(splinePoints);
-                const rawH = parseFloat((document.getElementById('mtn-spline-height') || {}).value) || 25;
-                const w = window.mtnRidgeWidth(rawH);
-                const gnd = (x, z) => { const s = typeof localGetTerrainAt === 'function' ? localGetTerrainAt(x, -z) : null; return s ? s.z : 0; };
-                let top = -Infinity, len = 0;
-                line.forEach((p, i) => { top = Math.max(top, gnd(p.x, p.z)); if (i) len += Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z); });
-                const verts = [], idx = [];
-                line.forEach((p, i) => {
-                    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
-                    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-                    verts.push(p.x - dz * w, top + 0.2, p.z + dx * w, p.x + dz * w, top + 0.2, p.z - dx * w);
-                    if (i) { const k = (i - 1) * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-                });
-                const fillGeo = new THREE.BufferGeometry();
-                fillGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-                fillGeo.setIndex(idx);
-                splineFillMesh = new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.2, depthTest: false, side: THREE.DoubleSide }));
-                splineFillMesh.renderOrder = 997;
-                scene.add(splineFillMesh);
-                // pole at the middle of the line, with the height the builder gives there (edge fade included)
-                let acc = 0, mid = line[0];
-                for (let i = 1; i < line.length; i++) { acc += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z); if (acc >= len / 2) { mid = line[i]; break; } }
-                const jagV = parseFloat((document.getElementById('mtn-spline-jagged') || {}).value);
-                const hh = Math.max(0, window.mtnRidgeHeightAt(mid.x, mid.z, rawH, isNaN(jagV) ? 1 : jagV / 50, 1)), gy = gnd(mid.x, mid.z);
-                splinePoleGroup = new THREE.Group();
-                const poleLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mid.x, gy, mid.z), new THREE.Vector3(mid.x, gy + hh, mid.z)]), new THREE.LineBasicMaterial({ color: 0xfacc15, depthTest: false }));
-                const cap = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.8, hh * 0.025), 10, 10), new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false }));
-                cap.position.set(mid.x, gy + hh, mid.z);
-                poleLine.renderOrder = 998; cap.renderOrder = 998;
-                splinePoleGroup.add(poleLine); splinePoleGroup.add(cap);
-                scene.add(splinePoleGroup);
-                const info = document.getElementById('mtn-hill-info');
-                if (info) {
-                    const tpl = (typeof window.t === 'function' && window.t('mtn_ridge_info') !== 'mtn_ridge_info') ? window.t('mtn_ridge_info') : 'Ca {l} m lång · {w} m bred · {h} m hög';
-                    info.style.color = '#facc15'; info.textContent = tpl.replace('{l}', Math.round(len)).replace('{w}', Math.round(w * 2)).replace('{h}', Math.round(hh));
-                }
-            } catch (err) { console.warn('Ridge preview failed', err); }
-        } else if (!(isMtnSpline && !isMtnRidge && splinePoints.length >= 3)) {
+        if (!(isMtnSpline && splinePoints.length >= 3)) {
             let info = document.getElementById('mtn-hill-info'); if (info) { info.textContent = ''; info.style.color = '#facc15'; }
         }
 
@@ -16407,34 +16345,6 @@
         updateSplinePreview();
     };
     window.refreshSplinePreview = updateSplinePreview;
-
-    // Drag out a round hill: press where the middle should be and pull out to the size you want.
-    // (a plain click still adds a corner of a hand-drawn shape; a drag only counts when it starts the shape)
-    let hillDrag = null;
-    renderer.domElement.addEventListener('pointerdown', function (e) {
-        if (e.button === 0 && currentTool === 'MTN' && window._mtnToolMode === 'SPLINE' && splinePoints.length === 1 && lastHitPoint) {
-            hillDrag = { cx: splinePoints[0].x, cz: splinePoints[0].z, moved: false, px: e.clientX, py: e.clientY };
-        } else hillDrag = null;
-    }, false);
-    window.addEventListener('pointermove', function (e) {
-        if (!hillDrag || !(e.buttons & 1) || !lastHitPoint) return;
-        // a click is a click whatever the zoom: the drag has to travel a few screen pixels before it counts
-        if (!hillDrag.moved && Math.hypot(e.clientX - hillDrag.px, e.clientY - hillDrag.py) < 8) return;
-        let r = Math.hypot(lastHitPoint.x - hillDrag.cx, lastHitPoint.z - hillDrag.cz);
-        let half = window.TERRAIN_SIZE / 2;
-        r = Math.min(Math.max(r, 6), 280);
-        splinePoints.length = 0;
-        for (let i = 0; i < 18; i++) {
-            let a = (i / 18) * Math.PI * 2;
-            let x = Math.max(-half + 1, Math.min(half - 1, hillDrag.cx + Math.cos(a) * r));
-            let z = Math.max(-half + 1, Math.min(half - 1, hillDrag.cz + Math.sin(a) * r));
-            splinePoints.push(new THREE.Vector3(x, 0, z));
-        }
-        hillDrag.moved = true;
-        window._mtnClosed = true; // a pulled-out round hill is a finished shape
-        updateSplinePreview();
-    }, false);
-    window.addEventListener('pointerup', function () { hillDrag = null; }, false);
 
     // Which dot is under the pointer (screen pixels, so it works at any zoom)? -1 if none
     window.pickSplinePoint = function (cx, cy, radiusPx) {
@@ -16464,14 +16374,14 @@
             splinePoints[sd.i].z = nz;
             splinePoints[sd.i].y = lastHitPoint.y; // keep the height of the ground under the dot (fence length, posts)
             updateSplinePreview();
-        } else if (fs && currentTool === 'MTN' && window._mtnToolMode === 'RIDGE') {
+        } else if (fs && currentTool === 'MTN' && !window._mtnClosed) {
             if (!fs.moved && Math.hypot(e.clientX - fs.px, e.clientY - fs.py) < 8) return;
             fs.moved = true;
             const last = fs.pts[fs.pts.length - 1];
             if (Math.hypot(lastHitPoint.x - last.x, lastHitPoint.z - last.z) < 2) return;
             fs.pts.push(lastHitPoint.clone());
             // dots that would land on top of an earlier dot of the ridge are left out (no kinks or loops)
-            const simple = window.mtnSimplifyStroke(fs.pts, 3, 12, Math.max(2, 14 - fs.base.length))
+            const simple = window.mtnSimplifyStroke(fs.pts, 2.5, 10, Math.max(2, 24 - fs.base.length))
                 .filter(q => !fs.base.some(b => Math.hypot(b.x - q.x, b.z - q.z) < 4));
             // a loop in the stroke is refused like a clicked dot: the ridge keeps the last line that did not cross itself
             const cand = fs.base.concat(simple);
@@ -16483,8 +16393,13 @@
     }, false);
     // the end of a drag (release, cancel or lost focus): a dot dropped on top of a neighbour becomes one dot instead of making a kink
     const finishSplineDrag = () => {
-        const sd = window._splineDrag;
-        window._splineDrag = null; window._freeStroke = null; hillDrag = null;
+        const sd = window._splineDrag, fs = window._freeStroke;
+        window._splineDrag = null; window._freeStroke = null;
+        // a freehand outline closes itself when the finger lifts (if it has a shape and closing it crosses nothing)
+        if (fs && fs.moved && currentTool === 'MTN' && !window._mtnClosed && splinePoints.length >= 3 && window.closeMountainShape) {
+            if (!window.mtnOutlineCrosses(splinePoints, true)) window.closeMountainShape();
+            else updateSplinePreview();
+        }
         if (sd && splinePoints[sd.i]) {
             const a = splinePoints[sd.i];
             for (let j = 0; j < splinePoints.length; j++) {
@@ -18534,6 +18449,7 @@ window.triggerExplosion = function(x, y, z) {
         window.updatePropLod();   // far squares of trees draw cards instead of the models
         window.syncGroundDetailColors();   // the ground detail tells the surfaces apart by the biome's colours
         window.syncMountainLook();          // the mountains' rock colour follows the biome
+        window.syncCloudShadows();          // the clouds' shadows drift with the wind
         window.updateShadowFocus();   // the shadow follows the ball; the shadow map is drawn only when something can have moved
         if (window.PostFX && window.PostFX.active()) {
             window.PostFX.render(renderer, scene, camera);   // light and colour (graphics option): the grade, and the bloom on HIGH
@@ -19194,18 +19110,6 @@ window.triggerExplosion = function(x, y, z) {
             }
         }
 
-        // === STAMP MODE TOGGLE ===
-        window._stampMode = 'CAPTURE';
-        function setStampMode(mode) {
-            window._stampMode = mode;
-            document.getElementById('stamp-capture-panel').style.display = (mode === 'CAPTURE') ? 'block' : 'none';
-            document.getElementById('stamp-place-panel').style.display = (mode === 'PLACE') ? 'block' : 'none';
-            let capBtn = document.getElementById('stamp-mode-capture');
-            let plcBtn = document.getElementById('stamp-mode-place');
-            if (capBtn) { capBtn.style.background = (mode === 'CAPTURE') ? '#f59e0b' : '#334155'; capBtn.style.color = (mode === 'CAPTURE') ? '#0f172a' : '#94a3b8'; }
-            if (plcBtn) { plcBtn.style.background = (mode === 'PLACE') ? '#38bdf8' : '#334155'; plcBtn.style.color = (mode === 'PLACE') ? '#0f172a' : '#94a3b8'; }
-        }
-        
         window.activateAimMode = function() {
             // setSmartBuilderType decides what happens to an unbuilt draft: Tee and its aim point are one tool, so the tee
             // points drawn so far stay (they are built once the aim point is set); a draft from another tool is cleared there
@@ -19806,11 +19710,11 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=11"></script>
 <script src="bunker-studio.js?v=6"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=81"></script>
+<script src="smart-builder.js?v=84"></script>
 <script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=9"></script>
+<script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
-<script src="studio-reanchor.js?v=6"></script>
+<script src="studio-reanchor.js?v=7"></script>
 <script src="hole-generator.js?v=35"></script>
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->

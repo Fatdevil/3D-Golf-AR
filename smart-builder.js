@@ -6341,270 +6341,11 @@ window.executeSplineSmartGreen = function() {
     };
 
 // ================================================================
-//  TERRAIN STAMP SYSTEM
-//  Capture terrain heightmaps and stamp them elsewhere.
-//  Storage: localStorage (admin will later save to DB)
+//  MOUNTAINS (the Berg tool): one mode, a closed outline drawn by clicking or freehand, built as a mountain
+//  (the old terrain stamps and the separate ridge mode are gone, 2026-12)
 // ================================================================
 
 (function() {
-    // Load stamp library from localStorage
-    window._stampLibrary = [];
-    try {
-        let saved = localStorage.getItem('terrainStamps');
-        if (saved) window._stampLibrary = JSON.parse(saved);
-    } catch(e) { console.warn('Could not load stamps:', e); }
-
-    // Active stamp index for placement
-    window._activeStampIndex = -1;
-    window._stampScale = 1.0;
-    window._stampRotation = 0;
-    window._stampAmplitude = 1.0;
-
-    // === CAPTURE: Save terrain heightmap within radius ===
-    window.captureTerrainStamp = function(centerX, centerZ, captureRadius, stampName) {
-        let positions = window._arcadePlaneGeo.attributes.position.array;
-        let step = window.TERRAIN_SIZE / window.TERRAIN_SEGS;
-        let stride = window.TERRAIN_SEGS + 1;
-
-        // Grid radius in vertex units
-        let gridRadius = Math.ceil(captureRadius / step);
-        let gridSize = gridRadius * 2 + 1;
-
-        // Center vertex indices
-        let cGx = Math.round((centerX + window.TERRAIN_SIZE / 2) / step);
-        let cGz = Math.round((centerZ + window.TERRAIN_SIZE / 2) / step);
-
-        // Calculate base height from edge ring (MINIMUM to prevent negative deltas on slopes)
-        let edgeMin = Infinity, edgeCount = 0;
-        for (let dz = -gridRadius; dz <= gridRadius; dz++) {
-            for (let dx = -gridRadius; dx <= gridRadius; dx++) {
-                let dist = Math.sqrt(dx * dx + dz * dz) * step;
-                if (dist > captureRadius * 0.85 && dist <= captureRadius) {
-                    let gx = cGx + dx, gz = cGz + dz;
-                    if (gx >= 0 && gx < stride && gz >= 0 && gz < stride) {
-                        let h = positions[(gz * stride + gx) * 3 + 2];
-                        if (h < edgeMin) edgeMin = h;
-                        edgeCount++;
-                    }
-                }
-            }
-        }
-        let baseHeight = edgeCount > 0 ? edgeMin : 0;
-
-        // Capture height deltas
-        let heights = new Array(gridSize * gridSize);
-        let hasData = false;
-        for (let dz = -gridRadius; dz <= gridRadius; dz++) {
-            for (let dx = -gridRadius; dx <= gridRadius; dx++) {
-                let dist = Math.sqrt(dx * dx + dz * dz) * step;
-                let gx = cGx + dx, gz = cGz + dz;
-                let arrIdx = (dz + gridRadius) * gridSize + (dx + gridRadius);
-
-                if (dist <= captureRadius && gx >= 0 && gx < stride && gz >= 0 && gz < stride) {
-                    let h = positions[(gz * stride + gx) * 3 + 2] - baseHeight;
-                    // No edge-fade here — apply-side falloff handles it (prevents double-fade)
-                    heights[arrIdx] = Math.round(h * 100) / 100; // 1cm precision
-                    if (Math.abs(h) > 0.1) hasData = true;
-                } else {
-                    heights[arrIdx] = null;
-                }
-            }
-        }
-
-        if (!hasData) {
-            if (window.showBuildToast) window.showBuildToast('⚠️ No terrain variation to capture!', '#ef4444');
-            return null;
-        }
-
-        // Generate thumbnail (64x64 heightmap visualization)
-        let thumbSize = 64;
-        let thumbCanvas = document.createElement('canvas');
-        thumbCanvas.width = thumbSize;
-        thumbCanvas.height = thumbSize;
-        let tCtx = thumbCanvas.getContext('2d');
-        tCtx.fillStyle = '#1e293b';
-        tCtx.fillRect(0, 0, thumbSize, thumbSize);
-
-        // Find height range for color mapping
-        let minH = Infinity, maxH = -Infinity;
-        for (let i = 0; i < heights.length; i++) {
-            if (heights[i] != null) {
-                if (heights[i] < minH) minH = heights[i];
-                if (heights[i] > maxH) maxH = heights[i];
-            }
-        }
-        let hRange = Math.max(0.1, maxH - minH);
-
-        for (let py = 0; py < thumbSize; py++) {
-            for (let px = 0; px < thumbSize; px++) {
-                let sx = Math.floor((px / thumbSize) * gridSize);
-                let sy = Math.floor((py / thumbSize) * gridSize);
-                let h = heights[sy * gridSize + sx];
-                if (h != null) {
-                    let norm = (h - minH) / hRange;
-                    let r = Math.floor(40 + norm * 120);
-                    let g = Math.floor(80 + norm * 160);
-                    let b = Math.floor(40 + norm * 60);
-                    tCtx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
-                    tCtx.fillRect(px, py, 1, 1);
-                }
-            }
-        }
-
-        let stamp = {
-            name: stampName || ('Stamp ' + (window._stampLibrary.length + 1)),
-            radius: captureRadius,
-            gridSize: gridSize,
-            step: step,
-            heights: heights,
-            thumbnail: thumbCanvas.toDataURL('image/png', 0.8),
-            createdAt: new Date().toISOString()
-        };
-
-        window._stampLibrary.push(stamp);
-        _saveStampLibrary();
-
-        if (window.showBuildToast) window.showBuildToast('📷 Captured "' + stamp.name + '" (' + gridSize + 'x' + gridSize + ')', '#4ade80');
-        window.renderStampLibrary();
-        return stamp;
-    };
-
-    // === APPLY: Stamp terrain at target position ===
-    window.applyTerrainStamp = function(stampIndex, centerX, centerZ) {
-        let stamp = window._stampLibrary[stampIndex];
-        if (!stamp) return;
-
-        window.saveUndoState();
-
-        let positions = window._arcadePlaneGeo.attributes.position.array;
-        let step = window.TERRAIN_SIZE / window.TERRAIN_SEGS;
-        let stride = window.TERRAIN_SEGS + 1;
-
-        let scale = window._stampScale || 1.0;
-        let rotation = (window._stampRotation || 0) * Math.PI / 180; // degrees to radians
-        let amplitude = window._stampAmplitude || 1.0;
-
-        let cGx = Math.round((centerX + window.TERRAIN_SIZE / 2) / step);
-        let cGz = Math.round((centerZ + window.TERRAIN_SIZE / 2) / step);
-
-        let scaledRadius = Math.ceil((stamp.radius * scale) / step) + 1;
-        let halfGrid = Math.floor(stamp.gridSize / 2);
-        let cosR = Math.cos(-rotation);
-        let sinR = Math.sin(-rotation);
-        // outside the plate the ground is a flat plane, so a stamp that reaches the edge would end in a wall:
-        // fade it to zero toward the plate edge, the same way the Berg tool does
-        let stampPeak = 0;
-        for (let i = 0; i < stamp.heights.length; i++) { let hv = stamp.heights[i]; if (hv != null && Math.abs(hv) > stampPeak) stampPeak = Math.abs(hv); }
-        stampPeak *= amplitude;
-        let halfSize = window.TERRAIN_SIZE / 2;
-
-        for (let dz = -scaledRadius; dz <= scaledRadius; dz++) {
-            for (let dx = -scaledRadius; dx <= scaledRadius; dx++) {
-                let gx = cGx + dx, gz = cGz + dz;
-                if (gx < 0 || gx >= stride || gz < 0 || gz >= stride) continue;
-
-                // Rotate + scale to find sample position in stamp space
-                let sx = (dx * cosR + dz * sinR) / scale + halfGrid;
-                let sz = (-dx * sinR + dz * cosR) / scale + halfGrid;
-
-                // Bilinear interpolation for smooth sampling
-                let ix = Math.floor(sx), iz = Math.floor(sz);
-                let fx = sx - ix, fz = sz - iz;
-
-                if (ix < 0 || ix >= stamp.gridSize - 1 || iz < 0 || iz >= stamp.gridSize - 1) continue;
-
-                let h00 = stamp.heights[iz * stamp.gridSize + ix];
-                let h10 = stamp.heights[iz * stamp.gridSize + ix + 1];
-                let h01 = stamp.heights[(iz + 1) * stamp.gridSize + ix];
-                let h11 = stamp.heights[(iz + 1) * stamp.gridSize + ix + 1];
-
-                // Skip if any corner is outside capture area
-                if (h00 == null || h10 == null || h01 == null || h11 == null) continue;
-
-                let h = (h00 * (1 - fx) * (1 - fz)) + (h10 * fx * (1 - fz)) +
-                        (h01 * (1 - fx) * fz) + (h11 * fx * fz);
-
-                // Soft edge falloff (last 30% of radius fades out)
-                let worldDist = Math.sqrt(dx * dx + dz * dz) * step;
-                let maxDist = stamp.radius * scale;
-                let falloff = 1.0;
-                if (worldDist > maxDist * 0.7) {
-                    falloff = 1.0 - ((worldDist - maxDist * 0.7) / (maxDist * 0.3));
-                    falloff = Math.max(0, Math.min(1, falloff));
-                    falloff = falloff * falloff * (3 - 2 * falloff); // Smoothstep
-                }
-
-                let idx = gz * stride + gx;
-                let edgeFade = (typeof window.mountainEdgeFade === 'function')
-                    ? window.mountainEdgeFade(gx * step - halfSize, gz * step - halfSize, stampPeak) : 1.0;
-                positions[idx * 3 + 2] += h * amplitude * falloff * edgeFade;
-            }
-        }
-
-        // Update terrain
-        window._arcadePlaneGeo.attributes.position.needsUpdate = true;
-        if (!window._terrainChunks) window._arcadePlaneGeo.computeVertexNormals(); // syncAll() recomputes them
-        window._arcadePlaneGeo.computeBoundingBox();
-        window._arcadePlaneGeo.computeBoundingSphere();
-    if (window._terrainChunks) window._terrainChunks.syncAll();
-        if (window.snapObjectsToGround) window.snapObjectsToGround();
-        if (window.slopeOverlayActive) window.updateSlopeOverlay();
-        if (window.contourLinesActive) window.updateContourLines();
-        if (window.elevationHeatmapActive) window.updateElevationHeatmap();
-
-        if (window.showBuildToast) window.showBuildToast('🔨 Stamped "' + stamp.name + '"', '#38bdf8');
-    };
-
-    // === DELETE: Remove stamp from library ===
-    window.deleteTerrainStamp = function(index) {
-        if (index >= 0 && index < window._stampLibrary.length) {
-            let name = window._stampLibrary[index].name;
-            window._stampLibrary.splice(index, 1);
-            _saveStampLibrary();
-            if (window._activeStampIndex >= window._stampLibrary.length) {
-                window._activeStampIndex = window._stampLibrary.length - 1;
-            }
-            window.renderStampLibrary();
-            if (window.showBuildToast) window.showBuildToast('🗑️ Deleted "' + name + '"', '#ef4444');
-        }
-    };
-
-    // === RENDER: Build stamp library HTML ===
-    window.renderStampLibrary = function() {
-        let container = document.getElementById('stamp-library-list');
-        if (!container) return;
-
-        if (window._stampLibrary.length === 0) {
-            container.innerHTML = '<div style="color:#475569; font-size:9px; text-align:center; padding:8px;">No stamps yet. Sculpt terrain, then capture!</div>';
-            return;
-        }
-
-        let html = '';
-        for (let i = 0; i < window._stampLibrary.length; i++) {
-            let s = window._stampLibrary[i];
-            let isActive = (i === window._activeStampIndex);
-            let border = isActive ? '2px solid #4ade80' : '1px solid #334155';
-            let bg = isActive ? '#1e3a5f' : '#0f172a';
-            html += '<div onclick="window._activeStampIndex=' + i + '; window.renderStampLibrary();" style="display:flex; align-items:center; gap:6px; padding:5px; border-radius:5px; cursor:pointer; border:' + border + '; background:' + bg + '; margin-bottom:3px;">';
-            html += '<img src="' + s.thumbnail + '" style="width:36px; height:36px; border-radius:4px; image-rendering:pixelated;">';
-            html += '<div style="flex:1; min-width:0;">';
-            html += '<div style="color:#e2e8f0; font-size:10px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + s.name + '</div>';
-            html += '<div style="color:#64748b; font-size:8px;">' + Math.round(s.radius) + 'm radius</div>';
-            html += '</div>';
-            html += '<button onclick="event.stopPropagation(); window.deleteTerrainStamp(' + i + ');" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:12px; padding:2px 4px;" title="Delete">✕</button>';
-            html += '</div>';
-        }
-        container.innerHTML = html;
-    };
-
-    function _saveStampLibrary() {
-        try {
-            localStorage.setItem('terrainStamps', JSON.stringify(window._stampLibrary));
-        } catch (e) {
-            console.warn('Could not save stamps (storage full?):', e);
-            if (window.showBuildToast) window.showBuildToast('⚠️ Storage full! Delete some stamps.', '#ef4444');
-        }
-    }
 
     
 // Berg tool helpers: translated text, and a fade that brings a mountain smoothly down to zero at the plate edge
@@ -6619,16 +6360,6 @@ function _mtnEdgeFade(x, z, height) {
 }
 window.mountainEdgeFade = _mtnEdgeFade;
 
-// Ridge helpers shared by the preview and the builder, so what you see is what you get:
-// the line is the same smooth curve in both, and the width comes from the height in one place
-window.mtnRidgeWidth = function(height) { return Math.max(8, Math.min(120, Math.abs(height) * 1.2)); };
-// Height added at a point of the ridge: the cosine profile plus natural noise (scaled by roughness), faded toward the plate edge.
-// The preview calls this too, so the pole shows the height that is really built.
-window.mtnRidgeHeightAt = function(x, z, height, jag, falloff) {
-    const fbm = window.fbm || function() { return 0; };
-    let noise = fbm(x * 0.08, z * 0.08, 3, 2.0, 0.5) * 0.6 + fbm(x * 0.2, z * 0.2, 2, 2.0, 0.5) * 0.3;
-    return (height * falloff + noise * height * 0.25 * falloff * jag) * _mtnEdgeFade(x, z, height);
-};
 // Turn a hand-drawn stroke into a few control dots: Douglas-Peucker simplification, then dots closer than minGap are dropped
 window.mtnSimplifyStroke = function(pts, tol, minGap, maxPts) {
     if (pts.length <= 1) return pts.slice();
@@ -6665,15 +6396,6 @@ window.mtnSimplifyStroke = function(pts, tol, minGap, maxPts) {
     }
     return out;
 };
-window.mtnRidgeCurve = function(points) {
-    if (!points || points.length < 2) return [];
-    if (points.length === 2) return points.map(p => ({ x: p.x, z: p.z }));
-    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p.x, 0, p.z)), false);
-    const half = (window.TERRAIN_SIZE || 600) / 2 - 1;
-    return curve.getPoints(Math.min(400, 24 * points.length)).map(p => ({
-        x: Math.max(-half, Math.min(half, p.x)), z: Math.max(-half, Math.min(half, p.z)) }));
-};
-
 // Does the line the builder will follow cross itself? The control balls can form a plain chain while the smoothed (Catmull-Rom)
 // curve between sharp turns still loops over itself, so the sampled curve is checked as well, with the builder's own sampling.
 window.mtnOutlineCrosses = function(points, closed) {
@@ -6685,131 +6407,33 @@ window.mtnOutlineCrosses = function(points, closed) {
         line = curve.getPoints(Math.max(150, points.length * 30));
         line.pop(); // a closed curve repeats its first point at the end
     } else {
-        line = window.mtnRidgeCurve(points);
+        const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p.x, 0, p.z)), false);
+        line = curve.getPoints(Math.min(400, 24 * points.length));
     }
     return window.polylineSelfIntersects(line.map(p => ({ x: p.x, z: p.z })), closed);
 };
 
-window.executeRidgeMountain = function() {
-    if (!window.splinePoints || window.splinePoints.length < 2) {
-        if (window.showBuildToast) window.showBuildToast(_mtnT('mtn_need2', '⚠️ Rita minst 2 punkter för en bergsrygg!'), '#ef4444');
-        return;
-    }
-    if (window.mtnOutlineCrosses(window.splinePoints, false)) { window.warnSelfCrossing(); return; } // a ridge line never crosses itself (control balls and smoothed line)
-
-    window.saveUndoState();
-    if (window.showBuildToast) window.showBuildToast(_mtnT('mtn_building_ridge', '⏳ Bygger bergsryggen…'), '#38bdf8');
-    
-    // Read height from the MTN spline height slider (shared with Plateau mode)
-    let targetHeight = parseFloat(document.getElementById('mtn-spline-height').value) || 25.0;
-    
-    // Read jaggedness from the MTN jagged slider
-    let jaggedMultiplier = 1.0;
-    let jaggedSlider = document.getElementById('mtn-spline-jagged');
-    if (jaggedSlider) {
-        jaggedMultiplier = parseFloat(jaggedSlider.value) / 50.0;
-    }
-    
-    // Auto width: slope ratio 1:1.2 for steep ridge profile (capped so a giant ridge does not swallow the plate)
-    let ridgeWidth = window.mtnRidgeWidth(targetHeight);
-    const ridgeLine = window.mtnRidgeCurve(window.splinePoints);
-    
-    // Use correct terrain geometry reference
-    const positions = window._arcadePlaneGeo.attributes.position.array;
-    let segs = window.TERRAIN_SEGS;
-    let size = window.TERRAIN_SIZE;
-    let step = size / segs;
-    let stride = segs + 1;
-    let modified = false;
-    
-    // FBM noise function (from arcade-perlin.js)
-    let fbm = window.fbm || function(x, y) { return 0; };
-    
-    function distToSegment(px, pz, v, w) {
-        const l2 = (v.x - w.x)**2 + (v.z - w.z)**2;
-        if (l2 == 0) return Math.sqrt((px - v.x)**2 + (pz - v.z)**2);
-        let t = ((px - v.x) * (w.x - v.x) + (pz - v.z) * (w.z - v.z)) / l2;
-        t = Math.max(0, Math.min(1, t));
-        const projX = v.x + t * (w.x - v.x);
-        const projZ = v.z + t * (w.z - v.z);
-        return Math.sqrt((px - projX)**2 + (pz - projZ)**2);
-    }
-    
-    // Find bounding box of spline to limit vertex iteration
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    ridgeLine.forEach(pt => {
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.z < minZ) minZ = pt.z;
-        if (pt.z > maxZ) maxZ = pt.z;
-    });
-    // Expand by ridgeWidth + margin
-    let gxMin = Math.max(0, Math.floor((minX - ridgeWidth - 5 + size / 2) / step));
-    let gxMax = Math.min(segs, Math.ceil((maxX + ridgeWidth + 5 + size / 2) / step));
-    let gzMin = Math.max(0, Math.floor((minZ - ridgeWidth - 5 + size / 2) / step));
-    let gzMax = Math.min(segs, Math.ceil((maxZ + ridgeWidth + 5 + size / 2) / step));
-    
-    // Correct axis mapping: PlaneGeometry rotated -90° on X
-    // positions[idx*3]   = X (world X)
-    // positions[idx*3+1] = Y (world -Z)
-    // positions[idx*3+2] = Z (world Y = height!)
-    // Distance to the line for every vertex in the area: each segment only visits the vertices near it
-    // (instead of every vertex checking every segment, which is slow for a long ridge)
-    const gW = gxMax - gxMin + 1, gH = gzMax - gzMin + 1;
-    const dist = new Float32Array(gW * gH).fill(Infinity);
-    for (let j = 0; j < ridgeLine.length - 1; j++) {
-        const v = ridgeLine[j], w = ridgeLine[j + 1];
-        const sx0 = Math.max(gxMin, Math.floor((Math.min(v.x, w.x) - ridgeWidth + size / 2) / step));
-        const sx1 = Math.min(gxMax, Math.ceil((Math.max(v.x, w.x) + ridgeWidth + size / 2) / step));
-        const sz0 = Math.max(gzMin, Math.floor((Math.min(v.z, w.z) - ridgeWidth + size / 2) / step));
-        const sz1 = Math.min(gzMax, Math.ceil((Math.max(v.z, w.z) + ridgeWidth + size / 2) / step));
-        for (let gz = sz0; gz <= sz1; gz++) {
-            for (let gx = sx0; gx <= sx1; gx++) {
-                const k = (gz - gzMin) * gW + (gx - gxMin), idx = gz * stride + gx;
-                const d = distToSegment(positions[idx * 3], -positions[idx * 3 + 1], v, w);
-                if (d < dist[k]) dist[k] = d;
-            }
-        }
-    }
-    for (let gz = gzMin; gz <= gzMax; gz++) {
-        for (let gx = gxMin; gx <= gxMax; gx++) {
-            let idx = gz * stride + gx;
-            let vx = positions[idx * 3];       // world X
-            let vz = -positions[idx * 3 + 1];  // world Z = -localY
-            let origH = positions[idx * 3 + 2]; // height = localZ
-            let minDist = dist[(gz - gzMin) * gW + (gx - gxMin)];
-
-            if (minDist < ridgeWidth) {
-                let baseFalloff = (Math.cos(minDist / ridgeWidth * Math.PI) + 1) * 0.5; // Cosine falloff 1→0
-                positions[idx * 3 + 2] = origH + window.mtnRidgeHeightAt(vx, vz, targetHeight, jaggedMultiplier, baseFalloff); // Write to height (localZ)
-                modified = true;
-            }
-        }
-    }
-    
-    if (modified) {
-        window._arcadePlaneGeo.attributes.position.needsUpdate = true;
-        if (!window._terrainChunks) window._arcadePlaneGeo.computeVertexNormals(); // syncAll() recomputes them
-        window._arcadePlaneGeo.computeBoundingBox();
-        window._arcadePlaneGeo.computeBoundingSphere();
-    if (window._terrainChunks) window._terrainChunks.syncAll();
-        if (typeof window.snapObjectsToGround === 'function') window.snapObjectsToGround();
-        if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask(true);
-        if (window.syncWaterVisual) window.syncWaterVisual();
-        if (window.slopeOverlayActive) window.updateSlopeOverlay();
-        if (window.contourLinesActive) window.updateContourLines();
-        if (window.elevationHeatmapActive) window.updateElevationHeatmap();
-    }
-    
-    // Clear spline points (not smartGreen!)
-    if (typeof window.clearSpline === 'function') {
-        window.clearSpline();
-    }
-    
-    if (window.showBuildToast) window.showBuildToast(_mtnT('mtn_ridge_done', '🏔️ Bergsrygg byggd!'), '#38bdf8');
-    if (typeof window.saveLevel === 'function') window.saveLevel();
+// The mountain's height for its shape: as chosen, but at most 0.8 x the distance from its top to the nearest edge of the
+// outline (about 40 degrees on average), so a narrow shape becomes a lower mountain instead of a wall.
+window.mtnHeightFor = function(height, maxD, grass) { return Math.min(height, grass ? maxD * 0.28 : Math.max(2, maxD * 0.8)); };   // (no 2 m floor for a Gräsberg: a tiny one stays low and grassy)
+// Gräsberg (the panel's 🌿 button, window._mtnGrass): a rounded, smooth hill whose sides stay under the rock's slope limit (the
+// terrain shader paints rock from about 27 degrees at the most lenient: normal.y 0.89, THE MOUNTAINS), so it is always grass.
+// Its height is at most 0.28 x the distance from the top to the edge, the profile is a smoothstep (steepest 1.5 x that: about
+// 23 degrees), with no ribs and no fine relief (their small bumps are steep); only the slow summit noise, which is gentle.
+window.mtnIsGrass = function(opts) { return opts && opts.grass !== undefined ? !!opts.grass : !!window._mtnGrass; };
+// the slow noise that lowers parts of the crest (summits and saddles), at most 15 % (the roughness slider scales it, up to 1)
+function _mtnSummit(x, z, jagMul) {
+    const fbm = window.fbm || function() { return 0; };
+    const n = Math.max(-1, Math.min(1, fbm(x * 0.012 + 31.7, z * 0.012 - 8.3, 2, 2.0, 0.5) * 2));
+    return 1 - 0.15 * Math.min(1, jagMul) * (0.5 - 0.5 * n);
+}
+// The height at the top (the point farthest inside, maxD from the edge), as the field gives it: the preview's yellow pole
+window.mtnPeakHeight = function(x, z, height, jagMul, maxD, opts) {
+    const fbm = window.fbm || function() { return 0; };
+    const grass = window.mtnIsGrass(opts), H = window.mtnHeightFor(height, maxD, grass);
+    const fine = grass ? 0 : H * jagMul * 0.05 * fbm(x * 0.1, z * 0.1, 3, 2.0, 0.5);
+    return Math.max(0, Math.min(H, H * _mtnSummit(x, z, jagMul) + fine)) * _mtnEdgeFade(x, z, height);
 };
-
 // The heights a hill outline gives, as a pure calculation (nothing is written to the terrain). The builder and the 3D preview
 // both use it, so what the preview shows is exactly what the build makes.
 // points: closed outline (THREE.Vector3 / {x,z}), height in metres, jagMul = jaggedness slider / 50.
@@ -6848,13 +6472,24 @@ window.mtnHillField = function(points, height, jagMul, opts) {
         const rx = px - (ax + t * dx), rz = pz - (az + t * dz);
         return rx * rx + rz * rz;
     }
+    // the outline's length up to each of its points: a vertex's place along the edge (arc) runs the gullies down the slope
+    const arcAt = new Float64Array(densePts.length + 1);
+    for (let i = 0; i < densePts.length; i++) {
+        const n = densePts[(i + 1) % densePts.length];
+        arcAt[i + 1] = arcAt[i] + Math.hypot(n.x - densePts[i].x, n.z - densePts[i].z);
+    }
+    const perimeter = arcAt[densePts.length] || 1;
+    let nearArc = 0; // set by minDistanceToPolygon: where along the edge the nearest point lies (metres)
     function minDistanceToPolygon(x, z, polygon) {
-        let m = Infinity;
+        let m = Infinity, mi = 0;
         for (let i = 0; i < polygon.length; i++) {
             const n = (i + 1) % polygon.length;
             const d = distanceToSegmentSq(x, z, polygon[i].x, polygon[i].z, polygon[n].x, polygon[n].z);
-            if (d < m) m = d;
+            if (d < m) { m = d; mi = i; }
         }
+        const a = polygon[mi], b = polygon[(mi + 1) % polygon.length], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)) : 0;
+        nearArc = arcAt[mi] + t * (arcAt[mi + 1] - arcAt[mi]);
         return Math.sqrt(m);
     }
 
@@ -6870,7 +6505,7 @@ window.mtnHillField = function(points, height, jagMul, opts) {
                 work += densePts.length;
                 const d = minDistanceToPolygon(vx, vz, densePts);
                 if (d > maxD) maxD = d;
-                inside.push({ idx: idx, gx: gx, gz: gz, x: vx, z: vz, origH: origH, d: d, newH: origH });
+                inside.push({ idx: idx, gx: gx, gz: gz, x: vx, z: vz, origH: origH, d: d, arc: nearArc, newH: origH });
             }
         }
     }
@@ -6907,14 +6542,38 @@ window.mtnHillField = function(points, height, jagMul, opts) {
     }
     if (maxD > 0) {
         const fbm = window.fbm || function() { return 0; };
+        // The shape (2026-12): a mountain, not a cone or a loaf. t is 0 at the outline and 1 at the point farthest inside.
+        //  - the height: as chosen, but at most 0.8 x the distance from the top to the nearest edge (window.mtnHeightFor), so
+        //    a narrow shape gives a lower mountain instead of a wall; the preview says so
+        //  - the profile: concave like a real mountain (t^1.6), a flat foot growing out of the ground and steeper sides
+        //    higher up to a top, not a plateau (a rounded top left a flat grass cap that read as a table mountain)
+        //  - summits: a slow noise lowers parts of the crest (up to 15 %), so a long shape gets tops and saddles; the highest
+        //    point never passes the height
+        //  - ribs and gullies down the sides: a noise laid out along the edge (the arc) and slowly inward (the distance), so
+        //    its streaks run downhill; it is mapped round a circle as long as the outline, so there is no seam where the arc
+        //    starts again, and it is strongest on the mid slopes (none at the foot or the top, where the arc jumps sides)
+        //  - a little fine relief, as before
+        // Roughness (jagMul, the slider / 50) scales the last three. Everything depends only on the vertex, its distance and
+        // arc and maxD, so a coarse preview has exactly the build's heights at the vertices it samples.
+        const grass = window.mtnIsGrass(opts);
+        const R = perimeter / (Math.PI * 2), H = window.mtnHeightFor(height, maxD, grass);
         inside.forEach(v => {
             const t = v.d / maxD;
-            const falloff = t * t * (3 - 2 * t); // smoothstep
-            const noiseVal = fbm(v.x * 0.1, v.z * 0.1, 3, 2.0, 0.5) * (height * 0.15) * jagMul;
-            v.newH = v.origH + (height + noiseVal) * falloff * _mtnEdgeFade(v.x, v.z, height);
+            if (grass) {   // Gräsberg: rounded and smooth, always under the rock's slope limit (window.mtnIsGrass)
+                const sm = t * t * (3 - 2 * t);
+                v.newH = v.origH + H * _mtnSummit(v.x, v.z, jagMul) * sm * _mtnEdgeFade(v.x, v.z, height);
+                return;
+            }
+            const prof = Math.pow(t, 1.6);
+            const ang = v.arc / R, rr = R - v.d * 0.35;
+            const g = 1 - 2 * Math.abs(fbm(Math.cos(ang) * rr * 0.07 + 5.1, Math.sin(ang) * rr * 0.07 - 2.9, 3, 2.0, 0.5)); // ridged: sharp ribs, wide gullies
+            const gw = (t < 0.05 ? 0 : Math.min(1, (t - 0.05) / 0.3)) * (t > 0.75 ? Math.max(0, 1 - (t - 0.75) / 0.23) : 1);
+            const fine = fbm(v.x * 0.1, v.z * 0.1, 3, 2.0, 0.5);
+            const h = H * _mtnSummit(v.x, v.z, jagMul) * prof + H * jagMul * (0.14 * g * gw + 0.05 * fine * prof);
+            v.newH = v.origH + Math.max(0, Math.min(H, h)) * _mtnEdgeFade(v.x, v.z, height);   // the relief never lifts it past the height
         });
     }
-    return { inside: inside, maxD: maxD, work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
+    return { inside: inside, maxD: maxD, height: window.mtnHeightFor(height, maxD, window.mtnIsGrass(opts)), grass: window.mtnIsGrass(opts), work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
 };
 
 window.executeSplineMountain = function() {
