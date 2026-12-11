@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=73"></script>
+<script src="i18n.js?v=74"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -4078,6 +4078,9 @@
                 <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)">På</button></div>
+                <!-- the painted trees' trunk outline (window.setTreeInk, golf_tree_ink): off by default, it adds triangles -->
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_tree_ink" style="color:#94a3b8; font-size:9px; font-weight:bold;">Kontur på trädstammar (fler trianglar)</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="tree-ink-0" data-i18n="env_grass_opt_off" onclick="setTreeInk(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="tree-ink-1" data-i18n="env_grass_opt_on" onclick="setTreeInk(true)">På</button></div>
                 <!-- the render scale (arcade-render-scale.js, stored in golf_render_scale): how many pixels the 3D picture is drawn in; Auto: the automatic graphics level's -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_render_scale" style="color:#94a3b8; font-size:9px; font-weight:bold;">Upplösning</span><span id="render-scale-badge" style="color:#4ade80; font-size:9px; font-weight:bold;"></span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-auto" data-i18n="render_scale_auto" onclick="setRenderScale('AUTO')">Auto</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-100" onclick="setRenderScale(1)">100 %</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-75" onclick="setRenderScale(0.75)">75 %</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-50" onclick="setRenderScale(0.5)">50 %</button></div>
@@ -4543,6 +4546,7 @@
 
         // ground detail (the terrain shader's noise): on unless the player switched it off
         { let gd = null; try { gd = localStorage.getItem('golf_ground_detail'); } catch (e) { /* storage blocked */ } window.setGroundDetail(gd !== '0', false); }
+        window.setTreeInk(window.treeInkOn(), false);
 
         // light and colour after the picture is drawn (arcade-post.js): the stored choice, else LOW on a computer and OFF on a phone
         if (window.PostFX) window.PostFX.initLevel(isMobileDevice);
@@ -6760,6 +6764,32 @@
         _gdColsKey = key;
         hex.forEach(function (h, i) { window.terrainShaderUniforms.uGdCols.value[i].set(h); });
     };
+    // The outline on the painted trees' trunks (oak, birch, spruces: their "…_ink" part) on / off. Off by default: it adds about
+    // 1 000-1 400 triangles a tree. ?treeink=1 / ?treeink=0 in the address, remembered in golf_tree_ink. Only hides the part:
+    // nothing is reloaded, and the trees' collision is the bark's either way.
+    window.treeInkOn = function () {
+        if (typeof window._treeInk === 'boolean') return window._treeInk;
+        let on = false;
+        const m = /[?&]treeink=([01])\b/.exec(location.search);
+        if (m) { on = m[1] === '1'; try { localStorage.setItem('golf_tree_ink', m[1]); } catch (e) { /* storage blocked */ } }
+        else { try { on = localStorage.getItem('golf_tree_ink') === '1'; } catch (e) { /* storage blocked: off */ } }
+        window._treeInk = on;
+        return on;
+    };
+    window.setTreeInk = function (on, remember) {
+        window._treeInk = !!on;
+        if (remember !== false) { try { localStorage.setItem('golf_tree_ink', on ? '1' : '0'); } catch (e) { /* storage blocked: not remembered */ } }
+        // (a square shown as cards stays hidden: updatePropImpostors shows it with the switch when the camera comes near)
+        for (const type in (window.instancePools || {})) {
+            const pool = window.instancePools[type];
+            if (pool && pool.chunks) pool.chunks.forEach(function (ch) { ch.meshes.forEach(function (m) { if (m.userData.treeInk) m.visible = !!on && !ch.far; }); });
+        }
+        ['0', '1'].forEach(function (v) {
+            const b = document.getElementById('tree-ink-' + v);
+            if (b) window.segPress(b, (v === '1') === !!on);
+        });
+    };
+
     // ground detail on / off (the noise in the terrain shader; remembered in golf_ground_detail)
     window.setGroundDetail = function (on, remember) {
         window.terrainShaderUniforms.uDetail.value = on ? 1.0 : 0.0;
@@ -9189,7 +9219,12 @@
         // a painted rock's ink outline (build_toon_rocks.py: a shell round the rock, material "…_ink") casts no shadow: it wraps the
         // rock, and its shadow would put the whole rock in the shade
         const subMat = pool.subs[mi].material;
-        iMesh.castShadow = !(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
+        const isInk = !!(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
+        iMesh.castShadow = !isInk;
+        // a painted tree's trunk outline (build_hybrid_tree.py INK_TREES) costs triangles: drawn only when the player has switched it on
+        // (window.setTreeInk; the rocks' outline is always drawn)
+        const reg = window.ASSET_REGISTRY[pool.type];
+        if (isInk && reg && reg.subcat === 'TREES') { iMesh.userData.treeInk = true; iMesh.visible = window.treeInkOn(); }
         iMesh.receiveShadow = true;
         if (pool.subs[mi].customDepthMaterial) iMesh.customDepthMaterial = pool.subs[mi].customDepthMaterial;   // (cards that face the sun: addFaceCards)
         iMesh.frustumCulled = true;   // the geometry's bounding sphere is the square's (world space; the mesh itself sits at the origin)
@@ -9640,7 +9675,7 @@
                 }
                 if (far !== ch.far) {
                     ch.far = far;
-                    ch.meshes.forEach(m => { m.visible = !far; });
+                    ch.meshes.forEach(m => { m.visible = !far && !(m.userData.treeInk && !window.treeInkOn()); });   // (a tree's outline: the player's switch)
                     if (ch.impostorMesh) ch.impostorMesh.visible = far;
                     if (ch.shadowMesh) ch.shadowMesh.visible = far;
                 }
@@ -9665,7 +9700,7 @@
         const cards = function (ch, on, top) { ch.impostorMesh.visible = on; if (ch.topMesh) ch.topMesh.visible = top; if (ch.shadowMesh) ch.shadowMesh.visible = on; };
         // the lying cards of the 2D trees around the course that the main camera does not see: from above they are what shows
         const lying = window.SurroundVeg && window.SurroundVeg.lyingHidden ? window.SurroundVeg.lyingHidden() : [];
-        back.forEach(ch => { ch.meshes.forEach(m => { m.visible = true; }); cards(ch, false, false); });
+        back.forEach(ch => { ch.meshes.forEach(m => { m.visible = !(m.userData.treeInk && !window.treeInkOn()); }); cards(ch, false, false); });
         lying.forEach(m => { m.visible = true; });
         try { return fn(); } finally {
             back.forEach((ch, i) => { ch.meshes.forEach(m => { m.visible = false; }); cards(ch, true, tops[i]); });
