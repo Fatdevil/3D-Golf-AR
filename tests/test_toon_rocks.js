@@ -76,7 +76,16 @@ check('the toon uniforms declare uKeepColors (impostor cards and models share th
 check('the tint keeps a keepColors asset\'s own colours', /if \(uKeepColors > 0\.5\) \{[\s\S]{0,400}diffuseColor\.rgb = texC \* vColor\.rgb;/.test(html));
 check('loadAsset sets uKeepColors from the registry', /shader\.uniforms\.uKeepColors = \{ value: window\.ASSET_REGISTRY\[type\] && window\.ASSET_REGISTRY\[type\]\.keepColors \? 1\.0 : 0\.0 \}/.test(html));
 check('a painted rock casts its shadow with its back faces (no acne on its facets)', /keepColors\) mat\.shadowSide = THREE\.BackSide/.test(html));
-check('the ink outline (a material named …_ink) casts no shadow, or it would shade the whole rock', /iMesh\.castShadow = !\(subMat && !Array\.isArray\(subMat\) && \/_ink\$\/\.test\(subMat\.name \|\| ''\)\)/.test(html));
+check('the ink outline (a material named …_ink) casts no shadow, or it would shade the whole rock', /const isInk = !!\(subMat && !Array\.isArray\(subMat\) && \/_ink\$\/\.test\(subMat\.name \|\| ''\)\);\s*iMesh\.castShadow = !isInk;/.test(html));
+check('every outline (trees\' and rocks\') follows the player\'s switch', /if \(isInk\) \{ iMesh\.userData\.ink = true; iMesh\.visible = window\.inkOn\(\); \}/.test(html));
+check('the outline switch: off by default, ?ink= and golf_ink', /window\.inkOn = function[\s\S]{0,300}let on = false;[\s\S]{0,200}ink=\(\[01\]\)[\s\S]{0,300}golf_ink/.test(html));
+check('the cards\' near/far switch keeps an outline hidden while it is off', /m\.visible = !far && !\(m\.userData\.ink && !window\.inkOn\(\)\)/.test(html));
+check('the outline switch is in the graphics settings', /id="ink-0"[^>]*onclick="setInk\(false\)"[\s\S]{0,300}id="ink-1"[^>]*onclick="setInk\(true\)"/.test(html));
+const waterSrc = fs.readFileSync(path.join(__dirname, '..', 'arcade-water.js'), 'utf8');
+check('the switch also draws the bunkers\' and the water\'s edge (one uniform, window.inkUniform)', /\(window\.inkUniform \|\| \(window\.inkUniform = \{ value: 0 \}\)\)\.value = on \? 1 : 0;/.test(html) && /shader\.uniforms\.uInk = window\.inkUniform/.test(html) && /shader\.uniforms\.uInk = window\.inkUniform/.test(waterSrc));
+check('the bunker\'s outline: a dark line where the sand meets the grass', /if \(uInk > 0\.5 && uToonWorld > 0\.5\) \{\s*float bkInkW = max\(0\.07, pxm \* 1\.3\);/.test(html));
+check('the water\'s outline on the ground: where the depth crosses zero, after the shore band', /diffuseColor\.rgb = mix\(diffuseColor\.rgb, sc, band \* uShoreBlend\);[\s\S]{0,200}if \(uInk > 0\.5 && uToonWorld > 0\.5 && wPic\.r > 0\.3 && tInkPx < 0\.7\)/.test(html) && /float tInkDep = wPic\.b \* 5\.0 - 2\.0;/.test(html));
+check('the water picture\'s depth runs below zero on the dry points next to the water', /const dep = lvl > -1e8 \? lvl - tPosArr\[i \* 3 \+ 2\] : -2;/.test(waterSrc) && /\(Math\.max\(-2, Math\.min\(3, dep\)\) \+ 2\) \/ 5 \* 255/.test(waterSrc));
 const variants = { toon_stone: ['toon_stone_b', 'toon_stone_c'], toon_boulder: ['toon_boulder_b', 'toon_boulder_c'], toon_slab: ['toon_slab_b'], toon_cliff: ['toon_cliff_b'] };
 check('each rock lists its variants, and each variant names its rock (the catalogue shows only the first)', Object.keys(variants).every(function (k) {
   const m = new RegExp("toonRock\\('" + k + "', [^\\n]*variants: \\[([^\\]]*)\\]").exec(html);

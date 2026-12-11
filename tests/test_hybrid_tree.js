@@ -120,6 +120,16 @@ check('the world switch is there (?style=toon, golf_style)', /window\.setToonSty
     check('hard to the ball: a solid cylinder of its height, inside its footprint', !!ph && Number(ph[2]) === th && Number(ph[1]) > 0.2 && Number(ph[1]) < half, ph ? ph[1] + ' vs half width ' + half.toFixed(2) : 'no cylinder');
   }
 });
+// the ink outline on the trunk and thick branches (build_hybrid_tree.py INK_TREES): a one-sided "…_ink" material (an inverted hull,
+// the game draws it without a shadow), left out of the hitbox fit (glb-mesh.js), so the profiles above are the bark's
+console.log('ink outline on the trunks:');
+['toon-oak', 'toon-birch', 'toon-spruce', 'toon-spruce-b', 'toon-spruce-c'].forEach(function (name) {
+  const buf = fs.readFileSync(path.join(root, 'trees', name + '.glb'));
+  const json = JSON.parse(buf.slice(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const ink = (json.materials || []).filter(function (x) { return /_ink$/.test(x.name || ''); });
+  check(name + ': an ink material, opaque and one-sided', ink.length === 1 && !ink[0].doubleSided && (!ink[0].alphaMode || ink[0].alphaMode === 'OPAQUE'), JSON.stringify(ink));
+});
+check('the hitbox fit leaves the ink out (glb-mesh.js)', /const ink = !!\(mat && \/_ink\$\/\.test\(mat\.name \|\| ''\)\);[\s\S]{0,800}if \(ink\) return;/.test(fs.readFileSync(path.join(root, 'tools', 'glb-mesh.js'), 'utf8')));
 Promise.all(pending).then(done);
 function done() {
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');

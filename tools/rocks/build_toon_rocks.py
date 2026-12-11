@@ -41,7 +41,7 @@ TONES = [
     ('moss', '#6a8f43'),     # moss on a top
     ('mossdark', '#4f7038'),
     ('warm', '#9c8470'),     # an iron-stained warm face, here and there
-    ('ink', '#2c2a2e'),      # the outline shell (INK_SHELL): a dark warm grey, as the tufts' and flowers' ink is the colour's shade
+    ('ink', '#6b685c'),      # the outline shell (INK_SHELL): the stone's own shade, a grey-olive (the game shades the shell to about 0.6, so it reads a soft dark) (it was near-black #2c2a2e, harder than the trees' edges)
 ]
 # --palette=moon: grey regolith rock for the moon (no moss, no iron stain; a cool grey with dark, hard undersides)
 PALETTE = os.environ.get('ROCK_PALETTE', '')
@@ -52,7 +52,7 @@ if PALETTE == 'moon':
     TONES = [
         ('rim', '#c4c4c0'), ('top', '#a6a6a2'), ('upper', '#94948f'), ('side', '#7e7e7c'),
         ('lower', '#64646a'), ('under', '#3a3c44'), ('rimside', '#b0b0ab'),
-        ('moss', '#a6a6a2'), ('mossdark', '#9a9a96'), ('warm', '#8c8a84'), ('ink', '#26272c'),
+        ('moss', '#a6a6a2'), ('mossdark', '#9a9a96'), ('warm', '#8c8a84'), ('ink', '#62636a'),
     ]
 PREFIX = 'toon-moon-' if PALETTE == 'moon' else 'toon-'
 CELLS = {name: i for i, (name, _) in enumerate(TONES)}

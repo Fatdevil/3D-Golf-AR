@@ -107,6 +107,7 @@
         shader.uniforms.uTextureMatrix = window.waterShaderUniforms.uTextureMatrix;
         shader.uniforms.uHasReflector = window.waterShaderUniforms.uHasReflector;
         shader.uniforms.uIce = window.waterShaderUniforms.uIce;
+        shader.uniforms.uInk = window.inkUniform || (window.inkUniform = { value: 0 });
         // the painted world (window.setToonStyle): the painted water below
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
 
@@ -146,6 +147,7 @@
             uniform float uHasReflector;
             uniform float uToonWorld;
             uniform float uIce;
+            uniform float uInk;   // the outlines (window.setInk): a dark line along the shore
             // the ice's cells (a cheap Voronoi): the distance to the nearest and second-nearest cell point, for the cracks
             vec2 iceHash(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
             vec2 iceCells(vec2 p) {
@@ -164,12 +166,12 @@
             `
             #include <dithering_fragment>
 
-            // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = depth / 3 m.
+            // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = (depth + 2 m) / 5 m.
             float wWet = 1.0, wDepth = 1.5;
             #ifdef USE_ALPHAMAP
                 vec4 wPic = texture2D(alphaMap, vUv);
                 wWet = wPic.g;
-                wDepth = wPic.b * 3.0;
+                wDepth = wPic.b * 5.0 - 2.0;
             #endif
             bool wToon = uToonWorld > 0.5;
             vec3 baseCol = gl_FragColor.rgb;
@@ -209,6 +211,17 @@
                 // the water line: the last quarter metre or so before the edge (wetness 0.5 at the edge, rising about 1 per metre)
                 float wLine = 1.0 - smoothstep(0.7, 0.76, wWet);
                 baseCol = mix(baseCol, mix(baseCol, vec3(0.95, 0.98, 1.0), 0.7), wLine);
+                // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the bank comes out of the water (the
+                // depth crosses zero there), about 15 cm wide close up and never thinner than two and a half pixels; the depth's slope over
+                // the ground turns it into metres from the bank. Not on the moon's ice.
+                if (uInk > 0.5 && uIce < 0.5) {
+                    float wPx = max(length(fwidth(vWaterWorldPos.xz)), 1e-4);
+                    float wDd = max(fwidth(wDepth), 1e-5);
+                    float wBankM = max(wDepth, 0.0) * wPx / wDd;      // metres from where the bank meets the water
+                    float wInkW = max(0.15, wPx * 2.5);
+                    float wInk = 1.0 - smoothstep(wInkW - wPx * 0.5, wInkW + wPx * 0.5, wBankM);
+                    baseCol = mix(baseCol, deep * vec3(0.42, 0.5, 0.52), wInk);
+                }
             }
             gl_FragColor.rgb = baseCol;
 
@@ -655,7 +668,9 @@
         const wetAt = function (i) { return wet[i] === 1; };
         // green: the wet flag (the alpha map reads green; the water is cut at one half). Red: the shore field, 1 in the water and from 0.5 at
         // the edge down to 0 at 3.5 m out (WaterCore.shoreField: the ground shader's shore band, the grass keeps out of it). Blue: the
-        // depth, surface minus ground, 0-3 m (the painted water's bands). All three are scaled up together, so each is interpolated.
+        // depth, surface minus ground, -2 to 3 m (the painted water's bands; and its outline, which needs the depth to cross zero
+        // where the bank comes out of the water: a dry point next to the water gets the neighbouring surface minus its ground, so the
+        // depth runs below zero there). All three are scaled up together, so each is interpolated.
         const stepM = (window.TERRAIN_SIZE || 600) / segs, pad = Math.ceil(WaterCore.SHORE_REACH / stepM) + 2;
         if (!window._waterFlagData || window._waterFlagData.width !== G) window._waterFlagData = fCtx.createImageData(G, G);
         const imgData = window._waterFlagData, px = imgData.data;
@@ -669,7 +684,15 @@
                     const i = z * G + x, k = i * 4, w = wet[i] === 1;
                     px[k] = Math.round(field[i] * 255);
                     px[k + 1] = w ? 255 : 0;
-                    px[k + 2] = w ? Math.round(Math.max(0, Math.min(3, wData[i] - tPosArr[i * 3 + 2])) / 3 * 255) : 0;
+                    let lvl = w ? wData[i] : -1e9;
+                    if (!w) {   // a dry point: the surface of the water next to it, if any
+                        if (x > 0 && wet[i - 1] === 1) lvl = Math.max(lvl, wData[i - 1]);
+                        if (x < segs && wet[i + 1] === 1) lvl = Math.max(lvl, wData[i + 1]);
+                        if (z > 0 && wet[i - G] === 1) lvl = Math.max(lvl, wData[i - G]);
+                        if (z < segs && wet[i + G] === 1) lvl = Math.max(lvl, wData[i + G]);
+                    }
+                    const dep = lvl > -1e8 ? lvl - tPosArr[i * 3 + 2] : -2;
+                    px[k + 2] = Math.round((Math.max(-2, Math.min(3, dep)) + 2) / 5 * 255);
                 }
             }
         }

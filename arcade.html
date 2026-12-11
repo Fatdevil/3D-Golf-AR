@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=73"></script>
+<script src="i18n.js?v=76"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -4078,6 +4078,9 @@
                 <div data-i18n="env_post_hint" style="color:#475569; font-size:8px; margin-top:4px;">Färg: varmare, mättare, mjuk vinjett. Glöd: ljusa partier lyser (kostar mer på telefon).</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ground_detail" style="color:#94a3b8; font-size:9px; font-weight:bold;">Markdetalj (struktur nära, fläckar långt bort)</span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-0" data-i18n="env_grass_opt_off" onclick="setGroundDetail(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ground-detail-1" data-i18n="env_grass_opt_on" onclick="setGroundDetail(true)">På</button></div>
+                <!-- the outlines (window.setInk, golf_ink): the painted trees' trunks and rocks (extra triangles), the bunkers' and the water's edge (in the ground and water shaders): off by default -->
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_ink" style="color:#94a3b8; font-size:9px; font-weight:bold;">Konturer: träd, stenar, bunkrar, vatten</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ink-0" data-i18n="env_grass_opt_off" onclick="setInk(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ink-1" data-i18n="env_grass_opt_on" onclick="setInk(true)">På</button></div>
                 <!-- the render scale (arcade-render-scale.js, stored in golf_render_scale): how many pixels the 3D picture is drawn in; Auto: the automatic graphics level's -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="env_render_scale" style="color:#94a3b8; font-size:9px; font-weight:bold;">Upplösning</span><span id="render-scale-badge" style="color:#4ade80; font-size:9px; font-weight:bold;"></span></div>
                 <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-auto" data-i18n="render_scale_auto" onclick="setRenderScale('AUTO')">Auto</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-100" onclick="setRenderScale(1)">100 %</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-75" onclick="setRenderScale(0.75)">75 %</button><button type="button" class="seg-btn" aria-pressed="false" id="render-scale-50" onclick="setRenderScale(0.5)">50 %</button></div>
@@ -4543,6 +4546,7 @@
 
         // ground detail (the terrain shader's noise): on unless the player switched it off
         { let gd = null; try { gd = localStorage.getItem('golf_ground_detail'); } catch (e) { /* storage blocked */ } window.setGroundDetail(gd !== '0', false); }
+        window.setInk(window.inkOn(), false);
 
         // light and colour after the picture is drawn (arcade-post.js): the stored choice, else LOW on a computer and OFF on a phone
         if (window.PostFX) window.PostFX.initLevel(isMobileDevice);
@@ -4623,7 +4627,7 @@
     // olive green; each card faces the camera with a turn of its own (cardSpin). Flat brown bark. autoVeg: false: the automatic forest round the course
     // (arcade-surround-veg.js) leaves it out, a style of its own does not belong in a realistic forest; it is used when picked or placed.
     window.ASSET_REGISTRY.toon_oak = {
-        icon: '🌳', name: 'Ek (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-oak.glb?v=6', thumbnail: 'trees/toon-oak-thumb.webp?v=6',
+        icon: '🌳', name: 'Ek (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-oak.glb?v=8', thumbnail: 'trees/toon-oak-thumb.webp?v=8',
         targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-05', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true, cardSpin: true,
         physics: {"type":"profile","height":11,"reach":9.534,"crownY":1.833,"trunk":{"r":0.38,"cx":0.036,"cz":-1.68,"h":3.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.917,"r":1.071,"cx":0.143,"cz":-1.655},{"y0":0.917,"y1":1.833,"r":0.41,"cx":0.117,"cz":-1.665},{"y0":1.833,"y1":2.75,"r":3.559,"cx":-2.239,"cz":0.55},{"y0":2.75,"y1":3.667,"r":4.471,"cx":-2.423,"cz":1.067},{"y0":3.667,"y1":4.583,"r":6.54,"cx":-0.959,"cz":0.611},{"y0":4.583,"y1":5.5,"r":7.39,"cx":-0.87,"cz":-0.266},{"y0":5.5,"y1":6.417,"r":8.077,"cx":-0.857,"cz":-0.12},{"y0":6.417,"y1":7.333,"r":8.386,"cx":-0.845,"cz":-0.001},{"y0":7.333,"y1":8.25,"r":8.386,"cx":-0.822,"cz":-0.089},{"y0":8.25,"y1":9.167,"r":8.153,"cx":-0.997,"cz":-0.316},{"y0":9.167,"y1":10.083,"r":6.904,"cx":0.303,"cz":-2.612},{"y0":10.083,"y1":11,"r":6.127,"cx":0.43,"cz":-3.243}]}
@@ -4635,7 +4639,7 @@
     // longer boughs on one side) and C (older and broader, thinner up high, the leader bent and split in two); picking the spruce places one
     // of the three at random (variants / variantOf: getPlacementParams), and the catalogue shows only A. Like the oak: autoVeg false (not in the automatic forest), used when picked or placed.
     window.ASSET_REGISTRY.toon_birch = {
-        icon: '🌳', name: 'Björk (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-birch.glb?v=2', thumbnail: 'trees/toon-birch-thumb.webp?v=2',
+        icon: '🌳', name: 'Björk (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-birch.glb?v=3', thumbnail: 'trees/toon-birch-thumb.webp?v=3',
         targetHeight: 13, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.56, createdAt: '2026-12-06', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true,   // (2026-12) fuller from above: no hanging card is seen edge-on
         physics: {"type":"profile","height":13,"reach":4.109,"crownY":2.167,"trunk":{"r":0.149,"cx":-0.42,"cz":0.091,"h":3,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.083,"r":0.252,"cx":-0.444,"cz":0.093},{"y0":1.083,"y1":2.167,"r":1.098,"cx":-0.298,"cz":-0.316},{"y0":2.167,"y1":3.25,"r":1.956,"cx":-0.328,"cz":0.093},{"y0":3.25,"y1":4.333,"r":2.661,"cx":-0.786,"cz":0.02},{"y0":4.333,"y1":5.417,"r":2.951,"cx":-0.313,"cz":-0.099},{"y0":5.417,"y1":6.5,"r":3.104,"cx":-0.117,"cz":-0.037},{"y0":6.5,"y1":7.583,"r":3.507,"cx":-0.29,"cz":0.268},{"y0":7.583,"y1":8.667,"r":3.607,"cx":-0.258,"cz":0.186},{"y0":8.667,"y1":9.75,"r":3.697,"cx":-0.075,"cz":0.405},{"y0":9.75,"y1":10.833,"r":3.454,"cx":-0.258,"cz":0.104},{"y0":10.833,"y1":11.917,"r":3.206,"cx":-0.074,"cz":-0.313},{"y0":11.917,"y1":13,"r":2.937,"cx":0.002,"cz":-0.205}]}
@@ -4650,19 +4654,19 @@
         physics: {"type":"profile","height":16,"reach":5.416,"crownY":5.333,"trunk":{"r":0.24,"cx":0.187,"cz":0.088,"h":6.75,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":1.333,"r":0.385,"cx":0.123,"cz":0.163},{"y0":1.333,"y1":2.667,"r":0.274,"cx":0.167,"cz":0.128},{"y0":2.667,"y1":4,"r":0.254,"cx":0.177,"cz":0.098},{"y0":4,"y1":5.333,"r":0.289,"cx":0.192,"cz":0.007},{"y0":5.333,"y1":6.667,"r":2.32,"cx":-1.838,"cz":0.224},{"y0":6.667,"y1":8,"r":4.585,"cx":-0.575,"cz":-0.6},{"y0":8,"y1":9.333,"r":4.884,"cx":0.099,"cz":-0.12},{"y0":9.333,"y1":10.667,"r":4.738,"cx":0.079,"cz":0.123},{"y0":10.667,"y1":12,"r":3.696,"cx":-0.241,"cz":-0.152},{"y0":12,"y1":13.333,"r":3.887,"cx":-0.161,"cz":0},{"y0":13.333,"y1":14.667,"r":3.369,"cx":0.7,"cz":0.497},{"y0":14.667,"y1":16,"r":2.263,"cx":-0.113,"cz":-0.515}]}
     };
     window.ASSET_REGISTRY.toon_spruce = {
-        icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=3', thumbnail: 'trees/toon-spruce-thumb.webp?v=3',
+        icon: '🌲', name: 'Gran (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce.glb?v=4', thumbnail: 'trees/toon-spruce-thumb.webp?v=4',
         targetHeight: 15, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variants: ['toon_spruce_b', 'toon_spruce_c'],
         physics: {"type":"profile","height":15,"reach":4.979,"crownY":0,"trunk":{"r":0.592,"cx":0,"cz":0.049,"h":6,"guessed":true},"slices":[{"y0":0,"y1":1.25,"r":4.929,"cx":0,"cz":0.049},{"y0":1.25,"y1":2.5,"r":3.861,"cx":-0.098,"cz":-0.113},{"y0":2.5,"y1":3.75,"r":3.619,"cx":0.011,"cz":-0.108},{"y0":3.75,"y1":5,"r":3.053,"cx":-0.057,"cz":0.035},{"y0":5,"y1":6.25,"r":2.735,"cx":0.096,"cz":-0.033},{"y0":6.25,"y1":7.5,"r":2.499,"cx":-0.019,"cz":-0.032},{"y0":7.5,"y1":8.75,"r":2.08,"cx":-0.018,"cz":-0.104},{"y0":8.75,"y1":10,"r":1.802,"cx":0.003,"cz":-0.088},{"y0":10,"y1":11.25,"r":1.516,"cx":0.059,"cz":-0.06},{"y0":11.25,"y1":12.5,"r":1.095,"cx":-0.015,"cz":-0.079},{"y0":12.5,"y1":13.75,"r":0.796,"cx":0.028,"cz":-0.131},{"y0":13.75,"y1":15,"r":0.625,"cx":0.038,"cz":-0.109}]}
     };
     window.ASSET_REGISTRY.toon_spruce_b = {
-        icon: '🌲', name: 'Gran B (tecknad, smal)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-b.glb?v=2', thumbnail: 'trees/toon-spruce-b-thumb.webp?v=2',
+        icon: '🌲', name: 'Gran B (tecknad, smal)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-b.glb?v=3', thumbnail: 'trees/toon-spruce-b-thumb.webp?v=3',
         targetHeight: 16.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.49, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variantOf: 'toon_spruce',
         physics: {"type":"profile","height":16.5,"reach":5.049,"crownY":0,"trunk":{"r":0.565,"cx":0.097,"cz":-0.325,"h":6.6,"guessed":true},"slices":[{"y0":0,"y1":1.375,"r":4.71,"cx":0.097,"cz":-0.325},{"y0":1.375,"y1":2.75,"r":3.343,"cx":-0.009,"cz":-0.205},{"y0":2.75,"y1":4.125,"r":3.026,"cx":-0.166,"cz":-0.18},{"y0":4.125,"y1":5.5,"r":2.579,"cx":-0.356,"cz":-0.178},{"y0":5.5,"y1":6.875,"r":2.365,"cx":-0.393,"cz":-0.481},{"y0":6.875,"y1":8.25,"r":2.088,"cx":-0.457,"cz":-0.362},{"y0":8.25,"y1":9.625,"r":1.79,"cx":-0.386,"cz":-0.381},{"y0":9.625,"y1":11,"r":1.393,"cx":-0.29,"cz":-0.383},{"y0":11,"y1":12.375,"r":1.211,"cx":-0.296,"cz":-0.462},{"y0":12.375,"y1":13.75,"r":0.896,"cx":-0.501,"cz":-0.448},{"y0":13.75,"y1":15.125,"r":0.665,"cx":-0.468,"cz":-0.475},{"y0":15.125,"y1":16.5,"r":0.625,"cx":-0.51,"cz":-0.484}]}
     };
     window.ASSET_REGISTRY.toon_spruce_c = {
-        icon: '🌲', name: 'Gran C (tecknad, bred)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-c.glb?v=2', thumbnail: 'trees/toon-spruce-c-thumb.webp?v=2',
+        icon: '🌲', name: 'Gran C (tecknad, bred)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-spruce-c.glb?v=3', thumbnail: 'trees/toon-spruce-c-thumb.webp?v=3',
         targetHeight: 13.5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-06', autoVeg: false, style: 'toon', evergreen: true,
         variantOf: 'toon_spruce',
         physics: {"type":"profile","height":13.5,"reach":6.55,"crownY":0,"trunk":{"r":0.779,"cx":0.045,"cz":0.029,"h":5.4,"guessed":true},"slices":[{"y0":0,"y1":1.125,"r":6.496,"cx":0.045,"cz":0.029},{"y0":1.125,"y1":2.25,"r":5.528,"cx":0.188,"cz":0.08},{"y0":2.25,"y1":3.375,"r":4.22,"cx":0.162,"cz":-0.027},{"y0":3.375,"y1":4.5,"r":3.825,"cx":0.166,"cz":-0.06},{"y0":4.5,"y1":5.625,"r":3.467,"cx":0.183,"cz":-0.048},{"y0":5.625,"y1":6.75,"r":2.522,"cx":0.441,"cz":-0.052},{"y0":6.75,"y1":7.875,"r":2.211,"cx":0.303,"cz":-0.162},{"y0":7.875,"y1":9,"r":1.905,"cx":0.467,"cz":-0.165},{"y0":9,"y1":10.125,"r":1.51,"cx":0.492,"cz":-0.213},{"y0":10.125,"y1":11.25,"r":1.353,"cx":0.344,"cz":-0.158},{"y0":11.25,"y1":12.375,"r":1.279,"cx":0.25,"cz":-0.183},{"y0":12.375,"y1":13.5,"r":0.625,"cx":0.733,"cz":-0.272}]}
@@ -4811,7 +4815,7 @@
     // catalogue shows only the first.
     const toonRock = (key, name, kind, h, r, mb, more) => {
         window.ASSET_REGISTRY[key] = Object.assign({
-            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=3', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=3',
+            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=4', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=4',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
             keepColors: true, physics: { type: 'cylinder', radius: r, height: h, solid: true }
         }, more || {});
@@ -6760,6 +6764,33 @@
         _gdColsKey = key;
         hex.forEach(function (h, i) { window.terrainShaderUniforms.uGdCols.value[i].set(h); });
     };
+    // The outline on the painted trees' trunks (oak, birch, spruces) and the painted rocks (their "…_ink" part) on / off. Off by
+    // default: it adds about 1 000-1 400 triangles a tree and about as many as the rock has. ?ink=1 / ?ink=0 in the address, remembered in golf_ink. Only hides the part:
+    // nothing is reloaded, and the trees' collision is the bark's either way.
+    window.inkOn = function () {
+        if (typeof window._inkOutline === 'boolean') return window._inkOutline;
+        let on = false;
+        const m = /[?&]ink=([01])\b/.exec(location.search);
+        if (m) { on = m[1] === '1'; try { localStorage.setItem('golf_ink', m[1]); } catch (e) { /* storage blocked */ } }
+        else { try { on = localStorage.getItem('golf_ink') === '1'; } catch (e) { /* storage blocked: off */ } }
+        window._inkOutline = on;
+        return on;
+    };
+    window.setInk = function (on, remember) {
+        window._inkOutline = !!on;
+        (window.inkUniform || (window.inkUniform = { value: 0 })).value = on ? 1 : 0;   // the bunkers' and the water's edge (terrain and water shaders)
+        if (remember !== false) { try { localStorage.setItem('golf_ink', on ? '1' : '0'); } catch (e) { /* storage blocked: not remembered */ } }
+        // (a square shown as cards stays hidden: updatePropImpostors shows it with the switch when the camera comes near)
+        for (const type in (window.instancePools || {})) {
+            const pool = window.instancePools[type];
+            if (pool && pool.chunks) pool.chunks.forEach(function (ch) { ch.meshes.forEach(function (m) { if (m.userData.ink) m.visible = !!on && !ch.far; }); });
+        }
+        ['0', '1'].forEach(function (v) {
+            const b = document.getElementById('ink-' + v);
+            if (b) window.segPress(b, (v === '1') === !!on);
+        });
+    };
+
     // ground detail on / off (the noise in the terrain shader; remembered in golf_ground_detail)
     window.setGroundDetail = function (on, remember) {
         window.terrainShaderUniforms.uDetail.value = on ? 1.0 : 0.0;
@@ -6795,6 +6826,7 @@
     #include <tonemapping_fragment>`;
         shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
         shader.uniforms.uPlayMode = window.terrainShaderUniforms.uPlayMode;
+        shader.uniforms.uInk = window.inkUniform || (window.inkUniform = { value: 0 });
         shader.uniforms.uObColor = window.terrainShaderUniforms.uObColor;
         shader.uniforms.uRoughColor = window.terrainShaderUniforms.uRoughColor;
         shader.uniforms.uGridMode = window.terrainShaderUniforms.uGridMode;
@@ -6842,6 +6874,7 @@
             uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
+            uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -7112,6 +7145,13 @@
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                            // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the sand meets the grass,
+                            // about 7 cm wide close up and never thinner than a pixel and a bit, the sand's own colour much darkened
+                            if (uInk > 0.5 && uToonWorld > 0.5) {
+                                float bkInkW = max(0.07, pxm * 1.3);
+                                float bkInk = (1.0 - smoothstep(bkInkW - bkAA * 0.5, bkInkW + bkAA * 0.5, bkDist)) * bkFar;
+                                diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * vec3(0.36, 0.31, 0.26), bkInk);
+                            }
                         }
                     }
                     } else {
@@ -7264,6 +7304,12 @@
                     // Worked out (with its fwidth) for every pixel, outside any branch: a derivative taken inside one is undefined at its edge
                     float sd = wPic.g > 0.0 ? (0.5 - wPic.g) * uShoreStep : (1.0 - wPic.r * 2.0) * uShoreReach;
                     float aa = clamp(fwidth(sd), 0.02, 0.5);
+                    // THE OUTLINE (window.setInk): a dark line where the bank comes out of the water. The picture's blue is the depth,
+                    // the water's surface minus the ground (arcade-water.js rebuildWaterMask), below zero on the dry points next to the
+                    // water, so it crosses zero at the waterline; its slope over the ground turns it into metres from the line
+                    float tInkDep = wPic.b * 5.0 - 2.0;
+                    float tInkPx = max(length(fwidth(vTerrW.xz)), 1e-4);
+                    float tInkM = abs(tInkDep) * tInkPx / max(fwidth(tInkDep), 1e-5);
                     if (uShoreBlend > 0.01 && wPic.g < 0.5) {
                         float sw = uShoreWidth * (0.85 + 0.3 * gdNoise(vTerrW.xz * 0.7));   // an uneven, painted outer edge
                         float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
@@ -7272,6 +7318,12 @@
                         sc = mix(sc, uShoreColor * 0.66, wetLine);
                         sc *= 1.0 - 0.12 * smoothstep(sw - 0.3, sw - 0.05, sd);                   // a faint shade where it meets the grass
                         diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
+                    }
+                    // (after the shore band, which would paint over it)
+                    if (uInk > 0.5 && uToonWorld > 0.5 && wPic.r > 0.3 && tInkPx < 0.7) {
+                        float tInkW = max(0.15, tInkPx * 2.5);
+                        float tInk = 1.0 - smoothstep(tInkW - tInkPx * 0.5, tInkW + tInkPx * 0.5, tInkM);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor * vec3(0.3, 0.3, 0.32), tInk);
                     }
                 }
                 
@@ -8036,7 +8088,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=12"></script>
+<script src="arcade-water.js?v=13"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=7"></script>
 <script>
@@ -9189,7 +9241,11 @@
         // a painted rock's ink outline (build_toon_rocks.py: a shell round the rock, material "…_ink") casts no shadow: it wraps the
         // rock, and its shadow would put the whole rock in the shade
         const subMat = pool.subs[mi].material;
-        iMesh.castShadow = !(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
+        const isInk = !!(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
+        iMesh.castShadow = !isInk;
+        // the outline (a painted tree's trunk: build_hybrid_tree.py INK_TREES; a painted rock: build_toon_rocks.py) costs triangles:
+        // drawn only when the player has switched it on (window.setInk)
+        if (isInk) { iMesh.userData.ink = true; iMesh.visible = window.inkOn(); }
         iMesh.receiveShadow = true;
         if (pool.subs[mi].customDepthMaterial) iMesh.customDepthMaterial = pool.subs[mi].customDepthMaterial;   // (cards that face the sun: addFaceCards)
         iMesh.frustumCulled = true;   // the geometry's bounding sphere is the square's (world space; the mesh itself sits at the origin)
@@ -9640,7 +9696,7 @@
                 }
                 if (far !== ch.far) {
                     ch.far = far;
-                    ch.meshes.forEach(m => { m.visible = !far; });
+                    ch.meshes.forEach(m => { m.visible = !far && !(m.userData.ink && !window.inkOn()); });   // (an outline: the player's switch)
                     if (ch.impostorMesh) ch.impostorMesh.visible = far;
                     if (ch.shadowMesh) ch.shadowMesh.visible = far;
                 }
@@ -9665,7 +9721,7 @@
         const cards = function (ch, on, top) { ch.impostorMesh.visible = on; if (ch.topMesh) ch.topMesh.visible = top; if (ch.shadowMesh) ch.shadowMesh.visible = on; };
         // the lying cards of the 2D trees around the course that the main camera does not see: from above they are what shows
         const lying = window.SurroundVeg && window.SurroundVeg.lyingHidden ? window.SurroundVeg.lyingHidden() : [];
-        back.forEach(ch => { ch.meshes.forEach(m => { m.visible = true; }); cards(ch, false, false); });
+        back.forEach(ch => { ch.meshes.forEach(m => { m.visible = !(m.userData.ink && !window.inkOn()); }); cards(ch, false, false); });
         lying.forEach(m => { m.visible = true; });
         try { return fn(); } finally {
             back.forEach((ch, i) => { ch.meshes.forEach(m => { m.visible = false; }); cards(ch, true, tops[i]); });

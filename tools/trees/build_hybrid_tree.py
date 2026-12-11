@@ -314,8 +314,11 @@ class Tubes:
 
     def __init__(self):
         self.v, self.f, self.uv = [], [], []
+        self.ink_v, self.ink_f = [], []      # the ink outline's shell (INK_TREES): an inverted hull round the thick tubes
 
     def add(self, points, radii, ring, cap=True):
+        if max(radii) >= INK_MIN_R:
+            self._ink(points, radii, ring, cap)
         n = len(points)
         o = len(self.v)
         circ = 2 * math.pi * max(radii)
@@ -347,6 +350,85 @@ class Tubes:
         for k in range(ring):
             a0 = o + (n - 1) * (ring + 1) + k
             self.f.append((a0, a0 + 1, c))
+
+
+    def _ink(self, points, radii, ring, cap):
+        """The tube again, a little wider (INK_GROW of its radius plus INK_ADD) and turned inside out: with a one-sided material only
+        its far side draws, a dark rim round the trunk or branch. The game draws the material (…_ink) without a shadow."""
+        n = len(points)
+        o = len(self.ink_v)
+        z0 = min(p.z for p in points)
+        prev_a = None
+        for i, p in enumerate(points):
+            d = (points[min(i + 1, n - 1)] - points[max(i - 1, 0)]).normalized()
+            ref = prev_a if prev_a is not None else (Vector((1, 0, 0)) if abs(d.x) < 0.9 else Vector((0, 1, 0)))
+            a = (ref - d * ref.dot(d)).normalized()
+            prev_a = a
+            b = d.cross(a)
+            r = radii[i] * (1 + INK_GROW) + INK_ADD
+            for k in range(ring):
+                t = 2 * math.pi * k / ring
+                q = p + (a * math.cos(t) + b * math.sin(t)) * r
+                q.z = max(q.z, min(z0, 0.0))     # never below the foot (the game stands a model on its lowest point)
+                self.ink_v.append(q)
+        for i in range(n - 1):
+            for k in range(ring):
+                a0, a1 = o + i * ring + k, o + i * ring + (k + 1) % ring
+                b0, b1 = a0 + ring, a1 + ring
+                self.ink_f.append((a0, b0, b1, a1))        # reversed: the faces look inward
+        if cap:
+            c = len(self.ink_v)
+            d = (points[-1] - points[-2]).normalized()
+            self.ink_v.append(points[-1] + d * (radii[-1] * INK_GROW + INK_ADD))
+            for k in range(ring):
+                a0, a1 = o + (n - 1) * ring + k, o + (n - 1) * ring + (k + 1) % ring
+                self.ink_f.append((a0, c, a1))
+
+
+# the ink outline on the trunk and the thick branches (2026-12, as the painted rocks have one): the toon oak, birch and spruces
+INK_TREES = ('toonoak', 'toonbirch', 'toonspruce', 'toonspruceb', 'toonsprucec')
+INK_MIN_R = 0.06           # tubes thinner than this (twigs) get none: a few pixels wide in the game, they would turn to dark noise
+INK_GROW, INK_ADD = 0.14, 0.008   # the first try (0.22, 0.012) drew heavy black limbs
+# the bark's own shade, not black: the game keeps a painted tree's own colours and shades the far side of the shell (about 0.6), so
+# these read as a soft dark brown / grey, as the rocks' ink does (the first try, #4f3d2e, came out near-black)
+INK_COLOR = {'toonoak': '#7a5f48', 'toonbirch': '#77736a', 'toonspruce': '#6e5a49', 'toonspruceb': '#6e5a49', 'toonsprucec': '#6e5a49'}
+
+
+def ink_material(name, hx):
+    """The outline's material: one flat dark colour, one-sided (the inverted hull needs its near side culled)."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    pb = m.node_tree.nodes['Principled BSDF']
+    c = hexc(hx)
+    pb.inputs['Base Color'].default_value = (c[0], c[1], c[2], 1)
+    pb.inputs['Roughness'].default_value = 1.0
+    m.use_backface_culling = True
+    # Cycles ignores the flag: for the previews the shell's near side and its shadow are see-through in the shader
+    nt = m.node_tree
+    out = nt.nodes['Material Output']
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    lp = nt.nodes.new('ShaderNodeLightPath')
+    notcam = nt.nodes.new('ShaderNodeMath')
+    notcam.operation = 'SUBTRACT'
+    notcam.inputs[0].default_value = 1.0
+    nt.links.new(lp.outputs['Is Camera Ray'], notcam.inputs[1])
+    fac = nt.nodes.new('ShaderNodeMath')
+    fac.operation = 'MAXIMUM'
+    nt.links.new(geo.outputs['Backfacing'], fac.inputs[0])
+    nt.links.new(notcam.outputs['Value'], fac.inputs[1])
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(fac.outputs['Value'], mix.inputs['Fac'])
+    nt.links.new(pb.outputs['BSDF'], mix.inputs[1])
+    nt.links.new(tr.outputs['BSDF'], mix.inputs[2])
+    nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
+    return m
+
+
+def ink_object(T, sp):
+    if sp not in INK_TREES or not T.ink_f:
+        return None
+    return mesh_object('trunk_ink', T.ink_v, T.ink_f, ink_material(sp + '_ink', INK_COLOR[sp]))
 
 
 def bez(p0, p1, p2, p3, n):
@@ -1119,6 +1201,7 @@ def build_toon_oak(leaf_png, bark_jpg):
     bark = image_material('toonoak_bark', bark_jpg, rough=1.0)
     leaves = image_material('toonoak_leaves', leaf_png, alpha_clip=True, rough=1.0)
     trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    ink_object(T, 'toonoak')
     V, F, UV, N = toon_oak_cards2(tips, rnd)
     crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
     tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
@@ -1386,6 +1469,7 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     bark = image_material(sp + '_bark', bark_jpg, rough=1.0)
     leaves = image_material(sp + '_leaves', leaf_png, alpha_clip=True, rough=1.0)
     trunk = mesh_object('trunk', T.v, T.f, bark, uvs=T.uv)
+    ink_object(T, sp)
     V, F, UV, N = cards(extra, rnd)
     crown = mesh_object('crown', V, F, leaves, uvs=UV, normals=N)
     tri = sum(len(p.vertices) - 2 for p in trunk.data.polygons), sum(len(p.vertices) - 2 for p in crown.data.polygons)
