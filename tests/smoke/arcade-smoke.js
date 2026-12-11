@@ -1368,6 +1368,14 @@ function serve() {
         // ribs: along a ring at mid height the height varies (a cone would be the same all round)
         const ring = f.inside.filter(function (v) { const t = v.d / f.maxD; return t > 0.45 && t < 0.5; }).map(function (v) { return v.newH - v.origH; });
         const rMin = Math.min.apply(null, ring), rMax = Math.max.apply(null, ring);
+        // full roughness (slider 100 %): the relief never lifts it past the height either
+        let topRough = 0; window.mtnHillField(circ, 30, 2).inside.forEach(function (v) { topRough = Math.max(topRough, v.newH - v.origH); });
+        check('mountain at full roughness: never above the chosen height', topRough <= 30.001, String(topRough));
+        // a tiny Gräsberg stays under its slope cap (no 2 m floor)
+        const tiny = [[-2.5, 127.5], [2.5, 127.5], [2.5, 132.5], [-2.5, 132.5]].map(function (c) { return new THREE.Vector3(c[0], 0, c[1]); });
+        const tf = window.mtnHillField(tiny, 30, 0, { grass: true });
+        let tinyTop = 0; tf.inside.forEach(function (v) { tinyTop = Math.max(tinyTop, v.newH - v.origH); });
+        check('a tiny Gräsberg keeps to 0.28 x its distance to the edge (no 2 m floor)', tinyTop <= tf.maxD * 0.28 + 0.01, JSON.stringify([tinyTop, tf.maxD]));
         check('mountain shape: at most the chosen height, no plateau, a gentle foot, ribs down the sides',
           top <= 30.001 && top > 22 && nearTop < 0.03 && footMax < 30 * 0.06 && rMax - rMin > 2,
           JSON.stringify({ top: +top.toFixed(2), nearTop: +nearTop.toFixed(4), footMax: +footMax.toFixed(2), ring: [+rMin.toFixed(1), +rMax.toFixed(1)] }));
@@ -1429,8 +1437,21 @@ function serve() {
           }
         }
         window.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o0, { buttons: 0 })));
-        const closedAfter = !!window._mtnClosed;
-        check('freehand mountain outline: never crosses itself (a loop is refused) and closes when released', !crossed && maxN >= 3 && closedAfter, 'crossed ' + crossed + ' maxN ' + maxN + ' closed ' + closedAfter);
+        check('freehand mountain outline: never crosses itself (a loop is refused)', !crossed && maxN >= 3, 'crossed ' + crossed + ' maxN ' + maxN);
+        // a plain freehand shape (round the square, back toward the start) closes itself when the button is let go
+        window.clearSpline();
+        const o1 = Object.assign({ bubbles: true, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' }, at(-60, -60));
+        cv.dispatchEvent(new PointerEvent('pointerdown', o1));
+        const loop = [[-60, -60], [60, -60], [60, 60], [-60, 60], [-60, -30]];
+        for (let k = 1; k < loop.length; k++) {
+          const a0 = loop[k - 1], b0 = loop[k], steps = Math.ceil(Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) / 4);
+          for (let t = 1; t <= steps; t++) {
+            const x = a0[0] + (b0[0] - a0[0]) * t / steps, z = a0[1] + (b0[1] - a0[1]) * t / steps;
+            cv.dispatchEvent(new PointerEvent('pointermove', Object.assign({ bubbles: true, buttons: 1, pointerId: 1, pointerType: 'mouse' }, at(x, z))));
+          }
+        }
+        window.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o1, { buttons: 0 })));
+        check('a freehand mountain outline closes itself when the button is let go', !!window._mtnClosed && window.splinePoints.length >= 4, 'closed ' + !!window._mtnClosed + ' n ' + window.splinePoints.length);
         window.clearSpline();
       }
     })();

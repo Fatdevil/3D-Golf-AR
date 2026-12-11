@@ -6415,7 +6415,7 @@ window.mtnOutlineCrosses = function(points, closed) {
 
 // The mountain's height for its shape: as chosen, but at most 0.8 x the distance from its top to the nearest edge of the
 // outline (about 40 degrees on average), so a narrow shape becomes a lower mountain instead of a wall.
-window.mtnHeightFor = function(height, maxD, grass) { return Math.min(height, Math.max(2, maxD * (grass ? 0.28 : 0.8))); };
+window.mtnHeightFor = function(height, maxD, grass) { return Math.min(height, grass ? maxD * 0.28 : Math.max(2, maxD * 0.8)); };   // (no 2 m floor for a Gräsberg: a tiny one stays low and grassy)
 // Gräsberg (the panel's 🌿 button, window._mtnGrass): a rounded, smooth hill whose sides stay under the rock's slope limit (the
 // terrain shader paints rock from about 27 degrees at the most lenient: normal.y 0.89, THE MOUNTAINS), so it is always grass.
 // Its height is at most 0.28 x the distance from the top to the edge, the profile is a smoothstep (steepest 1.5 x that: about
@@ -6432,7 +6432,7 @@ window.mtnPeakHeight = function(x, z, height, jagMul, maxD, opts) {
     const fbm = window.fbm || function() { return 0; };
     const grass = window.mtnIsGrass(opts), H = window.mtnHeightFor(height, maxD, grass);
     const fine = grass ? 0 : H * jagMul * 0.05 * fbm(x * 0.1, z * 0.1, 3, 2.0, 0.5);
-    return Math.max(0, H * _mtnSummit(x, z, jagMul) + fine) * _mtnEdgeFade(x, z, height);
+    return Math.max(0, Math.min(H, H * _mtnSummit(x, z, jagMul) + fine)) * _mtnEdgeFade(x, z, height);
 };
 // The heights a hill outline gives, as a pure calculation (nothing is written to the terrain). The builder and the 3D preview
 // both use it, so what the preview shows is exactly what the build makes.
@@ -6570,7 +6570,7 @@ window.mtnHillField = function(points, height, jagMul, opts) {
             const gw = (t < 0.05 ? 0 : Math.min(1, (t - 0.05) / 0.3)) * (t > 0.75 ? Math.max(0, 1 - (t - 0.75) / 0.23) : 1);
             const fine = fbm(v.x * 0.1, v.z * 0.1, 3, 2.0, 0.5);
             const h = H * _mtnSummit(v.x, v.z, jagMul) * prof + H * jagMul * (0.14 * g * gw + 0.05 * fine * prof);
-            v.newH = v.origH + Math.max(0, h) * _mtnEdgeFade(v.x, v.z, height);
+            v.newH = v.origH + Math.max(0, Math.min(H, h)) * _mtnEdgeFade(v.x, v.z, height);   // the relief never lifts it past the height
         });
     }
     return { inside: inside, maxD: maxD, height: window.mtnHeightFor(height, maxD, window.mtnIsGrass(opts)), grass: window.mtnIsGrass(opts), work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
