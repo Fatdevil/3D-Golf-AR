@@ -445,6 +445,18 @@
     const FLOWER_AMOUNT_MIN = 0, FLOWER_AMOUNT_MAX = 3, FLOWER_SIZE_MIN = 0.5, FLOWER_SIZE_MAX = 2;
     function clampFlowerAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(FLOWER_AMOUNT_MAX, Math.max(FLOWER_AMOUNT_MIN, a)) : 1; }
     function clampFlowerSize(s) { s = parseFloat(s); return isFinite(s) ? Math.min(FLOWER_SIZE_MAX, Math.max(FLOWER_SIZE_MIN, s)) : 1; }
+    // THE MOUNTAINS (arcade.html's terrain shader paints steep high rough as rock): no tuft or flower there. The same limits as the
+    // shader without its jagged noise, a little wider: steeper than a normal of about 0.81 up (0.71 low down, the foot stays grass
+    // longer) and above 2 m. gh: the ground's height; y: its height at (wx, wz).
+    const MTN_ROCK = { ny: 0.83, foot: 0.1, footY0: 4, footY1: 14, y0: 2 };
+    function mtnRockAt(gh, wx, wz, y) {
+        if (!gh || y < MTN_ROCK.y0) return false;
+        if (typeof window !== 'undefined' && window.terrainShaderUniforms && window.terrainShaderUniforms.uMtnOn && !window.terrainShaderUniforms.uMtnOn.value) return false;
+        const gx = (gh(wx + 0.5, wz) - y) * 2, gz = (gh(wx, wz + 0.5) - y) * 2;
+        const ny = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+        const t = Math.min(1, Math.max(0, (y - MTN_ROCK.footY0) / (MTN_ROCK.footY1 - MTN_ROCK.footY0)));
+        return ny < MTN_ROCK.ny - MTN_ROCK.foot * (1 - t * t * (3 - 2 * t));
+    }
     // the worlds without meadow flowers
     function flowerBiome(b) { return !/^(AUTUMN|WINTER|SNOW|DESERT|MOON|VOLCANO)/.test(String(b || 'ALL')); }
     // a hash of the integer grid (0..1): the main kind of a mixed patch
@@ -826,6 +838,7 @@
                     }
                 }
                 const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : CLUSTER_HEIGHT) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? LIP_CELLS : CARD_CLASS_CELLS[c];   // the row and the patches: the low broad blades
@@ -1046,6 +1059,7 @@
                 }
                 const col = kind * 2 + (rnd(k * 9 + 5) < 0.5 ? 0 : 1);
                 const y = gh ? gh(wx, wz) : 0;
+                if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 param.push(0.78 + rnd(k * 9 + 6) * 0.4, rnd(k * 9 + 7) * Math.PI * 2, col, 0.88 + rnd(k * 9 + 8) * 0.2);
                 if (y < minY) minY = y; if (y > maxY) maxY = y;

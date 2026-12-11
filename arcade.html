@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=76"></script>
+<script src="i18n.js?v=77"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -34,10 +34,10 @@
 <script src="water-core.js?v=3"></script>
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
-<script src="terrain-auto-paint.js?v=8"></script>
+<script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=78"></script>
+<script src="terrain-shells.js?v=79"></script>
 <script src="arcade-perf-hud.js?v=3"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=22"></script>
@@ -1149,14 +1149,13 @@
 
         <!-- Terrain Auto-Paint Preset (shown for MTN tool) -->
         <div id="terrain-paint-group" class="prop-panel" style="display:none; flex-direction:column; gap:6px; width:220px; box-sizing:border-box;">
-            <div data-i18n="mtn_intro" style="color:#94a3b8; font-size:10px; line-height:1.35;">Bygg berg i två steg: rita formen på marken och tryck Bygg. Färga sedan berget med Färga.</div>
-            <div class="seg seg-2" role="group" style="margin-bottom:6px;">
+            <div data-i18n="mtn_intro" style="color:#94a3b8; font-size:10px; line-height:1.35;">Rita bergets form på marken och tryck Bygg. Branta, höga sidor blir sten av sig själva.</div>
+            <div class="seg" role="group" style="margin-bottom:6px;">
                 <button type="button" id="mtn-mode-spline" onclick="setMtnMode('SPLINE')" data-i18n="mtn_tab_hill" class="seg-btn is-active" aria-pressed="true">⛰️ Kulle</button>
                 <button type="button" id="mtn-mode-ridge" onclick="setMtnMode('RIDGE')" data-i18n="mtn_tab_ridge" class="seg-btn" aria-pressed="false">🏔️ Bergsrygg</button>
                 <button type="button" id="mtn-mode-stamp" onclick="setMtnMode('STAMP')" data-i18n="mtn_tab_stamp" class="seg-btn" aria-pressed="false">🔨 Stämpel</button>
-                <button type="button" id="mtn-mode-paint" onclick="setMtnMode('PAINT')" data-i18n="mtn_tab_paint" class="seg-btn" aria-pressed="false">🎨 Färga</button>
             </div>
-            <div id="mtn-paint-content">
+            <div id="mtn-paint-content" style="display:none;"><!-- (the old "Färga": the ground paints its own rock now, THE MOUNTAINS in the terrain shader) -->
             <label data-i18n="mtn_colors" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">🏔️ Bergsfärger</label>
             <input type="hidden" id="terrain-paint-preset" value="NORDIC">
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px;">
@@ -1335,7 +1334,6 @@
                     const m = window._mtnToolMode;
                     if (m === 'RIDGE') return t('mtn_hint_ridge', 'Klicka eller dra: <b>rita linjen</b> · Dra en prick: flytta · Högerklick på prick: ta bort · Tryck <b>Bygg berg</b>');
                     if (m === 'STAMP') return t('mtn_hint_stamp', 'Klicka på marken: <b>fånga eller klistra in en terrängstämpel</b>');
-                    if (m === 'PAINT') return t('mtn_hint_paint', 'Klicka på ett berg: <b>färgas automatiskt med vald stil</b>');
                     return t('mtn_hint_hill', 'Klicka: <b>rita formen</b> · Högerklick: ta bort sista punkten · Tryck <b>Bygg berg</b>');
                 };
                 // the hint line is built in code, so it is refreshed here when the language is switched
@@ -1346,7 +1344,7 @@
                 });
                 function setMtnMode(mode) {
                     window._mtnToolMode = mode;
-                    ['SPLINE', 'RIDGE', 'STAMP', 'PAINT'].forEach(function (k) { window.segPress(document.getElementById('mtn-mode-' + k.toLowerCase()), mode === k); });
+                    ['SPLINE', 'RIDGE', 'STAMP'].forEach(function (k) { window.segPress(document.getElementById('mtn-mode-' + k.toLowerCase()), mode === k); });
                     document.getElementById('mtn-paint-content').style.display = mode === 'PAINT' ? 'block' : 'none';
                     document.getElementById('mtn-stamp-content').style.display = mode === 'STAMP' ? 'block' : 'none';
                     document.getElementById('mtn-spline-content').style.display = (mode === 'SPLINE' || mode === 'RIDGE') ? 'block' : 'none';
@@ -5465,14 +5463,7 @@
                 
                 window.recolorTerrain(oldConfig, window.CURRENT_BIOME_CONFIG);
                 
-                // BUG-FIX: Re-run terrain auto-paint if mountains were painted,
-                // so mountain colors adapt to the new biome's palette.
-                if (window._terrainAutoPainted && window.terrainAutoPaint) {
-                    let preset = window._lastMtnPreset || 'NORDIC';
-                    let aimPt = window._lastMtnAimPoint || null;
-                    console.log('🏔️ Re-running auto-paint for biome switch: preset=' + preset);
-                    window.terrainAutoPaint.paintNaturalTerrain({ preset: preset, aimPoint: aimPt });
-                }
+                // (the mountains' rock follows the biome by itself: THE MOUNTAINS in the terrain shader, window.syncMountainLook)
                 
                 // Lägg till snö EFTER vi har färgat om basen om temat är WINTER
                 if (val === 'WINTER' && typeof window.applySnowLayer === 'function') {
@@ -6738,6 +6729,10 @@
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
         uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
+        // THE MOUNTAINS (window.syncMountainLook): steep high rough is painted as rock in the biome's rock colour, snow in a winter world
+        uMtnOn: { value: 1 },
+        uMtnRock: { value: new THREE.Color('#aaa092') },
+        uMtnSnow: { value: 0 },
         uMoonGround: { value: 0 },   // 1 in the moon world: the rough is regolith, grit, stones and craters (MOON REGOLITH)   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
@@ -6791,6 +6786,25 @@
         });
     };
 
+    // THE MOUNTAINS (the terrain shader): the biome's rock colour and whether its ledges carry snow. A biome config may give its own
+    // (mtnRockColor); the moon has none (its rough is regolith). Called with the ground detail's colours (every frame, cheap: a key).
+    const MTN_ROCK = { GLOBAL: '#aaa092', SUMMER: '#aaa092', AUTUMN: '#ad9a80', WINTER: '#9a9ea6', SNOW: '#9a9ea6', DESERT: '#c9976a',
+                       DESERT_SUNSET: '#b97a55', DESERT_AUTUMN: '#b98a60', DESERT_COLD: '#a99a88', DESERT_WINTER: '#a49a8e' };
+    const MTN_SNOW = { WINTER: 1, SNOW: 1, DESERT_WINTER: 1 };
+    window.MTN_ROCK_COLORS = MTN_ROCK;
+    let _mtnKey = '';
+    window.syncMountainLook = function () {
+        const u = window.terrainShaderUniforms; if (!u || !u.uMtnRock) return;
+        const b = window.ACTIVE_BIOME || 'GLOBAL', cfg = window.CURRENT_BIOME_CONFIG || {};
+        const col = cfg.mtnRockColor || MTN_ROCK[b] || MTN_ROCK.GLOBAL;
+        const key = b + col;
+        if (key === _mtnKey) return;
+        _mtnKey = key;
+        u.uMtnRock.value.set(col);
+        u.uMtnSnow.value = MTN_SNOW[b] ? 1 : 0;
+        u.uMtnOn.value = b === 'MOON' ? 0 : 1;
+    };
+
     // ground detail on / off (the noise in the terrain shader; remembered in golf_ground_detail)
     window.setGroundDetail = function (on, remember) {
         window.terrainShaderUniforms.uDetail.value = on ? 1.0 : 0.0;
@@ -6819,6 +6833,9 @@
         // the painted sand (PAINTED SAND): its bowl in flat steps, a lit band, a mid shade and a deep cool shade, not a soft smudge
         float tRs = smoothstep(0.03, 0.06, tRl) * 0.1 - smoothstep(-0.03, -0.06, tRl) * 0.1 - smoothstep(-0.13, -0.16, tRl) * 0.1;
         tRl = mix(tRl, tRs, gSandLook);
+        // the mountains' rock (THE MOUNTAINS): its faces in three flat steps, a lit face, a mid face and a deep shade, as on the painted ranges
+        float tRr = smoothstep(0.02, 0.05, tRl) * 0.12 - smoothstep(-0.02, -0.05, tRl) * 0.08 - smoothstep(-0.15, -0.18, tRl) * 0.07;
+        tRl = mix(tRl, tRr, gRockLook);
         gl_FragColor.rgb *= 1.0 + tRl;
         gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.05), gSandLook * smoothstep(-0.02, -0.08, tRl));
     }
@@ -6847,6 +6864,9 @@
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
+        shader.uniforms.uMtnOn = window.terrainShaderUniforms.uMtnOn;
+        shader.uniforms.uMtnRock = window.terrainShaderUniforms.uMtnRock;
+        shader.uniforms.uMtnSnow = window.terrainShaderUniforms.uMtnSnow;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6874,6 +6894,9 @@
             uniform vec4 uFesLinks;
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
+            uniform float uMtnOn;      // THE MOUNTAINS: on (off on the moon)
+            uniform vec3 uMtnRock;     // the biome's rock colour
+            uniform float uMtnSnow;    // 1 in a winter world: snow on the rock's ledges and tops
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
@@ -6965,6 +6988,7 @@
             `#include <map_fragment>`,
             `
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
+            float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
             #ifdef USE_MAP
                 vec4 rawColor = texture2D( map, vUv );
                 if (uPlayMode > 0.5) {
@@ -7296,6 +7320,46 @@
                     }
                 }
                 
+                // --- THE MOUNTAINS (2026-12): the ground paints its own rock ---
+                // Where the ground is steep (its normal more than about 36 degrees from straight up, the line jagged by a noise) and
+                // high (from about 2-4.5 m up), on rough ground only (the map's rough, deep rough, semi-rough or links fescue: never a
+                // fairway, foregreen, green, tee, bunker or waste), the rough is painted as rock, as on the painted mountain ranges:
+                // the biome's rock colour (uMtnRock, window.syncMountainLook) in horizontal bands of two tones, small dark cracks close
+                // up, a cool shade on the grass under its lower edge, and snow on its ledges and tops in a winter world (uMtnSnow).
+                // Flatter tops stay grass. Its faces are lit in flat steps (gRockLook -> GROUND_RELIEF_GLSL). Nothing in the map
+                // changes, so the ball lies in the rough there; the tufts and flowers keep off the same ground (terrain-shells.js
+                // mtnRockAt, the same limits). The noise runs on a position bent by the height, so it does not stretch on a steep face.
+                if (uMtnOn > 0.5) {
+                    float mPx = length(fwidth(vTerrW.xz));
+                    vec3 mc = rawColor.rgb;
+                    float mG = min(min(dot(mc - uGdCols[0], mc - uGdCols[0]), dot(mc - uGdCols[1], mc - uGdCols[1])),
+                                   min(dot(mc - uGdCols[2], mc - uGdCols[2]), dot(mc - uGdCols[8], mc - uGdCols[8])));
+                    float mO = min(min(dot(mc - uGdCols[3], mc - uGdCols[3]), dot(mc - uGdCols[4], mc - uGdCols[4])),
+                                   min(min(dot(mc - uGdCols[5], mc - uGdCols[5]), dot(mc - uGdCols[6], mc - uGdCols[6])), dot(mc - uGdCols[7], mc - uGdCols[7])));
+                    vec3 mN = normalize(vTerrN);
+                    if (mG < mO && mG < 0.06 && mN.y < 0.86 && vTerrW.y > 1.5) {
+                        vec2 mq = vTerrW.xz + vTerrW.y * vec2(0.55, -0.45);
+                        float mJag = (gdNoise(mq * 0.21) - 0.5) * 0.10 + (gdNoise(mq * 0.9 + 7.0) - 0.5) * 0.04;
+                        // steeper is needed low down (the foot stays grass longer), and grass patches on the gentler rock
+                        float mTh = 0.81 + mJag - (1.0 - smoothstep(4.0, 14.0, vTerrW.y)) * 0.1;      // MTN_ROCK in terrain-shells.js
+                        mTh -= smoothstep(0.64, 0.68, gdNoise(mq * 0.07 + 13.0)) * 0.12;
+                        float mH = smoothstep(2.0 + mJag * 15.0, 4.5 + mJag * 15.0, vTerrW.y);        // MTN_ROCK.y0 / y1
+                        float mRock = (1.0 - smoothstep(mTh - 0.012, mTh + 0.012, mN.y)) * step(0.5, mH);
+                        // the rock: two tones in bands about 4.6 m apart, wavy and uneven; dark cracks close up
+                        float mBand = fract(vTerrW.y / 4.6 + (gdNoise(mq * 0.05) - 0.5) * 1.4);
+                        vec3 rc = uMtnRock * (mBand < 0.62 ? 1.0 : 0.92);
+                        rc *= 1.0 - smoothstep(0.71, 0.75, gdNoise(mq * 2.3 + 3.0)) * 0.2 * (1.0 - smoothstep(0.05, 0.25, mPx));
+                        // snow on the ledges (flatter rock) and over the snow line, in a winter world
+                        float mSnow = uMtnSnow * max(smoothstep(0.655 + mJag, 0.675 + mJag, mN.y), smoothstep(25.5 + mJag * 60.0, 26.5 + mJag * 60.0, vTerrW.y));
+                        rc = mix(rc, vec3(0.93, 0.95, 0.98), mSnow);
+                        // a cool shade on the grass just under the rock
+                        float mEdge = (1.0 - smoothstep(mTh + 0.012, mTh + 0.045, mN.y)) * step(0.5, mH) * (1.0 - mRock);
+                        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.84, 0.92), mEdge);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, rc, mRock);
+                        gRockLook = mRock * (1.0 - mSnow * 0.6);
+                    }
+                }
+
                 // --- THE SHORE (Sand / Mud / Stone): a painted bank of uShoreWidth m along the water, in the biome's colours ---
                 // The water picture (rebuildWaterMask): green = wetness (the water from one half), red = the shore field (WaterCore.shoreField).
                 {
@@ -10527,7 +10591,7 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=36"></script>
+<script src="arcade-load.js?v=37"></script>
 <script>
     
     let isFlying = false;
@@ -15553,27 +15617,8 @@
     function onMouseClick(event) {
         if(appMode !== 'BUILD') return;
         
-        // MTN TOOL — single click to auto-paint mountain via flood-fill
-        if (currentTool === 'MTN' && window._mtnToolMode === 'PAINT') {
-            raycaster.setFromCamera(mouse, camera);
-            let intersects = raycaster.intersectObject(plane);
-            if (intersects.length > 0 && window.terrainAutoPaint) {
-                let pt = intersects[0].point;
-                let presetEl = document.getElementById('terrain-paint-preset');
-                let preset = presetEl ? presetEl.value : 'NORDIC';
-                
-                showBuildToast('⏳ Målar berg... (Vänta)', '#3b82f6');
-                
-                setTimeout(() => {
-                    window.terrainAutoPaint.paintNaturalTerrain({
-                        preset: preset,
-                        aimPoint: { x: pt.x, z: pt.z }
-                    });
-                    saveLevel();
-                }, 50);
-            }
-            return;
-        } else if (currentTool === 'MTN' && window._mtnToolMode === 'STAMP') {
+        // (the MTN tool's old "Färga" click is gone: the ground paints its own rock, THE MOUNTAINS in the terrain shader)
+        if (currentTool === 'MTN' && window._mtnToolMode === 'STAMP') {
             if (lastHitPoint) {
                 let pt = lastHitPoint;
                 if(window._stampMode === 'CAPTURE') {
@@ -18488,6 +18533,7 @@ window.triggerExplosion = function(x, y, z) {
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
         window.syncGroundDetailColors();   // the ground detail tells the surfaces apart by the biome's colours
+        window.syncMountainLook();          // the mountains' rock colour follows the biome
         window.updateShadowFocus();   // the shadow follows the ball; the shadow map is drawn only when something can have moved
         if (window.PostFX && window.PostFX.active()) {
             window.PostFX.render(renderer, scene, camera);   // light and colour (graphics option): the grade, and the bloom on HIGH
