@@ -14,7 +14,7 @@ check('one shared GLSL function, exported', /float cloudShade\(vec2 xz\)/.test(g
 check('no shade at strength 0', /if \(uCloudSh\.z <= 0\.0\) return 0\.0;/.test(glsl));
 check('the pattern drifts (uCloudSh.xy)', /xz - uCloudSh\.xy/.test(glsl));
 check('one shared uniform object', /window\.cloudShadowUniform \|\| \(window\.cloudShadowUniform =/.test(shells) && /uCloudSh: window\.cloudShadowUniform \|\|/.test(html));
-check('the ground is shaded', /diffuseColor\.rgb \*= mix\(vec3\(1\.0\), CLOUD_SHADE_TINT, cloudShade\(vTerrW\.xz\)\);/.test(html));
+check('the ground is shaded (not on the minimap)', /diffuseColor\.rgb \*= mix\(vec3\(1\.0\), CLOUD_SHADE_TINT, cloudShade\(vTerrW\.xz\) \* \(1\.0 - uMapMode\)\);/.test(html));
 check('the surroundings are shaded', /cloudShade\(vSurroundWorldPos\.xz\)/.test(html) && /shader\.uniforms\.uCloudSh = window\.cloudShadowUniform/.test(html));
 check('the tufts are shaded (both looks)', (shells.match(/cloudShade\(vRootW\.xz\)/g) || []).length === 2 && /uCloudSh: cloudShadowUniform\(\)/.test(shells));
 const sync = html.slice(html.indexOf('window.syncCloudShadows = function'), html.indexOf('window.syncMountainLook = function'));

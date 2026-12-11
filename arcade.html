@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=68">
+<link rel="stylesheet" href="arcade.css?v=69">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=79"></script>
+<script src="i18n.js?v=80"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -43,6 +43,7 @@
 <script src="arcade-scene-engine.js?v=22"></script>
 <script src="arcade-clouds.js?v=5"></script>
 <script src="arcade-eagles.js?v=2"></script>
+<script src="arcade-landing-fx.js?v=2"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=3"></script>
@@ -356,34 +357,45 @@
     </div>
 
     <!-- MINIMAP CONTAINER (UI wrapper för kameran) -->
-    <div id="minimap-container" style="display:none; position:absolute; bottom:20px; right:20px; width:220px; height:340px; border:2px solid rgba(255,255,255,0.2); background:transparent; pointer-events:auto; z-index:10; font-family:'Inter',sans-serif;">
-        <!-- HEADER -->
-        <div style="position:absolute; top:0; left:0; width:100%; height:30px; background:rgba(15,23,42,0.85); display:flex; justify-content:space-between; align-items:center; padding:0 10px; box-sizing:border-box;">
-            <span style="color:#fff; font-size:14px;">⛳</span>
-            <span style="color:#fff; font-weight:bold; font-size:13px;" id="minimap-lie-text">Fairway</span>
+    <!-- MINIMAP (2026-12): a rounded box of dark glass like the game's other panels. The map itself is drawn by WebGL inside the border
+         (window.minimapBox) with rounded corners of its own (the minimap pass); the ball, the aim and the flag are drawn over it here. -->
+    <div id="minimap-container" style="display:none; position:absolute; bottom:20px; right:20px; width:220px; height:340px; border:1px solid rgba(255,255,255,0.18); border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.35); background:transparent; pointer-events:auto; z-index:10; font-family:'Inter',sans-serif;">
+        <!-- HEADER: the hole, its par and length; on a phone's small box, the distance to the flag -->
+        <div style="position:absolute; top:0; left:0; width:100%; height:30px; background:rgba(15,23,42,0.85); border-radius:11px 11px 0 0; display:flex; justify-content:space-between; align-items:center; padding:0 10px; box-sizing:border-box; z-index:3;">
+            <span id="minimap-hole" style="color:#fff; font-weight:700; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">⛳ <span id="minimap-hole-np">—</span> <span id="minimap-hole-len" style="color:#94a3b8; font-weight:600;"></span></span>
+            <span id="mm-mini-dist" style="display:none; color:#fff; font-weight:800; font-size:11px; white-space:nowrap;"></span>
             <span style="color:#38bdf8; font-size:12px; cursor:pointer;" id="minimap-expand">⤢</span>
         </div>
-        <!-- DRAWING OVERLAY FOR LINES -->
+        <!-- where the aim lands: its surface -->
+        <div id="minimap-lie" style="position:absolute; top:36px; left:8px; z-index:3; display:flex; align-items:center; gap:5px; background:rgba(15,23,42,0.82); color:#fff; font-size:11px; font-weight:700; padding:2px 8px 2px 6px; border-radius:9px; pointer-events:none;">
+            <span id="minimap-lie-dot" style="width:8px; height:8px; border-radius:50%; background:#4ade80; box-shadow:0 0 0 1px rgba(0,0,0,0.4);"></span>
+            <span id="minimap-lie-text">Fairway</span>
+        </div>
+        <!-- DRAWING OVERLAY: ball -> aim (yellow, dashed), aim -> flag (white), the ball, the aim and the flag -->
         <svg id="minimap-svg" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:1; overflow:hidden;">
-            <!-- Ball to Target -->
-            <line id="mm-line-1" x1="-10" y1="-10" x2="-10" y2="-10" stroke="#facc15" stroke-width="2" stroke-dasharray="4" stroke-opacity="0.8" />
-            <!-- Target to Flag -->
-            <line id="mm-line-2" x1="-10" y1="-10" x2="-10" y2="-10" stroke="#ffffff" stroke-width="2" stroke-opacity="0.8" />
-            <!-- Dots -->
-            <circle id="mm-dot-target" cx="-10" cy="-10" r="4" fill="#facc15" stroke="#000" stroke-width="1" />
+            <line id="mm-line-1" x1="-10" y1="-10" x2="-10" y2="-10" stroke="#facc15" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" stroke-opacity="0.95" />
+            <line id="mm-line-2" x1="-10" y1="-10" x2="-10" y2="-10" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-opacity="0.9" />
+            <g id="mm-flag" transform="translate(-50,-50)">
+                <line x1="0" y1="0" x2="0" y2="-16" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+                <line x1="0" y1="0" x2="0" y2="-16" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" />
+                <path d="M0.5,-16 L11,-12.5 L0.5,-9 Z" fill="#ef4444" stroke="#0f172a" stroke-width="1" stroke-linejoin="round" />
+                <circle cx="0" cy="0" r="2.2" fill="#0f172a" />
+            </g>
+            <circle id="mm-dot-target" cx="-10" cy="-10" r="4.5" fill="#facc15" stroke="#0f172a" stroke-width="1.5" />
+            <circle id="mm-dot-ball" cx="-10" cy="-10" r="4.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.5" />
         </svg>
-        <div id="mm-dist-target" style="position:absolute; font-size:11px; font-weight:bold; color:#facc15; text-shadow:0 1px 3px rgba(0,0,0,0.8); z-index:2; transform:translate(-50%, -50%); display:none;">---</div>
-        <div id="mm-dist-flag" style="position:absolute; font-size:11px; font-weight:bold; color:#ffffff; text-shadow:0 1px 3px rgba(0,0,0,0.8); z-index:2; transform:translate(-50%, -50%); display:none;">---</div>
+        <div id="mm-dist-target" class="mm-dist" style="color:#facc15; display:none;">---</div>
+        <div id="mm-dist-flag" class="mm-dist" style="color:#ffffff; display:none;">---</div>
 
         <!-- FOOTER -->
-        <div style="position:absolute; bottom:0; left:0; width:100%; height:25px; background:rgba(15,23,42,0.85); display:flex; justify-content:space-around; align-items:center; color:#fff; font-size:11px; font-weight:bold; pointer-events:none; z-index:3;">
+        <div style="position:absolute; bottom:0; left:0; width:100%; height:25px; background:rgba(15,23,42,0.85); border-radius:0 0 11px 11px; display:flex; justify-content:space-around; align-items:center; color:#fff; font-size:11px; font-weight:bold; pointer-events:none; z-index:3;">
             <span id="minimap-wind" style="color:#38bdf8; display:flex; align-items:center; gap:4px;">
-                <span id="minimap-wind-spd">0 MPH</span>
+                <span id="minimap-wind-spd">0 mph</span>
                 <span id="minimap-wind-arr" style="display:inline-block; transition:transform 0.5s;">⬆</span>
             </span>
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <span id="minimap-updown">0.0° UP</span>
-                <span id="minimap-leftright" style="color:#94a3b8; font-size:10px;">0.0° RIGHT</span>
+                <span id="minimap-updown">0.0°</span>
+                <span id="minimap-leftright" style="color:#94a3b8; font-size:10px;">0.0°</span>
             </div>
         </div>
     </div>
@@ -894,6 +906,22 @@
         window.addEventListener('golf_lang_changed', function() {
             window.syncTopbarCourseName();
         });
+        // The minimap's words (2026-12): a text from i18n.js with {name} filled in, a number with the language's decimal mark, and a
+        // surface's name and colour (the lie's types: FAIRWAY, SEMI-ROUGH, DEEP ROUGH, SAND ...)
+        window.mmText = function (key, vars) {
+            let s = window.t ? window.t(key) : key;
+            if (vars) for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k]));
+            return s;
+        };
+        window.mmNum = function (v) { const s = (+v).toFixed(1); return window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s; };
+        const SURF_KEY = { 'FAIRWAY': 'surf_fairway', 'ROUGH': 'surf_rough', 'SEMI-ROUGH': 'surf_semi', 'DEEP ROUGH': 'surf_deep', 'FESCUE': 'surf_fescue',
+            'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
+            'WATER': 'surf_water', 'OB': 'surf_ob' };
+        window.surfaceLabel = function (type) { const k = SURF_KEY[type]; return k ? window.mmText(k) : (type || ''); };
+        window.surfaceColour = function (type) {
+            return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
+                      'SEMI-ROUGH': '#22c55e', 'OB': '#ef4444', 'GREEN': '#86efac', 'FOREGREEN': '#86efac', 'TEE': '#4ade80' })[type] || '#4ade80';
+        };
         window.formatDistStr = function(meters, dec=1) { return window.useMeters ? (meters).toFixed(dec) + ' m' : (meters * 1.09361).toFixed(dec) + ' yds'; };
         window.formatDistRaw = function(meters, dec=0) { return window.useMeters ? (meters).toFixed(dec) : (meters * 1.09361).toFixed(dec); };
 
@@ -6708,6 +6736,7 @@
         // CLOUD SHADOWS (window.syncCloudShadows): soft shadows of passing clouds drifting over the course with the wind.
         // x, y: how far the pattern has drifted (m), z: strength (0 = none: the moon, clouds off, the sun low), w: cover (0..1)
         uCloudSh: window.cloudShadowUniform || (window.cloudShadowUniform = { value: new THREE.Vector4(0, 0, 0, 0.35) }),   // shared with the tufts (terrain-shells.js)
+        uMapMode: { value: 0 },      // 1 while the minimap is drawn (MAP MODE in the minimap pass): calm ground, clean colours, outlines
         uMoonGround: { value: 0 },   // 1 in the moon world: the rough is regolith, grit, stones and craters (MOON REGOLITH)   // the sun's direction for the bunker's lip shadow (updateShadowFocus)
         // Builder overlays drawn on the lit ground (window.syncTerrainOverlays): the brush draped over the terrain with its falloff,
         // height contours and the slope map of the whole course
@@ -6860,6 +6889,7 @@
         shader.uniforms.uMtnRock = window.terrainShaderUniforms.uMtnRock;
         shader.uniforms.uMtnSnow = window.terrainShaderUniforms.uMtnSnow;
         shader.uniforms.uCloudSh = window.terrainShaderUniforms.uCloudSh;
+        shader.uniforms.uMapMode = window.terrainShaderUniforms.uMapMode;
         ['uBrushOn', 'uBrushPos', 'uBrushR', 'uBrushHard', 'uBrushSquare', 'uBrushFill', 'uBrushSoftOut', 'uBrushCol', 'uContour', 'uContourStep', 'uSlopeMap'].forEach(function (k) {
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
@@ -6891,6 +6921,7 @@
             uniform vec3 uMtnRock;     // the biome's rock colour
             uniform float uMtnSnow;    // 1 in a winter world: snow on the rock's ledges and tops
             ${window.CLOUD_SHADOW_GLSL}   // CLOUD SHADOWS (terrain-shells.js): uCloudSh, cloudShade(xz), CLOUD_SHADE_TINT
+            uniform float uMapMode;    // the minimap (MAP MODE): calm ground, clean colours, outlines round the fairway and the green
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
@@ -6915,6 +6946,21 @@
                 return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
             
+            // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
+            // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
+            float mapShort(vec3 c) {
+                float dS = min(min(dot(c - uGdCols[6], c - uGdCols[6]), dot(c - uGdCols[5], c - uGdCols[5])), dot(c - uGdCols[3], c - uGdCols[3]));
+                float dO = min(min(dot(c - uGdCols[0], c - uGdCols[0]), dot(c - uGdCols[1], c - uGdCols[1])),
+                               min(dot(c - uGdCols[2], c - uGdCols[2]), min(dot(c - uGdCols[4], c - uGdCols[4]), dot(c - uGdCols[7], c - uGdCols[7]))));
+                return dS < dO ? 1.0 : 0.0;
+            }
+            // ... and is it nearest the green (of the green, the fairway, the foregreen and the rough kinds)
+            float mapGreen(vec3 c) {
+                float dG = dot(c - uGdCols[5], c - uGdCols[5]);
+                float dO = min(min(dot(c - uGdCols[6], c - uGdCols[6]), dot(c - uGdCols[3], c - uGdCols[3])),
+                               min(dot(c - uGdCols[0], c - uGdCols[0]), dot(c - uGdCols[2], c - uGdCols[2])));
+                return dG < dO ? 1.0 : 0.0;
+            }
             float evalTerrainGridLine(vec2 p, float size, float halfWidth) {
                 vec2 coord = p / size;
                 vec2 fw = max(fwidth(coord), vec2(0.00005));
@@ -6981,6 +7027,7 @@
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <map_fragment>`,
             `
+            float gMapEdge = 0.0;    // the minimap's outline round the fairway and the green (MAP MODE)
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
             float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
             #ifdef USE_MAP
@@ -7081,6 +7128,7 @@
                     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.97, 1.06), isShort);   // less yellow: lime -> grass green
                     vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * (0.35 + 0.65 * gRough));
                     pAmp *= 1.0 - 0.5 * gFair;   // on the fairway half: a light field on a light mowing stripe read as a glowing patch
+                    pAmp *= 1.0 - 0.75 * uMapMode;   // the minimap: the painted fields only faintly (they read as murk from above)
                     tc *= 1.0 + pStep * pAmp * 2.0 + dabs;
                     // PAINTED ROUGH (2026-12): the rough read as one even dark green. Now, in the rough and deep rough (semi-rough half
                     // as much; never the links fescue, which has its own look), as a painter would lay it in:
@@ -7088,7 +7136,7 @@
                     //     fields above, two flat steps each) between the plain green
                     //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
-                    float rAmt = (gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5;
+                    float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
                     if (rAmt > 0.0) {
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
@@ -7106,6 +7154,19 @@
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
+                    // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
+                    // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
+                    // where their share crosses a half.
+                    if (uMapMode > 0.5) {
+                        vec2 mo = vec2(1.2 / 600.0, 0.0);
+                        vec3 t0 = texture2D(map, vUv).rgb, t1 = texture2D(map, vUv + mo.xy).rgb, t2 = texture2D(map, vUv - mo.xy).rgb;
+                        vec3 t3 = texture2D(map, vUv + mo.yx).rgb, t4 = texture2D(map, vUv - mo.yx).rgb;
+                        float sh = mapShort(t0) + mapShort(t1) + mapShort(t2) + mapShort(t3) + mapShort(t4);
+                        float gn = mapGreen(t0) + mapGreen(t1) + mapGreen(t2) + mapGreen(t3) + mapGreen(t4);
+                        // close in (under about 0.3 m a pixel, round the green) the painted map's own brushwork reads as specks: there the
+                        // fairway's line fades out (its edge is plain anyway), the green keeps its own
+                        gMapEdge = max(fwidth(step(2.5, sh)) * smoothstep(0.22, 0.35, pxm), fwidth(step(2.5, gn)));
+                    }
                     // PAINTED SAND (2026-12): the sand was a flat pale lemon that glowed from the tee (the ground's extra saturation and the
                     // sun pulled the palette's pale beige toward yellow) with nothing painted in it. Now, only in how it is drawn (the map's
                     // sand colour, which the lie is read from, is untouched):
@@ -7410,7 +7471,13 @@
                 // (window.syncCloudShadows moves uCloudSh.xy). cloudShade and its tint come from terrain-shells.js CLOUD_SHADOW_GLSL,
                 // shared with the tufts and the surroundings so a shadow runs on over them. None on the moon, with the clouds off
                 // (?clouds=0) or when the sun is low (strength 0).
-                diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vTerrW.xz));
+                diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vTerrW.xz) * (1.0 - uMapMode));
+                // MAP MODE (the minimap, 2026-12): a little brighter and cleaner colours, and a dark line where the fairway and the green end
+                if (uMapMode > 0.5) {
+                    float mL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+                    diffuseColor.rgb = max(vec3(0.0), vec3(mL) + (diffuseColor.rgb - vec3(mL)) * 1.18) * 1.07;
+                    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, gMapEdge);
+                }
 
                 // --- BUILDER SPATIAL GRID & RANGE RINGS (zero extra tris) ---
                 if (uPlayMode < 0.5) {
@@ -10698,11 +10765,12 @@
         
         let wSpd = document.getElementById('minimap-wind-spd');
         let wArr = document.getElementById('minimap-wind-arr');
-        if(wSpd && wArr && window.aimTarget && window.ballMesh && window.ballMesh.visible) {
-            wSpd.innerText = Math.round(window.currentWindMph) + " MPH";
+        let wAim = window.aimTarget || (courseHoles[playingHoleIndex] && courseHoles[playingHoleIndex].flag);   // the flag until the player aims
+        if(wSpd && wArr && wAim && window.ballMesh && window.ballMesh.visible) {
+            wSpd.innerText = window.useMeters ? window.mmNum(window.currentWindMph * 0.44704) + " m/s" : Math.round(window.currentWindMph) + " mph";
             
-            let dX = window.aimTarget.x - window.ballMesh.position.x;
-            let dZ = window.aimTarget.z - window.ballMesh.position.z;
+            let dX = wAim.x - window.ballMesh.position.x;
+            let dZ = wAim.z - window.ballMesh.position.z;
             let aimAngleRad = Math.atan2(dX, -dZ); 
             
             let relWindRad = aimAngleRad - finalDirRad;
@@ -17735,6 +17803,8 @@ window.triggerExplosion = function(x, y, z) {
                     tracerPointsCount++;
                 }
             }
+            // the ground answers where the ball comes down: sand, grass, a splash (arcade-landing-fx.js; scenery only, the path is not changed)
+            if (window.LandingFx) window.LandingFx.scan(flightData.path, window._lastProcessedTick, newTick, speedMultiplier);
             window._lastProcessedTick = newTick + 1;
 
             // The tail of a fading style (Phantom) dims with the age of each vertex (5 ms per physics tick)
@@ -18731,8 +18801,8 @@ window.triggerExplosion = function(x, y, z) {
             renderer.setScissorTest(true);
             // Eftersom vi satt scissorTest = true förut, rensar detta bart minikartan!
             let oldClearColor = renderer.getClearColor(new THREE.Color());
-            renderer.setClearColor(0x0f172a, 1.0); // Mörkblå bakgrund
-            renderer.clear(true, true, false);
+            renderer.setClearColor(0x0f172a, 1.0);
+            renderer.clear(false, true, false);   // depth only: the copy covers the box, its rounded corners show the game behind
             
             let hole = courseHoles[playingHoleIndex];
             // Range mode: use aimTarget as virtual flag (no real flag exists)
@@ -18786,23 +18856,27 @@ window.triggerExplosion = function(x, y, z) {
                 minimapCamera.up.set(dir.x, 0, dir.z);
                 minimapCamera.lookAt(minimapCamera.position.x, 0, minimapCamera.position.z);
                 
-                // --- KARTA UI (Yards & Grader) ---
-                if (window.aimTarget) {
-                    let dX = window.aimTarget.x - window.ballMesh.position.x;
-                    let dZ = window.aimTarget.z - window.ballMesh.position.z;
+                // --- the map's texts: the aim's surface, the climb and the turn off the flag line (the aim is the flag until the player aims) ---
+                const mmAimNow = window.aimTarget || fv;
+                {
+                    let dX = mmAimNow.x - window.ballMesh.position.x;
+                    let dZ = mmAimNow.z - window.ballMesh.position.z;
                     let flatD = Math.sqrt(dX*dX + dZ*dZ);
-                    let dY = window.aimTarget.y - window.ballMesh.position.y;
-                    
-                    let degUp = (Math.atan2(dY, flatD) * 180 / Math.PI).toFixed(1);
-                    document.getElementById('minimap-updown').innerText = Math.abs(degUp) + (degUp >= 0 ? "° UP" : "° DN");
-                    
+                    let dY = mmAimNow.y - window.ballMesh.position.y;
+                    let degUp = Math.atan2(dY, flatD) * 180 / Math.PI;
+                    document.getElementById('minimap-updown').innerText = window.mmText('mm_' + (degUp >= 0 ? 'up' : 'down'), { d: window.mmNum(Math.abs(degUp)) });
                     // sideways turn of the aim away from the flag line
                     let mmRef = window.aimReference();
-                    if (mmRef && window.AimMath) document.getElementById('minimap-leftright').innerText = window.AimMath.formatOffset(window.AimMath.offsetFromFlagDeg(window.ballMesh.position, window.aimTarget, mmRef)).replace(/ R$/, ' RIGHT').replace(/ L$/, ' LEFT');
-                    
+                    if (mmRef && window.AimMath) {
+                        let off = window.AimMath.offsetFromFlagDeg(window.ballMesh.position, mmAimNow, mmRef);
+                        document.getElementById('minimap-leftright').innerText = Math.abs(off) < 0.05 ? window.mmText('mm_straight') : window.mmText(off > 0 ? 'mm_right' : 'mm_left', { d: window.mmNum(Math.abs(off)) });
+                    }
                     if (typeof localGetTerrainAt === 'function') {
-                        let surf = localGetTerrainAt(window.aimTarget.x, -window.aimTarget.z);
-                        if (surf) document.getElementById('minimap-lie-text').innerText = surf.type || 'Fairway';
+                        let surf = localGetTerrainAt(mmAimNow.x, -mmAimNow.z);
+                        if (surf) {
+                            document.getElementById('minimap-lie-text').innerText = window.surfaceLabel(surf.type);
+                            document.getElementById('minimap-lie-dot').style.background = window.surfaceColour(surf.type);
+                        }
                     }
                 }
             }
@@ -18819,46 +18893,53 @@ window.triggerExplosion = function(x, y, z) {
                 plane.material = window.minimapMat;
             }
             
-            // Ritning av Line Overlay (Ball -> Target -> Flag)
-            if (window.aimTarget && hole && hole.flag && document.getElementById('mm-line-1')) {
+            // The overlay (2026-12): the ball (white), the aim (yellow) and the flag (a red pennant), the lines ball -> aim (dashed) -> flag, and
+            // their distances in small pills. The aim is the flag until the player aims (it used to be empty then: no line, no distance on
+            // the tee). Aiming at the flag (within 1.5 m) shows one line and one distance, so the two labels no longer sit on each other.
+            if (hole && hole.flag && document.getElementById('mm-line-1')) {
                 let fv = new THREE.Vector3(hole.flag.x, hole.flag.y, hole.flag.z);
+                let aimV = window.aimTarget || fv;
+                let atFlag = Math.hypot(aimV.x - fv.x, aimV.z - fv.z) < 1.5;
                 let pB = window.ballMesh.position.clone().project(minimapCamera);
-                let pA = window.aimTarget.clone().project(minimapCamera);
+                let pA = aimV.clone().project(minimapCamera);
                 let pF = fv.clone().project(minimapCamera);
-                
-                // Transformera från NDS [-1, 1] till Pixel Coordinates [0, 220] & [0, 340]
                 let toX = (v) => (v.x * 0.5 + 0.5) * mapW;
                 let toY = (v) => (-v.y * 0.5 + 0.5) * mapH;
-                
-                let bx = toX(pB), by = toY(pB);
-                let ax = toX(pA), ay = toY(pA);
-                let fx = toX(pF), fy = toY(pF);
-                
-                document.getElementById('mm-line-1').setAttribute('x1', bx);
-                document.getElementById('mm-line-1').setAttribute('y1', by);
-                document.getElementById('mm-line-1').setAttribute('x2', ax);
-                document.getElementById('mm-line-1').setAttribute('y2', ay);
-                document.getElementById('mm-line-2').setAttribute('x1', ax);
-                document.getElementById('mm-line-2').setAttribute('y1', ay);
-                document.getElementById('mm-line-2').setAttribute('x2', fx);
-                document.getElementById('mm-line-2').setAttribute('y2', fy);
-                document.getElementById('mm-dot-target').setAttribute('cx', ax);
-                document.getElementById('mm-dot-target').setAttribute('cy', ay);
-                
+                let bx = toX(pB), by = toY(pB), ax = toX(pA), ay = toY(pA), fx = toX(pF), fy = toY(pF);
+                const set = function (id, at) { const e = document.getElementById(id); if (e) for (const k in at) e.setAttribute(k, at[k]); };
+                set('mm-line-1', { x1: bx, y1: by, x2: ax, y2: ay });
+                set('mm-line-2', atFlag ? { x1: -10, y1: -10, x2: -10, y2: -10 } : { x1: ax, y1: ay, x2: fx, y2: fy });
+                set('mm-dot-target', atFlag ? { cx: -10, cy: -10 } : { cx: ax, cy: ay });
+                set('mm-dot-ball', { cx: bx, cy: by });
+                set('mm-flag', { transform: 'translate(' + fx.toFixed(1) + ',' + fy.toFixed(1) + ')' });
+
                 let dT = document.getElementById('mm-dist-target');
                 let dF = document.getElementById('mm-dist-flag');
                 dT.style.display = 'block';
-                dF.style.display = 'block';
-                
-                dT.innerText = window.formatDistStr(window.ballMesh.position.distanceTo(window.aimTarget), 0);
-                dF.innerText = window.formatDistStr(window.aimTarget.distanceTo(fv), 0);
-                
-                dT.style.left = ((bx+ax)/2 + 20) + 'px';
-                dT.style.top = ((by+ay)/2) + 'px';
-                dF.style.left = ((ax+fx)/2 + 20) + 'px';
-                dF.style.top = ((ay+fy)/2) + 'px';
+                dF.style.display = atFlag ? 'none' : 'block';
+                dT.innerText = window.formatDistStr(window.ballMesh.position.distanceTo(aimV), 0);
+                dF.innerText = window.formatDistStr(aimV.distanceTo(fv), 0);
+                // beside the middle of each line, on the side away from it, kept inside the box
+                const place = function (el, x1, y1, x2, y2) {
+                    let mx = (x1 + x2) / 2, my = (y1 + y2) / 2, w = 14 + 6.6 * el.innerText.length;   // estimated: reading its width would lay the page out again every frame
+                    let lx = mx + 10;
+                    if (lx + w > mapW - 4) lx = mx - 10 - w;
+                    el.style.left = Math.max(4, lx) + 'px';
+                    el.style.top = Math.max(44, Math.min(mapH - 34, my)) + 'px';
+                };
+                place(dT, bx, by, ax, ay);
+                if (!atFlag) place(dF, ax, ay, fx, fy);
+                let mini = document.getElementById('mm-mini-dist');
+                if (mini) mini.innerText = window.formatDistStr(window.ballMesh.position.distanceTo(fv), 0);
             }
-            
+            // the header: the hole, its par and its length (the player's tee to the flag)
+            if (hole) {
+                let np = document.getElementById('minimap-hole-np'), ln = document.getElementById('minimap-hole-len');
+                if (np) np.innerText = window.mmText('mm_hole', { n: window.holeNumber(playingHoleIndex), p: hole.par || 4 });
+                let pl = window.players && window.players[window.activePlayerIndex], t = (pl && pl.teePosition) || (hole.tees && (hole.tees.yellow || hole.tees.white || hole.tees.red || hole.tees.black || hole.tees.range));
+                if (ln) ln.innerText = (t && hole.flag) ? '· ' + window.formatDistStr(Math.hypot(hole.flag.x - t.x, hole.flag.z - t.z), 0) : '';
+            }
+
             // The map is drawn into a picture of its own (a render target, 1.5x its size so the lines stay smooth) only when something on it
             // changed: its size, its framing (ball, flag), the aim (marker and line), the hole, putting, the slope view, at least once a second,
             // and about 20 times a second while the ball is in the air (the tracer). Every frame that picture is copied into the box. It used
@@ -18875,10 +18956,21 @@ window.triggerExplosion = function(x, y, z) {
             if (!mmc.quad) {
                 mmc.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
                 mmc.quadScene = new THREE.Scene();
-                mmc.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: mmc.rt.texture, depthTest: false, depthWrite: false, toneMapped: false }));
+                // the copy into the box, with rounded corners like the box's border (12 px): outside them the game's own picture shows
+                mmc.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+                    uniforms: { map: { value: mmc.rt.texture }, uSize: { value: new THREE.Vector2(220, 340) }, uR: { value: 11 } },
+                    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+                    fragmentShader: 'uniform sampler2D map; uniform vec2 uSize; uniform float uR; varying vec2 vUv;\n' +
+                        'void main() { vec2 p = vUv * uSize; vec2 q = min(p, uSize - p); vec2 c = max(vec2(uR) - q, 0.0);\n' +
+                        '  float d = length(c) - uR; if (q.x < uR && q.y < uR && d > 0.5) discard;\n' +
+                        '  gl_FragColor = vec4(texture2D(map, vUv).rgb, clamp(0.5 - d, 0.0, 1.0)); }',
+                    depthTest: false, depthWrite: false, transparent: true
+                }));
                 mmc.quadScene.add(mmc.quad);
             }
-            mmc.quad.material.map = mmc.rt.texture;
+            mmc.quad.material.uniforms.map.value = mmc.rt.texture;
+            mmc.quad.material.uniforms.uSize.value.set(mapW * renderer.getPixelRatio(), mapH * renderer.getPixelRatio());
+            mmc.quad.material.uniforms.uR.value = 11 * renderer.getPixelRatio();
             const r3 = function (v) { return v ? Math.round(v.x * 20) + ':' + Math.round(v.y * 20) + ':' + Math.round(v.z * 20) : '-'; };
             // two keys: what the player changed is drawn at once (size, aim, hole, putting, slope view); what follows the ball (the ball, the
             // framing) moves every frame in the air, so there it is drawn at most every 50 ms (else the map was drawn on every frame of a flight)
@@ -18892,6 +18984,14 @@ window.triggerExplosion = function(x, y, z) {
                 renderer.setScissorTest(false);
                 renderer.setClearColor(0x0f172a, 1.0);
                 renderer.clear(true, true, false);
+                // MAP MODE (2026-12): the map is drawn calm and clear, like a course guide: no cloud shadows, no painted rough patches or
+                // brush strokes, cleaner colours, and dark outlines round the fairway, the green, the bunkers and the water (uMapMode in the
+                // terrain shader; the ink uniform on for the bunker and water lines). Both are put back right after.
+                const mmU = window.terrainShaderUniforms, mmInk = window.inkUniform, mmInkWas = mmInk ? mmInk.value : 0;
+                const mmCs = window.cloudShadowUniform, mmCsWas = mmCs ? mmCs.value.z : 0;
+                if (mmU && mmU.uMapMode) mmU.uMapMode.value = 1;
+                if (mmInk) mmInk.value = 1;
+                if (mmCs) mmCs.value.z = 0;   // no cloud shadows on the map (the surroundings and the tufts too)
                 window.withFullProps(function () {   // from above a card is only a line: the minimap draws the models
                     if (window.RangeMarkers && window.RangeMarkers.withAllSigns) {
                         window.RangeMarkers.withAllSigns(courseHoles.map(function (h) { return h && h.teeMeshes && h.teeMeshes.range; }), function () { renderer.render(scene, minimapCamera); });
@@ -18899,6 +18999,9 @@ window.triggerExplosion = function(x, y, z) {
                         renderer.render(scene, minimapCamera);
                     }
                 });
+                if (mmU && mmU.uMapMode) mmU.uMapMode.value = 0;
+                if (mmInk) mmInk.value = mmInkWas;
+                if (mmCs) mmCs.value.z = mmCsWas;
                 renderer.setRenderTarget(null);
             }
             renderer.setViewport(mX, mY, mapW, mapH);
