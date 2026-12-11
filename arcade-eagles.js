@@ -138,8 +138,7 @@
         const t = now / 1000;
         const dt = lastT ? Math.min(0.1, t - lastT) : 0;
         lastT = t;
-        // hidden at the lowest graphics level
-        const lowest = root.AutoQuality && root.AutoQuality.level && root.AutoQuality.level() >= 5;
+        const lowest = lowestQuality();
         // the shared centre drifts after the ball (about a minute's lag)
         const bp = root.ballPos;
         if (bp && isFinite(bp.x)) {
@@ -187,11 +186,16 @@
         });
     }
 
+    // hidden at the lowest graphics level
+    function lowestQuality() { return !!(root.AutoQuality && root.AutoQuality.level && root.AutoQuality.level() >= 5); }
+
     function ensure() {
         const scene = root.G && root.G.scene;
         if (!scene || typeof THREE === 'undefined') return false;
         const w = String(root.ACTIVE_BIOME || 'GLOBAL');
         if (w !== world) build(scene, w);
+        // a hidden bird gets no onBeforeRender, so tick() cannot show it again: do it here once the quality is back up
+        else if (!lowestQuality()) birds.forEach(function (b) { b.obj.visible = true; });
         return true;
     }
 
