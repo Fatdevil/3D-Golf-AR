@@ -4880,6 +4880,14 @@
         crownShade: true, faceCards: true, cardSpin: true, keepColors: true,
         physics: {"type":"profile","height":5,"reach":5.064,"crownY":0.417,"trunk":{"r":0.246,"cx":0.253,"cz":-0.088,"h":0.417,"guessed":false},"slices":[{"y0":0,"y1":0.417,"r":0.246,"cx":0.253,"cz":-0.088},{"y0":0.417,"y1":0.833,"r":2.879,"cx":0.295,"cz":-2.165},{"y0":0.833,"y1":1.25,"r":4.061,"cx":0.36,"cz":-0.326},{"y0":1.25,"y1":1.667,"r":4.129,"cx":0.285,"cz":-0.296},{"y0":1.667,"y1":2.083,"r":4.221,"cx":0.361,"cz":-0.191},{"y0":2.083,"y1":2.5,"r":4.028,"cx":0.307,"cz":-0.207},{"y0":2.5,"y1":2.917,"r":3.995,"cx":-0.057,"cz":-0.101},{"y0":2.917,"y1":3.333,"r":4.062,"cx":0.09,"cz":-0.143},{"y0":3.333,"y1":3.75,"r":4.082,"cx":0.217,"cz":-0.14},{"y0":3.75,"y1":4.167,"r":3.884,"cx":0.213,"cz":-0.215},{"y0":4.167,"y1":4.583,"r":3.556,"cx":0.469,"cz":-0.26},{"y0":4.583,"y1":5,"r":1.4,"cx":0.212,"cz":-0.179}]}
     };
+    // A tall painted pine (2026-12-12, --species=toontallpine): about 28 m, the trunk bare to about 15 m and an open crown of flat
+    // pads high up, the parkland pine a ball near it cannot go over: round it, or low under the crown (the hitbox's crown starts high).
+    window.ASSET_REGISTRY.toon_tall_pine = {
+        icon: '🌲', name: 'Hög tall (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-tall-pine.glb?v=1', thumbnail: 'trees/toon-tall-pine-thumb.webp?v=1',
+        targetHeight: 28, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.46, createdAt: '2026-12-12', autoVeg: false, style: 'toon', evergreen: true,
+        crownShade: true, faceCards: true, cardSpin: true,
+        physics: {"type":"profile","height":28,"reach":7.39,"crownY":14,"trunk":{"r":0.466,"cx":-0.065,"cz":-0.13,"h":14,"guessed":false},"slices":[{"y0":0,"y1":2.333,"r":0.602,"cx":-0.124,"cz":-0.018},{"y0":2.333,"y1":4.667,"r":0.389,"cx":-0.121,"cz":-0.023},{"y0":4.667,"y1":7,"r":0.622,"cx":0.012,"cz":-0.269},{"y0":7,"y1":9.333,"r":0.543,"cx":-0.031,"cz":-0.266},{"y0":9.333,"y1":11.667,"r":0.386,"cx":-0.077,"cz":-0.038},{"y0":11.667,"y1":14,"r":0.297,"cx":-0.052,"cz":-0.165},{"y0":14,"y1":16.333,"r":5.898,"cx":-1.289,"cz":0.754},{"y0":16.333,"y1":18.667,"r":6.727,"cx":-0.221,"cz":-0.494},{"y0":18.667,"y1":21,"r":6.406,"cx":0.409,"cz":0.308},{"y0":21,"y1":23.333,"r":5.864,"cx":0.636,"cz":-0.483},{"y0":23.333,"y1":25.667,"r":5.451,"cx":0.345,"cz":-0.446},{"y0":25.667,"y1":28,"r":4.805,"cx":0.389,"cz":-1.442}]}
+    };
     // A painted palm and painted cacti (2026-12, --species=toonpalm / tooncactus / tooncactusb). The palm: the hybrid palm's curved trunk
     // with soft painted bands, a full crown of broad fronds, each a folded strip carrying a painted frond (big overlapping leaflets in
     // two flat tones, one outline round the whole frond, so it reads as one shape with a fingered edge), and coconuts under the crown;

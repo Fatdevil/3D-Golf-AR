@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red', 'tooncherry': 'toon-cherry', 'toondogwood': 'toon-dogwood', 'toonmaple': 'toon-maple',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red', 'tooncherry': 'toon-cherry', 'toondogwood': 'toon-dogwood', 'toonmaple': 'toon-maple', 'toontallpine': 'toon-tall-pine',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -2585,6 +2585,44 @@ FORM_DEF.update({
                       cards=lambda b, r: toon_dense_cards(b, r, density=22.0, size=(1.2, 1.5), depth_k=1.0, low_k=0.12, squash=0.72, under=0.8)),
 })
 
+# ─── a tall painted pine (--species=toontallpine → toon-tall-pine.glb, 2026-12-12) ────────────────────────────────────────────
+# The tall pine of a parkland course: about 28 m, a straight, slightly leaning trunk bare to about 15 m (a few dead stubs on it), and
+# an open, irregular crown of flat pads high up, so a ball near it cannot go over and has to go round, or low under the crown. The
+# pine's painted needles (render_pine_spray) and its orange-brown plated bark. The bare trunk is the point: the hitbox profile has a
+# thin trunk and the crown only from about 15 m up.
+def grow_tallpine(rnd):
+    T = Tubes()
+    H = 26.0
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.7
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.4)), Vector((0, 0, H * 0.75)) + lean * 0.5, Vector((0, 0, H)) + lean, 14)
+    T.add(trunk, [0.42 * (1 - 0.72 * (p.z / H)) * (1 + 0.45 * math.exp(-max(0, p.z) / 0.35)) for p in trunk], 6)
+    for k in range(5):                                   # dead stubs on the bare trunk
+        z = rnd.uniform(5.0, 14.0)
+        q = Vector((lean.x * z / H, lean.y * z / H, z))
+        a = rnd.uniform(0, 2 * math.pi)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.1, 0.2))).normalized()
+        T.add([q, q + d * rnd.uniform(0.5, 0.9)], [0.06, 0.025], 3, cap=False)
+    blobs = [(trunk[-1] + Vector((0, 0, 0.8)), 2.6)]
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(14):                                  # pads on branches out of the top: up and out, irregular, a full crown
+        z = 15.0 + 10.5 * (k + rnd.uniform(0, 0.7)) / 14
+        q = Vector((lean.x * z / H, lean.y * z / H, z))
+        a = a0 + k * 2.4 + rnd.uniform(-0.4, 0.4)
+        reach = (3.2 + rnd.uniform(0, 1.6)) * (1.0 - 0.4 * (z - 15.0) / 11.0)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        end = q + d * reach + Vector((0, 0, rnd.uniform(0.6, 1.3)))
+        T.add(bez(q, q + d * reach * 0.4 + Vector((0, 0, 0.5)), end - d * 0.3, end, 4), [0.12, 0.09, 0.06, 0.04, 0.02], 4, cap=False)
+        blobs.append((end + Vector((0, 0, 0.3)), rnd.uniform(2.1, 2.7)))
+        if rnd.random() < 0.6:                           # a second pad nearer the trunk: the crown closes up
+            blobs.append((q + d * reach * 0.45 + Vector((0, 0, 0.8)), rnd.uniform(1.8, 2.3)))
+    return T, blobs
+
+
+FORM_DEF.update({
+    'toontallpine': dict(render=render_pine_spray, grow=grow_tallpine, H=28.0,
+                         cards=lambda b, r: toon_dense_cards(b, r, density=11.0, size=(1.7, 2.1), depth_k=1.0, low_k=0.05, squash=0.55)),
+})
+
 def toon_bush_cards2(blobs, rnd):
     """The bush's masses filled as the lush tree's crown; nothing at the ground."""
     return toon_dense_cards(blobs, rnd, density=18.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45)
@@ -3114,6 +3152,7 @@ TOON_DEF = {
     'tooncherry': dict(render=render_cherry_spray, bark=make_toon_cherry_bark, H=7.0),
     'toondogwood': dict(render=render_dogwood_spray, bark=make_toon_grey_bark, H=6.0),
     'toonmaple': dict(render=render_maple_spray, bark=make_toon_grey_bark, H=6.0),
+    'toontallpine': dict(render=render_pine_spray, bark=make_toon_pine_bark, H=28.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 
@@ -3217,7 +3256,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, tooncherry, toondogwood, toonmaple, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, tooncherry, toondogwood, toonmaple, toontallpine, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
