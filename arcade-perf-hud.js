@@ -60,8 +60,8 @@
     function effectsText() {
         const w = window, out = [];
         const n = function (o, f) { try { return o ? f(o) : null; } catch (e) { return null; } };
-        const aq = n(w.AutoQuality, function (a) { return a.level ? a.level() + '/' + (a.LEVELS ? a.LEVELS.length : 5) : null; });
-        if (aq !== null) out.push((sv() ? 'nivå ' : 'level ') + aq);
+        const aq = n(w.AutoQuality, function (a) { return a.level ? (a.ultra && a.ultra() ? 'Ultra' : a.level() + '/' + (a.LEVELS ? a.LEVELS.length : 5)) : null; });
+        if (aq !== null) out.push(aq === 'Ultra' ? 'Ultra' : (sv() ? 'nivå ' : 'level ') + aq);
         const c = n(w.Clouds, function (o) { return o.count(); });
         if (c !== null) out.push((sv() ? 'moln ' : 'clouds ') + c);
         const e = n(w.Eagles, function (o) { return o.count(); });

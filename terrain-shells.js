@@ -264,7 +264,8 @@
     const CARDS = {
         LOW:  { radius: 20, density: 1.2 },
         MED:  { radius: 32, density: 2.0 },
-        HIGH: { radius: 50, density: 3.5 }
+        HIGH: { radius: 50, density: 3.5 },
+        ULTRA: { radius: 80, density: 3.5 }   // the automatic graphics' Ultra (a computer only): HIGH's tufts, further out
     };
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough): amount 0-600 % of the quality's density (0 = none on that class),
@@ -497,7 +498,8 @@
     const FLOWERS = {
         LOW:  { radius: 28, density: 1.0 },
         MED:  { radius: 42, density: 1.5 },
-        HIGH: { radius: 65, density: 2.0 }
+        HIGH: { radius: 65, density: 2.0 },
+        ULTRA: { radius: 100, density: 2.0 }
     };
     const FLOWER_CHUNK = 16;
     const FLOWER_AMOUNT_MIN = 0, FLOWER_AMOUNT_MAX = 3, FLOWER_SIZE_MIN = 0.5, FLOWER_SIZE_MAX = 2;
@@ -793,7 +795,18 @@
             const q = this.cardQuality !== 'AUTO' ? this.cardQuality : (_isMobile ? 'MED' : 'HIGH');
             // the automatic graphics level's cap (arcade-auto-quality.js): never above it, never turned on by it
             const order = ['LOW', 'MED', 'HIGH'], cap = this.cardCap;
-            return cap && order.indexOf(cap) >= 0 && order.indexOf(q) > order.indexOf(cap) ? cap : q;
+            const lv = cap && order.indexOf(cap) >= 0 && order.indexOf(q) > order.indexOf(cap) ? cap : q;
+            return lv === 'HIGH' && this.ultra && !_isMobile ? 'ULTRA' : lv;   // Ultra lifts HIGH only (a player's MED or LOW stays theirs)
+        }
+
+        // The automatic graphics' Ultra (arcade-auto-quality.js): the tufts and the flowers reach further out (CARDS / FLOWERS ULTRA)
+        setUltra(on) {
+            on = !!on;
+            if (on === !!this.ultra) return;
+            const c = this.cardLevel(), f = this.flowerLevel();
+            this.ultra = on;
+            if (this.cardLevel() !== c) this._clearCards();
+            if (this.flowerLevel() !== f) this._clearFlowers();
         }
 
         // The automatic graphics level's cap on the 2D grass (null: none). A new level means a new reach and density: the chunks go
@@ -1018,7 +1031,8 @@
         // the level: the automatic graphics level's 2D grass cap holds them down too; else MED on a phone, HIGH on a computer
         flowerLevel() {
             const order = ['LOW', 'MED', 'HIGH'], q = _isMobile ? 'MED' : 'HIGH', cap = this.cardCap;
-            return cap && order.indexOf(cap) >= 0 && order.indexOf(q) > order.indexOf(cap) ? cap : q;
+            const lv = cap && order.indexOf(cap) >= 0 && order.indexOf(q) > order.indexOf(cap) ? cap : q;
+            return lv === 'HIGH' && this.ultra ? 'ULTRA' : lv;
         }
 
         _clearFlowers() {

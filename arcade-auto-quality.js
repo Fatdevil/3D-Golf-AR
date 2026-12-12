@@ -8,6 +8,11 @@
  *   4  ground detail off, the 2D trees thinned to 60 %, the painted grass tufts at most LOW, the trees on the plate
  *      drawn as cards from 105 m instead of 150 m
  *   5  pixel ratio 1, the 2D trees at 40 %, the trees on the plate as cards from 75 m
+ *   Ultra (level 0, above 1; a computer only, golf_ultra = '0' turns it off): everything of level 1, and the painted world at its fullest:
+ *      the shadow map 4096 texels over 260 m (sharper, further out; setShadowUltra), the trees on the plate as 3D models out to 240 m
+ *      (far 1.6), the painted tufts out to 80 m and the flowers to 100 m (terrain-shells.js setUltra) and the outlines on (setInk; unless
+ *      the player has chosen them, golf_ink). It is reached as any step up (three smooth windows at level 1) and left as any step down;
+ *      a computer never starts there on its first run. More can be added: a lever in ULTRA and in applyUltra().
  * From level 4 a budget of pixels a frame too (maxPx: the 1440p count at 4, the 1080p count at 5; arcade-render-scale.js): a big screen (a 4K projector) is
  * drawn below its own resolution, at most down to half of it each way. A render scale the player has chosen (golf_render_scale) is theirs.
  * From level 3 the water's true mirror (HIGH, which draws the whole scene a second time) is capped at sky & glint (MED): a cap, like the
@@ -41,6 +46,8 @@
         { post: 'OFF', detail: false, pixel: 1.25,     maxPx: 2560 * 1440, veg: 0.6, cards: 'LOW', far: 0.7, water: 'MED' },
         { post: 'OFF', detail: false, pixel: 1,        maxPx: 1920 * 1080, veg: 0.4, cards: 'LOW', far: 0.5, water: 'MED' }
     ];
+    // Ultra: level 1 and the painted world at its fullest (the levers that only Ultra moves: ultra: true, applyUltra)
+    const ULTRA = { post: 'LOW', detail: true, pixel: Infinity, maxPx: Infinity, veg: 1, cards: null, far: 1.6, water: null, ultra: true };
     const WINDOW_MS = 3000, SETTLE_MS = 1500, HITCH_MS = 250, MIN_FRAMES = 5;
     const SLOW_MS = 1000 / 45, SMOOTH_MS = 1000 / 57, SMOOTH_P90 = 21, SMOOTH_WINDOWS = 3, BLOCK_MS = 60000;
 
@@ -56,13 +63,14 @@
     }
 
     // the decision after a window: { level, smooth, blocked } in, the same out (pure: the unit test drives it)
-    //   st.level      the current level (0-based)
+    //   st.level      the current level (0-based; -1 is Ultra)
+    //   st.min        the highest level it may step up to (-1 with Ultra allowed, else 0)
     //   st.smooth     smooth windows in a row
     //   st.blocked    level -> { until, tries }
     //   st.upAt       the last step up: the level it went to and the windows weighed since (to tell a failed try)
     // A window needs MIN_FRAMES frames to count (a few, so that a very slow device still steps down).
     function decide(st, s, now) {
-        const out = { level: st.level, smooth: st.smooth, blocked: Object.assign({}, st.blocked), upAt: st.upAt ? Object.assign({}, st.upAt) : null, changed: false };
+        const out = { level: st.level, min: st.min || 0, smooth: st.smooth, blocked: Object.assign({}, st.blocked), upAt: st.upAt ? Object.assign({}, st.upAt) : null, changed: false };
         if (!s || s.n < MIN_FRAMES) return out;
         if (out.upAt) out.upAt.windows = (out.upAt.windows || 0) + 1;
         if (s.mean > SLOW_MS) {
@@ -81,7 +89,7 @@
         }
         if (s.mean <= SMOOTH_MS && s.p90 <= SMOOTH_P90) {
             out.smooth++;
-            if (out.smooth >= SMOOTH_WINDOWS && out.level > 0) {
+            if (out.smooth >= SMOOTH_WINDOWS && out.level > out.min) {
                 const b = out.blocked[out.level - 1];
                 if (!b || now >= b.until) { out.upAt = { t: now, to: out.level - 1, windows: 0 }; out.level--; out.changed = true; out.smooth = 0; }
             }
@@ -96,11 +104,35 @@
     // a lever the player has set is theirs
     function locked() { return { post: stored('golf_post_q') !== null, detail: stored('golf_ground_detail') !== null, scale: stored('golf_render_scale') !== null }; }
 
-    let st = { level: 0, smooth: 0, blocked: {}, upAt: null };
+    let st = { level: 0, min: 0, smooth: 0, blocked: {}, upAt: null };
+    let mobile = false;
     let on = true, started = false, dts = [], last = 0, windowStart = 0, settleUntil = 0, lastStats = null;
 
+    function lv(level) { return level < 0 ? ULTRA : LEVELS[level]; }
+    // Ultra allowed: a computer, and not turned off (golf_ultra = '0', ?ultra=0; ?ultra=1 turns it back on)
+    function ultraAllowed() {
+        if (mobile) return false;
+        try {
+            const q = root.location ? root.location.search : '';
+            if (/[?&]ultra=0\b/.test(q)) store('golf_ultra', '0');
+            else if (/[?&]ultra=1\b/.test(q)) store('golf_ultra', null);
+        } catch (e) { /* no address */ }
+        return stored('golf_ultra') !== '0';
+    }
+    // the levers only Ultra moves (each a no-op when it is already so)
+    let ultraOn = null;
+    function applyUltra(v) {
+        if (v === ultraOn) return;
+        ultraOn = v;
+        if (typeof root.setShadowUltra === 'function') root.setShadowUltra(v); else root._shadowUltraPending = v;
+        if (root._terrainShells && typeof root._terrainShells.setUltra === 'function') root._terrainShells.setUltra(v); else root._grassUltraPending = v;
+        // the outlines: on in Ultra, unless the player has chosen (golf_ink); not remembered
+        if (stored('golf_ink') === null && typeof root.setInk === 'function') root.setInk(v, false);
+        else if (stored('golf_ink') === null) root._inkUltraPending = v;
+    }
+
     function apply(level) {
-        const L = LEVELS[level], lk = locked();
+        const L = lv(level), lk = locked();
         if (!lk.post && root.PostFX && root.PostFX.level() !== L.post) root.PostFX.setLevel(L.post, false);
         if (!lk.detail && typeof root.setGroundDetail === 'function') root.setGroundDetail(L.detail, false);
         if (root._autoPixelCap !== L.pixel || root._autoMaxPx !== L.maxPx) {
@@ -120,12 +152,14 @@
         root._autoCardFar = L.far;
         // the water's mirror: a cap on the player's choice (arcade-water.js may load after the first apply: then it reads _waterAutoCap)
         if (typeof root.setWaterAutoCap === 'function') root.setWaterAutoCap(L.water); else root._waterAutoCap = L.water;
-        store('golf_auto_q', String(level + 1));
+        applyUltra(!!L.ultra);
+        store('golf_auto_q', String(level + 1));   // ('0': Ultra)
         syncUI();
     }
 
     function setLevel(level, now) {
-        st.level = Math.max(0, Math.min(LEVELS.length - 1, level | 0));
+        st.min = ultraAllowed() ? -1 : 0;
+        st.level = Math.max(st.min, Math.min(LEVELS.length - 1, level | 0));
         apply(st.level);
         settleUntil = (now || 0) + SETTLE_MS; dts = []; windowStart = 0;
     }
@@ -144,7 +178,7 @@
         lastStats = stats(dts);
         dts = []; windowStart = 0;
         const next = decide(st, lastStats, now);
-        st = { level: next.level, smooth: next.smooth, blocked: next.blocked, upAt: next.upAt };
+        st = { level: next.level, min: st.min, smooth: next.smooth, blocked: next.blocked, upAt: next.upAt };
         if (next.changed) setLevel(st.level, now); else syncUI();
     }
 
@@ -157,9 +191,10 @@
 
     // the start: the stored level, else 1 on a computer and 2 on a phone; on unless the player turned it off
     function start(isMobile) {
+        mobile = !!isMobile;
         on = stored('golf_auto_q_on') !== '0';
         const saved = parseInt(stored('golf_auto_q'), 10);
-        setLevel(saved >= 1 && saved <= LEVELS.length ? saved - 1 : (isMobile ? 1 : 0), 0);
+        setLevel(saved >= 0 && saved <= LEVELS.length ? saved - 1 : (isMobile ? 1 : 0), 0);   // (0: Ultra, where it is allowed)
         if (!started && typeof root.requestAnimationFrame === 'function') { started = true; root.requestAnimationFrame(frame); }
     }
 
@@ -184,19 +219,36 @@
             const b = document.getElementById('auto-q-' + v), act = (v === '1') === on;
             if (b) { b.classList.toggle('is-active', act); b.setAttribute('aria-pressed', act ? 'true' : 'false'); }
         });
+        const ua = st.min < 0;
+        ['0', '1'].forEach(function (v) {
+            const b = document.getElementById('ultra-q-' + v), act = (v === '1') === ua;
+            if (b) { b.classList.toggle('is-active', act); b.setAttribute('aria-pressed', act ? 'true' : 'false'); }
+        });
+        const urow = document.getElementById('ultra-q-row');
+        if (urow) urow.style.display = mobile ? 'none' : '';
         const el = document.getElementById('auto-q-status');
         if (el) {
             const fps = lastStats ? Math.round(1000 / lastStats.mean) : null, lk = locked();
             const mine = (lk.post ? [tr('auto_q_mine_post', 'ljus & färg')] : []).concat(lk.detail ? [tr('auto_q_mine_detail', 'markdetalj')] : [])
                 .concat(lk.scale ? [tr('auto_q_mine_scale', 'upplösning')] : []);
-            el.textContent = tr('auto_q_level', 'Nivå') + ' ' + (st.level + 1) + '/' + LEVELS.length + (fps ? ' · ' + fps + ' fps' : '') +
+            el.textContent = (st.level < 0 ? tr('auto_q_ultra', 'Ultra') : tr('auto_q_level', 'Nivå') + ' ' + (st.level + 1) + '/' + LEVELS.length) + (fps ? ' · ' + fps + ' fps' : '') +
                 (on ? '' : ' · ' + tr('auto_q_off', 'låst')) + (mine.length ? ' · ' + tr('auto_q_mine', 'ditt val') + ': ' + mine.join(', ') : '');
         }
         if (root.RenderScale && root.RenderScale.syncUI) root.RenderScale.syncUI();
     }
 
+    // Ultra allowed or not (the panel's buttons): off leaves Ultra at once (to level 1); on lets the next smooth windows step up to it
+    function setUltraAllowed(v) {
+        store('golf_ultra', v ? null : '0');
+        st.blocked = {}; st.smooth = 0;
+        setLevel(v ? st.level : Math.max(0, st.level), root.performance ? root.performance.now() : 0);
+        syncUI();
+        return st.min < 0;
+    }
+
     root.AutoQuality = {
-        LEVELS: LEVELS, stats: stats, decide: decide,
+        LEVELS: LEVELS, ULTRA: ULTRA, stats: stats, decide: decide, setUltraAllowed: setUltraAllowed,
+        ultra: function () { return st.level < 0; }, ultraAllowed: function () { return st.min < 0; },
         start: start, setOn: setOn, setLevel: function (l) { setLevel(l - 1, root.performance ? root.performance.now() : 0); return st.level + 1; },
         level: function () { return st.level + 1; }, on: function () { return on; }, locked: locked,
         feed: feed, lastStats: function () { return lastStats; }, syncUI: syncUI

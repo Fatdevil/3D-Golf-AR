@@ -346,6 +346,14 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
 - `?contact=0` stänger av (sparas som `golf_contact`), `?contact=1` på igen. Av på AutoQualitys lägsta nivå. Inga extra trianglar eller ritanrop.
 - Tester: `tests/test_contact_shadows.js` och en kontroll i smoke-testet.
 
+## Ultra: den målade världen med max detalj (2026-12)
+- En nivå ovanför nivå 1 i den automatiska grafiken (`arcade-auto-quality.js`, `ULTRA`, internt nivå -1, `AutoQuality.level()` ger 0). Bara på dator. Nås som vilket steg upp som helst (tre mjuka fönster på nivå 1) och lämnas när det går trögt (då spärras Ultra en stund, som andra nivåer). En dator börjar aldrig i Ultra första gången.
+- Reglagen (`applyUltra`): skuggkartan 4096 texlar över 260 m (`window.setShadowUltra`, i stället för 2048 över 160 m), träden i 3D till 240 m (`far: 1.6`), grästuvorna till 80 m och blommorna till 100 m (`terrain-shells.js` `setUltra`, nivån `ULTRA` som bara lyfter HIGH) och konturerna på (`setInk(true, false)`, utom när spelaren valt själv i `golf_ink`).
+- Av/på: knappen *Ultra (dator)* under Automatisk grafik (dold på telefon), `?ultra=0` / `?ultra=1`, sparat som `golf_ultra = '0'` när den är av. Prestandamätaren visar "Ultra".
+- Fler saker läggs till som en rad i `ULTRA` och i `applyUltra()`.
+- Mätt i testwebbläsaren på referenshål 2: 3–15 % fler trianglar och upp till 22 fler ritanrop. Inte mätt på riktig hårdvara.
+- Test: avsnitt 5 i `tests/test_auto_quality.js`.
+
 ## Omgivningen i målad stil (2026-12)
 - Marken utanför den 600 m stora plattan (`window.surroundMat` i arcade.html) belyses nu som plattan: `TOON_GROUND` + `TOON_PARS_GLSL` och `TOON_LIGHT_GLSL` i stället för vanlig Lambert. Förut blev den ljusare och gulare än plattans ruff, med en synlig kant.
 - Gräsidor (`roughColor`, `fescueColor`) får plattans målade mark ovanpå: färgdrift, stora fält, torra och frodiga fläckar, penseldrag nära kameran, swardens -0,03 och mättnad ×1,15. Uniformen `grassSides` (E, S, W, N: 1 ruff, 0,6 djup ruff) sätts i `applySurroundColors`. Hav och andra sidor är som förut.

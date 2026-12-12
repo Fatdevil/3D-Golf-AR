@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=81"></script>
+<script src="i18n.js?v=82"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -37,8 +37,8 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=81"></script>
-<script src="arcade-perf-hud.js?v=4"></script>
+<script src="terrain-shells.js?v=82"></script>
+<script src="arcade-perf-hud.js?v=5"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=23"></script>
 <script src="arcade-clouds.js?v=6"></script>
@@ -52,7 +52,7 @@
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=3"></script>
 <script src="arcade-render-scale.js?v=2"></script>
-<script src="arcade-auto-quality.js?v=7"></script>
+<script src="arcade-auto-quality.js?v=8"></script>
 <script src="arcade-surround-veg.js?v=13"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
@@ -4110,6 +4110,12 @@
                 <div class="seg" style="margin-top:6px;"><button type="button" class="seg-btn" aria-pressed="false" id="auto-q-0" data-i18n="env_grass_opt_off" onclick="setAutoQuality(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="auto-q-1" data-i18n="env_grass_opt_on" onclick="setAutoQuality(true)">På</button></div>
                 <div id="auto-q-status" style="color:#64748b; font-size:9px; margin-top:4px;"></div>
                 <div data-i18n="env_auto_q_hint" style="color:#475569; font-size:8px; margin-top:2px; margin-bottom:8px;">Sänker ljus & färg, upplösning, markdetalj, 2D-träd och vattnets spegel när spelet går trögt, och höjer igen när det finns marginal. Ljus & färg och markdetalj som du själv väljer nedan rör den inte.</div>
+                <!-- Ultra (arcade-auto-quality.js, a computer only): the level above 1, the painted world at its fullest; reached when there is room -->
+                <div id="ultra-q-row" style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_ultra_label" style="color:#94a3b8; font-size:9px; font-weight:bold;">Ultra (dator)</span></div>
+                    <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-0" data-i18n="env_grass_opt_off" onclick="AutoQuality.setUltraAllowed(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-1" data-i18n="env_grass_opt_on" onclick="AutoQuality.setUltraAllowed(true)">På</button></div>
+                    <div data-i18n="env_ultra_hint" style="color:#475569; font-size:8px; margin-top:2px;">Över nivå 1 när datorn har marginal: skarpare skuggor längre ut, träd i 3D längre bort, gräs och blommor längre ut och konturer på.</div>
+                </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
                 </div>
@@ -6488,6 +6494,19 @@
     dirLight.shadow.camera.far = 600;
     scene.add(dirLight);
     scene.add(dirLight.target);
+    // ULTRA (the automatic graphics' level above 1, a computer only: arcade-auto-quality.js): a shadow map of 4096 texels over 260 m, so the
+    // shadows reach further out over the hole and are sharper (6.3 cm a texel, 8 cm before). The map is made again at the new size.
+    window.setShadowUltra = function (on) {
+        const size = on ? 4096 : 2048, half = on ? 130 : SHADOW_HALF, sh = dirLight.shadow, cam = sh.camera;
+        if (sh.mapSize.width === size && cam.right === half) return false;
+        sh.mapSize.set(size, size);
+        cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half;
+        cam.updateProjectionMatrix();
+        if (sh.map) { sh.map.dispose(); sh.map = null; }
+        renderer.shadowMap.needsUpdate = true;
+        return true;
+    };
+    if (window._shadowUltraPending !== undefined) { window.setShadowUltra(window._shadowUltraPending); delete window._shadowUltraPending; }
     // The shadow map is drawn only when something that casts a shadow can have moved (it used to be drawn on every render, the minimap's too):
     // the centre or the sun moved, the ball moved, the ball is in the air, while building (anything can be edited), and at least twice a second.
     renderer.shadowMap.autoUpdate = false;
@@ -6834,6 +6853,12 @@
             if (b) window.segPress(b, (v === '1') === !!on);
         });
     };
+    // the automatic graphics' Ultra turned the outlines on before setInk existed (arcade-auto-quality.js applyUltra): unless the player chose
+    if (window._inkUltraPending !== undefined) {
+        let mine = null; try { mine = localStorage.getItem('golf_ink'); } catch (e) { /* storage blocked */ }
+        if (mine === null && !/[?&]ink=[01]\b/.test(location.search)) window.setInk(window._inkUltraPending, false);
+        delete window._inkUltraPending;
+    }
 
     // THE MOUNTAINS (the terrain shader): the biome's rock colour and whether its ledges carry snow. A biome config may give its own
     // (mtnRockColor); the moon has none (its rough is regolith). Called with the ground detail's colours (every frame, cheap: a key).
@@ -7839,7 +7864,8 @@
     // === GRASS: the painted tufts and the flowers around the camera (terrain-shells.js) ===
     if (window.TerrainShellManager) {
         window._terrainShells = new TerrainShellManager(planeGeo, plane, scene, mapTex, null, waterTex);
-        if (window._grassCardCapPending !== undefined) { window._terrainShells.setCardCap(window._grassCardCapPending); delete window._grassCardCapPending; }   // the automatic graphics level's 2D grass cap, set before the shells existed
+        if (window._grassCardCapPending !== undefined) { window._terrainShells.setCardCap(window._grassCardCapPending); delete window._grassCardCapPending; }
+        if (window._grassUltraPending !== undefined) { window._terrainShells.setUltra(window._grassUltraPending); delete window._grassUltraPending; }   // the automatic graphics' Ultra, set before the shells existed   // the automatic graphics level's 2D grass cap, set before the shells existed
     }
 
     // === TERRAIN CHUNKING: Split into 8x8 frustum-culled chunks with distance LOD ===
