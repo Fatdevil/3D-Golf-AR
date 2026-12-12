@@ -21,7 +21,7 @@
         float windLean(vec2 xz) {
             float along = dot(xz, uWindDir), across = dot(xz, vec2(-uWindDir.y, uWindDir.x));
             float g = sin(along * 0.18 - uTime * 2.2) * 0.6 + sin(along * 0.07 + across * 0.05 - uTime * 1.3) * 0.4;
-            return uWindStr * (0.55 + 0.45 * g);
+            return uWindStr * max(0.05, 0.5 + 0.6 * g);   // WIND WAVES (2026-12): a bigger swing between the gust and the lull, so the waves read
         }
         // ULTRA (the automatic graphics' level above 1, a computer only): the gust as 0..1 (where a wave of wind is passing), for the
         // sheen that rolls over the rough, and each tuft's own flutter
@@ -151,20 +151,43 @@
             // wet card is moved out of the picture (all its corners, so no pixel of it is drawn); without vertex textures, per pixel below
             if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
             #endif
-            float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
+            // CLUMPS (2026-12): the tufts grow in clumps of 2-4 m, as real unkempt grass does: a clump's tufts share a height, a lean (drawn
+            // toward the clump's middle and tipped one way) and a tint, so a patch of rough is not an even mat. Each tuft finds its clump
+            // as the nearest of the 3x3 jittered cell centres around it (a cheap Voronoi); no extra triangles, a few sums per corner.
+            vec2 clCell = floor(iBase.xz / 2.8), clC = vec2(0.0); float clD = 1e9, clId = 0.0;
+            for (int cy = -1; cy <= 1; cy++) for (int cx = -1; cx <= 1; cx++) {
+                vec2 cc = clCell + vec2(float(cx), float(cy));
+                vec2 cp = (cc + 0.2 + 0.6 * vec2(gdHash(cc), gdHash(cc + 17.3))) * 2.8;
+                float d = dot(cp - iBase.xz, cp - iBase.xz);
+                if (d < clD) { clD = d; clC = cp; clId = gdHash(cc + 41.7); }
+            }
+            vec2 clTo = clC - iBase.xz;
+            float clR = sqrt(clD);
+            float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
+            float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
             float bend = windLean(iBase.xz) * t * t * h;
             wp.xz += uWindDir * bend;
-            wp.y -= 0.5 * bend * bend / max(h, 0.01);
+            // the clump's lean: the rim's tufts tip in toward the middle (the pull), and the whole clump a little one way (its own)
+            float clA = gdHash(vec2(clId, 3.1)) * 6.2832;
+            vec2 clLean = (clR > 0.01 ? clTo / clR : vec2(0.0)) * 0.32 * clEdge + vec2(cos(clA), sin(clA)) * 0.14;
+            wp.xz += clLean * t * t * h;
+            float bendAll = length(uWindDir * bend + clLean * t * t * h);
+            wp.y -= 0.5 * bendAll * bendAll / max(h, 0.01);
             // ULTRA: each tuft flutters on its own (a quick sway across the wind, its own phase), more in a gust; and the gust's sheen
+            // WIND WAVES (2026-12): the gust's light wave rolls over the rough at every level (a leaning blade shows its lighter side),
+            // stronger in Ultra; Ultra adds each tuft's own flutter
             vGust = 0.0;
-            if (uGrassUltra > 0.5 && uWindStr > 0.0) {
-                float gu = windGust(iBase.xz), ph = gdHash(iBase.xz * 0.37) * 6.2832;
-                float fl = sin(uTime * (5.5 + 2.0 * gdHash(iBase.zx)) + ph) * (0.05 + 0.25 * uWindStr) * (0.5 + 0.5 * gu) * t * t * h;
-                wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl;
-                vGust = gu * min(1.0, uWindStr * 3.0);
+            if (uWindStr > 0.0) {
+                float gu = windGust(iBase.xz);
+                vGust = gu * min(1.0, uWindStr * 3.0) * (uGrassUltra > 0.5 ? 1.0 : 0.7);
+                if (uGrassUltra > 0.5) {
+                    float ph = gdHash(iBase.xz * 0.37) * 6.2832;
+                    float fl = sin(uTime * (5.5 + 2.0 * gdHash(iBase.zx)) + ph) * (0.05 + 0.25 * uWindStr) * (0.5 + 0.5 * gu) * t * t * h;
+                    wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl;
+                }
             }
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
@@ -180,7 +203,7 @@
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
-            vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
+            vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
@@ -258,7 +281,8 @@
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
                 float inkW = a.b * 0.75 * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
-                tip *= 1.0 + vGust * 0.16 * smoothstep(0.35, 1.0, vT);   // ULTRA: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip *= 1.0 + vGust * 0.24 * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
@@ -278,6 +302,7 @@
             col = mix(col, straw, a.g * (1.0 - step(0.001, vFesDry)));
             col = mix(col, uFesLinks.rgb * mix(0.78, 1.12, a.r), min(1.0, clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry * 1.3));
             col = mix(col, vCol * vec3(0.6, 0.64, 0.52), a.b * 0.7 * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist)));
+            col *= 1.0 + vGust * 0.2 * smoothstep(0.3, 1.0, vT);        // WIND WAVES
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour
             vec3 light = uAmbColor + uDirColor * max(0.0, uLightDir.y * 0.8 + 0.2);
             // alpha 1: the page canvas is transparent (alpha: true), a softer alpha would let the page show through the blade edges
