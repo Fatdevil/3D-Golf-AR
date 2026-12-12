@@ -354,6 +354,10 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
 - Fler saker läggs till som en rad i `ULTRA` och i `applyUltra()`.
 - Mätt i testwebbläsaren på referenshål 2: 3–15 % fler trianglar och upp till 22 fler ritanrop. Inte mätt på riktig hårdvara.
 - Test: avsnitt 5 i `tests/test_auto_quality.js`.
+- Tredje omgången (2026-12-12): målat djup och tak på bildfrekvensen.
+  - Målat djup (`arcade-painted-depth.js`, laddas direkt efter three.js): fog-chunken byts en gång vid start. Positiv `fogFar` ger vanlig linjär dimma exakt som förut; negativ ger samma dimma med målat djup före: från 60 m tappar färgen styrka, går mot en kall variant av luftens färg och skuggorna lyfts (upp till 75 % vid 0,7 × fogFar). `PaintedDepth.begin/end(scene)` vänder tecknet bara runt huvudbilden, så minikartan, vattenspegeln och koden som läser `scene.fog` aldrig ser det. Av på månen, utan målad luft och i tjock dimma. Ultra slår på (`applyUltra`, `_depthUltraPending`); `?depth=1/0` tvingar.
+  - Tak på bildfrekvensen (`arcade-fps-cap.js`): ritar var k:e skärmuppdatering, k = floor(skärmfrekvens / tak + 0,1), minst 1, så bilderna kommer jämnt (144 Hz → var 2:a = 72/s, 120 → 60, 240 → 60; 60–90 Hz som förut). Skärmfrekvensen mäts ur de korta (överhoppade) intervallen. Val `golf_fps` '60' (standard), '30', '0' (skärmens); `?fps=` för besöket. Knappar `fps-cap-30/60/0` i grafikpanelen. AutoQuality väger intervallen mellan ritade bilder (`_renderAt`) när k > 1, så en långsam bild inte döljs av de billiga överhoppade.
+  - Tester: `tests/test_fps_depth.js`.
 
 ## Omgivningen i målad stil (2026-12)
 - Marken utanför den 600 m stora plattan (`window.surroundMat` i arcade.html) belyses nu som plattan: `TOON_GROUND` + `TOON_PARS_GLSL` och `TOON_LIGHT_GLSL` i stället för vanlig Lambert. Förut blev den ljusare och gulare än plattans ruff, med en synlig kant.

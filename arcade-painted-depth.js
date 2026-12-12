@@ -1,0 +1,81 @@
+/*
+ * arcade-painted-depth.js: the painted depth (Ultra). The far world melts into the air the way a landscape painting does: past
+ * the near ground the colours lose some of their strength, turn toward a cool version of the air's colour and their shadows
+ * lift, more and more with the distance, before the ordinary fog takes them into the horizon. The ball, the green near the
+ * player and the ground around them keep their full colour.
+ *
+ * How: three.js's fog chunk (THREE.ShaderChunk.fog_fragment) is changed once, at the load, before any material is compiled
+ * (this file loads right after three.min.js). The changed chunk reads the sign of fogFar: positive, the fog is the ordinary
+ * linear fog, exactly as before; negative, the same fog with the painted depth before it. begin(scene) turns the scene fog's
+ * far negative just for the main picture and end(scene) turns it back, so nothing else (the minimap, the water's mirror, the
+ * code that reads scene.fog) ever sees the sign. It costs a few instructions a pixel and nothing else: no texture, no pass.
+ *
+ * Off on the moon (no air), without the painted air (paintedAirOn), and when mist is thick (the mist is its own air).
+ * Ultra turns it on (arcade-auto-quality.js, applyUltra: PaintedDepth.set). ?depth=1 / ?depth=0 forces it on or off (tests).
+ */
+(function (root) {
+    'use strict';
+    var THREE = root.THREE;
+    var patched = false;
+    var on = !!root._depthUltraPending;
+    var flipped = false;
+    var forced = null;
+
+    var PAINT = [
+        '\t\tfloat fogFarA = abs( fogFar );',
+        '\t\tfloat fogFactor = smoothstep( fogNear, fogFarA, fogDepth );',
+        '\t\tif ( fogFar < 0.0 ) {',
+        '\t\t\t// the painted depth: from 60 m the colour softens, cools toward the air and its shadows lift',
+        '\t\t\tfloat dp = 0.75 * smoothstep( 60.0, max( 200.0, fogFarA * 0.7 ), fogDepth );',
+        '\t\t\tvec3 air = fogColor * vec3( 0.90, 0.97, 1.10 );',
+        '\t\t\tfloat lum = dot( gl_FragColor.rgb, vec3( 0.299, 0.587, 0.114 ) );',
+        '\t\t\tvec3 soft = mix( vec3( lum ), gl_FragColor.rgb, 0.55 );',
+        '\t\t\tsoft = mix( soft, air, 0.28 );',
+        '\t\t\tsoft = max( soft, air * 0.32 );',
+        '\t\t\tgl_FragColor.rgb = mix( gl_FragColor.rgb, soft, dp );',
+        '\t\t}'
+    ].join('\n');
+
+    function patch() {
+        if (!THREE || !THREE.ShaderChunk || typeof THREE.ShaderChunk.fog_fragment !== 'string') return false;
+        var src = THREE.ShaderChunk.fog_fragment;
+        var line = 'float fogFactor = smoothstep( fogNear, fogFar, fogDepth );';
+        if (src.indexOf(line) < 0) return false;
+        THREE.ShaderChunk.fog_fragment = src.replace('\t\t' + line, PAINT).replace(line, PAINT);
+        return true;
+    }
+    patched = patch();
+
+    try {
+        var q = new URLSearchParams(root.location ? root.location.search : '').get('depth');
+        if (q === '1') forced = true; else if (q === '0') forced = false;
+    } catch (e) { /* no address */ }
+
+    function active() { return forced !== null ? forced : on; }
+
+    // whether the main picture gets the painted depth now
+    function wanted(scene) {
+        if (!patched || !active() || !scene || !scene.fog || !(scene.fog.far > 0) || scene.fog.isFogExp2) return false;
+        if (root.ACTIVE_BIOME === 'MOON') return false;
+        if (typeof root.paintedAirOn === 'function' && !root.paintedAirOn()) return false;
+        if ((root._mistAmt || 0) > 0.6) return false;
+        return true;
+    }
+
+    root.PaintedDepth = {
+        patched: function () { return patched; },
+        set: function (v) { on = !!v; return active(); },
+        on: active,
+        wanted: wanted,
+        begin: function (scene) {
+            flipped = wanted(scene);
+            if (flipped) scene.fog.far = -scene.fog.far;
+            return flipped;
+        },
+        end: function (scene) {
+            if (flipped && scene && scene.fog && scene.fog.far < 0) scene.fog.far = -scene.fog.far;
+            flipped = false;
+        },
+        PAINT: PAINT
+    };
+})(typeof window !== 'undefined' ? window : this);
