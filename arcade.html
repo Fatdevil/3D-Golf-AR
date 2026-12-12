@@ -4685,7 +4685,7 @@
     // (arcade-surround-veg.js) leaves it out, a style of its own does not belong in a realistic forest; it is used when picked or placed.
     window.ASSET_REGISTRY.toon_oak = {
         icon: '🌳', name: 'Ek (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-oak.glb?v=8', thumbnail: 'trees/toon-oak-thumb.webp?v=8',
-        ultraFile: 'trees/toon-oak-ultra.glb?v=1',   // Ultra's near trees: the heavy version (--detail=ultra), see ULTRA NEAR TREES
+        ultraFile: 'trees/toon-oak-ultra.glb?v=2',   // Ultra's near trees: the heavy version (--detail=ultra), see ULTRA NEAR TREES
         targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-05', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true, cardSpin: true,
         physics: {"type":"profile","height":11,"reach":9.534,"crownY":1.833,"trunk":{"r":0.38,"cx":0.036,"cz":-1.68,"h":3.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.917,"r":1.071,"cx":0.143,"cz":-1.655},{"y0":0.917,"y1":1.833,"r":0.41,"cx":0.117,"cz":-1.665},{"y0":1.833,"y1":2.75,"r":3.559,"cx":-2.239,"cz":0.55},{"y0":2.75,"y1":3.667,"r":4.471,"cx":-2.423,"cz":1.067},{"y0":3.667,"y1":4.583,"r":6.54,"cx":-0.959,"cz":0.611},{"y0":4.583,"y1":5.5,"r":7.39,"cx":-0.87,"cz":-0.266},{"y0":5.5,"y1":6.417,"r":8.077,"cx":-0.857,"cz":-0.12},{"y0":6.417,"y1":7.333,"r":8.386,"cx":-0.845,"cz":-0.001},{"y0":7.333,"y1":8.25,"r":8.386,"cx":-0.822,"cz":-0.089},{"y0":8.25,"y1":9.167,"r":8.153,"cx":-0.997,"cz":-0.316},{"y0":9.167,"y1":10.083,"r":6.904,"cx":0.303,"cz":-2.612},{"y0":10.083,"y1":11,"r":6.127,"cx":0.43,"cz":-3.243}]}
@@ -10045,7 +10045,7 @@
     // Each frame before the main picture: models near the camera, cards far away (play and test mode only)
     // === ULTRA NEAR TREES ===
     // In Ultra the trees nearest the camera (within ULTRA_NEAR_R) are drawn with the type's heavy version (registry ultraFile: the toon
-    // oak's toon-oak-ultra.glb, the same tree with rounder tubes and 4.5 x the crown cards, about 11 700 triangles instead of 4 400).
+    // oak's toon-oak-ultra.glb, the same tree with rounder tubes and a crown of more lumps, about 8 000 triangles instead of 4 400).
     // The heavy model is loaded only in Ultra, never on a phone. It takes the ordinary model's place and scale (the same tree in the same
     // frame in Blender) and clones of its materials (the same tint, light, cards, wind; a define NEAR_TIER sets them apart), and gets
     // the cards' and crown's attributes as the ordinary one does (addCrownShade, addFaceCards).

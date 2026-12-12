@@ -27,7 +27,7 @@ for a in argv:
         SPECIES = a.split('=', 1)[1]
 # --detail=ultra (or TREE_DETAIL=ultra): the heavy version for Ultra's near trees (2026-12, the toon oak only so far): the same tree
 # (same seed, trunk, branches and crown masses, so the swap at the near distance shows no jump) with rounder tubes and a crown of
-# 4.5 times as many, smaller cards. Written as <name>-ultra.glb; the game uses it only for the trees nearest the camera in Ultra.
+# more lumps (the cards their ordinary size). Written as <name>-ultra.glb; the game uses it only for the trees nearest the camera in Ultra.
 DETAIL = os.environ.get('TREE_DETAIL', '')
 for a in argv:
     if a.startswith('--detail='):
@@ -49,7 +49,12 @@ if ULTRA:
         raise SystemExit('--detail=ultra is made for the toon oak only (--species=toonoak)')
     NAME += '-ultra'
 ULTRA_RING = 2 if ULTRA else 1          # the heavy version: twice as many sides round every tube (trunk, limbs, branches, outline)
-ULTRA_CARDS = (4.5, 0.5) if ULTRA else (1.0, 1.0)   # ... and 4.5 times as many crown cards, each at half the size
+# ... and a crown of more lumps, not finer cards (2026-12-12: 4.5 x the cards at half the size read as fine green noise and lost the
+# painted masses): the same masses and their first five outer lumps, then ULTRA_LUMPS more round the outside; the cards keep their
+# size, a little denser (ULTRA_DENSITY) so the lumps close up, and the shade inside the crown deeper (ULTRA_DEPTH: depth_k, low_k)
+ULTRA_LUMPS = 12 if ULTRA else 0
+ULTRA_DENSITY = 1.35 if ULTRA else 1.0
+ULTRA_DEPTH = (1.5, 0.13) if ULTRA else (1.1, 0.09)
 
 
 def srgb2lin(c):
@@ -1948,14 +1953,17 @@ def toon_oak_cards2(tips, rnd):
     blobs = toon_oak_masses(tips, rnd)
     cc = sum((c for c, r in blobs), Vector()) / len(blobs)
     extra = []
-    for k in range(5):
+    for k in range(5 + ULTRA_LUMPS):
         c, r = blobs[rnd.randrange(len(blobs))]
         d = c - cc
         d = Vector((d.x + rnd.uniform(-1, 1), d.y + rnd.uniform(-1, 1), abs(d.z) * 0.6 + rnd.uniform(-0.6, 1.2))).normalized()
-        extra.append((c + d * r * rnd.uniform(0.7, 0.85), rnd.uniform(1.3, 1.8)))
-    # (the heavy Ultra version: more, smaller cards in the same masses; the masses come first and use rnd the same way)
-    dk, sk = ULTRA_CARDS
-    return toon_dense_cards(blobs + extra, rnd, density=18.0 * dk, size=(1.55 * sk, 1.95 * sk), depth_k=1.1, low_k=0.09)
+        if k >= 5:
+            # (the heavy Ultra version's extra lumps: smaller, and only on the upper half and the sides, so the outline gets bumpier
+            # where the light falls without the crown hanging lower over the trunk)
+            d = Vector((d.x, d.y, max(0.15, d.z))).normalized()
+        extra.append((c + d * r * rnd.uniform(0.7, 0.85), rnd.uniform(1.3, 1.8) * (1.0 if k < 5 else 0.7)))
+    dk, lk = ULTRA_DEPTH
+    return toon_dense_cards(blobs + extra, rnd, density=18.0 * ULTRA_DENSITY, size=(1.55, 1.95), depth_k=dk, low_k=lk)
 
 
 def toon_leaf_cards2(blobs, rnd):

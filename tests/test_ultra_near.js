@@ -15,14 +15,14 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
     const light = fs.readFileSync(path.join(root, 'trees', 'toon-oak.glb'));
     const rh = await G.check(heavy, { kind: 'treeUltra' }), rl = await G.check(light, {});
     check('within its own budget (treeUltra)', rh.verdict !== 'fail');
-    check('between 8 000 and 14 000 triangles, well over the ordinary oak', rh.facts.triangles >= 8000 && rh.facts.triangles <= 14000 && rh.facts.triangles > rl.facts.triangles * 2);
+    check('between 6 000 and 14 000 triangles, well over the ordinary oak', rh.facts.triangles >= 6000 && rh.facts.triangles <= 14000 && rh.facts.triangles > rl.facts.triangles * 1.5);
     check('the same parts (crown, bark, outline) as the ordinary oak', rh.facts.meshes === 3 && rh.facts.meshes === rl.facts.meshes && rh.facts.materials === rl.facts.materials);
     check('the Ultra budget counts the near trees only (30)', G.PROFILES.treeUltra && G.PROFILES.treeUltra.instances === 30);
     const cg = read('tools/check-glb.js');
     check('check-glb takes <name>-ultra.glb as treeUltra', /-ultra\\\.glb\$\/i\.test\(f\)/.test(cg) && cg.indexOf("kind: 'treeUltra'") > 0);
     const py = read('tools/trees/build_hybrid_tree.py');
     check('the build script has --detail=ultra for the toon oak', py.indexOf("ULTRA = DETAIL == 'ultra'") > 0 && py.indexOf("NAME += '-ultra'") > 0);
-    check('the ordinary oak is built as before (the switch off changes nothing)', py.indexOf('ULTRA_RING = 2 if ULTRA else 1') > 0 && py.indexOf('ULTRA_CARDS = (4.5, 0.5) if ULTRA else (1.0, 1.0)') > 0);
+    check('the ordinary oak is built as before (the switch off changes nothing)', py.indexOf('ULTRA_RING = 2 if ULTRA else 1') > 0 && py.indexOf('ULTRA_LUMPS = 12 if ULTRA else 0') > 0 && py.indexOf('ULTRA_DENSITY = 1.35 if ULTRA else 1.0') > 0);
 
     console.log('The game');
     const html = read('arcade.html');
