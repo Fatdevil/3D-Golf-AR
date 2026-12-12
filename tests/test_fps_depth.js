@@ -50,6 +50,41 @@ console.log('Frame-rate cap');
     check('an odd ?fps is ignored', s3.ctx.FpsCap.cap() === 60);
 }
 
+{
+    // the buttons show the choice the panel's way (is-active, aria-pressed)
+    const els = {};
+    const mk = (id) => { const cls = new Set(); const at = {}; return els[id] = { id: id, classList: { toggle: (c, on) => { if (on) cls.add(c); else cls.delete(c); }, has: (c) => cls.has(c) }, setAttribute: (k, v) => { at[k] = v; }, at: at }; };
+    ['fps-cap-0', 'fps-cap-30', 'fps-cap-60'].forEach(mk);
+    const { ctx } = sandbox('');
+    ctx.document = { readyState: 'complete', getElementById: (id) => els[id] || null };
+    vm.runInContext(read('arcade-fps-cap.js'), ctx);
+    check('the default 60 shows as chosen', els['fps-cap-60'].classList.has('is-active') && els['fps-cap-60'].at['aria-pressed'] === 'true' && els['fps-cap-30'].at['aria-pressed'] === 'false');
+    ctx.FpsCap.set(30);
+    check('a new choice moves the mark', els['fps-cap-30'].classList.has('is-active') && !els['fps-cap-60'].classList.has('is-active'));
+}
+
+console.log('The automatic quality under the cap');
+{
+    const { ctx } = sandbox('');
+    ctx.navigator = { userAgent: 'desktop' };
+    vm.runInContext(read('arcade-auto-quality.js'), ctx);
+    const A = ctx.AutoQuality;
+    const r60 = 1000 / 60, late30 = 2 * r60 - r60;
+    check('a picture on time under a 30 cap weighs one refresh', Math.abs(A.capped(2 * r60, late30) - r60) < 1e-9);
+    check('a missed refresh counts in full', Math.abs(A.capped(3 * r60, late30) - 2 * r60) < 1e-9);
+    check('no cap: as measured', A.capped(25, 0) === 25);
+    // three windows of a steady 30 cap on a 60 Hz screen: no step down
+    let st = { level: 1, min: 0, smooth: 0, blocked: {} };
+    const win = [];
+    for (let i = 0; i < 90; i++) win.push(A.capped(2 * r60, late30));
+    for (let w = 0; w < 3; w++) st = Object.assign(st, A.decide(st, A.stats(win.slice()), 10000 * (w + 1)));
+    check('a steady 30 cap is not taken for slowness', st.level <= 1);
+    // a 30 cap that cannot hold 30 (every picture 3 refreshes): steps down
+    const slow = []; for (let i = 0; i < 90; i++) slow.push(A.capped(3 * r60, late30) + 6);
+    const d = A.decide({ level: 1, min: 0, smooth: 0, blocked: {} }, A.stats(slow), 10000);
+    check('but a 30 cap that misses refreshes steps down', d.level === 2);
+}
+
 console.log('Painted depth');
 {
     let THREE = null;

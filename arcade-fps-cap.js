@@ -7,7 +7,9 @@
  *
  * The screen's rate is measured, not asked: the skipped refreshes cost almost nothing, so the shorter intervals between the
  * calls are the screen's own (the quarter mark of the last 60). A device that cannot keep up gets k = 1 by itself.
- * The automatic quality (arcade-auto-quality.js) weighs the intervals between the drawn pictures while k > 1 (_renderAt).
+ * The automatic quality (arcade-auto-quality.js) weighs the intervals between the drawn pictures while k > 1 (_renderAt), as
+ * the lateness over the expected interval plus one refresh: a picture on time weighs like an uncapped refresh, so a 30 cap
+ * on a 60 Hz screen is not taken for slowness, and every missed refresh still counts in full.
  *
  * Choice: golf_fps in localStorage: '60' (the default), '30', '0' (off: every refresh). ?fps=0 / 30 / 60 / 120 for the visit
  * (not remembered). The graphics panel's buttons (fps-cap-0 / -30 / -60) call FpsCap.set.
@@ -51,7 +53,9 @@
         var c = current();
         [0, 30, 60].forEach(function (v) {
             var b = root.document.getElementById('fps-cap-' + v);
-            if (b) b.classList.toggle('active', c === v);
+            if (!b) return;
+            if (root.segPress) root.segPress(b, c === v);   // the panel's selected look (is-active, aria-pressed)
+            else { b.classList.toggle('is-active', c === v); b.setAttribute('aria-pressed', c === v ? 'true' : 'false'); }
         });
     }
 
@@ -83,6 +87,9 @@
         },
         cap: current,
         k: function () { return k; },
+        // the interval between drawn pictures when every one is on time (k refreshes), and one refresh (ms)
+        expected: function () { return hz > 0 ? k * 1000 / hz : 0; },
+        refresh: function () { return hz > 0 ? 1000 / hz : 0; },
         hz: function () { return hz; },
         syncUI: syncUI,
         stepFor: stepFor,

@@ -198,16 +198,22 @@
         if (next.changed) setLevel(st.level, now); else syncUI();
     }
 
+    // a drawn interval under the frame-rate cap as an uncapped refresh would weigh: on time (the expected k refreshes) it
+    // weighs one refresh, and every refresh it is late by is added in full (pure: the unit test drives it)
+    function capped(dt, late) { return late > 0 ? Math.max(1, dt - late) : dt; }
+
     function frame(now) {
         // with the frame-rate cap drawing every k-th refresh, the intervals between the drawn pictures are the ones to weigh
         // (the skipped refreshes are cheap and would hide a slow picture); arcade-fps-cap.js sets _renderAt
         const k = root.FpsCap && root.FpsCap.k ? root.FpsCap.k() : 1;
         let t = now;
+        let late = 0;   // under the cap: the drawn interval's lateness over the expected one, weighed from one refresh
         if (k > 1 && typeof root._renderAt === 'number') {
             if (root._renderAt === lastDrawn) { root.requestAnimationFrame(frame); return; }
             t = lastDrawn = root._renderAt;
+            late = root.FpsCap.expected ? root.FpsCap.expected() - root.FpsCap.refresh() : 0;
         }
-        if (last && playing()) feed(t - last, t);
+        if (last && playing()) feed(capped(t - last, late), t);
         else if (!playing()) { dts = []; windowStart = 0; }
         last = t;
         root.requestAnimationFrame(frame);
@@ -271,7 +277,7 @@
     }
 
     root.AutoQuality = {
-        LEVELS: LEVELS, ULTRA: ULTRA, stats: stats, decide: decide, setUltraAllowed: setUltraAllowed,
+        LEVELS: LEVELS, ULTRA: ULTRA, stats: stats, decide: decide, capped: capped, setUltraAllowed: setUltraAllowed,
         ultra: function () { return st.level < 0; }, ultraAllowed: function () { return st.min < 0; },
         start: start, setOn: setOn, setLevel: function (l) { setLevel(l - 1, root.performance ? root.performance.now() : 0); return st.level + 1; },
         level: function () { return st.level + 1; }, on: function () { return on; }, locked: locked,
