@@ -4622,12 +4622,14 @@
     // tablet the browser's own choice ('default'), which spares the battery. ?gpu=default (remembered) turns the request off on a
     // computer that misbehaves with it, ?gpu=high turns it back on.
     window.gpuPowerPreference = function() {
-        let pref = null;
-        try {
-            const q = new URLSearchParams(location.search).get('gpu');
-            if (q === 'default' || q === 'high') localStorage.setItem('golf_gpu_pref', q);
-            pref = localStorage.getItem('golf_gpu_pref');
-        } catch (e) { /* storage blocked */ }
+        let pref = null, q = null;
+        try { q = new URLSearchParams(location.search).get('gpu'); } catch (e) { /* no address */ }
+        if (q === 'default' || q === 'high') {
+            pref = q;                                    // the address counts at once; remembering it is best-effort
+            try { localStorage.setItem('golf_gpu_pref', q); } catch (e) { /* storage blocked or full */ }
+        } else {
+            try { pref = localStorage.getItem('golf_gpu_pref'); } catch (e) { /* storage blocked */ }
+        }
         if (window.isTouchDevice()) return 'default';
         return pref === 'default' ? 'default' : 'high-performance';
     };
