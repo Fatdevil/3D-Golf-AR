@@ -6,6 +6,7 @@
  *    left as it is; turning it on again gives the levers back.
  * 3. The start: 1 on a computer, 2 on a phone, else the stored level; off stays off.
  * 4. arcade.html: the script, the start, the pixel cap and the panel.
+ * 5. Ultra (level 0, a computer only): reached as a step up from level 1, left as a step down; its levers; off on a phone and by golf_ultra.
  * Run: node tests/test_auto_quality.js
  */
 const fs = require('fs');
@@ -125,6 +126,72 @@ console.log('\n4. arcade.html');
         /window\._autoPixelCap \|\| Infinity/.test(html) && /id="auto-q-1"/.test(html) && /id="auto-q-status"/.test(html));
   const veg = fs.readFileSync(path.join(__dirname, '..', 'arcade-surround-veg.js'), 'utf8');
   check('2D-trädens andel tunnar bältet, kantbandet och OB-skogen', (veg.match(/\* autoScale\)/g) || []).length === 3 && /setAutoScale:/.test(veg));
+}
+
+console.log('5. Ultra');
+{
+  // decide: with min -1 three smooth windows at level 1 step up to Ultra; slow there steps back to 1 (and blocks Ultra a while)
+  const { A } = load({});
+  let s = { level: 0, min: -1, smooth: 0, blocked: {}, upAt: null }, t = 0;
+  for (let i = 0; i < 3; i++) s = A.decide(s, A.stats(frames(16.7)), t += 3000);
+  check('Ultra tillåten: tre mjuka fönster på nivå 1 går upp till Ultra (-1)', s.level === -1 && s.changed);
+  const back = A.decide(s, A.stats(frames(28)), t + 3000);
+  check('trögt i Ultra: tillbaka till nivå 1 och Ultra spärras en stund', back.level === 0 && back.blocked[-1] && back.blocked[-1].tries === 1);
+  let n = { level: 0, min: 0, smooth: 0, blocked: {}, upAt: null };
+  for (let i = 0; i < 4; i++) n = A.decide(n, A.stats(frames(16.7)), t += 3000);
+  check('Ultra inte tillåten: nivå 1 är taket', n.level === 0);
+  // the levers
+  const L = load({});
+  const u = [], g = [], ink = [];
+  L.win.setShadowUltra = function (v) { u.push(v); };
+  L.win._terrainShells = { setUltra: function (v) { g.push(v); } };
+  L.win.setInk = function (v, rem) { ink.push([v, rem]); };
+  const an = [], wu = [];
+  L.win.setGroundAniso = function (v) { an.push(v); };
+  L.win.setWaterUltra = function (v) { wu.push(v); };
+  let sm = false; L.win.PostFX.setSmooth = function (v) { sm = v; };
+  L.A.start(false);
+  check('en dator börjar på nivå 1 första gången, inte i Ultra', L.A.level() === 1 && !L.A.ultra() && L.A.ultraAllowed());
+  L.A.setLevel(0);
+  check('Ultra: skuggor, gräs och blommor och konturer på (konturerna utan att sparas)', L.A.ultra() && L.A.level() === 0 && u[u.length - 1] === true && g[g.length - 1] === true && JSON.stringify(ink[ink.length - 1]) === '[true,false]');
+  check('Ultra: träden i 3D till 1,6 × avståndet', L.win._autoCardFar === 1.6);
+  check('Ultra: skarp mark, mjuka kanter (FXAA) och vattenspegling på', an[an.length - 1] === true && sm === true && wu[wu.length - 1] === true);
+  check('Ultra sparas som nivå 0', L.store.golf_auto_q === '0');
+  L.A.setLevel(1);
+  check('tillbaka på nivå 1: Ultras reglage av igen', an[an.length - 1] === false && sm === false && wu[wu.length - 1] === false && u[u.length - 1] === false && g[g.length - 1] === false && ink[ink.length - 1][0] === false && L.win._autoCardFar === 1);
+  // the player's own outline choice is left as it is
+  const M = load({ golf_ink: '0' }); const mi = [];
+  M.win.setInk = function (v) { mi.push(v); }; M.A.start(false); M.A.setLevel(0);
+  check('konturer som spelaren valt rör Ultra inte', M.A.ultra() && mi.length === 0);
+  // a phone, and golf_ultra = 0
+  const P = load({ golf_auto_q: '0' }); P.A.start(true);
+  check('telefon: aldrig Ultra (sparad nivå 0 blir nivå 1)', !P.A.ultra() && P.A.level() === 1 && !P.A.ultraAllowed());
+  const O = load({ golf_ultra: '0' }); O.A.start(false); O.A.setLevel(0);
+  check('Ultra avstängd (golf_ultra 0): stannar på nivå 1', !O.A.ultra() && O.A.level() === 1);
+  const R = load({}); R.A.start(false); R.A.setLevel(0); R.A.setUltraAllowed(false);
+  check('stänger man av Ultra mitt i: direkt till nivå 1, sparat', !R.A.ultra() && R.A.level() === 1 && R.store.golf_ultra === '0');
+  R.A.setUltraAllowed(true);
+  check('slår man på igen: tillåten (nås när det finns marginal)', R.A.ultraAllowed() && !('golf_ultra' in R.store));
+  // ?ultra=1 in the address is read once: the panel's Off still turns it off afterwards
+  {
+    const st2 = {}; const ls = { getItem: function (k) { return k in st2 ? st2[k] : null; }, setItem: function (k, v) { st2[k] = String(v); }, removeItem: function (k) { delete st2[k]; } };
+    const win = { PostFX: { level: function () { return 'LOW'; }, setLevel: function () {} }, getAppMode: function () { return 'PLAY'; }, location: { search: '?ultra=1' } };
+    new Function('window', 'globalThis', 'localStorage', src)(win, win, ls);
+    win.AutoQuality.start(false); win.AutoQuality.setLevel(0);
+    win.AutoQuality.setUltraAllowed(false);
+    check('?ultra=1 i adressen läses en gång: panelens Av stänger ändå av Ultra', !win.AutoQuality.ultra() && !win.AutoQuality.ultraAllowed() && st2.golf_ultra === '0');
+  }
+  // the code it needs elsewhere
+  const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
+  const shells = fs.readFileSync(path.join(__dirname, '..', 'terrain-shells.js'), 'utf8');
+  check('arcade.html: setShadowUltra (4096 texlar över 260 m) och panelens Ultra-knappar', /window\.setShadowUltra = function/.test(html) && /on \? 4096 : 2048, half = on \? 130 : SHADOW_HALF/.test(html) && /id="ultra-q-1"[^>]*AutoQuality\.setUltraAllowed\(true\)/.test(html));
+  const post = fs.readFileSync(path.join(__dirname, '..', 'arcade-post.js'), 'utf8');
+  const water = fs.readFileSync(path.join(__dirname, '..', 'arcade-water.js'), 'utf8');
+  check('arcade.html: setGroundAniso (markens bild med full anisotropisk filtrering)', /window\.setGroundAniso = function/.test(html) && /mapTex\.anisotropy = a;/.test(html));
+  check('arcade-post.js: FXAA i graderingspassagen när Ultra slår på den', /vec3 fxaa\(vec2 uv\)/.test(post) && /uFxaa > 0\.5 \? fxaa\(vUv\)/.test(post) && /setSmooth: function/.test(post));
+  check('arcade-water.js: spegeln i Ultra (1024), utom när spelaren valt vattnet själv', /window\.setWaterUltra = function/.test(water) && /window\._waterUltra && !playerChoseWater\(\)\) \? 'HIGH'/.test(water) && /window\._waterUltra \? 1024 : 512/.test(water));
+  check('terrain-shells.js: tuvorna fladdrar och vindbyar ger glans i Ultra', /uniform float uGrassUltra;/.test(shells) && /if \(uGrassUltra > 0\.5 && uWindStr > 0\.0\)/.test(shells) && /tip \*= 1\.0 \+ vGust \* 0\.16/.test(shells) && /grassUltraUniform\(\)\.value = on \? 1 : 0/.test(shells) && (shells.match(/uGrassUltra: grassUltraUniform\(\)/g) || []).length === 2);
+  check('terrain-shells.js: ULTRA-räckvidd för tuvor (80 m) och blommor (100 m), bara över HIGH', /ULTRA: \{ radius: 80, density: 3\.5 \}/.test(shells) && /ULTRA: \{ radius: 100, density: 2\.0 \}/.test(shells) && /lv === 'HIGH' && this\.ultra/.test(shells) && /setUltra\(on\)/.test(shells));
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
