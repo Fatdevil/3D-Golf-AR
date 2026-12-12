@@ -4617,7 +4617,21 @@
         console.log('[Performance] Auto LOD initialized. Mobile:', isMobileDevice, '| PixelRatio:', window.getCapPixelRatio(), '| Green Physics:', 600, '| Terrain LOD:', autoLodSegs);
     };
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // (2026-12-12) Which graphics card to ask for: on a computer the strong one ('high-performance'), so a laptop with two cards draws
+    // with its graphics card and not the weak built-in one (a hint the browser may follow; Ultra needs the strong card). On a phone or
+    // tablet the browser's own choice ('default'), which spares the battery. ?gpu=default (remembered) turns the request off on a
+    // computer that misbehaves with it, ?gpu=high turns it back on.
+    window.gpuPowerPreference = function() {
+        let pref = null;
+        try {
+            const q = new URLSearchParams(location.search).get('gpu');
+            if (q === 'default' || q === 'high') localStorage.setItem('golf_gpu_pref', q);
+            pref = localStorage.getItem('golf_gpu_pref');
+        } catch (e) { /* storage blocked */ }
+        if (window.isTouchDevice()) return 'default';
+        return pref === 'default' ? 'default' : 'high-performance';
+    };
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: window.gpuPowerPreference() });
     window._vertexTextures = !!(renderer.capabilities && renderer.capabilities.vertexTextures);   // a vertex shader can read a texture (terrain-shells.js: the 2D grass's water test)
     renderer.setPixelRatio(window.getCapPixelRatio());
     renderer.setSize(window.innerWidth, window.innerHeight);
