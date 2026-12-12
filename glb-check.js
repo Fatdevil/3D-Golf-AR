@@ -24,7 +24,10 @@
     plant:     { tris: [800, 2500],   fileMB: [1, 3],   tex: [1024, 2048], gpuMB: [6, 16], meshes: [2, 6], materials: [2, 4], aspect: 4,   instances: 500 },
     rock:      { tris: [1000, 3000],  fileMB: [1, 3],   tex: [1024, 2048], gpuMB: [6, 16], meshes: [2, 6], materials: [2, 4], aspect: 4,   instances: 150 },
     landscape: { tris: [5000, 15000], fileMB: [3, 8],   tex: [2048, 4096], gpuMB: [16, 48], meshes: [4, 10], materials: [4, 8], aspect: 0,  instances: 20 },
-    prop:      { tris: [2000, 8000],  fileMB: [2, 6],   tex: [1024, 2048], gpuMB: [8, 24], meshes: [4, 10], materials: [4, 8], aspect: 0,   instances: 50 }
+    prop:      { tris: [2000, 8000],  fileMB: [2, 6],   tex: [1024, 2048], gpuMB: [8, 24], meshes: [4, 10], materials: [4, 8], aspect: 0,   instances: 50 },
+    // the heavy version of a tree for Ultra's near trees (<name>-ultra.glb, a computer only): drawn for the trees nearest the camera
+    // (about 30 at a time), never on a phone
+    treeUltra: { tris: [14000, 20000], fileMB: [2, 5], tex: [1024, 2048], gpuMB: [8, 24], meshes: [3, 8], materials: [3, 6], aspect: 2.5, instances: 30 }
   };
   // the cost of the whole scene for the instances above (triangles): above the first value is a warning, above the second a failure
   var SCENE_TRIS = [600000, 1500000];

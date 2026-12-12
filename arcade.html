@@ -54,7 +54,7 @@
 <script src="arcade-post.js?v=4"></script>
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
-<script src="arcade-auto-quality.js?v=10"></script>
+<script src="arcade-auto-quality.js?v=11"></script>
 <script src="arcade-surround-veg.js?v=13"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
@@ -4685,6 +4685,7 @@
     // (arcade-surround-veg.js) leaves it out, a style of its own does not belong in a realistic forest; it is used when picked or placed.
     window.ASSET_REGISTRY.toon_oak = {
         icon: '🌳', name: 'Ek (tecknad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-oak.glb?v=8', thumbnail: 'trees/toon-oak-thumb.webp?v=8',
+        ultraFile: 'trees/toon-oak-ultra.glb?v=1',   // Ultra's near trees: the heavy version (--detail=ultra), see ULTRA NEAR TREES
         targetHeight: 11, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.55, createdAt: '2026-12-05', autoVeg: false, style: 'toon',
         crownShade: true, faceCards: true, cardSpin: true,
         physics: {"type":"profile","height":11,"reach":9.534,"crownY":1.833,"trunk":{"r":0.38,"cx":0.036,"cz":-1.68,"h":3.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.917,"r":1.071,"cx":0.143,"cz":-1.655},{"y0":0.917,"y1":1.833,"r":0.41,"cx":0.117,"cz":-1.665},{"y0":1.833,"y1":2.75,"r":3.559,"cx":-2.239,"cz":0.55},{"y0":2.75,"y1":3.667,"r":4.471,"cx":-2.423,"cz":1.067},{"y0":3.667,"y1":4.583,"r":6.54,"cx":-0.959,"cz":0.611},{"y0":4.583,"y1":5.5,"r":7.39,"cx":-0.87,"cz":-0.266},{"y0":5.5,"y1":6.417,"r":8.077,"cx":-0.857,"cz":-0.12},{"y0":6.417,"y1":7.333,"r":8.386,"cx":-0.845,"cz":-0.001},{"y0":7.333,"y1":8.25,"r":8.386,"cx":-0.822,"cz":-0.089},{"y0":8.25,"y1":9.167,"r":8.153,"cx":-0.997,"cz":-0.316},{"y0":9.167,"y1":10.083,"r":6.904,"cx":0.303,"cz":-2.612},{"y0":10.083,"y1":11,"r":6.127,"cx":0.43,"cz":-3.243}]}
@@ -6338,6 +6339,12 @@
                                         shader.uniforms.uCrownShade = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].crownShade ? 1.0 : 0.0 };
                                         shader.uniforms.uFaceCards = { value: window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].faceCards && mat.alphaTest > 0 ? 1.0 : 0.0 };   // the leaf cards only, not the bark
                                         shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FACE_CARDS_GLSL);
+                                        // a type with a heavy Ultra version: the near cut (ULTRA NEAR TREES), the last step before the projection
+                                        if (window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].ultraFile) {
+                                            shader.uniforms.uNearCut = window._ultraNearCut;
+                                            shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uNearCut;')
+                                                .replace('#include <project_vertex>', ULTRA_NEAR_CUT_GLSL + '#include <project_vertex>');
+                                        }
                                         shader.vertexShader = shader.vertexShader.replace(
                                             '#include <color_pars_vertex>',
                                             '#include <color_pars_vertex>\n#ifdef USE_INSTANCING\nattribute vec3 instanceTrunkColor;\n#endif\nvarying vec3 vInstanceTrunkColor;\n' + CROWN_SHADE_PARS_VERTEX + FACE_CARDS_PARS_VERTEX
@@ -6355,6 +6362,11 @@
                                             PROP_TINT_GLSL + CROWN_SHADE_GLSL
                                         );
                                     };
+                                }
+                                // the near cut makes this type's shader its own: without a key of its own three.js would share one program
+                                // between all the trees with the same settings (the key is the onBeforeCompile code, the same for every type)
+                                if (hasPropShader && window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].ultraFile) {
+                                    mat.customProgramCacheKey = function () { return 'ultraCut:' + type + ':' + (this.onBeforeCompile ? this.onBeforeCompile.toString() : ''); };
                                 }
                                 // a painted rock is a closed solid: its back faces go into the shadow map, so its own lit faces do not shadow
                                 // themselves in a fine stripe pattern (shadow acne on the big flat facets)
@@ -10031,6 +10043,175 @@
     }
 
     // Each frame before the main picture: models near the camera, cards far away (play and test mode only)
+    // === ULTRA NEAR TREES ===
+    // In Ultra the trees nearest the camera (within ULTRA_NEAR_R) are drawn with the type's heavy version (registry ultraFile: the toon
+    // oak's toon-oak-ultra.glb, the same tree with rounder tubes and 4.5 x the crown cards, about 11 700 triangles instead of 4 400).
+    // The heavy model is loaded only in Ultra, never on a phone. It takes the ordinary model's place and scale (the same tree in the same
+    // frame in Blender) and clones of its materials (the same tint, light, cards, wind; a define NEAR_TIER sets them apart), and gets
+    // the cards' and crown's attributes as the ordinary one does (addCrownShade, addFaceCards).
+    // One InstancedMesh per part of the heavy model holds the trees within ULTRA_NEAR_R + ULTRA_NEAR_MARGIN of where the camera was at
+    // the last pick (picked again when it has moved half the margin). The shader's near cut (uNearCut: the camera, R^2) then draws each
+    // tree once: the ordinary model folds the instances within R to nothing, the heavy one those beyond. The heavy trees cast no shadow:
+    // the ordinary model's shadow stays for every tree (no change in the shadows at the swap), and the outline follows the player's switch.
+    const ULTRA_NEAR_R = 50, ULTRA_NEAR_MARGIN = 12;
+    window._ultraNearCut = { value: new THREE.Vector4(0, 0, 0, -1) };   // xyz the camera, w R^2 (-1: off, every tree its ordinary model)
+    const ULTRA_NEAR_CUT_GLSL = [
+        '#ifdef USE_INSTANCING',
+        'if (uNearCut.w > 0.0) {',
+        '    vec3 nearP = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz - uNearCut.xyz;',
+        '    float nearD2 = dot(nearP, nearP);',
+        '#ifdef NEAR_TIER',
+        '    if (nearD2 >= uNearCut.w) transformed = vec3(0.0);',
+        '#else',
+        '    if (nearD2 < uNearCut.w) transformed = vec3(0.0);',
+        '#endif',
+        '}',
+        '#endif',
+        ''].join('\n');
+    window._ultraNearOn = !!window._ultraNearPending;
+    const ultraNear = {};   // type -> { state: 'loading' | 'ready' | 'failed', parts: [{ geometry, material, off, isColorable, ink }], meshes, cap, at }
+    window.setUltraNear = function (on) { window._ultraNearOn = !!on; };
+
+    function loadUltraNear(type, pool) {
+        const reg = window.ASSET_REGISTRY[type];
+        ultraNear[type] = { state: 'loading' };
+        gltfLoader.load(reg.ultraFile, function (gltf) {
+            try {
+                const normal = window.customModels[type];
+                const nModel = normal && normal.children && normal.children[0];
+                if (!nModel) throw new Error('the ordinary model is not loaded');
+                const model = gltf.scene;
+                model.scale.copy(nModel.scale);          // the ordinary model's place and scale: the same tree in the same frame
+                model.position.copy(nModel.position);
+                const container = new THREE.Group();
+                container.add(model);
+                if (reg.crownShade) window.addCrownShade(container);
+                if (reg.faceCards) window.addFaceCards(container, { spin: !!reg.cardSpin });
+                container.updateWorldMatrix(true, true);
+                const byName = {};
+                pool.subs.forEach(function (sub) { const m = sub.material; if (m && !Array.isArray(m)) byName[m.name] = sub; });
+                const parts = [];
+                container.traverse(function (o) {
+                    if (!o.isMesh) return;
+                    const sm = Array.isArray(o.material) ? o.material[0] : o.material;
+                    const sub = sm && byName[sm.name];
+                    if (!sub) return;
+                    const mat = sub.material.clone();
+                    mat.defines = Object.assign({}, sub.material.defines || {}, { NEAR_TIER: 1 });
+                    const base = sub.material;
+                    mat.onBeforeCompile = function (shader, r) { return base.onBeforeCompile.call(this, shader, r); };
+                    mat.customProgramCacheKey = function () { return 'ultraNear:' + type + ':' + (base.onBeforeCompile ? base.onBeforeCompile.toString() : ''); };
+                    const wp = new THREE.Vector3(), ws = new THREE.Vector3();
+                    o.getWorldPosition(wp); o.getWorldScale(ws);
+                    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+                    parts.push({ geometry: o.geometry, material: mat, base: base, off: { x: wp.x, y: wp.y, z: wp.z, cs: ws }, isColorable: sub.isColorable !== false, ink: /_ink$/.test(sm.name || '') });
+                });
+                if (!parts.length) throw new Error('no part matched the ordinary model\'s materials');
+                ultraNear[type] = { state: 'ready', parts: parts, meshes: [], cap: 0, at: null, built: -1 };
+            } catch (e) {
+                console.warn('Ultra near trees (' + type + '):', e && e.message);
+                ultraNear[type] = { state: 'failed' };
+            }
+        }, undefined, function () { ultraNear[type] = { state: 'failed' }; });
+    }
+
+    function ultraNearMeshes(un, cap) {
+        un.meshes.forEach(function (m) { scene.remove(m); m.geometry.dispose(); if (typeof m.dispose === 'function') m.dispose(); });
+        un.meshes = un.parts.map(function (part) {
+            const g = new THREE.BufferGeometry(), src = part.geometry;
+            if (src.index) g.setIndex(src.index);
+            for (const name in src.attributes) g.setAttribute(name, src.attributes[name]);
+            g.setAttribute('instanceTrunkColor', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
+            const m = new THREE.InstancedMesh(g, part.material, cap);
+            m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+            m.count = 0;
+            m.castShadow = false;           // the ordinary model's shadow stays for every tree
+            m.receiveShadow = true;
+            m.raycast = function () {};     // never picked or hit: the ordinary model and the prop list stay the truth
+            m.userData.ultraNear = true;
+            m.userData.ink = part.ink;
+            m.userData.localRadius = src.boundingSphere ? src.boundingSphere.radius : 10;
+            scene.add(m);
+            return m;
+        });
+        un.cap = cap;
+    }
+
+    // the trees of a type within reach of the camera, into the heavy meshes (the same place, turn, size and colour as their ordinary model)
+    function pickUltraNear(type, un, cp) {
+        const reach = ULTRA_NEAR_R + ULTRA_NEAR_MARGIN, reach2 = reach * reach;
+        const list = window.placedTrees.filter(function (t) { if (t.type !== type) return false; const dx = t.x - cp.x, dz = t.z - cp.z; return dx * dx + dz * dz < reach2; });
+        if (list.length > un.cap || !un.meshes.length) { let cap = 16; while (cap < list.length) cap *= 2; ultraNearMeshes(un, cap); }
+        un.meshes.forEach(function (m, pi) {
+            const off = un.parts[pi].off;
+            let cx = 0, cz = 0, cy = 0, maxS = 1;
+            list.forEach(function (t, i) {
+                const pv = propVariation(t), sw = t.scale * pv.w, sh = t.scale * pv.h;
+                _iPos.set(t.x + off.x * sw, (t.y || 0) + off.y * sh + (t.yOffset || 0), t.z + off.z * sw);
+                _iQuat.setFromEuler(new THREE.Euler((t.tiltX || 0) + pv.tiltX, t.rot || 0, (t.rollZ || 0) + pv.rollZ, 'YXZ'));
+                _iScale.set(sw * off.cs.x, sh * off.cs.y, sw * off.cs.z);
+                _iMatrix.compose(_iPos, _iQuat, _iScale);
+                m.setMatrixAt(i, _iMatrix);
+                const col = propColors(t, un.parts[pi].isColorable);
+                m.setColorAt(i, col.canopy);
+                m.geometry.attributes.instanceTrunkColor.setXYZ(i, col.trunk.r, col.trunk.g, col.trunk.b);
+                cx += _iPos.x; cy += _iPos.y; cz += _iPos.z; maxS = Math.max(maxS, sw * Math.max(off.cs.x, off.cs.y, off.cs.z), sh * off.cs.y);
+            });
+            const n = Math.max(1, list.length), c = new THREE.Vector3(cx / n, cy / n, cz / n);
+            let r = 0;
+            list.forEach(function (t) { r = Math.max(r, Math.hypot(t.x - c.x, (t.y || 0) - c.y, t.z - c.z)); });
+            m.geometry.boundingSphere = new THREE.Sphere(c, r + m.userData.localRadius * maxS);
+            m.count = list.length;
+            m.instanceMatrix.needsUpdate = true;
+            if (m.instanceColor) m.instanceColor.needsUpdate = true;
+            m.geometry.attributes.instanceTrunkColor.needsUpdate = true;
+        });
+        un.at = cp.clone();
+        un.count = list.length;
+    }
+
+    // every frame (before the picture): on in Ultra, in play and test, with the heavy model ready; the cut follows the camera
+    window.updateUltraNear = function () {
+        const cut = window._ultraNearCut.value;
+        const play = appMode === 'PLAY' || appMode === 'TEST';
+        let any = false;
+        const cp = camera.position;
+        for (const type in ultraNear) {
+            const un = ultraNear[type];
+            if (un.state !== 'ready') continue;
+            const pool = window.instancePools[type];
+            const on = window._ultraNearOn && play && pool && pool.activeCount > 0;
+            if (!on) { un.meshes.forEach(function (m) { m.visible = false; }); continue; }
+            const stale = !un.at || un.at.distanceTo(cp) > ULTRA_NEAR_MARGIN * 0.5 || un.built !== pool.activeCount + ':' + (window._propRebuildNo || 0);
+            if (stale) { pickUltraNear(type, un, cp); un.built = pool.activeCount + ':' + (window._propRebuildNo || 0); }
+            const ink = window.inkOn();
+            un.meshes.forEach(function (m, pi) {
+                m.visible = un.count > 0 && (!m.userData.ink || ink);
+                const b = un.parts[pi].base, mat = m.material;   // the ordinary material's colour may change (a season's palette)
+                // the ordinary material re-patched (the wind, WindSway.repatch): the heavy one compiles again with it
+                if (un.parts[pi].obc !== b.onBeforeCompile) { un.parts[pi].obc = b.onBeforeCompile; mat.needsUpdate = true; }
+                if (b.color && mat.color && !mat.color.equals(b.color)) mat.color.copy(b.color);
+                if (b.emissive && mat.emissive && !mat.emissive.equals(b.emissive)) mat.emissive.copy(b.emissive);
+            });
+            if (un.count > 0) any = true;
+        }
+        // load the heavy versions the course needs, once Ultra is on
+        if (window._ultraNearOn && play) {
+            for (const type in window.instancePools) {
+                const reg = window.ASSET_REGISTRY[type], pool = window.instancePools[type];
+                if (reg && reg.ultraFile && !ultraNear[type] && pool && pool.activeCount > 0 && pool.subs) loadUltraNear(type, pool);
+            }
+        }
+        if (any && window._ultraNearOn && play) cut.set(cp.x, cp.y, cp.z, ULTRA_NEAR_R * ULTRA_NEAR_R);
+        else cut.w = -1;
+    };
+    window.ultraNearInfo = function () {
+        const out = {};
+        for (const type in ultraNear) { const un = ultraNear[type]; out[type] = { state: un.state, count: un.count || 0, cap: un.cap || 0, parts: un.parts ? un.parts.length : 0 }; }
+        out.cut = window._ultraNearCut.value.w;
+        return out;
+    };
+
     window.updatePropLod = function () {
         syncPropShadowSun();
         const useCards = (appMode === 'PLAY' || appMode === 'TEST') && !window._propLodOff;
@@ -10226,6 +10407,7 @@
             }
         });
 
+        window._propRebuildNo = (window._propRebuildNo || 0) + 1;   // (the Ultra near trees pick again)
         pool.meshes = [];
         pool.chunks.forEach(ch => ch.meshes.forEach(m => pool.meshes.push(m)));
         // Re-patch wind sway shaders on any new materials
@@ -18716,6 +18898,7 @@ window.triggerExplosion = function(x, y, z) {
         }
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
+        window.updateUltraNear();  // Ultra: the trees nearest the camera in their heavy version
         window.syncGroundDetailColors();   // the ground detail tells the surfaces apart by the biome's colours
         window.syncMountainLook();          // the mountains' rock colour follows the biome
         window.syncCloudShadows();          // the clouds' shadows drift with the wind

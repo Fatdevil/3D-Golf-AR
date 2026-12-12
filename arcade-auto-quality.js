@@ -142,6 +142,8 @@
         if (typeof root.setWaterUltra === 'function') root.setWaterUltra(v); else root._waterUltra = v;
         // the painted depth: the far world melts into the air (arcade-painted-depth.js)
         if (root.PaintedDepth && root.PaintedDepth.set) root.PaintedDepth.set(v); else root._depthUltraPending = v;
+        // the trees nearest the camera in their heavy version (arcade.html, ULTRA NEAR TREES)
+        if (typeof root.setUltraNear === 'function') root.setUltraNear(v); else root._ultraNearPending = v;
         // the outlines: on in Ultra, unless the player has chosen (golf_ink); not remembered
         if (stored('golf_ink') === null && typeof root.setInk === 'function') root.setInk(v, false);
         else if (stored('golf_ink') === null) root._inkUltraPending = v;

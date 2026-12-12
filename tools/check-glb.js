@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Usage: node tools/check-glb.js [--kind tree|plant|rock|landscape|prop] [--instances N] [--json] <file.glb|folder> ...
+// Usage: node tools/check-glb.js [--kind tree|plant|rock|landscape|prop|treeUltra] [--instances N] [--json] <file.glb|folder> ...
 // Exit code 1 if any model gets a FAIL, so it can sit in a batch script after Meshy exports.
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +34,8 @@ for (const t of targets) {
         try {
             const buf = fs.readFileSync(f);
             totalMB += buf.length / 1048576;
-            r = await GlbCheck.check(buf, opts);
+            // a tree's heavy Ultra version (<name>-ultra.glb) has its own budget, unless a kind was given
+            r = await GlbCheck.check(buf, !opts.kind && /-ultra\.glb$/i.test(f) ? Object.assign({}, opts, { kind: 'treeUltra' }) : opts);
         } catch (e) {
             r = { verdict: 'fail', checks: [{ id: 'read', level: 'fail', message: e.message }] };
         }
