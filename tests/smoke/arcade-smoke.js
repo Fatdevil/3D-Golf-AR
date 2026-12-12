@@ -186,6 +186,21 @@ function serve() {
       }
       check('butterflies over painted flowers only; a morning haze pulls the fog in', !!r && r.none === 0 && r.some > 0 && r.mist > 0.5 && r.near < r.noon, JSON.stringify(r));
     })();
+    // the graphics panel's effect switches (window.setFx): each turns its effect off and on again, the buttons follow; the meter shows
+    (function () {
+      const S = window.FX_SWITCHES, keys = S ? Object.keys(S) : [];
+      const was = {}; keys.forEach(function (k) { was[k] = S[k].get(); });
+      keys.forEach(function (k) { window.setFx(k, false); });
+      const off = keys.filter(function (k) { return !S[k].get(); }).length;
+      const btn = keys.filter(function (k) { const b = document.getElementById('fx-' + k + '-0'); return b && b.getAttribute('aria-pressed') === 'true'; }).length;
+      const clouds = window.Clouds ? window.Clouds.count() : -1;
+      keys.forEach(function (k) { window.setFx(k, true); });
+      const on = keys.filter(function (k) { return S[k].get(); }).length;
+      const meter = !!document.getElementById('fps-meter') && document.getElementById('fps-meter').style.display !== 'none';
+      keys.forEach(function (k) { window.setFx(k, was[k]); });
+      check('the effect switches turn each effect off and on, the buttons follow, the meter shows', keys.length === 7 && off === 7 && btn === 7 && clouds === 0 && on === 7 && meter,
+        JSON.stringify({ n: keys.length, off: off, btn: btn, clouds: clouds, on: on, meter: meter }));
+    })();
     // placed props are drawn per 128 m square: a square outside the view is skipped (frustum culling on, a sphere around its own props),
     // and a ray still picks the prop it hits (the square's instanceId is mapped back to the prop's index)
     (function () {
@@ -1433,14 +1448,15 @@ function serve() {
       // Gräsberg: rounded and smooth, every side under the rock's slope limit (about 27 degrees at the most lenient), capped low
       {
         const circ = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; circ.push(new THREE.Vector3(Math.cos(a) * 70, 0, 130 + Math.sin(a) * 70)); }
+        // the hill's own relief (newH - origH): the ground under it depends on what earlier steps of this run left there
         const f = window.mtnHillField(circ, 30, 1, { grass: true }), hAt = new Map();
-        f.inside.forEach(function (v) { hAt.set(v.gx + ',' + v.gz, v.newH); });
+        f.inside.forEach(function (v) { hAt.set(v.gx + ',' + v.gz, v.newH - v.origH); });
         let steep = 0, top = 0;
         f.inside.forEach(function (v) {
           top = Math.max(top, v.newH - v.origH);
           const r = hAt.get((v.gx + 1) + ',' + v.gz), u = hAt.get(v.gx + ',' + (v.gz + 1));
-          if (r !== undefined) steep = Math.max(steep, Math.abs(r - v.newH) / f.step);
-          if (u !== undefined) steep = Math.max(steep, Math.abs(u - v.newH) / f.step);
+          if (r !== undefined) steep = Math.max(steep, Math.abs(r - (v.newH - v.origH)) / f.step);
+          if (u !== undefined) steep = Math.max(steep, Math.abs(u - (v.newH - v.origH)) / f.step);
         });
         check('Gräsberg: no side steeper than about 25 degrees (always grass), at most 0.28 x the distance to the edge high', f.grass === true && steep < 0.47 && top <= f.maxD * 0.28 + 0.01 && top > 5, JSON.stringify({ steep: +steep.toFixed(3), top: +top.toFixed(2), maxD: +f.maxD.toFixed(1) }));
       }

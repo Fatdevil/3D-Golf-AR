@@ -20,7 +20,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=80"></script>
+<script src="i18n.js?v=81"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -38,10 +38,10 @@
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
 <script src="terrain-shells.js?v=81"></script>
-<script src="arcade-perf-hud.js?v=3"></script>
+<script src="arcade-perf-hud.js?v=4"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=23"></script>
-<script src="arcade-clouds.js?v=5"></script>
+<script src="arcade-clouds.js?v=6"></script>
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=2"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
@@ -818,9 +818,32 @@
         }
         window.toggleMenu = toggleMenu;
         // ☰ → Grafik: the device's graphics settings in a panel beside the course, so a change shows as it is made
+        // THE ENVIRONMENT AND EFFECTS (2026-12): one switch each in the graphics panel; each module keeps its own setting
+        window.FX_SWITCHES = {
+            clouds: { get: function () { return !!(window.Clouds && window.Clouds.isEnabled && window.Clouds.isEnabled()); }, set: function (on) { if (window.Clouds && window.Clouds.setEnabled) window.Clouds.setEnabled(on); } },
+            contact: { get: function () { return !!(window.ContactShadows && window.ContactShadows.isEnabled()); }, set: function (on) { if (window.ContactShadows) window.ContactShadows.setEnabled(on); } },
+            eagles: { get: function () { return !!(window.Eagles && window.Eagles.isEnabled()); }, set: function (on) { if (window.Eagles) window.Eagles.setEnabled(on); } },
+            butterflies: { get: function () { return !!(window.Butterflies && window.Butterflies.isEnabled()); }, set: function (on) { if (window.Butterflies) window.Butterflies.setEnabled(on); } },
+            landfx: { get: function () { return !!(window.LandingFx && window.LandingFx.isEnabled()); }, set: function (on) { if (window.LandingFx) window.LandingFx.setEnabled(on); } },
+            mist: { get: function () { return !!(window.isMorningMistOn && window.isMorningMistOn()); }, set: function (on) { if (window.setMorningMist) window.setMorningMist(on); } },
+            perf: { get: function () { return !!(window.PerfHud && window.PerfHud.visible()); }, set: function (on) { if (window.PerfHud) window.PerfHud.setVisible(on); } }
+        };
+        window.syncFx = function () {
+            Object.keys(window.FX_SWITCHES).forEach(function (k) {
+                let on = window.FX_SWITCHES[k].get();
+                ['0', '1'].forEach(function (v) { let b = document.getElementById('fx-' + k + '-' + v); if (b && window.segPress) window.segPress(b, (v === '1') === on); });
+            });
+        };
+        window.setFx = function (k, on) {
+            let sw = window.FX_SWITCHES[k];
+            if (!sw) return;
+            sw.set(!!on);
+            window.syncFx();
+        };
         window.openGraphicsPanel = function() {
             let p = document.getElementById('graphics-panel');
             if (!p) return;
+            if (typeof window.syncFx === 'function') window.syncFx();   // the effects' switches show their state
             // the grass and flowers' buttons follow clicks only: show their state as the panel opens
             if (typeof window.syncGrassExtraUI === 'function') window.syncGrassExtraUI();
             p.hidden = false;
@@ -4058,6 +4081,26 @@
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_flowers" style="color:#94a3b8; font-size:9px; font-weight:bold;">Blommor i ruffen</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-0" data-i18n="env_grass_opt_off" onclick="setGrassExtra('flowers','0')">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-x-flowers-1" data-i18n="env_grass_opt_on" onclick="setGrassExtra('flowers','1')">På</button></div>
                 </div>
+            </div>
+
+            <!-- the environment and effects (2026-12): each one's own switch for this device (window.setFx, window.FX_SWITCHES); all stored in localStorage -->
+            <div id="fx-section" style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="fx_header" style="color:#cbd5e1; font-size:11px; font-weight:600;">🦋 Miljö och effekter</span></div>
+                <div data-i18n="fx_hint" style="color:#475569; font-size:8px; margin-top:4px;">Stäng av det du inte behöver om spelet går trögt. Prestandamätaren visar bildfrekvens, ritanrop och vad som körs.</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_clouds" style="color:#94a3b8; font-size:9px; font-weight:bold;">Moln och molnskuggor</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-clouds-0" data-i18n="env_grass_opt_off" onclick="setFx('clouds', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-clouds-1" data-i18n="env_grass_opt_on" onclick="setFx('clouds', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_contact" style="color:#94a3b8; font-size:9px; font-weight:bold;">Kontaktskuggor</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-contact-0" data-i18n="env_grass_opt_off" onclick="setFx('contact', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-contact-1" data-i18n="env_grass_opt_on" onclick="setFx('contact', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_eagles" style="color:#94a3b8; font-size:9px; font-weight:bold;">Örnar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-eagles-0" data-i18n="env_grass_opt_off" onclick="setFx('eagles', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-eagles-1" data-i18n="env_grass_opt_on" onclick="setFx('eagles', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_butterflies" style="color:#94a3b8; font-size:9px; font-weight:bold;">Fjärilar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-butterflies-0" data-i18n="env_grass_opt_off" onclick="setFx('butterflies', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-butterflies-1" data-i18n="env_grass_opt_on" onclick="setFx('butterflies', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_landfx" style="color:#94a3b8; font-size:9px; font-weight:bold;">Stänk när bollen landar</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-landfx-0" data-i18n="env_grass_opt_off" onclick="setFx('landfx', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-landfx-1" data-i18n="env_grass_opt_on" onclick="setFx('landfx', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_mist" style="color:#94a3b8; font-size:9px; font-weight:bold;">Morgondis</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-mist-0" data-i18n="env_grass_opt_off" onclick="setFx('mist', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-mist-1" data-i18n="env_grass_opt_on" onclick="setFx('mist', true)">På</button></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><span data-i18n="fx_perf" style="color:#94a3b8; font-size:9px; font-weight:bold;">Prestandamätare</span></div>
+                <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fx-perf-0" data-i18n="env_grass_opt_off" onclick="setFx('perf', false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="fx-perf-1" data-i18n="env_grass_opt_on" onclick="setFx('perf', true)">På</button></div>
             </div>
 
             <!-- light and colour after the picture is drawn (arcade-post.js): off, grade, grade + bloom -->
@@ -7833,7 +7876,8 @@
         colorS: { value: new THREE.Color(0x315b2b) },
         colorW: { value: new THREE.Color(0x315b2b) },
         blendPower: { value: 1.5 },
-        oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
+        oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) },  // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
+        grassSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 rough, 0.6 deep rough (the plate's painted rough is laid on them)
     };
     
     window.surroundMat.onBeforeCompile = (shader) => {
@@ -7844,6 +7888,14 @@
         shader.uniforms.blendPower = window.surroundMat.userData.blendPower;
         // the sea beyond the plate: drawn as the plate's own water (arcade-water.js) is, so the two meet without a seam
         shader.uniforms.oceanSides = window.surroundMat.userData.oceanSides;
+        shader.uniforms.grassSides = window.surroundMat.userData.grassSides;
+        // THE PAINTED STYLE (2026-12): the surroundings were lit as a realistic ground, a lighter, yellower green than the plate's rough
+        // (the plate's light is the painted style's flat steps), with a seam at the plate's edge. Now they are lit as the plate is
+        // (TOON_LIGHT_GLSL with TOON_GROUND), and their grass sides get the plate's painted fields and rough patches (below)
+        shader.uniforms.uPropToon = { value: 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
+        shader.uniforms.uRoughSward = window.roughSwardUniform || (window.roughSwardUniform = { value: 1 });
         const wsu = window.waterShaderUniforms || {};
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
@@ -7861,17 +7913,24 @@
             `
         );
         
-        shader.fragmentShader = `
+        shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + `
             uniform vec3 colorN;
             uniform vec3 colorE;
             uniform vec3 colorS;
             uniform vec3 colorW;
             uniform float blendPower;
             uniform vec4 oceanSides;
+            uniform vec4 grassSides;
+            uniform float uRoughSward;
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
-            uniform float uToonWorld;
             varying vec3 vSurroundWorldPos;
+            float sHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+            float sNoise(vec2 p) {   // the plate's gdNoise
+                vec2 i = floor(p), f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), u.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
             ${window.CLOUD_SHADOW_GLSL}
             float sOceanW;
         ` + shader.fragmentShader;
@@ -7900,9 +7959,39 @@
              sOceanW = (oceanSides.x * wE + oceanSides.y * wS + oceanSides.z * wW + oceanSides.w * wN) / sum;
              
              diffuseColor.rgb = finalColor;
+             // the plate's painted ground on the grass sides (arcade.html PAINTED GROUND and PAINTED ROUGH, the same noises and
+             // steps, on the world position so they run on over the plate's edge): the warm and cool drift, the large soft fields,
+             // the dry and lush patches, the brush strokes near the camera, the sward's slightly darker tone and the extra saturation
+             float sGrass = (grassSides.x * wE + grassSides.y * wS + grassSides.z * wW + grassSides.w * wN) / sum;
+             if (uToonWorld > 0.5 && sGrass > 0.0) {
+                 vec2 gp = vSurroundWorldPos.xz;
+                 float pxm = length(fwidth(gp));
+                 float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                 vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
+                 vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+                 pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
+                 float pn = sNoise(pq * 0.045) * 0.62 + sNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
+                 float pStep = smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+                 tc *= 1.0 + pStep * 0.055 * 2.0 + (uRoughSward > 0.5 ? -0.03 : 0.0);
+                 vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
+                 rq += (vec2(sNoise(gp * 0.011 + 61.0), sNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
+                 float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
+                 float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
+                 float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry);
+                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush);
+                 float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
+                 vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
+                 float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
+                 tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * (1.0 - smoothstep(0.15, 0.6, pxm));
+                 float tl = dot(tc, vec3(0.299, 0.587, 0.114));
+                 tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * 1.15);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
+             }
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
             `
         );
+        shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);   // the plate's painted light
         // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <dithering_fragment>',
@@ -8005,6 +8094,34 @@
     // Store active config
     window.surroundConfig = { N: 'fescueColor', E: 'fescueColor', S: 'fescueColor', W: 'fescueColor' };
 
+    // which grass the plate's edge is painted with, per side: 'roughColor', 'fescueColor' or nothing (another surface, or no ground map)
+    window.surroundEdgeGrass = function () {
+        const cv = window.mapTex && window.mapTex.image, cfg = window.CURRENT_BIOME_CONFIG;
+        if (!cv || !cv.getContext || !cfg || !cfg.roughColor || !cfg.fescueColor) return null;
+        let ctx; try { ctx = cv.getContext('2d'); } catch (e) { return null; }
+        if (!ctx) return null;
+        const W = cv.width, H = cv.height, hex = function (h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+        const R = hex(cfg.roughColor), D = hex(cfg.fescueColor);
+        const near = function (d, i, c) { return Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 24; };
+        const side = function (x, y, w, h) {
+            let d; try { d = ctx.getImageData(x, y, w, h).data; } catch (e) { return null; }
+            let r = 0, dp = 0;
+            for (let i = 0; i < d.length; i += 4 * 8) { if (near(d, i, R)) r++; else if (near(d, i, D)) dp++; }
+            const n = d.length / 32;
+            if (r + dp < n * 0.5) return null;   // mostly something else on that edge: keep the setting as it is
+            return dp > r ? 'fescueColor' : 'roughColor';
+        };
+        // the canvas's top row is the plate's north (-z) edge, its right column the east (+x)
+        return { N: side(0, 0, W, 2), S: side(0, H - 2, W, 2), W: side(0, 0, 2, H), E: side(W - 2, 0, 2, H) };
+    };
+    // the ground map is painted after the surroundings are set up (and again in the builder): once a second, when the map has changed,
+    // check its edge again and recolour the sides if their grass changed
+    setInterval(function () {
+        const t = window.mapTex;
+        if (!t || !window.surroundMat || t.version === window._surroundEdgeVer) return;
+        window._surroundEdgeVer = t.version;
+        if (JSON.stringify(window.surroundEdgeGrass()) !== window._surroundEdgeSig) window.applySurroundColors();
+    }, 1000);
     window.updateSurroundColors = function() {
         if(!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         
@@ -8023,7 +8140,11 @@
                 if (typeof saveLevel === 'function') saveLevel(false, true); // the dropdowns and the backdrop map count the edit themselves
             }
         }
-        
+        window.applySurroundColors();
+    };
+    // the colours of the four sides from window.surroundConfig and the biome (no saving: updateSurroundColors reads the selects and saves)
+    window.applySurroundColors = function () {
+        if (!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         let getCol = (key) => {
             if (key === 'NONE') key = 'skyColor'; // 'Ingen' blends directly into sky
             let hexStr = window.CURRENT_BIOME_CONFIG[key];
@@ -8045,6 +8166,13 @@
         let eK = window.surroundConfig.E;
         let sK = window.surroundConfig.S;
         let wK = window.surroundConfig.W;
+        // a grass side takes the grass the plate's edge is painted with (2026-12): the courses edge their plate in deep rough, and a rough
+        // side beyond it showed as a lighter band with a seam all along the edge. The setting still says grass or not; which grass follows
+        // the plate (the outermost ring of the ground map, in its own colours)
+        const edgeK = window.surroundEdgeGrass ? window.surroundEdgeGrass() : null;
+        window._surroundEdgeSig = JSON.stringify(edgeK);
+        const follow = function (k, side) { return (edgeK && (k === 'roughColor' || k === 'fescueColor') && edgeK[side]) ? edgeK[side] : k; };
+        eK = follow(eK, 'E'); sK = follow(sK, 'S'); wK = follow(wK, 'W'); nK = follow(nK, 'N');
         
         if (nK === 'NONE' && eK === 'NONE' && sK === 'NONE' && wK === 'NONE') {
             if (window.surroundPlane) window.surroundPlane.visible = false;
@@ -8063,6 +8191,10 @@
             window.surroundMat.userData.colorE.value.copy(cE);
             window.surroundMat.userData.colorS.value.copy(cS);
             window.surroundMat.userData.colorW.value.copy(cW);
+        }
+        if (window.surroundMat.userData.grassSides) {
+            const grass = function (k) { return k === 'roughColor' ? 1 : (k === 'fescueColor' ? 0.6 : 0); };   // the deep rough: patches a little softer, as on the plate
+            window.surroundMat.userData.grassSides.value.set(grass(eK), grass(sK), grass(wK), grass(nK));
         }
         if (window.surroundMat.userData.oceanSides) {
             const sea = function (k) { return k === 'oceanColor' ? 1 : 0; };
@@ -18545,7 +18677,7 @@ window.triggerExplosion = function(x, y, z) {
             window.PostFX.render(renderer, scene, camera);   // light and colour (graphics option): the grade, and the bloom on HIGH
         } else {
             renderer.render(scene, camera);
-            if (window.PerfHud) window.PerfHud.mainPass(renderer);   // ?fps=1: the frame-time meter reads the main picture's draw calls and triangles
+            if (window.PerfHud) window.PerfHud.mainPass(renderer);   // the performance meter reads the main picture's draw calls and triangles
         }
         
         // --- PLAY PHASE (body.phase-*): what the round's controls are for right now, so the CSS shows only those ---
@@ -19019,6 +19151,7 @@ window.triggerExplosion = function(x, y, z) {
                         renderer.render(scene, minimapCamera);
                     }
                 });
+                if (window.PerfHud) window.PerfHud.extraPass('map', renderer);   // the performance meter: what the minimap costs
                 if (mmU && mmU.uMapMode) mmU.uMapMode.value = 0;
                 if (mmInk) mmInk.value = mmInkWas;
                 if (mmCs) mmCs.value.z = mmCsWas;
