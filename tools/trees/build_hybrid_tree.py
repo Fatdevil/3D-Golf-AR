@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -1463,8 +1463,8 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     elif sp in ('toonbush', 'toonbushflower', 'toonbushlow'):
         T, extra = grow_bush(rnd, 'low' if sp == 'toonbushlow' else 'round')
         cards = toon_bush_cards2
-    elif sp == 'toonazalea':
-        T, extra = grow_bush(rnd, 'azalea')
+    elif sp in AZALEA_VAR:
+        T, extra = grow_bush(random.Random(SEED * 61 + 10 + 7 * AZALEA_VAR[sp][1]), 'azalea')   # each colour its own mound (the pink one as before)
         cards = toon_azalea_cards
     else:
         T, extra = grow_spruce(rnd, sp)
@@ -2302,8 +2302,29 @@ AZALEA_LEVELS = (('#7c1d4d', '#8f265a', '#6b1742'),     # per level: the petal, 
                  ('#f27fb4', '#fbaed1', '#d9599a'))
 
 
-def render_azalea_spray(variant, path):
-    pet, lip, throat = [hexc(h) for h in AZALEA_LEVELS[variant]]
+# The colour forms that stand beside the pink one in a bank of azaleas (2026-12-12): white (a cool lilac grey in the shade, a pale
+# green throat), blush pink, and scarlet red. Same blossoms, same mound shape rules, each with its own seed so they differ.
+AZALEA_WHITE = (('#8a8496', '#9a95a6', '#6f7a5a'),
+                ('#c9c6d2', '#d9d6e0', '#9aab7a'),
+                ('#ecebf0', '#f7f6fa', '#b9c98f'),
+                ('#fbfaf7', '#ffffff', '#cfdca2'))
+AZALEA_BLUSH = (('#a65666', '#b4636f', '#8c3f52'),     # warm (a touch of salmon), so it reads pink, not lilac, in the shade
+                ('#e48c9e', '#ee9fae', '#cc6d84'),
+                ('#f7b0bd', '#fcc4cd', '#e88a9e'),
+                ('#ffd0d6', '#ffe2e5', '#f4a3b2'))
+AZALEA_RED = (('#6e1220', '#7e1a28', '#560c18'),
+              ('#a61d2c', '#ba2a36', '#83141f'),
+              ('#d42f3a', '#e5484c', '#ad1f2b'),
+              ('#f0574f', '#fb7d6c', '#cf3a3c'))
+AZALEA_VAR = {'toonazalea': (AZALEA_LEVELS, 0), 'toonazaleaw': (AZALEA_WHITE, 1), 'toonazaleap': (AZALEA_BLUSH, 2), 'toonazalear': (AZALEA_RED, 3)}
+
+
+def azalea_render(levels):
+    return lambda variant, path: render_azalea_spray(variant, path, levels)
+
+
+def render_azalea_spray(variant, path, levels=AZALEA_LEVELS):
+    pet, lip, throat = [hexc(h) for h in levels[variant]]
     want = (16, 20, 22, 22)[variant]          # fewer in the shade, so a little of the dark green shows there
 
     def blossoms(V, F, C, rnd, z):
@@ -2861,6 +2882,9 @@ TOON_DEF = {
     'toonbushflower': dict(render=render_flower_bush_spray, bark=make_toon_leaf_bark, H=5.0),
     'toonbushlow': dict(render=render_bush_spray, bark=make_toon_leaf_bark, H=3.0),
     'toonazalea': dict(render=render_azalea_spray, bark=make_toon_leaf_bark, H=4.0),
+    'toonazaleaw': dict(render=azalea_render(AZALEA_WHITE), bark=make_toon_leaf_bark, H=4.0),
+    'toonazaleap': dict(render=azalea_render(AZALEA_BLUSH), bark=make_toon_leaf_bark, H=4.0),
+    'toonazalear': dict(render=azalea_render(AZALEA_RED), bark=make_toon_leaf_bark, H=4.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 
@@ -2964,7 +2988,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
