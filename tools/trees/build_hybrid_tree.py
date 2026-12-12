@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red', 'tooncherry': 'toon-cherry', 'toondogwood': 'toon-dogwood', 'toonmaple': 'toon-maple',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -2359,6 +2359,232 @@ def toon_azalea_cards(blobs, rnd):
     return toon_dense_cards(blobs, rnd, density=19.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45, squash=0.82)
 
 
+# ─── colourful painted trees: a cherry in blossom, a flowering dogwood and a Japanese maple (2026-12-12) ───────────────────────
+# Spring colour above the azaleas. Built as the lush tree's family (cards of a painted spray in four levels of light, faceCards and
+# cardSpin in the game), each on its own skeleton and atlas, and kept in their colours in every biome (keepColors):
+#   tooncherry   (toon-cherry)    a short trunk splitting low into spreading limbs, a broad rounded crown smothered in pale pink
+#                                 five-petalled blossom with a few young bronze-green leaves between; dark red-brown bark with
+#                                 the cherry's horizontal bands. About 7 m.
+#   toondogwood  (toon-dogwood)   a slender small tree with its branches in three level tiers, flat masses on each tier, green
+#                                 leaves under white four-bracted flowers (a notch at each bract's tip, a green-yellow eye). 6 m.
+#   toonmaple    (toon-maple)     a Japanese maple: three stems from the ground leaning out, a broad, layered dome of red palmate
+#                                 leaves (seven pointed lobes), deep wine red inside to bright scarlet in the sun. 6 m.
+CHERRY_LEVELS = (('#b0708a', '#bd8098', '#94546f'),      # per level: the petal, its light middle, the deep centre
+                 ('#e2a3b8', '#ecb8c8', '#cc8199'),
+                 ('#f5c3d1', '#fad6df', '#e59fb4'),
+                 ('#fde0e7', '#fff0f3', '#f3b9c8'))
+CHERRY_LEAF_LEVELS = (('#2a2a14', '#34331a', '#3f3d20'), ('#3f4a20', '#4c5827', '#5a672f'),
+                      ('#5e7a2e', '#6e8c36', '#80a040'), ('#7d9a3a', '#90ad45', '#a6c255'))
+DOGWOOD_LEVELS = (('#8f8a9c', '#a09bab', '#6f7d4a'),     # the bract, its light inner half, the green-yellow eye
+                  ('#cfccd8', '#dedbe5', '#93a85a'),
+                  ('#efeef3', '#f8f7fb', '#b4c46a'),
+                  ('#fdfcf8', '#ffffff', '#c9d77a'))
+DOGWOOD_LEAF_LEVELS = (('#14281a', '#1b3421', '#234129'), ('#264a2c', '#305a35', '#3b6b3f'),
+                       ('#3d7240', '#4b854b', '#5c9858'), ('#57904f', '#6ba45d', '#82b76d'))
+MAPLE_LEVELS = (('#3f0b14', '#521019', '#64161f'),       # stalk to tip: the leaf's three tones
+                ('#741a20', '#8d2326', '#a52e2d'),
+                ('#ad2e2a', '#c63f31', '#da563a'),
+                ('#d44c2f', '#e8683a', '#f6884a'))
+
+
+def bract_shape(R):
+    """Four broad rounded bracts with a small notch at each tip (a dogwood flower); the middle at R on the x axis."""
+    lv, lf, m = [Vector((R, 0, 0))], [], 32
+    for k in range(m):
+        th = 2 * math.pi * k / m + math.pi / 4
+        c = abs(math.cos(2 * th))
+        rr = R * (0.38 + 0.62 * c ** 0.45)
+        if c > 0.97:
+            rr *= 0.84                                   # the notch
+        lv.append(Vector((R + rr * math.cos(th), rr * math.sin(th), 0)))
+    for k in range(m):
+        lf.append((0, 1 + k, 1 + (k + 1) % m))
+    return lv, lf
+
+
+def render_blossom_spray(variant, path, levels, leaf_levels, want, Rr, shape, seed, nleaves, Lr, lip_k=0.62, eye_k=0.26):
+    """Leaves of a spray as a ground, blossoms painted over most of the card: each a petal fan, a lighter middle and a deep eye."""
+    pet, lip, eye = [hexc(h) for h in levels[variant]]
+    nwant = want[variant]
+
+    def blossoms(V, F, C, rnd, z):
+        placed, tries = [], 0
+        while len(placed) < nwant and tries < 9000:
+            tries += 1
+            a, e = rnd.uniform(0, 2 * math.pi), math.sqrt(rnd.random()) * 0.34
+            x, y = math.cos(a) * e, math.sin(a) * e
+            R = rnd.uniform(*Rr)
+            if any((x - px) ** 2 + (y - py) ** 2 < (R + pr) ** 2 * 0.62 for px, py, pr in placed):
+                continue
+            placed.append((x, y, R))
+        placed.sort(key=lambda b: -b[1])
+        for i, (x, y, R) in enumerate(placed):
+            zz = z + 0.003 * i
+            d = Vector((math.cos(rnd.uniform(0, 6.28)), math.sin(rnd.uniform(0, 6.28)), 0)).normalized()
+            jit = rnd.uniform(0.93, 1.05)
+            col = Vector((min(1, pet[0] * jit), min(1, pet[1] * jit), min(1, pet[2] * jit)))
+            lv, lf = shape(R)
+            place_leaf(V, F, C, (lv, lf, [col] * len(lv)), Vector((x, y, zz)) - d * R, d, 0.0)
+            lv, lf = shape(R * lip_k)
+            place_leaf(V, F, C, (lv, lf, [lip] * len(lv)), Vector((x, y + R * 0.18, zz + 0.001)) - d * R * lip_k, d, 0.0)
+            lv, lf = blossom_shape(R * eye_k)
+            place_leaf(V, F, C, (lv, lf, [eye] * len(lv)), Vector((x, y, zz + 0.002)) - d * R * eye_k, d, 0.0)
+    leaf_spray(path, seed, leaf_levels, variant, nleaves, Lr, 0.33, extra=blossoms)
+
+
+def render_cherry_spray(variant, path):
+    render_blossom_spray(variant, path, CHERRY_LEVELS, CHERRY_LEAF_LEVELS, (24, 30, 32, 32), (0.055, 0.075), blossom_shape, 9910,
+                         26, (0.08, 0.11), lip_k=0.55, eye_k=0.22)
+
+
+def render_dogwood_spray(variant, path):
+    render_blossom_spray(variant, path, DOGWOOD_LEVELS, DOGWOOD_LEAF_LEVELS, (7, 10, 12, 12), (0.075, 0.095), bract_shape, 9920,
+                         52, (0.1, 0.135), lip_k=0.5, eye_k=0.2)
+
+
+def render_maple_spray(variant, path):
+    """Palmate leaves: seven pointed lobes from one point, the middle ones longest; the back leaves drawn first and darker."""
+    rnd = random.Random(9930 + variant)
+    lv = [hexc(h) for h in MAPLE_LEVELS[variant]]
+
+    def leaves(add_leaf, dome, tone_for, V, F, C, ink):
+        items = []
+        for k in range(44):
+            a = rnd.uniform(0, 2 * math.pi)
+            e = math.sqrt(rnd.random())
+            out = Vector((math.cos(a), math.sin(a), 0))
+            dirv = (out * (0.35 + 0.9 * e) + Vector((rnd.uniform(-0.7, 0.7), rnd.uniform(-0.7, 0.7), 0))).normalized()
+            items.append((rnd.random(), out * 0.31 * e, dirv, rnd.uniform(0.085, 0.11)))
+        for i, (front, p, dirv, L) in enumerate(sorted(items, key=lambda t: t[0])):
+            shade = 0.72 + 0.4 * front + rnd.uniform(-0.06, 0.06)
+            base = Vector((p.x, p.y, 0.4 + 0.004 * i)) - dirv * L * 0.5
+            ang0 = math.atan2(dirv.y, dirv.x)
+            for j in range(7):
+                t = (j - 3) / 3.0
+                la = ang0 + t * 1.25
+                Lj = L * (1.0 - 0.38 * abs(t) ** 1.4)
+
+                def width(u, Lj=Lj):
+                    if u < 0.05:
+                        return Lj * 0.03
+                    return Lj * 0.2 * math.sin(math.pi * min(1.0, u * 1.0)) ** 0.8 * (1.25 - 1.0 * u)
+                leaf = strip_leaf(Lj, width, _leaf_col(lv, shade, fold=(j % 2 == 0), rib=True), nu=5, nv=2, cup=0.0)
+                place_leaf(V, F, C, leaf, base + Vector((0, 0, 0.0004 * j)), Vector((math.cos(la), math.sin(la), 0)), 0.0)
+    painted_clump(path, rnd, [(Vector((0, 0, 0)), 0.3)], ('#000000',) * 4, '#000000', 0, bush_stroke, leaves)
+
+
+def make_toon_cherry_bark():
+    """Dark red-brown with the cherry's horizontal bands of lighter lenticels (v runs along the trunk, so bands lie across u)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(57)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.30, 0.17, 0.15], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    streak = vn(26, 3)
+    img[streak < 0.3] = base * 0.72
+    yy = np.arange(n)[:, None] * np.ones((1, n))
+    xx = np.ones((n, 1)) * np.arange(n)[None, :]
+    bands = (np.sin(yy / n * 2 * math.pi * 22 + vn(8, 2) * 3.0) > 0.86) & (np.sin(xx / n * 2 * math.pi * 9 + yy * 0.05) > -0.2)
+    img[bands] = base * 1.55
+    return save_bark(img, 'tooncherry')
+
+
+def make_toon_grey_bark():
+    """A smooth light grey-brown (the dogwood's and the maple's thin bark)."""
+    import numpy as np
+    n = 512
+    rng = np.random.default_rng(59)
+    vn = vnoise_maker(n, rng)
+    base = np.array([0.42, 0.36, 0.33], np.float32)
+    img = np.ones((n, n, 3), np.float32) * base
+    streak = vn(26, 3)
+    img[streak < 0.28] = base * 0.75
+    img[streak > 0.78] = base * 1.15
+    return save_bark(img, 'toongreybark')
+
+
+def grow_cherry(rnd):
+    """A short thick trunk splitting at about 2 m into five limbs that spread up and out; a broad, rounded crown of masses over
+    them, wider than tall."""
+    T = Tubes()
+    H0 = 2.0
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.25
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H0 * 0.4)), Vector((0, 0, H0 * 0.8)) + lean * 0.5, Vector((0, 0, H0)) + lean, 7)
+    T.add(trunk, [0.3 * (1 - 0.2 * (p.z / H0)) * (1 + 0.5 * math.exp(-max(0, p.z) / 0.3)) for p in trunk], 6)
+    top = trunk[-1]
+    blobs = [(top + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 3.9)), 2.3)]
+    a0 = rnd.uniform(0, 6.28)
+    for k in range(5):
+        a = a0 + 2 * math.pi * k / 5 + rnd.uniform(-0.3, 0.3)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        R = rnd.uniform(2.6, 3.3)
+        end = top + d * R + Vector((0, 0, rnd.uniform(2.0, 2.7)))
+        T.add(bez(trunk[-2], top + d * 0.4 + Vector((0, 0, 0.7)), top + d * R * 0.55 + Vector((0, 0, 1.6)), end, 6),
+              [0.17 * (1 - 0.75 * i / 6) for i in range(7)], 4)
+        blobs.append((end + Vector((0, 0, 0.3)), rnd.uniform(1.9, 2.3)))
+        mid = top + d * R * 0.5 + Vector((0, 0, 2.6))
+        blobs.append((mid + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 0)), rnd.uniform(1.5, 1.8)))
+    return T, blobs
+
+
+def grow_dogwood(rnd):
+    """A slender trunk with its branches in three level tiers (longest at the bottom), a flat mass at each branch's end and one on
+    top: the dogwood's layered look."""
+    T = Tubes()
+    H = 5.0
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.2
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.4)), Vector((0, 0, H * 0.75)) + lean * 0.4, Vector((0, 0, H)) + lean, 9)
+    T.add(trunk, [0.14 * (1 - 0.55 * (p.z / H)) * (1 + 0.5 * math.exp(-max(0, p.z) / 0.25)) for p in trunk], 5)
+    blobs = [(trunk[-1] + Vector((0, 0, 0.3)), 0.95)]
+    a0 = rnd.uniform(0, 6.28)
+    # the tiers well apart (the flat masses must not close up into one ball: the sky shows between them)
+    for ti, (z, L, n, r) in enumerate(((1.7, 2.6, 6, 1.2), (3.1, 2.0, 5, 1.05), (4.3, 1.3, 4, 0.9))):
+        q = Vector((lean.x * z / H, lean.y * z / H, z))
+        for k in range(n):
+            a = a0 + 2 * math.pi * k / n + ti * 0.6 + rnd.uniform(-0.25, 0.25)
+            d = Vector((math.cos(a), math.sin(a), 0.18)).normalized()
+            Lk = L * rnd.uniform(0.9, 1.1)
+            end = q + d * Lk
+            T.add(bez(q, q + d * Lk * 0.35, end - Vector((0, 0, 0.05)), end, 4), [0.06, 0.045, 0.032, 0.022, 0.012], 3, cap=False)
+            blobs.append((end + Vector((0, 0, 0.1)), r * rnd.uniform(0.9, 1.05)))
+            if ti < 2:
+                blobs.append((q + d * Lk * 0.45 + Vector((0, 0, 0.1)), r * 0.7))
+    return T, blobs
+
+
+def grow_maple(rnd):
+    """Three stems from the ground leaning out, each forking once; a broad, layered dome of masses, low at its rim."""
+    T = Tubes()
+    a0 = rnd.uniform(0, 6.28)
+    blobs = [(Vector((0, 0, 4.3)), 1.9)]
+    for k in range(3):
+        a = a0 + 2 * math.pi * k / 3 + rnd.uniform(-0.3, 0.3)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        base = d * 0.12
+        top = d * rnd.uniform(1.2, 1.6) + Vector((0, 0, rnd.uniform(2.3, 2.7)))
+        stem = bez(base, base + Vector((0, 0, 0.8)), d * 0.6 + Vector((0, 0, 1.7)), top, 7)
+        T.add(stem, [0.12 * (1 - 0.6 * i / 7) for i in range(8)], 5)
+        for sg in (1, -1):
+            dd = (d + Vector((-d.y, d.x, 0)) * sg * 0.7).normalized()
+            end = top + dd * rnd.uniform(1.3, 1.8) + Vector((0, 0, rnd.uniform(0.6, 1.2)))
+            T.add([top, top + (end - top) * 0.5 + Vector((0, 0, 0.2)), end], [0.06, 0.04, 0.025], 3, cap=False)
+            blobs.append((end + Vector((0, 0, 0.2)), rnd.uniform(1.5, 1.8)))
+        blobs.append((top + Vector((0, 0, 0.6)), rnd.uniform(1.6, 1.9)))
+        rim = d * rnd.uniform(2.9, 3.3) + Vector((0, 0, rnd.uniform(1.8, 2.1)))
+        blobs.append((rim, rnd.uniform(1.3, 1.5)))
+    return T, blobs
+
+
+FORM_DEF.update({
+    'tooncherry': dict(render=render_cherry_spray, grow=grow_cherry, H=7.0,
+                       cards=lambda b, r: toon_dense_cards(b, r, density=19.0, size=(1.45, 1.8), depth_k=1.0, low_k=0.12, squash=0.85, under=0.8)),
+    'toondogwood': dict(render=render_dogwood_spray, grow=grow_dogwood, H=6.0,
+                        cards=lambda b, r: toon_dense_cards(b, r, density=24.0, size=(1.0, 1.25), depth_k=0.9, low_k=0.1, squash=0.38, under=0.75)),
+    'toonmaple': dict(render=render_maple_spray, grow=grow_maple, H=6.0,
+                      cards=lambda b, r: toon_dense_cards(b, r, density=22.0, size=(1.2, 1.5), depth_k=1.0, low_k=0.12, squash=0.72, under=0.8)),
+})
+
 def toon_bush_cards2(blobs, rnd):
     """The bush's masses filled as the lush tree's crown; nothing at the ground."""
     return toon_dense_cards(blobs, rnd, density=18.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45)
@@ -2885,6 +3111,9 @@ TOON_DEF = {
     'toonazaleaw': dict(render=azalea_render(AZALEA_WHITE), bark=make_toon_leaf_bark, H=4.0),
     'toonazaleap': dict(render=azalea_render(AZALEA_BLUSH), bark=make_toon_leaf_bark, H=4.0),
     'toonazalear': dict(render=azalea_render(AZALEA_RED), bark=make_toon_leaf_bark, H=4.0),
+    'tooncherry': dict(render=render_cherry_spray, bark=make_toon_cherry_bark, H=7.0),
+    'toondogwood': dict(render=render_dogwood_spray, bark=make_toon_grey_bark, H=6.0),
+    'toonmaple': dict(render=render_maple_spray, bark=make_toon_grey_bark, H=6.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 
@@ -2988,7 +3217,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, tooncherry, toondogwood, toonmaple, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)

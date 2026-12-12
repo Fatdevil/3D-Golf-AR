@@ -4857,6 +4857,29 @@
         crownShade: true, faceCards: true, cardSpin: true,
         physics: {"type":"profile","height":0.9,"reach":1.458,"crownY":0,"trunk":{"r":0.164,"cx":0.029,"cz":0.107,"h":0.36,"guessed":true},"slices":[{"y0":0,"y1":0.075,"r":1.289,"cx":0.029,"cz":0.107},{"y0":0.075,"y1":0.15,"r":1.321,"cx":0.008,"cz":0.042},{"y0":0.15,"y1":0.225,"r":1.33,"cx":0.01,"cz":0.051},{"y0":0.225,"y1":0.3,"r":1.342,"cx":0.002,"cz":0.089},{"y0":0.3,"y1":0.375,"r":1.363,"cx":-0.005,"cz":0.085},{"y0":0.375,"y1":0.45,"r":1.371,"cx":0,"cz":0.087},{"y0":0.45,"y1":0.525,"r":1.331,"cx":-0.032,"cz":0.102},{"y0":0.525,"y1":0.6,"r":1.332,"cx":-0.014,"cz":0.082},{"y0":0.6,"y1":0.675,"r":1.283,"cx":-0.005,"cz":0.102},{"y0":0.675,"y1":0.75,"r":1.217,"cx":-0.014,"cz":0.097},{"y0":0.75,"y1":0.825,"r":1.151,"cx":-0.023,"cz":0.103},{"y0":0.825,"y1":0.9,"r":1.087,"cx":-0.032,"cz":0.101}]}
     };
+    // Colourful painted trees (2026-12-12, --species=tooncherry / toondogwood / toonmaple), as the lush tree's family:
+    //   toon_cherry: a short trunk splitting low into spreading limbs, a broad rounded crown of pale pink blossom.
+    //   toon_dogwood: a slender small tree, its branches in three level tiers of white four-bracted flowers over green leaves.
+    //   toon_maple: three stems leaning out under a broad, layered dome of red palmate leaves.
+    // keepColors: the pink, white and red stay in every biome.
+    window.ASSET_REGISTRY.toon_cherry = {
+        icon: '🌸', name: 'Körsbärsträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-cherry.glb?v=1', thumbnail: 'trees/toon-cherry-thumb.webp?v=1',
+        targetHeight: 7, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.65, createdAt: '2026-12-12', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true, keepColors: true,
+        physics: {"type":"profile","height":7,"reach":5.304,"crownY":2.333,"trunk":{"r":0.342,"cx":0.019,"cz":0.701,"h":2.333,"guessed":false},"slices":[{"y0":0,"y1":0.583,"r":0.395,"cx":0.022,"cz":0.809},{"y0":0.583,"y1":1.167,"r":0.279,"cx":0.019,"cz":0.768},{"y0":1.167,"y1":1.75,"r":0.289,"cx":0.009,"cz":0.657},{"y0":1.75,"y1":2.333,"r":0.689,"cx":0.025,"cz":0.569},{"y0":2.333,"y1":2.917,"r":4.119,"cx":0.132,"cz":0.575},{"y0":2.917,"y1":3.5,"r":4.657,"cx":0.021,"cz":0.391},{"y0":3.5,"y1":4.083,"r":4.82,"cx":-0.057,"cz":0.481},{"y0":4.083,"y1":4.667,"r":4.797,"cx":-0.105,"cz":0.346},{"y0":4.667,"y1":5.25,"r":4.667,"cx":-0.074,"cz":0.247},{"y0":5.25,"y1":5.833,"r":4.228,"cx":-0.246,"cz":0.028},{"y0":5.833,"y1":6.417,"r":3.23,"cx":-0.255,"cz":-0.207},{"y0":6.417,"y1":7,"r":1.67,"cx":0.14,"cz":0.617}]}
+    };
+    window.ASSET_REGISTRY.toon_dogwood = {
+        icon: '🤍', name: 'Blomsterkornell (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-dogwood.glb?v=1', thumbnail: 'trees/toon-dogwood-thumb.webp?v=1',
+        targetHeight: 6, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-12', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true, keepColors: true,
+        physics: {"type":"profile","height":6,"reach":4.508,"crownY":1,"trunk":{"r":0.185,"cx":-0.265,"cz":0.168,"h":1,"guessed":false},"slices":[{"y0":0,"y1":0.5,"r":0.214,"cx":-0.265,"cz":0.169},{"y0":0.5,"y1":1,"r":0.157,"cx":-0.264,"cz":0.167},{"y0":1,"y1":1.5,"r":1.932,"cx":-0.208,"cz":0.138},{"y0":1.5,"y1":2,"r":4.038,"cx":0.084,"cz":0.024},{"y0":2,"y1":2.5,"r":4.304,"cx":-0.202,"cz":-0.023},{"y0":2.5,"y1":3,"r":4.096,"cx":-0.069,"cz":0.118},{"y0":3,"y1":3.5,"r":3.317,"cx":-0.176,"cz":0.022},{"y0":3.5,"y1":4,"r":3.465,"cx":-0.421,"cz":0.136},{"y0":4,"y1":4.5,"r":3.178,"cx":-0.487,"cz":0.023},{"y0":4.5,"y1":5,"r":2.579,"cx":-0.231,"cz":0.078},{"y0":5,"y1":5.5,"r":2.503,"cx":-0.356,"cz":0.079},{"y0":5.5,"y1":6,"r":1.424,"cx":-0.223,"cz":-0.038}]}
+    };
+    window.ASSET_REGISTRY.toon_maple = {
+        icon: '🍁', name: 'Japansk lönn (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-maple.glb?v=1', thumbnail: 'trees/toon-maple-thumb.webp?v=1',
+        targetHeight: 5, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.52, createdAt: '2026-12-12', autoVeg: false, style: 'toon',
+        crownShade: true, faceCards: true, cardSpin: true, keepColors: true,
+        physics: {"type":"profile","height":5,"reach":5.064,"crownY":0.417,"trunk":{"r":0.246,"cx":0.253,"cz":-0.088,"h":0.417,"guessed":false},"slices":[{"y0":0,"y1":0.417,"r":0.246,"cx":0.253,"cz":-0.088},{"y0":0.417,"y1":0.833,"r":2.879,"cx":0.295,"cz":-2.165},{"y0":0.833,"y1":1.25,"r":4.061,"cx":0.36,"cz":-0.326},{"y0":1.25,"y1":1.667,"r":4.129,"cx":0.285,"cz":-0.296},{"y0":1.667,"y1":2.083,"r":4.221,"cx":0.361,"cz":-0.191},{"y0":2.083,"y1":2.5,"r":4.028,"cx":0.307,"cz":-0.207},{"y0":2.5,"y1":2.917,"r":3.995,"cx":-0.057,"cz":-0.101},{"y0":2.917,"y1":3.333,"r":4.062,"cx":0.09,"cz":-0.143},{"y0":3.333,"y1":3.75,"r":4.082,"cx":0.217,"cz":-0.14},{"y0":3.75,"y1":4.167,"r":3.884,"cx":0.213,"cz":-0.215},{"y0":4.167,"y1":4.583,"r":3.556,"cx":0.469,"cz":-0.26},{"y0":4.583,"y1":5,"r":1.4,"cx":0.212,"cz":-0.179}]}
+    };
     // A painted palm and painted cacti (2026-12, --species=toonpalm / tooncactus / tooncactusb). The palm: the hybrid palm's curved trunk
     // with soft painted bands, a full crown of broad fronds, each a folded strip carrying a painted frond (big overlapping leaflets in
     // two flat tones, one outline round the whole frond, so it reads as one shape with a fingered edge), and coconuts under the crown;
