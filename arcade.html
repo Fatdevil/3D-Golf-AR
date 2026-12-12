@@ -7876,7 +7876,8 @@
         colorS: { value: new THREE.Color(0x315b2b) },
         colorW: { value: new THREE.Color(0x315b2b) },
         blendPower: { value: 1.5 },
-        oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
+        oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) },  // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
+        grassSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 rough, 0.6 deep rough (the plate's painted rough is laid on them)
     };
     
     window.surroundMat.onBeforeCompile = (shader) => {
@@ -7887,6 +7888,14 @@
         shader.uniforms.blendPower = window.surroundMat.userData.blendPower;
         // the sea beyond the plate: drawn as the plate's own water (arcade-water.js) is, so the two meet without a seam
         shader.uniforms.oceanSides = window.surroundMat.userData.oceanSides;
+        shader.uniforms.grassSides = window.surroundMat.userData.grassSides;
+        // THE PAINTED STYLE (2026-12): the surroundings were lit as a realistic ground, a lighter, yellower green than the plate's rough
+        // (the plate's light is the painted style's flat steps), with a seam at the plate's edge. Now they are lit as the plate is
+        // (TOON_LIGHT_GLSL with TOON_GROUND), and their grass sides get the plate's painted fields and rough patches (below)
+        shader.uniforms.uPropToon = { value: 0.0 };
+        shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
+        shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
+        shader.uniforms.uRoughSward = window.roughSwardUniform || (window.roughSwardUniform = { value: 1 });
         const wsu = window.waterShaderUniforms || {};
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
@@ -7904,17 +7913,24 @@
             `
         );
         
-        shader.fragmentShader = `
+        shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + `
             uniform vec3 colorN;
             uniform vec3 colorE;
             uniform vec3 colorS;
             uniform vec3 colorW;
             uniform float blendPower;
             uniform vec4 oceanSides;
+            uniform vec4 grassSides;
+            uniform float uRoughSward;
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
-            uniform float uToonWorld;
             varying vec3 vSurroundWorldPos;
+            float sHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+            float sNoise(vec2 p) {   // the plate's gdNoise
+                vec2 i = floor(p), f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), u.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
             ${window.CLOUD_SHADOW_GLSL}
             float sOceanW;
         ` + shader.fragmentShader;
@@ -7943,9 +7959,39 @@
              sOceanW = (oceanSides.x * wE + oceanSides.y * wS + oceanSides.z * wW + oceanSides.w * wN) / sum;
              
              diffuseColor.rgb = finalColor;
+             // the plate's painted ground on the grass sides (arcade.html PAINTED GROUND and PAINTED ROUGH, the same noises and
+             // steps, on the world position so they run on over the plate's edge): the warm and cool drift, the large soft fields,
+             // the dry and lush patches, the brush strokes near the camera, the sward's slightly darker tone and the extra saturation
+             float sGrass = (grassSides.x * wE + grassSides.y * wS + grassSides.z * wW + grassSides.w * wN) / sum;
+             if (uToonWorld > 0.5 && sGrass > 0.0) {
+                 vec2 gp = vSurroundWorldPos.xz;
+                 float pxm = length(fwidth(gp));
+                 float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                 vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
+                 vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+                 pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
+                 float pn = sNoise(pq * 0.045) * 0.62 + sNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
+                 float pStep = smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+                 tc *= 1.0 + pStep * 0.055 * 2.0 + (uRoughSward > 0.5 ? -0.03 : 0.0);
+                 vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
+                 rq += (vec2(sNoise(gp * 0.011 + 61.0), sNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
+                 float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
+                 float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
+                 float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry);
+                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush);
+                 float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
+                 vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
+                 float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
+                 tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * (1.0 - smoothstep(0.15, 0.6, pxm));
+                 float tl = dot(tc, vec3(0.299, 0.587, 0.114));
+                 tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * 1.15);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
+             }
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
             `
         );
+        shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);   // the plate's painted light
         // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <dithering_fragment>',
@@ -8048,6 +8094,34 @@
     // Store active config
     window.surroundConfig = { N: 'fescueColor', E: 'fescueColor', S: 'fescueColor', W: 'fescueColor' };
 
+    // which grass the plate's edge is painted with, per side: 'roughColor', 'fescueColor' or nothing (another surface, or no ground map)
+    window.surroundEdgeGrass = function () {
+        const cv = window.mapTex && window.mapTex.image, cfg = window.CURRENT_BIOME_CONFIG;
+        if (!cv || !cv.getContext || !cfg || !cfg.roughColor || !cfg.fescueColor) return null;
+        let ctx; try { ctx = cv.getContext('2d'); } catch (e) { return null; }
+        if (!ctx) return null;
+        const W = cv.width, H = cv.height, hex = function (h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+        const R = hex(cfg.roughColor), D = hex(cfg.fescueColor);
+        const near = function (d, i, c) { return Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 24; };
+        const side = function (x, y, w, h) {
+            let d; try { d = ctx.getImageData(x, y, w, h).data; } catch (e) { return null; }
+            let r = 0, dp = 0;
+            for (let i = 0; i < d.length; i += 4 * 8) { if (near(d, i, R)) r++; else if (near(d, i, D)) dp++; }
+            const n = d.length / 32;
+            if (r + dp < n * 0.5) return null;   // mostly something else on that edge: keep the setting as it is
+            return dp > r ? 'fescueColor' : 'roughColor';
+        };
+        // the canvas's top row is the plate's north (-z) edge, its right column the east (+x)
+        return { N: side(0, 0, W, 2), S: side(0, H - 2, W, 2), W: side(0, 0, 2, H), E: side(W - 2, 0, 2, H) };
+    };
+    // the ground map is painted after the surroundings are set up (and again in the builder): once a second, when the map has changed,
+    // check its edge again and recolour the sides if their grass changed
+    setInterval(function () {
+        const t = window.mapTex;
+        if (!t || !window.surroundMat || t.version === window._surroundEdgeVer) return;
+        window._surroundEdgeVer = t.version;
+        if (JSON.stringify(window.surroundEdgeGrass()) !== window._surroundEdgeSig) window.applySurroundColors();
+    }, 1000);
     window.updateSurroundColors = function() {
         if(!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         
@@ -8066,7 +8140,11 @@
                 if (typeof saveLevel === 'function') saveLevel(false, true); // the dropdowns and the backdrop map count the edit themselves
             }
         }
-        
+        window.applySurroundColors();
+    };
+    // the colours of the four sides from window.surroundConfig and the biome (no saving: updateSurroundColors reads the selects and saves)
+    window.applySurroundColors = function () {
+        if (!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         let getCol = (key) => {
             if (key === 'NONE') key = 'skyColor'; // 'Ingen' blends directly into sky
             let hexStr = window.CURRENT_BIOME_CONFIG[key];
@@ -8088,6 +8166,13 @@
         let eK = window.surroundConfig.E;
         let sK = window.surroundConfig.S;
         let wK = window.surroundConfig.W;
+        // a grass side takes the grass the plate's edge is painted with (2026-12): the courses edge their plate in deep rough, and a rough
+        // side beyond it showed as a lighter band with a seam all along the edge. The setting still says grass or not; which grass follows
+        // the plate (the outermost ring of the ground map, in its own colours)
+        const edgeK = window.surroundEdgeGrass ? window.surroundEdgeGrass() : null;
+        window._surroundEdgeSig = JSON.stringify(edgeK);
+        const follow = function (k, side) { return (edgeK && (k === 'roughColor' || k === 'fescueColor') && edgeK[side]) ? edgeK[side] : k; };
+        eK = follow(eK, 'E'); sK = follow(sK, 'S'); wK = follow(wK, 'W'); nK = follow(nK, 'N');
         
         if (nK === 'NONE' && eK === 'NONE' && sK === 'NONE' && wK === 'NONE') {
             if (window.surroundPlane) window.surroundPlane.visible = false;
@@ -8106,6 +8191,10 @@
             window.surroundMat.userData.colorE.value.copy(cE);
             window.surroundMat.userData.colorS.value.copy(cS);
             window.surroundMat.userData.colorW.value.copy(cW);
+        }
+        if (window.surroundMat.userData.grassSides) {
+            const grass = function (k) { return k === 'roughColor' ? 1 : (k === 'fescueColor' ? 0.6 : 0); };   // the deep rough: patches a little softer, as on the plate
+            window.surroundMat.userData.grassSides.value.set(grass(eK), grass(sK), grass(wK), grass(nK));
         }
         if (window.surroundMat.userData.oceanSides) {
             const sea = function (k) { return k === 'oceanColor' ? 1 : 0; };
