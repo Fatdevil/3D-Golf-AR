@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red', 'tooncherry': 'toon-cherry', 'toondogwood': 'toon-dogwood', 'toonmaple': 'toon-maple', 'toontallpine': 'toon-tall-pine',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red', 'tooncherry': 'toon-cherry', 'toondogwood': 'toon-dogwood', 'toonmaple': 'toon-maple', 'toontallpine': 'toon-tall-pine', 'tooncypress': 'toon-cypress',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -2623,6 +2623,41 @@ FORM_DEF.update({
                          cards=lambda b, r: toon_dense_cards(b, r, density=11.0, size=(1.7, 2.1), depth_k=1.0, low_k=0.05, squash=0.55)),
 })
 
+# ─── a tall, slender painted cypress (--species=tooncypress → toon-cypress.glb, 2026-12-12) ───────────────────────────────────
+# An Italian cypress: a dark green flame, about 22 m tall and only about 3 m across, green almost to the ground and pointed at the top.
+# A straight trunk hidden inside; the masses stacked tight up it, widest a third of the way up and narrowing to a point; the cards
+# small sprays of dense scale-leaf foliage (short blunt needles in clusters) in a deep, slightly blue green. In rows it closes a
+# dogleg like a wall.
+CYPRESS_LEVELS = (('#0a1a12', '#0f2318', '#152d1f'), ('#132e1f', '#1a3b28', '#224a32'),
+                  ('#1f4430', '#29563b', '#356a48'), ('#2f5d40', '#3d724e', '#4f875e'))
+
+
+def render_cypress_spray(variant, path):
+    leaf_spray(path, 9940, CYPRESS_LEVELS, variant, 210, (0.075, 0.1), 0.34)   # small blunt scales, packed (thin needles left the card nearly empty)
+
+
+def grow_cypress(rnd):
+    T = Tubes()
+    H = 21.0
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * 0.15
+    trunk = bez(Vector((0, 0, 0)), Vector((0, 0, H * 0.35)), Vector((0, 0, H * 0.7)) + lean * 0.5, Vector((0, 0, H)) + lean, 10)
+    T.add(trunk, [0.3 * (1 - 0.85 * (p.z / H)) * (1 + 0.5 * math.exp(-max(0, p.z) / 0.3)) for p in trunk], 5)
+    blobs = []
+    z = 1.6
+    while z < 21.5:
+        t = (z - 0.8) / (22.0 - 0.8)
+        r = max(0.4, 1.6 * math.sin(math.pi * min(1.0, 0.25 + t * 0.78)) ** 0.7 * (1.15 - 0.55 * t))
+        c = Vector((lean.x * z / H + rnd.uniform(-0.12, 0.12), lean.y * z / H + rnd.uniform(-0.12, 0.12), z))
+        blobs.append((c, r))
+        z += 0.95
+    return T, blobs
+
+
+FORM_DEF.update({
+    'tooncypress': dict(render=render_cypress_spray, grow=grow_cypress, H=22.0,
+                        cards=lambda b, r: toon_dense_cards(b, r, density=34.0, size=(1.15, 1.4), depth_k=1.0, low_k=0.04)),
+})
+
 def toon_bush_cards2(blobs, rnd):
     """The bush's masses filled as the lush tree's crown; nothing at the ground."""
     return toon_dense_cards(blobs, rnd, density=18.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45)
@@ -3153,6 +3188,7 @@ TOON_DEF = {
     'toondogwood': dict(render=render_dogwood_spray, bark=make_toon_grey_bark, H=6.0),
     'toonmaple': dict(render=render_maple_spray, bark=make_toon_grey_bark, H=6.0),
     'toontallpine': dict(render=render_pine_spray, bark=make_toon_pine_bark, H=28.0),
+    'tooncypress': dict(render=render_cypress_spray, bark=make_toon_leaf_bark, H=22.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 
@@ -3256,7 +3292,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, tooncherry, toondogwood, toonmaple, toontallpine, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, tooncherry, toondogwood, toonmaple, toontallpine, tooncypress, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
