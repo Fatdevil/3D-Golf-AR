@@ -14,13 +14,14 @@
 <title>Golf Arcade Mode 👾</title>
 <link rel="stylesheet" href="arcade.css?v=69">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=82"></script>
+<script src="i18n.js?v=83"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -52,7 +53,8 @@
 <script src="arcade-wind-sway.js?v=4"></script>
 <script src="arcade-post.js?v=4"></script>
 <script src="arcade-render-scale.js?v=2"></script>
-<script src="arcade-auto-quality.js?v=8"></script>
+<script src="arcade-fps-cap.js?v=1"></script>
+<script src="arcade-auto-quality.js?v=9"></script>
 <script src="arcade-surround-veg.js?v=13"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
@@ -4114,7 +4116,13 @@
                 <div id="ultra-q-row" style="margin-bottom:8px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_ultra_label" style="color:#94a3b8; font-size:9px; font-weight:bold;">Ultra (dator)</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-0" data-i18n="env_grass_opt_off" onclick="AutoQuality.setUltraAllowed(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-1" data-i18n="env_grass_opt_on" onclick="AutoQuality.setUltraAllowed(true)">På</button></div>
-                    <div data-i18n="env_ultra_hint" style="color:#475569; font-size:8px; margin-top:2px;">Över nivå 1 när datorn har marginal: skarpare skuggor och mark längre ut, mjukare kanter, vattenspegling, träd i 3D längre bort, gräs och blommor längre ut som vajar i vinden, och konturer på.</div>
+                    <div data-i18n="env_ultra_hint" style="color:#475569; font-size:8px; margin-top:2px;">Över nivå 1 när datorn har marginal: skarpare skuggor och mark längre ut, mjukare kanter, vattenspegling, träd i 3D längre bort, gräs och blommor längre ut som vajar i vinden, och konturer på, och landskapet långt bort som tonar mot himlen som i en målning.</div>
+                </div>
+                <!-- the frame-rate cap (arcade-fps-cap.js): on a fast screen only every k-th refresh is drawn -->
+                <div id="fps-cap-row" style="margin-bottom:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_fps_label" style="color:#94a3b8; font-size:9px; font-weight:bold;">Max bilder per sekund</span></div>
+                    <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="fps-cap-30" onclick="FpsCap.set(30)">30</button><button type="button" class="seg-btn" aria-pressed="false" id="fps-cap-60" onclick="FpsCap.set(60)">60</button><button type="button" class="seg-btn" aria-pressed="false" id="fps-cap-0" data-i18n="env_fps_off" onclick="FpsCap.set(0)">Skärmens</button></div>
+                    <div data-i18n="env_fps_hint" style="color:#475569; font-size:8px; margin-top:2px;">På en snabb skärm (120 Hz och uppåt) ritas bara så många bilder som behövs. Datorn blir svalare och tystare, och kraften går till grafiken.</div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
@@ -17263,6 +17271,8 @@ window.triggerExplosion = function(x, y, z) {
 
     function animate() {
         requestAnimationFrame(animate);
+        // the frame-rate cap (arcade-fps-cap.js): on a fast screen only every k-th refresh is drawn
+        if (window.FpsCap && !window.FpsCap.draw(performance.now())) return;
         // the frame's number; the minimap's box is measured now, before this frame writes to the page (see window.minimapBox)
         window._frameNo = (window._frameNo || 0) + 1;
         if ((appMode === 'PLAY' || appMode === 'TEST') && window.minimapBox) window.minimapBox();
@@ -18710,12 +18720,14 @@ window.triggerExplosion = function(x, y, z) {
         window.syncMountainLook();          // the mountains' rock colour follows the biome
         window.syncCloudShadows();          // the clouds' shadows drift with the wind
         window.updateShadowFocus();   // the shadow follows the ball; the shadow map is drawn only when something can have moved
+        if (window.PaintedDepth) window.PaintedDepth.begin(scene);   // Ultra: the far world melts into the air (main picture only)
         if (window.PostFX && window.PostFX.active()) {
             window.PostFX.render(renderer, scene, camera);   // light and colour (graphics option): the grade, and the bloom on HIGH
         } else {
             renderer.render(scene, camera);
             if (window.PerfHud) window.PerfHud.mainPass(renderer);   // the performance meter reads the main picture's draw calls and triangles
         }
+        if (window.PaintedDepth) window.PaintedDepth.end(scene);
         
         // --- PLAY PHASE (body.phase-*): what the round's controls are for right now, so the CSS shows only those ---
         //   aim     a full shot is lined up: clubs, shot shape, swing, aim, map

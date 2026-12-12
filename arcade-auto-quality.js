@@ -109,6 +109,7 @@
     let st = { level: 0, min: 0, smooth: 0, blocked: {}, upAt: null };
     let mobile = false;
     let on = true, started = false, dts = [], last = 0, windowStart = 0, settleUntil = 0, lastStats = null;
+    let lastDrawn = -1;   // the last drawn picture's time weighed (frame-rate cap)
 
     function lv(level) { return level < 0 ? ULTRA : LEVELS[level]; }
     // Ultra allowed: a computer, and not turned off (golf_ultra = '0', ?ultra=0; ?ultra=1 turns it back on)
@@ -139,6 +140,8 @@
         if (root.PostFX && root.PostFX.setSmooth) root.PostFX.setSmooth(v);
         // the water's true mirror at 1024, unless the player chose the water (golf_water_q)
         if (typeof root.setWaterUltra === 'function') root.setWaterUltra(v); else root._waterUltra = v;
+        // the painted depth: the far world melts into the air (arcade-painted-depth.js)
+        if (root.PaintedDepth && root.PaintedDepth.set) root.PaintedDepth.set(v); else root._depthUltraPending = v;
         // the outlines: on in Ultra, unless the player has chosen (golf_ink); not remembered
         if (stored('golf_ink') === null && typeof root.setInk === 'function') root.setInk(v, false);
         else if (stored('golf_ink') === null) root._inkUltraPending = v;
@@ -196,9 +199,17 @@
     }
 
     function frame(now) {
-        if (last && playing()) feed(now - last, now);
+        // with the frame-rate cap drawing every k-th refresh, the intervals between the drawn pictures are the ones to weigh
+        // (the skipped refreshes are cheap and would hide a slow picture); arcade-fps-cap.js sets _renderAt
+        const k = root.FpsCap && root.FpsCap.k ? root.FpsCap.k() : 1;
+        let t = now;
+        if (k > 1 && typeof root._renderAt === 'number') {
+            if (root._renderAt === lastDrawn) { root.requestAnimationFrame(frame); return; }
+            t = lastDrawn = root._renderAt;
+        }
+        if (last && playing()) feed(t - last, t);
         else if (!playing()) { dts = []; windowStart = 0; }
-        last = now;
+        last = t;
         root.requestAnimationFrame(frame);
     }
 

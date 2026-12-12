@@ -31,7 +31,7 @@ console.log('1. Minikartans ruta en gång per bild');
   check('två frågor samma bild: en mätning, samma ruta', reads === 1 && a === b && a.w === 88 && a.y === 584, JSON.stringify({ reads: reads, a: a }));
   win._frameNo = 8; win.minimapBox();
   check('nästa bild: mäts igen', reads === 2);
-  check('renderloopen räknar bilderna och frågar först, före den skriver till sidan', /function animate\(\) \{\s*requestAnimationFrame\(animate\);[\s\S]{0,200}window\._frameNo = \(window\._frameNo \|\| 0\) \+ 1;\s*if \(\(appMode === 'PLAY' \|\| appMode === 'TEST'\) && window\.minimapBox\) window\.minimapBox\(\);/.test(html));
+  check('renderloopen räknar bilderna och frågar först, före den skriver till sidan', /function animate\(\) \{\s*requestAnimationFrame\(animate\);[\s\S]{0,420}window\._frameNo = \(window\._frameNo \|\| 0\) \+ 1;\s*if \(\(appMode === 'PLAY' \|\| appMode === 'TEST'\) && window\.minimapBox\) window\.minimapBox\(\);/.test(html));
 }
 
 console.log('\n2. Minikartan som egen bild');
@@ -97,7 +97,7 @@ console.log('\n3. Skuggan följer bollen');
   check('byggläget: mitten på kamerans blickpunkt, kartan varje bild', f.cx === -300 && f.cz === 100 && renderer.shadowMap.needsUpdate);
   check('skuggkameran ±80 m, ritas inte automatiskt', /const SHADOW_HALF = 80, SHADOW_RECENTRE = 25;/.test(html) && /renderer\.shadowMap\.autoUpdate = false;/.test(html) && /scene\.add\(dirLight\.target\);/.test(html));
   // (huvudbilden ritas direkt, eller via efterbehandlingen när Ljus & färg är på: arcade-post.js)
-  check('renderloopen flyttar skuggan före huvudbilden', /window\.updateShadowFocus\(\);[^\n]*\n\s*if \(window\.PostFX && window\.PostFX\.active\(\)\) \{\s*window\.PostFX\.render\(renderer, scene, camera\);[^\n]*\n\s*\} else \{\s*renderer\.render\(scene, camera\);/.test(html));
+  check('renderloopen flyttar skuggan före huvudbilden', /window\.updateShadowFocus\(\);[^\n]*\n(?:\s*if \(window\.PaintedDepth\)[^\n]*\n)?\s*if \(window\.PostFX && window\.PostFX\.active\(\)\) \{\s*window\.PostFX\.render\(renderer, scene, camera\);[^\n]*\n\s*\} else \{\s*renderer\.render\(scene, camera\);/.test(html));
   check('tid på dygnet sätter solens riktning, gräset och vattnet läser den', /dl\.userData\.sunDir\.set\(Math\.cos\(angle\) \* 100/.test(scene) && /const sd = \(dl\.userData && dl\.userData\.sunDir\) \|\| dl\.position;/.test(shells) && /wu\.uSunDir\.value\.copy\(dirLight\.userData\.sunDir \|\| dirLight\.position\)/.test(html));
 }
 
