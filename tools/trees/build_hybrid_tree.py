@@ -33,7 +33,7 @@ os.makedirs(TMP, exist_ok=True)
 SEED = int(os.environ.get('TREE_SEED', '7'))
 SAMPLES = int(os.environ.get('TREE_SAMPLES', '48'))
 NAME = {'toonoak': 'toon-oak', 'toonbirch': 'toon-birch', 'toonpine': 'toon-pine', 'toonspruce': 'toon-spruce', 'toonspruceb': 'toon-spruce-b',
-        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low',
+        'toonsprucec': 'toon-spruce-c', 'toonleaf': 'toon-leaf', 'toonleafdense': 'toon-leaf-dense', 'toonlush': 'toon-lush', 'toonpoplar': 'toon-poplar', 'toonwillow': 'toon-willow', 'toonyoung': 'toon-young', 'toonumbrella': 'toon-umbrella', 'toonlushb': 'toon-lush-b', 'toonlushc': 'toon-lush-c', 'toonbush': 'toon-bush', 'toonbushflower': 'toon-bush-flower', 'toonbushlow': 'toon-bush-low', 'toonazalea': 'toon-azalea', 'toonazaleaw': 'toon-azalea-white', 'toonazaleap': 'toon-azalea-blush', 'toonazalear': 'toon-azalea-red',
         'toonpalm': 'toon-palm', 'tooncactus': 'toon-cactus', 'tooncactusb': 'toon-cactus-b',
         'toonreed': 'toon-reed', 'toonlily': 'toon-lily'}.get(SPECIES, 'hybrid-' + SPECIES)
 
@@ -1463,6 +1463,9 @@ def build_toon_species(sp, leaf_png, bark_jpg):
     elif sp in ('toonbush', 'toonbushflower', 'toonbushlow'):
         T, extra = grow_bush(rnd, 'low' if sp == 'toonbushlow' else 'round')
         cards = toon_bush_cards2
+    elif sp in AZALEA_VAR:
+        T, extra = grow_bush(random.Random(SEED * 61 + 10 + 7 * AZALEA_VAR[sp][1]), 'azalea')   # each colour its own mound (the pink one as before)
+        cards = toon_azalea_cards
     else:
         T, extra = grow_spruce(rnd, sp)
         cards = toon_spruce_cards
@@ -2200,7 +2203,15 @@ def grow_bush(rnd, shape='round'):
     """A few short stems from the ground into the masses; returns the tubes and the masses [(centre, radius)], the lowest resting near
     the ground. shape 'round': one mass in the middle and a ring round it; 'low': a short row of low masses (an edge bush)."""
     T = Tubes()
-    if shape == 'low':
+    if shape == 'azalea':
+        # a low, wide mound: a broad mass in the middle and a ring of six round it, close together so they close into one dome
+        blobs = [(Vector((0, 0, 2.0)), 2.5)]
+        a0 = rnd.uniform(0, 6.28)
+        for k in range(6):
+            a = a0 + 2 * math.pi * k / 6 + rnd.uniform(-0.25, 0.25)
+            d = rnd.uniform(2.5, 3.0)
+            blobs.append((Vector((math.cos(a) * d, math.sin(a) * d * 0.9, rnd.uniform(1.45, 1.75))), rnd.uniform(1.9, 2.2)))
+    elif shape == 'low':
         blobs = []
         L = 3
         for k in range(L):
@@ -2277,6 +2288,75 @@ def render_flower_bush_spray(variant, path):
             lv, lf = blossom_shape(R * 0.28)
             place_leaf(V, F, C, (lv, lf, [ec] * len(lv)), Vector((x, y, z + 0.002)) - d * R * 0.28, d, 0.0)
     leaf_spray(path, 9950, FLOWER_BUSH_LEVELS, variant, 70, (0.11, 0.15), 0.33, extra=blossoms)
+
+
+# ─── a painted azalea (--species=toonazalea → toon-azalea.glb, 2026-12) ───────────────────────────────────────────────
+# Spring azaleas banked under tall pines: a low, wide mound smothered in pink blossom, the green showing only here and there. As the
+# flowering bush: the leaves of the bushes as a dark green ground, then trusses of funnel-shaped five-petalled blossoms painted over
+# nearly the whole card, the petals in four levels of light (deep cerise in the shade, hot pink, bright pink, pale pink in the sun),
+# each blossom with a darker throat and a light lip, so from the tee a card reads as a mass of pink and close up as single flowers.
+# keepColors in the game: the pink stays pink in every biome.
+AZALEA_LEVELS = (('#7c1d4d', '#8f265a', '#6b1742'),     # per level: the petal, its light lip, the throat
+                 ('#b5306f', '#c9447f', '#94235a'),
+                 ('#de4f91', '#ec6ea5', '#bb3a76'),
+                 ('#f27fb4', '#fbaed1', '#d9599a'))
+
+
+# The colour forms that stand beside the pink one in a bank of azaleas (2026-12-12): white (a cool lilac grey in the shade, a pale
+# green throat), blush pink, and scarlet red. Same blossoms, same mound shape rules, each with its own seed so they differ.
+AZALEA_WHITE = (('#8a8496', '#9a95a6', '#6f7a5a'),
+                ('#c9c6d2', '#d9d6e0', '#9aab7a'),
+                ('#ecebf0', '#f7f6fa', '#b9c98f'),
+                ('#fbfaf7', '#ffffff', '#cfdca2'))
+AZALEA_BLUSH = (('#a65666', '#b4636f', '#8c3f52'),     # warm (a touch of salmon), so it reads pink, not lilac, in the shade
+                ('#e48c9e', '#ee9fae', '#cc6d84'),
+                ('#f7b0bd', '#fcc4cd', '#e88a9e'),
+                ('#ffd0d6', '#ffe2e5', '#f4a3b2'))
+AZALEA_RED = (('#6e1220', '#7e1a28', '#560c18'),
+              ('#a61d2c', '#ba2a36', '#83141f'),
+              ('#d42f3a', '#e5484c', '#ad1f2b'),
+              ('#f0574f', '#fb7d6c', '#cf3a3c'))
+AZALEA_VAR = {'toonazalea': (AZALEA_LEVELS, 0), 'toonazaleaw': (AZALEA_WHITE, 1), 'toonazaleap': (AZALEA_BLUSH, 2), 'toonazalear': (AZALEA_RED, 3)}
+
+
+def azalea_render(levels):
+    return lambda variant, path: render_azalea_spray(variant, path, levels)
+
+
+def render_azalea_spray(variant, path, levels=AZALEA_LEVELS):
+    pet, lip, throat = [hexc(h) for h in levels[variant]]
+    want = (16, 20, 22, 22)[variant]          # fewer in the shade, so a little of the dark green shows there
+
+    def blossoms(V, F, C, rnd, z):
+        placed, tries = [], 0
+        while len(placed) < want and tries < 9000:
+            tries += 1
+            a, e = rnd.uniform(0, 2 * math.pi), math.sqrt(rnd.random()) * 0.34
+            x, y = math.cos(a) * e, math.sin(a) * e
+            R = rnd.uniform(0.072, 0.095)
+            if any((x - px) ** 2 + (y - py) ** 2 < (R + pr) ** 2 * 0.62 for px, py, pr in placed):   # they overlap a little: trusses
+                continue
+            placed.append((x, y, R))
+        placed.sort(key=lambda b: -b[1])          # the lower ones on top (the picture is seen from a little above)
+        for i, (x, y, R) in enumerate(placed):
+            zz = z + 0.003 * i
+            d = Vector((math.cos(rnd.uniform(0, 6.28)), math.sin(rnd.uniform(0, 6.28)), 0)).normalized()
+            jit = rnd.uniform(0.92, 1.06)
+            col = Vector((pet[0] * jit, pet[1] * jit, pet[2] * jit))
+            lv, lf = blossom_shape(R)
+            place_leaf(V, F, C, (lv, lf, [col] * len(lv)), Vector((x, y, zz)) - d * R, d, 0.0)
+            # the light lip: the upper petals catch the light (a smaller fan pushed up the picture)
+            lv, lf = blossom_shape(R * 0.62)
+            place_leaf(V, F, C, (lv, lf, [lip] * len(lv)), Vector((x, y + R * 0.22, zz + 0.001)) - d * R * 0.62, d, 0.0)
+            # the throat
+            lv, lf = blossom_shape(R * 0.26)
+            place_leaf(V, F, C, (lv, lf, [throat] * len(lv)), Vector((x, y - R * 0.05, zz + 0.002)) - d * R * 0.26, d, 0.0)
+    leaf_spray(path, 9970, FLOWER_BUSH_LEVELS, variant, 46, (0.09, 0.12), 0.33, extra=blossoms)
+
+
+def toon_azalea_cards(blobs, rnd):
+    """The azalea's masses filled as the bushes', a little flattened (a dome, not balls); nothing at the ground."""
+    return toon_dense_cards(blobs, rnd, density=19.0, size=(1.5, 1.9), depth_k=1.0, low_k=0.12, under=0.85, ground=0.45, squash=0.82)
 
 
 def toon_bush_cards2(blobs, rnd):
@@ -2801,6 +2881,10 @@ TOON_DEF = {
     'toonbush': dict(render=render_bush_spray, bark=make_toon_leaf_bark, H=5.0),
     'toonbushflower': dict(render=render_flower_bush_spray, bark=make_toon_leaf_bark, H=5.0),
     'toonbushlow': dict(render=render_bush_spray, bark=make_toon_leaf_bark, H=3.0),
+    'toonazalea': dict(render=render_azalea_spray, bark=make_toon_leaf_bark, H=4.0),
+    'toonazaleaw': dict(render=azalea_render(AZALEA_WHITE), bark=make_toon_leaf_bark, H=4.0),
+    'toonazaleap': dict(render=azalea_render(AZALEA_BLUSH), bark=make_toon_leaf_bark, H=4.0),
+    'toonazalear': dict(render=azalea_render(AZALEA_RED), bark=make_toon_leaf_bark, H=4.0),
 }
 TOON_CACTI = ('tooncactus', 'tooncactusb')
 
@@ -2904,7 +2988,7 @@ def main():
         trunk, crown, tri, cards = build_species(SPECIES, leaf, bark)
         H = D['H']
     else:
-        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
+        raise SystemExit('unknown species %r (oak, birch, pine, palm, toonoak, toonbirch, toonpine, toonspruce, toonspruceb, toonsprucec, toonleaf, toonleafdense, toonlush, toonlushb, toonlushc, toonpoplar, toonwillow, toonyoung, toonumbrella, toonbush, toonbushflower, toonbushlow, toonazalea, toonazaleaw, toonazaleap, toonazalear, toonpalm, tooncactus, tooncactusb, toonreed, toonlily)' % SPECIES)
     glb = os.path.join(OUT, NAME + '.glb')
     export(glb)
     js = glb_fix_alpha(glb)
