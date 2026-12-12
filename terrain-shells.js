@@ -23,7 +23,20 @@
             float g = sin(along * 0.18 - uTime * 2.2) * 0.6 + sin(along * 0.07 + across * 0.05 - uTime * 1.3) * 0.4;
             return uWindStr * (0.55 + 0.45 * g);
         }
+        // ULTRA (the automatic graphics' level above 1, a computer only): the gust as 0..1 (where a wave of wind is passing), for the
+        // sheen that rolls over the rough, and each tuft's own flutter
+        uniform float uGrassUltra;
+        float windGust(vec2 xz) {
+            float along = dot(xz, uWindDir), across = dot(xz, vec2(-uWindDir.y, uWindDir.x));
+            float g = sin(along * 0.18 - uTime * 2.2) * 0.6 + sin(along * 0.07 + across * 0.05 - uTime * 1.3) * 0.4;
+            return smoothstep(0.25, 0.95, g);
+        }
     `;
+    // the shared switch (arcade-auto-quality.js applyUltra sets it through ShellGrass.setUltra)
+    function grassUltraUniform() {
+        if (typeof window === 'undefined') return { value: 0 };
+        return window.grassUltraUniform || (window.grassUltraUniform = { value: 0 });
+    }
 
     // The shared limit for the tufts around water (arcade-water.js sets it with the shore band's width: WaterCore.shoreCut); before the water
     // is set up, the band of a narrow shore (0.45 m).
@@ -124,6 +137,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
+        varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gdNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -144,6 +158,14 @@
             float bend = windLean(iBase.xz) * t * t * h;
             wp.xz += uWindDir * bend;
             wp.y -= 0.5 * bend * bend / max(h, 0.01);
+            // ULTRA: each tuft flutters on its own (a quick sway across the wind, its own phase), more in a gust; and the gust's sheen
+            vGust = 0.0;
+            if (uGrassUltra > 0.5 && uWindStr > 0.0) {
+                float gu = windGust(iBase.xz), ph = gdHash(iBase.xz * 0.37) * 6.2832;
+                float fl = sin(uTime * (5.5 + 2.0 * gdHash(iBase.zx)) + ph) * (0.05 + 0.25 * uWindStr) * (0.5 + 0.5 * gu) * t * t * h;
+                wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl;
+                vGust = gu * min(1.0, uWindStr * 3.0);
+            }
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
             vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : (iClass < 2.5 ? uSemiCol : (iClass < 3.5 ? uWasteCol : uLinksCol)));
@@ -192,6 +214,7 @@
         uniform vec4 uToonLit;     // the painted light's colour by the time of day (arcade.html, THE PAINTED LIGHT'S COLOUR)
         uniform vec3 uToonShade;
         varying float vFesDry;
+        varying float vGust;
         varying vec3 vCol;
         varying vec3 vGround;
         varying vec3 vRootW;
@@ -235,6 +258,7 @@
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
                 float inkW = a.b * 0.75 * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
+                tip *= 1.0 + vGust * 0.16 * smoothstep(0.35, 1.0, vT);   // ULTRA: a gust's sheen on the leaning tips (a light wave over the rough)
                 vec3 col = mix(vGround, tip, up);
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
@@ -802,6 +826,7 @@
         // The automatic graphics' Ultra (arcade-auto-quality.js): the tufts and the flowers reach further out (CARDS / FLOWERS ULTRA)
         setUltra(on) {
             on = !!on;
+            grassUltraUniform().value = on ? 1 : 0;   // the tufts' flutter and the gusts' sheen
             if (on === !!this.ultra) return;
             const c = this.cardLevel(), f = this.flowerLevel();
             this.ultra = on;
@@ -965,7 +990,7 @@
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
                         uWasteCol: { value: this._wasteCol.clone() }, uWasteGround: { value: this._wasteGround.clone() }, uLinksCol: { value: this._linksCol.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-                        uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr },
+                        uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
                         uFesLinks: window.fescueLinksUniform, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
@@ -1174,7 +1199,7 @@
                     uCell: { value: cells }, uHead: { value: heads },
                     uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: 40 },
                     uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
-                    uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }
+                    uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform()
                 },
                 vertexShader: FLOWER_VERT, fragmentShader: FLOWER_FRAG, side: THREE.DoubleSide,
                 defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}

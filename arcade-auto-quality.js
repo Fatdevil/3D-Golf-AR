@@ -10,8 +10,10 @@
  *   5  pixel ratio 1, the 2D trees at 40 %, the trees on the plate as cards from 75 m
  *   Ultra (level 0, above 1; a computer only, golf_ultra = '0' turns it off): everything of level 1, and the painted world at its fullest:
  *      the shadow map 4096 texels over 260 m (sharper, further out; setShadowUltra), the trees on the plate as 3D models out to 240 m
- *      (far 1.6), the painted tufts out to 80 m and the flowers to 100 m (terrain-shells.js setUltra) and the outlines on (setInk; unless
- *      the player has chosen them, golf_ink). It is reached as any step up (three smooth windows at level 1) and left as any step down;
+ *      (far 1.6), the painted tufts out to 80 m and the flowers to 100 m (terrain-shells.js setUltra), the tufts fluttering and a gust's
+ *      sheen rolling over the rough (uGrassUltra), the ground's picture sharp far down the hole (setGroundAniso), smoother edges (FXAA in the
+ *      grade pass, PostFX.setSmooth), the water's true mirror at 1024 (setWaterUltra; unless the player chose the water, golf_water_q)
+ *      and the outlines on (setInk; unless the player has chosen them, golf_ink). It is reached as any step up (three smooth windows at level 1) and left as any step down;
  *      a computer never starts there on its first run. More can be added: a lever in ULTRA and in applyUltra().
  * From level 4 a budget of pixels a frame too (maxPx: the 1440p count at 4, the 1080p count at 5; arcade-render-scale.js): a big screen (a 4K projector) is
  * drawn below its own resolution, at most down to half of it each way. A render scale the player has chosen (golf_render_scale) is theirs.
@@ -126,6 +128,12 @@
         ultraOn = v;
         if (typeof root.setShadowUltra === 'function') root.setShadowUltra(v); else root._shadowUltraPending = v;
         if (root._terrainShells && typeof root._terrainShells.setUltra === 'function') root._terrainShells.setUltra(v); else root._grassUltraPending = v;
+        // the ground's picture with full anisotropic filtering (sharp far down the hole)
+        if (typeof root.setGroundAniso === 'function') root.setGroundAniso(v); else root._groundAnisoPending = v;
+        // smoother edges: FXAA in the grade pass (the edges cut out of pictures: tufts, leaf cards, outlines)
+        if (root.PostFX && root.PostFX.setSmooth) root.PostFX.setSmooth(v);
+        // the water's true mirror at 1024, unless the player chose the water (golf_water_q)
+        if (typeof root.setWaterUltra === 'function') root.setWaterUltra(v); else root._waterUltra = v;
         // the outlines: on in Ultra, unless the player has chosen (golf_ink); not remembered
         if (stored('golf_ink') === null && typeof root.setInk === 'function') root.setInk(v, false);
         else if (stored('golf_ink') === null) root._inkUltraPending = v;

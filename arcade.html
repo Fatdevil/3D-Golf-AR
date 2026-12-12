@@ -50,7 +50,7 @@
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=3"></script>
 <script src="arcade-wind-sway.js?v=4"></script>
-<script src="arcade-post.js?v=3"></script>
+<script src="arcade-post.js?v=4"></script>
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=8"></script>
 <script src="arcade-surround-veg.js?v=13"></script>
@@ -4114,7 +4114,7 @@
                 <div id="ultra-q-row" style="margin-bottom:8px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;"><span data-i18n="env_ultra_label" style="color:#94a3b8; font-size:9px; font-weight:bold;">Ultra (dator)</span></div>
                     <div class="seg" style="margin-top:4px;"><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-0" data-i18n="env_grass_opt_off" onclick="AutoQuality.setUltraAllowed(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="ultra-q-1" data-i18n="env_grass_opt_on" onclick="AutoQuality.setUltraAllowed(true)">På</button></div>
-                    <div data-i18n="env_ultra_hint" style="color:#475569; font-size:8px; margin-top:2px;">Över nivå 1 när datorn har marginal: skarpare skuggor längre ut, träd i 3D längre bort, gräs och blommor längre ut och konturer på.</div>
+                    <div data-i18n="env_ultra_hint" style="color:#475569; font-size:8px; margin-top:2px;">Över nivå 1 när datorn har marginal: skarpare skuggor och mark längre ut, mjukare kanter, vattenspegling, träd i 3D längre bort, gräs och blommor längre ut som vajar i vinden, och konturer på.</div>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <span data-i18n="env_post_label" style="color:#cbd5e1; font-size:11px; font-weight:600;">✨ Ljus & färg</span>
@@ -6585,6 +6585,17 @@
     const mapTex = new THREE.CanvasTexture(paintCanvas);
     mapTex.magFilter = THREE.LinearFilter;
     window.mapTex = mapTex;
+    // ULTRA (arcade-auto-quality.js): the ground's picture with the card's full anisotropic filtering, so the fairway's stripes, the cut
+    // edges and the rough stay sharp far down the hole (they blurred out from about 60 m, seen at a low angle). Once per change: the
+    // picture is sent to the card again.
+    window.setGroundAniso = function (on) {
+        const a = on ? Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1) : 1;
+        if (mapTex.anisotropy === a) return false;
+        mapTex.anisotropy = a;
+        mapTex.needsUpdate = true;
+        return true;
+    };
+    if (window._groundAnisoPending !== undefined) { window.setGroundAniso(window._groundAnisoPending); delete window._groundAnisoPending; }
     // Every tool that repaints the terrain canvas flags the texture for GPU upload. Use that as the
     // single signal that the cached JPEG used by saveLevel() is stale - Smart Builder pipelines
     // (fairway/bunker/tee/green) never set _biomeDirty, so their paint was missing after a reload.
@@ -8421,7 +8432,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=13"></script>
+<script src="arcade-water.js?v=14"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=7"></script>
 <script>

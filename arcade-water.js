@@ -484,8 +484,18 @@
     window.currentShoreStyle = 'SAND'; // Default: Sand #c2b082
 
     // the quality drawn: the player's, at most the automatic level's cap
+    // ULTRA (arcade-auto-quality.js, a computer only): the true mirror, at twice the size (1024), unless the player chose the water
+    // themselves (golf_water_q). Ultra has no cap; any lower level's cap still wins.
+    window._waterUltra = window._waterUltra || false;
+    function playerChoseWater() { try { return localStorage.getItem('golf_water_q') !== null; } catch (e) { return true; } }
+    window.setWaterUltra = function (on) {
+        on = !!on;
+        if (on === window._waterUltra) return;
+        window._waterUltra = on;
+        applyWaterQuality();
+    };
     function shownWaterQuality() {
-        const q = window.waterQuality, cap = window._waterAutoCap;
+        const q = (window._waterUltra && !playerChoseWater()) ? 'HIGH' : window.waterQuality, cap = window._waterAutoCap;
         return (cap && WATER_QUALITIES.indexOf(q) > WATER_QUALITIES.indexOf(cap)) ? cap : q;
     }
 
@@ -514,6 +524,8 @@
                     window._planarWaterReflector = new PlanarWaterReflector(renderer, scene);
                 }
                 window._planarWaterReflector.enabled = true;
+                const rs = window._waterUltra ? 1024 : 512, rt = window._planarWaterReflector.renderTarget;
+                if (rt.width !== rs) rt.setSize(rs, rs);
                 window.waterShaderUniforms.uHasReflector.value = 1.0;
                 window.waterShaderUniforms.uReflectorTex.value = window._planarWaterReflector.renderTarget.texture;
                 window.waterShaderUniforms.uTextureMatrix.value = window._planarWaterReflector.textureMatrix;
