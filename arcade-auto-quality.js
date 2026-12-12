@@ -112,13 +112,18 @@
 
     function lv(level) { return level < 0 ? ULTRA : LEVELS[level]; }
     // Ultra allowed: a computer, and not turned off (golf_ultra = '0', ?ultra=0; ?ultra=1 turns it back on)
+    // (the address is read once, at the start: after that the panel's buttons decide)
+    let ultraUrlRead = false;
     function ultraAllowed() {
         if (mobile) return false;
-        try {
-            const q = root.location ? root.location.search : '';
-            if (/[?&]ultra=0\b/.test(q)) store('golf_ultra', '0');
-            else if (/[?&]ultra=1\b/.test(q)) store('golf_ultra', null);
-        } catch (e) { /* no address */ }
+        if (!ultraUrlRead) {
+            ultraUrlRead = true;
+            try {
+                const q = root.location ? root.location.search : '';
+                if (/[?&]ultra=0\b/.test(q)) store('golf_ultra', '0');
+                else if (/[?&]ultra=1\b/.test(q)) store('golf_ultra', null);
+            } catch (e) { /* no address */ }
+        }
         return stored('golf_ultra') !== '0';
     }
     // the levers only Ultra moves (each a no-op when it is already so)

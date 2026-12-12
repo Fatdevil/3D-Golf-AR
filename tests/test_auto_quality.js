@@ -172,6 +172,15 @@ console.log('5. Ultra');
   check('stänger man av Ultra mitt i: direkt till nivå 1, sparat', !R.A.ultra() && R.A.level() === 1 && R.store.golf_ultra === '0');
   R.A.setUltraAllowed(true);
   check('slår man på igen: tillåten (nås när det finns marginal)', R.A.ultraAllowed() && !('golf_ultra' in R.store));
+  // ?ultra=1 in the address is read once: the panel's Off still turns it off afterwards
+  {
+    const st2 = {}; const ls = { getItem: function (k) { return k in st2 ? st2[k] : null; }, setItem: function (k, v) { st2[k] = String(v); }, removeItem: function (k) { delete st2[k]; } };
+    const win = { PostFX: { level: function () { return 'LOW'; }, setLevel: function () {} }, getAppMode: function () { return 'PLAY'; }, location: { search: '?ultra=1' } };
+    new Function('window', 'globalThis', 'localStorage', src)(win, win, ls);
+    win.AutoQuality.start(false); win.AutoQuality.setLevel(0);
+    win.AutoQuality.setUltraAllowed(false);
+    check('?ultra=1 i adressen läses en gång: panelens Av stänger ändå av Ultra', !win.AutoQuality.ultra() && !win.AutoQuality.ultraAllowed() && st2.golf_ultra === '0');
+  }
   // the code it needs elsewhere
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const shells = fs.readFileSync(path.join(__dirname, '..', 'terrain-shells.js'), 'utf8');
