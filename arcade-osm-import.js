@@ -282,12 +282,13 @@
         const nameEl = root.document && root.document.getElementById('course-name-input');
         const nums = plate.holes.map(function (h) { return h.num; });
         if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + (nums.length > 1 ? '–' + nums[nums.length - 1] : '');
+        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js); set before the
+        // save below, so the working copy has it too
+        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);
         summary.ms = Date.now() - t0;
-        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js)
-        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
         root._osmImportSummary = summary;
         const msg = (sv() ? '🗺️ ' + summary.course + ': hål ' + nums.join(', ') + ' byggda från OpenStreetMap' : '🗺️ ' + summary.course + ': holes ' + nums.join(', ') + ' built from OpenStreetMap')
             + (summary.failed.length ? (sv() ? ' · gick inte: ' : ' · failed: ') + summary.failed.join(', ') : '');

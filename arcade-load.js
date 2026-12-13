@@ -1018,6 +1018,12 @@
                                 if (loadingScreen) loadingScreen.classList.add('hidden');
                                 return;
                             }
+                            // a plate fetched ahead (arcade-preload.js) that was published again since: the page loads again and fetches it
+                            // now (the copy fetched ahead is used once, so this cannot repeat)
+                            if (colRes && colRes.plate_versions && window._coursePreloaded && String(window._coursePreloaded).toUpperCase() === String(data.share_code).toUpperCase()) {
+                                const now = colRes.plate_versions[String(data.share_code).toUpperCase()];
+                                if (now !== undefined && Number(now) !== Number(data.version || 1)) { window.location.reload(); return; }
+                            }
                             if (colRes && colRes.plates) {
                                 window._activeCollection = colRes;
                                 // the keys of the round's state in sessionStorage use the collection's own (upper case) id, as the next plate's page and the scorecard do, whatever case the link had

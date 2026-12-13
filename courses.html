@@ -939,7 +939,7 @@
                 playBtn.innerHTML = '🏌️ Spela ' + course.hole_count + ' hål';
             } else {
                 playBtn.href = '#';
-                playBtn.innerHTML = '⚠️ Ofullständig (' + plates.length + '/' + (parseInt(course.hole_count) / 3) + ' plattor)';
+                playBtn.innerHTML = '⚠️ Ofullständig (' + plates.length + '/' + (course._slots || parseInt(course.hole_count) / 3) + ' plattor)';
             }
             editBtn.style.display = 'none';
         } else if (course.is_draft) {
@@ -1068,7 +1068,7 @@
                 carousel.innerHTML = collections.map(col => {
                     let plates = col.plates || [];
                     if (typeof plates === 'string') plates = JSON.parse(plates);
-                    let totalSlots = parseInt(col.type) / 3;
+                    let totalSlots = parseInt(col.type) / (parseInt(col.plate_holes, 10) === 1 ? 1 : 3);   // a real course: one hole a plate
                     let isComplete = plates.length >= totalSlots;
                     let holeCount = parseInt(col.type);
                     let totalPar = col.total_par || (holeCount * 4);
@@ -1086,7 +1086,8 @@
                         _isCollection: true,
                         _collectionId: col.id,
                         _plates: plates,
-                        _isComplete: isComplete
+                        _isComplete: isComplete,
+                        _slots: totalSlots
                     };
                     return createCardHtml(course);
                 }).join('');
