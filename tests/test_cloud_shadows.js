@@ -19,7 +19,7 @@ check('the surroundings are shaded', /cloudShade\(vSurroundWorldPos\.xz\)/.test(
 check('the tufts are shaded (both looks)', (shells.match(/cloudShade\(vRootW\.xz\)/g) || []).length === 2 && /uCloudSh: cloudShadowUniform\(\)/.test(shells));
 const sync = html.slice(html.indexOf('window.syncCloudShadows = function'), html.indexOf('window.syncMountainLook = function'));
 check('syncCloudShadows runs every frame', /window\.syncCloudShadows\(\);/.test(html) && sync.length > 100);
-check('it drifts with the wind and follows the clouds (none with the clouds off or on the moon)', /currentWindDir/.test(sync) && /count\(\)/.test(sync) && /count > 0 \?/.test(sync) && /PER_WORLD/.test(sync));
+check('it drifts with the wind and follows the clouds (none with the clouds off or on the moon)', /currentWindDir/.test(sync) && /count\(\)/.test(sync) && /count > 0 && wc !== 0 \?/.test(sync) && /PER_WORLD/.test(sync) && /C\.shadowCover\(\)/.test(sync));   // and the weather's cover (overcast much, fog none)
 check('it fades with a low sun', /sunUp/.test(sync));
 
 console.log('The painted rough');

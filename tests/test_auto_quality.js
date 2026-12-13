@@ -190,7 +190,7 @@ console.log('5. Ultra');
   check('arcade.html: setGroundAniso (markens bild med full anisotropisk filtrering)', /window\.setGroundAniso = function/.test(html) && /mapTex\.anisotropy = a;/.test(html));
   check('arcade-post.js: FXAA i graderingspassagen när Ultra slår på den', /vec3 fxaa\(vec2 uv\)/.test(post) && /uFxaa > 0\.5 \? fxaa\(vUv\)/.test(post) && /setSmooth: function/.test(post));
   check('arcade-water.js: spegeln i Ultra (1024), utom när spelaren valt vattnet själv', /window\.setWaterUltra = function/.test(water) && /window\._waterUltra && !playerChoseWater\(\)\) \? 'HIGH'/.test(water) && /window\._waterUltra \? 1024 : 512/.test(water));
-  check('terrain-shells.js: tuvorna fladdrar och vindbyar ger glans i Ultra', /uniform float uGrassUltra;/.test(shells) && /if \(uGrassUltra > 0\.5 && uWindStr > 0\.0\)/.test(shells) && /tip \*= 1\.0 \+ vGust \* 0\.16/.test(shells) && /grassUltraUniform\(\)\.value = on \? 1 : 0/.test(shells) && (shells.match(/uGrassUltra: grassUltraUniform\(\)/g) || []).length === 2);
+  check('terrain-shells.js: tuvorna fladdrar i Ultra, vindbyarnas glans starkare där', /uniform float uGrassUltra;/.test(shells) && /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(shells) && /\(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(shells) && /tip \*= 1\.0 \+ vGust \* 0\.24/.test(shells) && /grassUltraUniform\(\)\.value = on \? 1 : 0/.test(shells) && (shells.match(/uGrassUltra: grassUltraUniform\(\)/g) || []).length === 2);
   check('terrain-shells.js: ULTRA-räckvidd för tuvor (80 m) och blommor (100 m), bara över HIGH', /ULTRA: \{ radius: 80, density: 3\.5 \}/.test(shells) && /ULTRA: \{ radius: 100, density: 2\.0 \}/.test(shells) && /lv === 'HIGH' && this\.ultra/.test(shells) && /setUltra\(on\)/.test(shells));
 }
 

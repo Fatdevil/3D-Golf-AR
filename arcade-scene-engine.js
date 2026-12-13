@@ -309,6 +309,17 @@
                 scene.fog.far = Math.max((moon ? p.fogFar : Math.min(p.fogFar, 1100) * fogK) / fogMult, scene.fog.near + 200, sceneryMaxDist * 1.1);   // distant scenery (mountains) stays visible
             }
 
+            // 2b'. WEATHER SKY (2026-12): an overcast, rainy or stormy sky turns grey (the dome and the fog toward a cool grey of their own
+            // brightness, the sun's glow fading, a storm darker), as the painted clouds by the weather do (arcade-clouds.js WEATHER.sky)
+            let wSky = (air && window.Clouds && window.Clouds.skyGrey) ? window.Clouds.skyGrey() : null;
+            if (wSky && wSky.grey > 0) {
+                const gq = function (c) { let l = (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) * wSky.dim; c.setRGB(lerpVal(c.r, l * 0.97, wSky.grey), lerpVal(c.g, l * 1.0, wSky.grey), lerpVal(c.b, l * 1.06, wSky.grey)); };
+                [skyDomeMat.uniforms.uTop.value, skyDomeMat.uniforms.uBot.value, skyDomeMat.uniforms.uHor.value, scene.fog.color].forEach(gq);
+                skyDomeMat.uniforms.uGlowAmt.value *= wSky.grey >= 0.6 ? 0.08 : 1 - wSky.grey * 0.8;
+                skyDomeMat.uniforms.uGlow.value.multiplyScalar(wSky.grey >= 0.6 ? 0.15 : 1 - wSky.grey * 0.6);   // (the dome's own sun disc: none behind rain cloud)
+                skyDomeMat.uniforms.uFog.value.copy(scene.fog.color);
+            }
+
             // 2c. MIST: the fog comes in near and turns pale (the far scenery goes soft and then out of sight); the dome's horizon
             // and the fog take the mist's colour, so the sky meets the misted ground without an edge
             let mist = window.mistLevel(hour, { moon: moon, weather: window.ACTIVE_WEATHER, world: window.ACTIVE_BIOME, morningOn: morningMistOn });
@@ -370,6 +381,11 @@
                 } else {
                     sm.visible = false;
                     if (window.sunGlow) window.sunGlow.visible = false;
+                }
+                // WEATHER SKY: behind drizzle, rain and storm cloud there is no sun to see; an overcast sky only a faint glow
+                if (wSky && wSky.grey > 0) {
+                    if (wSky.grey >= 0.6) { sm.visible = false; if (window.sunGlow) window.sunGlow.visible = false; }
+                    else if (window.sunGlow) window.sunGlow.material.opacity *= 1 - wSky.grey;
                 }
             }
 
