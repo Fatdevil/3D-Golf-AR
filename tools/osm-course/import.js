@@ -13,6 +13,9 @@
 // The ground: the real heights (dem.js, the open elevation tiles on AWS) over the course and 450 m round it are fetched once and
 //         kept next to the output as <name>.dem.gz; a later run reads that file. --relief <factor> scales the heights (default 1),
 //         --flat leaves the ground flat.
+// The surroundings: the map round the course (land cover: sea, beach, town, roads, woods; landcover.js) over the course and 1300 m
+//         round it, fetched once from the OSM API in tiles and kept next to the output as <name>.surround.json.gz; every plate of one
+//         group gets its part (plate.surround). --no-surround leaves it out.
 // --per-plate 1 or 3: the holes a plate has. 1 (the default): each hole on its own plate, centred, with the rest of the course round it
 //         as it really is; the course is a collection of one hole a plate (an 18 hole course is 18 plates). 3: three holes a plate.
 //
@@ -22,6 +25,7 @@ const path = require('path');
 const zlib = require('zlib');
 const core = require('./osm-course-core.js');
 const dem = require('./dem.js');
+const landcover = require('./landcover.js');
 
 function args() {
     const a = {}, v = process.argv.slice(2);
@@ -40,6 +44,31 @@ async function fetchBbox(bbox) {
     const res = await fetch(url, { headers: { 'User-Agent': 'golf-course-importer/1.0' } });
     if (!res.ok) throw new Error('OSM API answered ' + res.status + ' for ' + url + (res.status === 400 ? ' (the box is too large or has too many nodes: make it smaller)' : ''));
     return res.text();
+}
+
+// a box from the OSM API in tiles: a tile with too many nodes (a town) is split in four
+async function fetchTiles(b, depth) {
+    const bbox = [b.west, b.south, b.east, b.north].map(function (v) { return v.toFixed(5); }).join(',');
+    const res = await fetch('https://api.openstreetmap.org/api/0.6/map?bbox=' + bbox, { headers: { 'User-Agent': 'golf-course-importer/1.0' } });
+    if (res.ok) return [await res.text()];
+    if (res.status !== 400 || depth > 4) throw new Error('OSM API answered ' + res.status + ' for the surroundings ' + bbox);
+    const mx = (b.west + b.east) / 2, my = (b.south + b.north) / 2, out = [];
+    for (const q of [{ west: b.west, south: b.south, east: mx, north: my }, { west: mx, south: b.south, east: b.east, north: my }, { west: b.west, south: my, east: mx, north: b.north }, { west: mx, south: my, east: b.east, north: b.north }]) {
+        out.push.apply(out, await fetchTiles(q, depth + 1));
+    }
+    return out;
+}
+async function fetchSurround(bounds) {
+    const texts = await fetchTiles(bounds, 0);
+    const all = { nodes: new Map(), ways: [], relations: [] }, seenW = new Set(), seenR = new Set();
+    texts.forEach(function (t) {
+        const d = core.parseOsmXml(t);
+        d.nodes.forEach(function (n, id) { all.nodes.set(id, n); });
+        d.ways.forEach(function (w) { if (!seenW.has(w.id)) { seenW.add(w.id); all.ways.push(w); } });
+        d.relations.forEach(function (r) { if (!seenR.has(r.id)) { seenR.add(r.id); all.relations.push(r); } });
+    });
+    console.log('Surroundings: ' + texts.length + ' tiles, ' + all.ways.length + ' ways');
+    return landcover.reduce(all, bounds);
 }
 
 async function main() {
@@ -80,13 +109,30 @@ async function main() {
         height = dem.sampler(grid);
         heightSource = grid.source + ', registry.opendata.aws/terrain-tiles';
     }
-    const out = core.convert(text, { name: a.name, id: a.id }, { perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
+    let landCover = null;
+    if (!a['no-surround']) {
+        const surFile = a.out ? a.out.replace(/\.json$/, '') + '.surround.json.gz' : null;
+        let sur = null;
+        if (surFile && fs.existsSync(surFile)) sur = JSON.parse(zlib.gunzipSync(fs.readFileSync(surFile)).toString('utf8'));
+        else {
+            const data = core.parseOsm(text), course = core.findCourse(data, { name: a.name, id: a.id });
+            if (!course) throw new Error('No golf course found for ' + (a.name || a.id));
+            const ex = core.extract(data, course), b = core.geom.bbox([].concat.apply([], ex.boundary)), M = landcover.SURROUND_M;
+            const sw = ex.proj.inv(b.x0 - M, b.y0 - M), ne = ex.proj.inv(b.x1 + M, b.y1 + M);
+            console.log('Fetching the surroundings…');
+            sur = await fetchSurround({ west: sw.lon, south: sw.lat, east: ne.lon, north: ne.lat });
+            if (surFile) { fs.writeFileSync(surFile, zlib.gzipSync(JSON.stringify(sur), { level: 9 })); console.log('Surroundings kept in ' + surFile); }
+        }
+        landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur);
+    }
+    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }
         console.log('  plate ' + p.plate + ' [' + p.layout + ']: ' + p.holes.map(function (h) {
             return h.num + ' (par ' + h.par + ', ' + h.length + ' m' + (h.rise != null ? (h.rise >= 0 ? ' +' : ' ') + h.rise + ' m' : '') + (h.osmDist ? ', OSM ' + h.osmDist + ' m' : '') + ', ' + h.tees.length + ' tees, ' + h.fairways.length + ' fw, ' + h.bunkers.length + ' bunkers)';
-        }).join('; ') + ', ' + p.water.length + ' water, ' + p.trees.length + ' trees' + (p.relief ? ', ground ' + p.relief.min + ' to ' + p.relief.max + ' m' : ''));
+        }).join('; ') + ', ' + p.water.length + ' water, ' + p.trees.length + ' trees' + (p.relief ? ', ground ' + p.relief.min + ' to ' + p.relief.max + ' m' : '') +
+            (p.surround ? ', sides ' + ['N', 'E', 'S', 'W'].map(function (s) { return s + ':' + (p.surround.ground[s] || '-').replace('Color', '') + (p.surround.veg[s] === 'FOREST' ? '+trees' : ''); }).join(' ') : ''));
     });
     out.notes.forEach(function (n) { console.log('  note: ' + n); });
     if (a.out) {

@@ -1207,6 +1207,8 @@
                     let td = arr.theme_data;
                     // a plate built from OpenStreetMap: its credit on screen, and kept when it is saved again (map-attribution.js)
                     if (td.mapSource && window.MapAttribution) window.MapAttribution.set(td.mapSource);
+                    // and the map round it: the surroundings painted from it (arcade-landcover.js; the sides were saved with the holes)
+                    if (td.landCover && window.LandCover) window.LandCover.set(td.landCover, false);
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)
                     if (td.collectionSlot && window.CollectionBuild && !window.CollectionBuild.get()) {
                         try { window.CollectionBuild.start(td.collectionSlot.id, td.collectionSlot.slot, { quiet: true, osm: td.collectionSlot.osm }); } catch (e) { /* the numbers stay plain */ }

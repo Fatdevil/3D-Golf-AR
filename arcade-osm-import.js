@@ -308,6 +308,8 @@
         // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js); set before the
         // save below, so the working copy has it too
         if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
+        // what lies round the plate on the map (arcade-landcover.js): the surroundings painted from it, its sides' colours and trees
+        if (root.LandCover) summary.landCover = !!root.LandCover.set(plate.surround || null, true);
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);

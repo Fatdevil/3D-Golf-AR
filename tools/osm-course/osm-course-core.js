@@ -871,9 +871,19 @@
                     h.rise = Math.round((reliefAt(H, h.flag.x, h.flag.z) - reliefAt(H, tx / h.tees[0].length, tz / h.tees[0].length)) * 10) / 10;
                 });
             }
+            // what lies round the plate (landcover.js): the map's land cover read through the plate's turn and move, and its four sides.
+            // A plate of one group only (lanes side by side have no one place round them)
+            let surround = null;
+            if (opts.landCover && lay.groups.length === 1) {
+                const g0 = lay.groups[0], LC = opts.landCover.api;
+                const pc = LC.plateCover(opts.landCover.grid, function (p) { return rot({ x: p.x - g0.offset.x, y: p.y - g0.offset.y }, -g0.angle); });
+                const sd = LC.sides(pc, PLATE);
+                surround = { n: pc.n, step: pc.step, extent: pc.extent, classes: LC.NAMES, cover: LC.rle(pc.cls), ground: sd.ground, veg: sd.veg, share: sd.share };
+            }
             plates.push({
                 plate: plateNo,
                 layout: lay.mode,
+                surround: surround,
                 relief: relief,
                 groups: lay.groups.map(function (g) { return { holes: g.holes.map(function (k) { return holes[k].num; }), turnDeg: g.turn.deg, lane: { x0: Math.round(g.lane.x0), x1: Math.round(g.lane.x1) } }; }),
                 holes: outHoles,
@@ -901,7 +911,7 @@
     const api = {
         PLATE: PLATE, USABLE: USABLE, LIMITS: LIMITS,
         parseOsm: parseOsm, parseOsmXml: parseOsmXml, parseOverpassJson: parseOverpassJson, listCourses: listCourses, findCourse: findCourse,
-        extract: extract, assign: assign, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
+        extract: extract, assign: assign, relationRings: relationRings, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
         plateRelief: plateRelief, reliefAt: reliefAt, int16Base64: int16Base64, RELIEF_N: RELIEF_N, RELIEF_FADE: RELIEF_FADE, LANE_BLEND: LANE_BLEND,
         geom: { projector: projector, area: area, centroid: centroid, inPoly: inPoly, polyDist: polyDist, lineDist: lineDist, lineLength: lineLength, simplifyRing: simplifyRing, selfCrosses: selfCrosses, clipRect: clipRect, bbox: bbox, rot: rot }
     };

@@ -165,6 +165,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       trees: (window.placedTrees || []).length,
       // the walls, fences and hedges: path objects of the plate's holes, painted (arcade-fences.js), in the way of the ball (the walls and fences)
       barriers: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.mesh && o.mesh.userData.paintedFence; }).length; }, 0),
+      landCover: !!(window.LandCover && window.LandCover.active()), landRect: window.surroundMat && window.surroundMat.userData.landRect ? window.surroundMat.userData.landRect.value.w : 0,
+      sides: Object.assign({}, window.surroundConfig),
       barrierHits: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.type !== 'HEDGE' && o.collisionData && o.collisionData.length >= 2; }).length; }, 0),
       name: (document.getElementById('course-name-input') || {}).value,
       saved: (function () { try { const k = Object.keys(localStorage).find(function (n) { return /custom.*level|course/i.test(n) && localStorage.getItem(n).length > 1000; }); return !!k; } catch (e) { return null; } })()
@@ -193,6 +195,11 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       wrong.slice(0, 4).map(function (o) { return o.p.kind + ' at ' + o.p.x + ',' + o.p.z + ' is ' + o.t; }).join('; '));
   }
   const fileBarriers = plate.barriers || [], fileHits = fileBarriers.filter(function (b) { return b.kind !== 'HEDGE'; }).length;
+  if (plate.surround) {
+    const want = plate.surround.ground;
+    check('the surroundings painted from the map round the plate (the shader on), its sides set from it', got.landCover && got.landRect === 1 &&
+      ['N', 'E', 'S', 'W'].every(function (k) { return !want[k] || got.sides[k] === want[k]; }), JSON.stringify(got.sides));
+  }
   check('walls, fences and hedges built (' + fileBarriers.length + ' in the file), the walls and fences in the way of the ball', got.barriers === fileBarriers.length && got.barrierHits === fileHits, got.barriers + ' built, ' + got.barrierHits + ' with collision');
   check('trees planted (' + plate.trees.length + ' in the file)', got.trees >= plate.trees.length * 0.95, 'placed ' + got.trees);
   if (plate.water.length) check('the water is dug and filled', got.wet > 50, got.wet + ' wet vertices');
