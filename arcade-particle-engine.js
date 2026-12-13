@@ -385,6 +385,11 @@
 
         let weatherPreset = WEATHER_PARTICLES[weatherKey];
         
+        // the time of day first: the sky's colours for the new weather (the grey of an overcast sky, arcade-clouds.js WEATHER.sky),
+        // and the light undimmed before the weather dims it again; the painted clouds for the weather at once
+        if (window.Clouds && window.Clouds.rebuild) window.Clouds.rebuild();
+        if (typeof window.setTimeOfDay === 'function' && window.currentTimeOfDay !== undefined) window.setTimeOfDay(window.currentTimeOfDay);
+
         // Apply fog/light effects regardless of particles
         _applyWeatherAtmosphere(weatherPreset);
 
