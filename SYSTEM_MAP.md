@@ -7,6 +7,7 @@
 - **Repo:** `https://github.com/Fatdevil/3D-Golf-AR.git`
 - **Stack:** Express + PostgreSQL + Vanilla JS (zero-toolchain, inga bundlers)
 - **Entrypoint:** `server.js` → serverar statiska filer + API
+- **Komprimering:** servern komprimerar sina svar med gzip (`compression`) när anroparen tar emot det, utom små svar (under 1 kB). Sidor och skript blir ungefär en fjärdedel, och en riktig banplatta går från 2,4 till 1,4 MB över nätet. Test: `tests/test_compression.js`.
 
 ---
 

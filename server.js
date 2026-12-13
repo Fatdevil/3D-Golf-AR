@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const { Pool } = require('pg');
 const cors = require('cors');
 const RateLimit = require('./rate-limit');
@@ -22,6 +23,9 @@ const app = express();
 const port = process.env.PORT || 8080;
 
 app.use(cors());
+// Answers are compressed (gzip) when the caller takes it: a course is mostly JSON and text (its heightmap, the builder's holes, the
+// biome picture as a data URL) and shrinks several times; the pages and scripts too. Small answers (under 1 kB) go as they are.
+app.use(compression({ threshold: 1024 }));
 // Behind Railway's proxy: the caller's address is the one the proxy forwards
 app.set('trust proxy', 1);
 // Request limits: how often one address may change things (rate-limit.js; RATE_LIMIT_WRITES / RATE_LIMIT_REGISTER / RATE_LIMIT_LOGIN per minute override the defaults)
