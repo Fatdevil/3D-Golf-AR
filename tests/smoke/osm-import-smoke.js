@@ -155,10 +155,16 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const waterAt = function (x, z) { return window.waterData[vtx(x, z)]; };
     // the mesh itself (localGetTerrainAt answers the water's surface over water)
     const bedAt = function (x, z) { return window.G.planeGeo.attributes.position.getZ(vtx(x, z)); };
-    let edgeMax = 0;
-    for (let k = -295; k <= 295; k += 5) [[k, -300], [k, 300], [-300, k], [300, k]].forEach(function (p) { edgeMax = Math.max(edgeMax, Math.abs(groundAt(p[0] * 0.999, p[1] * 0.999) || 0)); });
+    // the plate's edge: at 0 when locked; when free, the ground round the plate (SurroundGround) meets it just outside
+    let edgeMax = 0, seamMax = 0;
+    const sg = window.SurroundGround && window.SurroundGround.active();
+    for (let k = -295; k <= 295; k += 5) [[k, -300], [k, 300], [-300, k], [300, k]].forEach(function (p) {
+      const h = groundAt(p[0] * 0.999, p[1] * 0.999) || 0;
+      edgeMax = Math.max(edgeMax, Math.abs(h));
+      if (sg) seamMax = Math.max(seamMax, Math.abs(window.getTerrainHeight(p[0] * 1.003, p[1] * 1.003) - h));
+    });
     return {
-      error: window._osmImportError || null, summary: s, holes: holes, wet: wet, edgeMax: edgeMax,
+      error: window._osmImportError || null, summary: s, holes: holes, wet: wet, edgeMax: edgeMax, seamMax: seamMax, sg: !!sg,
       probes: arg.probes.map(function (p) { return groundAt(p.x, p.z); }),
       surfaces: arg.scen.map(function (p) { const t = window.localGetTerrainAt(p.x, -p.z); return t ? String(t.type || '') : ''; }),
       ponds: arg.ponds.map(function (p) { return { water: waterAt(p.x, p.z), ground: bedAt(p.x, p.z) }; }),
@@ -212,7 +218,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const worst = Math.max.apply(null, errs);
     check('the real ground: ' + probes.length + ' points away from the shapes are at the file\'s height (within 0.15 m)', probes.length >= 5 && worst < 0.15, 'worst ' + worst.toFixed(2) + ' m');
     if (COURSE === 'valderrama') check('the ground has its hills (' + plate.relief.min + ' to ' + plate.relief.max + ' m)', plate.relief.max - plate.relief.min > 10);
-    check('the plate\'s edge stays at 0', got.edgeMax < 0.05, got.edgeMax.toFixed(3) + ' m');
+    if (plate.relief.edge === 'free') check('the plate\'s edge is free and the ground round it meets it', got.sg && got.seamMax < 0.6, 'ground round it ' + got.sg + ', seam ' + got.seamMax.toFixed(2) + ' m');
+    else check('the plate\'s edge stays at 0', got.edgeMax < 0.05, got.edgeMax.toFixed(3) + ' m');
     got.ponds.forEach(function (p, i) {
       check('pond ' + (i + 1) + ': its water is 0.3 m under its shore\'s lowest point, the bed under the water', p.water > -90 && Math.abs(p.water - (pondPts[i].shore - 0.3)) < 0.02 && p.ground < p.water, JSON.stringify(p) + ' shore ' + pondPts[i].shore.toFixed(2));
     });
