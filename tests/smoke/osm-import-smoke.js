@@ -3,7 +3,8 @@
 //   npm run smoke:osm                (PLATE=4 for another plate; SHOTS=<dir> saves a picture from above)
 // Opens arcade.html?autorun=new_build&osm=valderrama&osm_plate=1 and checks that every hole of the plate is built from the file:
 // par, the green round the flag where OSM has the pin, the fairways, bunkers and tee boxes as many as the file has, the aim point,
-// the trees, the water (on a plate with water), one undo step, the course saved, and no page errors.
+// the trees, the water (on a plate with water), the real ground (the file's heights away from the shapes, 0 along the plate's edge,
+// each pond's water under its shore), the course named, and no page errors.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -60,6 +61,37 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
 (async function () {
   const course = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'osm-courses', COURSE + '.json'), 'utf8'));
   const plate = course.plates.find(function (p) { return p.plate === PLATE; });
+  // the ground the file asks for (the same bilinear grid as arcade-osm-import.js)
+  const cm = plate.relief ? new Int16Array(new Uint8Array(Buffer.from(plate.relief.cm, 'base64')).buffer) : null;
+  const relief = function (x, z) {
+    if (!cm) return 0;
+    const N = plate.relief.n, st = plate.relief.step, half = (N - 1) * st / 2, fx = (x + half) / st, fz = (z + half) / st;
+    const c = Math.max(0, Math.min(N - 2, Math.floor(fx))), r = Math.max(0, Math.min(N - 2, Math.floor(fz))), tx = fx - c, tz = fz - r;
+    return ((cm[r * N + c] * (1 - tx) + cm[r * N + c + 1] * tx) * (1 - tz) + (cm[(r + 1) * N + c] * (1 - tx) + cm[(r + 1) * N + c + 1] * tx) * tz) / 100;
+  };
+  const inPolyN = function (x, z, poly) { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) ins = !ins; } return ins; };
+  const nearShape = function (x, z, d) {
+    const rings = [];
+    plate.holes.forEach(function (h) { rings.push.apply(rings, [h.green].concat(h.tees, h.fairways, h.bunkers)); });
+    rings.push.apply(rings, plate.water);
+    return rings.some(function (r) { return r.some(function (p) { return Math.hypot(p.x - x, p.z - z) < d + 40; }) || inPolyN(x, z, r); });
+  };
+  // ground probes away from every shape (40 m+), and a point inside each pond
+  const probes = [];
+  for (let z = -260; z <= 260; z += 26) for (let x = -260; x <= 260; x += 26) if (!nearShape(x, z, 30)) probes.push({ x: x, z: z });
+  const pondPts = plate.water.map(function (r) {
+    let best = null;
+    const xs = r.map(function (p) { return p.x; }), zs = r.map(function (p) { return p.z; });
+    // on the builder's grid points (1 m apart), so the point read is the point checked
+    for (let z = Math.ceil(Math.min.apply(null, zs)); z <= Math.max.apply(null, zs); z += 1) for (let x = Math.ceil(Math.min.apply(null, xs)); x <= Math.max.apply(null, xs); x += 1) {
+      if (!inPolyN(x, z, r)) continue;
+      let d = Infinity; r.forEach(function (p) { d = Math.min(d, Math.hypot(p.x - x, p.z - z)); });
+      if (!best || d > best.d) best = { x: x, z: z, d: d };
+    }
+    let lo = Infinity;
+    r.forEach(function (p, j) { const q = r[(j + 1) % r.length]; lo = Math.min(lo, relief(p.x, p.z), relief((p.x + q.x) / 2, (p.z + q.z) / 2)); });
+    return { x: best.x, z: best.z, shore: lo };
+  });
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -77,7 +109,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   await page.goto(base + '/arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + COURSE + '&osm_plate=' + PLATE, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(function () { return window._osmImportSummary || window._osmImportError; }, null, { timeout: 180000 }).catch(function () { });
 
-  const got = await page.evaluate(function () {
+  const got = await page.evaluate(function (arg) {
     const s = window._osmImportSummary || null;
     const inPoly = window.OsmImport._inPoly;
     const holes = (window.courseHoles || []).slice(0, 3).map(function (h) {
@@ -95,13 +127,23 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     });
     let wet = 0;
     (window.waterData || []).forEach(function (w) { if (w > -90) wet++; });
+    const groundAt = function (x, z) { const t = window.localGetTerrainAt(x, -z); return t ? t.z : null; };
+    const segs = window.TERRAIN_SEGS, size = window.TERRAIN_SIZE, step = size / segs;
+    const vtx = function (x, z) { const gx = Math.round((x + size / 2) / step), gz = Math.round((z + size / 2) / step); return gz * (segs + 1) + gx; };
+    const waterAt = function (x, z) { return window.waterData[vtx(x, z)]; };
+    // the mesh itself (localGetTerrainAt answers the water's surface over water)
+    const bedAt = function (x, z) { return window.G.planeGeo.attributes.position.getZ(vtx(x, z)); };
+    let edgeMax = 0;
+    for (let k = -295; k <= 295; k += 5) [[k, -300], [k, 300], [-300, k], [300, k]].forEach(function (p) { edgeMax = Math.max(edgeMax, Math.abs(groundAt(p[0] * 0.999, p[1] * 0.999) || 0)); });
     return {
-      error: window._osmImportError || null, summary: s, holes: holes, wet: wet,
+      error: window._osmImportError || null, summary: s, holes: holes, wet: wet, edgeMax: edgeMax,
+      probes: arg.probes.map(function (p) { return groundAt(p.x, p.z); }),
+      ponds: arg.ponds.map(function (p) { return { water: waterAt(p.x, p.z), ground: bedAt(p.x, p.z) }; }),
       trees: (window.placedTrees || []).length,
       name: (document.getElementById('course-name-input') || {}).value,
       saved: (function () { try { const k = Object.keys(localStorage).find(function (n) { return /custom.*level|course/i.test(n) && localStorage.getItem(n).length > 1000; }); return !!k; } catch (e) { return null; } })()
     };
-  });
+  }, { probes: probes, ponds: pondPts });
 
   check('the plate was built without an error', got.summary && !got.error, got.error || '');
   check('nothing in the plate failed to build', got.summary && got.summary.failed.length === 0, got.summary ? JSON.stringify(got.summary.failed) : '');
@@ -116,6 +158,16 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   });
   check('trees planted (' + plate.trees.length + ' in the file)', got.trees >= plate.trees.length * 0.95, 'placed ' + got.trees);
   if (plate.water.length) check('the water is dug and filled', got.wet > 50, got.wet + ' wet vertices');
+  if (plate.relief) {
+    const errs = got.probes.map(function (h, i) { return h == null ? Infinity : Math.abs(h - relief(probes[i].x, probes[i].z)); });
+    const worst = Math.max.apply(null, errs);
+    check('the real ground: ' + probes.length + ' points away from the shapes are at the file\'s height (within 0.15 m)', probes.length > 20 && worst < 0.15, 'worst ' + worst.toFixed(2) + ' m');
+    check('the ground has its hills (' + plate.relief.min + ' to ' + plate.relief.max + ' m)', plate.relief.max - plate.relief.min > 10);
+    check('the plate\'s edge stays at 0', got.edgeMax < 0.05, got.edgeMax.toFixed(3) + ' m');
+    got.ponds.forEach(function (p, i) {
+      check('pond ' + (i + 1) + ': its water is 0.3 m under its shore\'s lowest point, the bed under the water', p.water > -90 && Math.abs(p.water - (pondPts[i].shore - 0.3)) < 0.02 && p.ground < p.water, JSON.stringify(p) + ' shore ' + pondPts[i].shore.toFixed(2));
+    });
+  }
   check('the course is named after the real one', /Valderrama/.test(got.name || ''), got.name);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' || '));
   console.log('  built in ' + (got.summary ? got.summary.ms : '?') + ' ms');

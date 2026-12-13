@@ -1,8 +1,8 @@
 // A real course from OpenStreetMap built in the builder (window.OsmImport).
 //
 // tools/osm-course/import.js turns a course in OSM into plates of three holes (data/osm-courses/<name>.json, format osm-course/1).
-// This builds one plate with the builder's own steps, the way HoleGenerator.generate builds a random hole: water is dug and filled
-// first, then for each hole the fairways, the green (with the flag where OSM has the pin), the bunkers, the aim point and the tee
+// This builds one plate with the builder's own steps, the way HoleGenerator.generate builds a random hole: the real ground is laid
+// and the water dug and filled first, then for each hole the fairways, the green (with the flag where OSM has the pin), the bunkers, the aim point and the tee
 // boxes, then the trees. Everything is an ordinary shape afterwards: the studios edit it and Ångra/Spara work as for a hand-built hole.
 //
 // Opened from a link (the new-course page's normal start, plus the course and the plate):
@@ -50,24 +50,52 @@
         return s && typeof s.z === 'number' ? s.z : 0;
     }
 
-    // The ponds and lakes: the ground dug into a bowl (deeper toward the middle, as the starter templates' lakes), the water table on it
-    // and the water colour painted. Done before any shape is built: the green, fairway and tee snapshots take the dug ground as theirs.
-    function digWater(polys) {
+    // the plate's ground from the file: centimetres on a grid over the plate (osm-course-core.js plateRelief), rows from z = -300
+    function reliefGrid(relief) {
+        if (!relief || !relief.cm) return null;
+        const bin = root.atob(relief.cm), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const cm = new Int16Array(bytes.buffer), N = relief.n, step = relief.step, half = (N - 1) * step / 2;
+        return function (x, z) {
+            const fx = (x + half) / step, fz = (z + half) / step;
+            const c = Math.max(0, Math.min(N - 2, Math.floor(fx))), r = Math.max(0, Math.min(N - 2, Math.floor(fz))), tx = fx - c, tz = fz - r;
+            return ((cm[r * N + c] * (1 - tx) + cm[r * N + c + 1] * tx) * (1 - tz) + (cm[(r + 1) * N + c] * (1 - tx) + cm[(r + 1) * N + c + 1] * tx) * tz) / 100;
+        };
+    }
+
+    // The ground and the water, before any shape is built (the green, fairway and tee snapshots take this ground as theirs):
+    // the real heights laid on the plate, then the ponds and lakes, each with its own water level a little under the lowest point of
+    // its shore, dug into a bowl under it (deeper toward the middle, as the starter templates' lakes) and painted.
+    function shapeGround(relief, polys) {
         const G = root.G || {};
         const geo = G.planeGeo;
-        if (!polys.length || !geo || !root.waterData) return 0;
+        const height = reliefGrid(relief);
+        if (!geo || (!height && !polys.length)) return 0;
         const pos = geo.attributes.position;
+        if (height) for (let i = 0; i < pos.count; i++) pos.setZ(i, height(pos.getX(i), -pos.getY(i)));   // the plane's y is the world's -z
+        // each pond's level: its shore's lowest point (the outline and the middle of each side), 0.3 m under it
+        const levels = polys.map(function (poly) {
+            if (!height) return WATER_Z;
+            let lo = Infinity;
+            poly.forEach(function (p, j) {
+                const q = poly[(j + 1) % poly.length];
+                lo = Math.min(lo, height(p.x, p.z), height((p.x + q.x) / 2, (p.z + q.z) / 2));
+            });
+            return lo - 0.3;
+        });
         let wet = 0;
-        for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i), z = -pos.getY(i);   // the plane's y is the world's -z
-            for (const poly of polys) {
-                if (!inPoly(x, z, poly)) continue;
-                const d = edgeDist(x, z, poly);
-                pos.setZ(i, Math.min(pos.getZ(i), -Math.min(3.5, 0.7 + d * 0.45)));
-                root.waterData[i] = WATER_Z;
-                if (root.waterBaseZ) root.waterBaseZ[i] = WATER_Z;
-                wet++;
-                break;
+        if (polys.length && root.waterData) {
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i), z = -pos.getY(i);
+                for (let k = 0; k < polys.length; k++) {
+                    if (!inPoly(x, z, polys[k])) continue;
+                    const d = edgeDist(x, z, polys[k]);
+                    pos.setZ(i, Math.min(pos.getZ(i), levels[k] - 0.2 - Math.min(3.0, d * 0.45)));
+                    root.waterData[i] = levels[k];
+                    if (root.waterBaseZ) root.waterBaseZ[i] = levels[k];
+                    wet++;
+                    break;
+                }
             }
         }
         const ctx = root.pCtx;
@@ -85,7 +113,7 @@
         pos.needsUpdate = true;
         geo.computeVertexNormals();
         if (root._terrainChunks) root._terrainChunks.syncAll();
-        if (root.setWaterType) root.setWaterType('LAKE');
+        if (polys.length && root.setWaterType) root.setWaterType('LAKE');
         if (root.syncWaterVisual) root.syncWaterVisual();
         if (typeof root.rebuildWaterMask === 'function') root.rebuildWaterMask();
         if (root.mapTex) root.mapTex.needsUpdate = true;
@@ -190,7 +218,9 @@
         root.saveLevel = function () { };            // saved once at the end
         root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
         try {
-            summary.water = digWater(plate.water || []) ? (plate.water || []).length : 0;
+            const wet = shapeGround(plate.relief, plate.water || []);
+            summary.water = wet ? (plate.water || []).length : 0;
+            summary.relief = plate.relief ? { min: plate.relief.min, max: plate.relief.max } : null;
             plate.holes.forEach(function (h, i) {
                 const failed = buildHole(i, h);
                 summary.holes.push({ num: h.num, par: h.par, length: h.length });
@@ -249,7 +279,7 @@
         setTimeout(tick, 500);
     }
 
-    root.OsmImport = { buildPlate: buildPlate, load: load, digWater: digWater, _inPoly: inPoly };
+    root.OsmImport = { buildPlate: buildPlate, load: load, shapeGround: shapeGround, reliefGrid: reliefGrid, _inPoly: inPoly };
     if (root.document) {
         if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', fromUrl); else fromUrl();
     }

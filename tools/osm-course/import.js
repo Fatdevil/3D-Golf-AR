@@ -10,12 +10,16 @@
 //         The fetched data is kept next to the output as <name>.osm.gz, so the course can be converted again without the network.
 // --file  OSM XML (the API's map call, JOSM) or Overpass JSON already on disk, gzipped or not.
 // --name / --id   which course in the data (leisure=golf_course): part of its name, or its OSM way/relation id.
+// The ground: the real heights (dem.js, the open elevation tiles on AWS) over the course and 450 m round it are fetched once and
+//         kept next to the output as <name>.dem.gz; a later run reads that file. --relief <factor> scales the heights (default 1),
+//         --flat leaves the ground flat.
 //
 // Open a plate in the builder from osm_courses.html, or arcade.html?autorun=new_build&template=flat&osm=<file without .json>&osm_plate=1
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const core = require('./osm-course-core.js');
+const dem = require('./dem.js');
 
 function args() {
     const a = {}, v = process.argv.slice(2);
@@ -56,13 +60,31 @@ async function main() {
         core.listCourses(core.parseOsm(text)).forEach(function (c) { console.log(c.type + ' ' + c.id + '  ' + (c.name || '(no name)')); });
         return;
     }
-    const out = core.convert(text, { name: a.name, id: a.id });
+    let height = null, heightSource = null;
+    if (!a.flat) {
+        const demFile = a.out ? a.out.replace(/\.json$/, '') + '.dem.gz' : null;
+        let grid = null;
+        if (demFile && fs.existsSync(demFile)) grid = dem.readGrid(demFile);
+        else {
+            // the course's boundary, widened by 450 m (a lane turned on the plate reads ground round its holes)
+            const data = core.parseOsm(text), course = core.findCourse(data, { name: a.name, id: a.id });
+            if (!course) throw new Error('No golf course found for ' + (a.name || a.id));
+            const ex = core.extract(data, course), b = core.geom.bbox([].concat.apply([], ex.boundary));
+            const sw = ex.proj.inv(b.x0 - 450, b.y0 - 450), ne = ex.proj.inv(b.x1 + 450, b.y1 + 450);
+            console.log('Fetching elevation tiles…');
+            grid = await dem.gridFromTiles({ west: sw.lon, south: sw.lat, east: ne.lon, north: ne.lat }, 5, dem.fetchTile);
+            if (demFile) { dem.writeGrid(demFile, grid); console.log('Heights kept in ' + demFile + ' (' + grid.w + ' x ' + grid.h + ', ' + grid.source + ')'); }
+        }
+        height = dem.sampler(grid);
+        heightSource = grid.source + ', registry.opendata.aws/terrain-tiles';
+    }
+    const out = core.convert(text, { name: a.name, id: a.id }, { height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }
         console.log('  plate ' + p.plate + ' [' + p.layout + ']: ' + p.holes.map(function (h) {
-            return h.num + ' (par ' + h.par + ', ' + h.length + ' m' + (h.osmDist ? ', OSM ' + h.osmDist + ' m' : '') + ', ' + h.tees.length + ' tees, ' + h.fairways.length + ' fw, ' + h.bunkers.length + ' bunkers)';
-        }).join('; ') + ', ' + p.water.length + ' water, ' + p.trees.length + ' trees');
+            return h.num + ' (par ' + h.par + ', ' + h.length + ' m' + (h.rise != null ? (h.rise >= 0 ? ' +' : ' ') + h.rise + ' m' : '') + (h.osmDist ? ', OSM ' + h.osmDist + ' m' : '') + ', ' + h.tees.length + ' tees, ' + h.fairways.length + ' fw, ' + h.bunkers.length + ' bunkers)';
+        }).join('; ') + ', ' + p.water.length + ' water, ' + p.trees.length + ' trees' + (p.relief ? ', ground ' + p.relief.min + ' to ' + p.relief.max + ' m' : ''));
     });
     out.notes.forEach(function (n) { console.log('  note: ' + n); });
     if (a.out) {

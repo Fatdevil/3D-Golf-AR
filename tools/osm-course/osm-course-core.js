@@ -5,7 +5,8 @@
 // metres and given to their holes. The holes are then laid out three to a plate (the builder's 600 m plate holds three holes):
 // the three keep their real places relative to each other when they fit, otherwise the plate is split into lanes and a hole or a
 // pair gets a lane of its own, turned to fit. Every shape is simplified to the builder's point shapes (a green, fairway, bunker or
-// tee box is a closed curve through its points). The result is plain JSON: arcade-osm-import.js builds it with the builder's own
+// tee box is a closed curve through its points). With a height function (dem.js) every plate also gets its real ground: read
+// through the same turn and move as its holes, faded to 0 at the plate's edge (plateRelief). The result is plain JSON: arcade-osm-import.js builds it with the builder's own
 // pipelines, so the course is an ordinary plate that can be edited further.
 //
 // Coordinates in the output are the builder's world metres: x east, z south (the map's north is -z), the plate centred on 0.
@@ -553,6 +554,103 @@
         return out;
     }
 
+    // ---------- the ground ----------
+    const RELIEF_N = 121;          // grid points a side over the plate (every 5 m); the builder interpolates between them
+    const RELIEF_FADE = 90;        // m from the plate's edge over which the heights go to 0 (the plate's edge is locked at 0)
+    const LANE_BLEND = 40;         // m on each side of the join between two lanes over which their grounds are blended
+    const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    function int16Base64(arr) {
+        const bytes = new Uint8Array(arr.length * 2);
+        for (let i = 0; i < arr.length; i++) { const v = arr[i] & 0xffff; bytes[2 * i] = v & 255; bytes[2 * i + 1] = v >> 8; }
+        let out = '';
+        for (let i = 0; i < bytes.length; i += 3) {
+            const a = bytes[i], b = i + 1 < bytes.length ? bytes[i + 1] : 0, c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+            out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)] + (i + 1 < bytes.length ? B64[((b & 15) << 2) | (c >> 6)] : '=') + (i + 2 < bytes.length ? B64[c & 63] : '=');
+        }
+        return out;
+    }
+    function smoothstep(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+    function median(a) { const s = a.slice().sort(function (x, y) { return x - y; }); return s.length ? s[s.length >> 1] : 0; }
+
+    // The plate's ground from the real heights: every point is read where it came from (through its group's turn and move). Lanes
+    // from different parts of the course are put on one level where they meet (each lane's strip along the join matched to its
+    // neighbour's) and blended over LANE_BLEND m on each side of the join. The whole plate is then measured from the middle of the
+    // heights along its edge and faded to 0 at the edge over RELIEF_FADE m.
+    // height(lat, lon) -> metres. relief scales the heights (1 = as they are). Returns metres on a RELIEF_N x RELIEF_N grid, rows
+    // from z = -300 (north) to +300, columns from x = -300 to +300.
+    function plateRelief(lay, proj, height, relief) {
+        const N = RELIEF_N, half = PLATE / 2, step = PLATE / (N - 1);
+        const src = function (g, x, y) {
+            const q = rot({ x: x - g.offset.x, y: y - g.offset.y }, -g.angle), ll = proj.inv(q.x, q.y);
+            return height(ll.lat, ll.lon);
+        };
+        const groups = lay.groups.slice().sort(function (a, b) { return a.lane.x0 - b.lane.x0; });
+        const strip = function (g, x) { const v = []; for (let y = -half + 10; y <= half - 10; y += 10) v.push(src(g, x, y)); return median(v); };
+        // the first lane from its own middle; each next one so that its strip along the join meets the previous lane's
+        groups.forEach(function (g, i) {
+            if (!i) {
+                const smp = [];
+                for (let y = g.lane.y0; y <= g.lane.y1; y += 20) for (let x = g.lane.x0; x <= g.lane.x1; x += 20) smp.push(src(g, x, y));
+                g.ref = median(smp);
+                return;
+            }
+            const prev = groups[i - 1], join = (prev.lane.x1 + g.lane.x0) / 2;
+            g.ref = prev.ref + strip(g, join) - strip(prev, join);
+        });
+        const joins = groups.slice(1).map(function (g, i) { return (groups[i].lane.x1 + g.lane.x0) / 2; });
+        let H = new Float64Array(N * N);
+        for (let r = 0; r < N; r++) {
+            const y = half - r * step;   // the plate's north (+y) is the builder's -z
+            for (let c = 0; c < N; c++) {
+                const x = -half + c * step;
+                // each lane's share: 1 well inside it, blended to 0 across each join
+                let sw = 0, sh = 0;
+                groups.forEach(function (g, i) {
+                    let w = 1;
+                    if (i > 0) w *= smoothstep(-LANE_BLEND, LANE_BLEND, x - joins[i - 1]);
+                    if (i < groups.length - 1) w *= smoothstep(-LANE_BLEND, LANE_BLEND, joins[i] - x);
+                    if (w < 1e-4) return;
+                    sw += w; sh += w * (src(g, x, y) - g.ref);
+                });
+                H[r * N + c] = sw ? sh / sw : 0;
+            }
+        }
+        // one pass of a 3 x 3 blur: the tiles' steps and a crown or two in the surface model go, the hills stay
+        const S = new Float64Array(N * N);
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            let t = 0, n = 0;
+            for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+                const rr = r + dr, cc = c + dc;
+                if (rr < 0 || cc < 0 || rr >= N || cc >= N) continue;
+                const w = (dr === 0 ? 2 : 1) * (dc === 0 ? 2 : 1); t += w * H[rr * N + cc]; n += w;
+            }
+            S[r * N + c] = t / n;
+        }
+        H = S;
+        // the level of the edge: the middle of its heights (half way between the 5th and the 95th percentile), so the highest and the
+        // lowest stretch of the edge are brought down and up by the same amount
+        const band = [];
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            const d = half - Math.max(Math.abs(-half + c * step), Math.abs(-half + r * step));
+            if (d < 25) band.push(H[r * N + c]);
+        }
+        band.sort(function (a, b) { return a - b; });
+        const edge = band.length ? (band[Math.floor(band.length * 0.05)] + band[Math.floor(band.length * 0.95)]) / 2 : 0;
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+            const d = half - Math.max(Math.abs(-half + c * step), Math.abs(-half + r * step));
+            // half linear, half smoothstep: soft at both ends and never steeper than 1.25 x the straight fall (smoothstep alone is 1.5 x)
+            const t = Math.max(0, Math.min(1, d / RELIEF_FADE));
+            H[r * N + c] = (H[r * N + c] - edge) * relief * (0.5 * t + 0.5 * smoothstep(0, 1, t));
+        }
+        return H;
+    }
+    // the height of a relief grid at a world point (bilinear)
+    function reliefAt(H, x, z) {
+        const N = RELIEF_N, step = PLATE / (N - 1), fx = (x + PLATE / 2) / step, fz = (z + PLATE / 2) / step;
+        const c = Math.max(0, Math.min(N - 2, Math.floor(fx))), r = Math.max(0, Math.min(N - 2, Math.floor(fz))), tx = fx - c, tz = fz - r;
+        return (H[r * N + c] * (1 - tx) + H[r * N + c + 1] * tx) * (1 - tz) + (H[(r + 1) * N + c] * (1 - tx) + H[(r + 1) * N + c + 1] * tx) * tz;
+    }
+
     // The whole course: OSM text in, plates out
     function convert(text, sel, opts) {
         opts = opts || {};
@@ -641,9 +739,24 @@
                 notes.push('plate ' + plateNo + ': ' + kept.length + ' trees, the first ' + MAX_TREES + ' are kept');
                 kept = kept.slice(0, MAX_TREES);
             }
+            let relief = null;
+            if (opts.height) {
+                const H = plateRelief(lay, ex.proj, opts.height, opts.relief == null ? 1 : opts.relief);
+                const cm = new Int16Array(H.length);
+                let lo = Infinity, hi = -Infinity;
+                for (let k = 0; k < H.length; k++) { cm[k] = Math.round(H[k] * 100); lo = Math.min(lo, H[k]); hi = Math.max(hi, H[k]); }
+                relief = { n: RELIEF_N, step: PLATE / (RELIEF_N - 1), min: Math.round(lo * 10) / 10, max: Math.round(hi * 10) / 10, scale: opts.relief == null ? 1 : opts.relief, cm: int16Base64(cm) };
+                // up or down from the back tee to the flag, as built
+                outHoles.forEach(function (h) {
+                    let tx = 0, tz = 0;
+                    h.tees[0].forEach(function (p) { tx += p.x; tz += p.z; });
+                    h.rise = Math.round((reliefAt(H, h.flag.x, h.flag.z) - reliefAt(H, tx / h.tees[0].length, tz / h.tees[0].length)) * 10) / 10;
+                });
+            }
             plates.push({
                 plate: plateNo,
                 layout: lay.mode,
+                relief: relief,
                 groups: lay.groups.map(function (g) { return { holes: g.holes.map(function (k) { return holes[k].num; }), turnDeg: g.turn.deg, lane: { x0: Math.round(g.lane.x0), x1: Math.round(g.lane.x1) } }; }),
                 holes: outHoles,
                 water: water,
@@ -656,7 +769,7 @@
             osm: { type: course.type, id: course.id },
             par: course.tags['golf:par'] ? +course.tags['golf:par'] : asg.holes.reduce(function (s, h) { return s + (h.par || 0); }, 0),
             origin: { lat: +ex.proj.lat0.toFixed(7), lon: +ex.proj.lon0.toFixed(7) },
-            attribution: '© OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)',
+            attribution: '© OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)' + (opts.height && opts.heightSource ? '; heights: ' + opts.heightSource : ''),
             plateSize: PLATE,
             holeCount: asg.holes.length,
             notes: notes,
@@ -668,6 +781,7 @@
         PLATE: PLATE, USABLE: USABLE, LIMITS: LIMITS,
         parseOsm: parseOsm, parseOsmXml: parseOsmXml, parseOverpassJson: parseOverpassJson, listCourses: listCourses, findCourse: findCourse,
         extract: extract, assign: assign, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
+        plateRelief: plateRelief, reliefAt: reliefAt, int16Base64: int16Base64, RELIEF_N: RELIEF_N, RELIEF_FADE: RELIEF_FADE, LANE_BLEND: LANE_BLEND,
         geom: { projector: projector, area: area, centroid: centroid, inPoly: inPoly, polyDist: polyDist, lineDist: lineDist, lineLength: lineLength, simplifyRing: simplifyRing, selfCrosses: selfCrosses, clipRect: clipRect, bbox: bbox, rot: rot }
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

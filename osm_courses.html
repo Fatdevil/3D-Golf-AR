@@ -39,9 +39,9 @@
 <main>
     <a class="back" href="build.html">← Tillbaka</a>
     <h1>Riktiga banor</h1>
-    <p class="lead">Banor hämtade från OpenStreetMap. En platta rymmer tre hål. Välj en platta: byggaren bygger green, fairway, bunkrar, tees, vatten och träd som på den riktiga banan, och sedan kan du ändra fritt.</p>
+    <p class="lead">Banor hämtade från OpenStreetMap. En platta rymmer tre hål. Välj en platta: byggaren bygger marken med banans riktiga höjder, green, fairway, bunkrar, tees, vatten och träd som på den riktiga banan, och sedan kan du ändra fritt.</p>
     <div id="list"></div>
-    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Hålen ligger som i verkligheten när tre hål får plats på plattan, annars får ett hål eller ett par en egen fil. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
+    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Höjddata: Terrain Tiles på AWS (bl.a. SRTM och EU-DEM, ca 30 m upplösning); marken tonas ut mot plattans kant. Hålen ligger som i verkligheten när tre hål får plats på plattan, annars får ett hål eller ett par en egen fil. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
 </main>
 <script src="tools/osm-course/preview.js?v=1"></script>
 <script>
@@ -74,12 +74,15 @@
                 const card = document.createElement('div');
                 card.className = 'plate';
                 const full = course && course.plates.find(function (q) { return q.plate === p.plate; });
-                const holes = full && full.holes ? full.holes.map(function (h) { return 'Hål ' + h.num + ': par ' + h.par + ', ' + h.length + ' m'; }).join('<br>') : 'Hål ' + p.holes.join(', ');
+                // up or down from the back tee to the flag, when the plate has its real ground
+                const rise = function (h) { return typeof h.rise === 'number' && Math.abs(h.rise) >= 1 ? (h.rise > 0 ? ', ' + Math.round(h.rise) + ' m uppför' : ', ' + Math.round(-h.rise) + ' m nedför') : ''; };
+                const holes = full && full.holes ? full.holes.map(function (h) { return 'Hål ' + h.num + ': par ' + h.par + ', ' + h.length + ' m' + rise(h); }).join('<br>') : 'Hål ' + p.holes.join(', ');
+                const ground = full && full.relief ? '<div class="holes">Höjdskillnad på plattan: ' + Math.round(full.relief.max - full.relief.min) + ' m</div>' : '';
                 const pic = (full && !p.error && window.OsmPreview) ? window.OsmPreview.previewSvg(course, { plates: [p.plate], cols: 1, title: false, scale: 0.5 })
                     .replace(/width="\d+" height="\d+"/, 'viewBox="16 34 300 300" preserveAspectRatio="xMidYMid meet"') : '';
                 const first = p.holes[0], last = p.holes[p.holes.length - 1];
                 card.innerHTML = '<div class="pic" role="img" aria-label="Karta över hål ' + first + '–' + last + '">' + pic + '</div>'
-                    + '<div class="body"><div class="title">Platta ' + p.plate + ' · hål ' + first + '–' + last + '</div><div class="holes">' + holes + '</div>'
+                    + '<div class="body"><div class="title">Platta ' + p.plate + ' · hål ' + first + '–' + last + '</div><div class="holes">' + holes + '</div>' + ground
                     + (p.error ? '<div class="err">Ett hål är längre än plattan och kan inte byggas.</div>' : '<a class="build" href="' + link(c.id, p.plate) + '">Bygg hål ' + first + '–' + last + '</a>')
                     + '</div>';
                 grid.appendChild(card);

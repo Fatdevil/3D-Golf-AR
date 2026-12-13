@@ -93,6 +93,29 @@ data.nodes.forEach(function (n) { overpass.elements.push({ type: 'node', id: n.i
 data.ways.forEach(function (w) { overpass.elements.push({ type: 'way', id: w.id, nodes: w.nodes, tags: w.tags }); });
 check('Overpass JSON gives the same course', JSON.stringify(core.convert(JSON.stringify(overpass), { name: 'Testbanan' })) === JSON.stringify(out));
 
+// ---------- the ground ----------
+const lay = core.layoutPlate(core.assign(core.extract(data, core.findCourse(data, { name: 'Testbanan' })).features).holes.map(core.holeShapes));
+const N = core.RELIEF_N, at = function (H, x, z) { return core.reliefAt(H, x, z); };
+const flatH = core.plateRelief(lay, P, function () { return 37; }, 1);
+check('flat ground stays flat (any height above the sea)', Array.prototype.every.call(flatH, function (h) { return Math.abs(h) < 1e-9; }));
+// a slope rising 5 % to the north, as metres from lat
+const tilt = function (lat, lon) { return 100 + P.fwd(lat, lon).y * 0.05; };
+const tH = core.plateRelief(lay, P, tilt, 1);
+check('a slope keeps its fall: 20 m over 400 m north to south (north is -z)', Math.abs((at(tH, 0, -200) - at(tH, 0, 200)) - 20) < 0.3, (at(tH, 0, -200) - at(tH, 0, 200)).toFixed(2));
+check('a slope is measured from the plate\'s edge: the middle near 0', Math.abs(at(tH, 0, 0)) < 1, at(tH, 0, 0).toFixed(2));
+check('the edge is 0 and the heights come in over ' + core.RELIEF_FADE + ' m', Math.abs(at(tH, 0, -300)) < 1e-9 && Math.abs(at(tH, -300, 0)) < 1e-9 && Math.abs(at(tH, 0, -300 + core.RELIEF_FADE) - at(tH, 0, -300 + core.RELIEF_FADE + 10) - 0.5) < 0.3);
+const half = core.plateRelief(lay, P, tilt, 0.5);
+check('--relief 0.5 halves the heights', Math.abs(at(half, 0, -200) - at(tH, 0, -200) / 2) < 1e-6);
+const lanes = { groups: [{ angle: 0, offset: { x: -150, y: 0 }, lane: { x0: -280, x1: -6 } }, { angle: Math.PI, offset: { x: 150, y: 0 }, lane: { x0: 6, x1: 280 } }] };
+const lH = core.plateRelief(lanes, P, tilt, 1);
+let jump = 0;
+for (let x = -60; x < 60; x += 5) jump = Math.max(jump, Math.abs(at(lH, x + 5, -100) - at(lH, x, -100)));
+check('two lanes turned opposite ways meet without a step (the slope runs both ways)', jump < 2.6, jump.toFixed(2) + ' m over 5 m');
+check('the heights pack into the file and back', (function () {
+  const a = new Int16Array([0, 1, -1, 32767, -32768, 1234, -4321]); const b = new Int16Array(new Uint8Array(Buffer.from(core.int16Base64(a), 'base64')).buffer);
+  return a.every(function (x, i) { return b[i] === x; });
+})());
+
 // ---------- geometry ----------
 const wiggly = []; for (let i = 0; i < 200; i++) { const a = i / 200 * Math.PI * 2; wiggly.push({ x: Math.cos(a) * (20 + Math.sin(a * 17)), y: Math.sin(a) * 12 }); }
 const simp = G.simplifyRing(wiggly, 24);
@@ -105,9 +128,11 @@ check('a hole longer than the plate (even corner to corner) is not laid out', lo
 // ---------- Valderrama: the kept OSM data gives the course file in the repo ----------
 const DIR = path.join(__dirname, '..', 'data', 'osm-courses');
 const raw = zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'valderrama.osm.gz'))).toString('utf8');
-const v = core.convert(raw, { name: 'Valderrama' });
+const dem = require(path.join(__dirname, '..', 'tools', 'osm-course', 'dem.js'));
+const grid = dem.readGrid(path.join(DIR, 'valderrama.dem.gz'));
+const v = core.convert(raw, { name: 'Valderrama' }, { height: dem.sampler(grid), heightSource: grid.source + ', registry.opendata.aws/terrain-tiles' });
 const file = JSON.parse(fs.readFileSync(path.join(DIR, 'valderrama.json'), 'utf8'));
-check('Valderrama: converting the kept OSM data again gives data/osm-courses/valderrama.json', JSON.stringify(v) === JSON.stringify(file));
+check('Valderrama: converting the kept OSM data and heights again gives data/osm-courses/valderrama.json', JSON.stringify(v) === JSON.stringify(file));
 check('Valderrama: 18 holes, par 71, six plates of three', v.holeCount === 18 && v.par === 71 && v.plates.length === 6 && v.plates.every(function (p) { return !p.error && p.holes.length === 3; }));
 const all = []; v.plates.forEach(function (p) { p.holes.forEach(function (h) { all.push(h); }); });
 check('Valderrama: holes 1 to 18 in order, pars add up to 71', all.map(function (h) { return h.num; }).join(',') === '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18' && all.reduce(function (s, h) { return s + h.par; }, 0) === 71);
@@ -138,6 +163,28 @@ check('Valderrama: every shape on the plate, clear of its edge', outside === 0, 
 check('Valderrama: every shape a closed curve the builder accepts (3+ points, no crossing, within the point limits)', crossing === 0 && tooMany === 0, crossing + ' crossing, ' + tooMany + ' over the limit');
 check('Valderrama: every flag on its green', flagOff === 0, flagOff + ' off');
 check('Valderrama: up to four tee boxes a hole, every hole a green and a fairway', all.every(function (h) { return h.tees.length >= 1 && h.tees.length <= 4 && h.green.length >= 3 && h.fairways.length >= 1; }));
+// the ground of every plate
+const decode = function (r) { return new Int16Array(new Uint8Array(Buffer.from(r.cm, 'base64')).buffer); };
+let reliefBad = [];
+v.plates.forEach(function (p) {
+  const r = p.relief, N = r && r.n, cm = r && decode(r);
+  if (!r || cm.length !== N * N) { reliefBad.push(p.plate + ': no grid'); return; }
+  let edge = 0, steep = 0;
+  for (let i = 0; i < N; i++) edge = Math.max(edge, Math.abs(cm[i]), Math.abs(cm[(N - 1) * N + i]), Math.abs(cm[i * N]), Math.abs(cm[i * N + N - 1]));
+  // the steepest slope between neighbours (5 m apart): the real ground and the joins between lanes stay walkable
+  for (let rr = 0; rr < N; rr++) for (let c = 0; c + 1 < N; c++) {
+    steep = Math.max(steep, Math.abs(cm[rr * N + c + 1] - cm[rr * N + c]) / 500, rr + 1 < N ? Math.abs(cm[(rr + 1) * N + c] - cm[rr * N + c]) / 500 : 0);
+  }
+  if (edge !== 0) reliefBad.push(p.plate + ': edge ' + edge + ' cm');
+  if (steep > 0.40) reliefBad.push(p.plate + ': ' + Math.round(steep * 100) + ' % slope');
+  if (r.max - r.min < 8) reliefBad.push(p.plate + ': only ' + (r.max - r.min) + ' m of relief');
+  if (p.holes.some(function (h) { return typeof h.rise !== 'number' || Math.abs(h.rise) > 40; })) reliefBad.push(p.plate + ': a rise missing or wild');
+});
+check('Valderrama: every plate has its real ground, 0 along the edge, no slope over 40 % (the course itself is 25 % at most), the hills there (8 m+)', reliefBad.length === 0, reliefBad.join('; '));
+const flatAgain = core.convert(raw, { name: 'Valderrama' });
+check('the heights\' source is named in the file', /Terrain Tiles/.test(v.attribution));
+check('without heights the plates are flat (no relief in the file)', flatAgain.plates.every(function (p) { return p.relief === null && p.holes.every(function (h) { return h.rise === undefined; }); }));
+
 const idx = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
 check('the course list (osm_courses.html) has Valderrama with its six plates', idx.some(function (c) { return c.id === 'valderrama' && c.plates.length === 6 && c.par === 71; }));
 
