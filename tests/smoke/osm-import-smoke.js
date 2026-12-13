@@ -163,6 +163,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       surfaces: arg.scen.map(function (p) { const t = window.localGetTerrainAt(p.x, -p.z); return t ? String(t.type || '') : ''; }),
       ponds: arg.ponds.map(function (p) { return { water: waterAt(p.x, p.z), ground: bedAt(p.x, p.z) }; }),
       trees: (window.placedTrees || []).length,
+      // the walls, fences and hedges: path objects of the plate's holes, painted (arcade-fences.js), in the way of the ball (the walls and fences)
+      barriers: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.mesh && o.mesh.userData.paintedFence; }).length; }, 0),
+      barrierHits: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.type !== 'HEDGE' && o.collisionData && o.collisionData.length >= 2; }).length; }, 0),
       name: (document.getElementById('course-name-input') || {}).value,
       saved: (function () { try { const k = Object.keys(localStorage).find(function (n) { return /custom.*level|course/i.test(n) && localStorage.getItem(n).length > 1000; }); return !!k; } catch (e) { return null; } })()
     };
@@ -189,6 +192,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     check('the rest of the course on the plate: ' + scenPts.length + ' greens and fairways of other holes play as green and fairway', wrong.length === 0,
       wrong.slice(0, 4).map(function (o) { return o.p.kind + ' at ' + o.p.x + ',' + o.p.z + ' is ' + o.t; }).join('; '));
   }
+  const fileBarriers = plate.barriers || [], fileHits = fileBarriers.filter(function (b) { return b.kind !== 'HEDGE'; }).length;
+  check('walls, fences and hedges built (' + fileBarriers.length + ' in the file), the walls and fences in the way of the ball', got.barriers === fileBarriers.length && got.barrierHits === fileHits, got.barriers + ' built, ' + got.barrierHits + ' with collision');
   check('trees planted (' + plate.trees.length + ' in the file)', got.trees >= plate.trees.length * 0.95, 'placed ' + got.trees);
   if (plate.water.length) check('the water is dug and filled', got.wet > 50, got.wet + ' wet vertices');
   if (plate.relief) {

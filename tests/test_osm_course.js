@@ -54,6 +54,11 @@ way(blob(120, -60, 22, 20), { golf: 'water_hazard' }, true);
 node(-150, 0, { natural: 'tree' });
 node(-110, 0, { natural: 'tree' });
 way([[-200, -150], [-200, 150]], { natural: 'tree_row' });
+// walls, fences and hedges: a wall along the west side, a fence across hole 1's green (cut there), a hedge, and a wall far off the course
+way([[-240, -300], [-240, 0], [-240, 300]], { barrier: 'wall' });
+way([[-200, 190], [-100, 190]], { barrier: 'fence' });
+way([[100, 200], [200, 200]], { barrier: 'hedge' });
+way([[-900, -100], [-900, 100]], { barrier: 'wall' });
 // the neighbour course's hole is not ours
 way([[1950, 0], [2050, 0]], { golf: 'hole', ref: '1', par: '3' });
 const XML = '<?xml version="1.0"?><osm version="0.6">' + nodes.join('') + ways.join('') + '</osm>';
@@ -79,6 +84,12 @@ check('hole 1: the length is the back tee to the flag (about 380 m)', Math.abs(h
 check('hole 2: drawn from the green, turned round: the green is at the line\'s end', Math.hypot(h2.line[h2.line.length - 1].x - h2.flag.x, h2.line[h2.line.length - 1].z - h2.flag.z) < 15);
 check('hole 2: no tee mapped, a box is made at the start of the line', h2.tees.length === 1 && out.notes.some(function (n) { return /hole 2: no tee/.test(n); }));
 check('hole 2: the bunker by its green is its own', h2.bunkers.length === 1);
+const bw = pl.barriers.filter(function (b) { return b.kind === 'STONE_WALL'; }), bf = pl.barriers.filter(function (b) { return b.kind === 'WOOD_FENCE'; }), bh = pl.barriers.filter(function (b) { return b.kind === 'HEDGE'; });
+check('walls, fences and hedges are kept as lines: the west wall (600 m, cut at the plate\'s edge), the hedge', bw.length === 1 && bw[0].len > 500 && bw[0].len <= 600 && bh.length === 1 && Math.abs(bh[0].len - 100) < 4, JSON.stringify(pl.barriers.map(function (b) { return [b.kind, b.len]; })));
+check('a wall far off the course is left out', !pl.barriers.some(function (b) { return b.line.some(function (p) { return Math.abs(p.x + 900) < 50; }); }));
+const gP = h1.green;
+check('a fence across a green is cut there (two runs, none within 1.5 m of the green)', bf.length === 2 && bf.every(function (b) { return b.line.every(function (p) { return gP.every(function (q) { return Math.hypot(p.x - q.x, p.z - q.z) > 1.4; }); }); }), JSON.stringify(bf.map(function (b) { return b.len; })));
+check('a straight wall is two points after the simplification', bw[0].line.length === 2, String(bw[0].line.length));
 check('hole 3: a dogleg aims at its knee', Math.abs(h3.aim.x - (h3.line[1].x)) < 0.01 && Math.abs(h3.aim.z - h3.line[1].z) < 0.01, JSON.stringify(h3.aim));
 check('hole 3: the pond is on the plate', pl.water.length === 1 && pl.water[0].length >= 8);
 const onSurface = pl.trees.filter(function (t) {

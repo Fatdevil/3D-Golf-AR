@@ -22,6 +22,9 @@
     const MAX_TEES = 4;
     const BACK_TEE_GAP = 30;      // a line starting this much farther from the green than the back tee mapped: a back tee is made there           // the builder's tee colours: black, white, yellow, red
     const MAX_TREES = 450;        // per plate
+    // walls, fences and hedges (barrier=*): the builder's path objects (arcade-fences.js); at most this many metres a plate
+    const BARRIER_KIND = { wall: 'STONE_WALL', retaining_wall: 'STONE_WALL', city_wall: 'STONE_WALL', fence: 'WOOD_FENCE', hedge: 'HEDGE' };
+    const MAX_BARRIER_M = 3000;
 
     // ---------- reading OSM ----------
     function decode(s) {
@@ -222,6 +225,26 @@
         for (let i = 0; i < ring.length; i += step) out.push(ring[Math.floor(i)]);
         return out;
     }
+    // the runs of an open line where keep(p) holds: the line made dense first (a point every 2 m), so a run ends within 2 m of where the
+    // line leaves (a wall cut at the plate's edge or a green)
+    function barrierRuns(line, keep) {
+        const dense = [];
+        for (let i = 0; i < line.length; i++) {
+            if (i > 0) {
+                const a = line[i - 1], b = line[i], d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.floor(d / 2);
+                for (let k = 1; k < n; k++) dense.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+            }
+            dense.push({ x: line[i].x, y: line[i].y });
+        }
+        const runs = [];
+        let cur = [];
+        dense.forEach(function (p) {
+            if (keep(p)) cur.push(p);
+            else { if (cur.length >= 2) runs.push(cur); cur = []; }
+        });
+        if (cur.length >= 2) runs.push(cur);
+        return runs;
+    }
     // clip a polygon to an axis-aligned rectangle (Sutherland-Hodgman)
     function clipRect(poly, r) {
         const edges = [
@@ -321,7 +344,7 @@
         const boundary = ringsLL.map(function (r) { return closedRing(r.map(P)); });
         const inside = function (p) { return boundary.some(function (b) { return inPoly(p, b); }); };
         const near = function (p, d) { return inside(p) || boundary.some(function (b) { return polyDist(p, b) <= d; }); };
-        const f = { holes: [], greens: [], tees: [], fairways: [], bunkers: [], water: [], trees: [], woods: [], pins: [] };
+        const f = { holes: [], greens: [], tees: [], fairways: [], bunkers: [], water: [], trees: [], woods: [], pins: [], barriers: [] };
         // an area (a way or one outer ring of a multipolygon) into its list
         function addArea(t, pts, id) {
             const g = t.golf, ring = closedRing(pts);
@@ -338,6 +361,17 @@
         }
         data.ways.forEach(function (w) {
             const t = w.tags, g = t.golf;
+            // a wall, fence or hedge on or round the course (the road's wall beside the 18th, the fence along the beach): a line; within
+            // 40 m of the course (the town's garden walls further in would stand in open grass: the plate has no houses)
+            const bk = BARRIER_KIND[t.barrier] || (t.natural === 'hedge' ? 'HEDGE' : null);
+            if (bk && !g) {
+                const bl = wayLatLon(data, w).map(P);
+                if (bl.length >= 2 && bl.some(function (p) { return near(p, 40); })) {
+                    // only its parts within 60 m of the course (a long fence goes on into the town)
+                    barrierRuns(bl, function (p) { return near(p, 60); }).forEach(function (run) { f.barriers.push({ id: w.id, kind: bk, line: run }); });
+                }
+                return;
+            }
             if (!g && !isWater(t) && !isWood(t) && t.natural !== 'tree_row') return;
             const pts = wayLatLon(data, w).map(P);
             if (pts.length < 2) return;
@@ -710,7 +744,7 @@
                 plates.push({ plate: plateNo, holes: holes.map(function (h) { return { num: h.num, par: h.par }; }), error: 'too_long' });
                 continue;
             }
-            const outHoles = [], water = [], trees = [];
+            const outHoles = [], water = [], trees = [], barriers = [];
             const scenery = { fairways: [], bunkers: [], greens: [], tees: [] };   // the rest of the course inside the plate (see below)
             const surfaces = [];   // the built shapes on the plate, to keep trees off them
             const lines = [];      // the holes' lines of play, the same
@@ -781,6 +815,12 @@
                     const p = place(t, g);
                     if (inLane(p, 2)) trees.push({ p: p, kind: t.kind });
                 });
+                // walls, fences and hedges inside the lane: each line placed, cut where it leaves the lane, simplified
+                (ex.features.barriers || []).forEach(function (b) {
+                    barrierRuns(b.line.map(function (p) { return place(p, g); }), function (p) { return inLane(p, 3); }).forEach(function (run) {
+                        barriers.push({ kind: b.kind, osmId: b.id, line: run });
+                    });
+                });
             });
             // no tree on a green, tee, fairway or bunker (2 m clear), nor on the line of play itself (a tree mapped a little off is
             // a tree in the line of the tee shot: 4 m clear)
@@ -794,6 +834,23 @@
                 if (grid.has(k)) return false;
                 grid.set(k, 1); return true;
             });
+            // a wall or fence never crosses a green or a tee (a line mapped a little off): it is cut there, 1.5 m clear
+            const pads = [];
+            outHoles.forEach(function (h) { pads.push(h.green); h.tees.forEach(function (t) { pads.push(t); }); });
+            scenery.greens.concat(scenery.tees).forEach(function (r) { pads.push(r); });
+            const padsP = pads.map(function (r) { return r.map(function (q) { return { x: q.x, y: -q.z }; }); });
+            let barrierOut = [], barrierM = 0;
+            barriers.forEach(function (b) {
+                barrierRuns(b.line, function (p) { return !padsP.some(function (r) { return inPoly(p, r) || polyDist(p, r) < 1.5; }); }).forEach(function (run) {
+                    const L = lineLength(run);
+                    if (L < 4) return;
+                    barrierOut.push({ kind: b.kind, osmId: b.osmId, len: L, line: dp(run, 0.4).map(world) });
+                });
+            });
+            // the longest first when there is too much (the plate's own walls, not every garden fence)
+            barrierOut.sort(function (a, b) { return b.len - a.len; });
+            const keptBarriers = barrierOut.filter(function (b) { if (barrierM + b.len > MAX_BARRIER_M) return false; barrierM += b.len; return true; });
+            if (keptBarriers.length < barrierOut.length) notes.push('plate ' + plateNo + ': ' + barrierOut.length + ' walls and fences, ' + keptBarriers.length + ' kept (' + MAX_BARRIER_M + ' m)');
             if (kept.length > MAX_TREES) {
                 // mapped trees first, then the wood fill
                 kept.sort(function (a, b) { return (a.kind === 'wood') - (b.kind === 'wood'); });
@@ -822,7 +879,8 @@
                 holes: outHoles,
                 scenery: scenery,
                 water: water,
-                trees: kept.map(function (t) { const w = world(t.p); return { x: w.x, z: w.z, kind: t.kind }; })
+                trees: kept.map(function (t) { const w = world(t.p); return { x: w.x, z: w.z, kind: t.kind }; }),
+                barriers: keptBarriers.map(function (b) { return { kind: b.kind, osm: b.osmId, len: Math.round(b.len), line: b.line }; })
             });
         }
         return {

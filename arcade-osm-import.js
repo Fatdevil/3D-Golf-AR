@@ -3,7 +3,7 @@
 // tools/osm-course/import.js turns a course in OSM into plates of three holes (data/osm-courses/<name>.json, format osm-course/1).
 // This builds one plate with the builder's own steps, the way HoleGenerator.generate builds a random hole: the real ground is laid
 // and the water dug and filled first, then for each hole the fairways, the green (with the flag where OSM has the pin), the bunkers, the aim point and the tee
-// boxes, then the trees. Everything is an ordinary shape afterwards: the studios edit it and Ångra/Spara work as for a hand-built hole.
+// boxes, then the trees, then the walls, fences and hedges (path objects, arcade-fences.js). Everything is an ordinary shape afterwards: the studios edit it and Ångra/Spara work as for a hand-built hole.
 //
 // Opened from a link (the new-course page's normal start, plus the course and the plate):
 //   arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=valderrama&osm_plate=1
@@ -237,6 +237,28 @@
         return n;
     }
 
+    // the walls, fences and hedges of the plate (barrier=* in OSM, osm-course-core.js): each one the builder's own path object, as if
+    // drawn with the Murar och staket tool (smart-builder.js executeSplinePath): painted (arcade-fences.js), in the way of the ball, saved
+    // with the course and editable. They go with the plate's first hole (every hole's path objects stand in the same world).
+    function buildBarriers(list) {
+        if (!list || !list.length || typeof root.buildFenceMesh !== 'function' || !root.courseHoles || !root.courseHoles[0]) return 0;
+        const scene = root._arcadeScene || root.scene;
+        const hole = root.courseHoles[0];
+        if (!hole.envObjects) hole.envObjects = [];
+        let n = 0;
+        list.forEach(function (b, i) {
+            if (!b || !Array.isArray(b.line) || b.line.length < 2) return;
+            const pts = b.line.map(function (p) { return new THREE.Vector3(p.x, surfaceY(p.x, p.z), p.z); });
+            try {
+                const mesh = root.buildFenceMesh(b.kind, pts);
+                if (scene) scene.add(mesh);
+                hole.envObjects.push({ id: 'osm' + (b.osm || i) + '-' + i, type: b.kind, mesh: mesh, splineData: pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }), collisionData: mesh.userData.collisionPts || [] });
+                n++;
+            } catch (e) { console.warn('OSM: a wall or fence could not be built', e); }
+        });
+        return n;
+    }
+
     function plateOf(course, plateNo) {
         return (course.plates || []).find(function (p) { return p.plate === plateNo; }) || null;
     }
@@ -249,7 +271,7 @@
         if (plate.error) throw new Error('plate ' + plateNo + ' could not be laid out (' + plate.error + ')');
         if (!root.courseHoles || typeof root.executeSmartFairway !== 'function') throw new Error('the builder is not ready');
         const t0 = Date.now();
-        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, failed: [], scenery: null };
+        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, barriers: 0, failed: [], scenery: null };
         // one undo step for the whole plate, as Slumpa hål: the builders' own undo captures are muted while it builds
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
         const realSave = root.saveUndoState, realLevel = root.saveLevel, realAdvance = root.autoAdvanceHole, realToast = root.showBuildToast;
@@ -274,6 +296,7 @@
             });
             paintScenery(sc).forEach(fail(null));
             summary.trees = plantTrees(plate.trees, plateNo * 101);
+            summary.barriers = buildBarriers(plate.barriers);
             if (typeof root.snapObjectsToGround === 'function') setTimeout(root.snapObjectsToGround, 150);
         } finally {
             root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance; root.showBuildToast = realToast;
