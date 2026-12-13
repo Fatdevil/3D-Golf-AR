@@ -181,9 +181,11 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.evaluate(function () { document.getElementById('osm-batch-stop').click(); });
     await built();
     await wait(6000);
+    // (the page stays: the address may have become the builder's own, ?autorun=edit_build&edit=<code>, when the builder kept its draft
+    // online in the meantime (arcade-save.js, history.pushState); that is no publishing into the collection)
     const stopped = await page.evaluate(function () { return { url: location.href, state: sessionStorage.getItem('osm_batch'), bar: (document.getElementById('osm-batch-bar') || {}).textContent || '' }; });
     stopped.plates = await plateCount(colId);
-    check('Avbryt: plate 5 is built but not published, the run is over, the page stays', stopped.plates === 4 && stopped.state === null && /osm_plate=5/.test(stopped.url) && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
+    check('Avbryt: plate 5 is built but not published, the run is over, the page stays', stopped.plates === 4 && stopped.state === null && (/osm_plate=5/.test(stopped.url) || /autorun=edit_build&edit=/.test(stopped.url)) && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
 
     // 7. a run to the end: a collection of three one-hole plates with two in it; the last is built and published, then back to the page
     const small = await page.evaluate(async function (pl) {
