@@ -298,6 +298,7 @@ check('Old Course: every hole at least as long as its line in OSM', offO.length 
 const idx = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
 check('the course list (osm_courses.html) has Valderrama with its 18 plates of one hole', idx.some(function (c) { return c.id === 'valderrama' && c.plateHoles === 1 && c.plates.length === 18 && c.par === 71; }));
 check('the course list has the Old Course with its 18 plates of one hole', idx.some(function (c) { return c.id === 'oldcourse' && c.plateHoles === 1 && c.plates.length === 18 && c.par === 72 && c.plates.every(function (p) { return !p.error; }); }));
+check('the page starts a run that builds and publishes the rest (osm-batch.js on each plate\'s page, from the first empty place)', /sessionStorage\.setItem\('osm_batch'/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')) && /startBatch\(c, col, filled\)/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')) && /&osm_batch=1/.test(fs.readFileSync(path.join(__dirname, '..', 'osm-batch.js'), 'utf8')));
 check('the page makes a real course\'s collection with its holes a plate (plate_holes)', /plate_holes: per\(c\)/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll OSM course checks passed');

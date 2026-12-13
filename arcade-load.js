@@ -962,7 +962,8 @@
 
         if (targetCode) {
             try {
-                let data = await ArcadeAPI.loadCourse(targetCode);
+                // a collection's next plate, played: it may have been fetched while the plate before was played (arcade-preload.js)
+                let data = await ArcadeAPI.loadCourse(targetCode, { preloaded: !!(courseCode && !editCode && collectionId) });
                 if(data.share_code) {
                     savedStr = data;
                     isCloud = true;
@@ -1061,6 +1062,8 @@
                                 window._collectionScores = JSON.parse(sessionStorage.getItem('collection_scores_' + roundKey) || '[]');
                                 // Override displayed hole numbers based on plate position
                                 window._holeNumberOffset = plateIndex * (parseInt(colRes.plate_holes, 10) === 1 ? 1 : MAX_HOLES);   // a real course: one hole a plate
+                                // the next plate's course is fetched while this one is played (the next page then starts without it)
+                                if (courseCode && !editCode && window.CoursePreload) window.CoursePreload.prefetchNext(colRes, plateIndex);
                                 // Plate 2 and on: the players of the round come along (the page started over with one player)
                                 try {
                                     let roster = JSON.parse(sessionStorage.getItem('collection_roster_' + roundKey) || 'null');

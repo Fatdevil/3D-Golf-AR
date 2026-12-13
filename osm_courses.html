@@ -44,6 +44,11 @@
     .coll button:focus-visible, .coll a.go:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
     .coll .msg { flex-basis: 100%; color: #fbbf24; font-size: 13px; }
     .coll .msg:empty { display: none; }
+    .coll button.alt, .coll a.go.alt { background: #1f2937; border: 1px solid #334155; }
+    .coll button.alt:hover { background: #273449; }
+    .coll .report { flex-basis: 100%; font-size: 13px; line-height: 1.5; color: #cbd5e1; }
+    .coll .report b { color: #4ade80; }
+    .coll .report ul { margin: 4px 0 0 18px; color: #fbbf24; }
     .plate .done { color: #4ade80; font-size: 13px; font-weight: 600; }
     .plate a.build.edit { background: #1f2937; border: 1px solid #334155; }
     .plate a.build.edit:hover { background: #273449; }
@@ -104,6 +109,21 @@
             return r.ok ? await r.json() : undefined;
         } catch (e) { return undefined; }
     }
+    // build and publish the rest of the course in one go (osm-batch.js on each plate's page): the plates from place `from` on
+    function startBatch(c, col, from) {
+        try { sessionStorage.setItem('osm_batch', JSON.stringify({ osm: c.id, col: col, total: c.plates.length, warnings: [] })); } catch (e) { /* none */ }
+        location.href = link(c.id, from + 1, col) + '&osm_batch=1';
+    }
+    // what the last run left: the holes where something was not built
+    function batchReport(c) {
+        const done = new URLSearchParams(location.search).get('batch_done') === c.id;
+        let st = null;
+        try { st = JSON.parse(sessionStorage.getItem('osm_batch') || 'null'); } catch (e) { st = null; }
+        if (!done || !st || st.osm !== c.id) return '';
+        try { sessionStorage.removeItem('osm_batch'); } catch (e) { /* none */ }
+        const w = st.warnings || [];
+        return '<div class="report" role="status"><b>✓ Alla hål är byggda och publicerade.</b>' + (w.length ? ' Det här gick inte att bygga och kan behöva rättas i byggaren:<ul>' + w.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+    }
     async function createCollection(c) {
         const r = await fetch('/api/collections', {
             method: 'POST', headers: headers(),
@@ -154,19 +174,22 @@
         box.className = 'coll';
         const n = c.plates.length, holes = n * per(c);
         if (!col) {
-            box.innerHTML = '<div class="what"><b>🧩 Hela banan som en ' + holes + '-hålsbana.</b> Bygg plattorna i ordning. När du publicerar en platta läggs den på sin plats, och hålen numreras som på den riktiga banan.</div>'
-                + '<button type="button">Skapa ' + holes + '-hålsbanan</button><div class="msg" role="status"></div>';
-            const btn = box.querySelector('button'), msg = box.querySelector('.msg');
-            btn.addEventListener('click', async function () {
-                btn.disabled = true; msg.textContent = '';
+            box.innerHTML = '<div class="what"><b>🧩 Hela banan som en ' + holes + '-hålsbana.</b> Bygg plattorna i ordning. När du publicerar en platta läggs den på sin plats, och hålen numreras som på den riktiga banan. '
+                + 'Eller låt alla ' + n + ' plattor byggas och publiceras i ett svep, en i taget, och granska dem efteråt.</div>'
+                + '<button type="button" class="one">Skapa ' + holes + '-hålsbanan</button><button type="button" class="all alt">⚡ Skapa och publicera alla ' + n + '</button><div class="msg" role="status"></div>';
+            const msg = box.querySelector('.msg'), btns = box.querySelectorAll('button');
+            const make = async function (all) {
+                btns.forEach(function (b) { b.disabled = true; }); msg.textContent = '';
                 try {
                     const id = await createCollection(c);
-                    location.href = link(c.id, 1, id);
+                    if (all) startBatch(c, id, 0); else location.href = link(c.id, 1, id);
                 } catch (e) {
-                    btn.disabled = false;
+                    btns.forEach(function (b) { b.disabled = false; });
                     msg.textContent = 'Banan kunde inte skapas (' + e.message + '). Kontrollera anslutningen och försök igen.';
                 }
-            });
+            };
+            box.querySelector('.one').addEventListener('click', function () { make(false); });
+            box.querySelector('.all').addEventListener('click', function () { make(true); });
             return box;
         }
         if (cc === undefined) {
@@ -179,7 +202,11 @@
             + (filled < n ? ' Publicera platta ' + (filled + 1) + ' i byggaren, så läggs den på plats ' + (filled + 1) + '.' : ' Banan är komplett.');
         const go = filled < n ? '<a class="go" href="' + link(c.id, filled + 1, col) + '">Bygg platta ' + (filled + 1) + ' →</a>'
             : '<a class="go" href="arcade.html?v=' + Date.now() + '&course=' + encodeURIComponent(cc.plates[0].code) + '&collection=' + encodeURIComponent(col) + '&plate=0&autorun=setup">⛳ Spela ' + holes + ' hål</a>';
-        box.innerHTML = '<div class="what">' + what + '</div>' + go;
+        // the rest in one go: from the first empty place to the last
+        const rest = filled < n ? '<button type="button" class="all alt">⚡ Publicera resten (' + (n - filled) + ' ' + (n - filled === 1 ? 'platta' : 'plattor') + ')</button>' : '';
+        box.innerHTML = batchReport(c) + '<div class="what">' + what + '</div>' + go + rest;
+        const all = box.querySelector('.all');
+        if (all) all.addEventListener('click', function () { all.disabled = true; startBatch(c, col, filled); });
         return box;
     }
 
