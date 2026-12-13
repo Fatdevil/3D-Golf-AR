@@ -63,7 +63,8 @@ check('OSM XML: every node and way read', data.nodes.size === nid - 1 && data.wa
 check('the golf courses in the data are listed', core.listCourses(data).map(function (c) { return c.name; }).join('|') === 'Testbanan GK|Grannbanan');
 check('a course is found by part of its name', core.findCourse(data, { name: 'testbanan' }).name === 'Testbanan GK');
 
-const out = core.convert(XML, { name: 'Testbanan' });
+// three holes a plate (--per-plate 3): the lanes, turns and windows below
+const out = core.convert(XML, { name: 'Testbanan' }, { perPlate: 3 });
 check('three holes, one plate, par from the course', out.holeCount === 3 && out.plates.length === 1 && out.par === 12, JSON.stringify({ holes: out.holeCount, plates: out.plates.length, par: out.par }));
 check('the attribution OSM asks for is in the file', /OpenStreetMap contributors/.test(out.attribution) && /ODbL/.test(out.attribution));
 const pl = out.plates[0];
@@ -91,7 +92,7 @@ check('the neighbour course\'s hole 1 is left out', out.notes.every(function (n)
 const overpass = { elements: [] };
 data.nodes.forEach(function (n) { overpass.elements.push({ type: 'node', id: n.id, lat: n.lat, lon: n.lon, tags: n.tags }); });
 data.ways.forEach(function (w) { overpass.elements.push({ type: 'way', id: w.id, nodes: w.nodes, tags: w.tags }); });
-check('Overpass JSON gives the same course', JSON.stringify(core.convert(JSON.stringify(overpass), { name: 'Testbanan' })) === JSON.stringify(out));
+check('Overpass JSON gives the same course', JSON.stringify(core.convert(JSON.stringify(overpass), { name: 'Testbanan' }, { perPlate: 3 })) === JSON.stringify(out));
 
 // ---------- a second made-up course: a shared green, a fairway drawn as a multipolygon, the rest of the course on the plate ----------
 nodes.length = 0; ways.length = 0;
@@ -127,7 +128,7 @@ const XML2 = '<?xml version="1.0"?><osm version="0.6">' + nodes.join('') + ways.
 const d2 = core.parseOsm(XML2), ex2 = core.extract(d2, core.findCourse(d2, { name: 'Dubbelbanan' }));
 check('a fairway drawn as a multipolygon is read (its outer ways joined into one ring)', ex2.features.fairways.length === 2 && ex2.features.fairways.some(function (f) { return /^r9001-/.test(String(f.id)) && Math.abs(f.area - 40 * 230) < 50; }),
   ex2.features.fairways.map(function (f) { return f.id + ':' + Math.round(f.area); }).join(', '));
-const o2 = core.convert(XML2, { name: 'Dubbelbanan' });
+const o2 = core.convert(XML2, { name: 'Dubbelbanan' }, { perPlate: 3 });
 const hole = function (n) { let r = null; o2.plates.forEach(function (p) { p.holes.forEach(function (h) { if (h.num === n) r = h; }); }); return r; };
 check('two holes ending on one green both get it', hole(1).green.length >= 3 && hole(4).green.length >= 3 && o2.notes.some(function (n) { return /holes 1 and 4 share a green/.test(n); }) && !o2.notes.some(function (n) { return /no green/.test(n); }), o2.notes.join(' | '));
 check('on a shared green each hole gets its own pin (by its number)', hole(1).flag.x < hole(4).flag.x - 20, hole(1).flag.x + ' / ' + hole(4).flag.x);
@@ -182,7 +183,14 @@ const grid = dem.readGrid(path.join(DIR, 'valderrama.dem.gz'));
 const v = core.convert(raw, { name: 'Valderrama' }, { height: dem.sampler(grid), heightSource: grid.source + ', registry.opendata.aws/terrain-tiles' });
 const file = JSON.parse(fs.readFileSync(path.join(DIR, 'valderrama.json'), 'utf8'));
 check('Valderrama: converting the kept OSM data and heights again gives data/osm-courses/valderrama.json', JSON.stringify(v) === JSON.stringify(file));
-check('Valderrama: 18 holes, par 71, six plates of three', v.holeCount === 18 && v.par === 71 && v.plates.length === 6 && v.plates.every(function (p) { return !p.error && p.holes.length === 3; }));
+check('Valderrama: 18 holes, par 71, 18 plates of one hole (plateHoles 1)', v.holeCount === 18 && v.par === 71 && v.plateHoles === 1 && v.plates.length === 18 && v.plates.every(function (p, i) { return !p.error && p.holes.length === 1 && p.holes[0].num === i + 1; }));
+// one hole a plate (the default): each hole in the middle of its own plate
+const holeMid = function (h) {
+  const pts = [].concat.apply([], h.tees).concat(h.green, [h.flag]).map(function (q) { return { x: q.x, y: q.z }; });
+  const b = G.bbox(pts); return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+};
+const offMid = v.plates.filter(function (p) { const m = holeMid(p.holes[0]); return Math.abs(m.x) > 25 || Math.abs(m.y) > 25; }).map(function (p) { return p.plate; });
+check('Valderrama: every hole in the middle of its plate (tees to green within 25 m of the centre)', offMid.length === 0, 'plates ' + offMid.join(', '));
 const all = []; v.plates.forEach(function (p) { p.holes.forEach(function (h) { all.push(h); }); });
 check('Valderrama: holes 1 to 18 in order, pars add up to 71', all.map(function (h) { return h.num; }).join(',') === '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18' && all.reduce(function (s, h) { return s + h.par; }, 0) === 71);
 // the length as built (back tee to flag, along the line) against the length of the hole's line in OSM: within 6 %
@@ -250,7 +258,14 @@ const rawO = zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'oldcourse.osm.gz'))
 const gridO = dem.readGrid(path.join(DIR, 'oldcourse.dem.gz'));
 const oc = core.convert(rawO, { id: 1019045811 }, { height: dem.sampler(gridO), heightSource: gridO.source + ', registry.opendata.aws/terrain-tiles' });
 check('Old Course: converting the kept OSM data and heights again gives data/osm-courses/oldcourse.json', JSON.stringify(oc) === fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8').trim() || JSON.stringify(oc) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8'))));
-check('Old Course: 18 holes, par 72, all six plates laid out', oc.holeCount === 18 && oc.par === 72 && oc.plates.length === 6 && oc.plates.every(function (p) { return !p.error && p.holes.length === 3; }), oc.plates.map(function (p) { return p.error || p.layout; }).join(','));
+check('Old Course: 18 holes, par 72, 18 plates of one hole, each as it lies (north up)', oc.holeCount === 18 && oc.par === 72 && oc.plateHoles === 1 && oc.plates.length === 18 && oc.plates.every(function (p) { return !p.error && p.holes.length === 1 && p.layout === 'as-mapped' && p.groups[0].turnDeg === 0; }), oc.plates.map(function (p) { return p.error || p.layout; }).join(','));
+const offMidO = oc.plates.filter(function (p) { const m = holeMid(p.holes[0]); return Math.abs(m.x) > 25 || Math.abs(m.y) > 25; }).map(function (p) { return p.plate; });
+check('Old Course: every hole in the middle of its plate', offMidO.length === 0, 'plates ' + offMidO.join(', '));
+// hole 1 and 18 side by side: on hole 1's plate the 18th's fairway, green and tee are there too, and the other way round
+const oc18 = oc.plates[17];
+check('Old Course: the plate of hole 1 has the rest of the course round it (scenery fairways, greens and tees: the 18th beside it), and so does 18\'s', oc.plates[0].scenery.greens.length >= 1 && oc.plates[0].scenery.tees.length >= 1 && oc18.scenery.fairways.length >= 1 && oc18.scenery.greens.length >= 1, JSON.stringify([oc.plates[0].scenery.greens.length, oc.plates[0].scenery.tees.length, oc18.scenery.fairways.length, oc18.scenery.greens.length]));
+const oc3 = core.convert(rawO, { id: 1019045811 }, { perPlate: 3 });
+check('Old Course with three holes a plate (--per-plate 3) still lays out all six plates', oc3.plateHoles === 3 && oc3.plates.length === 6 && oc3.plates.every(function (p) { return !p.error && p.holes.length === 3; }), oc3.plates.map(function (p) { return p.error || p.layout; }).join(','));
 const doubles = oc.notes.filter(function (n) { return /share a green/.test(n); });
 check('Old Course: the seven double greens are shared (2/16, 3/15, 4/14, 5/13, 6/12, 7/11, 8/10), no hole without its green', doubles.length === 7 && ['2 and 16', '3 and 15', '4 and 14', '5 and 13', '6 and 12', '7 and 11', '8 and 10'].every(function (k) { return doubles.some(function (n) { return n.indexOf(k) >= 0; }); }) && !oc.notes.some(function (n) { return /no green/.test(n); }), oc.notes.join(' | '));
 const os = shapeCheck(oc);
@@ -281,8 +296,9 @@ const offO = allO.filter(function (h) { const L = lenO[h.osmId]; return !L || h.
 check('Old Course: every hole at least as long as its line in OSM', offO.length === 0, offO.join('; '));
 
 const idx = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
-check('the course list (osm_courses.html) has Valderrama with its six plates', idx.some(function (c) { return c.id === 'valderrama' && c.plates.length === 6 && c.par === 71; }));
-check('the course list has the Old Course with its six plates', idx.some(function (c) { return c.id === 'oldcourse' && c.plates.length === 6 && c.par === 72 && c.plates.every(function (p) { return !p.error; }); }));
+check('the course list (osm_courses.html) has Valderrama with its 18 plates of one hole', idx.some(function (c) { return c.id === 'valderrama' && c.plateHoles === 1 && c.plates.length === 18 && c.par === 71; }));
+check('the course list has the Old Course with its 18 plates of one hole', idx.some(function (c) { return c.id === 'oldcourse' && c.plateHoles === 1 && c.plates.length === 18 && c.par === 72 && c.plates.every(function (p) { return !p.error; }); }));
+check('the page makes a real course\'s collection with its holes a plate (plate_holes)', /plate_holes: per\(c\)/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll OSM course checks passed');
 process.exit(bad ? 1 : 0);

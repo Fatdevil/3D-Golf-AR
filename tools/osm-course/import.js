@@ -13,6 +13,8 @@
 // The ground: the real heights (dem.js, the open elevation tiles on AWS) over the course and 450 m round it are fetched once and
 //         kept next to the output as <name>.dem.gz; a later run reads that file. --relief <factor> scales the heights (default 1),
 //         --flat leaves the ground flat.
+// --per-plate 1 or 3: the holes a plate has. 1 (the default): each hole on its own plate, centred, with the rest of the course round it
+//         as it really is; the course is a collection of one hole a plate (an 18 hole course is 18 plates). 3: three holes a plate.
 //
 // Open a plate in the builder from osm_courses.html, or arcade.html?autorun=new_build&template=flat&osm=<file without .json>&osm_plate=1
 const fs = require('fs');
@@ -78,7 +80,7 @@ async function main() {
         height = dem.sampler(grid);
         heightSource = grid.source + ', registry.opendata.aws/terrain-tiles';
     }
-    const out = core.convert(text, { name: a.name, id: a.id }, { height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
+    const out = core.convert(text, { name: a.name, id: a.id }, { perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }
@@ -97,7 +99,7 @@ async function main() {
         try { idx = JSON.parse(fs.readFileSync(idxFile, 'utf8')); } catch (e) { /* a new list */ }
         const id = path.basename(a.out, '.json');
         idx = idx.filter(function (c) { return c.id !== id; });
-        idx.push({ id: id, name: out.name, holes: out.holeCount, par: out.par, plates: out.plates.map(function (p) { return { plate: p.plate, holes: p.holes.map(function (h) { return h.num; }), error: p.error || null }; }) });
+        idx.push({ id: id, name: out.name, holes: out.holeCount, par: out.par, plateHoles: out.plateHoles, plates: out.plates.map(function (p) { return { plate: p.plate, holes: p.holes.map(function (h) { return h.num; }), error: p.error || null }; }) });
         idx.sort(function (x, y) { return x.name.localeCompare(y.name); });
         fs.writeFileSync(idxFile, JSON.stringify(idx, null, 1) + '\n');
     }

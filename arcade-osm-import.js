@@ -278,10 +278,10 @@
         } finally {
             root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance; root.showBuildToast = realToast;
         }
-        // the course's name in the save box: "Valderrama · hål 1–3"
+        // the course's name in the save box: "Valderrama · hål 4" (three a plate: "Valderrama · hål 1–3")
         const nameEl = root.document && root.document.getElementById('course-name-input');
         const nums = plate.holes.map(function (h) { return h.num; });
-        if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + '–' + nums[nums.length - 1];
+        if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + (nums.length > 1 ? '–' + nums[nums.length - 1] : '');
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);

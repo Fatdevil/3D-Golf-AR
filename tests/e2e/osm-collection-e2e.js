@@ -3,10 +3,11 @@
 // Needs a Postgres on localhost (the test refuses any other host) and the browser libraries of the smoke test (npm --prefix tests install).
 // It only touches rows of its own: the courses and the collection owned by the browser's fresh device id.
 //
-// Covers (osm_courses.html, collection-build.js, arcade-osm-import.js): "Skapa 18-hålsbanan" makes an 18 hole collection and opens plate 1
-// for place 1; publishing it puts it in place 1; the bar's next button builds plate 2 of the same course for place 2 (holes 4-6), which
-// goes in place 2 when published; the page then shows 2 of 6 with plate 3 next and plate 4 waiting; a plate opened out of order is built
-// as a plain course; a reopened plate keeps the real course (theme_data.collectionSlot.osm).
+// Covers (osm_courses.html, collection-build.js, arcade-osm-import.js), on the Old Course (OSM=valderrama for the other): "Skapa
+// 18-hålsbanan" makes an 18 hole collection of one hole a plate (plate_holes 1) and opens plate 1 (hole 1) for place 1; publishing it
+// puts it in place 1; the bar's next button builds plate 2 (hole 2) for place 2, which goes in place 2 when published; the page then
+// shows 2 of 18 with plate 3 next and plate 4 waiting; a plate opened out of order is built as a plain course; a reopened plate keeps
+// the real course (theme_data.collectionSlot.osm).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -15,6 +16,7 @@ const { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'tests');
 const URL_DB = process.env.E2E_DATABASE_URL;
+const OSM = /^[a-z0-9_-]{1,60}$/.test(process.env.OSM || '') ? process.env.OSM : 'oldcourse';   // the real course under test
 if (!URL_DB) { console.log('SKIP  osm collection e2e: set E2E_DATABASE_URL to a Postgres on localhost'); process.exit(0); }
 if (!/^postgres(ql)?:\/\/[^/]*@?(localhost|127\.0\.0\.1)(:\d+)?\//.test(URL_DB)) { console.error('Refusing to run: E2E_DATABASE_URL must point at localhost'); process.exit(2); }
 
@@ -84,7 +86,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
         return { code: currentEditCode, status: document.getElementById('publish-status').innerText };
       }, name);
     };
-    const coll = async function () { return (await pool.query('SELECT id, name, type, plates FROM course_collections WHERE owner_id = $1', [deviceId])).rows; };
+    const coll = async function () { return (await pool.query('SELECT id, name, type, plates, plate_holes FROM course_collections WHERE owner_id = $1', [deviceId])).rows; };
     const codes = function (row) { const p = typeof row.plates === 'string' ? JSON.parse(row.plates) : row.plates; return (p || []).map(function (x) { return x.plate_code; }); };
     // the collection's card, to wait for the builder to know it (the bar, the next button)
     const ctxReady = function (slot) {
@@ -93,57 +95,59 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     // 1. the page offers the whole course; the button makes the collection and opens plate 1 for place 1
     await page.goto(BASE + '/osm_courses.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForSelector('.coll button', { timeout: 30000 });
-    check('page offers an 18 hole course', /18-hålsbana/.test(await page.textContent('.coll')));
-    await Promise.all([page.waitForURL(/arcade\.html/, { timeout: 60000 }), page.click('.coll button')]);
+    const SEC = 'section[data-course="' + OSM + '"] ';
+    await page.waitForSelector(SEC + '.coll button', { timeout: 30000 });
+    check('page offers an 18 hole course of 18 plates', /18-hålsbana/.test(await page.textContent(SEC + '.coll')) && (await page.$$(SEC + '.plate')).length === 18);
+    await Promise.all([page.waitForURL(/arcade\.html/, { timeout: 60000 }), page.click(SEC + '.coll button')]);
     deviceId = await page.evaluate(function () { return localStorage.getItem('golf_os_device_id'); });
     let rows = await coll();
-    const courseName = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'osm-courses', 'index.json'), 'utf8')).find(function (c) { return c.id === 'valderrama'; }).name;
-    check('collection made: 18 holes, named after the course, empty', rows.length === 1 && rows[0].type === '18' && rows[0].name === courseName && codes(rows[0]).length === 0, JSON.stringify(rows.map(function (r) { return [r.type, r.name]; })));
+    const courseName = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'osm-courses', 'index.json'), 'utf8')).find(function (c) { return c.id === OSM; }).name;
+    check('collection made: 18 holes of one hole a plate, named after the course, empty', rows.length === 1 && rows[0].type === '18' && rows[0].plate_holes === 1 && rows[0].name === courseName && codes(rows[0]).length === 0, JSON.stringify(rows.map(function (r) { return [r.type, r.plate_holes, r.name]; })));
     const colId = rows.length ? rows[0].id : '';
     check('plate 1 opened for place 1', /osm_plate=1/.test(page.url()) && new RegExp('collection=' + colId).test(page.url()) && /slot=0/.test(page.url()), page.url());
     await built();
     await ctxReady(0);
     let s = await page.evaluate(function () { return { err: window._osmImportError || null, holes: window._osmImportSummary && window._osmImportSummary.holes.length, offset: window._holeNumberOffset, bar: (document.getElementById('cb-bar') || {}).textContent || '' }; });
-    check('plate 1 built, holes numbered 1-3', !s.err && s.holes === 3 && s.offset === 0, JSON.stringify(s));
-    check('bar names the collection', s.bar.indexOf(courseName) >= 0 && /1/.test(s.bar), s.bar);
+    check('plate 1 built: hole 1 only', !s.err && s.holes === 1 && s.offset === 0, JSON.stringify(s));
+    check('bar names the collection, plate 1 of 18, hole 1', s.bar.indexOf(courseName) >= 0 && /platta 1 av 18/.test(s.bar) && /hål 1\)/.test(s.bar), s.bar);
 
     // 2. publishing puts it in place 1, and the next button builds plate 2 of the course
-    let pub = await publish('Valderrama · hål 1–3');
+    let pub = await publish(courseName + ' · hål 1');
     rows = await coll();
     check('plate 1 published into place 1', !!pub.code && codes(rows[0]).length === 1 && codes(rows[0])[0] === pub.code, JSON.stringify(pub) + ' ' + JSON.stringify(codes(rows[0])));
     const code1 = pub.code;
     await page.waitForFunction(function () { const n = window.CollectionBuild.navTargets(); return !!(n && n.next && n.next.kind === 'build'); }, null, { timeout: 30000 });
     const next = await page.evaluate(function () { return window.CollectionBuild.navTargets().next; });
-    check('next button builds plate 2 of the course for place 2', /osm=valderrama/.test(next.url) && /osm_plate=2/.test(next.url) && /slot=1/.test(next.url) && next.slot === 1, next.url);
-    check('saved plate keeps the real course', (await pool.query("SELECT theme_data->'collectionSlot'->>'osm' AS osm FROM courses WHERE share_code = $1", [code1])).rows[0].osm === 'valderrama');
+    check('next button builds plate 2 of the course for place 2', new RegExp('osm=' + OSM).test(next.url) && /osm_plate=2/.test(next.url) && /slot=1/.test(next.url) && next.slot === 1, next.url);
+    check('saved plate keeps the real course', (await pool.query("SELECT theme_data->'collectionSlot'->>'osm' AS osm FROM courses WHERE share_code = $1", [code1])).rows[0].osm === OSM);
 
     await page.goto(BASE + '/' + next.url, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await built();
     await ctxReady(1);
     s = await page.evaluate(function () { return { err: window._osmImportError || null, holes: window._osmImportSummary && window._osmImportSummary.holes.map(function (h) { return h.num; }), offset: window._holeNumberOffset, inherit: !!document.getElementById('cb-inherit') }; });
-    check('plate 2 built as holes 4-6', !s.err && s.offset === 3 && JSON.stringify(s.holes) === '[4,5,6]', JSON.stringify(s));
+    check('plate 2 built as hole 2', !s.err && s.offset === 1 && JSON.stringify(s.holes) === '[2]', JSON.stringify(s));
     check('no surroundings card for a real course', !s.inherit);
-    pub = await publish('Valderrama · hål 4–6');
+    pub = await publish(courseName + ' · hål 2');
     rows = await coll();
     check('plate 2 published into place 2', codes(rows[0]).length === 2 && codes(rows[0])[0] === code1 && codes(rows[0])[1] === pub.code, JSON.stringify(codes(rows[0])));
     const code2 = pub.code;
 
-    // 3. the page shows the progress: 2 of 6, plate 3 next, plate 4 waits, plates 1-2 open in the builder
+    // 3. the page shows the progress: 2 of 18, plate 3 next, plate 4 waits, plates 1-2 open in the builder
     await page.goto(BASE + '/osm_courses.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForSelector('.coll a.go', { timeout: 30000 });
-    const view = await page.evaluate(function () {
-      const cards = Array.from(document.querySelectorAll('.plate'));
-      return { panel: document.querySelector('.coll').textContent, go: document.querySelector('.coll a.go').getAttribute('href'),
+    await page.waitForSelector(SEC + '.coll a.go', { timeout: 30000 });
+    const view = await page.evaluate(function (sec) {
+      const cards = Array.from(document.querySelectorAll(sec + '.plate'));
+      return { panel: document.querySelector(sec + '.coll').textContent, go: document.querySelector(sec + '.coll a.go').getAttribute('href'), title3: cards[2].querySelector('.title').textContent,
         cards: cards.map(function (c) { const a = c.querySelector('a.build'); return { done: !!c.querySelector('.done'), wait: !!c.querySelector('.wait'), href: a ? a.getAttribute('href') : null }; }) };
-    });
-    check('panel: 2 of 6 plates', /2 av 6 plattor/.test(view.panel), view.panel);
+    }, SEC);
+    check('panel: 2 of 18 plates', /2 av 18 plattor/.test(view.panel), view.panel);
+    check('a plate card names its one hole', /Platta 3 · hål 3$/.test(view.title3), view.title3);
     check('panel: build plate 3 for place 3', /osm_plate=3/.test(view.go) && /slot=2/.test(view.go) && view.go.indexOf(colId) >= 0, view.go);
     check('plates 1-2 are in the course and open in the builder', view.cards[0].done && view.cards[1].done && /edit=/.test(view.cards[0].href) && view.cards[1].href.indexOf(code2) >= 0, JSON.stringify(view.cards.slice(0, 2)));
     check('plate 3 builds for its place, plate 4 waits', /osm_plate=3/.test(view.cards[2].href) && view.cards[3].wait && !view.cards[3].href, JSON.stringify(view.cards.slice(2, 4)));
 
     // 4. a plate out of order is built as a plain course (its holes would be numbered wrong)
-    await page.goto(BASE + '/arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=valderrama&osm_plate=4&collection=' + colId + '&slot=3', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.goto(BASE + '/arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + OSM + '&osm_plate=4&collection=' + colId + '&slot=3', { waitUntil: 'domcontentloaded', timeout: 120000 });
     await built();
     await wait(3000);
     s = await page.evaluate(function () { return { ctx: window.CollectionBuild.get(), offset: window._holeNumberOffset || 0 }; });

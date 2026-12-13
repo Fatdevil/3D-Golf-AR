@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0b0f19">
 <title>Golf OS — Riktiga banor</title>
-<!-- Real courses converted from OpenStreetMap (tools/osm-course/import.js, data/osm-courses/index.json): each plate of three holes
+<!-- Real courses converted from OpenStreetMap (tools/osm-course/import.js, data/osm-courses/index.json): each plate (one hole, or three in an older conversion)
      opens in the builder, where arcade-osm-import.js builds it with the builder's own steps -->
 <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -55,9 +55,9 @@
 <main>
     <a class="back" href="build.html">← Tillbaka</a>
     <h1>Riktiga banor</h1>
-    <p class="lead">Banor hämtade från OpenStreetMap. En platta rymmer tre hål. Välj en platta: byggaren bygger marken med banans riktiga höjder, green, fairway, bunkrar, tees, vatten och träd som på den riktiga banan, och sedan kan du ändra fritt.</p>
+    <p class="lead">Banor hämtade från OpenStreetMap. Varje hål har en egen platta, med resten av banan runt omkring som i verkligheten. Välj ett hål: byggaren bygger marken med banans riktiga höjder, green, fairway, bunkrar, tees, vatten och träd som på den riktiga banan, och sedan kan du ändra fritt.</p>
     <div id="list"></div>
-    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Höjddata: Terrain Tiles på AWS (bl.a. SRTM och EU-DEM, ca 30 m upplösning); marken tonas ut mot plattans kant. Hålen ligger som i verkligheten när tre hål får plats på plattan, annars får ett hål eller ett par en egen fil. Resten av banan som ligger inom plattan byggs också (grannhålens fairways, bunkrar och greener, ljusare på bilden), så en boll som hamnar där ligger som på den riktiga banan. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
+    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Höjddata: Terrain Tiles på AWS (bl.a. SRTM och EU-DEM, ca 30 m upplösning); marken tonas ut mot plattans kant. Hålet ligger i mitten av plattan med norr uppåt (ett hål som är för långt för det vrids). Resten av banan som ligger inom plattan byggs också (grannhålens fairways, bunkrar och greener, ljusare på bilden), så en boll som hamnar där ligger som på den riktiga banan. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
 </main>
 <script src="device-token.js"></script>
 <script src="tools/osm-course/preview.js?v=2"></script>
@@ -79,6 +79,10 @@
     // The collection made for a course is remembered on this device (osm_collection_<course>); its plates go into it in order as each is
     // published in the builder, which numbers the holes for their place.
     const TYPES = ['3', '6', '9', '18'];
+    // the holes a plate of the course has: 1 (each hole on its own plate, import.js's default) or 3 (an older conversion)
+    const per = function (c) { return c.plateHoles === 1 ? 1 : 3; };
+    // 'hål 4' or 'hål 4–6'
+    const holeSpan = function (first, last) { return first === last ? 'hål ' + first : 'hål ' + first + '–' + last; };
     const KEY = function (id) { return 'osm_collection_' + id; };
     function deviceId() {
         let id = null;
@@ -104,7 +108,7 @@
         const r = await fetch('/api/collections', {
             method: 'POST', headers: headers(),
             body: JSON.stringify({ name: c.name, author: (function () { try { return localStorage.getItem('golf_os_display_name') || 'Golfer'; } catch (e) { return 'Golfer'; } })(),
-                type: String(c.plates.length * 3), plates: [] })
+                type: String(c.plates.length * per(c)), plate_holes: per(c), plates: [] })
         });
         const data = await r.json().catch(function () { return {}; });
         if (!r.ok || !data.success || !data.id) throw new Error(data.error || ('HTTP ' + r.status));
@@ -126,17 +130,19 @@
         for (const c of idx) {
             const sec = document.createElement('section');
             sec.className = 'course';
+            sec.dataset.course = c.id;
             sec.innerHTML = '<h2>' + esc(c.name) + '</h2><p class="meta">' + c.holes + ' hål · par ' + c.par + ' · ' + c.plates.length + ' plattor</p><div class="plates"></div>';
             list.appendChild(sec);
             const grid = sec.querySelector('.plates');
             let course = null;
             try { const r = await fetch('data/osm-courses/' + encodeURIComponent(c.id) + '.json', { cache: 'no-cache' }); if (r.ok) course = await r.json(); } catch (e) { /* the cards without pictures */ }
-            const canCollect = TYPES.indexOf(String(c.plates.length * 3)) >= 0 && c.plates.length > 1 && !c.plates.some(function (p) { return p.error; });
+            const canCollect = TYPES.indexOf(String(c.plates.length * per(c))) >= 0 && c.plates.length > 1 && !c.plates.some(function (p) { return p.error; });
             let col = canCollect ? remembered(c.id) : null, cc = null;
             if (col) {
                 cc = await card(col);
                 if (cc === null) { try { localStorage.removeItem(KEY(c.id)); } catch (e) { /* none */ } col = null; }
-                else if (cc && cc.plates.some(function (q, k) { return k >= c.plates.length; })) { col = null; cc = null; }
+                // a collection made for another conversion of the course (more plates, or three holes a plate where there is now one) is left
+                else if (cc && (cc.plates.some(function (q, k) { return k >= c.plates.length; }) || (cc.plateHoles || 3) !== per(c))) { col = null; cc = null; }
             }
             if (canCollect) sec.insertBefore(collPanel(c, col, cc), grid);
             renderPlates(c, course, grid, col, cc);
@@ -146,7 +152,7 @@
     function collPanel(c, col, cc) {
         const box = document.createElement('div');
         box.className = 'coll';
-        const n = c.plates.length, holes = n * 3;
+        const n = c.plates.length, holes = n * per(c);
         if (!col) {
             box.innerHTML = '<div class="what"><b>🧩 Hela banan som en ' + holes + '-hålsbana.</b> Bygg plattorna i ordning. När du publicerar en platta läggs den på sin plats, och hålen numreras som på den riktiga banan.</div>'
                 + '<button type="button">Skapa ' + holes + '-hålsbanan</button><div class="msg" role="status"></div>';
@@ -190,7 +196,7 @@
                     .replace(/width="\d+" height="\d+"/, 'viewBox="16 34 300 300" preserveAspectRatio="xMidYMid meet"') : '';
                 const first = p.holes[0], last = p.holes[p.holes.length - 1];
                 card.innerHTML = '<div class="pic" role="img" aria-label="Karta över hål ' + first + '–' + last + '">' + pic + '</div>'
-                    + '<div class="body"><div class="title">Platta ' + p.plate + ' · hål ' + first + '–' + last + '</div><div class="holes">' + holes + '</div>' + ground
+                    + '<div class="body"><div class="title">Platta ' + p.plate + ' · ' + holeSpan(first, last) + '</div><div class="holes">' + holes + '</div>' + ground
                     + action(c, p, first, last, col, cc)
                     + '</div>';
                 grid.appendChild(card);
@@ -199,10 +205,10 @@
     // the card's button: build the plate; with a collection, open a plate that is in it, build the next one, wait for the others
     function action(c, p, first, last, col, cc) {
         if (p.error) return '<div class="err">Ett hål är längre än plattan och kan inte byggas.</div>';
-        if (!col || !cc) return '<a class="build" href="' + link(c.id, p.plate) + '">Bygg hål ' + first + '–' + last + '</a>';
+        if (!col || !cc) return '<a class="build" href="' + link(c.id, p.plate) + '">Bygg ' + holeSpan(first, last) + '</a>';
         const at = p.plate - 1;
         if (cc.plates[at]) return '<div class="done">✓ På plats ' + p.plate + ' i banan</div><a class="build edit" href="' + editLink(cc.plates[at].code, col, at) + '">Öppna i byggaren</a>';
-        if (at === cc.filled) return '<a class="build" href="' + link(c.id, p.plate, col) + '">Bygg hål ' + first + '–' + last + '</a>';
+        if (at === cc.filled) return '<a class="build" href="' + link(c.id, p.plate, col) + '">Bygg ' + holeSpan(first, last) + '</a>';
         return '<div class="wait">Publicera platta ' + (cc.filled + 1) + ' först</div>';
     }
     show();

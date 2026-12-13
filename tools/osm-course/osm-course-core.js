@@ -698,8 +698,10 @@
         ex.features.woods.forEach(function (w) { woods.push.apply(woods, woodTrees(w.ring, rng, 11)); });
         const allTrees = ex.features.trees.concat(woods);
         const plates = [];
-        for (let i = 0; i < asg.holes.length; i += 3) {
-            const holes = asg.holes.slice(i, i + 3);
+        // the holes a plate has: one (each hole centred on its own plate with the course round it, the default for a real course) or three
+        const per = opts.perPlate === 3 ? 3 : 1;
+        for (let i = 0; i < asg.holes.length; i += per) {
+            const holes = asg.holes.slice(i, i + per);
             const shapes = holes.map(holeShapes);
             const lay = layoutPlate(shapes);
             const plateNo = plates.length + 1;
@@ -831,6 +833,7 @@
             origin: { lat: +ex.proj.lat0.toFixed(7), lon: +ex.proj.lon0.toFixed(7) },
             attribution: '© OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)' + (opts.height && opts.heightSource ? '; heights: ' + opts.heightSource : ''),
             plateSize: PLATE,
+            plateHoles: per,
             holeCount: asg.holes.length,
             notes: notes,
             plates: plates
