@@ -1,0 +1,64 @@
+[
+ {
+  "id": "valderrama",
+  "name": "Club de Golf Valderrama",
+  "holes": 18,
+  "par": 71,
+  "plates": [
+   {
+    "plate": 1,
+    "holes": [
+     1,
+     2,
+     3
+    ],
+    "error": null
+   },
+   {
+    "plate": 2,
+    "holes": [
+     4,
+     5,
+     6
+    ],
+    "error": null
+   },
+   {
+    "plate": 3,
+    "holes": [
+     7,
+     8,
+     9
+    ],
+    "error": null
+   },
+   {
+    "plate": 4,
+    "holes": [
+     10,
+     11,
+     12
+    ],
+    "error": null
+   },
+   {
+    "plate": 5,
+    "holes": [
+     13,
+     14,
+     15
+    ],
+    "error": null
+   },
+   {
+    "plate": 6,
+    "holes": [
+     16,
+     17,
+     18
+    ],
+    "error": null
+   }
+  ]
+ }
+]

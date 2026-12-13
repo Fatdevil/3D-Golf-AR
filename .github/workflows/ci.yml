@@ -104,6 +104,8 @@ jobs:
             command: node tests/smoke/catalog-smoke.js
           - name: trust
             command: node tests/smoke/builder-trust-smoke.js
+          - name: osm
+            command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
           - name: shots-e2e

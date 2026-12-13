@@ -1,0 +1,256 @@
+// A real course from OpenStreetMap built in the builder (window.OsmImport).
+//
+// tools/osm-course/import.js turns a course in OSM into plates of three holes (data/osm-courses/<name>.json, format osm-course/1).
+// This builds one plate with the builder's own steps, the way HoleGenerator.generate builds a random hole: water is dug and filled
+// first, then for each hole the fairways, the green (with the flag where OSM has the pin), the bunkers, the aim point and the tee
+// boxes, then the trees. Everything is an ordinary shape afterwards: the studios edit it and Ångra/Spara work as for a hand-built hole.
+//
+// Opened from a link (the new-course page's normal start, plus the course and the plate):
+//   arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=valderrama&osm_plate=1
+// or from the console in the builder: OsmImport.buildPlate(courseJson, 1)
+(function (root) {
+    'use strict';
+
+    const NAME_OK = /^[a-z0-9_-]{1,60}$/i;
+    // the trees: a mapped tree or a tree row is the broadleaf (cork oaks, holm oaks on the southern courses), a wood mixes in pines
+    const TREE_TYPES = { tree: ['toon_oak', 'toon_oak', 'toon_umbrella'], row: ['toon_oak'], wood: ['toon_oak', 'toon_umbrella', 'toon_pine'] };
+    const WATER_Z = -0.5;
+
+    function sv() { return root.getGolfLanguage ? root.getGolfLanguage() === 'sv' : true; }
+    function toast(msg, color) { if (typeof root.showBuildToast === 'function') root.showBuildToast(msg, color || '#38bdf8'); }
+    function inPoly(x, z, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const a = poly[i], b = poly[j];
+            if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) inside = !inside;
+        }
+        return inside;
+    }
+    function edgeDist(x, z, poly) {
+        let d = Infinity;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const a = poly[j], b = poly[i], dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz;
+            let t = L ? ((x - a.x) * dx + (z - a.z) * dz) / L : 0;
+            t = Math.max(0, Math.min(1, t));
+            d = Math.min(d, Math.hypot(x - a.x - t * dx, z - a.z - t * dz));
+        }
+        return d;
+    }
+    function rng(seed) {
+        let a = seed | 0;
+        return function () {
+            a = a + 0x6D2B79F5 | 0;
+            let t = Math.imul(a ^ a >>> 15, 1 | a);
+            t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+            return ((t ^ t >>> 14) >>> 0) / 4294967296;
+        };
+    }
+    function surfaceY(x, z) {
+        const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null;
+        return s && typeof s.z === 'number' ? s.z : 0;
+    }
+
+    // The ponds and lakes: the ground dug into a bowl (deeper toward the middle, as the starter templates' lakes), the water table on it
+    // and the water colour painted. Done before any shape is built: the green, fairway and tee snapshots take the dug ground as theirs.
+    function digWater(polys) {
+        const G = root.G || {};
+        const geo = G.planeGeo;
+        if (!polys.length || !geo || !root.waterData) return 0;
+        const pos = geo.attributes.position;
+        let wet = 0;
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), z = -pos.getY(i);   // the plane's y is the world's -z
+            for (const poly of polys) {
+                if (!inPoly(x, z, poly)) continue;
+                const d = edgeDist(x, z, poly);
+                pos.setZ(i, Math.min(pos.getZ(i), -Math.min(3.5, 0.7 + d * 0.45)));
+                root.waterData[i] = WATER_Z;
+                if (root.waterBaseZ) root.waterBaseZ[i] = WATER_Z;
+                wet++;
+                break;
+            }
+        }
+        const ctx = root.pCtx;
+        if (ctx) {
+            const half = (root.TERRAIN_SIZE || 600) / 2, k = 2048 / half;
+            ctx.save();
+            ctx.fillStyle = (root.CURRENT_BIOME_CONFIG && root.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
+            polys.forEach(function (poly) {
+                ctx.beginPath();
+                poly.forEach(function (p, j) { const cx = 2048 + p.x * k, cy = 2048 + p.z * k; if (j) ctx.lineTo(cx, cy); else ctx.moveTo(cx, cy); });
+                ctx.closePath(); ctx.fill();
+            });
+            ctx.restore();
+        }
+        pos.needsUpdate = true;
+        geo.computeVertexNormals();
+        if (root._terrainChunks) root._terrainChunks.syncAll();
+        if (root.setWaterType) root.setWaterType('LAKE');
+        if (root.syncWaterVisual) root.syncWaterVisual();
+        if (typeof root.rebuildWaterMask === 'function') root.rebuildWaterMask();
+        if (root.mapTex) root.mapTex.needsUpdate = true;
+        if (root.waterTex) root.waterTex.needsUpdate = true;
+        if (ctx) root.terrainBiomeData = ctx.getImageData(0, 0, 4096, 4096).data;
+        return wet;
+    }
+
+    function buildShape(type, pts, exec) {
+        if (typeof root.setSmartBuilderType === 'function') root.setSmartBuilderType(type); else root._smartBuilderType = type;
+        if (typeof root.clearSmartGreen === 'function') root.clearSmartGreen();
+        root.smartGreenPoints = pts.map(function (p) { return new THREE.Vector3(p.x, surfaceY(p.x, p.z), p.z); });
+        root._smartShapeClosed = false;
+        exec();
+        if (typeof root.clearSmartGreen === 'function') root.clearSmartGreen();
+    }
+
+    // the flag where OSM has the pin (the green builder puts it in the middle of the green)
+    function setFlag(hole, f) {
+        if (!hole.greenData || !f) return;
+        const y = surfaceY(f.x, f.z);
+        if (hole.flagMesh) {
+            const cloth = hole.flagMesh.getObjectByName && hole.flagMesh.getObjectByName('flagCloth');
+            const ci = cloth && root._allFlagCloths ? root._allFlagCloths.indexOf(cloth) : -1;
+            if (ci > -1) root._allFlagCloths.splice(ci, 1);
+            if (root._arcadeScene) root._arcadeScene.remove(hole.flagMesh);
+        }
+        hole.flag = { x: f.x, y: y, z: f.z };
+        hole.flagMesh = root.createFlagObject(f.x, y, f.z);
+        hole.pins = { easy: Object.assign({}, hole.flag), medium: Object.assign({}, hole.flag), hard: Object.assign({}, hole.flag) };
+        // the green tilts toward its flag: built again with the flag in place (keeps the flag, sets its height)
+        if (typeof root.applyGreenPipeline === 'function') root.applyGreenPipeline(hole, false, false);
+    }
+
+    function setAim(hole, a, idx) {
+        const y = surfaceY(a.x, a.z);
+        hole.aimPoint = { x: a.x, y: y, z: a.z };
+        if (hole.aimMesh && root._arcadeScene) root._arcadeScene.remove(hole.aimMesh);
+        if (typeof root.createAimPointMarker === 'function') hole.aimMesh = root.createAimPointMarker(a.x, y, a.z, idx + 1);
+    }
+
+    // One hole of the plate. Returns what failed (shape kind and index) so the summary can say so.
+    function buildHole(idx, h) {
+        const failed = [];
+        if (typeof root.changeHoleTo === 'function') root.changeHoleTo(idx); else root.currentHoleIndex = idx;
+        const hole = root.courseHoles[idx];
+        if (!hole) return ['hole'];
+        if (hole.par !== h.par && typeof root.changeHolePar === 'function') root.changeHolePar(h.par - hole.par);
+        const tryBuild = function (kind, i, type, pts, exec) {
+            try { buildShape(type, pts, exec); }
+            catch (e) { failed.push(kind + (i != null ? ' ' + (i + 1) : '')); if (root.console) console.warn('OSM import: ' + kind + ' failed on hole ' + h.num, e); }
+        };
+        (h.fairways || []).forEach(function (r, i) { tryBuild('fairway', i, 'FAIRWAY', r, function () { root.executeSmartFairway(); }); });
+        if (h.green) {
+            tryBuild('green', null, 'GREEN', h.green, function () { root.executeSplineSmartGreen(); });
+            try { setFlag(hole, h.flag); } catch (e) { failed.push('flag'); }
+        }
+        (h.bunkers || []).forEach(function (r, i) { tryBuild('bunker', i, 'BUNKER', r, function () { root.executeSmartBunker(); }); });
+        if (h.aim) setAim(hole, h.aim, idx);
+        // the tee colours follow the boxes' distance to the flag (auto mode): the back tee black, then white, yellow, red
+        hole.teeManualColors = false;
+        (h.tees || []).forEach(function (r, i) { tryBuild('tee', i, 'TEE', r, function () { root.executeSmartTee(); }); });
+        if (root.autoAssignTeeColors) root.autoAssignTeeColors(hole);
+        return failed;
+    }
+
+    function plantTrees(trees, seed) {
+        const create = root.createTree || (typeof createTree === "function" ? createTree : null);
+        if (!trees || !trees.length || !create) return 0;
+        const R = rng(seed || 7), types = new Set();
+        let n = 0;
+        trees.forEach(function (t) {
+            const pick = (TREE_TYPES[t.kind] || TREE_TYPES.tree).filter(function (k) { return root.ASSET_REGISTRY && root.ASSET_REGISTRY[k]; });
+            if (!pick.length) return;
+            const type = pick[Math.floor(R() * pick.length)];
+            const reg = root.ASSET_REGISTRY[type];
+            const bright = typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : (reg.brightness !== undefined ? reg.brightness : 1);
+            create(type, t.x, t.z, 0.85 + R() * 0.4, R() * Math.PI * 2, '#ffffff', '#ffffff', reg.yOffset || 0, bright, true);
+            types.add(type); n++;
+        });
+        types.forEach(function (type) { if (typeof root.rebuildInstancePool === 'function') root.rebuildInstancePool(type); });
+        return n;
+    }
+
+    function plateOf(course, plateNo) {
+        return (course.plates || []).find(function (p) { return p.plate === plateNo; }) || null;
+    }
+
+    // Builds plate `plateNo` of a converted course (osm-course/1) on the open plate. Returns a summary.
+    function buildPlate(course, plateNo) {
+        if (!course || course.format !== 'osm-course/1') throw new Error('not an osm-course/1 file');
+        const plate = plateOf(course, plateNo);
+        if (!plate) throw new Error('the course has no plate ' + plateNo);
+        if (plate.error) throw new Error('plate ' + plateNo + ' could not be laid out (' + plate.error + ')');
+        if (!root.courseHoles || typeof root.executeSmartFairway !== 'function') throw new Error('the builder is not ready');
+        const t0 = Date.now();
+        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, failed: [] };
+        // one undo step for the whole plate, as Slumpa hål: the builders' own undo captures are muted while it builds
+        if (typeof root.saveUndoState === 'function') root.saveUndoState();
+        const realSave = root.saveUndoState, realLevel = root.saveLevel, realAdvance = root.autoAdvanceHole;
+        root.saveUndoState = function () { };
+        root.saveLevel = function () { };            // saved once at the end
+        root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
+        try {
+            summary.water = digWater(plate.water || []) ? (plate.water || []).length : 0;
+            plate.holes.forEach(function (h, i) {
+                const failed = buildHole(i, h);
+                summary.holes.push({ num: h.num, par: h.par, length: h.length });
+                failed.forEach(function (f) { summary.failed.push('hål ' + h.num + ': ' + f); });
+            });
+            summary.trees = plantTrees(plate.trees, plateNo * 101);
+            if (typeof root.snapObjectsToGround === 'function') setTimeout(root.snapObjectsToGround, 150);
+        } finally {
+            root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance;
+        }
+        // the course's name in the save box: "Valderrama · hål 1–3"
+        const nameEl = root.document && root.document.getElementById('course-name-input');
+        const nums = plate.holes.map(function (h) { return h.num; });
+        if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + '–' + nums[nums.length - 1];
+        if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
+        if (typeof root.saveLevel === 'function') root.saveLevel();
+        if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);
+        summary.ms = Date.now() - t0;
+        root._osmImportSummary = summary;
+        const msg = (sv() ? '🗺️ ' + summary.course + ': hål ' + nums.join(', ') + ' byggda från OpenStreetMap' : '🗺️ ' + summary.course + ': holes ' + nums.join(', ') + ' built from OpenStreetMap')
+            + (summary.failed.length ? (sv() ? ' · gick inte: ' : ' · failed: ') + summary.failed.join(', ') : '');
+        toast(msg, summary.failed.length ? '#f59e0b' : '#4ade80');
+        return summary;
+    }
+
+    async function load(name) {
+        if (!NAME_OK.test(name)) throw new Error('bad course name');
+        const res = await fetch('data/osm-courses/' + name + '.json', { cache: 'no-cache' });
+        if (!res.ok) throw new Error('data/osm-courses/' + name + '.json: ' + res.status);
+        return res.json();
+    }
+
+    // A link with ?osm=<name>&osm_plate=<n>: built once the new plate is set up (arcade-load.js clears _courseLoading)
+    function fromUrl() {
+        const q = new URLSearchParams(root.location.search);
+        const name = q.get('osm');
+        // only on a new plate: never on top of a course that is opened
+        if (!name || q.get('autorun') !== 'new_build') return;
+        const plateNo = parseInt(q.get('osm_plate') || '1', 10) || 1;
+        const started = Date.now();
+        const coursePromise = load(name);
+        const tick = async function () {
+            const ready = !root._courseLoading && root.courseHoles && root.courseHoles.length && typeof root.executeSmartFairway === 'function' && root.G && root.G.planeGeo;
+            if (!ready) { if (Date.now() - started < 60000) setTimeout(tick, 250); return; }
+            try {
+                const course = await coursePromise;
+                // the cloud assets (the trees) arrive after the plate: wait a moment for them
+                if (!(root.ASSET_REGISTRY && root.ASSET_REGISTRY.toon_oak) && Date.now() - started < 8000) { setTimeout(tick, 250); return; }
+                buildPlate(course, plateNo);
+            } catch (e) {
+                root._osmImportError = String(e && e.message || e);
+                toast((sv() ? '⚠️ Kunde inte bygga banan från OpenStreetMap: ' : '⚠️ Could not build the course from OpenStreetMap: ') + root._osmImportError, '#ef4444');
+                if (root.console) console.error('OSM import', e);
+            }
+        };
+        setTimeout(tick, 500);
+    }
+
+    root.OsmImport = { buildPlate: buildPlate, load: load, digWater: digWater, _inPoly: inPoly };
+    if (root.document) {
+        if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', fromUrl); else fromUrl();
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

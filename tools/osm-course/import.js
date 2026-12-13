@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// A real course from OpenStreetMap to plates the builder can build (osm-course-core.js, arcade-osm-import.js).
+//
+//   node tools/osm-course/import.js --name "Valderrama" --bbox -5.3452,36.2667,-5.3248,36.2910 --out data/osm-courses/valderrama.json
+//   node tools/osm-course/import.js --file saved.osm --name "Valderrama" --out data/osm-courses/valderrama.json
+//   node tools/osm-course/import.js --file saved.osm --list        (the golf courses in the data)
+//
+// --bbox  west,south,east,north: fetched from the OSM API (api.openstreetmap.org/api/0.6/map, at most 0.25 square degrees and
+//         50 000 nodes; behind a proxy run with NODE_USE_ENV_PROXY=1).
+//         The fetched data is kept next to the output as <name>.osm.gz, so the course can be converted again without the network.
+// --file  OSM XML (the API's map call, JOSM) or Overpass JSON already on disk, gzipped or not.
+// --name / --id   which course in the data (leisure=golf_course): part of its name, or its OSM way/relation id.
+//
+// Open a plate in the builder from osm_courses.html, or arcade.html?autorun=new_build&template=flat&osm=<file without .json>&osm_plate=1
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const core = require('./osm-course-core.js');
+
+function args() {
+    const a = {}, v = process.argv.slice(2);
+    for (let i = 0; i < v.length; i++) {
+        if (!v[i].startsWith('--')) continue;
+        const k = v[i].slice(2), n = v[i + 1];
+        if (n === undefined || n.startsWith('--')) a[k] = true; else { a[k] = n; i++; }
+    }
+    return a;
+}
+
+// fetch (Node 18+); behind an HTTPS proxy run with NODE_USE_ENV_PROXY=1 (Node 22.21+), which makes fetch use HTTPS_PROXY
+async function fetchBbox(bbox) {
+    const url = 'https://api.openstreetmap.org/api/0.6/map?bbox=' + bbox;
+    // a generic client name: OSM asks automated clients to say what they are
+    const res = await fetch(url, { headers: { 'User-Agent': 'golf-course-importer/1.0' } });
+    if (!res.ok) throw new Error('OSM API answered ' + res.status + ' for ' + url + (res.status === 400 ? ' (the box is too large or has too many nodes: make it smaller)' : ''));
+    return res.text();
+}
+
+async function main() {
+    const a = args();
+    let text;
+    if (a.file) text = /\.gz$/.test(a.file) ? zlib.gunzipSync(fs.readFileSync(a.file)).toString('utf8') : fs.readFileSync(a.file, 'utf8');
+    else if (a.bbox) {
+        text = await fetchBbox(a.bbox);
+        if (a.out) {
+            const raw = a.out.replace(/\.json$/, '') + '.osm.gz';
+            fs.mkdirSync(path.dirname(raw), { recursive: true });
+            fs.writeFileSync(raw, zlib.gzipSync(text, { level: 9 }));
+            console.log('OSM data kept in ' + raw);
+        }
+    } else {
+        console.error('Give --file <osm data> or --bbox west,south,east,north');
+        process.exit(2);
+    }
+    if (a.list) {
+        core.listCourses(core.parseOsm(text)).forEach(function (c) { console.log(c.type + ' ' + c.id + '  ' + (c.name || '(no name)')); });
+        return;
+    }
+    const out = core.convert(text, { name: a.name, id: a.id });
+    console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
+    out.plates.forEach(function (p) {
+        if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }
+        console.log('  plate ' + p.plate + ' [' + p.layout + ']: ' + p.holes.map(function (h) {
+            return h.num + ' (par ' + h.par + ', ' + h.length + ' m' + (h.osmDist ? ', OSM ' + h.osmDist + ' m' : '') + ', ' + h.tees.length + ' tees, ' + h.fairways.length + ' fw, ' + h.bunkers.length + ' bunkers)';
+        }).join('; ') + ', ' + p.water.length + ' water, ' + p.trees.length + ' trees');
+    });
+    out.notes.forEach(function (n) { console.log('  note: ' + n); });
+    if (a.out) {
+        fs.mkdirSync(path.dirname(a.out), { recursive: true });
+        fs.writeFileSync(a.out, JSON.stringify(out));
+        console.log('Wrote ' + a.out + ' (' + Math.round(fs.statSync(a.out).size / 1024) + ' kB)');
+        // the list osm_courses.html shows: one entry per course file in the folder
+        const idxFile = path.join(path.dirname(a.out), 'index.json');
+        let idx = [];
+        try { idx = JSON.parse(fs.readFileSync(idxFile, 'utf8')); } catch (e) { /* a new list */ }
+        const id = path.basename(a.out, '.json');
+        idx = idx.filter(function (c) { return c.id !== id; });
+        idx.push({ id: id, name: out.name, holes: out.holeCount, par: out.par, plates: out.plates.map(function (p) { return { plate: p.plate, holes: p.holes.map(function (h) { return h.num; }), error: p.error || null }; }) });
+        idx.sort(function (x, y) { return x.name.localeCompare(y.name); });
+        fs.writeFileSync(idxFile, JSON.stringify(idx, null, 1) + '\n');
+    }
+}
+
+main().catch(function (e) { console.error(e.message || e); process.exit(1); });

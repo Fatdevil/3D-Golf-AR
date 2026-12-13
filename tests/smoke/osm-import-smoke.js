@@ -1,0 +1,139 @@
+// Browser smoke test for a real course from OpenStreetMap (arcade-osm-import.js, data/osm-courses/valderrama.json).
+//   npm --prefix tests install && npm --prefix tests run setup    (once; or set CHROMIUM_PATH)
+//   npm run smoke:osm                (PLATE=4 for another plate; SHOTS=<dir> saves a picture from above)
+// Opens arcade.html?autorun=new_build&osm=valderrama&osm_plate=1 and checks that every hole of the plate is built from the file:
+// par, the green round the flag where OSM has the pin, the fairways, bunkers and tee boxes as many as the file has, the aim point,
+// the trees, the water (on a plate with water), one undo step, the course saved, and no page errors.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TESTS = path.join(__dirname, '..');
+const SHOTS = process.env.SHOTS;
+const PLATE = parseInt(process.env.PLATE || '1', 10);
+const COURSE = 'valderrama';
+
+function need(mod) {
+  try { return require(path.join(TESTS, 'node_modules', mod)); }
+  catch (e) { console.error('Missing "' + mod + '". Run: npm --prefix tests install'); process.exit(2); }
+}
+const { chromium } = need('playwright-core');
+const NM = path.join(TESTS, 'node_modules') + '/';
+const CDN = {
+  'three.min.js': NM + 'three/build/three.min.js',
+  'OrbitControls.js': NM + 'three/examples/js/controls/OrbitControls.js',
+  'GLTFLoader.js': NM + 'three/examples/js/loaders/GLTFLoader.js',
+  'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
+  'pako.min.js': NM + 'pako/dist/pako.min.js',
+};
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary', '.webp': 'image/webp' };
+
+function chromePath() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  try {
+    const base = '/opt/pw-browsers';
+    const d = fs.readdirSync(base).filter(function (n) { return /^chromium-\d+$/.test(n); }).sort().pop();
+    if (d) {
+      const p = ['chrome-linux', 'chrome-linux64'].map(function (sub) { return path.join(base, d, sub, 'chrome'); }).filter(fs.existsSync)[0];
+      if (p) return p;
+    }
+  } catch (e) { /* none */ }
+  return undefined;
+}
+
+function serve() {
+  return new Promise(function (resolve) {
+    const srv = http.createServer(function (req, res) {
+      const p = decodeURIComponent(req.url.split('?')[0]);
+      const f = path.join(ROOT, p === '/' ? 'hub.html' : p);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+      fs.createReadStream(f).pipe(res);
+    }).listen(0, '127.0.0.1', function () { resolve(srv); });
+  });
+}
+
+const results = [];
+function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (detail ? '  ' + detail : '')); }
+
+(async function () {
+  const course = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'osm-courses', COURSE + '.json'), 'utf8'));
+  const plate = course.plates.find(function (p) { return p.plate === PLATE; });
+  const srv = await serve();
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  let browser;
+  try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0] + '\nRun: npm --prefix tests run setup   (or set CHROMIUM_PATH)'); srv.close(); process.exit(2); }
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) { /* storage blocked */ } });
+  await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
+    const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
+    if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
+  });
+  await ctx.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160) + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' | ').slice(0, 220)); });
+  await page.goto(base + '/arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + COURSE + '&osm_plate=' + PLATE, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForFunction(function () { return window._osmImportSummary || window._osmImportError; }, null, { timeout: 180000 }).catch(function () { });
+
+  const got = await page.evaluate(function () {
+    const s = window._osmImportSummary || null;
+    const inPoly = window.OsmImport._inPoly;
+    const holes = (window.courseHoles || []).slice(0, 3).map(function (h) {
+      return {
+        par: h.par,
+        green: h.greenData ? h.greenData.points.length : 0,
+        flag: h.flag ? { x: h.flag.x, z: h.flag.z } : null,
+        flagOnGreen: !!(h.flag && h.greenData && inPoly(h.flag.x, h.flag.z, h.greenData.points)),
+        fairways: (h.fairways || []).filter(function (f) { return f && f.points && f.points.length >= 3; }).length,
+        bunkers: (h.bunkers || []).filter(function (b) { return b && b.points && b.points.length >= 3; }).length,
+        teeBoxes: (h.teeBoxes || []).filter(function (t) { return t && t.points && t.points.length >= 3; }).length,
+        tees: Object.keys(h.tees || {}).filter(function (k) { return h.tees[k]; }),
+        aim: !!h.aimPoint
+      };
+    });
+    let wet = 0;
+    (window.waterData || []).forEach(function (w) { if (w > -90) wet++; });
+    return {
+      error: window._osmImportError || null, summary: s, holes: holes, wet: wet,
+      trees: (window.placedTrees || []).length,
+      name: (document.getElementById('course-name-input') || {}).value,
+      saved: (function () { try { const k = Object.keys(localStorage).find(function (n) { return /custom.*level|course/i.test(n) && localStorage.getItem(n).length > 1000; }); return !!k; } catch (e) { return null; } })()
+    };
+  });
+
+  check('the plate was built without an error', got.summary && !got.error, got.error || '');
+  check('nothing in the plate failed to build', got.summary && got.summary.failed.length === 0, got.summary ? JSON.stringify(got.summary.failed) : '');
+  plate.holes.forEach(function (h, i) {
+    const b = got.holes[i] || {};
+    const dFlag = b.flag ? Math.hypot(b.flag.x - h.flag.x, b.flag.z - h.flag.z) : Infinity;
+    check('hole ' + h.num + ': par ' + h.par, b.par === h.par, 'built par ' + b.par);
+    check('hole ' + h.num + ': green with the flag where OSM has it, on the green', b.green >= 3 && dFlag < 1 && b.flagOnGreen, 'flag off by ' + dFlag.toFixed(2) + ' m');
+    check('hole ' + h.num + ': ' + h.fairways.length + ' fairway(s), ' + h.bunkers.length + ' bunker(s), ' + h.tees.length + ' tee box(es)',
+      b.fairways === h.fairways.length && b.bunkers === h.bunkers.length && b.teeBoxes === h.tees.length, JSON.stringify({ fairways: b.fairways, bunkers: b.bunkers, teeBoxes: b.teeBoxes }));
+    check('hole ' + h.num + ': tee markers and an aim point', b.tees.length >= 1 && b.aim, JSON.stringify(b.tees));
+  });
+  check('trees planted (' + plate.trees.length + ' in the file)', got.trees >= plate.trees.length * 0.95, 'placed ' + got.trees);
+  if (plate.water.length) check('the water is dug and filled', got.wet > 50, got.wet + ' wet vertices');
+  check('the course is named after the real one', /Valderrama/.test(got.name || ''), got.name);
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' || '));
+  console.log('  built in ' + (got.summary ? got.summary.ms : '?') + ' ms');
+
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.evaluate(function () {
+      const G = window.G || {}, cam = G.camera, ctl = window.controls || (typeof controls !== 'undefined' ? controls : null);
+      if (!cam) return;
+      cam.position.set(0, 520, 1); cam.lookAt(0, 0, 0);
+      if (ctl) { ctl.target.set(0, 0, 0); ctl.update(); }
+    });
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: path.join(SHOTS, 'osm-' + COURSE + '-plate' + PLATE + '.png') });
+  }
+
+  await browser.close(); srv.close();
+  const failed = results.filter(function (r) { return !r; }).length;
+  console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch(function (e) { console.error(e); process.exit(1); });
