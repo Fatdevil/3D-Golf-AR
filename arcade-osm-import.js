@@ -286,6 +286,8 @@
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);
         summary.ms = Date.now() - t0;
+        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js)
+        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
         root._osmImportSummary = summary;
         const msg = (sv() ? '🗺️ ' + summary.course + ': hål ' + nums.join(', ') + ' byggda från OpenStreetMap' : '🗺️ ' + summary.course + ': holes ' + nums.join(', ') + ' built from OpenStreetMap')
             + (summary.failed.length ? (sv() ? ' · gick inte: ' : ' · failed: ') + summary.failed.join(', ') : '');

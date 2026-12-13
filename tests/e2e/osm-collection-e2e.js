@@ -110,6 +110,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await ctxReady(0);
     let s = await page.evaluate(function () { return { err: window._osmImportError || null, holes: window._osmImportSummary && window._osmImportSummary.holes.length, offset: window._holeNumberOffset, bar: (document.getElementById('cb-bar') || {}).textContent || '' }; });
     check('plate 1 built: hole 1 only', !s.err && s.holes === 1 && s.offset === 0, JSON.stringify(s));
+    check('the OpenStreetMap credit is on screen while the plate is built', /OpenStreetMap/.test(await page.evaluate(function () { return (document.getElementById('map-attribution') || {}).textContent || ''; })));
     check('bar names the collection, plate 1 of 18, hole 1', s.bar.indexOf(courseName) >= 0 && /platta 1 av 18/.test(s.bar) && /hål 1\)/.test(s.bar), s.bar);
 
     // 2. publishing puts it in place 1, and the next button builds plate 2 of the course
@@ -117,6 +118,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     rows = await coll();
     check('plate 1 published into place 1', !!pub.code && codes(rows[0]).length === 1 && codes(rows[0])[0] === pub.code, JSON.stringify(pub) + ' ' + JSON.stringify(codes(rows[0])));
     const code1 = pub.code;
+    const src1 = (await pool.query("SELECT theme_data->'mapSource' AS m FROM courses WHERE share_code = $1", [code1])).rows[0].m;
+    check('the published plate keeps where its map came from (theme_data.mapSource)', src1 && src1.kind === 'osm' && src1.osm && src1.osm.id === 1019045811 || (src1 && src1.kind === 'osm' && OSM !== 'oldcourse'), JSON.stringify(src1));
     const hmRow = (await pool.query("SELECT octet_length(terrain_heightmap) AS n, substring(terrain_heightmap from 1 for 400) AS head FROM courses WHERE share_code = $1", [code1])).rows[0];
     check('the heightmap is stored compactly (Float32 base64, under 2.5 MB as text)', hmRow && hmRow.n < 2.5e6 && /"ground":"f32:/.test(hmRow.head), hmRow && (Math.round(hmRow.n / 1024) + ' kB'));
     await page.waitForFunction(function () { const n = window.CollectionBuild.navTargets(); return !!(n && n.next && n.next.kind === 'build'); }, null, { timeout: 30000 });
@@ -203,6 +206,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 180000 });
     const pre = await page.evaluate(function () { return { pre: window._coursePreloaded || null, holes: (window.courseHoles || []).filter(function (h) { return h && h.flag; }).length }; });
     check('plate 2 loads from what was fetched (not the network) and has its hole', pre.pre === code2 && pre.holes === 1, JSON.stringify(pre));
+    const credit = await page.evaluate(function () { const e = document.getElementById('map-attribution'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.textContent, href: e.querySelector('a') && e.querySelector('a').href, visible: r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none' }; });
+    check('a played plate shows the OpenStreetMap credit, linked to its licence', credit && credit.visible && /OpenStreetMap/.test(credit.text) && /openstreetmap\.org\/copyright/.test(credit.href), JSON.stringify(credit));
+    if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'osm-credit-play.png') });
     await page.waitForFunction(function () { return !!window._nextPlatePreload; }, null, { timeout: 180000 });
     check('and plate 3 is fetched in turn', (await page.evaluate(function () { return window._nextPlatePreload; })) === true && smallCodes.length === 3);
     // a builder never takes a fetched course (it may have been changed since): the kept plate 3 is left for the round

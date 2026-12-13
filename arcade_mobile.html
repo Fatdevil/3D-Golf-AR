@@ -257,6 +257,7 @@
     <script src="arcade-surface.js?v=1"></script>
     <script src="water-core.js?v=3"></script>
     <script src="heightmap-codec.js?v=2"></script>
+    <script src="map-attribution.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
@@ -526,6 +527,7 @@
                     let td = coursePayload.theme_data;
                     if (typeof td === 'string') td = JSON.parse(td);
                     if (td && td.config && typeof td.config === 'object') paletteConfig = td.config;
+                    if (td && td.mapSource && window.MapAttribution) window.MapAttribution.set(td.mapSource);   // a plate from OpenStreetMap: its credit
                 } catch (e) { console.warn('Could not read the course palette', e); }
                 if (coursePayload.terrain_biomemap) {
                     let img = new Image();

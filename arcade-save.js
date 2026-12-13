@@ -426,6 +426,7 @@
             terrain_biomemap: biome,
             theme_data: {
                 collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined,   // the plate's place in a collection (collection-build.js)
+                mapSource: window._mapSource || undefined,   // a plate built from OpenStreetMap: its credit (map-attribution.js)
                 biomeId: window.ACTIVE_BIOME || 'GLOBAL',
                 config: window.CURRENT_BIOME_CONFIG,
                 particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6,
@@ -872,7 +873,7 @@
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
                 builder_holes: options.isDraft ? undefined : window.serializeHolesFull(),
                 is_range: (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode,
-                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
+                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, mapSource: window._mapSource || undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 
