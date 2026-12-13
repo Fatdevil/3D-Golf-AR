@@ -15004,7 +15004,7 @@
             if(h.envObjects) {
                 for(let i=0; i<h.envObjects.length; i++) {
                     let obj = h.envObjects[i];
-                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL') && obj.splineData && typeof window.buildFenceMesh === 'function') {
+                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE') && obj.splineData && typeof window.buildFenceMesh === 'function') {
                         if(obj.mesh) {
                             scene.remove(obj.mesh);
                             if(obj.mesh.children) {
@@ -20107,7 +20107,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=11"></script>
 <script src="bunker-studio.js?v=6"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=84"></script>
+<script src="smart-builder.js?v=85"></script>
+<script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
