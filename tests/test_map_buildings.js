@@ -70,7 +70,7 @@ check('both saves keep them (theme_data.mapBuildings), a load reads them back', 
   const houseV = [];
   for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i] + 33) < 8 && Math.abs(pos[i + 2] + 95) < 8) houseV.push(i);
   houseV.forEach(function (i) { x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); z0 = Math.min(z0, pos[i + 2]); z1 = Math.max(z1, pos[i + 2]); yTop = Math.max(yTop, pos[i + 1]); lo = Math.min(lo, pos[i + 1]); });
-  check('the house stands where the frame puts it (6 m across x, 10 m along z, the roof reaching past the walls)', Math.abs((x0 + x1) / 2 + 33) < 0.3 && Math.abs((z0 + z1) / 2 + 95) < 0.3 && x1 - x0 > 6 && x1 - x0 < 7 && z1 - z0 > 10 && z1 - z0 < 11, [x0, x1, z0, z1].map(function (v) { return v.toFixed(1); }).join(' '));
+  check('the house stands where the frame puts it (6 m across x, 10 m along z, the roof reaching past the walls)', Math.abs((x0 + x1) / 2 + 33) < 0.3 && Math.abs((z0 + z1) / 2 + 95) < 0.3 && x1 - x0 > 6 && x1 - x0 < 7.4 && z1 - z0 > 10 && z1 - z0 < 11.4, [x0, x1, z0, z1].map(function (v) { return v.toFixed(1); }).join(' '));
   const groundLo = Math.min(-36 * 0.05, -30 * 0.05);
   check('it stands on the ground, sunk under its lowest corner; its ridge above the eaves', Math.abs(lo - (groundLo - 0.3)) < 0.05 && yTop > lo + 0.3 + 6.4 + 1.5, lo.toFixed(2) + ' .. ' + yTop.toFixed(2));
   // every wall faces away from its building's middle

@@ -20,9 +20,9 @@
 (function (root) {
     'use strict';
     const SINK = 0.3;             // m into the ground under the lowest corner (no gap on a slope)
-    const EAVE = 0.45;            // m the roof reaches past the long walls
-    const VERGE = 0.3;            // m past the gable ends
-    const SLAB = 0.22;            // m: the roof's thickness (its fascia)
+    const EAVE = 0.6;             // m the roof reaches past the long walls
+    const VERGE = 0.4;            // m past the gable ends
+    const SLAB = 0.35;            // m: the roof's thickness (its fascia)
     const PLINTH = 0.55, PLINTH_OUT = 0.07;
     const PARAPET = 0.7, COPING = 0.32;
     // kinds (tools/osm-course/landcover.js kindOf)
@@ -32,10 +32,10 @@
         north: {
             // honey and ochre sandstone, grey and rose-grey stone; harling in the colours of a Fife town (cream, butter, pale pink,
             // pale blue, sage, white); slate blue-grey, purple-grey and green-grey; orange pantiles
-            stone: ['#d9b77e', '#cfa96f', '#c4a274', '#d3b994', '#b9b0a0', '#c9a690', '#bfa98a', '#d6c09a'],
-            render: ['#f1ead8', '#f0e2bd', '#ecd5c8', '#d6e0e4', '#d7dfc4', '#efe0aa', '#e8d2b4', '#f4efe6', '#dccbd4', '#c9d8d2'],
+            stone: ['#d9b77e', '#cfa96f', '#c8a470', '#d3b48a', '#c2ad8e', '#cba584', '#c9ab84', '#d6bd92'],
+            render: ['#efe4c8', '#f0e0b4', '#ead9b0', '#e3c79a', '#d7dcc0', '#efdca2', '#e8cfa8', '#e9dcbf', '#d3d9cc', '#e6cfae'],
             brick: ['#a95d45', '#9c5440', '#b2684c', '#a66a4e'],
-            slate: ['#56657b', '#4f5d72', '#615d72', '#5a6862', '#535f78', '#666e80'],
+            slate: ['#66788f', '#5f7189', '#6b7d93', '#627a86', '#6a7690', '#5d7086'],
             tiles: ['#c06a40', '#b05b3e', '#bb7046'],
             flat: ['#8f8d87', '#97958e', '#85847f'],
             shed: ['#8e3e31', '#6f7a5e', '#7a5c44', '#5d6a72'],
@@ -43,7 +43,7 @@
         },
         south: {
             stone: ['#dcc39a', '#d2b78c', '#e0cba6', '#d9b48a'],
-            render: ['#f6f0e4', '#f2e9d7', '#f8f3ea', '#f3e3c0', '#f4e6c8', '#f1dcc8', '#f2ead0', '#e9e4d6'],
+            render: ['#efe6d2', '#eee2c6', '#f0e4c4', '#eedcb4', '#efdfc0', '#ecd6bc', '#eee3c8', '#e6dcc4'],
             brick: ['#b86a4a', '#ad6045'],
             slate: ['#c4653f', '#b7593a', '#cb7350', '#ad532f'],
             tiles: ['#c4653f', '#b7593a', '#cb7350'],
@@ -169,6 +169,10 @@
         out.wall.offsetHSL((r() - 0.5) * 0.035, (r() - 0.35) * 0.12, (r() - 0.5) * 0.07);
         out.roof.offsetHSL((r() - 0.5) * 0.05, (r() - 0.3) * 0.12, (r() - 0.5) * 0.08);
         out.flat.offsetHSL((r() - 0.5) * 0.04, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
+        // no wall lighter than the clouds: in the painted light a white wall would glare
+        const hsl = {};
+        out.wall.getHSL(hsl);
+        if (hsl.l > 0.86) out.wall.setHSL(hsl.h, hsl.s, 0.86);
         return out;
     }
 
@@ -182,6 +186,7 @@
         ring.forEach(function (p) { cx += p.x; cz += p.z; });
         cx /= n; cz /= n;
         const seed = hash(cx, cz), r = rng(seed), kind = b.kind || 0, lk = looks(b, r);
+        if (b.roofH > 0) b = Object.assign({}, b, { roofH: b.roofH * (0.92 + r() * 0.16) });   // each roof a little steeper or flatter
         const ground = b.base + SINK, top = ground + b.eaves;
         const ccw = areaXZ(ring) > 0;
         const bx = box(ring), fill = bx ? Math.abs(areaXZ(ring)) / bx.ar : 0;
@@ -206,16 +211,15 @@
             const st = [kind, lk.mat, seed, door + 2 * c0 + 4 * c1];
             const hTop = wallTop - ground;
             sink.quad([a.x, b.base, a.z], [c.x, b.base, c.z], [c.x, wallTop, c.z], [a.x, wallTop, a.z], lk.wall, out,
-                [[0, -SINK, b.eaves, len], [len, -SINK, b.eaves, len], [len, hTop, b.eaves, len], [0, hTop, b.eaves, len]], st, [1, c1, 1, c0]);
+                [[0, -SINK, b.eaves, len], [len, -SINK, b.eaves, len], [len, hTop, b.eaves, len], [0, hTop, b.eaves, len]], st, [0, c1, 1, c0]);
         }
         // the plinth: a band of darker stone a little proud of the walls
         if (near && b.eaves >= 2.2 && kind !== K.SHED && kind !== K.WORKS) {
-            const pr = offsetRing(ring, PLINTH_OUT, ccw), pc = lk.wall.clone().multiplyScalar(0.8);
-            if (lk.mat !== 0) pc.lerp(new THREE.Color('#9d968a'), 0.5);
+            const pr = offsetRing(ring, PLINTH_OUT, ccw), pc = lk.wall.clone().multiplyScalar(0.74);
             for (let i = 0; i < n; i++) {
                 const a = pr[i], c = pr[(i + 1) % n], no = normalOut(ring[i], ring[(i + 1) % n], ccw);
-                sink.quad([a.x, b.base, a.z], [c.x, b.base, c.z], [c.x, ground + PLINTH, c.z], [a.x, ground + PLINTH, a.z], pc, [no[0], 0, no[1]]);
-                sink.quad([a.x, ground + PLINTH, a.z], [c.x, ground + PLINTH, c.z], [ring[(i + 1) % n].x, ground + PLINTH, ring[(i + 1) % n].z], [ring[i].x, ground + PLINTH, ring[i].z], pc, [0, 1, 0]);
+                sink.quad([a.x, b.base, a.z], [c.x, b.base, c.z], [c.x, ground + PLINTH, c.z], [a.x, ground + PLINTH, a.z], pc, [no[0], 0, no[1]], null, null, [0, 0, 0, 0]);
+                sink.quad([a.x, ground + PLINTH, a.z], [c.x, ground + PLINTH, c.z], [ring[(i + 1) % n].x, ground + PLINTH, ring[(i + 1) % n].z], [ring[i].x, ground + PLINTH, ring[i].z], pc, [0, 1, 0], null, null, [0, 0, 0, 0]);
             }
         }
         if (pitched) pitchedRoof(sink, b, bx, top, lk, r, near, seed);
@@ -278,7 +282,8 @@
             [[v0, -1], [v1, 1]].forEach(function (sd) {
                 const ve = sd[0];
                 sink.quad(P(a0, ve, eaveY), P(a1, ve, eaveY), P(ra1, vm, ridge), P(ra0, vm, ridge), roofs[i], sideOut(sd[1]),
-                    [slate(a0, ve, eaveY, ve), slate(a1, ve, eaveY, ve), slate(ra1, vm, ridge, ve), slate(ra0, vm, ridge, ve)], rst);
+                    [slate(a0, ve, eaveY, ve), slate(a1, ve, eaveY, ve), slate(ra1, vm, ridge, ve), slate(ra0, vm, ridge, ve)], rst,
+                    [1, i === nseg - 1 ? 1 : 0, 1, i === 0 ? 1 : 0]);
             });
         }
         const endOut = function (sg) { const d = P(sg, 0, 0); return [d[0], 0.25, d[2]]; };
@@ -338,7 +343,7 @@
         else { at.push(bx.u0 + 0.5); if (L > 7 || r() < 0.5) at.push(bx.u1 - 0.5); }
         const pots = new THREE.Color(POTS), capC = stack.clone().multiplyScalar(0.85);
         at.forEach(function (u, i) {
-            const wide = row && i > 0 && i < at.length - 1, hu = wide ? 0.55 : 0.38, hv = wide ? 0.42 : 0.5;
+            const wide = row && i > 0 && i < at.length - 1, hu = wide ? 0.7 : 0.5, hv = wide ? 0.55 : 0.62;
             const x = u * c - vm * s, z = u * s + vm * c, h = 1.1 + r() * 0.3, y0 = ridge - 0.9;
             block(sink, x, z, y0, 0.9 + h, hu, hv, c, s, stack);
             block(sink, x, z, ridge + h, 0.12, hu + 0.07, hv + 0.07, c, s, capC);
@@ -348,6 +353,52 @@
                 block(sink, pxx, pzz, ridge + h + 0.12, 0.32 + r() * 0.12, 0.11, 0.11, c, s, pots);
             }
         });
+    }
+
+    // ---------- the foot's shade: a cool dark band on the ground round the house (it stands in the ground, not on it) ----------
+    // ap: { pos: [], shade: [] }; groundAt(x, z) the ground's height. The band reaches APRON m out, darkest at the wall, its points
+    // every ~3 m along each wall so it follows the ground.
+    const APRON = 2.2, APRON_DARK = 0.58;
+    function addApron(ap, ring, groundAt) {
+        const n = ring.length, ccw = areaXZ(ring) > 0, out = offsetRing(ring, APRON, ccw);
+        for (let i = 0; i < n; i++) {
+            const a = ring[i], c = ring[(i + 1) % n], oa = out[i], oc = out[(i + 1) % n];
+            const k = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.z - a.z) / 3));
+            for (let j = 0; j < k; j++) {
+                const t0 = j / k, t1 = (j + 1) / k;
+                const L = function (p, q, t) { return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }; };
+                const i0 = L(a, c, t0), i1 = L(a, c, t1), o0 = L(oa, oc, t0), o1 = L(oa, oc, t1);
+                const P = function (p) { return [p.x, groundAt(p.x, p.z) + 0.06, p.z]; };
+                const q = [P(i0), P(i1), P(o1), P(o0)], sh = [APRON_DARK, APRON_DARK, 0, 0];
+                [[0, 1, 2], [0, 2, 3]].forEach(function (tr) {
+                    // facing up
+                    const A = q[tr[0]], B = q[tr[1]], C = q[tr[2]];
+                    const ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]);
+                    const order = ny >= 0 ? tr : [tr[0], tr[2], tr[1]];
+                    order.forEach(function (v) { ap.pos.push(q[v][0], q[v][1], q[v][2]); ap.shade.push(sh[v]); });
+                });
+            }
+        }
+    }
+    let apronMat = null;
+    function apronMaterial() {
+        if (apronMat) return apronMat;
+        const THREE = root.THREE;
+        apronMat = new THREE.ShaderMaterial({
+            uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTint: { value: new THREE.Color(0.1, 0.16, 0.2) } }]),
+            vertexShader: '#include <common>\n#include <fog_pars_vertex>\nattribute float shade;\nvarying float vShade;\nvoid main() {\n vShade = shade;\n vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);\n gl_Position = projectionMatrix * mvPosition;\n #include <fog_vertex>\n}',
+            fragmentShader: '#include <common>\n#include <fog_pars_fragment>\nuniform vec3 uTint;\nvarying float vShade;\nvoid main() {\n gl_FragColor = vec4(uTint, pow(vShade / ' + APRON_DARK.toFixed(2) + ', 1.4) * ' + APRON_DARK.toFixed(2) + ');\n #include <fog_fragment>\n}',
+            transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        });
+        apronMat.name = 'painted_houses_foot';
+        return apronMat;
+    }
+    function apronGeometry(ap) {
+        const THREE = root.THREE, g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(ap.pos, 3));
+        g.setAttribute('shade', new THREE.Float32BufferAttribute(ap.shade, 1));
+        g.computeBoundingSphere();
+        return g;
     }
 
     // ---------- the material ----------
@@ -366,8 +417,8 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
     c = mix(c, c * vec3(1.07, 1.0, 0.88), smoothstep(0.45, 0.9, warm) * 0.8);
     c = mix(c, c * vec3(0.9, 0.97, 1.08), (1.0 - smoothstep(0.1, 0.5, warm)) * 0.7);
     vec2 sp = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
-    float stroke = hkN(sp * vec2(0.9, 5.5)) - 0.5;
-    c *= 1.0 + stroke * 0.12 * near;
+    float stroke = hkN(sp * vec2(0.45, 2.6)) - 0.5;   // long along dir, narrow across it
+    c *= 1.0 + stroke * 0.1 * near * (1.15 - dot(c, vec3(0.299, 0.587, 0.114)));   // less on a light colour
     return c;
 }
 `;
@@ -379,16 +430,18 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
         mat.extensions = { derivatives: true };
         mat.onBeforeCompile = function (shader) {
             shader.uniforms.uInk = inkUniform;
-            shader.vertexShader = 'attribute vec4 wallUv;\nattribute vec4 wallStyle;\nattribute vec3 bary;\nvarying vec4 vWallUv;\nvarying vec4 vStyle;\nvarying vec3 vBary;\n' +
-                shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWallUv = wallUv; vStyle = wallStyle; vBary = bary;');
-            shader.fragmentShader = 'uniform float uInk;\nvarying vec4 vWallUv;\nvarying vec4 vStyle;\nvarying vec3 vBary;\n' + FACADE_GLSL +
+            const clouds = !!(root.CLOUD_SHADOW_GLSL && root.cloudShadowUniform);
+            if (clouds) shader.uniforms.uCloudSh = root.cloudShadowUniform;
+            shader.vertexShader = 'attribute vec4 wallUv;\nattribute vec4 wallStyle;\nattribute vec3 bary;\nvarying vec4 vWallUv;\nvarying vec4 vStyle;\nvarying vec3 vBary;\nvarying vec2 vHkW;\n' +
+                shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWallUv = wallUv; vStyle = wallStyle; vBary = bary; vHkW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+            shader.fragmentShader = (clouds ? '#define HK_CLOUDS\n' + root.CLOUD_SHADOW_GLSL + '\n' : '') + 'uniform float uInk;\nvarying vec4 vWallUv;\nvarying vec4 vStyle;\nvarying vec3 vBary;\nvarying vec2 vHkW;\n' + FACADE_GLSL +
                 shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + root.HouseKit.FRAGMENT);
             if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
             root.toonUniforms(shader, null);
             shader.uniforms.uKeepColors = { value: 1.0 };
             shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
         };
-        mat.customProgramCacheKey = function () { return 'painted-houses-4'; };
+        mat.customProgramCacheKey = function () { return 'painted-houses-5'; };
         return mat;
     }
 
@@ -415,9 +468,12 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
             float cy = h / 0.34, rowi = floor(cy), fy = fract(cy);
             float cx = (s + hkH(vec2(rowi, seed)) * 0.8) / (0.55 + 0.35 * hkH(vec2(rowi, 7.0))), fx = fract(cx);
             float tone = hkH(vec2(floor(cx), rowi + seed * 13.0));
-            col *= mix(1.0, 0.92 + tone * 0.14, fine);
+            // a painter shows the stones here and there (about a third of the wall, and at its corners), the rest flat colour
+            float jfine = 1.0 - smoothstep(0.03, 0.11, fw);
+            float show = max(smoothstep(0.56, 0.74, hkN(vec2(s, h) * 0.3 + seed * 9.0)), 1.0 - smoothstep(0.6, 1.4, min(s, L - s)));
+            col *= mix(1.0, 0.93 + tone * 0.12, jfine * (0.35 + 0.65 * show));
             float joint = max(1.0 - smoothstep(0.0, 0.1, fy), 1.0 - smoothstep(0.0, 0.07, min(fx, 1.0 - fx)));
-            col *= 1.0 - joint * 0.16 * fine;
+            col *= 1.0 - joint * 0.16 * jfine * show;
         } else if (mt < 1.5) {
             col *= 1.0 + (hkH(floor(vec2(s * 0.8, h * 1.3)) + vec2(seed * 50.0)) - 0.5) * 0.025 * fine;
         } else if (mt < 2.5) {
@@ -433,9 +489,9 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
             col *= 0.94 + 0.08 * smoothstep(0.3, 0.5, abs(fx - 0.5) * 2.0) * mid;
         }
         // painted: patches warm and cool, strokes, light at the top and darker at the foot (as a painter lights a wall)
-        col = hkPaint(col, vec2(s, h), seed, normalize(vec2(1.0, 0.35)), mid);
+        col = hkPaint(col, vec2(s, h), seed, vec2(0.0, 1.0), mid);
         col *= mix(0.84, 1.05, smoothstep(-0.3, max(E, 3.0) * 0.9, h));
-        col = mix(col, col * vec3(0.86, 0.9, 1.0), (1.0 - smoothstep(0.0, 0.7, E - h)) * step(h, E) * 0.6);   // the eaves' shade
+        col = mix(col, col * vec3(0.7, 0.77, 0.92), (1.0 - smoothstep(0.0, 1.7, E - h)) * step(h, E) * 0.8);   // the eaves' wide cool shade
         // corner stones (not on boards or sheet)
         float corner = min(cS > 0.5 ? s : 99.0, cE > 0.5 ? L - s : 99.0);
         if (mt < 2.5 && kind != 7.0 && L > 3.0 && h < E) {
@@ -538,8 +594,8 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
         float rseed = floor(vStyle.z * 997.0 + 0.5) / 997.0;
         col = hkPaint(col, vWallUv.xy, rseed, vec2(0.0, 1.0), mid);
         // lichen and moss in patches, most near the eaves (where the water runs); lighter toward the ridge (the sky on it)
-        float moss = smoothstep(0.58, 0.8, hkN(vWallUv.xy * 0.45 + rseed * 23.0)) * (1.0 - smoothstep(0.5, 3.5, vWallUv.y));
-        col = mix(col, vec3(0.52, 0.55, 0.32), moss * 0.35);
+        float moss = smoothstep(0.72, 0.86, hkN(vWallUv.xy * 0.9 + rseed * 23.0)) * (1.0 - smoothstep(0.3, 1.8, vWallUv.y));
+        col = mix(col, vec3(0.7, 0.72, 0.44), moss * 0.25);
         col *= 0.92 + 0.14 * smoothstep(0.0, 5.0, vWallUv.y);
     } else if (vWallUv.w < -1.5) {
         col *= 1.0 + (hkH(floor(vWallUv.xy * 0.8)) - 0.5) * 0.05 * mid;          // a flat roof's felt and gravel
@@ -549,8 +605,11 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
     vec3 eb = vBary / max(fwidth(vBary), vec3(1e-5));
     float ed = min(min(eb.x, eb.y), eb.z);
     float wob = (hkN(vWallUv.xy * 2.3 + vBary.xy * 3.0) - 0.5) * 0.9;   // a hand's line: a little wider and thinner along its way
-    float line = (1.0 - smoothstep(0.4 + wob, 1.4 + wob, ed)) * (1.0 - smoothstep(140.0, 520.0, 1.0 / gl_FragCoord.w));
-    col *= 1.0 - line * mix(0.22, 0.72, uInk);
+    float line = (1.0 - smoothstep(0.4 + wob, 1.4 + wob, ed)) * (1.0 - smoothstep(60.0, 300.0, 1.0 / gl_FragCoord.w));
+    col = mix(col, col * vec3(0.45, 0.5, 0.6), line * mix(0.45, 0.95, uInk));   // the colour's own dark, cool tone, not black
+    #ifdef HK_CLOUDS
+    col *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vHkW));   // the clouds' shadows pass over the houses as over the ground
+    #endif
     diffuseColor.rgb = col;
 }
 `;
@@ -571,7 +630,7 @@ vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
     }
 
     root.HouseKit = {
-        Sink: Sink, addHouse: addHouse, material: material, box: box, inRing: inRing, offsetRing: offsetRing, syncInk: syncInk,
+        Sink: Sink, addHouse: addHouse, material: material, addApron: addApron, apronMaterial: apronMaterial, apronGeometry: apronGeometry, APRON: APRON, box: box, inRing: inRing, offsetRing: offsetRing, syncInk: syncInk,
         KINDS: K, SINK: SINK, FRAGMENT: FRAGMENT, PAL: PAL, region: region
     };
 })(typeof window !== 'undefined' ? window : globalThis);

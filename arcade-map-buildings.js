@@ -109,7 +109,7 @@
         clear();
         if (!THREE || !scene || !list.length || !root.HouseKit) return 0;
         const half = ((root.G && root.G.TERRAIN_SIZE) || root.TERRAIN_SIZE || 600) / 2;
-        const near = new root.HouseKit.Sink(), far = new root.HouseKit.Sink();
+        const near = new root.HouseKit.Sink(), far = new root.HouseKit.Sink(), apron = { pos: [], shade: [] };
         list.forEach(function (b) {
             let lo = Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, cx = 0, cz = 0;
             b.ring.forEach(function (p) { lo = Math.min(lo, ground(p.x, p.z)); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); cx += p.x; cz += p.z; });
@@ -120,6 +120,7 @@
             b.onPlate = x1 > -half - 5 && x0 < half + 5 && z1 > -half - 5 && z0 < half + 5;
             const isNear = Math.max(Math.abs(cx), Math.abs(cz)) < NEAR;
             addBuilding(isNear ? near : far, b, isNear);
+            root.HouseKit.addApron(apron, b.ring, ground);
         });
         [[near, true], [far, false]].forEach(function (p) {
             const sk = p[0];
@@ -132,6 +133,16 @@
             scene.add(m);
             meshes.push(m);
         });
+        // the cool shade at every house's foot, on the ground round it
+        if (apron.pos.length) {
+            const m = new THREE.Mesh(root.HouseKit.apronGeometry(apron), root.HouseKit.apronMaterial());
+            m.name = 'map_buildings_foot';
+            m.userData.mapBuildings = true;
+            m.renderOrder = 1;
+            m.raycast = function () {};
+            scene.add(m);
+            meshes.push(m);
+        }
         return list.length;
     }
 
