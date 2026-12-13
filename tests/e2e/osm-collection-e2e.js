@@ -120,6 +120,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const code1 = pub.code;
     const src1 = (await pool.query("SELECT theme_data->'mapSource' AS m FROM courses WHERE share_code = $1", [code1])).rows[0].m;
     check('the published plate keeps where its map came from (theme_data.mapSource)', src1 && src1.kind === 'osm' && src1.osm && src1.osm.id === 1019045811 || (src1 && src1.kind === 'osm' && OSM !== 'oldcourse'), JSON.stringify(src1));
+    const lc1 = (await pool.query("SELECT theme_data->'landCover'->>'n' AS n, length(theme_data->'landCover'->>'cover') AS len FROM courses WHERE share_code = $1", [code1])).rows[0];
+    check('and the map round it, the surroundings are painted from (theme_data.landCover)', lc1 && +lc1.n === 480 && +lc1.len > 1000, JSON.stringify(lc1));
     const hmRow = (await pool.query("SELECT octet_length(terrain_heightmap) AS n, substring(terrain_heightmap from 1 for 400) AS head FROM courses WHERE share_code = $1", [code1])).rows[0];
     check('the heightmap is stored compactly (Float32 base64, under 2.5 MB as text)', hmRow && hmRow.n < 2.5e6 && /"ground":"f32:/.test(hmRow.head), hmRow && (Math.round(hmRow.n / 1024) + ' kB'));
     await page.waitForFunction(function () { const n = window.CollectionBuild.navTargets(); return !!(n && n.next && n.next.kind === 'build'); }, null, { timeout: 30000 });
