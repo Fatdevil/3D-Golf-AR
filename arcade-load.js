@@ -1197,7 +1197,9 @@
                     let td = arr.theme_data;
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)
                     if (td.collectionSlot && window.CollectionBuild && !window.CollectionBuild.get()) {
-                        try { window.CollectionBuild.start(td.collectionSlot.id, td.collectionSlot.slot, { quiet: true }); } catch (e) { /* the numbers stay plain */ }
+                        try { window.CollectionBuild.start(td.collectionSlot.id, td.collectionSlot.slot, { quiet: true, osm: td.collectionSlot.osm }); } catch (e) { /* the numbers stay plain */ }
+                    } else if (td.collectionSlot && window.CollectionBuild && window.CollectionBuild.adoptSaved) {
+                        try { window.CollectionBuild.adoptSaved(td.collectionSlot); } catch (e) { /* the bar builds the next plate the usual way */ }
                     }
                     if (td.config) {
                         window.CURRENT_BIOME_CONFIG = td.config;

@@ -19,6 +19,7 @@
     "smoke:osm": "node tests/smoke/osm-import-smoke.js",
     "osm:import": "node tools/osm-course/import.js",
     "e2e": "node tests/e2e/courses-e2e.js",
+    "e2e:osm": "node tests/e2e/osm-collection-e2e.js",
     "physics:validate": "node tools/physics-validation.js",
     "physics:fit": "node tools/physics-fit.js",
     "balloon:validate": "node tools/balloon-validation.js"

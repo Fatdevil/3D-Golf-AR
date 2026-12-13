@@ -27,6 +27,17 @@
     function builderMode() { const a = query().get('autorun'); return a === 'new_build' || a === 'edit_build'; }
     // the page was opened for a new course: read now, the builder's first local save turns the address into autorun=edit_build
     const OPENED_NEW = query().get('autorun') === 'new_build';
+    // a real course from OpenStreetMap (arcade-osm-import.js): ?osm=<course>&osm_plate=<n>, read now for the same reason
+    function osmId(v) { v = String(v || ''); return /^[a-z0-9_-]{1,60}$/.test(v) ? v : null; }
+    const OSM_URL = (function () {
+        const q = query(), id = osmId(q.get('osm'));
+        return id ? { id: id, plate: Math.max(1, parseInt(q.get('osm_plate') || '1', 10) || 1) } : null;
+    })();
+    // the builder's address for plate n (from 1) of a real course, built for place slot of collection col
+    function osmLink(id, plate, col, slot) {
+        return 'arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + encodeURIComponent(id) + '&osm_plate=' + plate +
+            '&collection=' + encodeURIComponent(col) + '&slot=' + slot;
+    }
     // the course being edited: the address (?edit=) or, when a working copy was continued without one (the build page's quick-draft
     // continuation), the code arcade-load.js restored into arcade.html's currentEditCode
     function editCode() {
@@ -66,11 +77,14 @@
         // the plate list has no gaps (collections-core.js): a new plate goes right after the ones there are, whatever place was asked for
         return card.filled < card.room ? card.filled : -1;
     }
-    // opts.card: the collection's scorecard as given (tests); opts.quiet: no toast (opened again from a saved plate)
+    // opts.card: the collection's scorecard as given (tests); opts.quiet: no toast (opened again from a saved plate);
+    // opts.osm: the real course the collection is built from (theme_data.collectionSlot.osm), else the address's
     async function start(id, slot, opts) {
         opts = opts || {};
         if (!validId(id) || (!builderMode() && !opts.card)) return null;
-        ctx = { id: String(id).toUpperCase(), slot: Math.max(0, parseInt(slot, 10) || 0), card: null };
+        const prevOsm = ctx && ctx.id === String(id).toUpperCase() ? ctx.osm : null;   // the saved plate may have said it first (adoptSaved)
+        const osm = osmId(opts.osm) || (OSM_URL ? OSM_URL.id : null) || prevOsm;
+        ctx = { id: String(id).toUpperCase(), slot: Math.max(0, parseInt(slot, 10) || 0), card: null, osm: osm };
         root._buildCollection = ctx;
         applyOffset();
         let card = opts.card || null;
@@ -83,12 +97,21 @@
             toast(tr('cb_full', '⚠️ Samlingen har redan alla sina plattor: den här plattan byggs som en vanlig 3-hålsbana.'), '#f59e0b');
             return null;
         }
+        // a real course goes in its own order: plate n of it is place n-1, or its holes would be numbered wrong
+        const osmNew = OSM_URL && !opts.quiet && !(card.plates[place] && card.plates[place].code === editCode());
+        if (osmNew && place !== OSM_URL.plate - 1) {
+            clear();
+            toast(tr('cb_osm_order', '⚠️ Plattorna läggs i banans ordning: publicera platta {p} först. Den här plattan byggs som en vanlig 3-hålsbana.')
+                .replace('{p}', place + 1), '#f59e0b');
+            return null;
+        }
         ctx.slot = place;
         ctx.card = card;
         applyOffset();
         renderBar();
-        // a new plate after others: the surroundings of the plate before it come along (once the builder has laid out the course)
-        if (!opts.card && !opts.quiet && OPENED_NEW && place > 0 && card.plates[place - 1] && !(card.plates[place] && card.plates[place].code === editCode())) {
+        // a new plate after others: the surroundings of the plate before it come along (once the builder has laid out the course);
+        // not for a real course, whose plates are all built the same way
+        if (!ctx.osm && !opts.card && !opts.quiet && OPENED_NEW && place > 0 && card.plates[place - 1] && !(card.plates[place] && card.plates[place].code === editCode())) {
             inheritFromPlate(card.plates[place - 1].code, place);
         }
         if (!opts.quiet) {
@@ -115,8 +138,16 @@
             name: ctx.card.name || ''
         };
     }
+    // a saved plate opened with its place in the address (the bar's ← →, the real-courses page): what the save kept of the context that the
+    // address does not say (the real course it is built from); saved is theme_data.collectionSlot
+    function adoptSaved(saved) {
+        if (!ctx || !saved || String(saved.id || '').toUpperCase() !== ctx.id || ctx.osm || !osmId(saved.osm)) return false;
+        ctx.osm = osmId(saved.osm);
+        renderBar();
+        return true;
+    }
     // what a save keeps of the context (theme_data.collectionSlot)
-    function themeData() { return ctx ? { id: ctx.id, slot: ctx.slot } : undefined; }
+    function themeData() { return ctx ? { id: ctx.id, slot: ctx.slot, osm: ctx.osm || undefined } : undefined; }
 
     // After the plate was published: put it in its place in the collection (the server checks the list again)
     async function afterPublish(code, name) {
@@ -314,7 +345,9 @@
         if (c.plates[at + 1]) next = edit(at + 1);
         else if (at + 1 < c.room && at + 1 === c.filled && inCollection) {
             const world = c.plates[at] && c.plates[at].world;   // the world of this plate: the new one takes over its surroundings
-            next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') };
+            // a real course: the next plate of it is built straight away
+            if (ctx.osm) next = { slot: at + 1, kind: 'build', url: osmLink(ctx.osm, at + 2, ctx.id, at + 1) };
+            else next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') };
         } else if (at + 1 < c.room && !inCollection) next = { slot: at + 1, kind: 'publish_first' };
         return { prev: prev, next: next, inCollection: inCollection };
     }
@@ -376,7 +409,7 @@
     if (root.addEventListener) root.addEventListener('resize', function () { if (root.document && root.document.getElementById('cb-bar')) renderBar(); });
     if (typeof setInterval === 'function' && root.document) setInterval(function () { const bar = root.document.getElementById('cb-bar'); if (bar) bar.style.display = playing() ? 'none' : 'flex'; }, 800);
 
-    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, themeData: themeData, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
+    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, themeData: themeData, adoptSaved: adoptSaved, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
         inheritFrom: inheritFrom, addInheritedFigures: addInheritedFigures, revertInherit: revertInherit, showInheritCard: showInheritCard };
 
     // a new plate for a place (the new-course page passes it on)
