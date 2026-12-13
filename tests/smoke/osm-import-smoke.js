@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(__dirname, '..');
 const SHOTS = process.env.SHOTS;
 const PLATE = parseInt(process.env.PLATE || '1', 10);
-const COURSE = 'valderrama';
+const COURSE = /^[a-z0-9_-]{1,60}$/.test(process.env.COURSE || '') ? process.env.COURSE : 'valderrama';   // COURSE=oldcourse for St Andrews
 
 function need(mod) {
   try { return require(path.join(TESTS, 'node_modules', mod)); }
@@ -74,6 +74,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const rings = [];
     plate.holes.forEach(function (h) { rings.push.apply(rings, [h.green].concat(h.tees, h.fairways, h.bunkers)); });
     rings.push.apply(rings, plate.water);
+    const sc = plate.scenery || { fairways: [], bunkers: [], greens: [], tees: [] };
+    sc.fairways.concat(sc.bunkers).forEach(function (f) { rings.push(f.ring); });
+    rings.push.apply(rings, sc.greens.concat(sc.tees));
     return rings.some(function (r) { return r.some(function (p) { return Math.hypot(p.x - x, p.z - z) < d + 40; }) || inPolyN(x, z, r); });
   };
   // ground probes away from every shape (40 m+), and a point inside each pond
@@ -92,6 +95,21 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     r.forEach(function (p, j) { const q = r[(j + 1) % r.length]; lo = Math.min(lo, relief(p.x, p.z), relief((p.x + q.x) / 2, (p.z + q.z) / 2)); });
     return { x: best.x, z: best.z, shore: lo };
   });
+  // the rest of the course on the plate (scenery): a point well inside each of its greens and fairways, read back as that surface
+  const scen = plate.scenery || { fairways: [], bunkers: [], greens: [], tees: [] };
+  const inner = function (r) {
+    let best = null;
+    const xs = r.map(function (p) { return p.x; }), zs = r.map(function (p) { return p.z; });
+    for (let z = Math.ceil(Math.min.apply(null, zs)); z <= Math.max.apply(null, zs); z += 1) for (let x = Math.ceil(Math.min.apply(null, xs)); x <= Math.max.apply(null, xs); x += 1) {
+      if (!inPolyN(x, z, r)) continue;
+      let d = Infinity; r.forEach(function (p, j) { const q = r[(j + 1) % r.length]; const dx = q.x - p.x, dz = q.z - p.z, L = dx * dx + dz * dz; let t = L ? ((x - p.x) * dx + (z - p.z) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); d = Math.min(d, Math.hypot(x - p.x - t * dx, z - p.z - t * dz)); });
+      if (!best || d > best.d) best = { x: x, z: z, d: d };
+    }
+    return best;
+  };
+  const scenPts = [];
+  scen.greens.forEach(function (r) { const q = inner(r); if (q && q.d >= 3) scenPts.push({ kind: 'green', x: q.x, z: q.z }); });
+  scen.fairways.forEach(function (f) { const q = inner(f.ring); if (q && q.d >= 6) scenPts.push({ kind: 'fairway', x: q.x, z: q.z }); });
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -138,37 +156,49 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     return {
       error: window._osmImportError || null, summary: s, holes: holes, wet: wet, edgeMax: edgeMax,
       probes: arg.probes.map(function (p) { return groundAt(p.x, p.z); }),
+      surfaces: arg.scen.map(function (p) { const t = window.localGetTerrainAt(p.x, -p.z); return t ? String(t.type || '') : ''; }),
       ponds: arg.ponds.map(function (p) { return { water: waterAt(p.x, p.z), ground: bedAt(p.x, p.z) }; }),
       trees: (window.placedTrees || []).length,
       name: (document.getElementById('course-name-input') || {}).value,
       saved: (function () { try { const k = Object.keys(localStorage).find(function (n) { return /custom.*level|course/i.test(n) && localStorage.getItem(n).length > 1000; }); return !!k; } catch (e) { return null; } })()
     };
-  }, { probes: probes, ponds: pondPts });
+  }, { probes: probes, ponds: pondPts, scen: scenPts });
 
   check('the plate was built without an error', got.summary && !got.error, got.error || '');
   check('nothing in the plate failed to build', got.summary && got.summary.failed.length === 0, got.summary ? JSON.stringify(got.summary.failed) : '');
   plate.holes.forEach(function (h, i) {
     const b = got.holes[i] || {};
+    // the other holes' fairways and bunkers inside the plate are built with the nearest of this plate's holes
+    const fw = h.fairways.length + scen.fairways.filter(function (f) { return f.hole === h.num; }).length;
+    const bk = h.bunkers.length + scen.bunkers.filter(function (f) { return f.hole === h.num; }).length;
     const dFlag = b.flag ? Math.hypot(b.flag.x - h.flag.x, b.flag.z - h.flag.z) : Infinity;
     check('hole ' + h.num + ': par ' + h.par, b.par === h.par, 'built par ' + b.par);
     check('hole ' + h.num + ': green with the flag where OSM has it, on the green', b.green >= 3 && dFlag < 1 && b.flagOnGreen, 'flag off by ' + dFlag.toFixed(2) + ' m');
-    check('hole ' + h.num + ': ' + h.fairways.length + ' fairway(s), ' + h.bunkers.length + ' bunker(s), ' + h.tees.length + ' tee box(es)',
-      b.fairways === h.fairways.length && b.bunkers === h.bunkers.length && b.teeBoxes === h.tees.length, JSON.stringify({ fairways: b.fairways, bunkers: b.bunkers, teeBoxes: b.teeBoxes }));
+    check('hole ' + h.num + ': ' + fw + ' fairway(s), ' + bk + ' bunker(s) (with the other holes\' beside it), ' + h.tees.length + ' tee box(es)',
+      b.fairways === fw && b.bunkers === bk && b.teeBoxes === h.tees.length, JSON.stringify({ fairways: b.fairways, bunkers: b.bunkers, teeBoxes: b.teeBoxes }));
     check('hole ' + h.num + ': tee markers and an aim point', b.tees.length >= 1 && b.aim, JSON.stringify(b.tees));
   });
+  if (scenPts.length) {
+    const wrong = scenPts.map(function (p, i) { return { p: p, t: got.surfaces[i] }; }).filter(function (o) {
+      return o.p.kind === 'green' ? o.t !== 'GREEN' : ['FAIRWAY', 'GREEN', 'FOREGREEN', 'TEE'].indexOf(o.t) < 0;
+    });
+    check('the rest of the course on the plate: ' + scenPts.length + ' greens and fairways of other holes play as green and fairway', wrong.length === 0,
+      wrong.slice(0, 4).map(function (o) { return o.p.kind + ' at ' + o.p.x + ',' + o.p.z + ' is ' + o.t; }).join('; '));
+  }
   check('trees planted (' + plate.trees.length + ' in the file)', got.trees >= plate.trees.length * 0.95, 'placed ' + got.trees);
   if (plate.water.length) check('the water is dug and filled', got.wet > 50, got.wet + ' wet vertices');
   if (plate.relief) {
     const errs = got.probes.map(function (h, i) { return h == null ? Infinity : Math.abs(h - relief(probes[i].x, probes[i].z)); });
     const worst = Math.max.apply(null, errs);
-    check('the real ground: ' + probes.length + ' points away from the shapes are at the file\'s height (within 0.15 m)', probes.length > 20 && worst < 0.15, 'worst ' + worst.toFixed(2) + ' m');
-    check('the ground has its hills (' + plate.relief.min + ' to ' + plate.relief.max + ' m)', plate.relief.max - plate.relief.min > 10);
+    check('the real ground: ' + probes.length + ' points away from the shapes are at the file\'s height (within 0.15 m)', probes.length >= 5 && worst < 0.15, 'worst ' + worst.toFixed(2) + ' m');
+    if (COURSE === 'valderrama') check('the ground has its hills (' + plate.relief.min + ' to ' + plate.relief.max + ' m)', plate.relief.max - plate.relief.min > 10);
     check('the plate\'s edge stays at 0', got.edgeMax < 0.05, got.edgeMax.toFixed(3) + ' m');
     got.ponds.forEach(function (p, i) {
       check('pond ' + (i + 1) + ': its water is 0.3 m under its shore\'s lowest point, the bed under the water', p.water > -90 && Math.abs(p.water - (pondPts[i].shore - 0.3)) < 0.02 && p.ground < p.water, JSON.stringify(p) + ' shore ' + pondPts[i].shore.toFixed(2));
     });
   }
-  check('the course is named after the real one', /Valderrama/.test(got.name || ''), got.name);
+  const realName = String(course.name).replace(/^Club de Golf\s+/i, '');
+  check('the course is named after the real one', (got.name || '').indexOf(realName) === 0, got.name);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' || '));
   console.log('  built in ' + (got.summary ? got.summary.ms : '?') + ' ms');
 

@@ -57,10 +57,10 @@
     <h1>Riktiga banor</h1>
     <p class="lead">Banor hämtade från OpenStreetMap. En platta rymmer tre hål. Välj en platta: byggaren bygger marken med banans riktiga höjder, green, fairway, bunkrar, tees, vatten och träd som på den riktiga banan, och sedan kan du ändra fritt.</p>
     <div id="list"></div>
-    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Höjddata: Terrain Tiles på AWS (bl.a. SRTM och EU-DEM, ca 30 m upplösning); marken tonas ut mot plattans kant. Hålen ligger som i verkligheten när tre hål får plats på plattan, annars får ett hål eller ett par en egen fil. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
+    <p class="note">Kartdata © OpenStreetMap-bidragsgivare, licens ODbL (openstreetmap.org/copyright). Höjddata: Terrain Tiles på AWS (bl.a. SRTM och EU-DEM, ca 30 m upplösning); marken tonas ut mot plattans kant. Hålen ligger som i verkligheten när tre hål får plats på plattan, annars får ett hål eller ett par en egen fil. Resten av banan som ligger inom plattan byggs också (grannhålens fairways, bunkrar och greener, ljusare på bilden), så en boll som hamnar där ligger som på den riktiga banan. Längderna är de riktiga. Fler banor läggs till med <code>node tools/osm-course/import.js</code>.</p>
 </main>
 <script src="device-token.js"></script>
-<script src="tools/osm-course/preview.js?v=1"></script>
+<script src="tools/osm-course/preview.js?v=2"></script>
 <script>
 (function () {
     'use strict';

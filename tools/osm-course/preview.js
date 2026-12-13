@@ -19,6 +19,14 @@ function previewSvg(course, opts) {
         if (title) out.push('<text x="' + ox + '" y="' + (oy - 5) + '" fill="#e2e8f0" font-size="12">Platta ' + p.plate + ' · hål ' + p.holes.map(function (h) { return h.num; }).join('–') + ' · ' + p.layout + '</text>');
         out.push('<rect x="' + ox + '" y="' + oy + '" width="' + W + '" height="' + W + '" fill="#4c7d32"/>');
         p.water.forEach(function (r) { out.push(poly(r, '#38bdf8')); });
+        // the rest of the course inside the plate (other holes' shapes), a little paler than the plate's own holes
+        const sc = p.scenery;
+        if (sc) {
+            sc.fairways.forEach(function (f) { out.push(poly(f.ring, '#6ea84a')); });
+            sc.greens.forEach(function (r) { out.push(poly(r, '#7fbf68')); });
+            sc.tees.forEach(function (r) { out.push(poly(r, '#6ea84a')); });
+            sc.bunkers.forEach(function (f) { out.push(poly(f.ring, '#e9cf6a')); });
+        }
         p.holes.forEach(function (h) {
             h.fairways.forEach(function (r) { out.push(poly(r, '#79b84f')); });
             out.push(poly(h.green, '#8acf72', '#e2f7d4'));

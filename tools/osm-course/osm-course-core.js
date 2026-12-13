@@ -19,7 +19,8 @@
     const USABLE = PLATE - 2 * EDGE;
     const LANE_GAP = 12;          // between two lanes
     const LIMITS = { green: 24, fairway: 40, bunker: 16, tee: 8, water: 48 };
-    const MAX_TEES = 4;           // the builder's tee colours: black, white, yellow, red
+    const MAX_TEES = 4;
+    const BACK_TEE_GAP = 30;      // a line starting this much farther from the green than the back tee mapped: a back tee is made there           // the builder's tee colours: black, white, yellow, red
     const MAX_TREES = 450;        // per plate
 
     // ---------- reading OSM ----------
@@ -266,10 +267,11 @@
         way.nodes.forEach(function (id) { const n = data.nodes.get(id); if (n) out.push(n); });
         return out;
     }
-    // the outer rings of a multipolygon: its outer ways joined end to end
-    function relationRings(data, rel) {
+    // the outer rings of a multipolygon: its outer ways joined end to end (skip(way): a member left out, as one that is a feature itself)
+    function relationRings(data, rel, skip) {
         const ways = new Map(data.ways.map(function (w) { return [w.id, w]; }));
-        let parts = rel.members.filter(function (m) { return m.type === 'way' && m.role !== 'inner' && ways.has(m.ref); }).map(function (m) { return ways.get(m.ref).nodes.slice(); });
+        let parts = rel.members.filter(function (m) { return m.type === 'way' && m.role !== 'inner' && ways.has(m.ref) && !(skip && skip(ways.get(m.ref))); })
+            .map(function (m) { return ways.get(m.ref).nodes.slice(); });
         const rings = [];
         while (parts.length) {
             let ring = parts.shift();
@@ -320,6 +322,20 @@
         const inside = function (p) { return boundary.some(function (b) { return inPoly(p, b); }); };
         const near = function (p, d) { return inside(p) || boundary.some(function (b) { return polyDist(p, b) <= d; }); };
         const f = { holes: [], greens: [], tees: [], fairways: [], bunkers: [], water: [], trees: [], woods: [], pins: [] };
+        // an area (a way or one outer ring of a multipolygon) into its list
+        function addArea(t, pts, id) {
+            const g = t.golf, ring = closedRing(pts);
+            if (ring.length < 3) return;
+            const c = centroid(ring);
+            const item = { id: id, ring: ring, c: c, area: Math.abs(area(ring)) };
+            if (isWater(t)) { if (near(c, 40)) f.water.push(item); return; }
+            if (isWood(t)) { if (near(c, 40)) f.woods.push(item); return; }
+            if (!inside(c)) return;
+            if (g === 'green') f.greens.push(item);
+            else if (g === 'tee') f.tees.push(item);
+            else if (g === 'fairway') f.fairways.push(item);
+            else if (g === 'bunker') f.bunkers.push(item);
+        }
         data.ways.forEach(function (w) {
             const t = w.tags, g = t.golf;
             if (!g && !isWater(t) && !isWood(t) && t.natural !== 'tree_row') return;
@@ -337,16 +353,16 @@
                 for (let d = 0; d <= L; d += 9) f.trees.push(Object.assign(pointAlong(pts, d), { kind: 'row' }));
                 return;
             }
-            const ring = closedRing(pts);
-            if (ring.length < 3) return;
-            const item = { id: w.id, ring: ring, c: c, area: Math.abs(area(ring)) };
-            if (isWater(t)) { if (near(c, 40)) f.water.push(item); return; }
-            if (isWood(t)) { if (near(c, 40)) f.woods.push(item); return; }
-            if (!inside(c)) return;
-            if (g === 'green') f.greens.push(item);
-            else if (g === 'tee') f.tees.push(item);
-            else if (g === 'fairway') f.fairways.push(item);
-            else if (g === 'bunker') f.bunkers.push(item);
+            addArea(t, pts, w.id);
+        });
+        // multipolygons (a fairway or a lake drawn as a relation): each outer ring is a feature of its own; the inner rings are left out
+        // (a bunker or a pond in a fairway is a feature of its own and is built on top)
+        const kind = function (t) { return t.golf || (isWater(t) ? 'water' : (isWood(t) ? 'wood' : null)); };
+        data.relations.forEach(function (r) {
+            const t = r.tags || {};
+            if (t.type !== 'multipolygon' || t.golf === 'hole' || !kind(t)) return;
+            // an outer way that is the same feature itself is already in
+            relationRings(data, r, function (w) { return kind(w.tags || {}) === kind(t); }).forEach(function (ll, k) { addArea(t, ll.map(P), 'r' + r.id + '-' + k); });
         });
         data.nodes.forEach(function (nd) {
             if (!nd.tags) return;
@@ -378,12 +394,15 @@
         const out = holes.map(function (h) {
             return { num: holeNumber(h), par: h.par, osmDist: h.dist, handicap: h.handicap, osmId: h.id, line: h.line, green: null, tees: [], fairways: [], bunkers: [], pin: null };
         });
-        // greens: the one at the end of the line
-        f.greens.forEach(function (g) {
-            let best = null, bd = 30;
-            out.forEach(function (h) { const d = polyDist(h.line[h.line.length - 1], g.ring); if (d < bd) { bd = d; best = h; } });
-            if (best && (!best.green || bd < best._gd)) { best.green = g; best._gd = bd; }
+        // greens: the one nearest the end of the line. Two holes can end on the same green (St Andrews' double greens)
+        out.forEach(function (h) {
+            const end = h.line[h.line.length - 1];
+            let bd = 30;
+            f.greens.forEach(function (g) { const d = polyDist(end, g.ring); if (d < bd) { bd = d; h.green = g; } });
         });
+        const greenHoles = new Map();
+        out.forEach(function (h) { if (h.green) greenHoles.set(h.green.id, (greenHoles.get(h.green.id) || []).concat([h.num])); });
+        greenHoles.forEach(function (nums) { if (nums.length > 1) notes.push('holes ' + nums.join(' and ') + ' share a green'); });
         // tees: along the first part of the line (forward tees can be well ahead of the back tee)
         f.tees.forEach(function (t) {
             let best = null, bd = 40;
@@ -407,17 +426,21 @@
             out.forEach(function (h) {
                 let d = lineDist(b.c, h.line);
                 if (h.green) d = Math.min(d, polyDist(b.c, h.green.ring));
-                h.fairways.forEach(function (fw) { d = Math.min(d, polyDist(b.c, fw.ring)); });
+                // by a fairway only near the hole's own line: a fairway shared with the hole beside can reach far from this one
+                if (lineDist(b.c, h.line) <= 80) h.fairways.forEach(function (fw) { d = Math.min(d, polyDist(b.c, fw.ring)); });
                 if (d < bd) { bd = d; best = h; }
             });
             if (best) best.bunkers.push(b);
         });
-        // the pin: on the green
+        // the pin: on the green; on a shared green the hole it is numbered for, else the hole whose line ends nearest
         f.pins.forEach(function (p) {
-            out.forEach(function (h) { if (h.green && polyDist(p, h.green.ring) < 2 && !h.pin) h.pin = p; });
+            const on = out.filter(function (h) { return h.green && !h.pin && polyDist(p, h.green.ring) < 2; });
+            if (!on.length) return;
+            const byRef = on.find(function (h) { return String(h.num) === String(p.ref); });
+            const dEnd = function (h) { const e = h.line[h.line.length - 1]; return Math.hypot(p.x - e.x, p.y - e.y); };
+            (byRef || on.sort(function (a, b) { return dEnd(a) - dEnd(b); })[0]).pin = p;
         });
         out.forEach(function (h) {
-            delete h._gd;
             if (!h.green) notes.push('hole ' + h.num + ': no green mapped, a round green is made at the end of the line');
             if (!h.tees.length) notes.push('hole ' + h.num + ': no tee mapped, a tee box is made at the start of the line');
             if (!h.par) { const L = lineLength(h.line); h.par = L < 230 ? 3 : (L < 440 ? 4 : 5); notes.push('hole ' + h.num + ': no par in OSM, par ' + h.par + ' from the length'); }
@@ -458,13 +481,19 @@
             return t.ring;
         });
         if (!tees.length) tees = [boxAt(start, dirTo(start), 9, 5.5)];
+        // the hole's line starts at the back tee: a line that starts well behind every mapped tee has a back tee that is not mapped
+        // (St Andrews' 9th: the line is 75 m longer than the tee there), so one is made there
+        else if (h.tees.length) {
+            const dg = function (p) { return Math.hypot(p.x - gc.x, p.y - gc.y); };
+            if (dg(start) > dg(centroid(tees[0])) + BACK_TEE_GAP) tees = [boxAt(start, dirTo(start), 9, 5.5)].concat(tees).slice(0, MAX_TEES);
+        }
         // the aim: the dogleg's knee (the line's first bend), on a par 3 the green
         let aim;
         if (h.par === 3) aim = gc;
         else if (h.line.length > 2) aim = h.line[1];
         else aim = pointAlong(h.line, Math.min(240, lineLength(h.line) * 0.62));
         return {
-            tees: tees, green: green, flag: flag, aim: aim,
+            tees: tees, green: green, flag: flag, aim: aim, line: h.line,
             fairways: h.fairways.map(function (fw) { return fw.ring; }),
             bunkers: h.bunkers.map(function (b) { return b.ring; })
         };
@@ -472,12 +501,16 @@
 
     // ---------- the plates ----------
     // a group of holes keeps their places relative to each other; it is turned by `angle` and moved by `offset`
+    // the points a group must keep on the plate: tees, green, bunkers, the line, and the fairways near the line (a fairway shared with
+    // the hole beside, as St Andrews' 1 and 18, can be far wider than this hole: it is cut at the plate's edge)
+    const FAIRWAY_REACH = 60;
     function groupPoints(shapes) {
         const pts = [];
         shapes.forEach(function (s) {
             s.tees.forEach(function (r) { pts.push.apply(pts, r); });
             pts.push.apply(pts, s.green);
-            s.fairways.forEach(function (r) { pts.push.apply(pts, r); });
+            if (s.line) pts.push.apply(pts, s.line);
+            s.fairways.forEach(function (r) { r.forEach(function (p) { if (!s.line || lineDist(p, s.line) <= FAIRWAY_REACH) pts.push(p); }); });
             s.bunkers.forEach(function (r) { pts.push.apply(pts, r); });
         });
         return pts;
@@ -676,16 +709,16 @@
                 continue;
             }
             const outHoles = [], water = [], trees = [];
+            const scenery = { fairways: [], bunkers: [], greens: [], tees: [] };   // the rest of the course inside the plate (see below)
             const surfaces = [];   // the built shapes on the plate, to keep trees off them
             const lines = [];      // the holes' lines of play, the same
             lay.groups.forEach(function (g) {
                 const gShapes = g.holes.map(function (k) { return shapes[k]; });
                 const srcPts = groupPoints(gShapes);
                 const srcLines = g.holes.map(function (k) { return holes[k].line; });
-                const nearGroup = function (p, d) {
-                    if (srcLines.some(function (l) { return lineDist(p, l) <= d; })) return true;
-                    return gShapes.some(function (s) { return polyDist(p, s.green) <= d || s.fairways.some(function (r) { return polyDist(p, r) <= d; }); });
-                };
+                // a point that lands inside the group's lane: the plate is a window onto the real map round these holes
+                const inLane = function (p, m) { return p.x >= g.lane.x0 + m && p.x <= g.lane.x1 - m && p.y >= g.lane.y0 + m && p.y <= g.lane.y1 - m; };
+                const groupLines = [];
                 g.holes.forEach(function (k) {
                     const h = holes[k], s = shapes[k];
                     const simp = function (r, n) { return worldRing(simplifyRing(r.map(function (p) { return place(p, g); }), n)); };
@@ -695,7 +728,8 @@
                         green: simp(s.green, LIMITS.green),
                         flag: world(place(s.flag, g)),
                         aim: world(place(s.aim, g)),
-                        fairways: s.fairways.map(function (r) { return simp(r, LIMITS.fairway); }),
+                        fairways: s.fairways.map(function (r) { return clipRect(r.map(function (p) { return place(p, g); }), g.lane); })
+                            .filter(function (c) { return c.length >= 3 && Math.abs(area(c)) >= 40; }).map(function (c) { return worldRing(simplifyRing(c, LIMITS.fairway)); }),
                         bunkers: s.bunkers.filter(function (r) { return Math.abs(area(r)) >= 6; }).map(function (r) { return simp(r, LIMITS.bunker); }),
                         line: h.line.map(function (p) { return world(place(p, g)); })
                     };
@@ -706,19 +740,44 @@
                     outHoles.push(placed);
                     s.tees.concat([s.green], s.fairways, s.bunkers).forEach(function (r) { surfaces.push(r.map(function (p) { return place(p, g); })); });
                     lines.push([centroid(s.tees[0])].concat(mid, [s.flag]).map(function (p) { return place(p, g); }));
+                    groupLines.push({ num: h.num, line: lines[lines.length - 1] });
                 });
-                // water near these holes, cut to the lane
+                // the rest of the course inside the lane: the other holes' fairways, bunkers, greens and tees where they really are (hole 18's
+                // fairway beside hole 1 at St Andrews). Fairways and bunkers are built with the nearest of these holes, greens and tees painted.
+                const own = new Set();
+                g.holes.forEach(function (k) {
+                    const h = holes[k];
+                    if (h.green) own.add(h.green.id);
+                    h.tees.concat(h.fairways, h.bunkers).forEach(function (x) { own.add(x.id); });
+                });
+                const cut = function (ring, minArea) {
+                    const c = clipRect(ring.map(function (p) { return place(p, g); }), g.lane);
+                    return c.length >= 3 && Math.abs(area(c)) >= minArea ? c : null;
+                };
+                const nearestHole = function (c) {
+                    let best = groupLines[0].num, bd = Infinity;
+                    groupLines.forEach(function (gl) { const d = lineDist(c, gl.line); if (d < bd) { bd = d; best = gl.num; } });
+                    return best;
+                };
+                [['fairways', 'fairway', 40], ['bunkers', 'bunker', 6], ['greens', 'green', 30], ['tees', 'tee', 12]].forEach(function (k) {
+                    ex.features[k[0]].forEach(function (x) {
+                        if (own.has(x.id)) return;
+                        const c = cut(x.ring, k[2]);
+                        if (!c) return;
+                        const ring = worldRing(simplifyRing(c, LIMITS[k[1]], 0.3));
+                        if (k[0] === 'fairways' || k[0] === 'bunkers') scenery[k[0]].push({ hole: nearestHole(centroid(c)), ring: ring });
+                        else scenery[k[0]].push(ring);
+                        surfaces.push(c);
+                    });
+                });
+                // water and trees inside the lane
                 ex.features.water.forEach(function (w) {
-                    if (!w.ring.some(function (p) { return nearGroup(p, 70); })) return;
-                    const clipped = clipRect(w.ring.map(function (p) { return place(p, g); }), g.lane);
-                    if (clipped.length >= 3 && Math.abs(area(clipped)) >= 40) water.push(worldRing(simplifyRing(clipped, LIMITS.water, 0.6)));
+                    const clipped = cut(w.ring, 40);
+                    if (clipped) water.push(worldRing(simplifyRing(clipped, LIMITS.water, 0.6)));
                 });
-                // trees near these holes, inside the lane
                 allTrees.forEach(function (t) {
-                    if (!nearGroup(t, 80)) return;
                     const p = place(t, g);
-                    if (p.x < g.lane.x0 + 2 || p.x > g.lane.x1 - 2 || p.y < g.lane.y0 + 2 || p.y > g.lane.y1 - 2) return;
-                    trees.push({ p: p, kind: t.kind });
+                    if (inLane(p, 2)) trees.push({ p: p, kind: t.kind });
                 });
             });
             // no tree on a green, tee, fairway or bunker (2 m clear), nor on the line of play itself (a tree mapped a little off is
@@ -759,6 +818,7 @@
                 relief: relief,
                 groups: lay.groups.map(function (g) { return { holes: g.holes.map(function (k) { return holes[k].num; }), turnDeg: g.turn.deg, lane: { x0: Math.round(g.lane.x0), x1: Math.round(g.lane.x1) } }; }),
                 holes: outHoles,
+                scenery: scenery,
                 water: water,
                 trees: kept.map(function (t) { const w = world(t.p); return { x: w.x, z: w.z, kind: t.kind }; })
             });

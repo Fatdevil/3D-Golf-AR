@@ -93,6 +93,55 @@ data.nodes.forEach(function (n) { overpass.elements.push({ type: 'node', id: n.i
 data.ways.forEach(function (w) { overpass.elements.push({ type: 'way', id: w.id, nodes: w.nodes, tags: w.tags }); });
 check('Overpass JSON gives the same course', JSON.stringify(core.convert(JSON.stringify(overpass), { name: 'Testbanan' })) === JSON.stringify(out));
 
+// ---------- a second made-up course: a shared green, a fairway drawn as a multipolygon, the rest of the course on the plate ----------
+nodes.length = 0; ways.length = 0;
+const rels = [];
+way(rect(0, 0, 700, 700), { leisure: 'golf_course', name: 'Dubbelbanan' }, true);
+// holes 1 and 4 side by side, both north onto one big green (as St Andrews' double greens); 2 and 3 elsewhere
+way([[-60, -200], [-20, 170]], { golf: 'hole', ref: '1', par: '4' });
+way(rect(-60, -205, 10, 5), { golf: 'tee' }, true);
+way(rect(-50, -20, 36, 300), { golf: 'fairway' }, true);
+way([[60, -150], [20, 170]], { golf: 'hole', ref: '4', par: '4' });
+way(rect(60, -155, 10, 5), { golf: 'tee' }, true);
+way(blob(0, 172, 30, 28), { golf: 'green' }, true);
+node(-14, 172, { golf: 'pin', ref: '1' });
+node(14, 172, { golf: 'pin', ref: '4' });
+// hole 4's fairway as a multipolygon of two outer ways (each half of the ring) and an inner ring (left out)
+const fwA = way([[40, -110], [80, -110], [80, 120]], {}), fwB = way([[80, 120], [40, 120], [40, -110]], {});
+const fwIn = way(rect(60, 0, 8, 8), {}, true);
+(function () {
+  // the two halves must share their end nodes: rebuild them on common ids
+  const last = ways.length;
+  ways.splice(last - 3, 3);
+  const a = node(40, -110), b = node(80, -110), c = node(80, 120), d = node(40, 120);
+  const w = function (ids) { const id = wid++; ways.push('<way id="' + id + '">' + ids.map(function (i) { return '<nd ref="' + i + '"/>'; }).join('') + '</way>'); return id; };
+  const o1 = w([a, b, c]), o2 = w([c, d, a]);
+  const i1 = way(rect(60, 0, 8, 8), {}, true);
+  rels.push('<relation id="9001"><member type="way" ref="' + o1 + '" role="outer"/><member type="way" ref="' + o2 + '" role="outer"/><member type="way" ref="' + i1 + '" role="inner"/><tag k="type" v="multipolygon"/><tag k="golf" v="fairway"/></relation>');
+})();
+way([[150, -250], [300, -250]], { golf: 'hole', ref: '2', par: '3' });
+way(blob(305, -250, 12, 20), { golf: 'green' }, true);
+way([[300, -200], [300, 50]], { golf: 'hole', ref: '3', par: '4' });
+way(blob(300, 60, 12, 20), { golf: 'green' }, true);
+const XML2 = '<?xml version="1.0"?><osm version="0.6">' + nodes.join('') + ways.join('') + rels.join('') + '</osm>';
+const d2 = core.parseOsm(XML2), ex2 = core.extract(d2, core.findCourse(d2, { name: 'Dubbelbanan' }));
+check('a fairway drawn as a multipolygon is read (its outer ways joined into one ring)', ex2.features.fairways.length === 2 && ex2.features.fairways.some(function (f) { return /^r9001-/.test(String(f.id)) && Math.abs(f.area - 40 * 230) < 50; }),
+  ex2.features.fairways.map(function (f) { return f.id + ':' + Math.round(f.area); }).join(', '));
+const o2 = core.convert(XML2, { name: 'Dubbelbanan' });
+const hole = function (n) { let r = null; o2.plates.forEach(function (p) { p.holes.forEach(function (h) { if (h.num === n) r = h; }); }); return r; };
+check('two holes ending on one green both get it', hole(1).green.length >= 3 && hole(4).green.length >= 3 && o2.notes.some(function (n) { return /holes 1 and 4 share a green/.test(n); }) && !o2.notes.some(function (n) { return /no green/.test(n); }), o2.notes.join(' | '));
+check('on a shared green each hole gets its own pin (by its number)', hole(1).flag.x < hole(4).flag.x - 20, hole(1).flag.x + ' / ' + hole(4).flag.x);
+check('the multipolygon fairway is hole 4\'s own', hole(4).fairways.length === 1);
+const sc1 = o2.plates[0].scenery;
+check('plate 1 (holes 1-3) also has hole 4\'s fairway where it really is, built with hole 1, and its tee painted',
+  sc1.fairways.length === 1 && sc1.fairways[0].hole === 1 && sc1.tees.length === 1 && Math.abs(G.area(sc1.fairways[0].ring.map(function (p) { return { x: p.x, y: p.z }; })) - 40 * 230) < 400,
+  JSON.stringify({ fw: sc1.fairways.map(function (f) { return f.hole; }), tees: sc1.tees.length }));
+// plate 2 (hole 4 alone): hole 1's fairway and the greens of 2 and 3 are scenery, the shared green is its own
+const ownGreen4 = hole(4).green.map(function (q) { return { x: q.x, y: q.z }; });
+check('a plate\'s own shapes are not in its scenery again (the shared green, hole 1\'s fairway)', sc1.greens.length === 0 && o2.plates[1].scenery.fairways.length === 1 && o2.plates[1].scenery.fairways[0].hole === 4 &&
+  o2.plates[1].scenery.greens.every(function (r) { return !G.inPoly(G.centroid(r.map(function (q) { return { x: q.x, y: q.z }; })), ownGreen4); }),
+  JSON.stringify(o2.plates.map(function (p) { return { gr: p.scenery.greens.length, fw: p.scenery.fairways.length }; })));
+
 // ---------- the ground ----------
 const lay = core.layoutPlate(core.assign(core.extract(data, core.findCourse(data, { name: 'Testbanan' })).features).holes.map(core.holeShapes));
 const N = core.RELIEF_N, at = function (H, x, z) { return core.reliefAt(H, x, z); };
@@ -148,20 +197,31 @@ rawData.ways.forEach(function (w) {
 const off = all.filter(function (h) { return !lineLen[h.osmId] || Math.abs(h.length - lineLen[h.osmId]) / lineLen[h.osmId] > 0.06; }).map(function (h) { return h.num + ': ' + h.length + ' vs ' + Math.round(lineLen[h.osmId]); });
 check('Valderrama: every hole as long as its line in OSM (within 6 %)', off.length === 0, off.join('; '));
 const lim = core.PLATE / 2;
-let outside = 0, crossing = 0, tooMany = 0, flagOff = 0;
-all.forEach(function (h) {
-  const rings = [['green', h.green]].concat(h.tees.map(function (r) { return ['tee', r]; }), h.fairways.map(function (r) { return ['fairway', r]; }), h.bunkers.map(function (r) { return ['bunker', r]; }));
-  rings.forEach(function (kr) {
-    const r = kr[1].map(function (p) { return { x: p.x, y: p.z }; });
+// every shape of a course (the holes' and the scenery's) on the plate and buildable; every flag on its green
+function shapeCheck(course) {
+  let outside = 0, crossing = 0, tooMany = 0, flagOff = 0;
+  const test = function (kind, ring) {
+    const r = ring.map(function (p) { return { x: p.x, y: p.z }; });
     if (r.some(function (p) { return Math.abs(p.x) > lim - 8 || Math.abs(p.y) > lim - 8; })) outside++;
     if (G.selfCrosses(r) || r.length < 3) crossing++;
-    if (r.length > core.LIMITS[kr[0]]) tooMany++;
+    if (r.length > core.LIMITS[kind]) tooMany++;
+  };
+  course.plates.forEach(function (p) {
+    p.holes.forEach(function (h) {
+      test('green', h.green);
+      h.tees.forEach(function (r) { test('tee', r); }); h.fairways.forEach(function (r) { test('fairway', r); }); h.bunkers.forEach(function (r) { test('bunker', r); });
+      if (!G.inPoly({ x: h.flag.x, y: h.flag.z }, h.green.map(function (q) { return { x: q.x, y: q.z }; }))) flagOff++;
+    });
+    const sc = p.scenery;
+    sc.fairways.forEach(function (f) { test('fairway', f.ring); }); sc.bunkers.forEach(function (f) { test('bunker', f.ring); });
+    sc.greens.forEach(function (r) { test('green', r); }); sc.tees.forEach(function (r) { test('tee', r); });
   });
-  if (!G.inPoly({ x: h.flag.x, y: h.flag.z }, h.green.map(function (p) { return { x: p.x, y: p.z }; }))) flagOff++;
-});
-check('Valderrama: every shape on the plate, clear of its edge', outside === 0, outside + ' shapes too close to the edge');
-check('Valderrama: every shape a closed curve the builder accepts (3+ points, no crossing, within the point limits)', crossing === 0 && tooMany === 0, crossing + ' crossing, ' + tooMany + ' over the limit');
-check('Valderrama: every flag on its green', flagOff === 0, flagOff + ' off');
+  return { outside: outside, crossing: crossing, tooMany: tooMany, flagOff: flagOff };
+}
+const vs = shapeCheck(v);
+check('Valderrama: every shape on the plate, clear of its edge (the other holes\' too)', vs.outside === 0, vs.outside + ' shapes too close to the edge');
+check('Valderrama: every shape a closed curve the builder accepts (3+ points, no crossing, within the point limits)', vs.crossing === 0 && vs.tooMany === 0, vs.crossing + ' crossing, ' + vs.tooMany + ' over the limit');
+check('Valderrama: every flag on its green', vs.flagOff === 0, vs.flagOff + ' off');
 check('Valderrama: up to four tee boxes a hole, every hole a green and a fairway', all.every(function (h) { return h.tees.length >= 1 && h.tees.length <= 4 && h.green.length >= 3 && h.fairways.length >= 1; }));
 // the ground of every plate
 const decode = function (r) { return new Int16Array(new Uint8Array(Buffer.from(r.cm, 'base64')).buffer); };
@@ -185,8 +245,44 @@ const flatAgain = core.convert(raw, { name: 'Valderrama' });
 check('the heights\' source is named in the file', /Terrain Tiles/.test(v.attribution));
 check('without heights the plates are flat (no relief in the file)', flatAgain.plates.every(function (p) { return p.relief === null && p.holes.every(function (h) { return h.rise === undefined; }); }));
 
+// ---------- the Old Course, St Andrews: fairways drawn as multipolygons, seven double greens, holes 1 and 18 side by side ----------
+const rawO = zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'oldcourse.osm.gz'))).toString('utf8');
+const gridO = dem.readGrid(path.join(DIR, 'oldcourse.dem.gz'));
+const oc = core.convert(rawO, { id: 1019045811 }, { height: dem.sampler(gridO), heightSource: gridO.source + ', registry.opendata.aws/terrain-tiles' });
+check('Old Course: converting the kept OSM data and heights again gives data/osm-courses/oldcourse.json', JSON.stringify(oc) === fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8').trim() || JSON.stringify(oc) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8'))));
+check('Old Course: 18 holes, par 72, all six plates laid out', oc.holeCount === 18 && oc.par === 72 && oc.plates.length === 6 && oc.plates.every(function (p) { return !p.error && p.holes.length === 3; }), oc.plates.map(function (p) { return p.error || p.layout; }).join(','));
+const doubles = oc.notes.filter(function (n) { return /share a green/.test(n); });
+check('Old Course: the seven double greens are shared (2/16, 3/15, 4/14, 5/13, 6/12, 7/11, 8/10), no hole without its green', doubles.length === 7 && ['2 and 16', '3 and 15', '4 and 14', '5 and 13', '6 and 12', '7 and 11', '8 and 10'].every(function (k) { return doubles.some(function (n) { return n.indexOf(k) >= 0; }); }) && !oc.notes.some(function (n) { return /no green/.test(n); }), oc.notes.join(' | '));
+const os = shapeCheck(oc);
+check('Old Course: every shape on the plate and buildable, every flag on its green', os.outside === 0 && os.crossing === 0 && os.tooMany === 0 && os.flagOff === 0, JSON.stringify(os));
+// the fairway a hole plays over: its own or the other holes' built with it, round the middle of its line
+const fairwayAt = function (p, h) {
+  const mid = h.line[Math.floor(h.line.length / 2)], a = h.line[0], b = h.line[h.line.length - 1];
+  const m = h.line.length > 2 ? mid : { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const rings = h.fairways.concat(p.scenery.fairways.filter(function (f) { return f.hole === h.num; }).map(function (f) { return f.ring; }));
+  return rings.some(function (r) { return G.polyDist({ x: m.x, y: m.z }, r.map(function (q) { return { x: q.x, y: q.z }; })) < 15; });
+};
+const noFw = [];
+oc.plates.forEach(function (p) { p.holes.forEach(function (h) { if (h.par > 3 && !fairwayAt(p, h)) noFw.push(h.num); }); });
+check('Old Course: every par 4 and 5 has fairway along its line (before: none at all)', noFw.length === 0, 'holes ' + noFw.join(', '));
+const p1 = oc.plates[0], h1o = p1.holes[0];
+check('Old Course: hole 1 is built with the fairway it shares with 18 (a scenery fairway, wider than 60 m across its line)', (function () {
+  const f = p1.scenery.fairways.filter(function (x) { return x.hole === 1; });
+  if (!f.length) return false;
+  const xs = []; f.forEach(function (x) { x.ring.forEach(function (q) { xs.push(q.x); }); });
+  return Math.max.apply(null, xs) - Math.min.apply(null, xs) > 60;
+})());
+const allO = []; oc.plates.forEach(function (p) { p.holes.forEach(function (h) { allO.push(h); }); });
+const rawDO = core.parseOsm(rawO), prO = G.projector(oc.origin.lat, oc.origin.lon), lenO = {};
+rawDO.ways.forEach(function (w) { if (w.tags.golf === 'hole') lenO[w.id] = G.lineLength(w.nodes.map(function (id) { return rawDO.nodes.get(id); }).filter(Boolean).map(function (n) { return prO.fwd(n.lat, n.lon); })); });
+// never shorter than the line (a back tee that is not mapped is made where the line starts); longer when the line starts at a forward
+// tee (the 12th: its line is 284 m, the back tee 318 m from the green, the hole's 348 yards)
+const offO = allO.filter(function (h) { const L = lenO[h.osmId]; return !L || h.length < L * 0.94 || h.length > L * 1.2; }).map(function (h) { return h.num + ': ' + h.length + ' vs ' + Math.round(lenO[h.osmId]); });
+check('Old Course: every hole at least as long as its line in OSM', offO.length === 0, offO.join('; '));
+
 const idx = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
 check('the course list (osm_courses.html) has Valderrama with its six plates', idx.some(function (c) { return c.id === 'valderrama' && c.plates.length === 6 && c.par === 71; }));
+check('the course list has the Old Course with its six plates', idx.some(function (c) { return c.id === 'oldcourse' && c.plates.length === 6 && c.par === 72 && c.plates.every(function (p) { return !p.error; }); }));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll OSM course checks passed');
 process.exit(bad ? 1 : 0);

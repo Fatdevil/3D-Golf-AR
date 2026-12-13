@@ -156,22 +156,61 @@
     }
 
     // One hole of the plate. Returns what failed (shape kind and index) so the summary can say so.
-    function buildHole(idx, h) {
-        const failed = [];
+    // The rest of the course inside the plate (plate.scenery, tools/osm-course): the other holes' fairways and bunkers are built with the
+    // nearest of the plate's holes (each says which), their greens and tees painted (green and fairway), so a ball that strays there
+    // lies as it would on the real course. The paint is only paint: a fairway built again in the studio afterwards can cover it.
+    function sceneryOf(plate) {
+        const sc = plate.scenery || {};
+        return { fairways: sc.fairways || [], bunkers: sc.bunkers || [], greens: sc.greens || [], tees: sc.tees || [] };
+    }
+    function goHole(idx, h) {
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(idx); else root.currentHoleIndex = idx;
         const hole = root.courseHoles[idx];
-        if (!hole) return ['hole'];
-        if (hole.par !== h.par && typeof root.changeHolePar === 'function') root.changeHolePar(h.par - hole.par);
-        const tryBuild = function (kind, i, type, pts, exec) {
+        if (hole && hole.par !== h.par && typeof root.changeHolePar === 'function') root.changeHolePar(h.par - hole.par);
+        return hole;
+    }
+    function tryBuilder(failed, num) {
+        return function (kind, i, type, pts, exec) {
             try { buildShape(type, pts, exec); }
-            catch (e) { failed.push(kind + (i != null ? ' ' + (i + 1) : '')); if (root.console) console.warn('OSM import: ' + kind + ' failed on hole ' + h.num, e); }
+            catch (e) { failed.push(kind + (i != null ? ' ' + (i + 1) : '')); if (root.console) console.warn('OSM import: ' + kind + ' failed on hole ' + num, e); }
         };
+    }
+    // first pass for a hole: its fairways and the other holes' fairways built with it
+    function buildFairways(idx, h, sc) {
+        const failed = [];
+        if (!goHole(idx, h)) return ['hole'];
+        const tryBuild = tryBuilder(failed, h.num);
+        sc.fairways.filter(function (f) { return f.hole === h.num; }).forEach(function (f, i) { tryBuild('fairway intill', i, 'FAIRWAY', f.ring, function () { root.executeSmartFairway(); }); });
         (h.fairways || []).forEach(function (r, i) { tryBuild('fairway', i, 'FAIRWAY', r, function () { root.executeSmartFairway(); }); });
+        return failed;
+    }
+    // the other holes' greens and tees: paint only (a hole has one green of its own)
+    function paintScenery(sc) {
+        const failed = [];
+        if (typeof root.executeSmartPaint !== 'function') return sc.greens.length + sc.tees.length ? ['målning'] : [];
+        const paint = function (surface, kind) {
+            return function (r, i) {
+                root._smartPaintSurface = surface;
+                try { buildShape('PAINT', r, function () { root.executeSmartPaint(); }); }
+                catch (e) { failed.push(kind + ' ' + (i + 1)); if (root.console) console.warn('OSM import: painting ' + kind + ' failed', e); }
+            };
+        };
+        sc.tees.forEach(paint('fairway', 'tee intill'));
+        sc.greens.forEach(paint('green', 'green intill'));
+        return failed;
+    }
+    // second pass: the green with the flag, the bunkers (its own and the other holes' near it), the aim point and the tee boxes
+    function buildHole(idx, h, sc) {
+        const failed = [];
+        const hole = goHole(idx, h);
+        if (!hole) return ['hole'];
+        const tryBuild = tryBuilder(failed, h.num);
         if (h.green) {
             tryBuild('green', null, 'GREEN', h.green, function () { root.executeSplineSmartGreen(); });
             try { setFlag(hole, h.flag); } catch (e) { failed.push('flag'); }
         }
         (h.bunkers || []).forEach(function (r, i) { tryBuild('bunker', i, 'BUNKER', r, function () { root.executeSmartBunker(); }); });
+        (sc ? sc.bunkers : []).filter(function (b) { return b.hole === h.num; }).forEach(function (b, i) { tryBuild('bunker intill', i, 'BUNKER', b.ring, function () { root.executeSmartBunker(); }); });
         if (h.aim) setAim(hole, h.aim, idx);
         // the tee colours follow the boxes' distance to the flag (auto mode): the back tee black, then white, yellow, red
         hole.teeManualColors = false;
@@ -210,10 +249,11 @@
         if (plate.error) throw new Error('plate ' + plateNo + ' could not be laid out (' + plate.error + ')');
         if (!root.courseHoles || typeof root.executeSmartFairway !== 'function') throw new Error('the builder is not ready');
         const t0 = Date.now();
-        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, failed: [] };
+        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, failed: [], scenery: null };
         // one undo step for the whole plate, as Slumpa hål: the builders' own undo captures are muted while it builds
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
-        const realSave = root.saveUndoState, realLevel = root.saveLevel, realAdvance = root.autoAdvanceHole;
+        const realSave = root.saveUndoState, realLevel = root.saveLevel, realAdvance = root.autoAdvanceHole, realToast = root.showBuildToast;
+        root.showBuildToast = function () { };       // the painter's "Painted ..." per shape
         root.saveUndoState = function () { };
         root.saveLevel = function () { };            // saved once at the end
         root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
@@ -221,15 +261,22 @@
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
             summary.relief = plate.relief ? { min: plate.relief.min, max: plate.relief.max } : null;
+            // fairways first (the plate's and the other holes'), then each hole's green, bunkers, aim and tees, and last the other holes'
+            // greens and tees painted: the builder lays a fairway again from the picture it kept of the ground before it (a green's flag
+            // set, a hole finished), which would wipe paint laid before it
+            const sc = sceneryOf(plate);
+            summary.scenery = { fairways: sc.fairways.length, bunkers: sc.bunkers.length, greens: sc.greens.length, tees: sc.tees.length };
+            const fail = function (num) { return function (f) { summary.failed.push((num ? 'hål ' + num + ': ' : '') + f); }; };
+            plate.holes.forEach(function (h, i) { buildFairways(i, h, sc).forEach(fail(h.num)); });
             plate.holes.forEach(function (h, i) {
-                const failed = buildHole(i, h);
+                buildHole(i, h, sc).forEach(fail(h.num));
                 summary.holes.push({ num: h.num, par: h.par, length: h.length });
-                failed.forEach(function (f) { summary.failed.push('hål ' + h.num + ': ' + f); });
             });
+            paintScenery(sc).forEach(fail(null));
             summary.trees = plantTrees(plate.trees, plateNo * 101);
             if (typeof root.snapObjectsToGround === 'function') setTimeout(root.snapObjectsToGround, 150);
         } finally {
-            root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance;
+            root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance; root.showBuildToast = realToast;
         }
         // the course's name in the save box: "Valderrama · hål 1–3"
         const nameEl = root.document && root.document.getElementById('course-name-input');
