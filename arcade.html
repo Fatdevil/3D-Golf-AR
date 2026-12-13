@@ -945,11 +945,11 @@
         };
         window.mmNum = function (v) { const s = (+v).toFixed(1); return window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s; };
         const SURF_KEY = { 'FAIRWAY': 'surf_fairway', 'ROUGH': 'surf_rough', 'SEMI-ROUGH': 'surf_semi', 'DEEP ROUGH': 'surf_deep', 'FESCUE': 'surf_fescue',
-            'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
+            'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'ROAD': 'surf_road', 'PATH': 'surf_path', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
             'WATER': 'surf_water', 'OB': 'surf_ob' };
         window.surfaceLabel = function (type) { const k = SURF_KEY[type]; return k ? window.mmText(k) : (type || ''); };
         window.surfaceColour = function (type) {
-            return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
+            return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'ROAD': '#94a3b8', 'PATH': '#d6c7a1', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
                       'SEMI-ROUGH': '#22c55e', 'OB': '#ef4444', 'GREEN': '#86efac', 'FOREGREEN': '#86efac', 'TEE': '#4ade80' })[type] || '#4ade80';
         };
         window.formatDistStr = function(meters, dec=1) { return window.useMeters ? (meters).toFixed(dec) + ' m' : (meters * 1.09361).toFixed(dec) + ' yds'; };
@@ -1639,6 +1639,29 @@
                 <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <span style="font-size:16px;">🌿</span> <span data-i18n="spline_hedge">Häck</span>
                 </button>
+            </div>
+
+            <label data-i18n="spline_roads" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Vägar och stigar</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🛣️</span> <span data-i18n="spline_road">Väg</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🛺</span> <span data-i18n="spline_cart">Bangång</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🪨</span> <span data-i18n="spline_gravel">Grusväg</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🥾</span> <span data-i18n="spline_foot">Gångstig</span>
+                </button>
+            </div>
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label for="road-width" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="spline_width">Bredd</span></label>
+                    <span id="road-width-val" class="field-val" data-i18n="spline_width_auto">typens egen</span>
+                </div>
+                <input type="range" id="road-width" min="0" max="12" step="0.5" value="0" oninput="window.setRoadWidth(this.value)" style="width:100%; cursor:pointer;">
             </div>
 
             <button onclick="clearSpline()" style="width:100%; background:rgba(239,68,68,0.15); color:#f87171; font-weight:bold; padding:8px; border-radius:6px; border:1px solid rgba(239,68,68,0.3); cursor:pointer; font-size:11px;">
@@ -6835,6 +6858,7 @@
                 cls[y * n + x] = lastOut;
             }
         }
+        if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
         window._terrainShells.setClassMap(cls, n);
 
         // Debug: the share of each class (only when asked for)
@@ -8921,6 +8945,9 @@
         // One classifier for the lie and for the ball physics (arcade-surface.js); snow never changes what the ground is
         let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
         let biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
+        // a road or a path drawn over the ground (arcade-roads.js): the ground under the ball is the road's, whatever is painted under it
+        const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
+        if (roadType) biomeType = roadType;
         
         // water: at least half wet between the four grid points around, and the ground here under the surface (water-core.js), the
         // same edge the water picture is cut at
@@ -12582,6 +12609,9 @@
         } else {
             biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
         }
+        // a road or a path (arcade-roads.js), as localGetTerrainAt
+        const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
+        if (roadType) biomeType = roadType;
         // water: the same edge as localGetTerrainAt and the water picture (water-core.js)
         let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
         if (WaterCore.isWaterAt(wSample, height)) {
@@ -13677,6 +13707,7 @@
                 }
                 h.envObjects = hState.envObjects ? hState.envObjects.slice() : [];
                 h.envObjects.forEach(obj => { if(obj.mesh) scene.add(obj.mesh); });
+                if (window.Roads) window.Roads.changed();   // an undone or redone road: the lie and the tufts follow
                 h.greenData = hState.greenData ? { ...hState.greenData, points: (hState.greenData.points || []).map(p => ({ ...p })), lastBuiltPoints: hState.greenData.lastBuiltPoints ? hState.greenData.lastBuiltPoints.map(p => ({ ...p })) : hState.greenData.lastBuiltPoints } : null;
                 h.fairways = hState.fairways ? hState.fairways.map(f => ({ ...f, points: f.points ? f.points.map(p => ({ ...p })) : [] })) : (hState.fairwayData ? [{ ...hState.fairwayData, points: hState.fairwayData.points ? hState.fairwayData.points.map(p => ({ ...p })) : [] }] : []);
                 h.activeFairwayIndex = hState.activeFairwayIndex !== undefined ? hState.activeFairwayIndex : (h.fairways.length > 0 ? 0 : null);
@@ -13995,7 +14026,7 @@
                             saveUndoState(false, beforeErase);
                             scene.remove(envObjs[i].mesh);
                             if(envObjs[i].mesh.geometry) envObjs[i].mesh.geometry.dispose();
-                            if(envObjs[i].mesh.material) envObjs[i].mesh.material.dispose();
+                            if(envObjs[i].mesh.material && !envObjs[i].mesh.userData.road) envObjs[i].mesh.material.dispose();   // the roads share theirs
                             if(envObjs[i].mesh.children) {
                                 envObjs[i].mesh.children.forEach(c => {
                                     if(c.geometry) c.geometry.dispose();
@@ -14003,6 +14034,7 @@
                                 });
                             }
                             envObjs.splice(i, 1);
+                            if (window.Roads) window.Roads.changed();
                             saveLevel();
                             return;
                         }
@@ -15073,7 +15105,7 @@
             if(h.envObjects) {
                 for(let i=0; i<h.envObjects.length; i++) {
                     let obj = h.envObjects[i];
-                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE') && obj.splineData && typeof window.buildFenceMesh === 'function') {
+                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE' || (window.Roads && window.Roads.isRoad(obj.type))) && obj.splineData && typeof window.buildFenceMesh === 'function') {
                         if(obj.mesh) {
                             scene.remove(obj.mesh);
                             if(obj.mesh.children) {
@@ -15084,7 +15116,7 @@
                             }
                         }
                         let pts = obj.splineData.map(p => new THREE.Vector3(p.x, p.y, p.z));
-                        let newMesh = window.buildFenceMesh(obj.type, pts);
+                        let newMesh = window.buildFenceMesh(obj.type, pts, { width: obj.width });
                         obj.mesh = newMesh;
                         if (newMesh.userData.collisionPts) obj.collisionData = newMesh.userData.collisionPts;
                         scene.add(newMesh);
@@ -15093,6 +15125,14 @@
             }
         }
     }
+
+    // the width of the next road or path drawn (0: its type's own: a road 6 m, a cart path 2.4, gravel 3, a footpath 1.4; arcade-roads.js)
+    window.roadWidth = 0;
+    window.setRoadWidth = function (v) {
+        window.roadWidth = Math.max(0, Math.min(12, +v || 0));
+        const el = document.getElementById('road-width-val');
+        if (el) el.textContent = window.roadWidth > 0 ? window.fmtM(window.roadWidth, 1) : (window.t ? window.t('spline_width_auto') : 'typens egen');
+    };
 
     window.greenDifficulty = 'FLAT';
 
@@ -19441,6 +19481,12 @@ window.triggerExplosion = function(x, y, z) {
         <button onclick="executeSplinePath('OB_STAKES')" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">⛳ O.B. Stakes</button>
         <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌿 Leaf Hedge</button>
     </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+        <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛣️ <span data-i18n="spline_road">Road</span></button>
+        <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛺 <span data-i18n="spline_cart">Cart path</span></button>
+        <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🪨 <span data-i18n="spline_gravel">Gravel track</span></button>
+        <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🥾 <span data-i18n="spline_foot">Footpath</span></button>
+    </div>
     
     <!-- Clear Row -->
     <button onclick="clearSpline()" style="width:100%; background:rgba(239,68,68,0.15); color:#f87171; font-weight:bold; padding:10px; border-radius:8px; border:1px solid rgba(239,68,68,0.3); cursor:pointer; font-size:12px;">❌ Clear Spline</button>
@@ -20177,6 +20223,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="bunker-studio.js?v=6"></script>
 <script src="tee-studio.js?v=9"></script>
 <script src="smart-builder.js?v=85"></script>
+<script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
 <script src="arcade-landcover.js?v=2"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->

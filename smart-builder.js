@@ -4571,7 +4571,10 @@ window.executeSplinePath = function(pathType) {
     if(splinePoints.length < 2) return;
     window.saveUndoState();
     
-    let pMesh = window.buildFenceMesh(pathType, splinePoints);
+    // a road or a path (arcade-roads.js): the width set in the panel, or its type's own
+    const isRoad = !!(window.Roads && window.Roads.isRoad(pathType));
+    const roadW = isRoad && +window.roadWidth > 0 ? +window.roadWidth : undefined;
+    let pMesh = window.buildFenceMesh(pathType, splinePoints, { width: roadW });
     
     let rObj = {
         id: Math.random().toString(36).substr(2, 9),
@@ -4580,11 +4583,14 @@ window.executeSplinePath = function(pathType) {
         splineData: splinePoints.map(p => ({x:p.x, y:p.y, z:p.z})),
         collisionData: pMesh.userData.collisionPts || []
     };
+    if (roadW) rObj.width = roadW;
     window._arcadeScene.add(pMesh);
     if (!window.courseHoles[window.currentHoleIndex].envObjects) window.courseHoles[window.currentHoleIndex].envObjects = [];
     window.courseHoles[window.currentHoleIndex].envObjects.push(rObj);
     
-    let labels = { 'WOOD_FENCE': 'Wood Fence', 'STONE_WALL': 'Stone Wall', 'OB_STAKES': 'O.B. Stakes', 'HEDGE': 'Leaf Hedge' };
+    if (isRoad) window.Roads.changed();
+    let labels = { 'WOOD_FENCE': 'Wood Fence', 'STONE_WALL': 'Stone Wall', 'OB_STAKES': 'O.B. Stakes', 'HEDGE': 'Leaf Hedge',
+        'ROAD_ASPHALT': 'Road', 'ROAD_CART': 'Cart path', 'ROAD_GRAVEL': 'Gravel track', 'ROAD_FOOT': 'Footpath' };
     let name = labels[pathType] || 'Fence/Wall';
     if(typeof window.showBuildToast === 'function') window.showBuildToast('🚧 ' + name + ' placed!', '#38bdf8');
     

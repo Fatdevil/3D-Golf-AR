@@ -376,6 +376,8 @@
             "surf_fescue": "Fescue",
             "surf_sand": "Bunker",
             "surf_waste": "Waste area",
+            "surf_road": "Road",
+            "surf_path": "Path",
             "surf_green": "Green",
             "surf_foregreen": "Fringe",
             "surf_tee": "Tee",
@@ -549,12 +551,19 @@
 
             // Spline (Fences & Walls)
             "spline_header": "Fences & Walls",
-            "spline_desc": "Click and draw a line on the ground to build fences, walls or hedges along the curve.",
+            "spline_desc": "Click and draw a line on the ground to build fences, walls, hedges, roads or paths along the curve.",
             "spline_choose_type": "Select Type",
             "spline_wood_fence": "Wood Fence",
             "spline_stone_wall": "Stone Wall",
             "spline_ob_stakes": "O.B. Stakes",
             "spline_hedge": "Leaf Hedge",
+            "spline_roads": "Roads & paths",
+            "spline_road": "Road",
+            "spline_cart": "Cart path",
+            "spline_gravel": "Gravel track",
+            "spline_foot": "Footpath",
+            "spline_width": "Width",
+            "spline_width_auto": "type's own",
             "spline_clear": "❌ Clear drawn line",
 
             // Hole Builder (Smart Builder)
@@ -1297,6 +1306,8 @@
             "surf_fescue": "Fescue",
             "surf_sand": "Bunker",
             "surf_waste": "Waste area",
+            "surf_road": "Väg",
+            "surf_path": "Stig",
             "surf_green": "Green",
             "surf_foregreen": "Forgreen",
             "surf_tee": "Tee",
@@ -1470,12 +1481,19 @@
 
             // Spline (Fences & Walls)
             "spline_header": "Staket & Murar",
-            "spline_desc": "Klicka och rita en linje på marken för att bygga staket, murar eller häckar längs kurvan.",
+            "spline_desc": "Klicka och rita en linje på marken för att bygga staket, murar, häckar, vägar eller stigar längs kurvan.",
             "spline_choose_type": "Välj Typ",
             "spline_wood_fence": "Trästaket",
             "spline_stone_wall": "Stenmur",
             "spline_ob_stakes": "OB-pinnar",
             "spline_hedge": "Häck",
+            "spline_roads": "Vägar och stigar",
+            "spline_road": "Väg",
+            "spline_cart": "Bangång",
+            "spline_gravel": "Grusväg",
+            "spline_foot": "Gångstig",
+            "spline_width": "Bredd",
+            "spline_width_auto": "typens egen",
             "spline_clear": "❌ Rensa ritad linje",
 
             // Hole Builder (Smart Builder)

@@ -1,7 +1,7 @@
-    // fences, walls, hedges and OB stakes drawn as paths: only the path is saved, the meshes are rebuilt when the course opens
+    // fences, walls, hedges, OB stakes, roads and paths drawn as paths: only the path (and a road's width) is saved, the meshes are rebuilt when the course opens
     window.serializeEnvObjects = function (h) {
         return (h && h.envObjects ? h.envObjects : []).filter(o => o && o.type && o.splineData && o.splineData.length >= 2)
-            .map(o => ({ type: o.type, splineData: o.splineData.map(p => ({ x: p.x, y: p.y, z: p.z })) }));
+            .map(o => Object.assign({ type: o.type, splineData: o.splineData.map(p => ({ x: p.x, y: p.y, z: p.z })) }, o.width ? { width: o.width } : {}));
     };
     window.restoreEnvObjects = function (h, saved) {
         (h.envObjects || []).forEach(o => { if (o && o.mesh) scene.remove(o.mesh); });
@@ -11,11 +11,13 @@
             try {
                 const pts = eo.splineData.map(p => new THREE.Vector3(p.x, p.y, p.z));
                 if (pts.length < 2) return;
-                const mesh = window.buildFenceMesh(eo.type, pts);
+                const width = +eo.width > 0 ? Math.min(30, +eo.width) : undefined;   // a road's or a path's own width (arcade-roads.js)
+                const mesh = window.buildFenceMesh(eo.type, pts, { width: width });
                 scene.add(mesh);
-                h.envObjects.push({ id: Math.random().toString(36).substr(2, 9), type: eo.type, mesh: mesh, splineData: eo.splineData, collisionData: mesh.userData.collisionPts || [] });
+                h.envObjects.push(Object.assign({ id: Math.random().toString(36).substr(2, 9), type: eo.type, mesh: mesh, splineData: eo.splineData, collisionData: mesh.userData.collisionPts || [] }, width ? { width: width } : {}));
             } catch (e) { console.warn('Could not rebuild path object', e); }
         });
+        if (window.Roads) window.Roads.changed();
     };
 
     // every hole with all of its editable definitions (greens, fairways, bunkers, tee boxes): what the builder needs to open it again

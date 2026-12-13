@@ -18,8 +18,8 @@ try { THREE = require(path.join(__dirname, 'node_modules', 'three', 'build', 'th
 const html = read('arcade.html'), sb = read('smart-builder.js');
 const iSb = html.indexOf('smart-builder.js?v='), iF = html.indexOf('arcade-fences.js?v=');
 check('arcade.html loads arcade-fences.js after smart-builder.js', iSb > 0 && iF > iSb);
-check('smart-builder.js no longer builds them itself', sb.indexOf('window.buildFenceMesh = function') < 0 && sb.indexOf("window.buildFenceMesh(pathType, splinePoints)") > 0);
-check('a hedge is built again when the ground changes, like the walls', /obj\.type === 'STONE_WALL' \|\| obj\.type === 'HEDGE'\) && obj\.splineData/.test(html));
+check('smart-builder.js no longer builds them itself', sb.indexOf('window.buildFenceMesh = function') < 0 && /window\.buildFenceMesh\(pathType, splinePoints[,)]/.test(sb));
+check('a hedge is built again when the ground changes, like the walls', /obj\.type === 'STONE_WALL' \|\| obj\.type === 'HEDGE'( \|\| [^)]*\)\))?\) && obj\.splineData/.test(html));
 
 if (!THREE) {
   console.log('  (three.js not installed here: the build checks are skipped)');

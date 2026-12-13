@@ -25,7 +25,8 @@ window.GolfPhysics = (function() {
     // GREEN styrs i stället av stimp (greenMu); värdet här är bara ett reservvärde.
     const ROLL_DECEL = {
         'GREEN': 0.5, 'TEE': 1.18, 'FAIRWAY': 1.18, 'FOREGREEN': 0.88, 'SEMI-ROUGH': 2.16, 'ROUGH': 3.92,
-        'FESCUE': 4.50, 'DEEP ROUGH': 5.89, 'SAND': 6.38, 'WASTE': 2.16
+        'FESCUE': 4.50, 'DEEP ROUGH': 5.89, 'SAND': 6.38, 'WASTE': 2.16,
+        'ROAD': 0.62, 'PATH': 1.6   // a road or cart path (asphalt) rolls on and on; gravel holds it a little more than the fairway (arcade-roads.js)
     };
     // En boll som landar i sand gräver ner sig och stannar (SAND ovan). En putt som STARTAR i sand ligger på ytan och rullar: den bromsas som i
     // rough i stället. Med sandens 6,38 gick en putt med full kraft 0,29 m mot 2,71 m på fairway, och även med den fart puttern kan ge
@@ -823,6 +824,10 @@ window.GolfPhysics = (function() {
                     baseCor = 0.30; cFriction = 0.50; // roll_mu 0.65
                 } else if (impactTerrainType === 'WASTE') {
                     baseCor = 0.32; cFriction = 0.25; // roll_mu 0.22
+                } else if (impactTerrainType === 'ROAD') {
+                    baseCor = 0.86; cFriction = 0.10; // asphalt: the ball bounces high off it
+                } else if (impactTerrainType === 'PATH') {
+                    baseCor = 0.55; cFriction = 0.28; // packed gravel: firm, grabs a little
                 }
                 
                 // Studsens elasticitet (COR) ur farten rakt in i marken, Penners modell för en green (Penner 2002, "The run of a golf ball"):
@@ -895,7 +900,7 @@ window.GolfPhysics = (function() {
                     const E_T_BASE = {
                         'GREEN': greenE_T, 'FOREGREEN': 0.55, 'FAIRWAY': 0.58, 'TEE': 0.58,
                         'SEMI-ROUGH': 0.45, 'ROUGH': 0.35, 'DEEP ROUGH': 0.25, 'FESCUE': 0.25,
-                        'SAND': 0.20, 'WASTE': 0.52
+                        'SAND': 0.20, 'WASTE': 0.52, 'ROAD': 0.78, 'PATH': 0.5
                     };
                     let e_t_base = E_T_BASE[impactTerrainType] || 0.78;
                     // Shallow angles (putts) should retain nearly all tangential speed
@@ -1086,6 +1091,8 @@ window.GolfPhysics = (function() {
                         'FESCUE':     2.2,
                         'SAND':       2.5,
                         'WASTE':      1.5,
+                        'ROAD':       1.0,
+                        'PATH':       1.6,
                     };
                     let skidThreshold = SKID_TO_ROLL_THRESHOLD[state.terrainType] || 1.5;
                     if (slip < skidThreshold || speedXY < skidThreshold) {

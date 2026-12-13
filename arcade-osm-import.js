@@ -259,6 +259,30 @@
         return n;
     }
 
+    // the roads and paths of the plate (highway=*, golf=cartpath in OSM, osm-course-core.js roadKind): each one the builder's own road
+    // object, as if drawn with the tool (arcade-roads.js: a road, a cart path, a gravel track or a footpath, its width from the map),
+    // saved with the course and editable. With the plate's first hole, as the walls
+    function buildRoads(list) {
+        if (!list || !list.length || typeof root.buildFenceMesh !== 'function' || !root.Roads || !root.courseHoles || !root.courseHoles[0]) return 0;
+        const scene = root._arcadeScene || root.scene;
+        const hole = root.courseHoles[0];
+        if (!hole.envObjects) hole.envObjects = [];
+        let n = 0;
+        list.forEach(function (r, i) {
+            if (!r || !root.Roads.isRoad(r.kind) || !Array.isArray(r.line) || r.line.length < 2) return;
+            const pts = r.line.map(function (p) { return new THREE.Vector3(p.x, surfaceY(p.x, p.z), p.z); });
+            try {
+                const width = root.Roads.widthOf(r.kind, r.width);
+                const mesh = root.buildFenceMesh(r.kind, pts, { width: width });
+                if (scene) scene.add(mesh);
+                hole.envObjects.push({ id: 'osmroad' + (r.osm || i) + '-' + i, type: r.kind, width: width, mesh: mesh, splineData: pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }), collisionData: [] });
+                n++;
+            } catch (e) { console.warn('OSM: a road could not be built', e); }
+        });
+        root.Roads.changed();
+        return n;
+    }
+
     function plateOf(course, plateNo) {
         return (course.plates || []).find(function (p) { return p.plate === plateNo; }) || null;
     }
@@ -271,7 +295,7 @@
         if (plate.error) throw new Error('plate ' + plateNo + ' could not be laid out (' + plate.error + ')');
         if (!root.courseHoles || typeof root.executeSmartFairway !== 'function') throw new Error('the builder is not ready');
         const t0 = Date.now();
-        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, barriers: 0, failed: [], scenery: null };
+        const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, barriers: 0, roads: 0, failed: [], scenery: null };
         // one undo step for the whole plate, as Slumpa hål: the builders' own undo captures are muted while it builds
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
         const realSave = root.saveUndoState, realLevel = root.saveLevel, realAdvance = root.autoAdvanceHole, realToast = root.showBuildToast;
@@ -297,6 +321,7 @@
             paintScenery(sc).forEach(fail(null));
             summary.trees = plantTrees(plate.trees, plateNo * 101);
             summary.barriers = buildBarriers(plate.barriers);
+            summary.roads = buildRoads(plate.roads);
             if (typeof root.snapObjectsToGround === 'function') setTimeout(root.snapObjectsToGround, 150);
         } finally {
             root.saveUndoState = realSave; root.saveLevel = realLevel; root.autoAdvanceHole = realAdvance; root.showBuildToast = realToast;

@@ -299,7 +299,9 @@
     }
 
     // ---- the builder's entry ----
-    root.buildFenceMesh = function (pathType, splinePoints) {
+    root.buildFenceMesh = function (pathType, splinePoints, opts) {
+        // roads and paths are drawn with the same tool and kept the same way (arcade-roads.js)
+        if (root.Roads && root.Roads.isRoad(pathType)) return root.Roads.buildMesh(pathType, splinePoints, opts && opts.width);
         const curve = new THREE.CatmullRomCurve3(splinePoints);
         const len = curve.getLength();
         // the collision's points, as before (arcade.html's spline collision): a fence every 3 m, a wall every 2 m, the rest every 5 m

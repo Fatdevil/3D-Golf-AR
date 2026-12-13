@@ -25,6 +25,28 @@
     // walls, fences and hedges (barrier=*): the builder's path objects (arcade-fences.js); at most this many metres a plate
     const BARRIER_KIND = { wall: 'STONE_WALL', retaining_wall: 'STONE_WALL', city_wall: 'STONE_WALL', fence: 'WOOD_FENCE', hedge: 'HEDGE' };
     const MAX_BARRIER_M = 3000;
+    // roads and paths (highway=*, golf=cartpath): the builder's roads (arcade-roads.js): { kind, width } by their tags; null: not drawn
+    // (a tunnel, steps, a road being built). At most this many metres a plate; within ROAD_NEAR m of the course
+    const ROAD_W = { motorway: 14, trunk: 11, primary: 9, secondary: 8, tertiary: 7, unclassified: 5.5, residential: 5.5, living_street: 5, service: 4, pedestrian: 5 };
+    const MAX_ROAD_M = 8000, ROAD_NEAR = 350;
+    function roadKind(t) {
+        if (!t || t.tunnel === 'yes' || t.area === 'yes' || /^(steps|construction|proposed|raceway|bus_guideway|platform|corridor|elevator)$/.test(t.highway || '')) return null;
+        const paved = /^(asphalt|paved|concrete|paving_stones|sett|chipseal|concrete:plates)$/.test(t.surface || '');
+        const loose = /^(gravel|fine_gravel|compacted|unpaved|dirt|ground|earth|grass|sand|pebblestone|woodchips|mud)$/.test(t.surface || '');
+        const w = +t.width > 0 && +t.width < 30 ? +t.width : 0;
+        if (t.golf === 'cartpath' || t.golf === 'path' || t.golf_cart === 'designated') return { kind: loose ? 'ROAD_GRAVEL' : 'ROAD_CART', width: w || 2.4 };
+        const h = t.highway;
+        if (!h) return null;
+        if (ROAD_W[h]) return { kind: loose ? 'ROAD_GRAVEL' : 'ROAD_ASPHALT', width: w || ROAD_W[h] };
+        if (h === 'track') return { kind: paved ? 'ROAD_CART' : 'ROAD_GRAVEL', width: w || 3 };
+        if (h === 'cycleway') return { kind: loose ? 'ROAD_GRAVEL' : 'ROAD_CART', width: w || 2.5 };
+        if (h === 'footway' || h === 'path' || h === 'bridleway') {
+            if (t.footway === 'sidewalk') return { kind: 'ROAD_CART', width: w || 2, sidewalk: true };   // a pavement: paved, beside its road
+            if (paved) return { kind: 'ROAD_CART', width: w || 2 };
+            return { kind: t.surface === 'gravel' || t.surface === 'fine_gravel' ? 'ROAD_GRAVEL' : 'ROAD_FOOT', width: w || 1.4 };
+        }
+        return null;
+    }
 
     // ---------- reading OSM ----------
     function decode(s) {
@@ -344,7 +366,7 @@
         const boundary = ringsLL.map(function (r) { return closedRing(r.map(P)); });
         const inside = function (p) { return boundary.some(function (b) { return inPoly(p, b); }); };
         const near = function (p, d) { return inside(p) || boundary.some(function (b) { return polyDist(p, b) <= d; }); };
-        const f = { holes: [], greens: [], tees: [], fairways: [], bunkers: [], water: [], trees: [], woods: [], pins: [], barriers: [] };
+        const f = { holes: [], greens: [], tees: [], fairways: [], bunkers: [], water: [], trees: [], woods: [], pins: [], barriers: [], roads: [] };
         // an area (a way or one outer ring of a multipolygon) into its list
         function addArea(t, pts, id) {
             const g = t.golf, ring = closedRing(pts);
@@ -363,6 +385,15 @@
             const t = w.tags, g = t.golf;
             // a wall, fence or hedge on or round the course (the road's wall beside the 18th, the fence along the beach): a line; within
             // 40 m of the course (the town's garden walls further in would stand in open grass: the plate has no houses)
+            // a road or a path (the street beside the 18th, the cart paths): a line, within ROAD_NEAR m of the course
+            const rk = (t.highway || t.golf === 'cartpath' || t.golf === 'path') ? roadKind(t) : null;
+            if (rk) {
+                const rl = wayLatLon(data, w).map(P);
+                if (rl.length >= 2 && rl.some(function (p) { return near(p, ROAD_NEAR); })) {
+                    barrierRuns(rl, function (p) { return near(p, ROAD_NEAR + 50); }).forEach(function (run) { f.roads.push({ id: w.id, kind: rk.kind, width: rk.width, sidewalk: !!rk.sidewalk, line: run }); });
+                }
+                return;
+            }
             const bk = BARRIER_KIND[t.barrier] || (t.natural === 'hedge' ? 'HEDGE' : null);
             if (bk && !g) {
                 const bl = wayLatLon(data, w).map(P);
@@ -762,7 +793,7 @@
                 plates.push({ plate: plateNo, holes: holes.map(function (h) { return { num: h.num, par: h.par }; }), error: 'too_long' });
                 continue;
             }
-            const outHoles = [], water = [], trees = [], barriers = [];
+            const outHoles = [], water = [], trees = [], barriers = [], roads = [];
             const scenery = { fairways: [], bunkers: [], greens: [], tees: [] };   // the rest of the course inside the plate (see below)
             const surfaces = [];   // the built shapes on the plate, to keep trees off them
             const lines = [];      // the holes' lines of play, the same
@@ -839,11 +870,18 @@
                         barriers.push({ kind: b.kind, osmId: b.id, line: run });
                     });
                 });
+                // roads and paths inside the lane, the same
+                (ex.features.roads || []).forEach(function (r) {
+                    barrierRuns(r.line.map(function (p) { return place(p, g); }), function (p) { return inLane(p, 2); }).forEach(function (run) {
+                        roads.push({ kind: r.kind, width: r.width, sidewalk: r.sidewalk, osmId: r.id, line: run });
+                    });
+                });
             });
             // no tree on a green, tee, fairway or bunker (2 m clear), nor on the line of play itself (a tree mapped a little off is
             // a tree in the line of the tee shot: 4 m clear)
             let kept = trees.filter(function (t) {
-                return !surfaces.some(function (r) { return polyDist(t.p, r) < 2; }) && !lines.some(function (l) { return lineDist(t.p, l) < 4; });
+                return !surfaces.some(function (r) { return polyDist(t.p, r) < 2; }) && !lines.some(function (l) { return lineDist(t.p, l) < 4; })
+                    && !roads.some(function (r) { return lineDist(t.p, r.line) < r.width / 2 + 1; });   // nor on a road
             });
             // nor two on the same spot
             const grid = new Map();
@@ -868,6 +906,22 @@
             // the longest first when there is too much (the plate's own walls, not every garden fence)
             barrierOut.sort(function (a, b) { return b.len - a.len; });
             const keptBarriers = barrierOut.filter(function (b) { if (barrierM + b.len > MAX_BARRIER_M) return false; barrierM += b.len; return true; });
+            // roads and paths: cut 0.5 m short of a green or a tee (a cart path mapped across one), the longest first
+            let roadOut = [], roadM = 0;
+            // a pavement mapped beside its road is left out where it runs along one (the road's kerb and verge show it; two ribbons
+            // side by side overlapped in a muddle); where it leaves the road it is kept
+            const streets = roads.filter(function (r) { return !r.sidewalk && r.width >= 4; });
+            const besideStreet = function (p, r) { return r.sidewalk && streets.some(function (q) { return lineDist(p, q.line) < q.width / 2 + r.width + 2.5; }); };
+            roads.forEach(function (r) {
+                barrierRuns(r.line, function (p) { return !besideStreet(p, r) && !padsP.some(function (q) { return inPoly(p, q) || polyDist(p, q) < 0.5 + r.width / 2; }); }).forEach(function (run) {
+                    const L = lineLength(run);
+                    if (L < 3) return;
+                    roadOut.push({ kind: r.kind, width: r.width, osmId: r.osmId, len: L, line: dp(run, 0.3).map(world) });
+                });
+            });
+            roadOut.sort(function (a, b) { return (b.width >= 4) - (a.width >= 4) || b.len - a.len; });
+            const keptRoads = roadOut.filter(function (r) { if (roadM + r.len > MAX_ROAD_M) return false; roadM += r.len; return true; });
+            if (keptRoads.length < roadOut.length) notes.push('plate ' + plateNo + ': ' + roadOut.length + ' roads and paths, ' + keptRoads.length + ' kept (' + MAX_ROAD_M + ' m)');
             if (keptBarriers.length < barrierOut.length) notes.push('plate ' + plateNo + ': ' + barrierOut.length + ' walls and fences, ' + keptBarriers.length + ' kept (' + MAX_BARRIER_M + ' m)');
             if (kept.length > MAX_TREES) {
                 // mapped trees first, then the wood fill
@@ -934,7 +988,8 @@
                 scenery: scenery,
                 water: water,
                 trees: kept.map(function (t) { const w = world(t.p); return { x: w.x, z: w.z, kind: t.kind }; }),
-                barriers: keptBarriers.map(function (b) { return { kind: b.kind, osm: b.osmId, len: Math.round(b.len), line: b.line }; })
+                barriers: keptBarriers.map(function (b) { return { kind: b.kind, osm: b.osmId, len: Math.round(b.len), line: b.line }; }),
+                roads: keptRoads.map(function (r) { return { kind: r.kind, width: r.width, osm: r.osmId, len: Math.round(r.len), line: r.line }; })
             });
         }
         return {
@@ -957,7 +1012,7 @@
     const api = {
         PLATE: PLATE, USABLE: USABLE, LIMITS: LIMITS,
         parseOsm: parseOsm, parseOsmXml: parseOsmXml, parseOverpassJson: parseOverpassJson, listCourses: listCourses, findCourse: findCourse,
-        extract: extract, assign: assign, relationRings: relationRings, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
+        roadKind: roadKind, extract: extract, assign: assign, relationRings: relationRings, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
         plateRelief: plateRelief, reliefAt: reliefAt, int16Base64: int16Base64, RELIEF_N: RELIEF_N, RELIEF_FADE: RELIEF_FADE, LANE_BLEND: LANE_BLEND,
         geom: { projector: projector, area: area, centroid: centroid, inPoly: inPoly, polyDist: polyDist, lineDist: lineDist, lineLength: lineLength, simplifyRing: simplifyRing, selfCrosses: selfCrosses, clipRect: clipRect, bbox: bbox, rot: rot }
     };

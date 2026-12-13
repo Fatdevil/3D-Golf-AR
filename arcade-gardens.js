@@ -103,7 +103,10 @@
         }
         return true;
     }
-    function isRoad(x, z) { const LC = root.LandCover; return !!(LC && typeof LC.at === 'function' && LC.at(x, z) === 'road'); }
+    function isRoad(x, z) {
+        if (root.Roads && root.Roads.typeAt(x, z)) return true;   // a road or path drawn on the plate (arcade-roads.js)
+        const LC = root.LandCover; return !!(LC && typeof LC.at === 'function' && LC.at(x, z) === 'road');
+    }
     // a road within m of x, z (the map's 5 m cells: the point and eight round it). A house that fronts on the street has its pavement
     // there, not a garden: nothing grows within ROAD_CLEAR m of a road
     function nearRoad(x, z, m) {
