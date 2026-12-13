@@ -1,0 +1,94 @@
+/**
+ * The horizon round a real course (tools/osm-course/horizon.js, arcade-horizon.js): the ring of heights read the right way round (east
+ * at angle 0, south at a quarter turn, as the builder's x and z), the sea's floor read as just below the sea, the real courses' plates
+ * each with their own ring (and the same again when converted again), the ring built as ground facing up, hidden under the plane inside
+ * the land cover's square, the plane stopped at that square while it is there, what is kept checked, and the page's wiring.
+ * Run: node tests/test_horizon.js
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const zlib = require('zlib');
+const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
+let failed = 0;
+function check(name, ok, detail) { console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  ' + detail : '')); if (!ok) failed++; }
+
+const HZ = require(path.join(__dirname, '..', 'tools', 'osm-course', 'horizon.js'));
+const core = require(path.join(__dirname, '..', 'tools', 'osm-course', 'osm-course-core.js'));
+const dem = require(path.join(__dirname, '..', 'tools', 'osm-course', 'dem.js'));
+const DIR = path.join(__dirname, '..', 'data', 'osm-courses');
+const i16 = function (b64) { const b = Buffer.from(b64, 'base64'); return new Int16Array(b.buffer, b.byteOffset, b.length >> 1); };
+
+// ---------- the converter ----------
+// a made-up world, the plate's x east and y north given straight as lon and lat: hills (300 m) to the east, the sea (its floor at
+// -40 m) to the north, low land (10 m) elsewhere; the plate's level 10 m
+const world = function (lat, lon) { return lon > 3000 ? 300 : (lat > 3000 ? -40 : 10); };
+const ring = HZ.plateHorizon(world, function (x, y) { return { lat: y, lon: x }; }, 10);
+const hv = i16(ring.h), far = HZ.NR - 1, at = function (i, j) { return hv[j * HZ.NA + i] / HZ.UNIT; };
+check('a ring of ' + HZ.NA + ' angles x ' + HZ.NR + ' radii, from ' + HZ.R0 + ' to ' + HZ.R1 + ' m', hv.length === HZ.NA * HZ.NR && ring.na === HZ.NA && ring.nr === HZ.NR && Math.abs(HZ.radius(far) - HZ.R1) < 1e-6);
+check('angle 0 is east (+x): the hills', at(0, far) === 300, String(at(0, far)));
+check('a quarter turn is south (+z, the plate\'s -y): the low land', at(HZ.NA / 4, far) === 10, String(at(HZ.NA / 4, far)));
+check('three quarters is north (-z): the sea, its floor read as just below the sea', at(HZ.NA * 3 / 4, far) === HZ.SEA_FLOOR, String(at(HZ.NA * 3 / 4, far)));
+check('the plate\'s level, the highest and the sea\'s share kept', ring.zero === 10 && ring.max === 300 && ring.sea > 0.1 && ring.sea < 0.4, JSON.stringify({ z: ring.zero, max: ring.max, sea: ring.sea }));
+
+// the real courses: every plate has its ring, the same again when converted again
+['oldcourse', 'valderrama'].forEach(function (name) {
+    const c = JSON.parse(fs.readFileSync(path.join(DIR, name + '.json'), 'utf8'));
+    const all = c.plates.every(function (p) { return p.horizon && p.horizon.na === HZ.NA && p.horizon.nr === HZ.NR && isFinite(p.horizon.zero) && i16(p.horizon.h).length === HZ.NA * HZ.NR; });
+    check(name + ': every plate has its ring', all);
+    if (!fs.existsSync(path.join(DIR, name + '.far.dem.gz'))) { check(name + ': its far heights are kept', false); return; }
+    const raw = zlib.gunzipSync(fs.readFileSync(path.join(DIR, name + '.osm.gz'))).toString('utf8');
+    const sel = c.osm ? { id: c.osm.id } : { name: c.name };
+    const again = core.convert(raw, sel, { height: dem.sampler(dem.readGrid(path.join(DIR, name + '.dem.gz'))), horizon: { api: HZ, height: dem.sampler(dem.readGrid(path.join(DIR, name + '.far.dem.gz'))) } });
+    const same = again.plates.length === c.plates.length && again.plates.every(function (p, k) { return p.horizon && JSON.stringify(p.horizon) === JSON.stringify(c.plates[k].horizon); });
+    check(name + ': converted again from the kept heights, the same rings', same);
+});
+const oc = JSON.parse(fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8'));
+check('St Andrews: the sea in its ring (the bay and the Eden), its plates near the sea\'s level', oc.plates.every(function (p) { return p.horizon.sea > 0.15 && p.horizon.zero < 20; }));
+const va = JSON.parse(fs.readFileSync(path.join(DIR, 'valderrama.json'), 'utf8'));
+check('Valderrama: on its hill (60–110 m), higher hills round it, the bay below', va.plates.every(function (p) { return p.horizon.zero > 60 && p.horizon.zero < 110 && p.horizon.max > 200 && p.horizon.sea > 0.02; }));
+
+// ---------- the page ----------
+const html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'), imp = read('arcade-osm-import.js');
+check('the page loads arcade-horizon.js', /<script src="arcade-horizon\.js\?v=\d+"><\/script>/.test(html));
+check('the plane stops at the square while there is a horizon (surroundMat uHorizonR)', /horizonR: \{ value: 0 \}/.test(html) && /if \(uHorizonR > 0\.0 && max\(abs\(vSurroundWorldPos\.x\), abs\(vSurroundWorldPos\.z\)\) > uHorizonR\) discard;/.test(html));
+check('a plate from the map sets its ring', /root\.MapHorizon\.set\(plate\.horizon \|\| null\)/.test(imp));
+check('both saves keep it (theme_data.mapHorizon), a load reads it back', (save.match(/mapHorizon: window\._mapHorizon \|\| undefined/g) || []).length === 2 && /td\.mapHorizon && window\.MapHorizon\) window\.MapHorizon\.set\(td\.mapHorizon\)/.test(load));
+check('a new biome paints it again', /window\.MapHorizon\.refresh\(\)/.test(html));
+
+(function () {
+    let THREE = null;
+    try { THREE = require(path.join(__dirname, 'node_modules', 'three', 'build', 'three.min.js')); } catch (e) { /* none */ }
+    if (!THREE) { console.log('  (three.js not installed here: the mesh checks are skipped)'); return; }
+    const scene = new THREE.Scene();
+    const surroundMat = { userData: { horizonR: { value: 0 } } };
+    const win = { THREE: THREE, scene: scene, surroundMat: surroundMat, CURRENT_BIOME_CONFIG: { oceanColor: '#1e3a5f', roughColor: '#4c7d32', fescueColor: '#7a8a45' },
+        setTimeout: function () {}, atob: function (s) { return Buffer.from(s, 'base64').toString('binary'); } };
+    win.window = win;
+    vm.runInNewContext(read('arcade-horizon.js'), win);
+    const MH = win.MapHorizon;
+    check('a ring is kept as it came', !!MH.set(ring) && win._mapHorizon && win._mapHorizon.na === HZ.NA);
+    const m = MH.mesh();
+    check('built as one mesh in the scene, the plane stopped at the square', !!m && scene.children.indexOf(m) >= 0 && surroundMat.userData.horizonR.value === MH.SQUARE);
+    const pos = m.geometry.attributes.position, nrm = m.geometry.attributes.normal;
+    let up = true, hidden = true, highEast = -Infinity;
+    for (let k = 0; k < pos.count; k++) {
+        if (nrm.getY(k) <= 0) up = false;
+        const x = pos.getX(k), z = pos.getZ(k), y = pos.getY(k);
+        if (Math.max(Math.abs(x), Math.abs(z)) < MH.SQUARE && y > -1) hidden = false;
+        if (x > 8000 && Math.abs(z) < 500) highEast = Math.max(highEast, y);
+    }
+    check('every face looks up', up);
+    check('inside the land cover\'s square it lies under the plane', hidden);
+    check('the hills in the east stand at their height over the plate\'s level (300 - 10 m)', Math.abs(highEast - 290) < 0.5, String(highEast));
+    const col = m.geometry.attributes.color, sea = new THREE.Color('#1e3a5f');
+    let seaNorth = false;
+    for (let k = 0; k < pos.count; k++) if (pos.getZ(k) < -8000 && Math.abs(pos.getX(k)) < 300 && Math.abs(col.getX(k) - sea.r) < 0.05 && Math.abs(col.getZ(k) - sea.b) < 0.05) seaNorth = true;
+    check('the sea in the north in the biome\'s sea colour, at the sea\'s level (10 m under the plate)', seaNorth);
+    check('what is kept is checked: a broken ring is refused', !MH.clean({ na: 3, nr: 2, r0: 1, r1: 2, unit: 4, zero: 0, h: 'AAAA' }) && !MH.clean({ na: HZ.NA, nr: HZ.NR, r0: 1100, r1: 9500, unit: 4, zero: 0, h: 'AAAA' }) && !!MH.clean(ring));
+    MH.set(null);
+    check('cleared: no mesh, the plane whole again', !MH.mesh() && scene.children.length === 0 && surroundMat.userData.horizonR.value === 0 && win._mapHorizon === undefined);
+})();
+
+console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ All horizon checks passed');
+process.exit(failed ? 1 : 0);

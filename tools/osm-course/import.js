@@ -16,6 +16,8 @@
 // The surroundings: the map round the course (land cover: sea, beach, town, roads, woods; landcover.js) over the course and 1300 m
 //         round it, fetched once from the OSM API in tiles and kept next to the output as <name>.surround.json.gz; every plate of one
 //         group gets its part (plate.surround). --no-surround leaves it out.
+// The horizon: the far heights (horizon.js: hills, coast and sea out to ~9.5 km) over the course and 12 km round it, fetched once at
+//         a low zoom and kept as <name>.far.dem.gz; every plate of one group gets its ring (plate.horizon). --no-horizon leaves it out.
 // --per-plate 1 or 3: the holes a plate has. 1 (the default): each hole on its own plate, centred, with the rest of the course round it
 //         as it really is; the course is a collection of one hole a plate (an 18 hole course is 18 plates). 3: three holes a plate.
 //
@@ -25,6 +27,7 @@ const path = require('path');
 const zlib = require('zlib');
 const core = require('./osm-course-core.js');
 const dem = require('./dem.js');
+const horizon = require('./horizon.js');
 const landcover = require('./landcover.js');
 
 function args() {
@@ -109,6 +112,23 @@ async function main() {
         height = dem.sampler(grid);
         heightSource = grid.source + ', registry.opendata.aws/terrain-tiles';
     }
+    // the horizon: the far heights (horizon.js) over the course and 12 km round it, at a low zoom
+    let horizonOpt = null;
+    if (height && !a['no-horizon']) {
+        const farFile = a.out ? a.out.replace(/\.json$/, '') + '.far.dem.gz' : null;
+        let far = null;
+        if (farFile && fs.existsSync(farFile)) far = dem.readGrid(farFile);
+        else {
+            const data = core.parseOsm(text), course = core.findCourse(data, { name: a.name, id: a.id });
+            if (!course) throw new Error('No golf course found for ' + (a.name || a.id));
+            const ex = core.extract(data, course), b = core.geom.bbox([].concat.apply([], ex.boundary)), M = horizon.FAR_M;
+            const sw = ex.proj.inv(b.x0 - M, b.y0 - M), ne = ex.proj.inv(b.x1 + M, b.y1 + M);
+            console.log('Fetching the far heights for the horizon…');
+            far = await dem.gridFromTiles({ west: sw.lon, south: sw.lat, east: ne.lon, north: ne.lat }, horizon.FAR_STEP, dem.fetchTile, { zoom: horizon.FAR_ZOOM, floor: horizon.SEA_FLOOR });
+            if (farFile) { dem.writeGrid(farFile, far); console.log('Far heights kept in ' + farFile + ' (' + far.w + ' x ' + far.h + ')'); }
+        }
+        horizonOpt = { api: horizon, height: dem.sampler(far) };
+    }
     let landCover = null;
     if (!a['no-surround']) {
         const surFile = a.out ? a.out.replace(/\.json$/, '') + '.surround.json.gz' : null;
@@ -125,7 +145,7 @@ async function main() {
         }
         landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur);
     }
-    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
+    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, horizon: horizonOpt, perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }

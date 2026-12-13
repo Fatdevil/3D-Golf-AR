@@ -703,6 +703,8 @@
         }
         band.sort(function (a, b) { return a - b; });
         const edge = band.length ? (band[Math.floor(band.length * 0.05)] + band[Math.floor(band.length * 0.95)]) / 2 : 0;
+        // the real height of the plate's level (one lane only: lanes side by side have no one level), for the horizon round it
+        H.zero = groups.length === 1 ? groups[0].ref + edge : null;
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
             const d = half - Math.max(Math.abs(-half + c * step), Math.abs(-half + r * step));
             // half linear, half smoothstep: soft at both ends and never steeper than 1.25 x the straight fall (smoothstep alone is 1.5 x)
@@ -857,12 +859,13 @@
                 notes.push('plate ' + plateNo + ': ' + kept.length + ' trees, the first ' + MAX_TREES + ' are kept');
                 kept = kept.slice(0, MAX_TREES);
             }
-            let relief = null;
+            let relief = null, zero = null;
             if (opts.height) {
                 const H = plateRelief(lay, ex.proj, opts.height, opts.relief == null ? 1 : opts.relief);
                 const cm = new Int16Array(H.length);
                 let lo = Infinity, hi = -Infinity;
                 for (let k = 0; k < H.length; k++) { cm[k] = Math.round(H[k] * 100); lo = Math.min(lo, H[k]); hi = Math.max(hi, H[k]); }
+                zero = H.zero;
                 relief = { n: RELIEF_N, step: PLATE / (RELIEF_N - 1), min: Math.round(lo * 10) / 10, max: Math.round(hi * 10) / 10, scale: opts.relief == null ? 1 : opts.relief, cm: int16Base64(cm) };
                 // up or down from the back tee to the flag, as built
                 outHoles.forEach(function (h) {
@@ -882,10 +885,21 @@
                     // how the course's metres (its buildings, course.buildings) lie on this plate: turned by angle, then moved by offset
                     frame: { angle: Math.round(g0.angle * 1e6) / 1e6, ox: Math.round(g0.offset.x * 100) / 100, oy: Math.round(g0.offset.y * 100) / 100 } };
             }
+            // the horizon (horizon.js): the hills, the coast and the sea beyond the surroundings, read through the plate's turn and move
+            let horizon = null;
+            if (opts.horizon && lay.groups.length === 1 && zero != null) {
+                const g0 = lay.groups[0];
+                horizon = opts.horizon.api.plateHorizon(opts.horizon.height, function (x, y) {
+                    const q = rot({ x: x - g0.offset.x, y: y - g0.offset.y }, -g0.angle);
+                    return ex.proj.inv(q.x, q.y);
+                }, zero);
+                horizon.scale = opts.relief == null ? 1 : opts.relief;
+            }
             plates.push({
                 plate: plateNo,
                 layout: lay.mode,
                 surround: surround,
+                horizon: horizon,
                 relief: relief,
                 groups: lay.groups.map(function (g) { return { holes: g.holes.map(function (k) { return holes[k].num; }), turnDeg: g.turn.deg, lane: { x0: Math.round(g.lane.x0), x1: Math.round(g.lane.x1) } }; }),
                 holes: outHoles,

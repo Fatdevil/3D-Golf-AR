@@ -311,6 +311,7 @@
         // what lies round the plate on the map (arcade-landcover.js): the surroundings painted from it, its sides' colours and trees
         if (root.LandCover) summary.landCover = !!root.LandCover.set(plate.surround || null, true);
         // and its buildings (arcade-map-buildings.js), in the way of the ball on the plate
+        if (root.MapHorizon) summary.horizon = !!root.MapHorizon.set(plate.horizon || null);   // the hills, coast and sea beyond (arcade-horizon.js)
         if (root.MapBuildings) { const mb = root.MapBuildings.set(root.MapBuildings.fromCourse(course, plate)); summary.buildings = mb ? mb.count : 0; }
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();

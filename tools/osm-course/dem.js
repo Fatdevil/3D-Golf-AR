@@ -53,8 +53,10 @@ function toPixel(lat, lon, z) {
 
 // Heights over a box (west, south, east, north in degrees) on a grid of about `stepM` metres, from the tiles.
 // fetchTile(z, x, y) -> Promise<Buffer>. Returns the grid as kept in <name>.dem.gz.
-async function gridFromTiles(box, stepM, fetchTile) {
-    const z = ZOOM, a = toPixel(box.north, box.west, z), b = toPixel(box.south, box.east, z);
+// opts.zoom: the tiles' zoom (default ZOOM); opts.floor: heights below it are read as it (the sea's floor is in the tiles too)
+async function gridFromTiles(box, stepM, fetchTile, opts) {
+    opts = opts || {};
+    const z = opts.zoom || ZOOM, a = toPixel(box.north, box.west, z), b = toPixel(box.south, box.east, z);
     const tx0 = Math.floor(a.x / 256), tx1 = Math.floor(b.x / 256), ty0 = Math.floor(a.y / 256), ty1 = Math.floor(b.y / 256);
     if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) throw new Error('the box needs too many elevation tiles: make it smaller');
     const tiles = new Map();
@@ -75,7 +77,7 @@ async function gridFromTiles(box, stepM, fetchTile) {
     const w = Math.ceil((box.east - box.west) / dLon) + 1, h = Math.ceil((box.north - box.south) / dLat) + 1;
     const vals = new Float64Array(w * h);
     let lo = Infinity;
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const v = at(box.south + r * dLat, box.west + c * dLon); vals[r * w + c] = v; lo = Math.min(lo, v); }
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { let v = at(box.south + r * dLat, box.west + c * dLon); if (opts.floor != null) v = Math.max(opts.floor, v); vals[r * w + c] = v; lo = Math.min(lo, v); }
     const base = Math.floor(lo), dm = new Int16Array(w * h);
     for (let k = 0; k < vals.length; k++) dm[k] = Math.round((vals[k] - base) * 10);   // decimetres above the base
     return {

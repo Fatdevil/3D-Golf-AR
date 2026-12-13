@@ -192,8 +192,9 @@ const raw = zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'valderrama.osm.gz'))
 const dem = require(path.join(__dirname, '..', 'tools', 'osm-course', 'dem.js'));
 const grid = dem.readGrid(path.join(DIR, 'valderrama.dem.gz'));
 const landcover = require(path.join(__dirname, '..', 'tools', 'osm-course', 'landcover.js'));
+const hzOf = function (n) { return { api: require(path.join(__dirname, '..', 'tools', 'osm-course', 'horizon.js')), height: dem.sampler(dem.readGrid(path.join(DIR, n + '.far.dem.gz'))) }; };
 const surOf = function (n) { return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DIR, n + '.surround.json.gz'))).toString('utf8')); };
-const v = core.convert(raw, { name: 'Valderrama' }, { landCover: landcover.forCourse(core, raw, { name: 'Valderrama' }, surOf('valderrama')), height: dem.sampler(grid), heightSource: grid.source + ', registry.opendata.aws/terrain-tiles' });
+const v = core.convert(raw, { name: 'Valderrama' }, { landCover: landcover.forCourse(core, raw, { name: 'Valderrama' }, surOf('valderrama')), horizon: hzOf('valderrama'), height: dem.sampler(grid), heightSource: grid.source + ', registry.opendata.aws/terrain-tiles' });
 const file = JSON.parse(fs.readFileSync(path.join(DIR, 'valderrama.json'), 'utf8'));
 check('Valderrama: converting the kept OSM data and heights again gives data/osm-courses/valderrama.json', JSON.stringify(v) === JSON.stringify(file));
 check('Valderrama: 18 holes, par 71, 18 plates of one hole (plateHoles 1)', v.holeCount === 18 && v.par === 71 && v.plateHoles === 1 && v.plates.length === 18 && v.plates.every(function (p, i) { return !p.error && p.holes.length === 1 && p.holes[0].num === i + 1; }));
@@ -269,7 +270,7 @@ check('without heights the plates are flat (no relief in the file)', flatAgain.p
 // ---------- the Old Course, St Andrews: fairways drawn as multipolygons, seven double greens, holes 1 and 18 side by side ----------
 const rawO = zlib.gunzipSync(fs.readFileSync(path.join(DIR, 'oldcourse.osm.gz'))).toString('utf8');
 const gridO = dem.readGrid(path.join(DIR, 'oldcourse.dem.gz'));
-const oc = core.convert(rawO, { id: 1019045811 }, { landCover: landcover.forCourse(core, rawO, { id: 1019045811 }, surOf('oldcourse')), height: dem.sampler(gridO), heightSource: gridO.source + ', registry.opendata.aws/terrain-tiles' });
+const oc = core.convert(rawO, { id: 1019045811 }, { landCover: landcover.forCourse(core, rawO, { id: 1019045811 }, surOf('oldcourse')), horizon: hzOf('oldcourse'), height: dem.sampler(gridO), heightSource: gridO.source + ', registry.opendata.aws/terrain-tiles' });
 check('Old Course: converting the kept OSM data and heights again gives data/osm-courses/oldcourse.json', JSON.stringify(oc) === fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8').trim() || JSON.stringify(oc) === JSON.stringify(JSON.parse(fs.readFileSync(path.join(DIR, 'oldcourse.json'), 'utf8'))));
 check('Old Course: 18 holes, par 72, 18 plates of one hole, each as it lies (north up)', oc.holeCount === 18 && oc.par === 72 && oc.plateHoles === 1 && oc.plates.length === 18 && oc.plates.every(function (p) { return !p.error && p.holes.length === 1 && p.layout === 'as-mapped' && p.groups[0].turnDeg === 0; }), oc.plates.map(function (p) { return p.error || p.layout; }).join(','));
 const offMidO = oc.plates.filter(function (p) { const m = holeMid(p.holes[0]); return Math.abs(m.x) > 25 || Math.abs(m.y) > 25; }).map(function (p) { return p.plate; });

@@ -8014,7 +8014,9 @@
         // the map round a real course (arcade-landcover.js): its colours, its kinds (r sea, g grass) and where it lies (x0, z0, size, on)
         landTex: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat) },
         landFlag: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat) },
-        landRect: { value: new THREE.Vector4(0, 0, 1, 0) }
+        landRect: { value: new THREE.Vector4(0, 0, 1, 0) },
+        // the horizon round a real course (arcade-horizon.js): beyond this half size (m; 0 = none) its ring of hills and sea is the ground
+        horizonR: { value: 0 }
     };
     
     window.surroundMat.onBeforeCompile = (shader) => {
@@ -8029,6 +8031,7 @@
         shader.uniforms.uLandTex = window.surroundMat.userData.landTex;
         shader.uniforms.uLandFlag = window.surroundMat.userData.landFlag;
         shader.uniforms.uLandRect = window.surroundMat.userData.landRect;
+        shader.uniforms.uHorizonR = window.surroundMat.userData.horizonR;
         // THE PAINTED STYLE (2026-12): the surroundings were lit as a realistic ground, a lighter, yellower green than the plate's rough
         // (the plate's light is the painted style's flat steps), with a seam at the plate's edge. Now they are lit as the plate is
         // (TOON_LIGHT_GLSL with TOON_GROUND), and their grass sides get the plate's painted fields and rough patches (below)
@@ -8064,6 +8067,7 @@
             uniform sampler2D uLandTex;
             uniform sampler2D uLandFlag;
             uniform vec4 uLandRect;
+            uniform float uHorizonR;
             uniform float uRoughSward;
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
@@ -8081,6 +8085,7 @@
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+             if (uHorizonR > 0.0 && max(abs(vSurroundWorldPos.x), abs(vSurroundWorldPos.z)) > uHorizonR) discard;
              // Calculate angle from center (-PI to PI)
              float angle = atan(vSurroundWorldPos.z, vSurroundWorldPos.x); 
              if (angle < 0.0) angle += 6.28318530718;
@@ -8348,6 +8353,7 @@
         
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // AUTO vegetation follows the ground colour of its side
         if (window.LandCover && window.LandCover.active()) window.LandCover.refresh();   // the map's colours follow the biome too
+        if (window.MapHorizon) window.MapHorizon.refresh();   // and the horizon's (arcade-horizon.js)
         if(window.surroundMat.userData.colorN) {
             window.surroundMat.userData.colorN.value.copy(cN);
             window.surroundMat.userData.colorE.value.copy(cE);
@@ -10990,14 +10996,14 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=23"></script>
+<script src="arcade-save.js?v=24"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=45"></script>
+<script src="arcade-load.js?v=46"></script>
 <script>
     
     let isFlying = false;
@@ -20145,14 +20151,15 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=9"></script>
 <script src="smart-builder.js?v=85"></script>
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
-<script src="arcade-landcover.js?v=1"></script>
-<script src="arcade-map-buildings.js?v=1"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-landcover.js?v=1"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-map-buildings.js?v=1"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
+<script src="arcade-horizon.js?v=1"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=7"></script>
 <script src="hole-generator.js?v=35"></script>
-<script src="arcade-osm-import.js?v=9"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=10"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=8"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->

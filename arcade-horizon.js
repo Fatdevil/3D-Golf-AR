@@ -1,0 +1,188 @@
+/**
+ * arcade-horizon.js: the horizon round a real course: the hills, the coast and the sea beyond the plate's surroundings.
+ *
+ * A plate built from OpenStreetMap (arcade-osm-import.js) carries plate.horizon from the converter (tools/osm-course/horizon.js):
+ * heights above the sea on a polar grid round the plate's middle, from ~1.1 km out to ~9.5 km, read from the open elevation tiles
+ * through the plate's turn and move (so the hills stand where they really are, seen from that hole), and the real height of the plate's
+ * level (zero). Here it becomes one ring of ground with flat, painted faces: the sea where the ground is at the sea's level, grass low
+ * down, the dry fescue on the hills and bare rock on the mountains, the biome's own colours. It rises from the plate's level at its
+ * inner edge to the real heights ~0.9 km further out, and lies under the surroundings' plane inside the land cover's square (the plane
+ * stops at its edge: surroundMat horizonR), so ground lower than the plate (a coast below a hill course) is seen too.
+ *
+ * The air: the plate's fog would hide all of it (it is thick from ~1.1 km), so the ring has a haze of its own: as thick as the fog
+ * where it lies at the plate's level, thinner where it rises (or falls) away from it, so the hills stand pale and blue in the distance
+ * over a ground that melts into the fog.
+ *
+ * Saved with the course (arcade-save.js theme_data.mapHorizon) and read back when it is opened (arcade-load.js).
+ */
+(function (root) {
+    'use strict';
+    const LIFT = 900;          // m: the ring rises from the plate's level to the real heights over this much
+    const SEA = 0.5;           // m above the sea: the sea
+    const HIDE = -8;           // m: the ring under the surroundings' plane, inside the land cover's square
+    const SQUARE = 1150;       // m: half the square the plane keeps (the land cover's grid is 1200, faded over its last 150 m)
+
+    let cur = null, mesh = null, mat = null;
+
+    function b64ToInt16(b64) {
+        const bin = root.atob(b64), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return new Int16Array(u8.buffer, 0, u8.length >> 1);
+    }
+    // what is kept with the course: checked (it is read back on every device that plays it)
+    function clean(s) {
+        if (!s || typeof s !== 'object' || typeof s.h !== 'string') return null;
+        const na = Math.round(+s.na), nr = Math.round(+s.nr), r0 = +s.r0, r1 = +s.r1, unit = +s.unit, zero = +s.zero;
+        const scale = s.scale == null ? 1 : +s.scale;
+        if (!(na >= 8 && na <= 1024) || !(nr >= 2 && nr <= 256) || !(r0 > 100) || !(r1 > r0 && r1 <= 14000) || !(unit > 0 && unit <= 100)) return null;
+        if (!isFinite(zero) || !(scale >= 0 && scale <= 5)) return null;
+        const h = s.h.replace(/[^A-Za-z0-9+/=]/g, '');
+        if (Math.floor(h.length * 3 / 4) < na * nr * 2 - 2 || h.length > 4 * na * nr) return null;
+        return { na: na, nr: nr, r0: r0, r1: r1, unit: unit, zero: zero, scale: scale, h: h };
+    }
+    function radius(c, j) { return c.r0 * Math.pow(c.r1 / c.r0, j / (c.nr - 1)); }
+    function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+    function colorOf(key, fallback) {
+        const cfg = root.CURRENT_BIOME_CONFIG || {}, THREE = root.THREE;
+        const v = cfg[key];
+        return new THREE.Color(v ? parseInt(String(v).replace('#', '0x')) : fallback);
+    }
+    function palette() {
+        const THREE = root.THREE, cfg = root.CURRENT_BIOME_CONFIG || {};
+        const sea = cfg.oceanColor ? colorOf('oceanColor') : colorOf('waterColor', 0x38bdf8).lerp(new THREE.Color(0x0f172a), 0.5);
+        return {
+            sea: sea,
+            low: colorOf('roughColor', 0x4c7d32).lerp(colorOf('linksColor', 0x8a9a5b), 0.3),
+            hill: colorOf('fescueColor', 0x6b7d3a),
+            rock: new THREE.Color(0x8a8172),
+            shore: colorOf('wasteColor', 0xd9c48f)
+        };
+    }
+
+    function material() {
+        if (mat) return mat;
+        const THREE = root.THREE;
+        mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, fog: false });
+        mat.name = 'map_horizon';
+        mat.userData.haze = { uHzColor: { value: new THREE.Color(0xc8d6e5) }, uHzNear: { value: 200 }, uHzFar: { value: 1800 } };
+        mat.onBeforeCompile = function (shader) {
+            Object.assign(shader.uniforms, mat.userData.haze);
+            shader.vertexShader = 'attribute float hzRel;\nvarying float vHzRel;\nvarying vec3 vHzWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+                '#include <worldpos_vertex>\n vHzRel = hzRel;\n vHzWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+            const haze = [
+                'float hzD = length(vHzWorld.xz - cameraPosition.xz);',
+                'float hzScene = smoothstep(uHzNear, uHzFar, hzD);',
+                'float hzLight = 0.32 + 0.5 * smoothstep(1500.0, 12000.0, hzD);',
+                'float hzUp = smoothstep(4.0, 70.0, abs(vHzRel));',
+                'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHzColor, mix(hzScene, min(hzScene, hzLight), hzUp));'
+            ].join('\n');
+            shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nvarying float vHzRel;\nvarying vec3 vHzWorld;\n' +
+                shader.fragmentShader.replace('#include <fog_fragment>', haze);
+            if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
+            root.toonUniforms(shader, null);
+            shader.uniforms.uKeepColors = { value: 1.0 };
+            shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
+        };
+        mat.customProgramCacheKey = function () { return 'painted-map-horizon'; };
+        return mat;
+    }
+
+    function sceneOf() { return root.scene || (root.G && root.G.scene) || root._arcadeScene; }
+    function setPlane(r) {
+        const u = root.surroundMat && root.surroundMat.userData && root.surroundMat.userData.horizonR;
+        if (u) u.value = r;
+    }
+    function clear() {
+        const scene = sceneOf();
+        if (mesh) { if (scene) scene.remove(mesh); if (mesh.parent) mesh.parent.remove(mesh); mesh.geometry.dispose(); }
+        mesh = null;
+        setPlane(0);
+    }
+
+    // the ring's vertices: [x, y, z, rel, sea] for angle i, radius j
+    function vertices(c) {
+        const v = b64ToInt16(c.h), out = [];
+        for (let j = 0; j < c.nr; j++) {
+            const r = radius(c, j), lift = smooth(c.r0, c.r0 + LIFT, r);
+            for (let i = 0; i < c.na; i++) {
+                const t = i * 2 * Math.PI / c.na, x = r * Math.cos(t), z = r * Math.sin(t);
+                const h = v[j * c.na + i] / c.unit, sea = h <= SEA;
+                const rel = ((sea ? 0 : h) - c.zero) * c.scale;
+                let y = rel * lift;
+                if (Math.max(Math.abs(x), Math.abs(z)) < SQUARE) y = HIDE;   // under the plane, which is the ground there
+                out.push([x, y, z, rel, sea ? 1 : 0, h]);
+            }
+        }
+        return out;
+    }
+    function build() {
+        const THREE = root.THREE, scene = sceneOf();
+        clear();
+        if (!THREE || !scene || !cur) return 0;
+        const V = vertices(cur), na = cur.na, P = palette();
+        const pos = [], col = [], rel = [];
+        const tmp = new THREE.Color();
+        const face = function (a, b, c) {
+            const seaN = a[4] + b[4] + c[4], h = (a[5] + b[5] + c[5]) / 3;
+            if (seaN >= 2) tmp.copy(P.sea);
+            else if (seaN === 1 && h < 6) tmp.copy(P.shore);
+            else {
+                tmp.copy(P.low).lerp(P.hill, smooth(15, 120, h)).lerp(P.rock, smooth(250, 900, h));
+            }
+            // a painted variation from face to face
+            const k = 1 + (Math.sin(a[0] * 0.013 + a[2] * 0.017) * 0.5 + Math.sin(a[0] * 0.0041 - a[2] * 0.0057) * 0.5) * (seaN >= 2 ? 0.02 : 0.05);
+            tmp.multiplyScalar(k);
+            [a, b, c].forEach(function (p) { pos.push(p[0], p[1], p[2]); col.push(tmp.r, tmp.g, tmp.b); rel.push(p[3]); });
+        };
+        for (let j = 0; j < cur.nr - 1; j++) for (let i = 0; i < na; i++) {
+            const i2 = (i + 1) % na;
+            const a = V[j * na + i], b = V[j * na + i2], c = V[(j + 1) * na + i], d = V[(j + 1) * na + i2];
+            if (a[1] === HIDE && b[1] === HIDE && c[1] === HIDE && d[1] === HIDE) continue;
+            // the ground faces up: angles grow toward +z (south), so a (inner), b (inner, next angle), c (outer) turn counter-clockwise from above
+            face(a, b, c);
+            face(b, d, c);
+        }
+        if (!pos.length) return 0;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.setAttribute('hzRel', new THREE.Float32BufferAttribute(rel, 1));
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        mesh = new THREE.Mesh(g, material());
+        mesh.name = 'map_horizon';
+        mesh.userData.mapHorizon = true;
+        mesh.frustumCulled = false;
+        mesh.castShadow = false; mesh.receiveShadow = false;
+        mesh.raycast = function () {};   // not picked by the builder's tools
+        mesh.onBeforeRender = function (renderer, sc) {
+            const hz = mat.userData.haze, fog = sc && sc.fog;
+            if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; }
+        };
+        scene.add(mesh);
+        setPlane(SQUARE);
+        return pos.length / 9;
+    }
+
+    // set (plate.horizon, or as saved), or clear with null; builds it when the scene is there
+    function set(s) {
+        cur = clean(s);
+        root._mapHorizon = cur || undefined;   // saved with the course (arcade-save.js theme_data.mapHorizon)
+        if (!cur) { clear(); return null; }
+        let tries = 0;
+        const go = function () {
+            if (sceneOf() && root.THREE) { build(); return; }
+            if (++tries < 60) setTimeout(go, 250);
+        };
+        go();
+        return cur;
+    }
+    // the biome's colours changed: paint it again
+    function refresh() { if (cur && mesh) build(); }
+
+    root.MapHorizon = {
+        set: set, get: function () { return cur; }, build: build, clear: clear, refresh: refresh, clean: clean,
+        mesh: function () { return mesh; }, _vertices: vertices, SQUARE: SQUARE
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
