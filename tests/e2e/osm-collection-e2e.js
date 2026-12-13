@@ -77,7 +77,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     page.on('pageerror', function (e) { errors.push(String(e.message || e)); });
     page.on('dialog', function (d) { d.accept(); });
 
-    const built = function () { return page.waitForFunction(function () { return !!(window._osmImportSummary || window._osmImportError); }, null, { timeout: 180000 }); };
+    const built = function () { return page.waitForFunction(function () { return !!(window._osmImportSummary || window._osmImportError); }, null, { timeout: 420000 }); };   // a plate is built in 1-2.5 min on a CI runner
     const publish = async function (name) {
       return page.evaluate(async function (n) {
         document.getElementById('course-name-input').value = n;
@@ -173,7 +173,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     check('panel offers the rest in one go (16 plates)', /Publicera resten \(16 plattor\)/.test(await page.textContent(SEC + '.coll button.all')));
     await Promise.all([page.waitForURL(/osm_plate=3/, { timeout: 60000 }), page.click(SEC + '.coll button.all')]);
     check('it starts at plate 3, for place 3, as a run', /osm_batch=1/.test(page.url()) && /slot=2/.test(page.url()), page.url());
-    await page.waitForURL(/osm_plate=5/, { timeout: 600000, waitUntil: 'commit' });   // at once: the plate is built while the page loads
+    await page.waitForURL(/osm_plate=5/, { timeout: 900000, waitUntil: 'commit' });   // at once: the plate is built while the page loads
     const after4 = await plateCount(colId);
     check('plates 3 and 4 were built and published into places 3 and 4 without a click', after4 === 4, String(after4));
     await page.waitForSelector('#osm-batch-stop', { timeout: 120000 });
@@ -199,21 +199,21 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     // 8. the next plate fetched while a plate is played, and the next page takes it from there
     await page.goto(BASE + '/arcade.html?v=1&course=' + code1 + '&collection=' + small.id + '&plate=0&autorun=setup', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.waitForFunction(function () { return !!window._nextPlatePreload; }, null, { timeout: 180000 });
+    await page.waitForFunction(function () { return !!window._nextPlatePreload; }, null, { timeout: 420000 });
     const kept = await page.evaluate(function () { return window._nextPlatePreload; });
     check('while plate 1 is played, plate 2 is fetched and kept', kept === true, String(kept));
     await page.goto(BASE + '/arcade.html?v=2&course=' + code2 + '&collection=' + small.id + '&plate=1&autorun=setup', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 180000 });
+    await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 420000 });
     const pre = await page.evaluate(function () { return { pre: window._coursePreloaded || null, holes: (window.courseHoles || []).filter(function (h) { return h && h.flag; }).length }; });
     check('plate 2 loads from what was fetched (not the network) and has its hole', pre.pre === code2 && pre.holes === 1, JSON.stringify(pre));
     const credit = await page.evaluate(function () { const e = document.getElementById('map-attribution'); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.textContent, href: e.querySelector('a') && e.querySelector('a').href, visible: r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none' }; });
     check('a played plate shows the OpenStreetMap credit, linked to its licence', credit && credit.visible && /OpenStreetMap/.test(credit.text) && /openstreetmap\.org\/copyright/.test(credit.href), JSON.stringify(credit));
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'osm-credit-play.png') });
-    await page.waitForFunction(function () { return !!window._nextPlatePreload; }, null, { timeout: 180000 });
+    await page.waitForFunction(function () { return !!window._nextPlatePreload; }, null, { timeout: 420000 });
     check('and plate 3 is fetched in turn', (await page.evaluate(function () { return window._nextPlatePreload; })) === true && smallCodes.length === 3);
     // a builder never takes a fetched course (it may have been changed since): the kept plate 3 is left for the round
     await page.goto(BASE + '/arcade.html?v=3&autorun=edit_build&edit=' + smallCodes[2], { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 180000 });
+    await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 420000 });
     check('the builder loads from the server, not from the preload', (await page.evaluate(function () { return window._coursePreloaded || null; })) === null);
 
     check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
