@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=85"></script>
+<script src="i18n.js?v=86"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -10964,7 +10964,7 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=38"></script>
+<script src="arcade-load.js?v=39"></script>
 <script>
     
     let isFlying = false;
@@ -11721,7 +11721,7 @@
                     "Laddar upp drivern..."
                 ];
                 let rndText = loadingTexts[Math.floor(Math.random() * loadingTexts.length)];
-                pop.innerHTML = `✅ ${(pIdx + 1) * MAX_HOLES} HÅL SPELADE<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
+                pop.innerHTML = `✅ ${(pIdx + 1) * collectionPlateHoles(col)} HÅL SPELADE<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
                 pop.style.opacity = '1';
                 pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
                 
@@ -11800,7 +11800,11 @@
         window.playingHoleIndex = playingHoleIndex;
         teleportToHole(playingHoleIndex);
     }
+    // the holes a plate of collection col has: MAX_HOLES, or 1 for a real course (collections-core.js plate_holes)
+    function collectionPlateHoles(col) { return col && parseInt(col.plate_holes, 10) === 1 ? 1 : MAX_HOLES; }
+    window.collectionPlateHoles = collectionPlateHoles;
     function renderCollectionScorecard(col, tbody) {
+        const per = collectionPlateHoles(col);
         let accumulated = JSON.parse(sessionStorage.getItem('collection_scores_' + col.id) || '[]');
         let totalHoles = parseInt(col.type) || 9;
         
@@ -11815,10 +11819,10 @@
         for(let pi=0; pi<players.length; pi++) globalScores[slotOf(players[pi], pi)] = new Array(totalHoles).fill(null);
         
         accumulated.forEach(acc => {
-            let offset = acc.plateIndex * MAX_HOLES;
+            let offset = acc.plateIndex * per;
             // Pars
             if(acc.platePars) {
-                for(let i=0; i<acc.platePars.length && (offset+i)<totalHoles; i++) globalPars[offset+i] = acc.platePars[i];
+                for(let i=0; i<acc.platePars.length && i<per && (offset+i)<totalHoles; i++) globalPars[offset+i] = acc.platePars[i];
             }
             // Scores
             for(let pi=0; pi<acc.plateScores.length; pi++) {
@@ -11826,7 +11830,7 @@
                 if(!globalScores[seat]) globalScores[seat] = new Array(totalHoles).fill(null);
                 let pScores = acc.plateScores[pi].scores;
                 if(pScores) {
-                    for(let i=0; i<pScores.length && (offset+i)<totalHoles; i++) globalScores[seat][offset+i] = pScores[i];
+                    for(let i=0; i<pScores.length && i<per && (offset+i)<totalHoles; i++) globalScores[seat][offset+i] = pScores[i];
                 }
             }
         });
@@ -11834,14 +11838,14 @@
         // Mix in current plate if we are currently playing it (so it shows live score)
         let pIdx = window._activePlateIndex;
         if(pIdx !== undefined && pIdx !== null) {
-            let offset = pIdx * MAX_HOLES;
-            for(let i=0; i<MAX_HOLES && (offset+i)<totalHoles; i++) {
+            let offset = pIdx * per;
+            for(let i=0; i<per && (offset+i)<totalHoles; i++) {
                 if(courseHoles[i]) globalPars[offset+i] = courseHoles[i].par || 4;
             }
             for(let pi=0; pi<players.length; pi++) {
                 let pl = players[pi];
                 if(pl && pl.scores) {
-                    for(let i=0; i<MAX_HOLES && (offset+i)<totalHoles; i++) {
+                    for(let i=0; i<per && (offset+i)<totalHoles; i++) {
                         if(pl.scores[i] !== null && pl.scores[i] !== undefined) {
                             globalScores[slotOf(pl, pi)][offset+i] = pl.scores[i];
                         }
@@ -20108,7 +20112,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=35"></script>
 <script src="arcade-osm-import.js?v=3"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=7"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=8"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=27"></script>
 <script src="backdrop.js?v=21"></script>

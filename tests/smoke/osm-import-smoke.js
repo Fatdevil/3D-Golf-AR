@@ -81,7 +81,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   };
   // ground probes away from every shape (40 m+), and a point inside each pond
   const probes = [];
-  for (let z = -260; z <= 260; z += 26) for (let x = -260; x <= 260; x += 26) if (!nearShape(x, z, 30)) probes.push({ x: x, z: z });
+  for (let z = -260; z <= 260; z += 13) for (let x = -260; x <= 260; x += 13) if (!nearShape(x, z, 30)) probes.push({ x: x, z: z });
   const pondPts = plate.water.map(function (r) {
     let best = null;
     const xs = r.map(function (p) { return p.x; }), zs = r.map(function (p) { return p.z; });
@@ -97,11 +97,15 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   });
   // the rest of the course on the plate (scenery): a point well inside each of its greens and fairways, read back as that surface
   const scen = plate.scenery || { fairways: [], bunkers: [], greens: [], tees: [] };
+  // a fairway can have bunkers in it (St Andrews' Hell Bunker): the point read is clear of every bunker on the plate
+  const allBunkers = scen.bunkers.map(function (f) { return f.ring; });
+  plate.holes.forEach(function (h) { allBunkers.push.apply(allBunkers, h.bunkers); });
+  const nearBunker = function (x, z) { return allBunkers.some(function (b) { return inPolyN(x, z, b) || b.some(function (p) { return Math.hypot(p.x - x, p.z - z) < 4; }); }); };
   const inner = function (r) {
     let best = null;
     const xs = r.map(function (p) { return p.x; }), zs = r.map(function (p) { return p.z; });
     for (let z = Math.ceil(Math.min.apply(null, zs)); z <= Math.max.apply(null, zs); z += 1) for (let x = Math.ceil(Math.min.apply(null, xs)); x <= Math.max.apply(null, xs); x += 1) {
-      if (!inPolyN(x, z, r)) continue;
+      if (!inPolyN(x, z, r) || nearBunker(x, z)) continue;
       let d = Infinity; r.forEach(function (p, j) { const q = r[(j + 1) % r.length]; const dx = q.x - p.x, dz = q.z - p.z, L = dx * dx + dz * dz; let t = L ? ((x - p.x) * dx + (z - p.z) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); d = Math.min(d, Math.hypot(x - p.x - t * dx, z - p.z - t * dz)); });
       if (!best || d > best.d) best = { x: x, z: z, d: d };
     }

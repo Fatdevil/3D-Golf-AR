@@ -17,8 +17,9 @@
  */
 (function (root) {
     'use strict';
-    const PER_PLATE = 3;
+    const PER_PLATE = 3;   // the holes a plate has, as a player builds one; a real course's collection has one a plate (card.plateHoles)
     let ctx = null;   // { id, slot, card } or null
+    function per(card) { card = card || (ctx && ctx.card); return card && card.plateHoles === 1 ? 1 : PER_PLATE; }
 
     function tr(key, fb) { return (root.t && root.t(key) !== key) ? root.t(key) : fb; }
     function toast(msg, color) { if (typeof root.showBuildToast === 'function') root.showBuildToast(msg, color || '#38bdf8'); }
@@ -55,7 +56,7 @@
 
     // the hole numbers on screen follow the place (topbar, hole menu, maps)
     function applyOffset() {
-        root._holeNumberOffset = ctx ? ctx.slot * PER_PLATE : 0;
+        root._holeNumberOffset = ctx ? ctx.slot * per() : 0;
         if (typeof root.changeHoleTo === 'function' && root.courseHoles) {
             try { root.changeHoleTo(root.currentHoleIndex || 0); } catch (e) { /* the page is still loading */ }
         }
@@ -115,16 +116,16 @@
             inheritFromPlate(card.plates[place - 1].code, place);
         }
         if (!opts.quiet) {
-            const a = place * PER_PLATE + 1;
+            const a = place * per(card) + 1;
             toast(tr('cb_started', '🧩 Platta {p} av {n}: hål {a}–{b}. Publicera så hamnar den på sin plats.')
-                .replace('{p}', place + 1).replace('{n}', card.name || '').replace('{a}', a).replace('{b}', a + PER_PLATE - 1), '#38bdf8');
+                .replace('{p}', place + 1).replace('{n}', card.name || '').replace('{a}', a).replace('{b}', a + per(card) - 1), '#38bdf8');
         }
         return ctx;
     }
     // What the other plates bring: their holes before and after this plate, and the size of the whole course; null without a context
     function others() {
         if (!ctx || !ctx.card) return null;
-        const first = ctx.slot * PER_PLATE + 1, last = first + PER_PLATE - 1;
+        const first = ctx.slot * per() + 1, last = first + per() - 1;
         const sum = function (list) {
             return { par: list.reduce(function (a, h) { return a + h.par; }, 0), length: list.reduce(function (a, h) { return a + (h.length || 0); }, 0), holes: list.length,
                 from: list.length ? list[0].no : 0, to: list.length ? list[list.length - 1].no : 0 };
@@ -162,7 +163,7 @@
             plates = Array.isArray(plates) ? plates.slice() : [];
             const codes = plates.map(function (p) { return String(typeof p === 'string' ? p : p.plate_code).toUpperCase(); });
             if (codes.indexOf(code) >= 0) { await refreshCard(); return true; }   // already there (published again)
-            const room = Math.floor(parseInt(col.type, 10) / PER_PLATE);
+            const room = Math.floor(parseInt(col.type, 10) / (parseInt(col.plate_holes, 10) === 1 ? 1 : PER_PLATE));
             if (plates.length >= room) { toast(tr('cb_no_room', '⚠️ Samlingen är redan full: plattan publicerades men lades inte till.'), '#f59e0b'); return false; }
             const at = Math.min(ctx.slot, plates.length);
             plates.splice(at, 0, { plate_code: code, plate_name: name || '' });
@@ -386,7 +387,7 @@
             if (on) b.onclick = onclick;
             return b;
         };
-        const plateHoles = function (slot) { const f = slot * PER_PLATE + 1; return tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', f + PER_PLATE - 1); };
+        const plateHoles = function (slot) { const n = per(), f = slot * n + 1; return n === 1 ? tr('cb_hole', 'hål {a}').replace('{a}', f) : tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', f + n - 1); };
         const prev = nav.prev
             ? mk('← ' + tr('cb_plate', 'Platta') + ' ' + (nav.prev.slot + 1), tr('cb_open_plate', 'Öppna platta {p} ({h})').replace('{p}', nav.prev.slot + 1).replace('{h}', plateHoles(nav.prev.slot)), function () { go(nav.prev.url); }, true)
             : mk('←', tr('cb_first_plate', 'Det här är den första plattan'), null, false);

@@ -104,6 +104,14 @@ console.log('\n3. Buildern (collection-build.js)');
     check('de andra plattorna: alla 12 hål före, inga efter', o.before.holes === 12 && o.before.from === 1 && o.before.to === 12 && o.after.holes === 0 && o.size === 18 && o.name === 'Sjöbanan', o);
     check('och deras par räknas med i parmixen', o.pars.length === 12 && o.pars.filter(function (p) { return p === 3; }).length === 3, o.pars);
     check('det som sparas med plattan', JSON.stringify(CB.themeData()) === JSON.stringify({ id: 'COL1', slot: 4 }), CB.themeData());
+    // a real course: one hole a plate, so place 5 is hole 5 and the other plates' holes are all but that one
+    const real = Object.assign({ name: 'Old Course' }, C.courseCard('18', [
+      { plate_code: 'A', holes: [hole(4, 340)] }, { plate_code: 'B', holes: [hole(4, 400)] }, { plate_code: 'C', holes: [hole(4, 360)] }, { plate_code: 'D', holes: [hole(4, 430)] }
+    ], { plate_holes: 1 }));
+    return CB.start('col2', 4, { card: real, quiet: true });
+  }).then(function (ctx) {
+    const o = CB.others();
+    check('en riktig bana (1 hål per platta): plats 5 är hål 5 och de 4 plattorna före är hål 1–4', ctx.slot === 4 && win._holeNumberOffset === 4 && o.before.holes === 4 && o.before.to === 4 && o.after.holes === 0, [ctx.slot, win._holeNumberOffset, o.before]);
     CB.clear();
     check('utan samling: inga nummer, inget sparat', win._holeNumberOffset === 0 && CB.others() === null && CB.themeData() === undefined);
     console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll collection card checks passed');

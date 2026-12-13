@@ -1,8 +1,19 @@
-// Rules for a multi-plate collection (a 6, 9 or 18 hole course made of 3-hole plates). Used by server.js; no database in here.
+// Rules for a multi-plate collection (a 6, 9 or 18 hole course made of plates). Used by server.js; no database in here.
+// A plate has 3 holes, as a player builds it. A real course from OpenStreetMap (osm_courses.html) is made of plates of 1 hole each, so
+// every hole lies as it really does with its surroundings: its collection says so (plate_holes = 1; none or anything else is 3).
 'use strict';
 
 const HOLES_PER_PLATE = 3;
+const PLATE_HOLES = [1, 3];
 const TYPES = ['3', '6', '9', '18'];
+
+// the holes a plate of this collection has: 1 for a real course, else 3 (also for every collection saved before plate_holes existed)
+function perPlate(collOrValue) {
+  const v = collOrValue && typeof collOrValue === 'object' ? collOrValue.plate_holes : collOrValue;
+  return parseInt(v, 10) === 1 ? 1 : HOLES_PER_PLATE;
+}
+// the plates a collection of `type` holes has room for
+function roomFor(type, per) { return Math.floor(parseInt(type, 10) / perPlate(per)) || 0; }
 
 // one entry of `plates` is { plate_code, plate_name } (older rows held the bare code)
 function plateCode(p) {
@@ -12,10 +23,10 @@ function plateCode(p) {
 
 // the shape of the plate list, before any database is asked: how many fit, that each has a code, that none is used twice
 // returns { error } or { plates: [{ plate_code, plate_name }] }
-function checkPlateList(type, plates) {
+function checkPlateList(type, plates, per) {
   if (plates === undefined || plates === null) plates = [];
   if (!Array.isArray(plates)) return { error: 'plates must be a list' };
-  const room = Math.floor(parseInt(type, 10) / HOLES_PER_PLATE);
+  const room = roomFor(type, per);
   if (plates.length > room) return { error: 'a ' + type + ' hole course has room for ' + room + ' plates, got ' + plates.length };
   const seen = {};
   const out = [];
@@ -32,7 +43,8 @@ function checkPlateList(type, plates) {
 
 // the plates the database knows about, against the list: every plate must be there, published and a course (not a range)
 // `found` is the rows of courses for those codes: { share_code, name, total_par, hole_count, is_draft, is_range }
-function checkPlatesExist(plates, found) {
+function checkPlatesExist(plates, found, per) {
+  const n = perPlate(per);
   const byCode = {};
   (found || []).forEach(function (c) { byCode[String(c.share_code).toUpperCase()] = c; });
   let totalPar = 0;
@@ -42,24 +54,25 @@ function checkPlatesExist(plates, found) {
     if (!c) return { error: 'plate ' + plates[i].plate_code + ' does not exist' };
     if (c.is_draft === true) return { error: 'plate ' + plates[i].plate_code + ' is not published' };
     if (c.is_range === true) return { error: 'plate ' + plates[i].plate_code + ' is a range, not a course' };
-    // a plate is three holes: a course of one or two would number, add up and rank as a short collection (no count: an old row, taken as 3)
-    if (c.hole_count && c.hole_count !== HOLES_PER_PLATE) return { error: 'plate ' + plates[i].plate_code + ' has ' + c.hole_count + ' holes, a plate has ' + HOLES_PER_PLATE };
-    totalPar += c.total_par || (c.hole_count || HOLES_PER_PLATE) * 4;
+    // a plate is three holes (one in a real course's collection): another count would number, add up and rank wrong (no count: an old row, taken as right)
+    if (c.hole_count && c.hole_count !== n) return { error: 'plate ' + plates[i].plate_code + ' has ' + c.hole_count + ' holes, a plate has ' + n };
+    totalPar += c.total_par || (c.hole_count || n) * 4;
     out.push({ plate_code: plates[i].plate_code, plate_name: c.name || plates[i].plate_name || '' });
   }
   return { plates: out, totalPar: totalPar };
 }
 
-// The holes of all plates of a collection as one list, in the order of the plates, three per plate (a plate with fewer entries is padded with empty
-// holes, one with more is cut): hole n of the collection is hole (n % 3) of plate (n / 3), the same numbering the game uses when it plays them.
-// `holesByPlate` is a list of hole lists (an array or the JSON text of one).
-function combineHoles(holesByPlate) {
+// The holes of all plates of a collection as one list, in the order of the plates, three per plate (one for a real course; a plate with fewer
+// entries is padded with empty holes, one with more is cut): hole n of the collection is hole (n % per) of plate (n / per), the same numbering
+// the game uses when it plays them. `holesByPlate` is a list of hole lists (an array or the JSON text of one).
+function combineHoles(holesByPlate, per) {
+  const n = perPlate(per);
   const out = [];
   (holesByPlate || []).forEach(function (h) {
     let arr = h;
     if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch (e) { arr = []; } }
     if (!Array.isArray(arr)) arr = [];
-    for (let i = 0; i < HOLES_PER_PLATE; i++) out.push(arr[i] && typeof arr[i] === 'object' ? arr[i] : {});
+    for (let i = 0; i < n; i++) out.push(arr[i] && typeof arr[i] === 'object' ? arr[i] : {});
   });
   return out;
 }
@@ -84,11 +97,12 @@ function holeCard(h) {
   return { par: (h && h.par) || 4, length: ok ? Math.round(Math.hypot(flag.x - tee.x, flag.z - tee.z)) : 0 };
 }
 // The scorecard of a collection of `type` holes from its plates in order, each { plate_code, name, holes, theme_data }:
-// { type, room (plates it has room for), filled (plates it has), holes: [{ no, par, length, plate }], plates: [{ code, name, world }],
+// { type, plateHoles (holes a plate has: 3, or 1 for a real course; per), room (plates it has room for), filled (plates it has), holes: [{ no, par, length, plate }], plates: [{ code, name, world }],
 //   front / back (holes 1-9 / 10-18 of an 18 hole course, else null) and total: { par, length, holes } over the holes there are,
 //   worlds: the different worlds of its plates }
-function courseCard(type, plateRows) {
-  const room = Math.floor(parseInt(type, 10) / HOLES_PER_PLATE) || 0;
+function courseCard(type, plateRows, per) {
+  const n = perPlate(per);
+  const room = roomFor(type, n);
   const rows = (plateRows || []).slice(0, room);
   const holes = [], plates = [], worlds = [];
   rows.forEach(function (r, k) {
@@ -98,9 +112,9 @@ function courseCard(type, plateRows) {
     const w = worldOf(r && r.theme_data);
     if (worlds.indexOf(w) < 0) worlds.push(w);
     plates.push({ code: plateCode(r && (r.plate_code || r.share_code)), name: (r && r.name) || '', world: w });
-    for (let i = 0; i < HOLES_PER_PLATE; i++) {
+    for (let i = 0; i < n; i++) {
       const c = holeCard(arr[i]);
-      holes.push({ no: k * HOLES_PER_PLATE + i + 1, par: c.par, length: c.length, plate: k });
+      holes.push({ no: k * n + i + 1, par: c.par, length: c.length, plate: k });
     }
   });
   const sum = function (from, to) {
@@ -109,7 +123,7 @@ function courseCard(type, plateRows) {
   };
   const eighteen = parseInt(type, 10) === 18;
   return {
-    type: String(type), room: room, filled: rows.length, holes: holes, plates: plates, worlds: worlds,
+    type: String(type), plateHoles: n, room: room, filled: rows.length, holes: holes, plates: plates, worlds: worlds,
     front: eighteen ? sum(1, 9) : null, back: eighteen ? sum(10, 18) : null, total: sum(1, 1e9)
   };
 }
@@ -119,4 +133,4 @@ function parTargets(n) {
   return { 3: short, 4: Math.max(0, n - short - long), 5: long };
 }
 
-module.exports = { HOLES_PER_PLATE, TYPES, plateCode, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, courseCard, parTargets };
+module.exports = { HOLES_PER_PLATE, PLATE_HOLES, TYPES, perPlate, roomFor, plateCode, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, courseCard, parTargets };

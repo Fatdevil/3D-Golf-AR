@@ -495,6 +495,31 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     r = await api('POST', '/api/collections', { name: 'Nian', author: 'Test', type: '9', plates: [plate(A), plate(B), plate(C)] }, owner);
     if (r.json.id) madeCollections.push(r.json.id);
     check('three plates fit a 9 hole course (total par 11 + 12 + 10)', r.status === 200 && (await pool.query('SELECT total_par FROM course_collections WHERE id = $1', [r.json.id])).rows[0].total_par === 33, JSON.stringify(r));
+    // a real course: one hole a plate (plate_holes 1), three plates in a 3 hole course; a player's 3 hole plate does not fit it
+    for (const k of ['O1', 'O2', 'O3', 'O4']) {
+      await pool.query("INSERT INTO courses (share_code, name, author, holes, is_draft, is_range, owner_id, hole_count, total_par) VALUES ($1,$2,'t',$3::jsonb,false,false,$4,1,4)",
+        [tag + '-' + k, 'Hål ' + k, holesOf([350]), owner]);
+    }
+    const O = function (k) { return tag + '-' + k; };
+    r = await api('POST', '/api/collections', { name: 'Riktig', author: 'Test', type: '3', plate_holes: 1, plates: [plate(O('O1')), plate(O('O2'))] }, owner);
+    const realId = r.json.id; if (realId) madeCollections.push(realId);
+    const realRow = realId ? (await pool.query('SELECT plate_holes, total_par, stroke_index FROM course_collections WHERE id = $1', [realId])).rows[0] : null;
+    check('a real course (plate_holes 1) takes 1 hole plates and keeps plate_holes; total par 4 + 4; stroke index of its 2 holes', r.status === 200 && realRow && realRow.plate_holes === 1 && realRow.total_par === 8 && Array.isArray(realRow.stroke_index) && realRow.stroke_index.length === 2, JSON.stringify([r, realRow]));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(A)] }, owner);
+    check('a player\'s 3 hole plate is refused in it (400), also when the save does not send plate_holes', r.status === 400 && /has 3 holes, a plate has 1/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', plate_holes: 3, expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(O('O3'))] }, owner);
+    check('the third 1 hole plate fits, and a save cannot change plate_holes once the collection exists', r.status === 200 && (await pool.query('SELECT plate_holes FROM course_collections WHERE id = $1', [realId])).rows[0].plate_holes === 1, JSON.stringify(r));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(O('O3')), plate(O('O4'))] }, owner);
+    check('a fourth does not (room for 3)', r.status === 400 && /room for 3/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('GET', '/api/collections/' + realId + '/card');
+    check('its card numbers the holes 1, 2, 3 from plates 1, 2, 3 and says 1 hole a plate', r.status === 200 && r.json.plateHoles === 1 && r.json.room === 3 && r.json.holes.map(h => h.no + ':' + h.plate).join() === '1:0,2:1,3:2', JSON.stringify(r.json));
+    r = await api('GET', '/api/collections/' + realId + '/leaderboard');
+    check('its leaderboard needs all 3 plates', r.status === 200 && r.json.needed === 3, JSON.stringify(r.json));
+    r = await api('POST', '/api/collections', { name: 'Fel', author: 'Test', type: '3', plate_holes: 2, plates: [] }, owner);
+    check('plate_holes other than 1 or 3 is refused (400)', r.status === 400 && /plate_holes/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('POST', '/api/collections', { name: 'Vanlig', author: 'Test', type: '6', plates: [plate(O('O1'))] }, owner);
+    if (r.json.id) madeCollections.push(r.json.id);
+    check('and an ordinary collection (no plate_holes) still refuses a 1 hole plate', r.status === 400 && /has 1 holes, a plate has 3/.test(r.json.error || ''), JSON.stringify(r));
     r = await api('POST', '/api/collections', { name: 'Fel', author: 'Test', type: '7', plates: [] }, owner);
     check('a type other than 3, 6, 9, 18 is still refused', r.status === 400);
   } catch (e) {

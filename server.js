@@ -222,6 +222,8 @@ async function initDB() {
             await pool.query(`ALTER TABLE course_collections ADD COLUMN IF NOT EXISTS stroke_index JSONB;`);
             await pool.query(`ALTER TABLE course_collections ADD COLUMN IF NOT EXISTS course_rating DECIMAL(4,1);`);
             await pool.query(`ALTER TABLE course_collections ADD COLUMN IF NOT EXISTS slope_rating INT;`);
+            // the holes a plate of the collection has: NULL (3, as a player builds a plate) or 1 (a real course: one hole a plate, collections-core.js)
+            await pool.query(`ALTER TABLE course_collections ADD COLUMN IF NOT EXISTS plate_holes SMALLINT;`);
         } catch(e) {}
 
         // Migration for existing course_records without tournament_id
@@ -867,7 +869,7 @@ app.post('/api/courses/:code/results', requireDB, optionalAuth, async (req, res)
         const collId = stats && typeof stats.collection_id === 'string' && /^[A-Za-z0-9]{1,20}$/.test(stats.collection_id) ? stats.collection_id.toUpperCase() : null;
         const collRoundId = stats && typeof stats.collection_round_id === 'string' && stats.collection_round_id.length <= 64 ? stats.collection_round_id : null;
         if (collId && collRoundId) {
-            const cr = await pool.query('SELECT id, name, type, plates, course_rating, slope_rating FROM course_collections WHERE id = $1', [collId]);
+            const cr = await pool.query('SELECT id, name, type, plates, plate_holes, course_rating, slope_rating FROM course_collections WHERE id = $1', [collId]);
             if (cr.rows.length > 0) {
                 const cp = (typeof cr.rows[0].plates === 'string' ? JSON.parse(cr.rows[0].plates) : cr.rows[0].plates) || [];
                 if (cp.map(collectionsCore.plateCode).indexOf(code) >= 0) coll = await ensureCollectionRatings(pool, cr.rows[0]);
@@ -1099,11 +1101,12 @@ function calculateStrokeIndex(holes) {
     return si;
 }
 
-// Stroke index and ratings of a collection: its plates' holes as one course (three per plate, in the order of the plates).
-// `plateRows` are courses rows ({ holes, total_par, hole_count }) in plate order.
-function collectionRatings(plateRows) {
-    const holes = collectionsCore.combineHoles(plateRows.map(function (r) { return r.holes; }));
-    const totalPar = plateRows.reduce(function (sum, r) { return sum + (r.total_par || (r.hole_count || collectionsCore.HOLES_PER_PLATE) * 4); }, 0);
+// Stroke index and ratings of a collection: its plates' holes as one course (three per plate, one for a real course, in the order of the plates).
+// `plateRows` are courses rows ({ holes, total_par, hole_count }) in plate order; `per` the collection (or its plate_holes).
+function collectionRatings(plateRows, per) {
+    const n = collectionsCore.perPlate(per);
+    const holes = collectionsCore.combineHoles(plateRows.map(function (r) { return r.holes; }), n);
+    const totalPar = plateRows.reduce(function (sum, r) { return sum + (r.total_par || (r.hole_count || n) * 4); }, 0);
     return {
         stroke_index: calculateStrokeIndex(holes),
         course_rating: calculateCourseRating(holes, totalPar),
@@ -1131,7 +1134,7 @@ async function collectionGoRecords(db, coll, collId, roundId, userId, seat) {
 }
 
 async function finalizeCollectionRound(db, coll, collId, roundId, userId, seat) {
-    const need = Math.floor(parseInt(coll.type, 10) / collectionsCore.HOLES_PER_PLATE);
+    const need = collectionsCore.roomFor(coll.type, coll);
     const keys = [collId, roundId, userId, seat, null];
     const go = await collectionGoRecords(db, coll, collId, roundId, userId, seat);
     const codes = go.codes, done = { rows: go.rows };
@@ -1178,7 +1181,7 @@ async function ensureCollectionRatings(db, coll) {
     if (!Array.isArray(plates) || plates.length === 0) return coll;
     const rows = await loadPlateRows(db, plates.map(collectionsCore.plateCode));
     if (rows.length === 0) return coll;
-    const r = collectionRatings(rows);
+    const r = collectionRatings(rows, coll);
     await db.query('UPDATE course_collections SET stroke_index=$1, course_rating=$2, slope_rating=$3 WHERE id=$4 AND course_rating IS NULL',
         [JSON.stringify(r.stroke_index), r.course_rating, r.slope_rating, coll.id]);
     coll.stroke_index = r.stroke_index; coll.course_rating = r.course_rating; coll.slope_rating = r.slope_rating;
@@ -1197,11 +1200,11 @@ async function refreshCollectionsOf(db, plateCode) {
     for (const c of cols.rows) {
         // The collection's row is locked before its plates are read: two plates of it that are published at the same moment take turns, and the second
         // reads the first one's new holes (its transaction has committed by the time the lock is given), so the last write is never a mix of old and new.
-        const locked = await db.query('SELECT id, plates FROM course_collections WHERE id = $1 FOR UPDATE', [c.id]);
+        const locked = await db.query('SELECT id, plates, plate_holes FROM course_collections WHERE id = $1 FOR UPDATE', [c.id]);
         if (locked.rows.length === 0) continue;   // deleted while waiting
         const plates = (typeof locked.rows[0].plates === 'string' ? JSON.parse(locked.rows[0].plates) : locked.rows[0].plates) || [];
         const rows = await loadPlateRows(db, plates.map(collectionsCore.plateCode));
-        const r = collectionRatings(rows);
+        const r = collectionRatings(rows, locked.rows[0]);
         await db.query('UPDATE course_collections SET stroke_index=$1, course_rating=$2, slope_rating=$3, total_par=$4 WHERE id=$5',
             [JSON.stringify(r.stroke_index), r.course_rating, r.slope_rating, r.total_par, c.id]);
     }
@@ -1414,7 +1417,7 @@ app.delete('/api/courses/:code', requireDB, authMiddleware, async (req, res) => 
 app.get('/api/collections', requireDB, optionalAuth, async (req, res) => {
     try {
         const typeFilter = req.query.type; // '3','6','9','18' or undefined
-        let query = `SELECT id, name, author, type, plates, total_par, cover_image, owner_id, created_at FROM course_collections`;
+        let query = `SELECT id, name, author, type, plates, plate_holes, total_par, cover_image, owner_id, created_at FROM course_collections`;
         let params = [];
         if (typeFilter) {
             query += ' WHERE type = $1';
@@ -1454,7 +1457,7 @@ app.get('/api/collections/:id', requireDB, optionalAuth, async (req, res) => {
 // build page and for the builder that builds one of its plates (collections-core.js courseCard). Only published plates are in a collection.
 app.get('/api/collections/:id/card', requireDB, optionalAuth, async (req, res) => {
     try {
-        const result = await pool.query('SELECT id, name, type, plates FROM course_collections WHERE id = $1', [req.params.id.toUpperCase()]);
+        const result = await pool.query('SELECT id, name, type, plates, plate_holes FROM course_collections WHERE id = $1', [req.params.id.toUpperCase()]);
         if (result.rows.length === 0) return res.status(404).json({ error: 'Collection not found' });
         const col = result.rows[0];
         let plates = col.plates;
@@ -1466,7 +1469,7 @@ app.get('/api/collections/:id/card', requireDB, optionalAuth, async (req, res) =
             rows.rows.forEach(r => { byCode[String(r.share_code).toUpperCase()] = r; });
         }
         const ordered = codes.map(c => Object.assign({ plate_code: c }, byCode[c] || {}));
-        res.json(Object.assign({ id: col.id, name: col.name }, collectionsCore.courseCard(col.type, ordered)));
+        res.json(Object.assign({ id: col.id, name: col.name }, collectionsCore.courseCard(col.type, ordered, col)));
     } catch (err) {
         console.error('Collection card error:', err);
         res.status(500).json({ error: 'Database error' });
@@ -1478,19 +1481,20 @@ app.get('/api/collections/:id/card', requireDB, optionalAuth, async (req, res) =
 // new holes are what get read), and a publish that comes after waits for this save, then finds the collection and brings it up to date.
 async function saveCollection(db, req, shape) {
     const { id, name, author, type, cover_image } = req.body;
+    const per = shape.per;   // the holes a plate has (the collection's own once it exists, see the route)
     let cleanPlates = shape.plates, totalPar = null, ratings = { stroke_index: null, course_rating: null, slope_rating: null };
     if (cleanPlates.length > 0) {
         const found = await db.query(
             `SELECT share_code, name, holes, total_par, hole_count, COALESCE(is_draft, false) AS is_draft, COALESCE(is_range, false) AS is_range
              FROM courses WHERE share_code = ANY($1) FOR SHARE`, [cleanPlates.map(p => p.plate_code)]
         );
-        const exist = collectionsCore.checkPlatesExist(cleanPlates, found.rows);
+        const exist = collectionsCore.checkPlatesExist(cleanPlates, found.rows, per);
         if (exist.error) return { status: 400, body: { error: exist.error } };
         cleanPlates = exist.plates;
         totalPar = exist.totalPar; // worked out from the plates themselves, not from what the page says
         const byCode = {};
         found.rows.forEach(r => { byCode[r.share_code.toUpperCase()] = r; });
-        ratings = collectionRatings(cleanPlates.map(p => byCode[p.plate_code]));   // the stroke index and ratings of all its holes together
+        ratings = collectionRatings(cleanPlates.map(p => byCode[p.plate_code]), per);   // the stroke index and ratings of all its holes together
     }
 
     if (id) {
@@ -1513,9 +1517,9 @@ async function saveCollection(db, req, shape) {
     // Create new
     const newId = Math.random().toString(36).substring(2, 8).toUpperCase();
     await db.query(
-        `INSERT INTO course_collections (id, name, author, type, plates, total_par, cover_image, owner_id, stroke_index, course_rating, slope_rating) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        `INSERT INTO course_collections (id, name, author, type, plates, total_par, cover_image, owner_id, stroke_index, course_rating, slope_rating, plate_holes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [newId, name || 'My Course', author || 'Anonymous', type, JSON.stringify(cleanPlates), totalPar, cover_image || null, req.userId || null,
-         ratings.stroke_index ? JSON.stringify(ratings.stroke_index) : null, ratings.course_rating, ratings.slope_rating]
+         ratings.stroke_index ? JSON.stringify(ratings.stroke_index) : null, ratings.course_rating, ratings.slope_rating, per === 1 ? 1 : null]
     );
     return { status: 200, body: { success: true, id: newId } };
 }
@@ -1530,11 +1534,22 @@ app.post('/api/collections', requireDB, optionalAuth, async (req, res) => {
             return res.status(400).json({ error: 'type must be 3, 6, 9, or 18' });
         }
 
-        // the plates are checked here, not trusted from the page: how many fit, that none is used twice, that each is a published course
-        const shape = collectionsCore.checkPlateList(type, plates);
-        if (shape.error) return res.status(400).json({ error: shape.error });
-
+        // the holes a plate has: chosen when the collection is made (plate_holes 1 for a real course, else 3) and kept after that,
+        // whatever a later save sends
+        const asked = req.body.plate_holes;
+        if (asked !== undefined && asked !== null && collectionsCore.PLATE_HOLES.indexOf(parseInt(asked, 10)) < 0) return res.status(400).json({ error: 'plate_holes must be 1 or 3' });
         db = await pool.connect();
+        let per = collectionsCore.perPlate(asked);
+        if (req.body.id) {
+            const had = await db.query('SELECT plate_holes FROM course_collections WHERE id = $1', [String(req.body.id).toUpperCase()]);
+            if (had.rows.length > 0) per = collectionsCore.perPlate(had.rows[0].plate_holes);
+        }
+
+        // the plates are checked here, not trusted from the page: how many fit, that none is used twice, that each is a published course
+        const shape = collectionsCore.checkPlateList(type, plates, per);
+        if (shape.error) return res.status(400).json({ error: shape.error });
+        shape.per = per;
+
         await db.query('BEGIN');
         const out = await saveCollection(db, req, shape);
         await db.query(out.status === 200 ? 'COMMIT' : 'ROLLBACK');
@@ -1552,11 +1567,11 @@ app.post('/api/collections', requireDB, optionalAuth, async (req, res) => {
 // A round that stopped after two of three plates is not a result of the collection.
 app.get('/api/collections/:id/leaderboard', requireDB, optionalAuth, async (req, res) => {
     try {
-        const col = await pool.query('SELECT id, type, plates FROM course_collections WHERE id = $1', [req.params.id.toUpperCase()]);
+        const col = await pool.query('SELECT id, type, plates, plate_holes FROM course_collections WHERE id = $1', [req.params.id.toUpperCase()]);
         if (col.rows.length === 0) return res.status(404).json({ error: 'Collection not found' });
         const plates = (typeof col.rows[0].plates === 'string' ? JSON.parse(col.rows[0].plates) : col.rows[0].plates) || [];
         const codes = plates.map(collectionsCore.plateCode);
-        const need = Math.floor(parseInt(col.rows[0].type, 10) / collectionsCore.HOLES_PER_PLATE);
+        const need = collectionsCore.roomFor(col.rows[0].type, col.rows[0]);
         // an unfinished collection (fewer plates than the type has room for) has no results yet
         if (codes.length === 0 || codes.length !== need) return res.json({ leaderboard: [], plates: codes.length, needed: need });
         // one record per plate and player in a round (a plate that was sent twice counts once: the latest). A player is the seat in the

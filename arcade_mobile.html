@@ -348,8 +348,9 @@
                 } catch (e) { /* no storage: the plates are played as the collection is now */ }
                 if (collection && plateIndex >= collection.plates.length) { collection = null; plateIndex = 0; }
             }
-            const holeOffset = collection ? plateIndex * HOLES_PER_PLATE : 0;
-            const totalHoles = collection ? (parseInt(collection.type, 10) || collection.plates.length * HOLES_PER_PLATE) : 0;
+            const perPlate = collection && parseInt(collection.plate_holes, 10) === 1 ? 1 : HOLES_PER_PLATE;   // a real course: one hole a plate
+            const holeOffset = collection ? plateIndex * perPlate : 0;
+            const totalHoles = collection ? (parseInt(collection.type, 10) || collection.plates.length * perPlate) : 0;
             const lastPlate = !collection || plateIndex + 1 >= collection.plates.length;
 
             let coursePayload = null;

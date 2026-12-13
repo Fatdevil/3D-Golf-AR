@@ -1060,7 +1060,7 @@
                                 } else {
                                 window._collectionScores = JSON.parse(sessionStorage.getItem('collection_scores_' + roundKey) || '[]');
                                 // Override displayed hole numbers based on plate position
-                                window._holeNumberOffset = plateIndex * MAX_HOLES;
+                                window._holeNumberOffset = plateIndex * (parseInt(colRes.plate_holes, 10) === 1 ? 1 : MAX_HOLES);   // a real course: one hole a plate
                                 // Plate 2 and on: the players of the round come along (the page started over with one player)
                                 try {
                                     let roster = JSON.parse(sessionStorage.getItem('collection_roster_' + roundKey) || 'null');
