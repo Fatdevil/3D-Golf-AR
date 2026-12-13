@@ -30,18 +30,20 @@
     // materials (painted on the walls): 0 stone, 1 harling or render, 2 brick, 3 boards, 4 sheet metal
     const PAL = {
         north: {
-            stone: ['#d4b98b', '#c9ad80', '#bea47c', '#cfb791', '#b8a68b', '#c3b49a'],
-            render: ['#eee8da', '#e6dfcd', '#f1ebdf', '#ddd4c0', '#e9dcc0'],
-            brick: ['#a95d45', '#9c5440', '#b2684c'],
-            slate: ['#56657b', '#4f5d72', '#5f6c82', '#53617a'],
-            tiles: ['#b05b3e', '#a5533a', '#bb6646'],
+            // honey and ochre sandstone, grey and rose-grey stone; harling in the colours of a Fife town (cream, butter, pale pink,
+            // pale blue, sage, white); slate blue-grey, purple-grey and green-grey; orange pantiles
+            stone: ['#d9b77e', '#cfa96f', '#c4a274', '#d3b994', '#b9b0a0', '#c9a690', '#bfa98a', '#d6c09a'],
+            render: ['#f1ead8', '#f0e2bd', '#ecd5c8', '#d6e0e4', '#d7dfc4', '#efe0aa', '#e8d2b4', '#f4efe6', '#dccbd4', '#c9d8d2'],
+            brick: ['#a95d45', '#9c5440', '#b2684c', '#a66a4e'],
+            slate: ['#56657b', '#4f5d72', '#615d72', '#5a6862', '#535f78', '#666e80'],
+            tiles: ['#c06a40', '#b05b3e', '#bb7046'],
             flat: ['#8f8d87', '#97958e', '#85847f'],
             shed: ['#8e3e31', '#6f7a5e', '#7a5c44', '#5d6a72'],
             metal: ['#8f99a3', '#9aa39a', '#7f8c99']
         },
         south: {
-            stone: ['#dcc39a', '#d2b78c', '#e0cba6'],
-            render: ['#f6f0e4', '#f2e9d7', '#f8f3ea', '#ecdfc5', '#f4e6c8'],
+            stone: ['#dcc39a', '#d2b78c', '#e0cba6', '#d9b48a'],
+            render: ['#f6f0e4', '#f2e9d7', '#f8f3ea', '#f3e3c0', '#f4e6c8', '#f1dcc8', '#f2ead0', '#e9e4d6'],
             brick: ['#b86a4a', '#ad6045'],
             slate: ['#c4653f', '#b7593a', '#cb7350', '#ad532f'],
             tiles: ['#c4653f', '#b7593a', '#cb7350'],
@@ -163,6 +165,10 @@
         const out = { mat: mat, wall: new THREE.Color(wall), roof: new THREE.Color(roof), flat: new THREE.Color(pick(pal.flat, r())), trim: new THREE.Color(TRIM[reg]), region: reg };
         if (b.wallColor) { out.wall = b.wallColor.clone(); if (out.mat === 0 || out.mat === 2) out.mat = 1; }
         if (b.roofColor) { out.roof = b.roofColor.clone(); out.flat = b.roofColor.clone(); }
+        // each house its own shade of its colours, as a painter mixes them anew for each (hue, saturation, lightness)
+        out.wall.offsetHSL((r() - 0.5) * 0.035, (r() - 0.35) * 0.12, (r() - 0.5) * 0.07);
+        out.roof.offsetHSL((r() - 0.5) * 0.05, (r() - 0.3) * 0.12, (r() - 0.5) * 0.08);
+        out.flat.offsetHSL((r() - 0.5) * 0.04, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
         return out;
     }
 
@@ -222,7 +228,7 @@
         const tris = THREE.ShapeUtils.triangulateShape(contour, []);
         const roofY = wallTop > top ? top + 0.05 : top;
         const fc = b.roofColor ? lk.flat : (kind === K.SHED || kind === K.WORKS ? lk.roof : lk.flat);
-        tris.forEach(function (t) { sink.tri([ring[t[0]].x, roofY, ring[t[0]].z], [ring[t[1]].x, roofY, ring[t[1]].z], [ring[t[2]].x, roofY, ring[t[2]].z], fc, [0, 1, 0], [[ring[t[0]].x, ring[t[0]].z, 0, -2], [ring[t[1]].x, ring[t[1]].z, 0, -2], [ring[t[2]].x, ring[t[2]].z, 0, -2]], null, [0, 0, 0]); });
+        tris.forEach(function (t) { sink.tri([ring[t[0]].x, roofY, ring[t[0]].z], [ring[t[1]].x, roofY, ring[t[1]].z], [ring[t[2]].x, roofY, ring[t[2]].z], fc, [0, 1, 0], [[ring[t[0]].x, ring[t[0]].z, 0, -2], [ring[t[1]].x, ring[t[1]].z, 0, -2], [ring[t[2]].x, ring[t[2]].z, 0, -2]], [kind, 0, hash(ring[0].x, ring[0].z), 0], [0, 0, 0]); });
         if (wallTop <= top) return;
         // the parapet: its inside and its coping (a band of lighter stone)
         const inner = offsetRing(ring, -COPING, ccw), cop = lk.wall.clone().lerp(lk.trim, 0.45).multiplyScalar(0.98), ins = lk.wall.clone().multiplyScalar(0.86);
@@ -262,6 +268,7 @@
         const nseg = row ? Math.max(2, Math.round(L / 7)) : 1;
         const roofs = [];
         for (let i = 0; i < nseg; i++) { const t = lk.roof.clone(); if (nseg > 1) t.multiplyScalar(0.94 + r() * 0.12); roofs.push(t); }
+        const rst = [kind, lk.mat, seed, 0];
         const slate = function (u, v, y, vEave) { return [u, Math.abs(v - vEave) * Math.sqrt(1 + k * k), 0, -1]; };
         // the two slopes (a hipped roof's run between its hips), house by house along a row
         const sideOut = function (sg) { const d = P(0, sg, 0); return [d[0], 1, d[2]]; };
@@ -271,14 +278,14 @@
             [[v0, -1], [v1, 1]].forEach(function (sd) {
                 const ve = sd[0];
                 sink.quad(P(a0, ve, eaveY), P(a1, ve, eaveY), P(ra1, vm, ridge), P(ra0, vm, ridge), roofs[i], sideOut(sd[1]),
-                    [slate(a0, ve, eaveY, ve), slate(a1, ve, eaveY, ve), slate(ra1, vm, ridge, ve), slate(ra0, vm, ridge, ve)]);
+                    [slate(a0, ve, eaveY, ve), slate(a1, ve, eaveY, ve), slate(ra1, vm, ridge, ve), slate(ra0, vm, ridge, ve)], rst);
             });
         }
         const endOut = function (sg) { const d = P(sg, 0, 0); return [d[0], 0.25, d[2]]; };
         if (hipped) {
             const hs = function (u, v, y, uE) { return [v, Math.abs(u - uE) * Math.sqrt(1 + k * k), 0, -1]; };
-            sink.tri(P(ua, v0, eaveY), P(ua, v1, eaveY), P(ua + hip, vm, ridge), roofs[0], endOut(-1), [hs(ua, v0, 0, ua), hs(ua, v1, 0, ua), hs(ua + hip, vm, 0, ua)]);
-            sink.tri(P(ub, v0, eaveY), P(ub, v1, eaveY), P(ub - hip, vm, ridge), roofs[nseg - 1], endOut(1), [hs(ub, v0, 0, ub), hs(ub, v1, 0, ub), hs(ub - hip, vm, 0, ub)]);
+            sink.tri(P(ua, v0, eaveY), P(ua, v1, eaveY), P(ua + hip, vm, ridge), roofs[0], endOut(-1), [hs(ua, v0, 0, ua), hs(ua, v1, 0, ua), hs(ua + hip, vm, 0, ua)], rst);
+            sink.tri(P(ub, v0, eaveY), P(ub, v1, eaveY), P(ub - hip, vm, ridge), roofs[nseg - 1], endOut(1), [hs(ub, v0, 0, ub), hs(ub, v1, 0, ub), hs(ub - hip, vm, 0, ub)], rst);
         } else {
             // the gables: wall up to the roof, inside the walls' line
             [[bx.u0, -1], [bx.u1, 1]].forEach(function (g) {
@@ -348,6 +355,21 @@
     let mat = null;
     const FACADE_GLSL = `
 float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// value noise (smooth), for the painted patches and strokes
+float hkN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hkH(i), hkH(i + vec2(1.0, 0.0)), f.x), mix(hkH(i + vec2(0.0, 1.0)), hkH(i + vec2(1.0, 1.0)), f.x), f.y); }
+// a painter's broken colour: large soft patches, warmer and cooler, and short strokes along dir
+vec3 hkPaint(vec3 c, vec2 p, float seed, vec2 dir, float near) {
+    vec2 q = p + vec2(seed * 41.0, seed * 17.0);
+    float big = hkN(q * 0.16), warm = hkN(q * 0.11 + 7.3);
+    c *= 0.9 + big * 0.2;
+    c = mix(c, c * vec3(1.07, 1.0, 0.88), smoothstep(0.45, 0.9, warm) * 0.8);
+    c = mix(c, c * vec3(0.9, 0.97, 1.08), (1.0 - smoothstep(0.1, 0.5, warm)) * 0.7);
+    vec2 sp = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
+    float stroke = hkN(sp * vec2(0.9, 5.5)) - 0.5;
+    c *= 1.0 + stroke * 0.12 * near;
+    return c;
+}
 `;
     function material() {
         if (mat) return mat;
@@ -366,7 +388,7 @@ float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
             shader.uniforms.uKeepColors = { value: 1.0 };
             shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
         };
-        mat.customProgramCacheKey = function () { return 'painted-houses-3'; };
+        mat.customProgramCacheKey = function () { return 'painted-houses-4'; };
         return mat;
     }
 
@@ -410,6 +432,10 @@ float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
             float fx = fract(s / 0.3);
             col *= 0.94 + 0.08 * smoothstep(0.3, 0.5, abs(fx - 0.5) * 2.0) * mid;
         }
+        // painted: patches warm and cool, strokes, light at the top and darker at the foot (as a painter lights a wall)
+        col = hkPaint(col, vec2(s, h), seed, normalize(vec2(1.0, 0.35)), mid);
+        col *= mix(0.84, 1.05, smoothstep(-0.3, max(E, 3.0) * 0.9, h));
+        col = mix(col, col * vec3(0.86, 0.9, 1.0), (1.0 - smoothstep(0.0, 0.7, E - h)) * step(h, E) * 0.6);   // the eaves' shade
         // corner stones (not on boards or sheet)
         float corner = min(cS > 0.5 ? s : 99.0, cE > 0.5 ? L - s : 99.0);
         if (mt < 2.5 && kind != 7.0 && L > 3.0 && h < E) {
@@ -455,10 +481,12 @@ float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
                 float rx = arch > 0.0 ? length(vec2(fx, arch)) : ax;
                 bool inWin = rx < w * 0.5 && gy > 0.0 && gy < hh;
                 bool inFrame = rx < w * 0.5 + frame && gy > -frame && gy < hh + frame;
-                vec3 trim = vec3(0.95, 0.93, 0.88);
+                float tc = hkH(vec2(seed * 53.0, 2.0));
+                vec3 trim = tc < 0.55 ? vec3(0.95, 0.93, 0.88) : (tc < 0.72 ? vec3(0.93, 0.88, 0.76) : (tc < 0.86 ? vec3(0.55, 0.63, 0.52) : vec3(0.2, 0.24, 0.27)));
                 if (isDoor) {
                     float dc = hkH(vec2(seg + 11.0, seed * 31.0));
-                    vec3 dcol = dc < 0.2 ? vec3(0.49, 0.17, 0.16) : (dc < 0.4 ? vec3(0.18, 0.36, 0.28) : (dc < 0.6 ? vec3(0.18, 0.27, 0.42) : (dc < 0.8 ? vec3(0.78, 0.62, 0.24) : vec3(0.22, 0.22, 0.24))));
+                    vec3 dcol = dc < 0.14 ? vec3(0.55, 0.16, 0.15) : (dc < 0.28 ? vec3(0.16, 0.38, 0.3) : (dc < 0.42 ? vec3(0.17, 0.27, 0.46) : (dc < 0.54 ? vec3(0.82, 0.64, 0.24)
+                        : (dc < 0.64 ? vec3(0.2, 0.47, 0.5) : (dc < 0.74 ? vec3(0.42, 0.2, 0.32) : (dc < 0.84 ? vec3(0.76, 0.38, 0.18) : vec3(0.22, 0.22, 0.24)))))));
                     if (inWin) {
                         vec3 d = dcol;
                         float px = abs(fract(fx / (w * 0.5) * 0.5 + 0.5) - 0.5);
@@ -472,6 +500,10 @@ float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
                         float t = clamp(gy / hh, 0.0, 1.0);
                         vec3 glass = mix(vec3(0.27, 0.34, 0.43), vec3(0.64, 0.74, 0.82), t);
                         glass += 0.07 * step(fract((fx * 0.8 + gy) * 0.9), 0.16);   // the sky's sheen
+                        // some windows with their curtains drawn a little (warm), each window its own reflection
+                        float wid = hkH(vec2(bi + seg * 13.0, fl + seed * 29.0));
+                        glass *= 0.88 + wid * 0.24;
+                        if (wid > 0.72) glass = mix(glass, vec3(0.86, 0.74, 0.58), (1.0 - smoothstep(0.0, 0.06, w * 0.5 - ax - 0.18)) * 0.85);
                         glass *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.14, hh - gy));   // the reveal's shade under the head
                         // glazing bars: a sash's middle rail and a middle bar; a clubhouse's two; a church's lead
                         float bar = 0.0;
@@ -503,13 +535,21 @@ float hkH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); 
         col *= mix(1.0, 0.9 + hkH(vec2(floor(vWallUv.x / 0.45 + mod(rowi, 2.0) * 0.5), rowi)) * 0.16, fine);
         col *= 1.0 - (1.0 - smoothstep(0.0, 0.14, fy)) * 0.2 * fine;
         col *= 1.0 - (1.0 - smoothstep(0.0, 0.06, min(fx, 1.0 - fx))) * 0.1 * fine;
+        float rseed = floor(vStyle.z * 997.0 + 0.5) / 997.0;
+        col = hkPaint(col, vWallUv.xy, rseed, vec2(0.0, 1.0), mid);
+        // lichen and moss in patches, most near the eaves (where the water runs); lighter toward the ridge (the sky on it)
+        float moss = smoothstep(0.58, 0.8, hkN(vWallUv.xy * 0.45 + rseed * 23.0)) * (1.0 - smoothstep(0.5, 3.5, vWallUv.y));
+        col = mix(col, vec3(0.52, 0.55, 0.32), moss * 0.35);
+        col *= 0.92 + 0.14 * smoothstep(0.0, 5.0, vWallUv.y);
     } else if (vWallUv.w < -1.5) {
-        col *= 1.0 + (hkH(floor(vWallUv.xy * 0.8)) - 0.5) * 0.06 * mid;          // a flat roof's felt and gravel
+        col *= 1.0 + (hkH(floor(vWallUv.xy * 0.8)) - 0.5) * 0.05 * mid;          // a flat roof's felt and gravel
+        col = hkPaint(col, vWallUv.xy, floor(vStyle.z * 997.0 + 0.5) / 997.0, vec2(1.0, 0.0), mid);
     }
     // the edges: a little darker always, the ink with the outlines on; as wide on the screen near and far, gone far away
     vec3 eb = vBary / max(fwidth(vBary), vec3(1e-5));
     float ed = min(min(eb.x, eb.y), eb.z);
-    float line = (1.0 - smoothstep(0.4, 1.4, ed)) * (1.0 - smoothstep(140.0, 520.0, 1.0 / gl_FragCoord.w));
+    float wob = (hkN(vWallUv.xy * 2.3 + vBary.xy * 3.0) - 0.5) * 0.9;   // a hand's line: a little wider and thinner along its way
+    float line = (1.0 - smoothstep(0.4 + wob, 1.4 + wob, ed)) * (1.0 - smoothstep(140.0, 520.0, 1.0 / gl_FragCoord.w));
     col *= 1.0 - line * mix(0.22, 0.72, uInk);
     diffuseColor.rgb = col;
 }
