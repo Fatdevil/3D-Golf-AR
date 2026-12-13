@@ -165,6 +165,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       trees: (window.placedTrees || []).length,
       // the walls, fences and hedges: path objects of the plate's holes, painted (arcade-fences.js), in the way of the ball (the walls and fences)
       barriers: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.mesh && o.mesh.userData.paintedFence; }).length; }, 0),
+      buildings: window.MapBuildings ? window.MapBuildings.count() : -1, buildingMeshes: window.MapBuildings ? window.MapBuildings.meshes().length : 0,
       landCover: !!(window.LandCover && window.LandCover.active()), landRect: window.surroundMat && window.surroundMat.userData.landRect ? window.surroundMat.userData.landRect.value.w : 0,
       sides: Object.assign({}, window.surroundConfig),
       barrierHits: (window.courseHoles || []).reduce(function (n, h) { return n + (h.envObjects || []).filter(function (o) { return o.type !== 'HEDGE' && o.collisionData && o.collisionData.length >= 2; }).length; }, 0),
@@ -195,6 +196,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       wrong.slice(0, 4).map(function (o) { return o.p.kind + ' at ' + o.p.x + ',' + o.p.z + ' is ' + o.t; }).join('; '));
   }
   const fileBarriers = plate.barriers || [], fileHits = fileBarriers.filter(function (b) { return b.kind !== 'HEDGE'; }).length;
+  if (course.buildings && plate.surround) {
+    check('the buildings round the plate built from the map (' + course.buildings.count + ' round the course)', got.buildings > 0 && got.buildingMeshes >= 1, got.buildings + ' on and round the plate, ' + got.buildingMeshes + ' meshes');
+  }
   if (plate.surround) {
     const want = plate.surround.ground;
     check('the surroundings painted from the map round the plate (the shader on), its sides set from it', got.landCover && got.landRect === 1 &&

@@ -61,8 +61,9 @@
         });
         const pick = function (t) {
             const o = {};
-            ['building', 'natural', 'water', 'waterway', 'landuse', 'leisure', 'golf', 'amenity', 'highway', 'area', 'type'].forEach(function (k) { if (t[k] != null) o[k] = t[k]; });
-            if (o.building) o.building = 'yes';
+            ['building', 'natural', 'water', 'waterway', 'landuse', 'leisure', 'golf', 'amenity', 'highway', 'area', 'type', 'tourism'].forEach(function (k) { if (t[k] != null) o[k] = t[k]; });
+            // a building's shape (arcade-map-buildings.js builds it): how high, its roof, its colours
+            if (o.building) ['building:levels', 'height', 'min_height', 'building:min_level', 'roof:shape', 'roof:levels', 'roof:height', 'roof:colour', 'building:colour', 'building:material', 'roof:material'].forEach(function (k) { if (t[k] != null) o[k] = t[k]; });
             return o;
         };
         const nodesUsed = new Set(), els = [];
@@ -335,15 +336,116 @@
         return out;
     }
 
+    // ---------- buildings: footprints with their heights, roofs and colours (arcade-map-buildings.js builds them) ----------
+    // what OSM says, else what the kind of building usually is: levels (3 m each), roof (0 flat, 1 gabled, 2 hipped)
+    const HOUSE = /^(yes|house|detached|semidetached_house|semi|terrace|residential|bungalow|cabin|farm|static_caravan)$/;
+    const LOW = /^(garage|garages|shed|hut|kiosk|toilets|greenhouse|roof|carport|bandstand|pavilion|farm_auxiliary|service|shelter|stable|barn)$/;
+    const TALL = { hotel: 4, apartments: 3, dormitory: 3, university: 3, college: 3, school: 2, office: 3, commercial: 2, retail: 2, hospital: 3, civic: 2, public: 2, theatre: 3 };
+    const SKIP = /^(bridge|construction|ruins|no|entrance|tent)$/;
+    const NAMED = { white: '#ece8de', grey: '#8d8f92', gray: '#8d8f92', red: '#9a4a3a', brown: '#7a5a44', black: '#3a3a3a', beige: '#d6c7a4', cream: '#e8dfc4', yellow: '#d9c27a', blue: '#5b6f8a', green: '#5f7a52', orange: '#c4733f', pink: '#d8a7a0' };
+    const MATERIAL = { slate: '#5b6470', roof_tiles: '#9a5240', tile: '#9a5240', tiles: '#9a5240', metal: '#7c8288', concrete: '#a8a6a0', glass: '#8fa7b3', thatch: '#a08a5a', brick: '#9c5a44', stone: '#bfae8c', sandstone: '#c9b48c', plaster: '#e3ddd0', wood: '#8a6a4a', granite: '#9a958c' };
+    function num(v) { const m = String(v == null ? '' : v).match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
+    function rgb565(c) {
+        if (!c) return 0;
+        let h = String(c).trim().toLowerCase();
+        if (NAMED[h]) h = NAMED[h];
+        const m = h.match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/);
+        if (!m) return 0;
+        let x = m[1]; if (x.length === 3) x = x[0] + x[0] + x[1] + x[1] + x[2] + x[2];
+        const r = parseInt(x.slice(0, 2), 16), g = parseInt(x.slice(2, 4), 16), b = parseInt(x.slice(4, 6), 16);
+        return (((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)) || 1;   // 0 means "the builder chooses"
+    }
+    // the shortest side of the footprint's smallest box (the roof's span)
+    function span(ring) {
+        let best = Infinity;
+        for (let i = 0; i < ring.length; i++) {
+            const a = ring[i], b = ring[(i + 1) % ring.length], ang = Math.atan2(b.y - a.y, b.x - a.x), c = Math.cos(-ang), s = Math.sin(-ang);
+            let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+            ring.forEach(function (p) { const x = p.x * c - p.y * s, y = p.x * s + p.y * c; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+            if ((x1 - x0) * (y1 - y0) < best * best * 1e9) best = Math.min(best, Math.min(x1 - x0, y1 - y0));
+        }
+        return best;
+    }
+    function buildingShape(t, ring, G) {
+        const kind = String(t.building || 'yes').toLowerCase();
+        if (SKIP.test(kind)) return null;
+        const ar = Math.abs(G.area(ring));
+        if (ar < 12) return null;
+        let levels = num(t['building:levels']);
+        if (!(levels > 0)) levels = LOW.test(kind) ? 1 : (TALL[kind] || (/church|chapel|cathedral/.test(kind) ? 3 : 2));
+        const sp = span(ring);
+        const rs = String(t['roof:shape'] || '').toLowerCase();
+        let roof = /^(gabled|half-hipped|gambrel|saltbox|mansard)$/.test(rs) ? 1 : (/^(hipped|side_hipped|pyramidal)$/.test(rs) ? 2 : (/^(flat|skillion|round|dome|onion)$/.test(rs) ? 0 : -1));
+        if (roof < 0) roof = (HOUSE.test(kind) || /church|chapel|cathedral/.test(kind)) && ar < (/church|chapel|cathedral/.test(kind) ? 2500 : 400) && sp >= 4 ? 1 : 0;
+        let roofH = roof ? num(t['roof:height']) : 0;
+        if (roof && !(roofH > 0)) roofH = num(t['roof:levels']) > 0 ? num(t['roof:levels']) * 2.4 : Math.min(7, sp * (/church|chapel|cathedral/.test(kind) ? 0.6 : 0.42));
+        let h = num(t.height);
+        let eaves = h > 0 ? Math.max(2.2, h - roofH) : levels * 3 + 0.4;
+        if (/church|chapel|cathedral/.test(kind) && !(h > 0)) eaves = Math.max(eaves, 8);
+        const wallC = t['building:colour'] || MATERIAL[String(t['building:material'] || '').toLowerCase()];
+        const roofC = t['roof:colour'] || MATERIAL[String(t['roof:material'] || '').toLowerCase()];
+        return { ring: ring, eaves: Math.min(eaves, 120), roofH: Math.min(roofH || 0, 20), roof: roof, wall: rgb565(wallC), roofCol: rgb565(roofC) };
+    }
+    // every building in the data, in the course's metres (y north): footprints simplified a little, the largest first
+    function buildings(data, proj, core) {
+        const G = core.geom, P = function (n) { return proj.fwd(n.lat, n.lon); }, out = [];
+        const add = function (t, nodes) {
+            if (nodes.length < 4 || nodes[0] !== nodes[nodes.length - 1]) return;
+            let ring = nodes.slice(0, -1).map(P);
+            if (ring.length > 16) ring = G.simplifyRing(ring, 24, 0.3);
+            const b = buildingShape(t, ring, G);
+            if (b) out.push(b);
+        };
+        data.ways.forEach(function (w) {
+            const t = w.tags || {};
+            if (!t.building) return;
+            add(t, w.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean));
+        });
+        data.relations.forEach(function (r) {
+            const t = r.tags || {};
+            if (t.type !== 'multipolygon' || !t.building) return;
+            core.relationRings(data, r).forEach(function (ring) { add(t, ring); });
+        });
+        return out;
+    }
+    // packed: Int16 in 0.2 m: per building [points, eaves, roof height, roof kind, wall colour, roof colour, x, y, x, y, ...], base64
+    const BU = 5;
+    function packBuildings(list) {
+        const a = [];
+        list.forEach(function (b) {
+            const n = b.ring.length;
+            if (n < 3 || n > 64) return;
+            const pts = [];
+            for (let i = 0; i < n; i++) {
+                const x = Math.round(b.ring[i].x * BU), y = Math.round(b.ring[i].y * BU);
+                if (Math.abs(x) > 32767 || Math.abs(y) > 32767) return;
+                pts.push(x, y);
+            }
+            a.push(n, Math.round(b.eaves * BU), Math.round(b.roofH * BU), b.roof, b.wall - 32768, b.roofCol - 32768);
+            a.push.apply(a, pts);
+        });
+        return Buffer.from(new Int16Array(a).buffer).toString('base64');
+    }
+    function unpackBuildings(b64) {
+        const buf = Buffer.from(b64, 'base64'), a = new Int16Array(buf.buffer, buf.byteOffset, buf.length >> 1), out = [];
+        for (let i = 0; i < a.length;) {
+            const n = a[i], b = { eaves: a[i + 1] / BU, roofH: a[i + 2] / BU, roof: a[i + 3], wall: a[i + 4] + 32768, roofCol: a[i + 5] + 32768, ring: [] };
+            for (let k = 0; k < n; k++) b.ring.push({ x: a[i + 6 + 2 * k] / BU, y: a[i + 7 + 2 * k] / BU });
+            out.push(b); i += 6 + 2 * n;
+        }
+        return out;
+    }
+
     // the land cover for convert (opts.landCover) from the kept surroundings (sur: reduce's result) and the course's OSM text: the map
     // painted in the course's own metres (the projector its holes are placed with)
     function forCourse(core, text, sel, sur) {
         const data = core.parseOsm(text), course = core.findCourse(data, sel);
         if (!course) throw new Error('No golf course found for ' + JSON.stringify(sel));
-        return { api: api, grid: paint(core.parseOverpassJson(sur), core.extract(data, course).proj, sur.bounds, core) };
+        const sd = core.parseOverpassJson(sur), proj = core.extract(data, course).proj;
+        return { api: api, grid: paint(sd, proj, sur.bounds, core), buildings: buildings(sd, proj, core) };
     }
 
-    const api = { forCourse: forCourse, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, makeGrid: makeGrid };
+    const api = { forCourse: forCourse, buildings: buildings, buildingShape: buildingShape, packBuildings: packBuildings, unpackBuildings: unpackBuildings, rgb565: rgb565, BU: BU, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, makeGrid: makeGrid };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.OsmLandCover = api;
 })(typeof window !== 'undefined' ? window : globalThis);

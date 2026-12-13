@@ -878,7 +878,9 @@
                 const g0 = lay.groups[0], LC = opts.landCover.api;
                 const pc = LC.plateCover(opts.landCover.grid, function (p) { return rot({ x: p.x - g0.offset.x, y: p.y - g0.offset.y }, -g0.angle); });
                 const sd = LC.sides(pc, PLATE);
-                surround = { n: pc.n, step: pc.step, extent: pc.extent, classes: LC.NAMES, cover: LC.rle(pc.cls), ground: sd.ground, veg: sd.veg, share: sd.share };
+                surround = { n: pc.n, step: pc.step, extent: pc.extent, classes: LC.NAMES, cover: LC.rle(pc.cls), ground: sd.ground, veg: sd.veg, share: sd.share,
+                    // how the course's metres (its buildings, course.buildings) lie on this plate: turned by angle, then moved by offset
+                    frame: { angle: Math.round(g0.angle * 1e6) / 1e6, ox: Math.round(g0.offset.x * 100) / 100, oy: Math.round(g0.offset.y * 100) / 100 } };
             }
             plates.push({
                 plate: plateNo,
@@ -902,6 +904,8 @@
             attribution: '© OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)' + (opts.height && opts.heightSource ? '; heights: ' + opts.heightSource : ''),
             plateSize: PLATE,
             plateHoles: per,
+            // the buildings on and round the course (landcover.js packBuildings, in the course's metres; each plate takes its own by its frame)
+            buildings: opts.landCover && opts.landCover.buildings ? { unit: opts.landCover.api.BU, count: opts.landCover.buildings.length, data: opts.landCover.api.packBuildings(opts.landCover.buildings) } : undefined,
             holeCount: asg.holes.length,
             notes: notes,
             plates: plates

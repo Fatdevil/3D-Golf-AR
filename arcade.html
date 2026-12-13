@@ -10990,14 +10990,14 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=22"></script>
+<script src="arcade-save.js?v=23"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=44"></script>
+<script src="arcade-load.js?v=45"></script>
 <script>
     
     let isFlying = false;
@@ -12758,6 +12758,12 @@
                     }
                 }
                 
+                // the buildings round a real course that stand on the plate (arcade-map-buildings.js)
+                if (window.MapBuildings) {
+                    let bh = window.MapBuildings.hitAt(threeX, threeZ, z);
+                    if (bh) return bh;
+                }
+
                 // === SPLINE OBJECTS COLLISION (Fences, Walls, OB Stakes) ===
                 // every hole of the plate stands in the same world, so the fences, walls and stakes of all of them are in the way
                 // (not only those of the hole the builder happened to have selected)
@@ -20139,13 +20145,14 @@ window.triggerExplosion = function(x, y, z) {
 <script src="tee-studio.js?v=9"></script>
 <script src="smart-builder.js?v=85"></script>
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
-<script src="arcade-landcover.js?v=1"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-landcover.js?v=1"></script>
+<script src="arcade-map-buildings.js?v=1"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=7"></script>
 <script src="hole-generator.js?v=35"></script>
-<script src="arcade-osm-import.js?v=8"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=9"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=8"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
