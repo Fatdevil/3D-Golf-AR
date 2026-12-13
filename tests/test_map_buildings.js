@@ -52,6 +52,7 @@ check('both saves keep them (theme_data.mapBuildings), a load reads them back', 
     atob: function (s) { return Buffer.from(s, 'base64').toString('binary'); }, btoa: function (s) { return Buffer.from(s, 'binary').toString('base64'); },
     getTerrainHeight: function (x, z) { return x * 0.05; } };
   win.window = win;
+  vm.runInNewContext(read('arcade-house-kit.js'), win);
   vm.runInNewContext(read('arcade-map-buildings.js'), win);
   const MB = win.MapBuildings;
   // the course: a house at (100, 50) (y north), an L-shaped block, and a house 2 km away; the plate turned 90° and moved
@@ -79,7 +80,8 @@ check('both saves keep them (theme_data.mapBuildings), a load reads them back', 
     if (Math.abs(ny) > 0.05) continue;
     walls++;
     const mx = (pos[i] + pos[i + 3] + pos[i + 6]) / 3, mz = (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3;
-    const cx = Math.abs(mx + 33) < 8 && Math.abs(mz + 95) < 8 ? -33 : null;
+    // (the walls under the eaves: a chimney's sides face its own middle)
+    const cx = Math.abs(mx + 33) < 8 && Math.abs(mz + 95) < 8 && (pos[i + 1] + pos[i + 4] + pos[i + 7]) / 3 < lo + 6 ? -33 : null;
     if (cx === null) continue;
     if ((mx - cx) * nor[i] + (mz + 95) * nor[i + 2] < 0) inward++;
   }

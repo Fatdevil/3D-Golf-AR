@@ -342,6 +342,13 @@
     const LOW = /^(garage|garages|shed|hut|kiosk|toilets|greenhouse|roof|carport|bandstand|pavilion|farm_auxiliary|service|shelter|stable|barn)$/;
     const TALL = { hotel: 4, apartments: 3, dormitory: 3, university: 3, college: 3, school: 2, office: 3, commercial: 2, retail: 2, hospital: 3, civic: 2, public: 2, theatre: 3 };
     const SKIP = /^(bridge|construction|ruins|no|entrance|tent)$/;
+    // the kind of building (arcade-map-buildings.js gives each its windows, doors and roof): 0 not known, 1 house, 2 a row of houses,
+    // 3 hotel or flats, 4 clubhouse, 5 shop or office, 6 church, 7 shed, garage or barn, 8 works or warehouse, 9 school, hall or civic
+    const KINDS = [[/^(house|detached|semidetached_house|semi|bungalow|cabin|farm|static_caravan)$/, 1], [/^(terrace|residential)$/, 2],
+        [/^(hotel|apartments|dormitory)$/, 3], [/^(clubhouse|club_house|sports_centre|pavilion)$/, 4], [/^(commercial|retail|office|supermarket|kiosk)$/, 5],
+        [/church|chapel|cathedral/, 6], [/^(garage|garages|shed|hut|toilets|greenhouse|carport|farm_auxiliary|service|shelter|stable|barn)$/, 7],
+        [/^(industrial|warehouse|hangar)$/, 8], [/^(school|university|college|hospital|civic|public|theatre|government|train_station)$/, 9]];
+    function kindOf(kind) { for (const k of KINDS) if (k[0].test(kind)) return k[1]; return 0; }
     const NAMED = { white: '#ece8de', grey: '#8d8f92', gray: '#8d8f92', red: '#9a4a3a', brown: '#7a5a44', black: '#3a3a3a', beige: '#d6c7a4', cream: '#e8dfc4', yellow: '#d9c27a', blue: '#5b6f8a', green: '#5f7a52', orange: '#c4733f', pink: '#d8a7a0' };
     const MATERIAL = { slate: '#5b6470', roof_tiles: '#9a5240', tile: '#9a5240', tiles: '#9a5240', metal: '#7c8288', concrete: '#a8a6a0', glass: '#8fa7b3', thatch: '#a08a5a', brick: '#9c5a44', stone: '#bfae8c', sandstone: '#c9b48c', plaster: '#e3ddd0', wood: '#8a6a4a', granite: '#9a958c' };
     function num(v) { const m = String(v == null ? '' : v).match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
@@ -376,7 +383,10 @@
         const sp = span(ring);
         const rs = String(t['roof:shape'] || '').toLowerCase();
         let roof = /^(gabled|half-hipped|gambrel|saltbox|mansard)$/.test(rs) ? 1 : (/^(hipped|side_hipped|pyramidal)$/.test(rs) ? 2 : (/^(flat|skillion|round|dome|onion)$/.test(rs) ? 0 : -1));
-        if (roof < 0) roof = (HOUSE.test(kind) || /church|chapel|cathedral/.test(kind)) && ar < (/church|chapel|cathedral/.test(kind) ? 2500 : 400) && sp >= 4 ? 1 : 0;
+        // not given: houses (a long narrow row of them too: a span up to 13 m) and churches gabled, clubhouses and halls hipped
+        const kc = kindOf(kind);
+        if (roof < 0) roof = (HOUSE.test(kind) || kc === 6) && (ar < (kc === 6 ? 2500 : 400) || sp <= 13) && sp >= 4 ? 1
+            : ((kc === 4 || kc === 9) && sp >= 6 && sp <= 18 && ar < 2000 ? 2 : (kc === 7 && sp >= 3 && sp <= 14 ? 1 : 0));
         let roofH = roof ? num(t['roof:height']) : 0;
         if (roof && !(roofH > 0)) roofH = num(t['roof:levels']) > 0 ? num(t['roof:levels']) * 2.4 : Math.min(7, sp * (/church|chapel|cathedral/.test(kind) ? 0.6 : 0.42));
         let h = num(t.height);
@@ -384,7 +394,7 @@
         if (/church|chapel|cathedral/.test(kind) && !(h > 0)) eaves = Math.max(eaves, 8);
         const wallC = t['building:colour'] || MATERIAL[String(t['building:material'] || '').toLowerCase()];
         const roofC = t['roof:colour'] || MATERIAL[String(t['roof:material'] || '').toLowerCase()];
-        return { ring: ring, eaves: Math.min(eaves, 120), roofH: Math.min(roofH || 0, 20), roof: roof, wall: rgb565(wallC), roofCol: rgb565(roofC) };
+        return { ring: ring, eaves: Math.min(eaves, 120), roofH: Math.min(roofH || 0, 20), roof: roof, kind: kc, wall: rgb565(wallC), roofCol: rgb565(roofC) };
     }
     // every building in the data, in the course's metres (y north): footprints simplified a little, the largest first
     function buildings(data, proj, core) {
@@ -408,7 +418,7 @@
         });
         return out;
     }
-    // packed: Int16 in 0.2 m: per building [points, eaves, roof height, roof kind, wall colour, roof colour, x, y, x, y, ...], base64
+    // packed: Int16 in 0.2 m: per building [points, eaves, roof height, roof shape + 16 × the building's kind, wall colour, roof colour, x, y, x, y, ...], base64
     const BU = 5;
     function packBuildings(list) {
         const a = [];
@@ -421,7 +431,7 @@
                 if (Math.abs(x) > 32767 || Math.abs(y) > 32767) return;
                 pts.push(x, y);
             }
-            a.push(n, Math.round(b.eaves * BU), Math.round(b.roofH * BU), b.roof, b.wall - 32768, b.roofCol - 32768);
+            a.push(n, Math.round(b.eaves * BU), Math.round(b.roofH * BU), (b.roof & 15) | ((b.kind || 0) << 4), b.wall - 32768, b.roofCol - 32768);
             a.push.apply(a, pts);
         });
         return Buffer.from(new Int16Array(a).buffer).toString('base64');
@@ -429,7 +439,7 @@
     function unpackBuildings(b64) {
         const buf = Buffer.from(b64, 'base64'), a = new Int16Array(buf.buffer, buf.byteOffset, buf.length >> 1), out = [];
         for (let i = 0; i < a.length;) {
-            const n = a[i], b = { eaves: a[i + 1] / BU, roofH: a[i + 2] / BU, roof: a[i + 3], wall: a[i + 4] + 32768, roofCol: a[i + 5] + 32768, ring: [] };
+            const n = a[i], b = { eaves: a[i + 1] / BU, roofH: a[i + 2] / BU, roof: a[i + 3] & 15, kind: a[i + 3] >> 4, wall: a[i + 4] + 32768, roofCol: a[i + 5] + 32768, ring: [] };
             for (let k = 0; k < n; k++) b.ring.push({ x: a[i + 6 + 2 * k] / BU, y: a[i + 7 + 2 * k] / BU });
             out.push(b); i += 6 + 2 * n;
         }
