@@ -8,6 +8,7 @@
  * the plate's painted light), one mesh for those near the plate (with all their details, casting shadows) and one for the rest. Where OSM gives no height the kind of building gives one (a house two
  * storeys, a hotel four, a shed one), and its kind (a house, a row, a hotel, a clubhouse, a shop, a church, a shed...) its windows,
  * doors and roof; the colours not given are the stone, harling and slate of the place, varied house by house.
+ * Round the small houses grow their gardens (arcade-gardens.js: a hedge and a path at the front, bushes, a tree behind).
  * The buildings on the plate are in the way of the ball (hitAt, from the flight's obstacle check in arcade.html).
  *
  * Saved with the course (theme_data.mapBuildings, the plate's own in its metres) and read back when it is opened (arcade-load.js).
@@ -103,6 +104,7 @@
         const scene = root.scene || (root.G && root.G.scene) || root._arcadeScene;
         meshes.forEach(function (m) { if (scene) scene.remove(m); if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
         meshes = [];
+        if (root.Gardens) root.Gardens.clear();
     }
     function build() {
         const THREE = root.THREE, scene = root.scene || (root.G && root.G.scene) || root._arcadeScene;
@@ -143,6 +145,8 @@
             scene.add(m);
             meshes.push(m);
         }
+        // the gardens round the houses: hedges, paths, bushes and trees (arcade-gardens.js)
+        if (root.Gardens) root.Gardens.build(list, ground, scene);
         return list.length;
     }
 
@@ -206,6 +210,6 @@
     root.MapBuildings = {
         set: set, get: function () { return cur; }, fromCourse: fromCourse, build: build, clear: clear, hitAt: hitAt,
         count: function () { return list.length; }, meshes: function () { return meshes.slice(); }, clean: clean,
-        _unpack: unpack, _pack: pack, _box: function (ring) { return root.HouseKit.box(ring); }
+        _list: function () { return list; }, _unpack: unpack, _pack: pack, _box: function (ring) { return root.HouseKit.box(ring); }
     };
 })(typeof window !== 'undefined' ? window : globalThis);

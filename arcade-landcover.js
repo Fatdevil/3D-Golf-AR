@@ -21,12 +21,14 @@
     // the colour of a class: a key of the biome's palette, or a colour of its own (the town and its roads have no key there)
     const COLOR = {
         sea: 'oceanColor', sand: 'wasteColor', dune: 'linksColor', grass: 'roughColor', fairway: 'fairwayColor', green: 'greenColor',
-        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#76825f', road: '#75726b', building: '#85706a', water: 'waterColor'
+        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#7c9452', road: '#75726b', building: '#85706a', water: 'waterColor'
     };
     // how much of the plate's painted grass a class gets (the shader's sGrass: 1 rough, 0.6 deep rough)
-    const GRASS = { dune: 0.6, grass: 1, fairway: 1, green: 1, forest: 0.6, farm: 0.4, town: 0.3 };
+    const GRASS = { dune: 0.6, grass: 1, fairway: 1, green: 1, forest: 0.6, farm: 0.4, town: 0.75 };
+    // the town's ground is gardens: lawns, flower beds and bare earth (the shader's garden flag, flag.b)
+    const GARDEN = { town: 1 };
     // the trees of the belt: a share of the forest's, by class (none elsewhere)
-    const TREES = { forest: 1, dune: 0.12, town: 0.07, grass: 0.015 };
+    const TREES = { forest: 1, dune: 0.12, town: 0.07, grass: 0.015 };   // the gardens' own trees: arcade-gardens.js
 
     let cur = null;          // { n, step, extent, cover (base64), ground, veg } as saved
     let cls = null;          // Uint8Array n*n, row 0 the north (-z)
@@ -66,7 +68,7 @@
         else c = hex('#4c7d32');
         return c.multiplyScalar(mul);
     }
-    // the textures from the grid: colour (alpha: the map has something there) and kind (r: sea, g: grass)
+    // the textures from the grid: colour (alpha: the map has something there) and kind (r: sea, g: grass, b: gardens)
     function paint() {
         const THREE = root.THREE, mat = root.surroundMat;
         if (!THREE || !mat || !mat.userData.landRect) return false;
@@ -77,7 +79,7 @@
             const c = colorOf(nm);
             return [Math.round(Math.min(1, c.r) * 255), Math.round(Math.min(1, c.g) * 255), Math.round(Math.min(1, c.b) * 255), 255];
         });
-        const fl = NAMES.map(function (nm) { return [nm === 'sea' ? 255 : 0, Math.round((GRASS[nm] || 0) * 255), 0, 255]; });
+        const fl = NAMES.map(function (nm) { return [nm === 'sea' ? 255 : 0, Math.round((GRASS[nm] || 0) * 255), Math.round((GARDEN[nm] || 0) * 255), 255]; });
         for (let k = 0; k < n * n; k++) {
             const v = cls[k] < NAMES.length ? cls[k] : 0, p = pal[v], f = fl[v];
             col[k * 4] = p[0]; col[k * 4 + 1] = p[1]; col[k * 4 + 2] = p[2]; col[k * 4 + 3] = p[3];

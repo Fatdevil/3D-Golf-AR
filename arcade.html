@@ -8164,6 +8164,23 @@
                  tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * 1.15);
                  diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
              }
+             // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's
+             // lawn a little its own green, soft beds of earth with dabs of flowers in them
+             float sGard = sLandF.b * sLandW;
+             if (uToonWorld > 0.5 && sGard > 0.01) {
+                 vec2 gp = vSurroundWorldPos.xz;
+                 vec2 wq = gp + (vec2(sNoise(gp * 0.06 + 13.0), sNoise(gp * 0.06 + 29.0)) - 0.5) * 9.0;
+                 float ph = sHash(floor(wq / 16.0) + 3.1);
+                 vec3 gc = diffuseColor.rgb * mix(vec3(0.93, 1.0, 0.9), vec3(1.08, 1.05, 0.84), ph);
+                 float bn = sNoise(gp * 0.28 + 11.0) * 0.65 + sNoise(gp * 0.85 + 5.0) * 0.35;
+                 float bed = smoothstep(0.68, 0.71, bn);
+                 vec2 fc = floor(gp * 1.6);
+                 float fh = sHash(fc + 7.0);
+                 vec3 flower = mix(mix(vec3(0.89, 0.6, 0.66), vec3(0.95, 0.85, 0.45), step(0.5, sHash(fc + 2.0))), vec3(0.72, 0.6, 0.82), step(0.8, sHash(fc + 5.0)));
+                 vec3 bedc = mix(vec3(0.45, 0.37, 0.27), flower, step(0.55, fh) * (1.0 - smoothstep(0.4, 1.2, length(fwidth(gp)))));
+                 gc = mix(gc, bedc, bed * 0.85);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, gc, sGard);
+             }
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
             `
         );
@@ -20164,6 +20181,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
 <script src="arcade-landcover.js?v=2"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=1"></script>   <!-- the houses in the painted style (HouseKit) -->
+<script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
 <script src="arcade-horizon.js?v=2"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=3"></script>
