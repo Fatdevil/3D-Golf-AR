@@ -94,7 +94,9 @@
     // ---------- the mesh ----------
     function ground(x, z) {
         const half = ((root.G && root.G.TERRAIN_SIZE) || root.TERRAIN_SIZE || 600) / 2;
-        if (Math.abs(x) > half || Math.abs(z) > half || typeof root.getTerrainHeight !== 'function') return 0;
+        // off the plate: the ground round it (arcade-surround-ground.js, a real course's real heights), else the flat surroundings
+        if (Math.abs(x) > half || Math.abs(z) > half) return root.SurroundGround && root.SurroundGround.active() ? root.SurroundGround.heightAt(x, z) : 0;
+        if (typeof root.getTerrainHeight !== 'function') return 0;
         return root.getTerrainHeight(x, z) || 0;
     }
     function material() {

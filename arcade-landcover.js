@@ -9,6 +9,8 @@
  * the four side colours are shown as before; the grid fades into them over its last 150 m. The belt of trees round the plate
  * (arcade-surround-veg.js) grows only where the map has woods (and a few trees in the scrub and the town's gardens): LandCover.at.
  *
+ * With plate.surround.relief the ground round the plate has its real heights too (arcade-surround-ground.js).
+ *
  * Saved with the course (arcade-save.js theme_data.landCover) and read back when it is opened (arcade-load.js), like its map credit.
  */
 (function (root) {
@@ -46,7 +48,11 @@
         if (!(n > 1 && n <= MAX_N) || !(step > 0) || !(extent > 0) || Math.abs(n * step - extent) > step || typeof s.cover !== 'string' || s.cover.length > 4 * n * n) return null;
         const keys = /^(oceanColor|wasteColor|linksColor|roughColor|fescueColor|waterColor)$/, vegs = /^(FOREST|NONE|AUTO)$/;
         const side = function (o, re) { const r = {}; ['N', 'E', 'S', 'W'].forEach(function (k) { r[k] = o && typeof o[k] === 'string' && re.test(o[k]) ? o[k] : null; }); return r; };
-        return { n: n, step: step, extent: extent, cover: s.cover.replace(/[^A-Za-z0-9+/=]/g, ''), ground: side(s.ground, keys), veg: side(s.veg, vegs) };
+        const out = { n: n, step: step, extent: extent, cover: s.cover.replace(/[^A-Za-z0-9+/=]/g, ''), ground: side(s.ground, keys), veg: side(s.veg, vegs) };
+        // the ground's real heights round the plate (arcade-surround-ground.js checks them)
+        const rel = root.SurroundGround ? root.SurroundGround.clean(s.relief, extent) : null;
+        if (rel) out.relief = rel;
+        return out;
     }
     function hex(c) { return new root.THREE.Color(parseInt(String(c).replace('#', '0x'))); }
     function colorOf(name) {
@@ -92,6 +98,7 @@
         mat.userData.landRect.value.set(-cur.extent / 2, -cur.extent / 2, cur.extent, 1);
         // the ground beyond lies under the plate's water where the map has sea round it (as a sea side does: arcade.html applySurroundColors)
         if (root.surroundPlane && hasSea()) root.surroundPlane.position.y = -0.6;
+        if (root.SurroundGround) root.SurroundGround.refresh();   // its sea and land follow the kinds
         return true;
     }
     function hasSea() { if (!cls) return false; for (let k = 0; k < cls.length; k += 7) if (cls[k] === K.sea) return true; return false; }
@@ -113,6 +120,8 @@
         cur = clean(s);
         cls = cur ? decode(cur.cover, cur.n * cur.n) : null;
         root._landCover = cur || undefined;   // saved with the course (arcade-save.js theme_data.landCover)
+        // the ground round the plate at its real heights, before the trees are set on it (arcade-surround-ground.js)
+        if (root.SurroundGround) root.SurroundGround.set(cur && cur.relief ? cur.relief : null, cur ? cur.extent : 0);
         if (cur && apply) {
             const sc = root.surroundConfig || (root.surroundConfig = {});
             ['N', 'E', 'S', 'W'].forEach(function (k) { if (cur.ground[k]) sc[k] = cur.ground[k]; });

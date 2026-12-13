@@ -16,6 +16,7 @@ function check(name, ok, detail) { console.log((ok ? '  ✅ ' : '  ❌ ') + name
 const HZ = require(path.join(__dirname, '..', 'tools', 'osm-course', 'horizon.js'));
 const core = require(path.join(__dirname, '..', 'tools', 'osm-course', 'osm-course-core.js'));
 const dem = require(path.join(__dirname, '..', 'tools', 'osm-course', 'dem.js'));
+const LCV = require(path.join(__dirname, '..', 'tools', 'osm-course', 'landcover.js'));
 const DIR = path.join(__dirname, '..', 'data', 'osm-courses');
 const i16 = function (b64) { const b = Buffer.from(b64, 'base64'); return new Int16Array(b.buffer, b.byteOffset, b.length >> 1); };
 
@@ -38,8 +39,10 @@ check('the plate\'s level, the highest and the sea\'s share kept', ring.zero ===
     check(name + ': every plate has its ring', all);
     if (!fs.existsSync(path.join(DIR, name + '.far.dem.gz'))) { check(name + ': its far heights are kept', false); return; }
     const raw = zlib.gunzipSync(fs.readFileSync(path.join(DIR, name + '.osm.gz'))).toString('utf8');
-    const sel = c.osm ? { id: c.osm.id } : { name: c.name };
-    const again = core.convert(raw, sel, { height: dem.sampler(dem.readGrid(path.join(DIR, name + '.dem.gz'))), horizon: { api: HZ, height: dem.sampler(dem.readGrid(path.join(DIR, name + '.far.dem.gz'))) } });
+    const sel = name === 'valderrama' ? { name: 'Valderrama' } : { id: c.osm.id };
+    const sur = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(DIR, name + '.surround.json.gz'))).toString('utf8'));
+    const again = core.convert(raw, sel, { height: dem.sampler(dem.readGrid(path.join(DIR, name + '.dem.gz'))), horizon: { api: HZ, height: dem.sampler(dem.readGrid(path.join(DIR, name + '.far.dem.gz'))) },
+        landCover: LCV.forCourse(core, raw, sel, sur), ground: dem.blend(dem.readGrid(path.join(DIR, name + '.dem.gz')), dem.readGrid(path.join(DIR, name + '.mid.dem.gz')), 150), bareEarth: require(path.join(__dirname, '..', 'tools', 'osm-course', 'bare-earth.js')) });
     const same = again.plates.length === c.plates.length && again.plates.every(function (p, k) { return p.horizon && JSON.stringify(p.horizon) === JSON.stringify(c.plates[k].horizon); });
     check(name + ': converted again from the kept heights, the same rings', same);
 });

@@ -21,6 +21,7 @@
     const SEA = 0.5;           // m above the sea: the sea
     const HIDE = -8;           // m: the ring under the surroundings' plane, inside the land cover's square
     const SQUARE = 1150;       // m: half the square the plane keeps (the land cover's grid is 1200, faded over its last 150 m)
+    const SQUARE_FREE = 1200;  // m: half the square of the ground round a plate whose edge is free (arcade-surround-ground.js)
 
     let cur = null, mesh = null, mat = null;
 
@@ -33,12 +34,12 @@
     function clean(s) {
         if (!s || typeof s !== 'object' || typeof s.h !== 'string') return null;
         const na = Math.round(+s.na), nr = Math.round(+s.nr), r0 = +s.r0, r1 = +s.r1, unit = +s.unit, zero = +s.zero;
-        const scale = s.scale == null ? 1 : +s.scale;
+        const scale = s.scale == null ? 1 : +s.scale, free = s.free === true;
         if (!(na >= 8 && na <= 1024) || !(nr >= 2 && nr <= 256) || !(r0 > 100) || !(r1 > r0 && r1 <= 14000) || !(unit > 0 && unit <= 100)) return null;
         if (!isFinite(zero) || !(scale >= 0 && scale <= 5)) return null;
         const h = s.h.replace(/[^A-Za-z0-9+/=]/g, '');
         if (Math.floor(h.length * 3 / 4) < na * nr * 2 - 2 || h.length > 4 * na * nr) return null;
-        return { na: na, nr: nr, r0: r0, r1: r1, unit: unit, zero: zero, scale: scale, h: h };
+        return { na: na, nr: nr, r0: r0, r1: r1, unit: unit, zero: zero, scale: scale, h: h, free: free || undefined };
     }
     function radius(c, j) { return c.r0 * Math.pow(c.r1 / c.r0, j / (c.nr - 1)); }
     function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
@@ -101,16 +102,19 @@
     }
 
     // the ring's vertices: [x, y, z, rel, sea] for angle i, radius j
+    // free: the plate's ground runs on into the ground round it at its real heights (arcade-surround-ground.js), out to its square;
+    // the ring takes over there at its real heights too
+    function square(c) { return c.free ? SQUARE_FREE : SQUARE; }
     function vertices(c) {
-        const v = b64ToInt16(c.h), out = [];
+        const v = b64ToInt16(c.h), out = [], sq = square(c);
         for (let j = 0; j < c.nr; j++) {
-            const r = radius(c, j), lift = smooth(c.r0, c.r0 + LIFT, r);
+            const r = radius(c, j), lift = c.free ? 1 : smooth(c.r0, c.r0 + LIFT, r);
             for (let i = 0; i < c.na; i++) {
                 const t = i * 2 * Math.PI / c.na, x = r * Math.cos(t), z = r * Math.sin(t);
                 const h = v[j * c.na + i] / c.unit, sea = h <= SEA;
                 const rel = ((sea ? 0 : h) - c.zero) * c.scale;
                 let y = rel * lift;
-                if (Math.max(Math.abs(x), Math.abs(z)) < SQUARE) y = HIDE;   // under the plane, which is the ground there
+                if (Math.max(Math.abs(x), Math.abs(z)) < sq) y = c.free ? rel - 80 : HIDE;   // under the plane or the ground round the plate, which is the ground there
                 out.push([x, y, z, rel, sea ? 1 : 0, h]);
             }
         }
@@ -138,7 +142,8 @@
         for (let j = 0; j < cur.nr - 1; j++) for (let i = 0; i < na; i++) {
             const i2 = (i + 1) % na;
             const a = V[j * na + i], b = V[j * na + i2], c = V[(j + 1) * na + i], d = V[(j + 1) * na + i2];
-            if (a[1] === HIDE && b[1] === HIDE && c[1] === HIDE && d[1] === HIDE) continue;
+            const sq = square(cur), inside = function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[2])) < sq; };
+            if (inside(a) && inside(b) && inside(c) && inside(d)) continue;
             // the ground faces up: angles grow toward +z (south), so a (inner), b (inner, next angle), c (outer) turn counter-clockwise from above
             face(a, b, c);
             face(b, d, c);
@@ -161,7 +166,7 @@
             if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; }
         };
         scene.add(mesh);
-        setPlane(SQUARE);
+        setPlane(square(cur));
         return pos.length / 9;
     }
 

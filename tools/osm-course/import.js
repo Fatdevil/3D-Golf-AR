@@ -18,6 +18,9 @@
 //         group gets its part (plate.surround). --no-surround leaves it out.
 // The horizon: the far heights (horizon.js: hills, coast and sea out to ~9.5 km) over the course and 12 km round it, fetched once at
 //         a low zoom and kept as <name>.far.dem.gz; every plate of one group gets its ring (plate.horizon). --no-horizon leaves it out.
+// The edge: a plate of one group gets the real heights of the ground round it too (plate.surround.relief, from the heights over the
+//         course and 1.5 km round it at ~20 m, kept as <name>.mid.dem.gz), and its own edge is left at its real height, running on into
+//         it. --locked-edge brings the edge to 0 instead (the flat surroundings of a plate built by hand).
 // --per-plate 1 or 3: the holes a plate has. 1 (the default): each hole on its own plate, centred, with the rest of the course round it
 //         as it really is; the course is a collection of one hole a plate (an 18 hole course is 18 plates). 3: three holes a plate.
 //
@@ -28,6 +31,7 @@ const zlib = require('zlib');
 const core = require('./osm-course-core.js');
 const dem = require('./dem.js');
 const horizon = require('./horizon.js');
+const MID_M = 1500;   // m round the course: the heights of the ground round each plate (its land cover reaches 1.2 km from its middle)
 const landcover = require('./landcover.js');
 
 function args() {
@@ -94,7 +98,7 @@ async function main() {
         core.listCourses(core.parseOsm(text)).forEach(function (c) { console.log(c.type + ' ' + c.id + '  ' + (c.name || '(no name)')); });
         return;
     }
-    let height = null, heightSource = null;
+    let height = null, heightSource = null, nearGrid = null;
     if (!a.flat) {
         const demFile = a.out ? a.out.replace(/\.json$/, '') + '.dem.gz' : null;
         let grid = null;
@@ -110,6 +114,7 @@ async function main() {
             if (demFile) { dem.writeGrid(demFile, grid); console.log('Heights kept in ' + demFile + ' (' + grid.w + ' x ' + grid.h + ', ' + grid.source + ')'); }
         }
         height = dem.sampler(grid);
+        nearGrid = grid;
         heightSource = grid.source + ', registry.opendata.aws/terrain-tiles';
     }
     // the horizon: the far heights (horizon.js) over the course and 12 km round it, at a low zoom
@@ -129,6 +134,24 @@ async function main() {
         }
         horizonOpt = { api: horizon, height: dem.sampler(far) };
     }
+    // the ground round each plate at its real heights (the plate's edge then runs on into it): the heights over the course and
+    // MID_M round it at a middle zoom (~20 m), the fine heights blended in where they reach
+    let ground = null;
+    if (height && !a['no-surround'] && !a['locked-edge']) {
+        const midFile = a.out ? a.out.replace(/\.json$/, '') + '.mid.dem.gz' : null;
+        let mid = null;
+        if (midFile && fs.existsSync(midFile)) mid = dem.readGrid(midFile);
+        else {
+            const data = core.parseOsm(text), course = core.findCourse(data, { name: a.name, id: a.id });
+            if (!course) throw new Error('No golf course found for ' + (a.name || a.id));
+            const ex = core.extract(data, course), b = core.geom.bbox([].concat.apply([], ex.boundary)), M = MID_M;
+            const sw = ex.proj.inv(b.x0 - M, b.y0 - M), ne = ex.proj.inv(b.x1 + M, b.y1 + M);
+            console.log('Fetching the heights round the course…');
+            mid = await dem.gridFromTiles({ west: sw.lon, south: sw.lat, east: ne.lon, north: ne.lat }, 20, dem.fetchTile, { zoom: 13, floor: horizon.SEA_FLOOR });
+            if (midFile) { dem.writeGrid(midFile, mid); console.log('Heights round it kept in ' + midFile + ' (' + mid.w + ' x ' + mid.h + ')'); }
+        }
+        ground = dem.blend(nearGrid, mid, 150);
+    }
     let landCover = null;
     if (!a['no-surround']) {
         const surFile = a.out ? a.out.replace(/\.json$/, '') + '.surround.json.gz' : null;
@@ -145,7 +168,7 @@ async function main() {
         }
         landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur);
     }
-    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, horizon: horizonOpt, perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
+    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, horizon: horizonOpt, ground: ground, bareEarth: require('./bare-earth.js'), perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }

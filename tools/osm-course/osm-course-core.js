@@ -623,6 +623,8 @@
 
     // ---------- the ground ----------
     const RELIEF_N = 121;          // grid points a side over the plate (every 5 m); the builder interpolates between them
+    const SURROUND_STEP = 20;      // m between the heights of the ground round the plate (plate.surround.relief)
+    const SEA_FLOOR = -2;          // the sea's floor in the elevation tiles is read as just below the sea
     const RELIEF_FADE = 90;        // m from the plate's edge over which the heights go to 0 (the plate's edge is locked at 0)
     const LANE_BLEND = 40;         // m on each side of the join between two lanes over which their grounds are blended
     const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -645,7 +647,9 @@
     // heights along its edge and faded to 0 at the edge over RELIEF_FADE m.
     // height(lat, lon) -> metres. relief scales the heights (1 = as they are). Returns metres on a RELIEF_N x RELIEF_N grid, rows
     // from z = -300 (north) to +300, columns from x = -300 to +300.
-    function plateRelief(lay, proj, height, relief) {
+    // free (a plate of one lane whose surroundings have their real heights too, plate.surround.relief): the edge is not brought to 0;
+    // the plate is measured from its lane's own level (the middle of the heights round its holes) and runs on into the land round it.
+    function plateRelief(lay, proj, height, relief, free) {
         const N = RELIEF_N, half = PLATE / 2, step = PLATE / (N - 1);
         const src = function (g, x, y) {
             const q = rot({ x: x - g.offset.x, y: y - g.offset.y }, -g.angle), ll = proj.inv(q.x, q.y);
@@ -704,6 +708,12 @@
         band.sort(function (a, b) { return a - b; });
         const edge = band.length ? (band[Math.floor(band.length * 0.05)] + band[Math.floor(band.length * 0.95)]) / 2 : 0;
         // the real height of the plate's level (one lane only: lanes side by side have no one level), for the horizon round it
+        if (free && groups.length === 1) {
+            for (let k = 0; k < H.length; k++) H[k] *= relief;
+            H.zero = groups[0].ref;
+            H.free = true;
+            return H;
+        }
         H.zero = groups.length === 1 ? groups[0].ref + edge : null;
         for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
             const d = half - Math.max(Math.abs(-half + c * step), Math.abs(-half + r * step));
@@ -727,6 +737,12 @@
         const course = findCourse(data, sel);
         if (!course) throw new Error('No golf course found for ' + JSON.stringify(sel) + '. Courses in the data: ' + listCourses(data).map(function (c) { return c.name + ' (' + c.type + ' ' + c.id + ')'; }).join(', '));
         const ex = extract(data, course);
+        // the ground without the map's buildings (bare-earth.js: where the elevation tiles read roofs as ground)
+        if (opts.bareEarth && opts.landCover && opts.landCover.buildings && opts.landCover.buildings.length && (opts.height || opts.ground)) {
+            opts = Object.assign({}, opts);
+            if (opts.height) opts.height = opts.bareEarth.bareEarth(opts.height, opts.landCover.buildings, ex.proj);
+            if (opts.ground) opts.ground = opts.bareEarth.bareEarth(opts.ground, opts.landCover.buildings, ex.proj);
+        }
         const asg = assign(ex.features);
         const notes = asg.notes.slice();
         const rng = mulberry32(opts.seed || 1);
@@ -861,12 +877,12 @@
             }
             let relief = null, zero = null;
             if (opts.height) {
-                const H = plateRelief(lay, ex.proj, opts.height, opts.relief == null ? 1 : opts.relief);
+                const H = plateRelief(lay, ex.proj, opts.height, opts.relief == null ? 1 : opts.relief, !!(opts.ground && opts.landCover && lay.groups.length === 1));
                 const cm = new Int16Array(H.length);
                 let lo = Infinity, hi = -Infinity;
                 for (let k = 0; k < H.length; k++) { cm[k] = Math.round(H[k] * 100); lo = Math.min(lo, H[k]); hi = Math.max(hi, H[k]); }
                 zero = H.zero;
-                relief = { n: RELIEF_N, step: PLATE / (RELIEF_N - 1), min: Math.round(lo * 10) / 10, max: Math.round(hi * 10) / 10, scale: opts.relief == null ? 1 : opts.relief, cm: int16Base64(cm) };
+                relief = { edge: H.free ? 'free' : 'locked', n: RELIEF_N, step: PLATE / (RELIEF_N - 1), min: Math.round(lo * 10) / 10, max: Math.round(hi * 10) / 10, scale: opts.relief == null ? 1 : opts.relief, cm: int16Base64(cm) };
                 // up or down from the back tee to the flag, as built
                 outHoles.forEach(function (h) {
                     let tx = 0, tz = 0;
@@ -884,6 +900,17 @@
                 surround = { n: pc.n, step: pc.step, extent: pc.extent, classes: LC.NAMES, cover: LC.rle(pc.cls), ground: sd.ground, veg: sd.veg, share: sd.share,
                     // how the course's metres (its buildings, course.buildings) lie on this plate: turned by angle, then moved by offset
                     frame: { angle: Math.round(g0.angle * 1e6) / 1e6, ox: Math.round(g0.offset.x * 100) / 100, oy: Math.round(g0.offset.y * 100) / 100 } };
+                // the ground round the plate at its real heights (the plate's edge runs on into it): decimetres above the sea on a grid
+                // over the land cover's square, rows from the north (-z), read through the plate's turn and move like the plate
+                if (opts.ground && relief && relief.edge === 'free') {
+                    const GN = Math.round(pc.extent / SURROUND_STEP) + 1, half = pc.extent / 2, dm = new Int16Array(GN * GN);
+                    for (let r = 0; r < GN; r++) for (let c = 0; c < GN; c++) {
+                        const x = -half + c * SURROUND_STEP, y = half - r * SURROUND_STEP;
+                        const q = rot({ x: x - g0.offset.x, y: y - g0.offset.y }, -g0.angle), ll = ex.proj.inv(q.x, q.y);
+                        dm[r * GN + c] = Math.max(-32768, Math.min(32767, Math.round(Math.max(SEA_FLOOR, opts.ground(ll.lat, ll.lon)) * 10)));
+                    }
+                    surround.relief = { n: GN, step: SURROUND_STEP, zero: Math.round(zero * 100) / 100, scale: opts.relief == null ? 1 : opts.relief, dm: int16Base64(dm) };
+                }
             }
             // the horizon (horizon.js): the hills, the coast and the sea beyond the surroundings, read through the plate's turn and move
             let horizon = null;
@@ -894,6 +921,7 @@
                     return ex.proj.inv(q.x, q.y);
                 }, zero);
                 horizon.scale = opts.relief == null ? 1 : opts.relief;
+                if (relief && relief.edge === 'free') horizon.free = true;   // it rises from the real ground round the plate, not from its level
             }
             plates.push({
                 plate: plateNo,

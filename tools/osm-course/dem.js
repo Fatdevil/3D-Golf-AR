@@ -86,13 +86,100 @@ async function gridFromTiles(box, stepM, fetchTile, opts) {
     };
 }
 
-// a kept grid to a height function (lat, lon) -> metres, bilinear, clamped at the grid's edge
-function sampler(grid) {
-    const dm = new Int16Array(new Uint8Array(Buffer.from(grid.dm, 'base64')).buffer);
+// Steps in the tiles that are no ground (St Andrews behind the first tee: flat blocks of 14 m and 9 m with sheer sides, 50-150 m
+// across, over links at 0-3 m; a surface model patched in, or a seam): every piece of ground bounded mostly by sheer steps (more than
+// JUMP m between neighbours, ~5 m apart: no links, dune or bank is that steep over that distance) and smaller than MAX_AREA is taken
+// out and filled from the ground round it (smoothly: the mean of its neighbours, again and again). Done twice (a block on a block).
+// Only on a fine grid (cells of 10 m or less); the coarse ones smear the steps. Returns heights in metres, row by row from the south.
+const JUMP = 3, MAX_AREA = 250000, SHEER = 0.5;
+function repairSteps(grid, vals) {
+    const W = grid.w, Hh = grid.h, midLat = grid.south + grid.dLat * Hh / 2;
+    const cy = grid.dLat * 111320, cx = grid.dLon * 111320 * Math.cos(midLat * Math.PI / 180), cell = cx * cy;
+    if (Math.max(cx, cy) > 10) return { vals: vals, cells: 0 };
+    let fixed = 0;
+    for (let pass = 0; pass < 2; pass++) {
+        const comp = new Int32Array(W * Hh).fill(-1), bad = new Uint8Array(W * Hh);
+        let id = 0;
+        for (let s0 = 0; s0 < W * Hh; s0++) {
+            if (comp[s0] >= 0) continue;
+            const q = [s0], cells = [];
+            comp[s0] = id;
+            let up = 0, edges = 0, big = false;
+            while (q.length) {
+                const k = q.pop(), r = (k / W) | 0, c = k - r * W;
+                cells.push(k);
+                if (cells.length * cell > MAX_AREA) big = true;
+                const nb = [c > 0 ? k - 1 : -1, c < W - 1 ? k + 1 : -1, r > 0 ? k - W : -1, r < Hh - 1 ? k + W : -1];
+                for (let t = 0; t < 4; t++) {
+                    const n = nb[t];
+                    if (n < 0) { edges++; continue; }   // the grid's edge: not sheer
+                    const d = vals[k] - vals[n];
+                    if (Math.abs(d) < JUMP) { if (comp[n] < 0) { comp[n] = id; q.push(n); } continue; }
+                    edges++;
+                    if (d >= JUMP) up++;
+                }
+            }
+            if (!big && edges && up / edges >= SHEER) cells.forEach(function (k) { bad[k] = 1; });
+            id++;
+        }
+        // fill: each bad cell the mean of its neighbours, starting from the ground round it
+        const list = [];
+        for (let k = 0; k < W * Hh; k++) if (bad[k]) list.push(k);
+        if (!list.length) break;
+        fixed += list.length;
+        // a start: the lowest ground next to the piece
+        list.forEach(function (k) { vals[k] = NaN; });
+        for (let it = 0; it < 400; it++) {
+            let change = 0;
+            for (let m = 0; m < list.length; m++) {
+                const k = list[m], r = (k / W) | 0, c = k - r * W;
+                let sum = 0, n = 0;
+                if (c > 0 && !isNaN(vals[k - 1])) { sum += vals[k - 1]; n++; }
+                if (c < W - 1 && !isNaN(vals[k + 1])) { sum += vals[k + 1]; n++; }
+                if (r > 0 && !isNaN(vals[k - W])) { sum += vals[k - W]; n++; }
+                if (r < Hh - 1 && !isNaN(vals[k + W])) { sum += vals[k + W]; n++; }
+                if (!n) continue;
+                const v = sum / n;
+                change = Math.max(change, isNaN(vals[k]) ? Infinity : Math.abs(v - vals[k]));
+                vals[k] = v;
+            }
+            if (change < 0.01) break;
+        }
+        list.forEach(function (k) { if (isNaN(vals[k])) vals[k] = 0; });
+    }
+    return { vals: vals, cells: fixed };
+}
+
+// a kept grid to a height function (lat, lon) -> metres, bilinear, clamped at the grid's edge (a fine grid's false steps repaired:
+// repairSteps; opts.raw: as it is)
+function sampler(grid, opts) {
+    const raw = new Int16Array(new Uint8Array(Buffer.from(grid.dm, 'base64')).buffer);
+    let dm = raw;
+    if (!(opts && opts.raw)) {
+        const vals = new Float64Array(raw.length);
+        for (let k = 0; k < raw.length; k++) vals[k] = raw[k] / 10;
+        const rep = repairSteps(grid, vals);
+        if (rep.cells) { dm = new Float64Array(raw.length); for (let k = 0; k < raw.length; k++) dm[k] = rep.vals[k] * 10; }
+        grid.repaired = rep.cells;
+    }
     const v = function (c, r) { c = Math.min(grid.w - 1, Math.max(0, c)); r = Math.min(grid.h - 1, Math.max(0, r)); return dm[r * grid.w + c] / 10; };
     return function (lat, lon) {
         const x = (lon - grid.west) / grid.dLon, y = (lat - grid.south) / grid.dLat, c = Math.floor(x), r = Math.floor(y), fx = x - c, fy = y - r;
         return grid.base + (v(c, r) * (1 - fx) + v(c + 1, r) * fx) * (1 - fy) + (v(c, r + 1) * (1 - fx) + v(c + 1, r + 1) * fx) * fy;
+    };
+}
+
+// two kept grids as one height function: the fine one (near) where it reaches, blended over `fade` m inside its edge into the
+// coarse one (far) round it
+function blend(near, far, fade) {
+    const a = sampler(near), b = sampler(far);
+    const midLat = near.south + near.dLat * (near.h - 1) / 2, mLat = 111320, mLon = 111320 * Math.cos(midLat * Math.PI / 180);
+    const north = near.south + near.dLat * (near.h - 1), east = near.west + near.dLon * (near.w - 1);
+    return function (lat, lon) {
+        const d = Math.min((lat - near.south) * mLat, (north - lat) * mLat, (lon - near.west) * mLon, (east - lon) * mLon);
+        if (d <= 0) return b(lat, lon);
+        const t = Math.min(1, d / fade), w = t * t * (3 - 2 * t);
+        return w >= 1 ? a(lat, lon) : a(lat, lon) * w + b(lat, lon) * (1 - w);
     };
 }
 
@@ -106,4 +193,4 @@ async function fetchTile(z, x, y) {
     return Buffer.from(await res.arrayBuffer());
 }
 
-module.exports = { ZOOM: ZOOM, decodePng: decodePng, terrariumHeights: terrariumHeights, toPixel: toPixel, gridFromTiles: gridFromTiles, sampler: sampler, writeGrid: writeGrid, readGrid: readGrid, fetchTile: fetchTile };
+module.exports = { ZOOM: ZOOM, decodePng: decodePng, terrariumHeights: terrariumHeights, toPixel: toPixel, gridFromTiles: gridFromTiles, sampler: sampler, repairSteps: repairSteps, blend: blend, writeGrid: writeGrid, readGrid: readGrid, fetchTile: fetchTile };
