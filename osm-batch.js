@@ -31,7 +31,7 @@
             bar = doc.createElement('div');
             bar.id = 'osm-batch-bar';
             bar.setAttribute('role', 'status');
-            bar.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:100000;background:#0f172a;border:1px solid #334155;' +
+            bar.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:1000001;background:#0f172a;border:1px solid #334155;' +
                 'border-radius:10px;padding:10px 14px;color:#e2e8f0;font:14px/1.4 Inter,-apple-system,Segoe UI,sans-serif;display:flex;gap:12px;align-items:center;' +
                 'max-width:min(92vw,640px);box-shadow:0 8px 24px rgba(0,0,0,.4)';
             text = doc.createElement('span');
@@ -82,6 +82,10 @@
         // 2. in its place in the collection (a plate out of order has none)
         const ctx = await until(function () { const c = root.CollectionBuild && root.CollectionBuild.get(); return c && c.card && c.slot === slot ? c : null; }, 60000);
         if (!ctx) return fail('Plattan för ' + label + ' fick ingen plats i banan (plattorna före saknas).');
+        // a moment for the page: the build kept it busy, and an Avbryt pressed meanwhile is only handled now
+        show('⚡ ' + label + ' byggt. Publicerar strax…');
+        await sleep(1500);
+        if (!state()) return;
         const failed = (root._osmImportSummary.failed || []).slice();
         // 3. published: the name is the import's, the author the player's, the cover the view (as Publish without photos)
         show('⚡ Publicerar ' + label + '…');

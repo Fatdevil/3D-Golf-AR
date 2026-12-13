@@ -124,6 +124,7 @@
 
                     if (data.terrain_heightmap) {
                         let mapData = (typeof data.terrain_heightmap === 'string') ? JSON.parse(data.terrain_heightmap) : data.terrain_heightmap;
+                        if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
                         let pos = planeGeo.attributes.position;
                         if (window.waterData) {
                             window.waterData.fill(-99);
@@ -1412,6 +1413,7 @@
 
                 if (isCloud && arr.terrain_heightmap) {
                     let mapData = (typeof arr.terrain_heightmap === 'string') ? JSON.parse(arr.terrain_heightmap) : arr.terrain_heightmap;
+                    if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
                     let pos = planeGeo.attributes.position;
                     // RESET water data to -99 BEFORE loading — prevents ghost water in bunkers
                     if (window.waterData) {

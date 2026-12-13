@@ -844,8 +844,12 @@
         }));
         let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0})) : [];
         
-        let hm = Array.from(planeGeo.attributes.position.array).filter((v, i) => i % 3 === 2); 
-        let w_hm = window.waterData ? Array.from(window.waterData) : [];
+        // the heights as the terrain holds them (Float32), stored compactly (heightmap-codec.js: base64, a quarter of the JSON numbers, nothing rounded)
+        const posArr = planeGeo.attributes.position.array, hmF = new Float32Array(posArr.length / 3);
+        for (let i = 0; i < hmF.length; i++) hmF[i] = posArr[i * 3 + 2];
+        const codec = window.HeightmapCodec;
+        let hm = codec ? codec.encode(hmF) : Array.from(hmF);
+        let w_hm = window.waterData ? (codec ? codec.encode(window.waterData) : Array.from(window.waterData)) : [];
         let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8);
 
         try {

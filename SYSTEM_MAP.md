@@ -68,6 +68,7 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `training-lab.js` | Training Lab-sidan (`training.html`): visar statistiken med antal slag, varningar och vad som är uppmätt |
 | `physics.js` | Ballistisk fysikmotor (drag, spin, bounce, roll) |
 | `arcade.css` | Extraherad CSS |
+| `heightmap-codec.js` | Höjdkartan sparas kompakt: `terrain_heightmap.ground` / `.water` som `f32:<base64>` (terrängens egna Float32-värden, ingenting avrundat, ungefär en fjärdedel av JSON-talen) , `f32c:<värde>:<antal>` för ett lager med ett enda värde (inget vatten) eller `f32s:<värde>:<antal>:<base64>` för ett lager som mest har ett värde (vattnet runt några dammar, en platt platta): bara de andra punkterna, plats och värde. `decodeMap` läser både det och äldre banor med talrader; spelet, startplattorna, mobilsidan och tillgångsstudion avkodar (`window.HeightmapCodec`) |
 | `osm-batch.js` | En riktig bana byggd och publicerad i ett svep: på varje plattas sida väntar den på bygget, publicerar, kontrollerar platsen i samlingen och öppnar nästa platta (`window.OsmBatch`, `sessionStorage` `osm_batch`) |
 | `arcade-preload.js` | Nästa platta i en samling hämtas medan den här spelas och sparas i IndexedDB (`golf_preload`); nästa sida tar den därifrån (`window.CoursePreload`, `ArcadeAPI.loadCourse(code, { preloaded: true })`) |
 | `arcade-osm-import.js` | Riktiga banor från OpenStreetMap: bygger en platta ur `data/osm-courses/<bana>.json` med byggarens egna steg, från länken `?osm=<bana>&osm_plate=<n>` (`window.OsmImport`) |

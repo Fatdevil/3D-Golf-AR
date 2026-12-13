@@ -117,6 +117,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     rows = await coll();
     check('plate 1 published into place 1', !!pub.code && codes(rows[0]).length === 1 && codes(rows[0])[0] === pub.code, JSON.stringify(pub) + ' ' + JSON.stringify(codes(rows[0])));
     const code1 = pub.code;
+    const hmRow = (await pool.query("SELECT octet_length(terrain_heightmap) AS n, substring(terrain_heightmap from 1 for 400) AS head FROM courses WHERE share_code = $1", [code1])).rows[0];
+    check('the heightmap is stored compactly (Float32 base64, under 2.5 MB as text)', hmRow && hmRow.n < 2.5e6 && /"ground":"f32:/.test(hmRow.head), hmRow && (Math.round(hmRow.n / 1024) + ' kB'));
     await page.waitForFunction(function () { const n = window.CollectionBuild.navTargets(); return !!(n && n.next && n.next.kind === 'build'); }, null, { timeout: 30000 });
     const next = await page.evaluate(function () { return window.CollectionBuild.navTargets().next; });
     check('next button builds plate 2 of the course for place 2', new RegExp('osm=' + OSM).test(next.url) && /osm_plate=2/.test(next.url) && /slot=1/.test(next.url) && next.slot === 1, next.url);
@@ -168,15 +170,17 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     check('panel offers the rest in one go (16 plates)', /Publicera resten \(16 plattor\)/.test(await page.textContent(SEC + '.coll button.all')));
     await Promise.all([page.waitForURL(/osm_plate=3/, { timeout: 60000 }), page.click(SEC + '.coll button.all')]);
     check('it starts at plate 3, for place 3, as a run', /osm_batch=1/.test(page.url()) && /slot=2/.test(page.url()), page.url());
-    await page.waitForURL(/osm_plate=5/, { timeout: 600000 });
+    await page.waitForURL(/osm_plate=5/, { timeout: 600000, waitUntil: 'commit' });   // at once: the plate is built while the page loads
     const after4 = await plateCount(colId);
     check('plates 3 and 4 were built and published into places 3 and 4 without a click', after4 === 4, String(after4));
     await page.waitForSelector('#osm-batch-stop', { timeout: 120000 });
-    await page.click('#osm-batch-stop');
+    // pressed as soon as the page can take it (a real click waits for two still frames, and this page draws a frame a second here)
+    await page.evaluate(function () { document.getElementById('osm-batch-stop').click(); });
     await built();
     await wait(6000);
     const stopped = await page.evaluate(function () { return { url: location.href, state: sessionStorage.getItem('osm_batch'), bar: (document.getElementById('osm-batch-bar') || {}).textContent || '' }; });
-    check('Avbryt: plate 5 is built but not published, the run is over, the page stays', (await plateCount(colId)) === 4 && stopped.state === null && /osm_plate=5|edit=/.test(stopped.url) && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
+    stopped.plates = await plateCount(colId);
+    check('Avbryt: plate 5 is built but not published, the run is over, the page stays', stopped.plates === 4 && stopped.state === null && /osm_plate=5/.test(stopped.url) && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
 
     // 7. a run to the end: a collection of three one-hole plates with two in it; the last is built and published, then back to the page
     const small = await page.evaluate(async function (pl) {

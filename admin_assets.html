@@ -8,6 +8,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="heightmap-codec.js?v=2"></script>
     <script src="arcade-biomes.js?v=13"></script>   <!-- the built-in palettes (window.BUILTIN_BIOMES): shown for a biome that has no database row yet -->
     <style>
         body { margin: 0; padding: 0; background-color: #0f172a; color: #f8fafc; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; overflow: hidden; }
@@ -1838,6 +1839,7 @@
                 let mapData = (typeof studioSelectedCourse.terrain_heightmap === 'string')
                     ? JSON.parse(studioSelectedCourse.terrain_heightmap)
                     : studioSelectedCourse.terrain_heightmap;
+                if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
                 heightData = Array.isArray(mapData) ? mapData : (mapData.ground || null);
                 if (mapData && mapData.segs) segs = mapData.segs;
                 else if (heightData) segs = Math.round(Math.sqrt(heightData.length) - 1);

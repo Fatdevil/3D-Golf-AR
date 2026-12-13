@@ -256,6 +256,7 @@
     <script src="arcade-game-core.js"></script>
     <script src="arcade-surface.js?v=1"></script>
     <script src="water-core.js?v=3"></script>
+    <script src="heightmap-codec.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
@@ -400,6 +401,7 @@
             try {
                 courseHeightmap = coursePayload && coursePayload.terrain_heightmap;
                 if (typeof courseHeightmap === 'string') courseHeightmap = JSON.parse(courseHeightmap);
+                if (window.HeightmapCodec) courseHeightmap = window.HeightmapCodec.decodeMap(courseHeightmap);   // compact layers (heightmap-codec.js)
             } catch (e) { console.warn('Could not read the course terrain', e); courseHeightmap = null; }
             const TERRAIN_SIZE = (courseHeightmap && Number.isFinite(courseHeightmap.size) && courseHeightmap.size >= 100 && courseHeightmap.size <= 5000) ? courseHeightmap.size : 600;
             const TERRAIN_SEGS = 400; 
@@ -571,13 +573,13 @@
                         pos.needsUpdate = true;
                         planeGeo.computeVertexNormals();
                     }
-                    const waterArr = !Array.isArray(mapData) && Array.isArray(mapData.water) ? mapData.water : null;
+                    const waterArr = !Array.isArray(mapData) && mapData.water && typeof mapData.water !== 'string' && mapData.water.length ? mapData.water : null;   // an array or a Float32Array
                     if (waterArr) {
                         const wSegs = mapData.segs || Math.round(Math.sqrt(waterArr.length) - 1);
                         if (WaterCore.createLookup(waterArr, wSegs, TERRAIN_SIZE)) {
                             // a grid point is wet when the ground there (the saved grid when it is the same, else the page's own) is under its surface + 0.1 m
                             const half = TERRAIN_SIZE / 2, step = TERRAIN_SIZE / wSegs, row = wSegs + 1;
-                            const same = Array.isArray(groundArr) && groundArr.length === waterArr.length;
+                            const same = !!groundArr && typeof groundArr !== 'string' && groundArr.length === waterArr.length;
                             const wet = new Uint8Array(waterArr.length);
                             for (let i = 0; i < waterArr.length; i++) {
                                 if (!(waterArr[i] > WaterCore.NONE)) continue;
