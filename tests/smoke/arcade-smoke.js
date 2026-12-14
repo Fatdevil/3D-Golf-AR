@@ -382,11 +382,14 @@ function serve() {
     // them from sRGB and an oak's crown came out almost black
     await (async function () {
       window.ASSET_REGISTRY.zz_oak = { file: 'Oaktree.glb', subcat: 'TREES', targetHeight: 12 };
-      const ok = await new Promise(function (r) { window.loadAsset('zz_oak', r); setTimeout(function () { r(false); }, 20000); });
+      const t0 = Date.now();
+      // (the check is the encoding, not the speed: a runner's software renderer, busy drawing the course, has taken over 20 s to load it)
+      const ok = await new Promise(function (r) { window.loadAsset('zz_oak', r); setTimeout(function () { r(false); }, 60000); });
+      const loadMs = Date.now() - t0;
       const encs = [];
       if (ok) window.customModels.zz_oak.traverse(function (o) { (Array.isArray(o.material) ? o.material : (o.material ? [o.material] : [])).forEach(function (m) { if (m.map) encs.push(m.map.encoding); }); });
       delete window.customModels.zz_oak; delete window.ASSET_REGISTRY.zz_oak;
-      check('a GLTF model\'s colour textures are used as written (linear, like the rest of the game)', ok && encs.length > 0 && encs.every(function (e) { return e === THREE.LinearEncoding; }), 'loaded ' + ok + ', maps ' + JSON.stringify(encs));
+      check('a GLTF model\'s colour textures are used as written (linear, like the rest of the game)', ok && encs.length > 0 && encs.every(function (e) { return e === THREE.LinearEncoding; }), 'loaded ' + ok + ' in ' + loadMs + ' ms, maps ' + JSON.stringify(encs));
     })();
     // light and colour (arcade-post.js): each level draws a picture (not black), OFF draws as before; the level is restored after
     (function () {
