@@ -7332,6 +7332,25 @@
                         float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF
                                  + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7);
                         dabs += (st - 0.03) * gR;
+                        // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
+                        // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the painted map; and out where
+                        // the tufts end (terrain-shells.js, 20-120 m by level), soft darker blots of tussock shade so the far rough is not a
+                        // flat colour. Both in the rough only.
+                        if (gR > 0.0) {
+                            float rEdge = 0.0;
+                            for (int ri = 0; ri < 8; ri++) {
+                                float ra = float(ri) * 1.5708 + (ri < 4 ? 0.0 : 0.7854);
+                                vec2 ro = vec2(cos(ra), -sin(ra)) * (ri < 4 ? 0.6 : 1.3) / 600.0;
+                                vec3 rc = texture2D(map, vUv + ro).rgb;
+                                float rs = min(min(dot(rc - uGdCols[6], rc - uGdCols[6]), dot(rc - uGdCols[5], rc - uGdCols[5])),
+                                               min(dot(rc - uGdCols[2], rc - uGdCols[2]), dot(rc - uGdCols[3], rc - uGdCols[3])));
+                                rEdge = max(rEdge, (1.0 - smoothstep(0.006, 0.03, rs)) * (ri < 4 ? 1.0 : 0.55));
+                            }
+                            dabs -= rEdge * 0.1 * gR;
+                            float rFar = smoothstep(25.0, 55.0, distance(vTerrW, cameraPosition));
+                            float rb = gdNoise(gp * 0.85 + 3.0) * 0.6 + gdNoise(gp * 2.2 + 11.0) * 0.4;
+                            dabs -= (smoothstep(0.52, 0.64, rb) * 0.07 + 0.015) * rFar * gR;
+                        }
                     }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
                     // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
