@@ -448,14 +448,73 @@
 
     // the land cover for convert (opts.landCover) from the kept surroundings (sur: reduce's result) and the course's OSM text: the map
     // painted in the course's own metres (the projector its holes are placed with)
-    function forCourse(core, text, sel, sur) {
+    // a course's own corrections (data/osm-courses/<course>.fix.json, kept with the course and put on at every conversion): tags put
+    // on the map's elements, by "node/123", "way/123" or "relation/123", as one would correct OpenStreetMap itself (a hotel's real
+    // storeys and stone, a monument's form). Our own tags begin fix: (fix:turret: a round corner tower with a cone)
+    function applyFix(data, fix) {
+        const tags = fix && fix.tags;
+        if (!tags) return 0;
+        let n = 0;
+        const put = function (type, el) { const t = tags[type + '/' + el.id]; if (t) { el.tags = Object.assign({}, el.tags || {}, t); n++; } };
+        data.nodes.forEach(function (nd) { put('node', nd); });
+        data.ways.forEach(function (w) { put('way', w); });
+        data.relations.forEach(function (r) { put('relation', r); });
+        return n;
+    }
+    // landmarks the houses' kit has no shape for (arcade-map-buildings.js builds them), in the course's metres (y north):
+    //  - an obelisk: a monument or memorial mapped as one (memorial=obelisk, man_made=obelisk), its height from the map (else 12 m);
+    //  - a turret: a round tower with a cone at the corner of a building tagged fix:turret, the corner nearest the course
+    function landmarks(datas, proj, core) {
+        const out = [], seen = new Set();
+        datas.forEach(function (data) {
+            data.nodes.forEach(function (nd) {
+                const t = nd.tags || {};
+                if (seen.has('n' + nd.id) || !(t.memorial === 'obelisk' || t.man_made === 'obelisk' || t['fix:obelisk'])) return;
+                seen.add('n' + nd.id);
+                const p = proj.fwd(nd.lat, nd.lon), h = num(t.height) > 0 ? num(t.height) : 12;
+                out.push({ kind: 'obelisk', x: +p.x.toFixed(2), y: +p.y.toFixed(2), h: h, osm: 'node/' + nd.id });
+            });
+            const turret = function (t, ring, id) {
+                if (!t['fix:turret'] || seen.has(id)) return;
+                seen.add(id);
+                const b = buildingShape(t, ring, core.geom);
+                if (!b) return;
+                let best = null;
+                ring.forEach(function (q) { const d = Math.hypot(q.x, q.y); if (!best || d < best.d) best = { q: q, d: d }; });
+                let cx = 0, cy = 0;
+                ring.forEach(function (q) { cx += q.x; cy += q.y; });
+                cx /= ring.length; cy /= ring.length;
+                const r = num(t['fix:turret:radius']) > 0 ? num(t['fix:turret:radius']) : 3.2;
+                const dx = cx - best.q.x, dy = cy - best.q.y, dl = Math.hypot(dx, dy) || 1;
+                const top = b.eaves + b.roofH * 0.6;
+                out.push({ kind: 'turret', x: +(best.q.x + dx / dl * r * 0.55).toFixed(2), y: +(best.q.y + dy / dl * r * 0.55).toFixed(2), r: r,
+                    h: +(top + 1.5).toFixed(1), cone: num(t['fix:turret:cone']) > 0 ? num(t['fix:turret:cone']) : r * 2.2, wall: b.wall, roofCol: b.roofCol, osm: id });
+            };
+            data.ways.forEach(function (w) {
+                const t = w.tags || {};
+                if (!t['fix:turret'] || !t.building) return;
+                const nodes = w.nodes.map(function (i) { return data.nodes.get(i); }).filter(Boolean);
+                if (nodes.length < 4) return;
+                turret(t, nodes.slice(0, -1).map(function (n) { return proj.fwd(n.lat, n.lon); }), 'way/' + w.id);
+            });
+            data.relations.forEach(function (r) {
+                const t = r.tags || {};
+                if (!t['fix:turret'] || !t.building) return;
+                const rings = core.relationRings(data, r);
+                if (rings.length) turret(t, rings[0].slice(0, -1).map(function (n) { return proj.fwd(n.lat, n.lon); }), 'relation/' + r.id);
+            });
+        });
+        return out;
+    }
+    function forCourse(core, text, sel, sur, fix) {
         const data = core.parseOsm(text), course = core.findCourse(data, sel);
         if (!course) throw new Error('No golf course found for ' + JSON.stringify(sel));
         const sd = core.parseOverpassJson(sur), proj = core.extract(data, course).proj;
-        return { api: api, grid: paint(sd, proj, sur.bounds, core), buildings: buildings(sd, proj, core) };
+        applyFix(data, fix); applyFix(sd, fix);
+        return { api: api, grid: paint(sd, proj, sur.bounds, core), buildings: buildings(sd, proj, core), landmarks: landmarks([sd, data], proj, core) };
     }
 
-    const api = { forCourse: forCourse, buildings: buildings, buildingShape: buildingShape, packBuildings: packBuildings, unpackBuildings: unpackBuildings, rgb565: rgb565, BU: BU, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, makeGrid: makeGrid };
+    const api = { forCourse: forCourse, applyFix: applyFix, landmarks: landmarks, buildings: buildings, buildingShape: buildingShape, packBuildings: packBuildings, unpackBuildings: unpackBuildings, rgb565: rgb565, BU: BU, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, makeGrid: makeGrid };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.OsmLandCover = api;
 })(typeof window !== 'undefined' ? window : globalThis);

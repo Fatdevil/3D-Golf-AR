@@ -53,6 +53,19 @@ const swilken = (p18.barriers || []).filter(function (b) { return b.kind === 'ST
 check('the 18th has the Swilken Bridge, and no road drawn under it', swilken.length === 1 && !(p18.roads || []).some(function (r) { return r.osm === 133791340; }));
 check('and its white rails', (p18.barriers || []).filter(function (b) { return b.kind === 'WHITE_FENCE'; }).length >= 5);
 
+// the course's corrections and its landmarks (landcover.js applyFix, landmarks)
+const lc = require(path.join(__dirname, '..', 'tools', 'osm-course', 'landcover.js'));
+const fixData = { nodes: new Map([[1, { id: 1, lat: 0, lon: 0, tags: { historic: 'monument' } }]]), ways: [{ id: 7, nodes: [], tags: { building: 'yes' } }], relations: [] };
+lc.applyFix(fixData, { tags: { 'node/1': { memorial: 'obelisk', height: '14' }, 'way/7': { 'building:levels': '6' } } });
+check('a correction puts its tags on the map\'s element, keeping its own', fixData.nodes.get(1).tags.memorial === 'obelisk' && fixData.nodes.get(1).tags.historic === 'monument' && fixData.ways[0].tags['building:levels'] === '6');
+const lms = lc.landmarks([fixData], { fwd: function (la, lo) { return { x: lo * 1000, y: la * 1000 }; } }, core);
+check('a monument mapped as an obelisk is a landmark, with its height', lms.length === 1 && lms[0].kind === 'obelisk' && lms[0].h === 14);
+const fix = JSON.parse(read('data/osm-courses/oldcourse.fix.json'));
+check('the Old Course\'s corrections: Hamilton Grand red and taller with its turret, the clubhouse, the Martyrs\' Monument', fix.tags['relation/19738624']['fix:turret'] === 'yes' && +fix.tags['relation/19738624']['building:levels'] >= 6 && !!fix.tags['way/1147638655'] && fix.tags['node/2696410145'].memorial === 'obelisk');
+check('the course carries them: a turret and an obelisk', (oc.landmarks || []).some(function (l) { return l.kind === 'turret'; }) && (oc.landmarks || []).some(function (l) { return l.kind === 'obelisk' && l.h === 14; }));
+const mb = read('arcade-map-buildings.js');
+check('the plate takes the landmarks near it, saved with its buildings and checked when read back', /out\.landmarks = lm/.test(mb) && /l\.kind === 'obelisk' \|\| l\.kind === 'turret'/.test(mb) && /map_landmarks/.test(mb));
+
 // the page
 const html = read('arcade.html');
 check('the builder has a white fence and a stone bridge', html.indexOf("executeSplinePath('WHITE_FENCE')") > 0 && html.indexOf("executeSplinePath('STONE_BRIDGE')") > 0);

@@ -166,7 +166,12 @@ async function main() {
             sur = await fetchSurround({ west: sw.lon, south: sw.lat, east: ne.lon, north: ne.lat });
             if (surFile) { fs.writeFileSync(surFile, zlib.gzipSync(JSON.stringify(sur), { level: 9 })); console.log('Surroundings kept in ' + surFile); }
         }
-        landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur);
+        // the course's own corrections (<course>.fix.json beside it: tags put on the map's elements, landcover.js applyFix)
+        const fixFile = a.out ? a.out.replace(/\.json$/, '') + '.fix.json' : null;
+        const fix = fixFile && fs.existsSync(fixFile) ? JSON.parse(fs.readFileSync(fixFile, 'utf8')) : null;
+        if (fix) console.log('Corrections from ' + fixFile + ': ' + Object.keys(fix.tags || {}).length + ' elements');
+        landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur, fix);
+        if (landCover.landmarks.length) console.log('Landmarks: ' + landCover.landmarks.map(function (l) { return l.kind + ' ' + l.osm; }).join(', '));
     }
     const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, horizon: horizonOpt, ground: ground, bareEarth: require('./bare-earth.js'), perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');

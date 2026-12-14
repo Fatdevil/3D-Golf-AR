@@ -82,7 +82,15 @@
         });
         // the nearest first (when there are more than MAX, the far ones are left)
         mine.sort(function (p, q) { return Math.hypot(p.ring[0].x, p.ring[0].y) - Math.hypot(q.ring[0].x, q.ring[0].y); });
-        return { unit: UNIT, count: Math.min(mine.length, MAX), data: int16ToB64(pack(mine.slice(0, MAX), UNIT)) };
+        const out = { unit: UNIT, count: Math.min(mine.length, MAX), data: int16ToB64(pack(mine.slice(0, MAX), UNIT)) };
+        // the landmarks (an obelisk, a turret: landcover.js landmarks), on the plate's frame, y north
+        const lm = (course.landmarks || []).map(function (l) {
+            const o = Object.assign({}, l);
+            o.x = +(l.x * c - l.y * s + fr.ox).toFixed(2); o.y = +(l.x * s + l.y * c + fr.oy).toFixed(2);
+            return o;
+        }).filter(function (l) { return Math.abs(l.x) < EXTENT - 20 && Math.abs(l.y) < EXTENT - 20; });
+        if (lm.length) out.landmarks = lm;
+        return out;
     }
 
     // ---------- the mesh ----------
@@ -145,9 +153,79 @@
             scene.add(m);
             meshes.push(m);
         }
+        // the landmarks the kit has no shape for
+        const lmm = buildLandmarks(THREE);
+        if (lmm) { scene.add(lmm); meshes.push(lmm); }
         // the gardens round the houses: hedges, paths, bushes and trees (arcade-gardens.js)
         if (root.Gardens) root.Gardens.build(list, ground, scene);
         return list.length;
+    }
+
+    // ---------- landmarks: an obelisk and a turret, faceted in the painted light (one tone a face) ----------
+    let landmarkList = [];
+    let lmMat = null;
+    function landmarkMaterial(THREE) {
+        if (lmMat) return lmMat;
+        const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+        m.name = 'map_landmark';
+        m.onBeforeCompile = function (shader) {
+            if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
+            root.toonUniforms(shader, null);
+            shader.uniforms.uKeepColors = { value: 1.0 };
+            shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
+        };
+        m.customProgramCacheKey = function () { return 'painted-landmark'; };
+        lmMat = m;
+        return m;
+    }
+    // a solid of revolution with `sides` faces: rings [[y, radius, colour]...] from the foot up, x, z its centre; the faces non-indexed
+    function lathe(pos, col, x, z, sides, rings, turn) {
+        const C = root.THREE.Color, c = new C();
+        for (let k = 0; k < rings.length - 1; k++) {
+            const a = rings[k], b = rings[k + 1];
+            c.set(b[2] || a[2]);
+            for (let i = 0; i < sides; i++) {
+                const t0 = (i / sides) * Math.PI * 2 + (turn || 0), t1 = ((i + 1) / sides) * Math.PI * 2 + (turn || 0);
+                const p = function (r, y, t) { return [x + Math.cos(t) * r, y, z + Math.sin(t) * r]; };
+                const A = p(a[1], a[0], t0), B = p(a[1], a[0], t1), Cc = p(b[1], b[0], t1), D = p(b[1], b[0], t0);
+                const k2 = 0.94 + ((i * 7 + k * 3) % 5) * 0.03;   // each face a little its own tone
+                [A, D, Cc, A, Cc, B].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(c.r * k2, c.g * k2, c.b * k2); });
+            }
+        }
+    }
+    function buildLandmarks(THREE) {
+        if (!landmarkList.length) return null;
+        const pos = [], col = [];
+        landmarkList.forEach(function (l) {
+            const x = l.x, z = -l.y, g = ground(x, z);
+            if (l.kind === 'obelisk') {
+                // on two steps and a die, a tapering shaft of pale sandstone, a pyramid on top
+                const h = Math.max(6, Math.min(40, +l.h || 12)), w = h * 0.075, S = '#c9b996', D = '#b5a582';
+                lathe(pos, col, x, z, 4, [[g - 0.5, w * 2.6 * Math.SQRT2, D], [g + 0.35, w * 2.6 * Math.SQRT2, D], [g + 0.35, w * 2.1 * Math.SQRT2, S], [g + 0.7, w * 2.1 * Math.SQRT2, S],
+                    [g + 0.7, w * 1.6 * Math.SQRT2, S], [g + 2.2, w * 1.6 * Math.SQRT2, S], [g + 2.2, w * 1.25 * Math.SQRT2, D], [g + 2.5, w * Math.SQRT2, D],
+                    [g + h - w * 1.6, w * 0.62 * Math.SQRT2, S], [g + h, 0.01, S]], Math.PI / 4);
+            } else if (l.kind === 'turret') {
+                // a round tower of the building's stone, string courses at each floor, its cone of the roof's slate and a finial
+                const r = Math.max(1.5, Math.min(8, +l.r || 3)), h = Math.max(6, Math.min(80, +l.h || 20)), cone = Math.max(2, Math.min(20, +l.cone || r * 2));
+                const wall = '#' + (l.wall ? from565(l.wall).getHexString() : 'a14e3a'), band = '#' + new THREE.Color(wall).multiplyScalar(0.78).getHexString();
+                const roof = '#' + (l.roofCol ? from565(l.roofCol).getHexString() : '4e545e');
+                const rings = [[g - 0.5, r, wall]];
+                for (let y = 3.2; y < h - 0.4; y += 3.2) rings.push([g + y - 0.25, r, wall], [g + y - 0.25, r * 1.06, band], [g + y + 0.05, r * 1.06, band], [g + y + 0.05, r, band]);
+                rings.push([g + h, r, wall], [g + h, r * 1.12, band], [g + h + 0.35, r * 1.12, band], [g + h + 0.35, r * 1.04, roof], [g + h + cone * 0.55, r * 0.5, roof], [g + h + cone, 0.08, roof],
+                    [g + h + cone, 0.12, '#3a3c40'], [g + h + cone + 1.2, 0.02, '#3a3c40']);
+                lathe(pos, col, x, z, 12, rings, 0);
+            }
+        });
+        if (!pos.length) return null;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, landmarkMaterial(THREE));
+        m.name = 'map_landmarks'; m.castShadow = true; m.receiveShadow = true;
+        m.userData.mapBuildings = true;
+        m.raycast = function () {};
+        return m;
     }
 
     // ---------- in the way of the ball ----------
@@ -185,13 +263,21 @@
         if (!s || typeof s !== 'object' || typeof s.data !== 'string' || s.data.length > 4 * 1024 * 1024) return null;
         const unit = s.unit == null ? UNIT : +s.unit;
         if (!(unit > 0 && unit <= 100)) return null;
-        return { unit: unit, count: +s.count || 0, data: s.data.replace(/[^A-Za-z0-9+/=]/g, '') };
+        const out = { unit: unit, count: +s.count || 0, data: s.data.replace(/[^A-Za-z0-9+/=]/g, '') };
+        // the landmarks: at most 40, each a known kind with finite numbers
+        if (Array.isArray(s.landmarks)) {
+            const lm = s.landmarks.slice(0, 40).filter(function (l) { return l && (l.kind === 'obelisk' || l.kind === 'turret') && isFinite(l.x) && isFinite(l.y); })
+                .map(function (l) { return { kind: l.kind, x: +l.x, y: +l.y, h: +l.h || 0, r: +l.r || 0, cone: +l.cone || 0, wall: (+l.wall | 0) & 0xffff, roofCol: (+l.roofCol | 0) & 0xffff }; });
+            if (lm.length) out.landmarks = lm;
+        }
+        return out;
     }
     // set (as fromCourse makes it, or as saved), or clear with null; builds them when the scene is there
     function set(s) {
         cur = clean(s);
         root._mapBuildings = cur || undefined;   // saved with the course (arcade-save.js theme_data.mapBuildings)
         list = [];
+        landmarkList = cur && cur.landmarks ? cur.landmarks : [];
         if (cur) {
             try {
                 list = unpack(b64ToInt16(cur.data), cur.unit).map(function (b) { b.ring = b.ring.map(function (p) { return { x: p.x, z: -p.y }; }); return b; });
@@ -209,7 +295,7 @@
 
     root.MapBuildings = {
         set: set, get: function () { return cur; }, fromCourse: fromCourse, build: build, clear: clear, hitAt: hitAt,
-        count: function () { return list.length; }, meshes: function () { return meshes.slice(); }, clean: clean,
+        count: function () { return list.length; }, landmarks: function () { return landmarkList.slice(); }, meshes: function () { return meshes.slice(); }, clean: clean,
         _list: function () { return list; }, _unpack: unpack, _pack: pack, _box: function (ring) { return root.HouseKit.box(ring); }
     };
 })(typeof window !== 'undefined' ? window : globalThis);
