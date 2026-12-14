@@ -8,7 +8,7 @@
 // puts it in place 1; the bar's next button builds plate 2 (hole 2) for place 2, which goes in place 2 when published; the page then
 // shows 2 of 18 with plate 3 next and plate 4 waiting; a plate opened out of order is built as a plain course; a reopened plate keeps
 // the real course (theme_data.collectionSlot.osm). The rest in one go (osm-batch.js): plates 3 and 4 built and published without a
-// click, Avbryt on plate 5; a run to the end goes back to the page. The next plate fetched while one is played (arcade-preload.js).
+// click, Avbryt on plate 5 (before its publish began: not published; during it: published into place 5, "Stoppat"); a run to the end goes back to the page. The next plate fetched while one is played (arcade-preload.js).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -182,12 +182,21 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     // pressed as soon as the page can take it (a real click waits for two still frames, and this page draws a frame a second here)
     await page.evaluate(function () { document.getElementById('osm-batch-stop').click(); });
     await built();
-    await wait(6000);
-    // (the page stays: the address may have become the builder's own, ?autorun=edit_build&edit=<code>, when the builder kept its draft
-    // online in the meantime (arcade-save.js, history.pushState); that is no publishing into the collection)
-    const stopped = await page.evaluate(function () { return { url: location.href, state: sessionStorage.getItem('osm_batch'), bar: (document.getElementById('osm-batch-bar') || {}).textContent || '' }; });
+    // Avbryt before the publish began: plate 5 stays unpublished ("Avbrutet"). If the plate was built fast enough that its publish had
+    // already started (it cannot be called back), the bar says so at once and, when the server has answered, that plate 5 is in its
+    // place ("Stoppat"). Either way the run is over and the page stays. Wait for the final word, then check the outcome it names.
+    await page.waitForFunction(function () { const b = document.getElementById('osm-batch-bar'); return !!(b && /Avbrutet|Stoppat|gick inte|kom inte in/.test(b.textContent)); }, null, { timeout: 300000 });
+    await wait(3000);
+    // (the address may have become the builder's own, ?autorun=edit_build&edit=<code>, when the builder kept its draft online in the
+    // meantime (arcade-save.js, history.pushState); that is no publishing into the collection)
+    const stopped = await page.evaluate(function () { return { url: location.href, state: sessionStorage.getItem('osm_batch'), bar: (document.getElementById('osm-batch-bar') || {}).textContent || '', btn: !!(document.getElementById('osm-batch-stop') || {}).disabled }; });
     stopped.plates = await plateCount(colId);
-    check('Avbryt: plate 5 is built but not published, the run is over, the page stays', stopped.plates === 4 && stopped.state === null && (/osm_plate=5/.test(stopped.url) || /autorun=edit_build&edit=/.test(stopped.url)) && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
+    const pageStays = stopped.state === null && (/osm_plate=5/.test(stopped.url) || /autorun=edit_build&edit=/.test(stopped.url));
+    if (/Stoppat/.test(stopped.bar)) {
+      check('Avbryt during the publish: plate 5 is published into place 5, the bar says so, the run is over, the page stays', stopped.plates === 5 && pageStays && /Hål 5 av 18 publicerades och ligger på sin plats/.test(stopped.bar), JSON.stringify(stopped));
+    } else {
+      check('Avbryt: plate 5 is built but not published, the run is over, the page stays', stopped.plates === 4 && pageStays && /Avbrutet/.test(stopped.bar), JSON.stringify(stopped));
+    }
 
     // 7. a run to the end: a collection of three one-hole plates with two in it; the last is built and published, then back to the page
     const small = await page.evaluate(async function (pl) {
