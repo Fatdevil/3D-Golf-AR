@@ -152,7 +152,7 @@ async function main() {
         }
         ground = dem.blend(nearGrid, mid, 150);
     }
-    let landCover = null, fixShore = null;
+    let landCover = null, fixShore = null, fixLinks = null;
     if (!a['no-surround']) {
         const surFile = a.out ? a.out.replace(/\.json$/, '') + '.surround.json.gz' : null;
         let sur = null;
@@ -171,10 +171,11 @@ async function main() {
         const fix = fixFile && fs.existsSync(fixFile) ? JSON.parse(fs.readFileSync(fixFile, 'utf8')) : null;
         if (fix) console.log('Corrections from ' + fixFile + ': ' + Object.keys(fix.tags || {}).length + ' elements');
         if (fix && fix.shore) fixShore = fix.shore;
+        if (fix && fix.links) fixLinks = fix.links;
         landCover = landcover.forCourse(core, text, { name: a.name, id: a.id }, sur, fix);
         if (landCover.landmarks.length) console.log('Landmarks: ' + landCover.landmarks.map(function (l) { return l.kind + ' ' + l.osm; }).join(', '));
     }
-    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, shore: fixShore, horizon: horizonOpt, ground: ground, bareEarth: require('./bare-earth.js'), perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
+    const out = core.convert(text, { name: a.name, id: a.id }, { landCover: landCover, shore: fixShore, links: fixLinks, horizon: horizonOpt, ground: ground, bareEarth: require('./bare-earth.js'), perPlate: a['per-plate'] != null ? parseInt(a['per-plate'], 10) : 1, height: height, heightSource: heightSource, relief: a.relief != null ? parseFloat(a.relief) : 1 });
     console.log(out.name + ' (OSM ' + out.osm.type + ' ' + out.osm.id + '): ' + out.holeCount + ' holes, par ' + out.par + ', ' + out.plates.length + ' plates');
     out.plates.forEach(function (p) {
         if (p.error) { console.log('  plate ' + p.plate + ': not built (' + p.error + ')'); return; }

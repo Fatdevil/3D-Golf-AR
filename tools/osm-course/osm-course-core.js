@@ -1027,6 +1027,8 @@
             // what the houses' kit has no shape for: an obelisk, a turret (landcover.js landmarks; the course's metres)
             // the water's banks, from the course's corrections (shore: { style: SAND | MUD | STONE | OFF, width, plants: off | some | lots })
             shore: opts.shore || undefined,
+            // a links course (its corrections: { fescue: true, band: m }): the plate's rough painted the links fescue (arcade-osm-import.js)
+            links: opts.links || undefined,
             landmarks: opts.landCover && opts.landCover.landmarks && opts.landCover.landmarks.length ? opts.landCover.landmarks : undefined,
             buildings: opts.landCover && opts.landCover.buildings ? { unit: opts.landCover.api.BU, count: opts.landCover.buildings.length, data: opts.landCover.api.packBuildings(opts.landCover.buildings) } : undefined,
             holeCount: asg.holes.length,

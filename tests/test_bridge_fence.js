@@ -64,6 +64,9 @@ const fix = JSON.parse(read('data/osm-courses/oldcourse.fix.json'));
 check('the Old Course\'s corrections: Hamilton Grand red and taller with its turret, the clubhouse, the Martyrs\' Monument', fix.tags['relation/19738624']['fix:turret'] === 'yes' && +fix.tags['relation/19738624']['building:levels'] >= 6 && !!fix.tags['way/1147638655'] && fix.tags['node/2696410145'].memorial === 'obelisk');
 check('the course carries them: a turret and an obelisk', (oc.landmarks || []).some(function (l) { return l.kind === 'turret'; }) && (oc.landmarks || []).some(function (l) { return l.kind === 'obelisk' && l.h === 14; }));
 check('the Swilken Burn walled in stone, narrow, without reeds (the course\'s shore), put on by the import', oc.shore && oc.shore.style === 'STONE' && oc.shore.plants === 'off' && /root\.setShoreStyle\(sh\.style, true\)/.test(read('arcade-osm-import.js')));
+const imp = read('arcade-osm-import.js'), va = JSON.parse(read('data/osm-courses/valderrama.json'));
+check('the Old Course is a links course: its rough painted fescue in drifts beyond a band round the play; Valderrama keeps its rough', oc.links && oc.links.fescue === true && oc.links.band >= 2 && !va.links && /if \(course\.links\) \{ try \{ summary\.fescue = paintLinksFescue\(plate, course\.links\)/.test(imp));
+check('the fescue paints over the rough\'s own colour only, never the town on the plate, with the links fescue\'s colour', /the rough's own colour only/.test(imp) && /nm === 'town' \|\| nm === 'road'/.test(imp) && /cfg\.linksColor/.test(imp));
 const mb = read('arcade-map-buildings.js');
 check('the plate takes the landmarks near it, saved with its buildings and checked when read back', /out\.landmarks = lm/.test(mb) && /l\.kind === 'obelisk' \|\| l\.kind === 'turret'/.test(mb) && /map_landmarks/.test(mb));
 

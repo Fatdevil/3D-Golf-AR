@@ -159,6 +159,74 @@
     // The rest of the course inside the plate (plate.scenery, tools/osm-course): the other holes' fairways and bunkers are built with the
     // nearest of the plate's holes (each says which), their greens and tees painted (green and fairway), so a ball that strays there
     // lies as it would on the real course. The paint is only paint: a fairway built again in the studio afterwards can cover it.
+    // A links course's fescue (course.links, from its corrections: { fescue: true, band: m, share: 0-1 }): the plate's rough, more than `band` m
+    // (3-6 m, a soft noisy edge) from every fairway, green, tee, bunker and water, is painted the links fescue (linksColor: its own
+    // surface, lie and look, arcade-surface.js FESCUE); and the map's heath, scrub and grassland on the plate (LandCover dune) is
+    // fescue up to 1.5 m from the play. Only the rough's own colour is painted over: the semi-rough, the paths and the rest keep theirs.
+    function paintLinksFescue(plate, links) {
+        const ctx = root.pCtx, cfg = root.CURRENT_BIOME_CONFIG || {};
+        if (!ctx || !links || !links.fescue) return 0;
+        const W = 4096, half = (root.TERRAIN_SIZE || 600) / 2, k = 2048 / half;
+        const band = Math.max(1, Math.min(15, +links.band || 4));
+        const patch = Math.max(0.1, Math.min(1, links.share != null ? +links.share : 0.6));   // how much of the rough is fescue
+        const hex = function (h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(h || fb) || /^#?([0-9a-f]{6})$/i.exec(fb); const v = parseInt(m[1], 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
+        const rough = hex(cfg.roughColor, '#4c7d32'), links3 = hex(cfg.linksColor, '#a8984e');
+        // the play's mask: its shapes, and a ring round each as wide as the band (stroked twice: the inner band and the outer)
+        const sc = sceneryOf(plate), rings = [];
+        const ringOf = function (v) { return Array.isArray(v) ? v : (v && v.ring) || null; };
+        plate.holes.forEach(function (h) {
+            [h.green].concat(h.tees || [], h.fairways || [], h.bunkers || []).forEach(function (v) { const r = ringOf(v); if (r && r.length > 2) rings.push(r); });
+        });
+        [sc.fairways, sc.greens, sc.tees, sc.bunkers, plate.water || []].forEach(function (list) { list.forEach(function (v) { const r = ringOf(v); if (r && r.length > 2) rings.push(r); }); });
+        const mask = function (width) {
+            const c = root.document.createElement('canvas'); c.width = c.height = 1024;   // a quarter: 0.6 m a pixel is enough for the band
+            const g = c.getContext('2d'), q = k / 4;
+            g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineWidth = width * 2 * q;
+            rings.forEach(function (r) {
+                g.beginPath();
+                r.forEach(function (p, j) { const x = 512 + p.x * q, y = 512 + p.z * q; if (j) g.lineTo(x, y); else g.moveTo(x, y); });
+                g.closePath(); g.fill(); if (width > 0) g.stroke();
+            });
+            return g.getImageData(0, 0, 1024, 1024).data;
+        };
+        const inner = mask(band * 0.7), outer = mask(band * 1.5), close = mask(1.5);
+        const img = ctx.getImageData(0, 0, W, W), d = img.data;
+        const LC = root.LandCover;
+        // a value noise (a cell of 8 m) for the soft edge between the inner and the outer band
+        const hash = function (x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+        const noise = function (x, z, cell) {
+            const fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+            const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), e = hash(ix + 1, iz + 1);
+            return a + (b - a) * tx + (c - a) * tz + (a - b - c + e) * tx * tz;
+        };
+        let n = 0;
+        for (let py = 0; py < W; py++) {
+            const z = (py - 2048) / k, my = (py >> 2) * 1024;
+            for (let px = 0; px < W; px++) {
+                const i = (py * W + px) * 4;
+                const dr = d[i] - rough[0], dg = d[i + 1] - rough[1], db = d[i + 2] - rough[2];
+                if (dr * dr + dg * dg + db * db > 2600) continue;   // the rough's own colour only
+                const mi = (my + (px >> 2)) * 4;
+                if (close[mi]) continue;
+                const x = (px - 2048) / k;
+                // the course only (not the town's gardens and streets on the plate)
+                const nm = LC && LC.at ? LC.at(x, z) : null;
+                if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'forest' || nm === 'farm') continue;
+                // in drifts, not wall to wall: a coarse noise (25 m) leaves greener rough between them; the map's heath and scrub all
+                const drift = nm === 'dune' || noise(x, z, 25) > 1 - patch;
+                const on = drift && (nm === 'dune' || !outer[mi] || (!inner[mi] && noise(x, z, 8) > 0.5));
+                if (!on) continue;
+                d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2];
+                n++;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        root.terrainBiomeData = d;
+        if (root.mapTex) root.mapTex.needsUpdate = true;
+        if (typeof root.rebuildRoughMask === 'function') root.rebuildRoughMask();
+        return n;
+    }
+
     function sceneryOf(plate) {
         const sc = plate.scenery || {};
         return { fairways: sc.fairways || [], bunkers: sc.bunkers || [], greens: sc.greens || [], tees: sc.tees || [] };
@@ -347,6 +415,8 @@
             if (sh.plants && root.ShorePlants) { root.ShorePlants.setLevel(sh.plants, true); root.ShorePlants.schedule(); }
             summary.shore = sh.style || true;
         }
+        // a links course: its rough is fescue (after the land cover is set: its heath and scrub too)
+        if (course.links) { try { summary.fescue = paintLinksFescue(plate, course.links); } catch (e) { if (root.console) console.warn('OSM import: the fescue was not painted', e); } }
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);
