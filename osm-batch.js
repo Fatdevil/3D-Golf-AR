@@ -5,7 +5,9 @@
  * &osm_batch=1. On that page this file waits for arcade-osm-import.js to build the plate and for collection-build.js to know its place,
  * publishes it (publishCourse, the cover from the view, as with Publish), checks that the collection has it in its place, and opens the
  * next plate the same way. After the last plate it goes back to osm_courses.html?batch_done=<course>. It stops, says why and leaves the
- * builder as it is when something goes wrong (the plate not built, out of order, publishing refused); Avbryt stops after the step it is on.
+ * builder as it is when something goes wrong (the plate not built, out of order, publishing refused). Avbryt before the publish stops there (the
+ * plate stays unpublished); once the publish has started it cannot be called back, so the button reads Stoppa efter det här hålet and the bar
+ * says how the publish went when the server has answered.
  * What did not get built on a plate (summary.failed) does not stop it: it is listed on the page at the end.
  */
 (function (root) {
@@ -24,7 +26,7 @@
     }
 
     // the bar over the builder: what is going on, and Avbryt
-    let bar = null, text = null;
+    let bar = null, text = null, publishing = null;   // publishing: the label of the hole whose publish is under way
     function show(msg, done) {
         const doc = root.document;
         if (!bar) {
@@ -41,7 +43,11 @@
             btn.id = 'osm-batch-stop';
             btn.textContent = 'Avbryt';
             btn.style.cssText = 'min-height:36px;padding:0 14px;border-radius:8px;border:1px solid #475569;background:#1f2937;color:#e2e8f0;cursor:pointer;font:inherit';
-            btn.addEventListener('click', function () { stop(); show('Avbrutet. Plattan som byggs nu blir klar men publiceras inte. Fortsätt från sidan Riktiga banor.', true); });
+            btn.addEventListener('click', function () {
+                stop();
+                if (publishing) { btn.disabled = true; text.textContent = 'Stoppar efter ' + publishing + ': publiceringen pågår och slutförs…'; return; }
+                show('Avbrutet. Plattan som byggs nu blir klar men publiceras inte. Fortsätt från sidan Riktiga banor.', true);
+            });
             bar.appendChild(btn);
             doc.body.appendChild(bar);
         }
@@ -89,6 +95,9 @@
         const failed = (root._osmImportSummary.failed || []).slice();
         // 3. published: the name is the import's, the author the player's, the cover the view (as Publish without photos)
         show('⚡ Publicerar ' + label + '…');
+        publishing = label;
+        const sb = bar && bar.querySelector('#osm-batch-stop');
+        if (sb) sb.textContent = 'Stoppa efter det här hålet';
         const author = root.document.getElementById('author-name-input');
         if (author && !author.value) { try { author.value = root.localStorage.getItem('golf_os_display_name') || 'Golfer'; } catch (e) { author.value = 'Golfer'; } }
         root._bypassCapture = true;
@@ -96,16 +105,24 @@
         try { ok = await root.publishCourse({ isDraft: false }); } catch (e) { ok = false; }
         let code = '';
         try { code = String((typeof currentEditCode !== 'undefined' ? currentEditCode : root.currentEditCode) || '').toUpperCase(); } catch (e) { code = ''; }   // eslint-disable-line no-undef
+        const stopped = !state();   // Stoppa pressed while it was publishing
         if (!ok || !code) {
+            publishing = null;
             const st = root.document.getElementById('publish-status');
             return fail('Publiceringen av ' + label + ' gick inte (' + ((st && st.innerText) || 'okänt fel').replace(/^❌\s*/, '') + ').');
         }
         // 4. the collection has it in its place (the server checks the list again)
         let card = null;
         try { card = await cardOf(col); } catch (e) { card = null; }
-        if (!card || !card.plates[slot] || String(card.plates[slot].code).toUpperCase() !== code) return fail(label + ' publicerades men kom inte in i banan.');
+        publishing = null;
+        if (!card || !card.plates[slot] || String(card.plates[slot].code).toUpperCase() !== code) {
+            return fail(label + ' publicerades men kom inte in i banan' + (root._collectionSlotTaken ? ': platsen var redan tagen (publicerad från en annan flik?).' : '.'));
+        }
         const now = state();
-        if (!now) return;   // Avbryt during the publish: this plate is in, the rest waits
+        if (stopped || !now) {   // stopped during the publish: this plate is in, the rest waits
+            root.hasUnsavedChanges = false; root._serverDirty = false;
+            return show('Stoppat. ' + label[0].toUpperCase() + label.slice(1) + ' publicerades och ligger på sin plats i banan. Fortsätt med resten från sidan Riktiga banor.', true);
+        }
         if (failed.length) { now.warnings = (now.warnings || []).concat(['hål ' + (slot + 1) + ': ' + failed.join(', ')]); save(now); }
         root.hasUnsavedChanges = false;
         root._serverDirty = false;

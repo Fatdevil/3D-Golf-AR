@@ -150,33 +150,46 @@
     // what a save keeps of the context (theme_data.collectionSlot)
     function themeData() { return ctx ? { id: ctx.id, slot: ctx.slot, osm: ctx.osm || undefined } : undefined; }
 
-    // After the plate was published: put it in its place in the collection (the server checks the list again)
+    // After the plate was published: put it in its place in the collection (the server checks the list again). The save says which list it
+    // read (expect_plates): if another tab changed the collection meanwhile the server refuses it (409) and the list is read again. A real
+    // course's plate goes only in the next free place: if its place has been taken meanwhile (the same hole published from another tab), it is
+    // not put in front of it (that would push the rest of the course along).
     async function afterPublish(code, name) {
         if (!ctx || !code) return false;
         code = String(code).toUpperCase();
         try {
-            const res = await fetch('/api/collections/' + encodeURIComponent(ctx.id), { headers: headers() });
-            if (!res.ok) throw new Error('no collection');
-            const col = await res.json();
-            let plates = col.plates;
-            if (typeof plates === 'string') plates = JSON.parse(plates);
-            plates = Array.isArray(plates) ? plates.slice() : [];
-            const codes = plates.map(function (p) { return String(typeof p === 'string' ? p : p.plate_code).toUpperCase(); });
-            if (codes.indexOf(code) >= 0) { await refreshCard(); return true; }   // already there (published again)
-            const room = Math.floor(parseInt(col.type, 10) / (parseInt(col.plate_holes, 10) === 1 ? 1 : PER_PLATE));
-            if (plates.length >= room) { toast(tr('cb_no_room', '⚠️ Samlingen är redan full: plattan publicerades men lades inte till.'), '#f59e0b'); return false; }
-            const at = Math.min(ctx.slot, plates.length);
-            plates.splice(at, 0, { plate_code: code, plate_name: name || '' });
-            const saved = await fetch('/api/collections', {
-                method: 'POST', headers: headers(),
-                body: JSON.stringify({ id: col.id, name: col.name, author: col.author, type: col.type, expect_existing: true, cover_image: col.cover_image, plates: plates })
-            });
-            if (!saved.ok) throw new Error('save refused');
-            ctx.slot = at;
-            applyOffset();
-            await refreshCard();   // the bar can now offer the next plate
-            toast(tr('cb_added', '🧩 Plattan ligger nu på plats {p} i {n}.').replace('{p}', at + 1).replace('{n}', col.name || ''), '#4ade80');
-            return true;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const res = await fetch('/api/collections/' + encodeURIComponent(ctx.id), { headers: headers() });
+                if (!res.ok) throw new Error('no collection');
+                const col = await res.json();
+                let plates = col.plates;
+                if (typeof plates === 'string') plates = JSON.parse(plates);
+                plates = Array.isArray(plates) ? plates.slice() : [];
+                const codes = plates.map(function (p) { return String(typeof p === 'string' ? p : p.plate_code).toUpperCase(); });
+                if (codes.indexOf(code) >= 0) { await refreshCard(); return true; }   // already there (published again)
+                const room = Math.floor(parseInt(col.type, 10) / (parseInt(col.plate_holes, 10) === 1 ? 1 : PER_PLATE));
+                if (plates.length >= room) { toast(tr('cb_no_room', '⚠️ Samlingen är redan full: plattan publicerades men lades inte till.'), '#f59e0b'); return false; }
+                if ((ctx.osm || parseInt(col.plate_holes, 10) === 1) && ctx.slot !== plates.length) {
+                    toast(tr('cb_slot_taken', '⚠️ Plats {p} i banan är redan tagen (publicerad från en annan flik?). Plattan publicerades men lades inte till.')
+                        .replace('{p}', ctx.slot + 1), '#f59e0b');
+                    root._collectionSlotTaken = true;
+                    return false;
+                }
+                const at = Math.min(ctx.slot, plates.length);
+                plates.splice(at, 0, { plate_code: code, plate_name: name || '' });
+                const saved = await fetch('/api/collections', {
+                    method: 'POST', headers: headers(),
+                    body: JSON.stringify({ id: col.id, name: col.name, author: col.author, type: col.type, expect_existing: true, cover_image: col.cover_image, plates: plates, expect_plates: codes })
+                });
+                if (saved.status === 409) continue;   // changed meanwhile: read it again
+                if (!saved.ok) throw new Error('save refused');
+                ctx.slot = at;
+                applyOffset();
+                await refreshCard();   // the bar can now offer the next plate
+                toast(tr('cb_added', '🧩 Plattan ligger nu på plats {p} i {n}.').replace('{p}', at + 1).replace('{n}', col.name || ''), '#4ade80');
+                return true;
+            }
+            throw new Error('changed every time');
         } catch (e) {
             toast(tr('cb_add_failed', '⚠️ Plattan publicerades men kunde inte läggas till i samlingen. Lägg till den på byggsidan.'), '#f59e0b');
             return false;

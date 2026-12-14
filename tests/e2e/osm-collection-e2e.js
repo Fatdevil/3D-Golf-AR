@@ -220,6 +220,13 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 420000 });
     check('the builder loads from the server, not from the preload', (await page.evaluate(function () { return window._coursePreloaded || null; })) === null);
 
+    // 9. on the phone: a real course is played in the shared player (its roads and houses are only there), same collection and plate
+    await page.goto(BASE + '/arcade_mobile.html?course=' + code2 + '&collection=' + small.id + '&plate=1', { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await page.waitForURL(/\/arcade\.html\?/, { timeout: 120000 });
+    const mob = page.url();
+    check('the phone player hands a real course to the shared player, with its course, collection and plate',
+      mob.indexOf('course=' + code2) >= 0 && mob.indexOf('collection=' + small.id) >= 0 && /plate=1/.test(mob) && /autorun=setup/.test(mob), mob);
+
     check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } catch (e) {
     check('ran to the end', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));

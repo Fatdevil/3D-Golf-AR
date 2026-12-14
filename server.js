@@ -1555,6 +1555,16 @@ app.post('/api/collections', requireDB, optionalAuth, async (req, res) => {
         shape.per = per;
 
         await db.query('BEGIN');
+        // a plate put in its place after a publish (collection-build.js afterPublish) says which list it read: if the collection changed
+        // since (another tab published a plate meanwhile), the save is refused and the page reads it again, so two publishes cannot both
+        // put a plate in the same place and push the rest along. The row is locked until the commit.
+        if (req.body.id && Array.isArray(req.body.expect_plates)) {
+            const cur = await db.query('SELECT plates FROM course_collections WHERE id = $1 FOR UPDATE', [String(req.body.id).toUpperCase()]);
+            if (cur.rows.length > 0 && !collectionsCore.samePlateCodes(cur.rows[0].plates, req.body.expect_plates)) {
+                await db.query('ROLLBACK');
+                return res.status(409).json({ error: 'Collection changed', code: 'collection_changed' });
+            }
+        }
         const out = await saveCollection(db, req, shape);
         await db.query(out.status === 200 ? 'COMMIT' : 'ROLLBACK');
         res.status(out.status).json(out.body);

@@ -363,6 +363,17 @@
                 } catch(e) { console.error("Course load failed", e); }
             }
 
+            // A real course (a plate built from OpenStreetMap, or a collection of one-hole plates) is played in the shared player (arcade.html):
+            // its roads and paths (their own lie and bounce) and its houses (the ball hits them) are only there, and its rounds go to the same
+            // collection and leaderboard as on a computer, so every player must have the same ground. The phone gets arcade.html's own setup.
+            let realCourse = !!(collection && parseInt(collection.plate_holes, 10) === 1);
+            try { let td0 = coursePayload && coursePayload.theme_data; if (typeof td0 === 'string') td0 = JSON.parse(td0); if (td0 && td0.mapSource) realCourse = true; } catch (e) { /* not a real course */ }
+            if (realCourse && courseCode) {
+                window.location.replace('arcade.html?v=' + Date.now() + '&course=' + encodeURIComponent(courseCode) +
+                    (collection ? '&collection=' + encodeURIComponent(roundKey) + '&plate=' + plateIndex : '') + '&autorun=setup');
+                return;
+            }
+
             // one to four players on this phone, their names as plain text
             const matchPlayers = (Array.isArray(matchData.players) && matchData.players.length ? matchData.players : [{ name: 'Player 1', color: '#ef4444' }]).slice(0, 4)
                 .map((pl, i) => ({ id: i, name: String((pl && pl.name) || ('Player ' + (i + 1))).slice(0, 16), color: /^#[0-9a-fA-F]{6}$/.test(pl && pl.color) ? pl.color : ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'][i] }));

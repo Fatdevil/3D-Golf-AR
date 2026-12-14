@@ -21,6 +21,15 @@ function plateCode(p) {
   return c.trim().toUpperCase();
 }
 
+// the same plates in the same order (codes only): a stored list (JSON text or array) against the list a page says it read
+function samePlateCodes(stored, expected) {
+  let a = stored;
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+  a = Array.isArray(a) ? a.map(plateCode) : [];
+  const b = Array.isArray(expected) ? expected.map(plateCode) : [];
+  return a.length === b.length && a.every(function (c, i) { return c === b[i]; });
+}
+
 // the shape of the plate list, before any database is asked: how many fit, that each has a code, that none is used twice
 // returns { error } or { plates: [{ plate_code, plate_name }] }
 function checkPlateList(type, plates, per) {
@@ -133,4 +142,4 @@ function parTargets(n) {
   return { 3: short, 4: Math.max(0, n - short - long), 5: long };
 }
 
-module.exports = { HOLES_PER_PLATE, PLATE_HOLES, TYPES, perPlate, roomFor, plateCode, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, courseCard, parTargets };
+module.exports = { HOLES_PER_PLATE, PLATE_HOLES, TYPES, perPlate, roomFor, plateCode, samePlateCodes, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, courseCard, parTargets };
