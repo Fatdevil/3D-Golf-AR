@@ -4589,7 +4589,7 @@ window.executeSplinePath = function(pathType) {
     window.courseHoles[window.currentHoleIndex].envObjects.push(rObj);
     
     if (isRoad) window.Roads.changed();
-    let labels = { 'WOOD_FENCE': 'Wood Fence', 'STONE_WALL': 'Stone Wall', 'OB_STAKES': 'O.B. Stakes', 'HEDGE': 'Leaf Hedge',
+    let labels = { 'WOOD_FENCE': 'Wood Fence', 'STONE_WALL': 'Stone Wall', 'OB_STAKES': 'O.B. Stakes', 'HEDGE': 'Leaf Hedge', 'WHITE_FENCE': 'White fence', 'STONE_BRIDGE': 'Stone bridge',
         'ROAD_ASPHALT': 'Road', 'ROAD_CART': 'Cart path', 'ROAD_GRAVEL': 'Gravel track', 'ROAD_FOOT': 'Footpath' };
     let name = labels[pathType] || 'Fence/Wall';
     if(typeof window.showBuildToast === 'function') window.showBuildToast('🚧 ' + name + ' placed!', '#38bdf8');

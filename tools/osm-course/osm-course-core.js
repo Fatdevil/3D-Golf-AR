@@ -48,6 +48,22 @@
         return null;
     }
 
+    // a wall, a fence or a hedge: the builder's kind; a fence painted white (colour=white: the rails round the 18th at St Andrews) is
+    // the white fence
+    function fenceKind(t) {
+        const k = BARRIER_KIND[t.barrier] || (t.natural === 'hedge' ? 'HEDGE' : null);
+        if (k === 'WOOD_FENCE' && /^(white|#fff|#ffffff)$/i.test(t.colour || t['fence:colour'] || '')) return 'WHITE_FENCE';
+        return k;
+    }
+    // a small bridge of stone for feet (an arch of stone, a path of cobbles or setts on it): the builder's stone bridge. A road's
+    // bridge and a timber one are drawn as their road
+    function bridgeKind(t) {
+        if (!t.bridge || t.bridge === 'no' || !/^(path|footway|bridleway|track|service)$/.test(t.highway || '') && t.golf !== 'path' && t.golf !== 'cartpath') return null;
+        if (t.surface === 'wood' || t['bridge:material'] === 'wood' || t.material === 'wood') return null;
+        const stone = /^(unhewn_cobblestone|cobblestone|sett|stone)$/.test(t.surface || '') || t['bridge:structure'] === 'arch' || /stone|masonry/.test(t['bridge:material'] || t.material || '');
+        return stone ? 'STONE_BRIDGE' : null;
+    }
+
     // ---------- reading OSM ----------
     function decode(s) {
         return String(s).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&');
@@ -386,6 +402,12 @@
             // a wall, fence or hedge on or round the course (the road's wall beside the 18th, the fence along the beach): a line; within
             // 40 m of the course (the town's garden walls further in would stand in open grass: the plate has no houses)
             // a road or a path (the street beside the 18th, the cart paths): a line, within ROAD_NEAR m of the course
+            // a stone footbridge (the Swilken Bridge: bridge=yes, a path of cobbles over the burn): the builder's stone bridge
+            if (bridgeKind(t)) {
+                const bl = wayLatLon(data, w).map(P);
+                if (bl.length >= 2 && bl.some(function (p) { return near(p, 60); })) f.barriers.push({ id: w.id, kind: bridgeKind(t), line: bl });
+                return;
+            }
             const rk = (t.highway || t.golf === 'cartpath' || t.golf === 'path') ? roadKind(t) : null;
             if (rk) {
                 const rl = wayLatLon(data, w).map(P);
@@ -394,7 +416,7 @@
                 }
                 return;
             }
-            const bk = BARRIER_KIND[t.barrier] || (t.natural === 'hedge' ? 'HEDGE' : null);
+            const bk = fenceKind(t);
             if (bk && !g) {
                 const bl = wayLatLon(data, w).map(P);
                 if (bl.length >= 2 && bl.some(function (p) { return near(p, 40); })) {
@@ -1012,7 +1034,7 @@
     const api = {
         PLATE: PLATE, USABLE: USABLE, LIMITS: LIMITS,
         parseOsm: parseOsm, parseOsmXml: parseOsmXml, parseOverpassJson: parseOverpassJson, listCourses: listCourses, findCourse: findCourse,
-        roadKind: roadKind, extract: extract, assign: assign, relationRings: relationRings, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
+        roadKind: roadKind, fenceKind: fenceKind, bridgeKind: bridgeKind, extract: extract, assign: assign, relationRings: relationRings, holeShapes: holeShapes, layoutPlate: layoutPlate, convert: convert,
         plateRelief: plateRelief, reliefAt: reliefAt, int16Base64: int16Base64, RELIEF_N: RELIEF_N, RELIEF_FADE: RELIEF_FADE, LANE_BLEND: LANE_BLEND,
         geom: { projector: projector, area: area, centroid: centroid, inPoly: inPoly, polyDist: polyDist, lineDist: lineDist, lineLength: lineLength, simplifyRing: simplifyRing, selfCrosses: selfCrosses, clipRect: clipRect, bbox: bbox, rot: rot }
     };

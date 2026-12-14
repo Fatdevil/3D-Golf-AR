@@ -1,0 +1,65 @@
+/**
+ * The white fence and the stone bridge (arcade-fences.js): the white rails are white and keep the fence's height and collision, the
+ * bridge humps over a low channel with an arch (none over level ground) and has no collision; the converter makes a white fence of a
+ * fence mapped white and a stone bridge of a footbridge of cobbles (osm-course-core.js fenceKind, bridgeKind), the Old Course's 18th
+ * has the Swilken Bridge and its white rails; the page's wiring.
+ * Run: node tests/test_bridge_fence.js
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
+let failed = 0;
+function check(name, ok, detail) { console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  ' + detail : '')); if (!ok) failed++; }
+
+let THREE = null;
+try { THREE = require(path.join(__dirname, 'node_modules', 'three', 'build', 'three.min.js')); } catch (e) { /* none */ }
+if (!THREE) console.log('  (three.js not installed here: the build checks are skipped)');
+else {
+    // a channel 2 m deep between x = 8 and x = 12
+    const ground = function (x) { return x > 8 && x < 12 ? -2 : 0; };
+    let flat = false;
+    const win = { THREE: THREE, localGetTerrainAt: function (x) { return { z: flat ? 0 : ground(x) }; }, inkOn: function () { return false; }, ACTIVE_BIOME: 'GLOBAL' };
+    win.window = win;
+    vm.runInNewContext(read('arcade-fences.js'), { window: win, globalThis: win, setInterval: function () { return 0; }, clearInterval: function () {} });
+    const line = function () { return [new THREE.Vector3(5, 0, 0), new THREE.Vector3(15, 0, 0)]; };
+    // the white fence: the wood fence's shape, white
+    const wf = win.buildFenceMesh('WHITE_FENCE', line()), wd = win.buildFenceMesh('WOOD_FENCE', line());
+    let light = 0, all = 0;
+    wf.children.forEach(function (m) { if (m.isInstancedMesh && !m.userData.fenceInk) for (let i = 0; i < m.count; i++) { const c = new THREE.Color(); m.getColorAt(i, c); all++; if (c.r > 0.85 && c.g > 0.85 && c.b > 0.8) light++; } });
+    check('the white fence is white', all > 0 && light === all, light + ' / ' + all);
+    check('it has the wood fence\'s collision points and pieces', wf.userData.collisionPts.length === wd.userData.collisionPts.length && wf.children.length === wd.children.length);
+    // the bridge
+    const br = win.buildFenceMesh('STONE_BRIDGE', line());
+    const box = new THREE.Box3().setFromObject(br);
+    check('the bridge humps above the banks', box.max.y > 0.9 && box.max.y < 2.2, box.max.y.toFixed(2) + ' m');
+    check('over the low channel it has an arch', br.userData.bridge && br.userData.bridge.arch > 0.45, (br.userData.bridge.arch || 0).toFixed(2) + ' m');
+    check('it is about 3 m wide', Math.abs((box.max.z - box.min.z) - 3.2) < 0.4, (box.max.z - box.min.z).toFixed(2) + ' m');
+    check('no collision (the ball flies through, as through a hedge)', Array.isArray(br.userData.collisionPts) && br.userData.collisionPts.length === 0);
+    flat = true;
+    const lv = win.buildFenceMesh('STONE_BRIDGE', line());
+    check('over level ground: no arch, a solid hump', lv.userData.bridge.arch === 0);
+    check('the same line builds the same bridge', JSON.stringify(win.buildFenceMesh('STONE_BRIDGE', line()).children[0].geometry.attributes.color.array.slice(0, 30)) === JSON.stringify(lv.children[0].geometry.attributes.color.array.slice(0, 30)));
+}
+
+// the converter
+const core = require(path.join(__dirname, '..', 'tools', 'osm-course', 'osm-course-core.js'));
+check('a fence mapped white is a white fence; others as before', core.fenceKind({ barrier: 'fence', colour: 'white' }) === 'WHITE_FENCE' && core.fenceKind({ barrier: 'fence' }) === 'WOOD_FENCE' && core.fenceKind({ barrier: 'wall', colour: 'white' }) === 'STONE_WALL');
+check('a footbridge of cobbles is a stone bridge', core.bridgeKind({ bridge: 'yes', highway: 'path', golf: 'path', surface: 'unhewn_cobblestone' }) === 'STONE_BRIDGE' && core.bridgeKind({ bridge: 'yes', highway: 'footway', 'bridge:structure': 'arch' }) === 'STONE_BRIDGE');
+check('a timber bridge, a road\'s bridge and a path not on a bridge are not', !core.bridgeKind({ bridge: 'yes', highway: 'service', surface: 'wood' }) && !core.bridgeKind({ bridge: 'yes', highway: 'primary', surface: 'asphalt' }) && !core.bridgeKind({ highway: 'path', surface: 'sett' }));
+const oc = JSON.parse(read('data/osm-courses/oldcourse.json'));
+const p18 = oc.plates.find(function (p) { return p.plate === 18; });
+const swilken = (p18.barriers || []).filter(function (b) { return b.kind === 'STONE_BRIDGE' && b.osm === 133791340; });
+check('the 18th has the Swilken Bridge, and no road drawn under it', swilken.length === 1 && !(p18.roads || []).some(function (r) { return r.osm === 133791340; }));
+check('and its white rails', (p18.barriers || []).filter(function (b) { return b.kind === 'WHITE_FENCE'; }).length >= 5);
+
+// the page
+const html = read('arcade.html');
+check('the builder has a white fence and a stone bridge', html.indexOf("executeSplinePath('WHITE_FENCE')") > 0 && html.indexOf("executeSplinePath('STONE_BRIDGE')") > 0);
+check('the white fence stops the ball as the wood fence does', /obj\.type === 'WOOD_FENCE' \|\| obj\.type === 'WHITE_FENCE'\) \{ radius = 0\.2; height = 1\.2; \}/.test(html));
+check('both are built again when the ground changes', /obj\.type === 'WHITE_FENCE' \|\| obj\.type === 'STONE_BRIDGE'/.test(html));
+const i18n = read('i18n.js');
+check('named in English and Swedish', /"spline_stone_bridge": "Stone bridge"/.test(i18n) && /"spline_stone_bridge": "Stenbro"/.test(i18n) && /"spline_white_fence": "Vitt staket"/.test(i18n));
+
+if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
+console.log('\nAll bridge and fence checks passed');

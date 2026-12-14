@@ -1639,6 +1639,12 @@
                 <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <span style="font-size:16px;">🌿</span> <span data-i18n="spline_hedge">Häck</span>
                 </button>
+                <button onclick="executeSplinePath('WHITE_FENCE')" style="background:linear-gradient(135deg, #e7e5df, #c9c6bd); color:#1f2937; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🤍</span> <span data-i18n="spline_white_fence">Vitt staket</span>
+                </button>
+                <button onclick="executeSplinePath('STONE_BRIDGE')" style="background:linear-gradient(135deg, #9a9384, #6f695d); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🌉</span> <span data-i18n="spline_stone_bridge">Stenbro</span>
+                </button>
             </div>
 
             <label data-i18n="spline_roads" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Vägar och stigar</label>
@@ -12840,7 +12846,7 @@
                         
                         let radius = 0;
                         let height = 0;
-                        if (obj.type === 'WOOD_FENCE') { radius = 0.2; height = 1.2; }
+                        if (obj.type === 'WOOD_FENCE' || obj.type === 'WHITE_FENCE') { radius = 0.2; height = 1.2; }
                         else if (obj.type === 'STONE_WALL') { radius = 0.35; height = 0.85; }
                         else if (obj.type === 'OB_STAKES') { radius = 0.15; height = 1.2; }
                         else continue;
@@ -15105,7 +15111,7 @@
             if(h.envObjects) {
                 for(let i=0; i<h.envObjects.length; i++) {
                     let obj = h.envObjects[i];
-                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE' || (window.Roads && window.Roads.isRoad(obj.type))) && obj.splineData && typeof window.buildFenceMesh === 'function') {
+                    if((obj.type === 'WOOD_FENCE' || obj.type === 'WHITE_FENCE' || obj.type === 'STONE_BRIDGE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE' || (window.Roads && window.Roads.isRoad(obj.type))) && obj.splineData && typeof window.buildFenceMesh === 'function') {
                         if(obj.mesh) {
                             scene.remove(obj.mesh);
                             if(obj.mesh.children) {
@@ -19480,6 +19486,8 @@ window.triggerExplosion = function(x, y, z) {
         <button onclick="executeSplinePath('STONE_WALL')" style="background:linear-gradient(135deg, #64748b, #475569); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🧱 Stone Wall</button>
         <button onclick="executeSplinePath('OB_STAKES')" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">⛳ O.B. Stakes</button>
         <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌿 Leaf Hedge</button>
+        <button onclick="executeSplinePath('WHITE_FENCE')" style="background:linear-gradient(135deg, #e7e5df, #c9c6bd); color:#1f2937; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🤍 <span data-i18n="spline_white_fence">White fence</span></button>
+        <button onclick="executeSplinePath('STONE_BRIDGE')" style="background:linear-gradient(135deg, #9a9384, #6f695d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌉 <span data-i18n="spline_stone_bridge">Stone bridge</span></button>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
         <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛣️ <span data-i18n="spline_road">Road</span></button>
