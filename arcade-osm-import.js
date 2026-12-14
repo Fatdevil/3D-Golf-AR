@@ -338,6 +338,15 @@
         // and its buildings (arcade-map-buildings.js), in the way of the ball on the plate
         if (root.MapHorizon) summary.horizon = !!root.MapHorizon.set(plate.horizon || null);   // the hills, coast and sea beyond (arcade-horizon.js)
         if (root.MapBuildings) { const mb = root.MapBuildings.set(root.MapBuildings.fromCourse(course, plate)); summary.buildings = mb ? mb.count : 0; }
+        // the course's water's banks (its corrections, course.shore: a links burn walled in stone, without reeds), as the water
+        // tool's Strandkant, Bredd and Kantväxter set them; saved with the plate as those are
+        const sh = course.shore;
+        if (sh) {
+            if (sh.style && root.setShoreStyle) root.setShoreStyle(sh.style, true);
+            if (sh.width && root.setShoreWidth) root.setShoreWidth(sh.width, true);
+            if (sh.plants && root.ShorePlants) { root.ShorePlants.setLevel(sh.plants, true); root.ShorePlants.schedule(); }
+            summary.shore = sh.style || true;
+        }
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         if (typeof root.saveLevel === 'function') root.saveLevel();
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);

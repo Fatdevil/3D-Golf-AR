@@ -1025,6 +1025,8 @@
             plateHoles: per,
             // the buildings on and round the course (landcover.js packBuildings, in the course's metres; each plate takes its own by its frame)
             // what the houses' kit has no shape for: an obelisk, a turret (landcover.js landmarks; the course's metres)
+            // the water's banks, from the course's corrections (shore: { style: SAND | MUD | STONE | OFF, width, plants: off | some | lots })
+            shore: opts.shore || undefined,
             landmarks: opts.landCover && opts.landCover.landmarks && opts.landCover.landmarks.length ? opts.landCover.landmarks : undefined,
             buildings: opts.landCover && opts.landCover.buildings ? { unit: opts.landCover.api.BU, count: opts.landCover.buildings.length, data: opts.landCover.api.packBuildings(opts.landCover.buildings) } : undefined,
             holeCount: asg.holes.length,

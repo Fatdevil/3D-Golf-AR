@@ -63,6 +63,7 @@ check('a monument mapped as an obelisk is a landmark, with its height', lms.leng
 const fix = JSON.parse(read('data/osm-courses/oldcourse.fix.json'));
 check('the Old Course\'s corrections: Hamilton Grand red and taller with its turret, the clubhouse, the Martyrs\' Monument', fix.tags['relation/19738624']['fix:turret'] === 'yes' && +fix.tags['relation/19738624']['building:levels'] >= 6 && !!fix.tags['way/1147638655'] && fix.tags['node/2696410145'].memorial === 'obelisk');
 check('the course carries them: a turret and an obelisk', (oc.landmarks || []).some(function (l) { return l.kind === 'turret'; }) && (oc.landmarks || []).some(function (l) { return l.kind === 'obelisk' && l.h === 14; }));
+check('the Swilken Burn walled in stone, narrow, without reeds (the course\'s shore), put on by the import', oc.shore && oc.shore.style === 'STONE' && oc.shore.plants === 'off' && /root\.setShoreStyle\(sh\.style, true\)/.test(read('arcade-osm-import.js')));
 const mb = read('arcade-map-buildings.js');
 check('the plate takes the landmarks near it, saved with its buildings and checked when read back', /out\.landmarks = lm/.test(mb) && /l\.kind === 'obelisk' \|\| l\.kind === 'turret'/.test(mb) && /map_landmarks/.test(mb));
 

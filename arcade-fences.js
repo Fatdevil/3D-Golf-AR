@@ -322,7 +322,9 @@
         // the arch: from the low ground between the banks, its crown 0.55 m under the deck
         const STEP = 0.4, N = Math.max(6, Math.ceil(len / STEP));
         let low = Infinity, lowU = 0.5;
-        for (let i = 0; i <= N; i++) { const f = frame(i / N), g = groundAt(f.p.x, f.p.z); if (g < low) { low = g; lowU = i / N; } }
+        // the bed under it (the terrain itself: over water the lie's height is the water's)
+        const bedAt = function (x, z) { return typeof root.getTerrainHeight === 'function' && root._arcadePlaneGeo ? root.getTerrainHeight(x, z) : groundAt(x, z); };
+        for (let i = 0; i <= N; i++) { const f = frame(i / N), g = Math.min(groundAt(f.p.x, f.p.z), bedAt(f.p.x, f.p.z)); if (g < low) { low = g; lowU = i / N; } }
         const crown = deck(0.5) - 0.55, spring = low - 0.15, archH = crown - spring;
         const half = Math.min(0.32, 0.5 * (archH + 0.6) / len);   // the arch's half span, as a share of the length
         const hasArch = archH > 0.45 && Math.min(ga, gb) - low > 0.3;   // only over a dip (a burn, a ditch)
