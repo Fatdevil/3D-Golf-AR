@@ -66,6 +66,8 @@ check('the course carries them: a turret and an obelisk', (oc.landmarks || []).s
 check('the Swilken Burn walled in stone, narrow, without reeds (the course\'s shore), put on by the import', oc.shore && oc.shore.style === 'STONE' && oc.shore.plants === 'off' && /root\.setShoreStyle\(sh\.style, true\)/.test(read('arcade-osm-import.js')));
 const imp = read('arcade-osm-import.js'), va = JSON.parse(read('data/osm-courses/valderrama.json'));
 check('the Old Course is a links course: its rough painted fescue in drifts beyond a band round the play; Valderrama keeps its rough', oc.links && oc.links.fescue === true && oc.links.band >= 2 && !va.links && /if \(course\.links\) \{ try \{ summary\.fescue = paintLinksFescue\(plate, course\.links\)/.test(imp));
+check('the fescue comes in over a ramp of masks in thinning clumps, and the heath\'s 5 m cells are looked up through a warp (no stepped edge)', /const ramp = \[mask\(W0\)/.test(imp) && /if \(p < 1 && clump > p\) continue/.test(imp) && /LC\.at\(wx, wz\) === 'dune'/.test(imp));
+check('the ground under the fescue keeps a green-gold bottom between the tussocks', /fesGreen/.test(fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8')));
 check('the fescue paints over the rough\'s own colour only, never the town on the plate, with the links fescue\'s colour', /the rough's own colour only/.test(imp) && /nm === 'town' \|\| nm === 'road'/.test(imp) && /cfg\.linksColor/.test(imp));
 const mb = read('arcade-map-buildings.js');
 check('the plate takes the landmarks near it, saved with its buildings and checked when read back', /out\.landmarks = lm/.test(mb) && /l\.kind === 'obelisk' \|\| l\.kind === 'turret'/.test(mb) && /map_landmarks/.test(mb));

@@ -189,16 +189,20 @@
             });
             return g.getImageData(0, 0, 1024, 1024).data;
         };
-        const inner = mask(band * 0.7), outer = mask(band * 1.5), close = mask(1.5);
+        // the band nearest the play stays rough; beyond it the fescue comes in over about 5 m, thin tussocks first (a ramp of
+        // four masks, dithered by a fine clump noise below), never a straight line between green and gold
+        const W0 = band * 0.7, RAMP = 5;
+        const ramp = [mask(W0), mask(W0 + RAMP / 3), mask(W0 + RAMP * 2 / 3), mask(W0 + RAMP)], close = mask(1.5);
         const img = ctx.getImageData(0, 0, W, W), d = img.data;
         const LC = root.LandCover;
-        // a value noise (a cell of 8 m) for the soft edge between the inner and the outer band
         const hash = function (x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
         const noise = function (x, z, cell) {
-            const fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+            const fx = x / cell, fz = z / cell, ix = Math.floor(fx), iz = Math.floor(fz);
+            let tx = fx - ix, tz = fz - iz; tx = tx * tx * (3 - 2 * tx); tz = tz * tz * (3 - 2 * tz);
             const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), e = hash(ix + 1, iz + 1);
             return a + (b - a) * tx + (c - a) * tz + (a - b - c + e) * tx * tz;
         };
+        const clamp01 = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
         let n = 0;
         for (let py = 0; py < W; py++) {
             const z = (py - 2048) / k, my = (py >> 2) * 1024;
@@ -207,15 +211,23 @@
                 const dr = d[i] - rough[0], dg = d[i + 1] - rough[1], db = d[i + 2] - rough[2];
                 if (dr * dr + dg * dg + db * db > 2600) continue;   // the rough's own colour only
                 const mi = (my + (px >> 2)) * 4;
-                if (close[mi]) continue;
+                if (close[mi] || ramp[0][mi]) continue;
                 const x = (px - 2048) / k;
                 // the course only (not the town's gardens and streets on the plate)
                 const nm = LC && LC.at ? LC.at(x, z) : null;
                 if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'forest' || nm === 'farm') continue;
-                // in drifts, not wall to wall: a coarse noise (25 m) leaves greener rough between them; the map's heath and scrub all
-                const drift = nm === 'dune' || noise(x, z, 25) > 1 - patch;
-                const on = drift && (nm === 'dune' || !outer[mi] || (!inner[mi] && noise(x, z, 8) > 0.5));
-                if (!on) continue;
+                // the map's heath and scrub: looked up a few metres off (a slow warp), so the edge of its 5 m cells wanders
+                // instead of running in steps
+                const wx = x + (noise(x, z, 7) - 0.5) * 8, wz = z + (noise(x + 91.3, z - 37.7, 7) - 0.5) * 8;
+                const dune = nm === 'dune' || (LC && LC.at ? LC.at(wx, wz) === 'dune' : false);
+                // elsewhere in drifts (a coarse 25 m noise), which thin out at their edges rather than stop
+                const drift = dune ? 1 : clamp01((noise(x, z, 25) - (1 - patch)) / 0.14);
+                if (drift <= 0) continue;
+                const near = ramp[1][mi] ? 0.25 : ramp[2][mi] ? 0.55 : ramp[3][mi] ? 0.8 : 1;
+                // clumps (about 1–2 m): a pixel is fescue when its clump is above the thinning threshold
+                const clump = noise(x, z, 1.7) * 0.6 + noise(x + 13.1, z + 5.3, 0.7) * 0.4;
+                const p = drift * near;
+                if (p < 1 && clump > p) continue;
                 d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2];
                 n++;
             }
