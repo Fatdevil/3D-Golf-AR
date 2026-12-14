@@ -311,9 +311,10 @@
             gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
         }
     `;
-    // The rough as it was before the fuller rough (2026-12, VOLUME): for measuring its cost, a test sets localStorage golf_rough_classic = '1'
-    // (tests/smoke, ROUGH=classic). Read once, at load.
-    const ROUGH_CLASSIC = (function () { try { return window.localStorage && window.localStorage.getItem('golf_rough_classic') === '1'; } catch (e) { return false; } })();
+    // For measuring what the fuller rough (2026-12, VOLUME) costs, a test can force one rough at every level: localStorage golf_rough_force
+    // 'full' or 'classic' (the rough from before; tests/smoke with ROUGH=full / ROUGH=classic, .github/workflows/rough-ab.yml). Read once, at load.
+    const ROUGH_FORCE = (function () { try { const v = window.localStorage && window.localStorage.getItem('golf_rough_force'); return v === 'full' || v === 'classic' ? v : null; } catch (e) { return null; } })();
+    const ROUGH_CLASSIC = ROUGH_FORCE === 'classic';
     // per quality: how far out the cards reach (m) and how many per square metre of grass; a phone gets 70 % of the reach
     const CARDS = {
         LOW:  { radius: 20, density: 1.2 },
@@ -403,7 +404,7 @@
     const ROUGH_LITE = { thr: 0.53, height: 0.6, fill: 0, cells: [2] };              // height: x the rough's tuft height; fill: x the level's
                                                                                      // density between the patches; cells: the patches' tufts
     const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
-    function roughFor(level) { return !ROUGH_CLASSIC && level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE; }
+    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;

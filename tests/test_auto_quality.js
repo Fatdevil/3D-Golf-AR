@@ -193,7 +193,7 @@ console.log('5. Ultra');
   check('terrain-shells.js: tuvorna fladdrar i Ultra, vindbyarnas glans starkare där', /uniform float uGrassUltra;/.test(shells) && /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(shells) && /\(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(shells) && /tip \*= 1\.0 \+ vGust \* 0\.24/.test(shells) && /grassUltraUniform\(\)\.value = on \? 1 : 0/.test(shells) && (shells.match(/uGrassUltra: grassUltraUniform\(\)/g) || []).length === 2);
   check('terrain-shells.js: den tätare ruffen (tuvor i fläckarna, fyllnad) bara på Ultra; HIGH och lägre har den lättare ruffen',
     /const ROUGH_FULL = \{ thr: 0\.49, height: 0\.82, fill: 0\.28, cells: \[0, 0, 2\] \}/.test(shells) && /const ROUGH_LITE = \{ thr: 0\.53, height: 0\.6, fill: 0, cells: \[2\] \}/.test(shells) &&
-    /function roughFor\(level\) \{ return !ROUGH_CLASSIC && level === 'ULTRA' \? ROUGH_FULL : ROUGH_LITE; \}/.test(shells) && /RS = roughFor\(this\.cardLevel\(\)\)/.test(shells) &&
+    /function roughFor\(level\) \{ return ROUGH_FORCE \? \(ROUGH_FORCE === 'full' \? ROUGH_FULL : ROUGH_LITE\) : \(level === 'ULTRA' \? ROUGH_FULL : ROUGH_LITE\); \}/.test(shells) && /RS = roughFor\(this\.cardLevel\(\)\)/.test(shells) &&
     /RS\.thr/.test(shells) && /RS\.fill/.test(shells) && /RS\.height/.test(shells) && /RS\.cells/.test(shells));
   check('terrain-shells.js: ULTRA-räckvidd för tuvor (120 m) och blommor (100 m), bara över HIGH', /ULTRA: ROUGH_CLASSIC \? \{ radius: 80, density: 3\.5 \} : \{ radius: 120, density: 4\.5 \}/.test(shells) && /ULTRA: \{ radius: 100, density: 2\.0 \}/.test(shells) && /lv === 'HIGH' && this\.ultra/.test(shells) && /setUltra\(on\)/.test(shells));
 }

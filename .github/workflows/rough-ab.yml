@@ -1,6 +1,6 @@
-# What the fuller rough (2026-12) costs on a runner's software renderer: the smoke and shape tests of one commit, each with the rough
-# as it is now (full) and as it was before (classic: terrain-shells.js golf_rough_classic, set by the tests with ROUGH=classic), side by
-# side on the same kind of runner. Each test logs its run time ("run time: N s") and smoke the oak model's load time (the GLTF colour
+# What the fuller rough (2026-12) costs on a runner's software renderer: the smoke and shape tests of one commit, each with the fuller
+# rough and with the rough from before forced at every level (terrain-shells.js golf_rough_force, set by the tests in every browser they
+# start with ROUGH=full / ROUGH=classic), side by side on the same kind of runner. Each test logs its run time ("run time: N s") and smoke the oak model's load time (the GLTF colour
 # check). The limit is 120 minutes, so a slow run is measured to its end instead of cut off at the usual 60.
 # Runs when the label "rough-ab" is added to a pull request (remove and add it again to run once more), or by hand.
 name: Rough cost (A/B)
