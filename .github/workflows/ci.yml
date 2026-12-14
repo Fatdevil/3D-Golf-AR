@@ -7,6 +7,7 @@
 #   - unit and api run on every pull request (and every push to it)
 #   - the browser tests run only when the pull request has the label "browser-tests" (adding the label starts them), or by hand
 #     (Actions > CI > Run workflow, which runs everything on the chosen branch)
+#   - the whole real course published in one go (osm-full18-e2e, about 15-30 minutes here, longer on a runner) runs only by hand, with "osm_full18" ticked
 #   - nothing runs on the push to main after a merge (the pull request was already tested), nor for a change to docs only
 name: CI
 
@@ -17,6 +18,11 @@ on:
       - '**.md'
       - 'docs/**'
   workflow_dispatch:
+    inputs:
+      osm_full18:
+        description: 'Also publish a whole real course (Old Course, all 18 plates) in one go: osm-full18-e2e, about 15-30 minutes here, longer on a runner'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -145,3 +151,34 @@ jobs:
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
       - run: ${{ matrix.command }}
+
+  osm-full18:
+    # by hand only (Actions > CI > Run workflow, tick osm_full18): all 18 plates of the Old Course built and published in one go
+    if: github.event_name == 'workflow_dispatch' && inputs.osm_full18
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    name: browser (osm-full18)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: golf_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/golf_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm --prefix tests install --no-audit --no-fund
+      - run: npx --prefix tests playwright-core install --with-deps chromium
+      - run: node tests/e2e/osm-full18-e2e.js
