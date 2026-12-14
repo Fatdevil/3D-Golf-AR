@@ -311,12 +311,15 @@
             gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
         }
     `;
+    // The rough as it was before the fuller rough (2026-12, VOLUME): for measuring its cost, a test sets localStorage golf_rough_classic = '1'
+    // (tests/smoke, ROUGH=classic). Read once, at load.
+    const ROUGH_CLASSIC = (function () { try { return window.localStorage && window.localStorage.getItem('golf_rough_classic') === '1'; } catch (e) { return false; } })();
     // per quality: how far out the cards reach (m) and how many per square metre of grass; a phone gets 70 % of the reach
     const CARDS = {
         LOW:  { radius: 20, density: 1.2 },
         MED:  { radius: 32, density: 2.0 },
         HIGH: { radius: 50, density: 3.5 },
-        ULTRA: { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
+        ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough): amount 0-600 % of the quality's density (0 = none on that class),
@@ -391,13 +394,13 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    const CLUSTER_THR = 0.49;     // a patch where clusterNoise > this, full at + 0.08: about half the rough (measured earlier: 44 % above
+    const CLUSTER_THR = ROUGH_CLASSIC ? 0.53 : 0.49;     // a patch where clusterNoise > this, full at + 0.08: about half the rough (measured earlier: 44 % above
                                   // 0.53, 27 % above 0.61)
-    const CLUSTER_HEIGHT = 0.82;  // x the rough's tuft height (about 26 cm): taller than the edge row; held low round the ball (uBallT)
+    const CLUSTER_HEIGHT = ROUGH_CLASSIC ? 0.6 : 0.82;  // x the rough's tuft height (about 26 cm): taller than the edge row; held low round the ball (uBallT)
     // VOLUME (2026-12): between the patches a thin, lower layer, so no stretch of rough is bald (it read as a lawn with tufts on it)
-    const FILL_DENSITY = 0.28;    // x the level's density (about 1 a m² at HIGH)
+    const FILL_DENSITY = ROUGH_CLASSIC ? 0 : 0.28;    // x the level's density (about 1 a m² at HIGH)
     const FILL_HEIGHT = 0.5;      // x the rough's tuft height
-    const PATCH_CELLS = [0, 0, 2];   // the patches: mostly the rough tuft (it has body), some low broad blades; the edge row and the fill keep
+    const PATCH_CELLS = ROUGH_CLASSIC ? [2] : [0, 0, 2];   // the patches: mostly the rough tuft (it has body), some low broad blades; the edge row and the fill keep
                                      // the low blades (LIP_CELLS)
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {

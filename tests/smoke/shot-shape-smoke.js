@@ -119,6 +119,14 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0] + '\nRun: npm --prefix tests run setup   (or set CHROMIUM_PATH)'); srv.close(); process.exit(2); }
+  // ROUGH=classic: the rough as before the fuller rough (terrain-shells.js golf_rough_classic), to measure what the fuller rough costs;
+  // the run's time is logged at the end either way
+  const ROUGH_CLASSIC = process.env.ROUGH === 'classic', T_START = Date.now();
+  if (ROUGH_CLASSIC) {
+    const nc = browser.newContext.bind(browser);
+    browser.newContext = async function (o) { const c = await nc(o); await c.addInitScript(function () { try { localStorage.setItem('golf_rough_classic', '1'); } catch (e) { /* storage blocked */ } }); return c; };
+  }
+  console.log('rough: ' + (ROUGH_CLASSIC ? 'classic (before the fuller rough)' : 'full'));
 
   // opts.touch false = a desktop browser (mouse, no touch)
   async function open(url, viewport, opts) {
@@ -1208,6 +1216,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
   await browser.close();
   srv.close();
   const failed = results.filter(function (x) { return !x; }).length;
+  console.log('run time: ' + Math.round((Date.now() - T_START) / 1000) + ' s (rough ' + (ROUGH_CLASSIC ? 'classic' : 'full') + ')');
   console.log(failed ? '\nShape smoke test FAILED: ' + failed + ' check(s)' : '\nShape smoke test passed');
   process.exit(failed ? 1 : 0);
 })();

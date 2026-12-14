@@ -54,6 +54,14 @@ function serve() {
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0] + '\nRun: npm --prefix tests run setup   (or set CHROMIUM_PATH)'); srv.close(); process.exit(2); }
+  // ROUGH=classic: the rough as before the fuller rough (terrain-shells.js golf_rough_classic), to measure what the fuller rough costs;
+  // the run's time is logged at the end either way
+  const ROUGH_CLASSIC = process.env.ROUGH === 'classic', T_START = Date.now();
+  if (ROUGH_CLASSIC) {
+    const nc = browser.newContext.bind(browser);
+    browser.newContext = async function (o) { const c = await nc(o); await c.addInitScript(function () { try { localStorage.setItem('golf_rough_classic', '1'); } catch (e) { /* storage blocked */ } }); return c; };
+  }
+  console.log('rough: ' + (ROUGH_CLASSIC ? 'classic (before the fuller rough)' : 'full'));
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
   // a recogniser the test can talk to: the real one needs a microphone
   await ctx.addInitScript(function () {
@@ -1952,7 +1960,7 @@ function serve() {
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge and in a thin fill, the rough tuft in the patches (at most 0.34 m, held at 70 % within about 1.5 m of the ball, so the shot camera sees it), a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34 && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
+    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge and in a thin fill, the rough tuft in the patches (at most 0.34 m, held at 70 % within about 1.5 m of the ball, so the shot camera sees it), a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && (ROUGH_CLASSIC ? ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 : ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34) && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
     checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once; at the low and medium levels the densest class drawn at most 200 % (others in proportion)', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.capped && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows
@@ -2867,6 +2875,7 @@ function serve() {
     const lexBad = Object.keys(base0.lexical).filter(function (k) { return base0.lexical[k] !== result.lexical[k]; });
     report(lexBad.length === 0, 'shared top-level variables unchanged' + (lexBad.length ? ': ' + lexBad.map(function (k) { return k + ' ' + base0.lexical[k] + '->' + result.lexical[k]; }).join(', ') : ''));
   }
+  console.log('run time: ' + Math.round((Date.now() - T_START) / 1000) + ' s (rough ' + (ROUGH_CLASSIC ? 'classic' : 'full') + ')');
   console.log(failed ? '\n' + failed + ' check(s) failed' : '\nSmoke test passed');
   process.exit(failed ? 1 : 0);
 })().catch(function (e) { console.error(e); process.exit(1); });

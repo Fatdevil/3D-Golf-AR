@@ -1,0 +1,44 @@
+# What the fuller rough (2026-12) costs on a runner's software renderer: the smoke and shape tests of one commit, each with the rough
+# as it is now (full) and as it was before (classic: terrain-shells.js golf_rough_classic, set by the tests with ROUGH=classic), side by
+# side on the same kind of runner. Each test logs its run time ("run time: N s") and smoke the oak model's load time (the GLTF colour
+# check). The limit is 120 minutes, so a slow run is measured to its end instead of cut off at the usual 60.
+# Runs when the label "rough-ab" is added to a pull request (remove and add it again to run once more), or by hand.
+name: Rough cost (A/B)
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'rough-ab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [smoke, shape]
+        rough: [full, classic]
+    name: ${{ matrix.test }} (rough ${{ matrix.rough }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm --prefix tests install --no-audit --no-fund
+      - run: npx --prefix tests playwright-core install --with-deps chromium
+      - name: run
+        env:
+          ROUGH: ${{ matrix.rough }}
+        run: |
+          start=$(date +%s)
+          if [ "${{ matrix.test }}" = smoke ]; then node tests/smoke/arcade-smoke.js; else node tests/smoke/shot-shape-smoke.js; fi
+          code=$?
+          echo "TOTAL ${{ matrix.test }} rough=${{ matrix.rough }}: $(( $(date +%s) - start )) s, exit $code"
+          exit $code
+        shell: bash {0}
