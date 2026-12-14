@@ -51,8 +51,8 @@ function check(name, ok, detail) { console.log((ok ? '  ✅ ' : '  ❌ ') + name
     check('no tufts on the road, the path or the gravel; grass beside them', cleared > 0 && cls[cellOf(12, 0)] === 0 && cls[cellOf(12, 20)] === 0 && cls[cellOf(12, 12)] === 1 && cls[cellOf(200, 200)] === 1, cleared + ' cells');
     // removed: the lie follows at once (the index sees the set of meshes change)
     win.courseHoles[0].envObjects.shift();
+    R.changed();   // the eraser and undo say so
     check('a road removed: its ground is the paint again', R.typeAt(10, 2.5) === null);
-    R.changed();
     check('and the tufts are grown again', rebuilt > 0);
 })();
 

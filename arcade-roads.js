@@ -198,7 +198,13 @@
         return out;
     }
     function dirty() { index = null; }
+    // the ground's lie asks for every point it looks at (the grass, the shots, the brushes): the courses' objects are walked again at
+    // most every 250 ms (an edit calls changed(), which rebuilds at once), not on every call
+    let checkedAt = 0;
+    const now = function () { return (root.performance && root.performance.now) ? root.performance.now() : Date.now(); };
     function ensure() {
+        if (index) { const t = now(); if (t - checkedAt < 250) return index; checkedAt = t; }
+        else checkedAt = now();
         const ms = roadMeshes();
         let same = !!index && ms.length === seen.length;
         for (let i = 0; same && i < ms.length; i++) if (ms[i] !== seen[i]) same = false;
