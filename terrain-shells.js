@@ -394,14 +394,16 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    const CLUSTER_THR = ROUGH_CLASSIC ? 0.53 : 0.49;     // a patch where clusterNoise > this, full at + 0.08: about half the rough (measured earlier: 44 % above
-                                  // 0.53, 27 % above 0.61)
-    const CLUSTER_HEIGHT = ROUGH_CLASSIC ? 0.6 : 0.82;  // x the rough's tuft height (about 26 cm): taller than the edge row; held low round the ball (uBallT)
-    // VOLUME (2026-12): between the patches a thin, lower layer, so no stretch of rough is bald (it read as a lawn with tufts on it)
-    const FILL_DENSITY = ROUGH_CLASSIC ? 0 : 0.28;    // x the level's density (about 1 a m² at HIGH)
-    const FILL_HEIGHT = 0.5;      // x the rough's tuft height
-    const PATCH_CELLS = ROUGH_CLASSIC ? [2] : [0, 0, 2];   // the patches: mostly the rough tuft (it has body), some low broad blades; the edge row and the fill keep
-                                     // the low blades (LIP_CELLS)
+    // The rough's patches per level. The fuller rough (2026-12, VOLUME: the rough tuft in the patches, taller, about half the rough, and a
+    // thin lower fill between them, so no stretch is bald) is drawn at Ultra only, which the automatic graphics turn on for a computer that
+    // keeps up. HIGH and below keep the lighter rough from before: low broad blades in the patches (about 36 % of the rough), no fill.
+    // Measured on a CI runner's software renderer (rough-ab.yml): with the fuller rough at HIGH the shape test's Swing click timed out and
+    // the smoke test ran into its time limit; with the lighter rough both ran through.
+    const ROUGH_FULL = { thr: 0.49, height: 0.82, fill: 0.28, cells: [0, 0, 2] };   // thr: a patch where clusterNoise > this, full at + 0.08;
+    const ROUGH_LITE = { thr: 0.53, height: 0.6, fill: 0, cells: [2] };              // height: x the rough's tuft height; fill: x the level's
+                                                                                     // density between the patches; cells: the patches' tufts
+    const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
+    function roughFor(level) { return !ROUGH_CLASSIC && level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE; }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
@@ -916,7 +918,7 @@
             const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight, WASTE_HEIGHT, this.deepHeight * LINKS_HEIGHT];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
-            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward';
+            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward', RS = roughFor(this.cardLevel());
             // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
             const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
             const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
@@ -964,16 +966,16 @@
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
                     else {
-                        const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - CLUSTER_THR) / 0.08));   // soft at the patch's rim
-                        if (share >= Math.max(CLUSTER_DENSITY * heart, FILL_DENSITY)) continue;
+                        const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - RS.thr) / 0.08));   // soft at the patch's rim
+                        if (share >= Math.max(CLUSTER_DENSITY * heart, RS.fill)) continue;
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : CLUSTER_HEIGHT) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : PATCH_CELLS) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
+                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
