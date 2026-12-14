@@ -261,7 +261,7 @@
     <script src="arcade-swing-engine.js"></script>
 
     <script>
-        lucide.createIcons();
+        if (window.lucide) lucide.createIcons();   // the icon script comes from a CDN: without it the page still loads its course
 
         
         // Resample Utility
