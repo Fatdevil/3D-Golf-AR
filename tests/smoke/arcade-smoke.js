@@ -2,6 +2,7 @@
 //   npm --prefix tests install && npm --prefix tests run setup    (once: libraries, then Chromium)
 //   npm run smoke                     compare with the saved baseline
 //   npm run smoke -- --update         rewrite the baseline (only when a change is intended)
+//   SMOKE_PART=1 or 2 npm run smoke     one part only (CI runs both side by side); --update needs the whole test or part 1
 // Needs a Chromium: set CHROMIUM_PATH, or it uses /opt/pw-browsers/chromium-*/chrome-linux/chrome, or Playwright's own.
 const http = require('http');
 const fs = require('fs');
@@ -11,6 +12,12 @@ const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(__dirname, '..');
 const BASELINE = path.join(__dirname, 'baseline.json');
 const UPDATE = process.argv.includes('--update');
+// SMOKE_PART=1|2 runs one part of the test (CI runs the two side by side, each on its own runner, as the dock smoke's DOCK_PART):
+// 1 the main page's checks with the window-key and page-error baseline, 2 the pages in a browser of their own (quick draft reopened,
+// props, painted tufts and rough, the builder, the range). Unset runs both, as before.
+const SMOKE_PART = String(process.env.SMOKE_PART || '').trim();
+if (SMOKE_PART && ['1', '2'].indexOf(SMOKE_PART) < 0) { console.error('SMOKE_PART must be 1 or 2: ' + process.env.SMOKE_PART); process.exit(2); }
+function runsPart(n) { return !SMOKE_PART || SMOKE_PART === String(n); }
 
 function need(mod) {
   try { return require(path.join(TESTS, 'node_modules', mod)); }
@@ -84,9 +91,11 @@ function serve() {
     if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
   });
   await ctx.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
-  const page = await ctx.newPage();
   const errors = [];
   const missing = [];
+  let page = null, snap = null, checks = [];
+  if (runsPart(1)) { // part 1 of SMOKE_PART: the main page's checks (body kept at its old indent)
+  page = await ctx.newPage();
   page.on('pageerror', function (e) { errors.push(e.message.slice(0, 120)); });
   page.on('response', function (r) { const u = new URL(r.url()); if (u.origin === base && r.status() >= 400 && !u.pathname.startsWith('/api/')) missing.push(r.status() + ' ' + u.pathname); });
   await page.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'load', timeout: 60000 });
@@ -98,7 +107,7 @@ function serve() {
   const builtin = await blank.evaluate(function () { return Object.keys(window); });
   await blank.close();
 
-  const snap = await page.evaluate(function (builtin) {
+  snap = await page.evaluate(function (builtin) {
     const lex = ['scene', 'camera', 'renderer', 'controls', 'courseHoles', 'playState', 'playingHoleIndex', 'appMode', 'currentTool', 'planeGeo', 'TERRAIN_SIZE', 'MAX_HOLES', 'currentHoleIndex'];
     const lexical = {};
     lex.forEach(function (n) { try { lexical[n] = typeof (0, eval)(n); } catch (e) { lexical[n] = 'missing'; } });
@@ -107,7 +116,6 @@ function serve() {
     return { windowKeys: keys.map(function (k) { return k + ':' + typeof window[k]; }), lexical: lexical };
   }, builtin);
 
-  let checks;
   try { checks = await page.evaluate(async function () {
     const out = [];
     function check(name, ok, detail) { out.push({ name: name, ok: !!ok, detail: detail || '' }); }
@@ -1611,11 +1619,14 @@ function serve() {
     checks = checks.concat(vc);
   } catch (e) { checks.push({ name: 'voice checks ran', ok: false, detail: String(e.message).split('\n')[0].slice(0, 160) }); }
 
+  } // end of part 1
+
+  if (runsPart(2)) { // part 2 of SMOKE_PART: the pages in a browser of their own (body kept at its old indent)
   // The quick draft ("Snabbutkast") reopened while the page is still starting (slow device-id / network call before loadLevel):
   // saves that run during start-up must not overwrite the stored course with the empty default before it is read.
   let reopenStep = 'start';
   try {
-    await page.close(); // the first page is done; its render loop would slow the two below
+    if (page) await page.close(); // the first page is done; its render loop would slow the two below
     await browser.close(); // and the pages below get a browser of their own (a clean profile: the stored draft is theirs alone)
     browser = classicRough(await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }));
     const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
@@ -2856,9 +2867,18 @@ function serve() {
     await ctx3.close();
   } catch (e) { checks.push({ name: 'range checks ran', ok: false, detail: 'step ' + rangeStep + ': ' + String(e.message).split('\n')[0].slice(0, 160) }); }
 
+  } // end of part 2
+
   await browser.close();
   srv.close();
 
+  if (!snap) {   // part 2 alone: its checks; the main page's (window keys, page errors, files, baseline) are part 1's
+    let failed2 = 0;
+    checks.forEach(function (c) { console.log((c.ok ? 'PASS  ' : 'FAIL  ') + c.name + (c.detail ? '  ' + c.detail : '')); if (!c.ok) failed2++; });
+    console.log('run time: ' + Math.round((Date.now() - T_START) / 1000) + ' s (part 2, rough ' + (ROUGH_FORCE || 'per level') + ')');
+    console.log(failed2 ? '\n' + failed2 + ' check(s) failed' : '\nSmoke test passed (part 2)');
+    process.exit(failed2 ? 1 : 0);
+  }
   const result = { errors: Array.from(new Set(errors)).sort(), windowKeys: snap.windowKeys, lexical: snap.lexical };
   if (UPDATE) {
     fs.writeFileSync(BASELINE, JSON.stringify(result, null, 1) + '\n');

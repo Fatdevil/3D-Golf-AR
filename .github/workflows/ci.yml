@@ -89,8 +89,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: smoke
-            command: node tests/smoke/arcade-smoke.js
+          # the smoke test in two parts side by side (SMOKE_PART, see arcade-smoke.js): the whole test took 43-70 min on the
+          # runners' software renderer and was cancelled at the 60-minute limit in PR #280
+          - name: smoke-1
+            command: SMOKE_PART=1 node tests/smoke/arcade-smoke.js
+          - name: smoke-2
+            command: SMOKE_PART=2 node tests/smoke/arcade-smoke.js
           - name: shape
             command: node tests/smoke/shot-shape-smoke.js
           - name: builder
