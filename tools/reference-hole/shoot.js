@@ -13,6 +13,8 @@
 //   plain reference ball, and the rough's tufts give way round it as in a round.
 //   fairgame, roughgame  a shot camera (3.5 m behind, 1.5 m up) looking 30 m down the line, on a ball 130 m out on the fairway / in the rough beside it
 //   roughclose  the same rough ball from 2.5 m behind and 1 m up (the address)
+//   roughedge, treegrass, rough40  a low camera at the rough's edge, the grass under the character tree, the rough from about 40 m
+// QUALITY=ultra|1..5 the graphics level
 // SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
@@ -32,6 +34,8 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
+  // QUALITY=ultra|1..5: the graphics level (the automatic graphics stay off); unset: the start level (1 on a computer)
+  if (process.env.QUALITY) await B.ctx.addInitScript(function (v) { try { localStorage.setItem('golf_auto_q', v === 'ultra' ? '0' : v); } catch (e) { /* storage blocked */ } }, process.env.QUALITY);
   // ROUGH_FORCE=full|classic: the rough's tufts as at Ultra (full) whatever the level, or the old scattered tufts (terrain-shells.js golf_rough_force)
   if (process.env.ROUGH_FORCE) await B.ctx.addInitScript(function (v) { try { localStorage.setItem('golf_rough_force', v); } catch (e) { /* storage blocked */ } }, process.env.ROUGH_FORCE);
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
@@ -88,7 +92,10 @@ const C = require('./common.js');
     for (let d = 130; d < 200 && !rough; d += 5) for (let s = 3; s < 45 && !rough; s += 1) for (const sg of [1, -1]) {
       const q = pt(d, s * sg); if (!rough && type(q[0], q[1]) === 'ROUGH') rough = pt(d, (s + 3) * sg);
     }
-    return { fair: fair, rough: rough };
+    // the fairway's edge beside the fairway ball: the first spot sideways that is no longer fairway
+    let edge = null, eside = 1;
+    if (fair) for (const sg of [1, -1]) { if (edge) break; for (let s = 1; s < 45; s += 0.5) { const q = pt(130, s * sg); const t = type(q[0], q[1]); if (t && t !== 'FAIRWAY') { if (t === 'ROUGH' || t === 'SEMI-ROUGH') { edge = q; eside = sg; } break; } } }
+    return { fair: fair, rough: rough, edge: edge, eside: eside, level: window.AutoQuality && window.AutoQuality.level ? window.AutoQuality.level() : null };
   }, { T: T, ux: ux, uz: uz });
   const V = {
     tee: { cam: [T.x - ux * 6, 2.2, T.z - uz * 6], look: at(230) },
@@ -104,6 +111,11 @@ const C = require('./common.js');
     puttcross_grid: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b, grid: true }; })(),
     oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null,
     // the bunker nearest the flag: from the fairway side 14 m short of it, from 5 m (the sand up close), and from above at an angle
+    // the rough's look (2026-12, SOFT ROUGH): a low camera on the fairway at the rough's edge looking along it, the grass under the
+    // character tree, and the rough seen from about 40 m
+    roughedge: spots.edge ? { cam: [spots.edge[0] - ux * 4 + uz * spots.eside * 1.2, 0.6, spots.edge[1] - uz * 4 - ux * spots.eside * 1.2], look: [spots.edge[0] + ux * 14 - uz * spots.eside * 1.5, spots.edge[1] + uz * 14 + ux * spots.eside * 1.5] } : null,
+    treegrass: TR ? { cam: [TR.x - ux * 9, 1.3, TR.z - uz * 9], look: [TR.x, TR.z], lookY: 0.4 } : null,
+    rough40: spots.rough ? { cam: [spots.rough[0] - ux * 38, 1.7, spots.rough[1] - uz * 38], look: [spots.rough[0], spots.rough[1]] } : null,
     fairgame: spots.fair ? { cam: [spots.fair[0] - ux * 3.5, 1.5, spots.fair[1] - uz * 3.5], camOn: spots.fair, look: [spots.fair[0] + ux * 30, spots.fair[1] + uz * 30], ball: spots.fair } : null,
     roughgame: spots.rough ? { cam: [spots.rough[0] - ux * 3.5, 1.5, spots.rough[1] - uz * 3.5], camOn: spots.rough, look: [spots.rough[0] + ux * 30, spots.rough[1] + uz * 30], ball: spots.rough } : null,
     roughclose: spots.rough ? { cam: [spots.rough[0] - ux * 2.5, 1.0, spots.rough[1] - uz * 2.5], camOn: spots.rough, look: [spots.rough[0], spots.rough[1]], ball: spots.rough } : null,
@@ -173,7 +185,7 @@ const C = require('./common.js');
     const q = function (f) { return Math.round(times[Math.min(times.length - 1, Math.floor(times.length * f))]); };
     return { frames: times.length, median: q(0.5), p95: q(0.95), worst: Math.round(times[times.length - 1]) };
   }, { T: T, ux: ux, uz: uz });
-  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', level: spots.level, depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
