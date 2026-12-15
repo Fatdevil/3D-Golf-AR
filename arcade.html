@@ -7324,8 +7324,13 @@
                     pAmp = mix(pAmp, 0.055, gSemi);
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
                     pAmp *= 1.0 - gWaste;   // waste: its own rounded fields below (the square fields read as camouflage on a whole desert)
+                    // CALM ROUGH (2026-12): in the rough (not the deep rough, semi or fescue) the small contrasting flecks are calmed, so the
+                    // rough reads as one soft mat (the tufts carry its texture): the dabs at 35 %, the sward's stipple at 40-50 %, the brush
+                    // strokes at less than half, and the far dark blots (25-55 m) wider and fainter at the same average tone. The large soft
+                    // fields, the dry and lush patches, the edge shade and every shadow stay.
+                    float rCalm = gType == 0.0 ? 1.0 : 0.0;
                     float dab = gdNoise(gp * 1.4 + 11.0);
-                    float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade;
+                    float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade * mix(1.0, 0.35, rCalm);
                     // the rough as a sward (uRoughSward, terrain-shells.js ROUGH_STYLES): its tufts are gone, so the ground itself reads as
                     // longer grass: a fine stipple of dark and light flecks in two flat steps (painted, not photographic), finest near the
                     // camera and a coarser one farther out, each fading before it can shimmer; a little darker overall than today's rough
@@ -7334,8 +7339,8 @@
                         float sf = gdNoise(gp * 6.1 + 5.0) * 0.55 + gdNoise(gp * 14.3 + 9.0) * 0.45;
                         float sc = gdNoise(gp * 2.3 + 21.0) * 0.6 + gdNoise(gp * 5.1 + 2.0) * 0.4;
                         float fineF = 1.0 - smoothstep(0.025, 0.08, pxm), coarseF = 1.0 - smoothstep(0.08, 0.3, pxm);
-                        float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF
-                                 + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7);
+                        float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF * mix(1.0, 0.4, rCalm)
+                                 + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7) * mix(1.0, 0.5, rCalm);
                         dabs += (st - 0.03) * gR;
                         // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
                         // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the painted map; and out where
@@ -7353,8 +7358,8 @@
                             }
                             dabs -= rEdge * 0.1 * gR;
                             float rFar = smoothstep(25.0, 55.0, distance(vTerrW, cameraPosition));
-                            float rb = gdNoise(gp * 0.85 + 3.0) * 0.6 + gdNoise(gp * 2.2 + 11.0) * 0.4;
-                            dabs -= (smoothstep(0.52, 0.64, rb) * 0.07 + 0.015) * rFar * gR;
+                            float rb = gdNoise(gp * mix(0.85, 0.34, rCalm) + 3.0) * 0.6 + gdNoise(gp * mix(2.2, 0.9, rCalm) + 11.0) * 0.4;
+                            dabs -= (smoothstep(mix(0.52, 0.45, rCalm), mix(0.64, 0.7, rCalm), rb) * mix(0.07, 0.02, rCalm) + mix(0.015, 0.029, rCalm)) * rFar * gR;
                         }
                     }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
@@ -7385,7 +7390,7 @@
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
                         float sFade = 1.0 - smoothstep(0.15, 0.6, pxm);
-                        tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * sFade * rAmt * (1.0 - uMoonGround);
+                        tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * sFade * rAmt * (1.0 - uMoonGround) * mix(1.0, 0.45, rCalm);
                     }
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
