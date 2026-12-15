@@ -1,0 +1,36 @@
+name: Full 18 verification for PR 283
+on:
+  push:
+    branches: ['codex/check-full18-7d5d6485']
+permissions:
+  contents: read
+jobs:
+  osm-full18:
+    # by hand only (Actions > CI > Run workflow, tick osm_full18): all 18 plates of the Old Course built and published in one go
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    name: browser (osm-full18)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: golf_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/golf_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm --prefix tests install --no-audit --no-fund
+      - run: npx --prefix tests playwright-core install --with-deps chromium
+      - run: node tests/e2e/osm-full18-e2e.js
