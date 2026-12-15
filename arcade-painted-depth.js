@@ -1,5 +1,5 @@
 /*
- * arcade-painted-depth.js: the painted depth (Ultra). The far world melts into the air the way a landscape painting does: past
+ * arcade-painted-depth.js: the painted depth (Ultra and levels 1–3). The far world melts into the air the way a landscape painting does: past
  * the near ground the colours lose some of their strength, turn toward a cool version of the air's colour and their shadows
  * lift, more and more with the distance, before the ordinary fog takes them into the horizon. The ball, the green near the
  * player and the ground around them keep their full colour.
@@ -11,7 +11,7 @@
  * code that reads scene.fog) ever sees the sign. It costs a few instructions a pixel and nothing else: no texture, no pass.
  *
  * Off on the moon (no air), without the painted air (paintedAirOn), and when mist is thick (the mist is its own air).
- * Ultra turns it on (arcade-auto-quality.js, applyUltra: PaintedDepth.set). ?depth=1 / ?depth=0 forces it on or off (tests).
+ * AutoQuality follows the tier’s detail flag (arcade-auto-quality.js, apply). ?depth=1 / ?depth=0 forces it on or off (tests).
  */
 (function (root) {
     'use strict';

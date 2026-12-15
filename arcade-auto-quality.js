@@ -140,8 +140,6 @@
         if (root.PostFX && root.PostFX.setSmooth) root.PostFX.setSmooth(v);
         // the water's true mirror at 1024, unless the player chose the water (golf_water_q)
         if (typeof root.setWaterUltra === 'function') root.setWaterUltra(v); else root._waterUltra = v;
-        // the painted depth: the far world melts into the air (arcade-painted-depth.js)
-        if (root.PaintedDepth && root.PaintedDepth.set) root.PaintedDepth.set(v); else root._depthUltraPending = v;
         // the outlines: on in Ultra, unless the player has chosen (golf_ink); not remembered
         if (stored('golf_ink') === null && typeof root.setInk === 'function') root.setInk(v, false);
         else if (stored('golf_ink') === null) root._inkUltraPending = v;
@@ -169,6 +167,10 @@
         root._autoCardFar = L.far;
         // the water's mirror: a cap on the player's choice (arcade-water.js may load after the first apply: then it reads _waterAutoCap)
         if (typeof root.setWaterAutoCap === 'function') root.setWaterAutoCap(L.water); else root._waterAutoCap = L.water;
+        // Follow the quality tier even when Ultra does not change. Drop the depth pass's
+        // extra fog arithmetic on tiers 4 and 5, keeping the mobile starting tier (2).
+        if (root.PaintedDepth && root.PaintedDepth.set) root.PaintedDepth.set(L.detail);
+        else root._depthUltraPending = L.detail;
         applyUltra(!!L.ultra);
         store('golf_auto_q', String(level + 1));   // ('0': Ultra)
         syncUI();
