@@ -1,0 +1,24 @@
+name: Painted reference views
+on:
+  push:
+    branches: [codex/painted-light-compare-8878848]
+permissions:
+  contents: read
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm --prefix tests ci && npm --prefix tests run setup
+      - run: |
+          test -f tools/reference-hole/reference-hole.json.gz || node tools/reference-hole/make.js
+          VIEWS=teegame,approach,oak,puttgame node tools/reference-hole/shoot.js photos preview
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference
+          path: photos/
+          retention-days: 5
