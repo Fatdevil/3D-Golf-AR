@@ -97,6 +97,11 @@ const C = require('./common.js');
   if (process.env.ROUGH_VIEWS === '1') {
     const edge = await page.evaluate(function ({ T, ux, uz, level }) {
       const sh = window._terrainShells;
+      // Zero weather still has a breeze. Sample every card at the same time for each comparison.
+      const draw = sh._updateCards;
+      sh._updateCards = function (camera, time, ...light) {
+        return draw.call(this, camera, window.__grassSecond || 0, ...light);
+      };
       sh.setCardCap(null);
       sh.setCardQuality('HIGH');
       sh.setUltra(level === 'ULTRA');
@@ -112,6 +117,14 @@ const C = require('./common.js');
     V.roughEdge = { cam: [low[0], 0.35, low[1]], look: at(92, edge + 1) };
     V.roughBall = { cam: [ball[0] - ux * 1.6, 0.55, ball[1] - uz * 1.6], look: ball, ball, useGameBall: true };
     if (TR) V.roughOak = { cam: [TR.x - ux * 5, 0.65, TR.z - uz * 5], look: [TR.x, TR.z], lookY: 0.45 };
+    if (process.env.REF === 'REFHOLE2') {
+      const lie = at(85, 29);
+      const tall = { cam: [lie[0] - ux * 2.2, 1.05, lie[1] - uz * 2.2], look: lie, ball: lie, useGameBall: true };
+      V.deepBall = { ...tall, surface: 2 };
+      // Keep these last. Only this browser's in-memory paint changes, never the saved reference hole.
+      V.linksBall = { ...tall, surface: 5, second: 0 };
+      V.linksGust = { ...tall, surface: 5, second: 1.6 };
+    }
   }
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
@@ -119,6 +132,29 @@ const C = require('./common.js');
     const v = V[k]; if (!v) continue;
     await page.evaluate(function (v) {
       const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object;
+      if (v.surface) {
+        const [x, z] = v.ball, world = window.TERRAIN_SIZE || 600, sh = window._terrainShells;
+        if (v.surface === 5 && !window.__linksPatch) {
+          const ctx = window.pCtx, n = ctx.canvas.width;
+          ctx.save();
+          ctx.resetTransform();
+          ctx.fillStyle = window.CURRENT_BIOME_CONFIG.linksColor || '#a8984e';
+          ctx.beginPath();
+          ctx.ellipse(n * (0.5 + x / world), n * (0.5 + (z - 7) / world), 6 * n / world, 14 * n / world, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          window.terrainBiomeData = ctx.getImageData(0, 0, n, n).data;
+          window.mapTex.needsUpdate = true;
+          window.rebuildRoughMask();
+          window.__linksPatch = true;
+        }
+        const idx = Math.floor(512 + z * 1024 / world) * 1024 + Math.floor(512 + x * 1024 / world);
+        if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
+        window.__grassSecond = v.second || 0;
+        window.currentWindMph = 12;
+        window.currentWindDir = 70;
+        sh.updateWind();
+      }
       // camOn: the camera's height is counted from the ground at that spot (the ball's), as the game does, not from the ground under it
       const cy = v.camOn ? gh(v.camOn[0], v.camOn[1]) : gh(v.cam[0], v.cam[2]);
       cam.position.set(v.cam[0], cy + v.cam[1], v.cam[2]);
@@ -145,7 +181,7 @@ const C = require('./common.js');
           nearTufts += tile.count;
           nearTiles++;
         }
-        return { level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex, nearTufts, nearTiles };
+        return { wind: sh._windStr, second: window.__grassSecond || 0, level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex, nearTufts, nearTiles };
       });
     }
     await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
@@ -187,8 +223,8 @@ const C = require('./common.js');
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
-  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cd]/.test(extra)) {
-    if ((stats.roughBall.nearTufts > 0) !== extra.includes('roughPaint=d')) throw new Error('Unexpected near grass count at the ball');
+  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cde]/.test(extra)) {
+    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[de]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
   }
   if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
       Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;

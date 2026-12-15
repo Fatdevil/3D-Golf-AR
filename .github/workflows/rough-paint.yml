@@ -27,16 +27,16 @@ jobs:
           node-version: 22
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
-      - name: Compare soft ground with the brighter near layer
+      - name: Compare D and E across rough, deep rough and a temporary links patch
         env:
           REF: REFHOLE2
-          VIEWS: teegame,roughEdge,roughBall,roughOak
+          VIEWS: roughEdge,roughBall,deepBall,linksBall,linksGust
           ROUGH_LEVEL: ${{ matrix.level }}
           ROUGH_VIEWS: '1'
           SHOTS_ONLY: '1'
           LOCK_SKY: '1'
         run: |
-          for variant in c d; do
+          for variant in d e; do
             node tools/reference-hole/shoot.js photos "$variant" "&roughPaint=$variant"
           done
       - uses: actions/upload-artifact@v4
