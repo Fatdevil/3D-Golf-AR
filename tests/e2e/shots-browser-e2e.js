@@ -148,15 +148,16 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await hit(pageB, { club: '4i', carry: 180, total: 190, ballSpeed: 136, launch: 12, spin: 4800, clubSpeed: 96 });
     await idle(pageB);
     const code = (await pageA.evaluate(() => window.ShotSync.linkCode())).code;
-    await pageB.evaluate(() => { document.querySelector('#range-session [data-act="bank"]').click(); });
-    // the panel opens the bank, then asks the server (the code field is drawn anew meanwhile): typed text must stay through that
-    await pageB.waitForSelector('#rs-bank-input', { timeout: 30000 });
-    await pageB.waitForSelector('#range-session [data-act="bank-link"]:not([disabled])', { timeout: 30000 });   // the bank has answered
     // The code goes into a plain DOM field. In CI three pages drew their 3D scene with the CPU (swiftshader) at once, and the keys
-    // waited for frames: step 4 took 61-127 s and the typing ran past its 30 s now and then. The scenes of A and B rest while it is
-    // typed and linked (window._pause3D skips the frame; the pages' code keeps running), and the typing gets a CPU-rendering limit.
+    // waited for frames: step 4 took 61-127 s and the typing ran past its 30 s now and then; opening the bank ran past its 30 s too
+    // (main, run 48496800434). The scenes of A and B rest from before the bank opens until it is linked (window._pause3D skips the
+    // frame; the pages' code keeps running), and the waits and the typing get a CPU-rendering limit.
     await pageA.evaluate(() => { window._pause3D = true; });
     await pageB.evaluate(() => { window._pause3D = true; });
+    await pageB.evaluate(() => { document.querySelector('#range-session [data-act="bank"]').click(); });
+    // the panel opens the bank, then asks the server (the code field is drawn anew meanwhile): typed text must stay through that
+    await pageB.waitForSelector('#rs-bank-input', { timeout: 90000 });
+    await pageB.waitForSelector('#range-session [data-act="bank-link"]:not([disabled])', { timeout: 90000 });   // the bank has answered
     await pageB.type('#rs-bank-input', code.slice(0, 4).toLowerCase() + ' ' + code.slice(4), { delay: 30, timeout: 90000 });
     await pageB.evaluate(() => window.RangeSession.render());   // a redraw (a shot coming in) while the code is typed
     const kept = await pageB.evaluate(() => document.querySelector('#rs-bank-input').value);
@@ -187,8 +188,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await pageA.evaluate(() => { window._pause3D = false; });
     await pageB.evaluate(() => { window._pause3D = false; });
     await hit(pageC, { club: 'SW', carry: 70, total: 72 });
-    // the page sends it as soon as it can (a slow machine: give it time), and the server refuses it
-    await pageC.waitForFunction(() => window.ShotSync.status().blocked === true, null, { timeout: 60000 }).catch(() => {});
+    // the page sends it as soon as it can (a slow machine: give it time), and the server refuses it. The wait polls on a timer, not on
+    // frames (three pages drawing with the CPU made the frames, and so the frame-polled wait, too slow for its 60 s in CI)
+    await pageC.waitForFunction(() => window.ShotSync.status().blocked === true, null, { polling: 250, timeout: 120000 }).catch(() => {});
     const st = await pageC.evaluate(() => window.ShotSync.status());
     const read = await pageC.evaluate(() => fetch('/api/shots', { headers: { 'x-user-id': window.GolfAuth.userId } }).then(r => r.status));
     const bagRead = await pageC.evaluate(() => fetch('/api/bag', { headers: { 'x-user-id': window.GolfAuth.userId } }).then(r => r.status));

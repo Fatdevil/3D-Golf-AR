@@ -240,6 +240,14 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const voidShot = (await pool.query("SELECT combine FROM shots WHERE player_id = $1 AND combine->>'test' = $2 AND (combine->>'void') IS NOT NULL", [P, firstTest])).rows;
     check('felmätningen finns kvar i slagbanken, märkt med orsaken', voidShot.length === 1 && voidShot[0].combine.void === 'misread', JSON.stringify(voidShot));
 
+    // test B's finish goes out once its last shot has synced and is held back 3 s above; the server keeps its result although the
+    // page has moved on to test C. On CI's slow runner it reached the server after Training Lab had read the results (one of two
+    // standard tests shown), so wait for both before opening the lab (up to 60 s)
+    for (let w = 0; w < 120; w++) {
+      const n = (await pool.query("SELECT count(*)::int AS n FROM combine_results WHERE player_id = $1 AND level = 'standard' AND official", [P])).rows[0].n;
+      if (n >= 2) break;
+      await wait(500);
+    }
     const lab = await ctx.newPage();
     await lab.goto(BASE + '/training.html', { waitUntil: 'domcontentloaded' });
     await lab.waitForFunction(() => document.querySelector('[data-tl="combine"] [data-cb="latest"]'), null, { timeout: 60000 });
