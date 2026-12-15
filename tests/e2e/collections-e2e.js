@@ -86,6 +86,14 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const row2 = (await pool.query('SELECT plates, total_par FROM course_collections WHERE id = $1', [id])).rows[0];
     check('plate 2 is added: total par 11 + 12', r.status === 200 && row2.plates.length === 2 && row2.total_par === 23, JSON.stringify(row2));
 
+    // a save that says which list it read (expect_plates, collection-build.js afterPublish): refused when the collection changed meanwhile, so
+    // two tabs publishing the same place cannot both put a plate there and push the rest along
+    r = await api('POST', '/api/collections', { id: id, name: 'Sexan', author: 'Test', type: '6', plates: [plate(A), plate(C)], expect_plates: [A] }, owner);
+    const rowStale = (await pool.query('SELECT plates FROM course_collections WHERE id = $1', [id])).rows[0];
+    check('a save from a stale list (read before plate 2 came in) is refused (409) and changes nothing', r.status === 409 && r.json.code === 'collection_changed' && rowStale.plates.map(p => p.plate_code).join() === A + ',' + B, JSON.stringify({ r: r, plates: rowStale.plates }));
+    r = await api('POST', '/api/collections', { id: id, name: 'Sexan', author: 'Test', type: '6', plates: [plate(A), plate(B)], expect_plates: [A.toLowerCase(), B] }, owner);
+    check('a save from the list as it is goes through (codes compared without case)', r.status === 200, JSON.stringify(r));
+
     // the scorecard of the whole course (build page, builder): every hole of its plates in order, par and metres, the total
     r = await api('GET', '/api/collections/' + id + '/card');
     const cardLens = (r.json.holes || []).map(h => h.no + ':' + h.par + ':' + h.length).join();
@@ -118,6 +126,30 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       })();
       const rowF = (await pool.query('SELECT plates FROM course_collections WHERE id = $1', [id18])).rows[0];
       check('someone else\'s plate is not put in the collection (the server refuses; the builder says so)', foreign === false && rowF.plates.length === 2, JSON.stringify(rowF));
+
+      // a real course (one hole a plate): hole 2 open in two tabs, both publish at once. One copy gets place 2; the other is not put in front of
+      // it (that pushed the rest of the course along: hole 1, copy of hole 2, hole 2, hole 3)
+      for (const c of ['Q1', 'Q2', 'Q3', 'Q4']) await mk(c, { par: 4, lens: [300] });
+      await pool.query('UPDATE courses SET hole_count = 1 WHERE share_code = ANY($1)', [['Q1', 'Q2', 'Q3', 'Q4'].map(c => tag + '-' + c)]);
+      r = await api('POST', '/api/collections', { name: 'Riktig', author: 'Test', type: '18', plate_holes: 1, plates: [plate(tag + '-Q1')] }, owner);
+      const idR = r.json.id; madeCollections.push(idR);
+      const tabToasts = [];
+      const tab = function () {
+        const w = Object.assign({}, win, { showBuildToast: function (m) { tabToasts.push(m); } });
+        const sb = Object.assign({}, sandbox, { window: w, globalThis: w });
+        vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'collection-build.js'), 'utf8'), sb);
+        return w;
+      };
+      const t1 = tab(), t2 = tab();
+      await t1.CollectionBuild.start(idR, 1); await t2.CollectionBuild.start(idR, 1);
+      const both = await Promise.all([t1.CollectionBuild.afterPublish(tag + '-Q2', 'Hål 2'), t2.CollectionBuild.afterPublish(tag + '-Q3', 'Hål 2 igen')]);
+      const rowR = (await pool.query('SELECT plates FROM course_collections WHERE id = $1', [idR])).rows[0];
+      const codesR = rowR.plates.map(p => p.plate_code.slice(-2)).join();
+      check('a real course\'s hole published from two tabs at once: one copy takes place 2, the other is refused and the course is not pushed along', both.filter(Boolean).length === 1 && (codesR === 'Q1,Q2' || codesR === 'Q1,Q3') && tabToasts.some(function (m) { return /redan tagen/.test(m); }), JSON.stringify({ both: both, codes: codesR, toasts: tabToasts }));
+      const t3 = tab(); await t3.CollectionBuild.start(idR, 2);
+      const next = await t3.CollectionBuild.afterPublish(tag + '-Q4', 'Hål 3');
+      const rowR3 = (await pool.query('SELECT plates FROM course_collections WHERE id = $1', [idR])).rows[0];
+      check('the next hole still goes in its own place (3)', next === true && rowR3.plates.length === 3 && rowR3.plates[2].plate_code === tag + '-Q4', JSON.stringify(rowR3.plates));
     }
 
     // the collection's stroke index and ratings: its six holes as one course (lengths 150 400 250 | 300 100 500: longest = hardest = 1)
@@ -495,6 +527,31 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     r = await api('POST', '/api/collections', { name: 'Nian', author: 'Test', type: '9', plates: [plate(A), plate(B), plate(C)] }, owner);
     if (r.json.id) madeCollections.push(r.json.id);
     check('three plates fit a 9 hole course (total par 11 + 12 + 10)', r.status === 200 && (await pool.query('SELECT total_par FROM course_collections WHERE id = $1', [r.json.id])).rows[0].total_par === 33, JSON.stringify(r));
+    // a real course: one hole a plate (plate_holes 1), three plates in a 3 hole course; a player's 3 hole plate does not fit it
+    for (const k of ['O1', 'O2', 'O3', 'O4']) {
+      await pool.query("INSERT INTO courses (share_code, name, author, holes, is_draft, is_range, owner_id, hole_count, total_par) VALUES ($1,$2,'t',$3::jsonb,false,false,$4,1,4)",
+        [tag + '-' + k, 'Hål ' + k, holesOf([350]), owner]);
+    }
+    const O = function (k) { return tag + '-' + k; };
+    r = await api('POST', '/api/collections', { name: 'Riktig', author: 'Test', type: '3', plate_holes: 1, plates: [plate(O('O1')), plate(O('O2'))] }, owner);
+    const realId = r.json.id; if (realId) madeCollections.push(realId);
+    const realRow = realId ? (await pool.query('SELECT plate_holes, total_par, stroke_index FROM course_collections WHERE id = $1', [realId])).rows[0] : null;
+    check('a real course (plate_holes 1) takes 1 hole plates and keeps plate_holes; total par 4 + 4; stroke index of its 2 holes', r.status === 200 && realRow && realRow.plate_holes === 1 && realRow.total_par === 8 && Array.isArray(realRow.stroke_index) && realRow.stroke_index.length === 2, JSON.stringify([r, realRow]));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(A)] }, owner);
+    check('a player\'s 3 hole plate is refused in it (400), also when the save does not send plate_holes', r.status === 400 && /has 3 holes, a plate has 1/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', plate_holes: 3, expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(O('O3'))] }, owner);
+    check('the third 1 hole plate fits, and a save cannot change plate_holes once the collection exists', r.status === 200 && (await pool.query('SELECT plate_holes FROM course_collections WHERE id = $1', [realId])).rows[0].plate_holes === 1, JSON.stringify(r));
+    r = await api('POST', '/api/collections', { id: realId, name: 'Riktig', author: 'Test', type: '3', expect_existing: true, plates: [plate(O('O1')), plate(O('O2')), plate(O('O3')), plate(O('O4'))] }, owner);
+    check('a fourth does not (room for 3)', r.status === 400 && /room for 3/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('GET', '/api/collections/' + realId + '/card');
+    check('its card numbers the holes 1, 2, 3 from plates 1, 2, 3 and says 1 hole a plate', r.status === 200 && r.json.plateHoles === 1 && r.json.room === 3 && r.json.holes.map(h => h.no + ':' + h.plate).join() === '1:0,2:1,3:2', JSON.stringify(r.json));
+    r = await api('GET', '/api/collections/' + realId + '/leaderboard');
+    check('its leaderboard needs all 3 plates', r.status === 200 && r.json.needed === 3, JSON.stringify(r.json));
+    r = await api('POST', '/api/collections', { name: 'Fel', author: 'Test', type: '3', plate_holes: 2, plates: [] }, owner);
+    check('plate_holes other than 1 or 3 is refused (400)', r.status === 400 && /plate_holes/.test(r.json.error || ''), JSON.stringify(r));
+    r = await api('POST', '/api/collections', { name: 'Vanlig', author: 'Test', type: '6', plates: [plate(O('O1'))] }, owner);
+    if (r.json.id) madeCollections.push(r.json.id);
+    check('and an ordinary collection (no plate_holes) still refuses a 1 hole plate', r.status === 400 && /has 1 holes, a plate has 3/.test(r.json.error || ''), JSON.stringify(r));
     r = await api('POST', '/api/collections', { name: 'Fel', author: 'Test', type: '7', plates: [] }, owner);
     check('a type other than 3, 6, 9, 18 is still refused', r.status === 400);
   } catch (e) {

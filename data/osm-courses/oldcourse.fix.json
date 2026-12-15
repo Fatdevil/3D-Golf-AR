@@ -1,0 +1,43 @@
+{
+  "about": "Corrections to the map for the Old Course (put on at every conversion, tools/osm-course/import.js): what OpenStreetMap lacks or has too low. Tags as in OSM; our own begin fix:. shore: the water's banks (the Swilken Burn is walled in stone, without reeds). links: a links course, its rough painted the fescue beyond a band of rough round the play.",
+  "tags": {
+    "relation/19738624": {
+      "building": "hotel",
+      "building:levels": "6",
+      "roof:levels": "2",
+      "roof:shape": "hipped",
+      "building:colour": "#a14e3a",
+      "roof:colour": "#4e545e",
+      "fix:turret": "yes",
+      "fix:turret:radius": "4.3",
+      "fix:turret:cone": "7.5"
+    },
+    "way/1147638655": {
+      "building": "clubhouse",
+      "building:levels": "3",
+      "roof:shape": "hipped",
+      "roof:levels": "1",
+      "building:colour": "#ada592",
+      "roof:colour": "#545a63"
+    },
+    "way/263959962": {
+      "building:levels": "5",
+      "roof:shape": "gabled",
+      "building:colour": "#93604b",
+      "roof:colour": "#4e545e"
+    },
+    "node/2696410145": {
+      "memorial": "obelisk",
+      "height": "14"
+    }
+  },
+  "shore": {
+    "style": "STONE",
+    "width": "NARROW",
+    "plants": "off"
+  },
+  "links": {
+    "fescue": true,
+    "band": 4
+  }
+}

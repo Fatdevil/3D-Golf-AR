@@ -698,6 +698,9 @@
         <a href="#" class="create-btn create-btn-range" id="btn-new-practice-range" onclick="newBuild('practice')" title="Range Tee and three greens with flags (60, 100, 140 m), ready to change and publish">
             <span data-i18n="btn_new_practice_range">🎯 Range from the practice range</span>
         </a>
+        <a href="osm_courses.html" class="create-btn create-btn-range" id="btn-real-course" title="Holes from real courses in OpenStreetMap, three to a plate">
+            <span data-i18n="btn_real_course">🗺️ Real course (OpenStreetMap)</span>
+        </a>
     </div>
 
     <!-- Collection Create Row -->
@@ -1058,7 +1061,8 @@
         _myCollections.forEach(col => {
             let plates = col.plates || [];
             if (typeof plates === 'string') plates = JSON.parse(plates);
-            let totalSlots = parseInt(col.type) / 3;
+            const perPlate = parseInt(col.plate_holes, 10) === 1 ? 1 : 3;   // a real course: one hole a plate
+            let totalSlots = Math.floor(parseInt(col.type) / perPlate);
             let filledCount = plates.length;
             let isComplete = filledCount >= totalSlots;
 
@@ -1075,7 +1079,7 @@
                     // the next place to fill: an existing plate, or a new one built for this place (the builder numbers its holes and
                     // balances the pars for the whole course, and publishing puts it here)
                     slotsHtml += `<div class="col-plate-slot empty"><span class="slot-add" onclick="openPlatePicker('${col.id}', ${i})">+ Lägg till platta ${i + 1}</span>
-                        <button class="slot-build" title="Bygg en ny platta för hål ${i * 3 + 1}–${i * 3 + 3}" onclick="buildPlateHere('${col.id}', ${i})">🛠️ Bygg ny</button></div>`;
+                        <button class="slot-build" title="Bygg en ny platta för ${perPlate === 1 ? 'hål ' + (i + 1) : 'hål ' + (i * 3 + 1) + '–' + (i * 3 + 3)}" onclick="buildPlateHere('${col.id}', ${i})">🛠️ Bygg ny</button></div>`;
                 } else {
                     slotsHtml += `<div class="col-plate-slot empty" onclick="openPlatePicker('${col.id}', ${i})">+ Lägg till platta ${i + 1}</div>`;
                 }

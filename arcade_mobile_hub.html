@@ -378,6 +378,9 @@
     </div>
 
     <script>
+        // the plates a collection has: one a hole for a real course (plate_holes 1), else three holes a plate
+        function plateSlots(c) { return Number(c.type) / (Number(c.plate_holes) === 1 ? 1 : 3); }
+
         // Init icons
         lucide.createIcons();
 
@@ -471,7 +474,7 @@
                 const cols = cr.ok ? await cr.json() : [];
                 collectionList = (Array.isArray(cols) ? cols : []).filter(c => {
                     const plates = Array.isArray(c.plates) ? c.plates : [];
-                    return ['6', '9', '18'].indexOf(String(c.type)) >= 0 && plates.length === Number(c.type) / 3 && plates.every(p => p && (typeof p === 'string' || p.plate_code));
+                    return ['6', '9', '18'].indexOf(String(c.type)) >= 0 && plates.length === plateSlots(c) && plates.every(p => p && (typeof p === 'string' || p.plate_code));
                 });
             } catch (e) { collectionList = []; }
             loadCourses();
@@ -525,7 +528,7 @@
                     <div class="course-info">
                         <div class="course-name">${esc(c.name)}</div>
                         <div class="course-meta">
-                            <span><i data-lucide="layers" size="14"></i> ${esc(c.type)} Holes · ${esc(Number(c.type) / 3)} plates</span>
+                            <span><i data-lucide="layers" size="14"></i> ${esc(c.type)} Holes · ${esc(plateSlots(c))} plates</span>
                             <span><i data-lucide="target" size="14"></i> Par ${esc(c.total_par || '?')}</span>
                         </div>
                         ${c.author ? `<div class="course-meta"><span>by ${esc(c.author)}</span></div>` : ''}

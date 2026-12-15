@@ -1,12 +1,13 @@
 # The tests of tests/README.md, run on every pull request.
 #   unit     every tests/test_*.js (npm test): physics, rules, handicap, collections, the static checks
 #   api      collections, ratings, approach and shots e2e: the real server.js against a real Postgres, over HTTP, no browser
-#   browser  the browser tests in headless Chromium: the smoke test, the shape smoke test (phone and desktop), the blueprint map in the course builder, Ballongjakt, Färgkriget, the Objekt catalogue, the save status and kept plan, the courses, shot bank, Training Lab, Golf Combine and admin model upload e2e (all five also Postgres)
+#   browser  the browser tests in headless Chromium: the smoke test, the shape smoke test (phone and desktop), the blueprint map in the course builder, Ballongjakt, Färgkriget, the Objekt catalogue, the save status and kept plan, the courses, real-course collection, shot bank, Training Lab, Golf Combine and admin model upload e2e (all five also Postgres)
 #
 # Actions minutes: unit and api take about a minute each, the browser tests about 40 together. So:
 #   - unit and api run on every pull request (and every push to it)
 #   - the browser tests run only when the pull request has the label "browser-tests" (adding the label starts them), or by hand
 #     (Actions > CI > Run workflow, which runs everything on the chosen branch)
+#   - the whole real course published in one go (osm-full18-e2e, about 15-30 minutes here, longer on a runner) runs only by hand, with "osm_full18" ticked
 #   - nothing runs on the push to main after a merge (the pull request was already tested), nor for a change to docs only
 name: CI
 
@@ -17,6 +18,11 @@ on:
       - '**.md'
       - 'docs/**'
   workflow_dispatch:
+    inputs:
+      osm_full18:
+        description: 'Also publish a whole real course (Old Course, all 18 plates) in one go: osm-full18-e2e, about 15-30 minutes here, longer on a runner'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,8 +89,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: smoke
-            command: node tests/smoke/arcade-smoke.js
+          # the smoke test in two parts side by side (SMOKE_PART, see arcade-smoke.js): the whole test took 43-70 min on the
+          # runners' software renderer and was cancelled at the 60-minute limit in PR #280
+          - name: smoke-1
+            command: SMOKE_PART=1 node tests/smoke/arcade-smoke.js
+          - name: smoke-2
+            command: SMOKE_PART=2 node tests/smoke/arcade-smoke.js
           - name: shape
             command: node tests/smoke/shot-shape-smoke.js
           - name: builder
@@ -104,8 +114,12 @@ jobs:
             command: node tests/smoke/catalog-smoke.js
           - name: trust
             command: node tests/smoke/builder-trust-smoke.js
+          - name: osm
+            command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
+          - name: osm-e2e
+            command: node tests/e2e/osm-collection-e2e.js
           - name: shots-e2e
             command: node tests/e2e/shots-browser-e2e.js
           - name: training-e2e
@@ -141,3 +155,34 @@ jobs:
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
       - run: ${{ matrix.command }}
+
+  osm-full18:
+    # by hand only (Actions > CI > Run workflow, tick osm_full18): all 18 plates of the Old Course built and published in one go
+    if: github.event_name == 'workflow_dispatch' && inputs.osm_full18
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    name: browser (osm-full18)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: golf_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/golf_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm --prefix tests install --no-audit --no-fund
+      - run: npx --prefix tests playwright-core install --with-deps chromium
+      - run: node tests/e2e/osm-full18-e2e.js

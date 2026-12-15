@@ -124,6 +124,7 @@
         uniform float uCells;
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
+        uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -165,6 +166,7 @@
             float clR = sqrt(clD);
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
+            if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
             vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
@@ -309,12 +311,16 @@
             gl_FragColor = vec4(col * light * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
         }
     `;
+    // For measuring what the fuller rough (2026-12, VOLUME) costs, a test can force one rough at every level: localStorage golf_rough_force
+    // 'full' or 'classic' (the rough from before; tests/smoke with ROUGH=full / ROUGH=classic, .github/workflows/rough-ab.yml). Read once, at load.
+    const ROUGH_FORCE = (function () { try { const v = window.localStorage && window.localStorage.getItem('golf_rough_force'); return v === 'full' || v === 'classic' ? v : null; } catch (e) { return null; } })();
+    const ROUGH_CLASSIC = ROUGH_FORCE === 'classic';
     // per quality: how far out the cards reach (m) and how many per square metre of grass; a phone gets 70 % of the reach
     const CARDS = {
         LOW:  { radius: 20, density: 1.2 },
         MED:  { radius: 32, density: 2.0 },
         HIGH: { radius: 50, density: 3.5 },
-        ULTRA: { radius: 80, density: 3.5 }   // the automatic graphics' Ultra (a computer only): HIGH's tufts, further out
+        ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough): amount 0-600 % of the quality's density (0 = none on that class),
@@ -389,9 +395,16 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    const CLUSTER_THR = 0.53;     // a patch where clusterNoise > this, full at + 0.08: about 36 % of the rough (measured: 44 % above 0.53,
-                                  // 27 % above 0.61)
-    const CLUSTER_HEIGHT = 0.6;   // x the rough's tuft height, as the edge row
+    // The rough's patches per level. The fuller rough (2026-12, VOLUME: the rough tuft in the patches, taller, about half the rough, and a
+    // thin lower fill between them, so no stretch is bald) is drawn at Ultra only, which the automatic graphics turn on for a computer that
+    // keeps up. HIGH and below keep the lighter rough from before: low broad blades in the patches (about 36 % of the rough), no fill.
+    // Measured on a CI runner's software renderer (rough-ab.yml): with the fuller rough at HIGH the shape test's Swing click timed out and
+    // the smoke test ran into its time limit; with the lighter rough both ran through.
+    const ROUGH_FULL = { thr: 0.49, height: 0.82, fill: 0.28, cells: [0, 0, 2] };   // thr: a patch where clusterNoise > this, full at + 0.08;
+    const ROUGH_LITE = { thr: 0.53, height: 0.6, fill: 0, cells: [2] };              // height: x the rough's tuft height; fill: x the level's
+                                                                                     // density between the patches; cells: the patches' tufts
+    const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
+    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
@@ -906,7 +919,7 @@
             const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight, WASTE_HEIGHT, this.deepHeight * LINKS_HEIGHT];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
-            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward';
+            const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward', RS = roughFor(this.cardLevel());
             // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
             const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
             const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
@@ -943,7 +956,7 @@
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
                 if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
-                let lip = false;
+                let lip = false, fill = false;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
                     const heart = Math.min(1, Math.max(0, (clusterNoise(wx * 0.45 + 31, wz * 0.45 - 17) - WASTE_PATCH) / 0.1));
@@ -954,15 +967,16 @@
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
                     else {
-                        const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - CLUSTER_THR) / 0.08));   // soft at the patch's rim
-                        if (share >= CLUSTER_DENSITY * heart) continue;
+                        const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - RS.thr) / 0.08));   // soft at the patch's rim
+                        if (share >= Math.max(CLUSTER_DENSITY * heart, RS.fill)) continue;
+                        fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : CLUSTER_HEIGHT) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                const cells = sward && c === 1 ? LIP_CELLS : CARD_CLASS_CELLS[c];   // the row and the patches: the low broad blades
+                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
@@ -1018,7 +1032,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1031,6 +1045,8 @@
             u.uWaterMap.value = this.waterTex || window.waterTex || this._dummyWaterTex;
             u.uWorld.value = window.TERRAIN_SIZE || 600;
             u.uMaxDist.value = preset.radius;
+            const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
+            if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);

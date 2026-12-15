@@ -16,7 +16,10 @@
     "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "smoke:backdrop": "node tests/smoke/backdrop-range-smoke.js",
     "smoke:trust": "node tests/smoke/builder-trust-smoke.js",
+    "smoke:osm": "node tests/smoke/osm-import-smoke.js",
+    "osm:import": "node tools/osm-course/import.js",
     "e2e": "node tests/e2e/courses-e2e.js",
+    "e2e:osm": "node tests/e2e/osm-collection-e2e.js",
     "physics:validate": "node tools/physics-validation.js",
     "physics:fit": "node tools/physics-fit.js",
     "balloon:validate": "node tools/balloon-validation.js"
@@ -35,6 +38,7 @@
   "homepage": "https://github.com/Fatdevil/3D-Golf-AR#readme",
   "dependencies": {
     "acorn": "^8.16.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",

@@ -256,10 +256,12 @@
     <script src="arcade-game-core.js"></script>
     <script src="arcade-surface.js?v=1"></script>
     <script src="water-core.js?v=3"></script>
+    <script src="heightmap-codec.js?v=2"></script>
+    <script src="map-attribution.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
-        lucide.createIcons();
+        if (window.lucide) lucide.createIcons();   // the icon script comes from a CDN: without it the page still loads its course
 
         
         // Resample Utility
@@ -348,8 +350,9 @@
                 } catch (e) { /* no storage: the plates are played as the collection is now */ }
                 if (collection && plateIndex >= collection.plates.length) { collection = null; plateIndex = 0; }
             }
-            const holeOffset = collection ? plateIndex * HOLES_PER_PLATE : 0;
-            const totalHoles = collection ? (parseInt(collection.type, 10) || collection.plates.length * HOLES_PER_PLATE) : 0;
+            const perPlate = collection && parseInt(collection.plate_holes, 10) === 1 ? 1 : HOLES_PER_PLATE;   // a real course: one hole a plate
+            const holeOffset = collection ? plateIndex * perPlate : 0;
+            const totalHoles = collection ? (parseInt(collection.type, 10) || collection.plates.length * perPlate) : 0;
             const lastPlate = !collection || plateIndex + 1 >= collection.plates.length;
 
             let coursePayload = null;
@@ -358,6 +361,17 @@
                     const res = await window.ArcadeAPI.loadCourse(courseCode);
                     if (res.share_code) coursePayload = res;
                 } catch(e) { console.error("Course load failed", e); }
+            }
+
+            // A real course (a plate built from OpenStreetMap, or a collection of one-hole plates) is played in the shared player (arcade.html):
+            // its roads and paths (their own lie and bounce) and its houses (the ball hits them) are only there, and its rounds go to the same
+            // collection and leaderboard as on a computer, so every player must have the same ground. The phone gets arcade.html's own setup.
+            let realCourse = !!(collection && parseInt(collection.plate_holes, 10) === 1);
+            try { let td0 = coursePayload && coursePayload.theme_data; if (typeof td0 === 'string') td0 = JSON.parse(td0); if (td0 && td0.mapSource) realCourse = true; } catch (e) { /* not a real course */ }
+            if (realCourse && courseCode) {
+                window.location.replace('arcade.html?v=' + Date.now() + '&course=' + encodeURIComponent(courseCode) +
+                    (collection ? '&collection=' + encodeURIComponent(roundKey) + '&plate=' + plateIndex : '') + '&autorun=setup');
+                return;
             }
 
             // one to four players on this phone, their names as plain text
@@ -399,6 +413,7 @@
             try {
                 courseHeightmap = coursePayload && coursePayload.terrain_heightmap;
                 if (typeof courseHeightmap === 'string') courseHeightmap = JSON.parse(courseHeightmap);
+                if (window.HeightmapCodec) courseHeightmap = window.HeightmapCodec.decodeMap(courseHeightmap);   // compact layers (heightmap-codec.js)
             } catch (e) { console.warn('Could not read the course terrain', e); courseHeightmap = null; }
             const TERRAIN_SIZE = (courseHeightmap && Number.isFinite(courseHeightmap.size) && courseHeightmap.size >= 100 && courseHeightmap.size <= 5000) ? courseHeightmap.size : 600;
             const TERRAIN_SEGS = 400; 
@@ -523,6 +538,7 @@
                     let td = coursePayload.theme_data;
                     if (typeof td === 'string') td = JSON.parse(td);
                     if (td && td.config && typeof td.config === 'object') paletteConfig = td.config;
+                    if (td && td.mapSource && window.MapAttribution) window.MapAttribution.set(td.mapSource);   // a plate from OpenStreetMap: its credit
                 } catch (e) { console.warn('Could not read the course palette', e); }
                 if (coursePayload.terrain_biomemap) {
                     let img = new Image();
@@ -570,13 +586,13 @@
                         pos.needsUpdate = true;
                         planeGeo.computeVertexNormals();
                     }
-                    const waterArr = !Array.isArray(mapData) && Array.isArray(mapData.water) ? mapData.water : null;
+                    const waterArr = !Array.isArray(mapData) && mapData.water && typeof mapData.water !== 'string' && mapData.water.length ? mapData.water : null;   // an array or a Float32Array
                     if (waterArr) {
                         const wSegs = mapData.segs || Math.round(Math.sqrt(waterArr.length) - 1);
                         if (WaterCore.createLookup(waterArr, wSegs, TERRAIN_SIZE)) {
                             // a grid point is wet when the ground there (the saved grid when it is the same, else the page's own) is under its surface + 0.1 m
                             const half = TERRAIN_SIZE / 2, step = TERRAIN_SIZE / wSegs, row = wSegs + 1;
-                            const same = Array.isArray(groundArr) && groundArr.length === waterArr.length;
+                            const same = !!groundArr && typeof groundArr !== 'string' && groundArr.length === waterArr.length;
                             const wet = new Uint8Array(waterArr.length);
                             for (let i = 0; i < waterArr.length; i++) {
                                 if (!(waterArr[i] > WaterCore.NONE)) continue;

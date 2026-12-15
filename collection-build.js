@@ -17,8 +17,9 @@
  */
 (function (root) {
     'use strict';
-    const PER_PLATE = 3;
+    const PER_PLATE = 3;   // the holes a plate has, as a player builds one; a real course's collection has one a plate (card.plateHoles)
     let ctx = null;   // { id, slot, card } or null
+    function per(card) { card = card || (ctx && ctx.card); return card && card.plateHoles === 1 ? 1 : PER_PLATE; }
 
     function tr(key, fb) { return (root.t && root.t(key) !== key) ? root.t(key) : fb; }
     function toast(msg, color) { if (typeof root.showBuildToast === 'function') root.showBuildToast(msg, color || '#38bdf8'); }
@@ -27,6 +28,17 @@
     function builderMode() { const a = query().get('autorun'); return a === 'new_build' || a === 'edit_build'; }
     // the page was opened for a new course: read now, the builder's first local save turns the address into autorun=edit_build
     const OPENED_NEW = query().get('autorun') === 'new_build';
+    // a real course from OpenStreetMap (arcade-osm-import.js): ?osm=<course>&osm_plate=<n>, read now for the same reason
+    function osmId(v) { v = String(v || ''); return /^[a-z0-9_-]{1,60}$/.test(v) ? v : null; }
+    const OSM_URL = (function () {
+        const q = query(), id = osmId(q.get('osm'));
+        return id ? { id: id, plate: Math.max(1, parseInt(q.get('osm_plate') || '1', 10) || 1) } : null;
+    })();
+    // the builder's address for plate n (from 1) of a real course, built for place slot of collection col
+    function osmLink(id, plate, col, slot) {
+        return 'arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + encodeURIComponent(id) + '&osm_plate=' + plate +
+            '&collection=' + encodeURIComponent(col) + '&slot=' + slot;
+    }
     // the course being edited: the address (?edit=) or, when a working copy was continued without one (the build page's quick-draft
     // continuation), the code arcade-load.js restored into arcade.html's currentEditCode
     function editCode() {
@@ -44,7 +56,7 @@
 
     // the hole numbers on screen follow the place (topbar, hole menu, maps)
     function applyOffset() {
-        root._holeNumberOffset = ctx ? ctx.slot * PER_PLATE : 0;
+        root._holeNumberOffset = ctx ? ctx.slot * per() : 0;
         if (typeof root.changeHoleTo === 'function' && root.courseHoles) {
             try { root.changeHoleTo(root.currentHoleIndex || 0); } catch (e) { /* the page is still loading */ }
         }
@@ -66,11 +78,14 @@
         // the plate list has no gaps (collections-core.js): a new plate goes right after the ones there are, whatever place was asked for
         return card.filled < card.room ? card.filled : -1;
     }
-    // opts.card: the collection's scorecard as given (tests); opts.quiet: no toast (opened again from a saved plate)
+    // opts.card: the collection's scorecard as given (tests); opts.quiet: no toast (opened again from a saved plate);
+    // opts.osm: the real course the collection is built from (theme_data.collectionSlot.osm), else the address's
     async function start(id, slot, opts) {
         opts = opts || {};
         if (!validId(id) || (!builderMode() && !opts.card)) return null;
-        ctx = { id: String(id).toUpperCase(), slot: Math.max(0, parseInt(slot, 10) || 0), card: null };
+        const prevOsm = ctx && ctx.id === String(id).toUpperCase() ? ctx.osm : null;   // the saved plate may have said it first (adoptSaved)
+        const osm = osmId(opts.osm) || (OSM_URL ? OSM_URL.id : null) || prevOsm;
+        ctx = { id: String(id).toUpperCase(), slot: Math.max(0, parseInt(slot, 10) || 0), card: null, osm: osm };
         root._buildCollection = ctx;
         applyOffset();
         let card = opts.card || null;
@@ -83,25 +98,34 @@
             toast(tr('cb_full', '⚠️ Samlingen har redan alla sina plattor: den här plattan byggs som en vanlig 3-hålsbana.'), '#f59e0b');
             return null;
         }
+        // a real course goes in its own order: plate n of it is place n-1, or its holes would be numbered wrong
+        const osmNew = OSM_URL && !opts.quiet && !(card.plates[place] && card.plates[place].code === editCode());
+        if (osmNew && place !== OSM_URL.plate - 1) {
+            clear();
+            toast(tr('cb_osm_order', '⚠️ Plattorna läggs i banans ordning: publicera platta {p} först. Den här plattan byggs som en vanlig 3-hålsbana.')
+                .replace('{p}', place + 1), '#f59e0b');
+            return null;
+        }
         ctx.slot = place;
         ctx.card = card;
         applyOffset();
         renderBar();
-        // a new plate after others: the surroundings of the plate before it come along (once the builder has laid out the course)
-        if (!opts.card && !opts.quiet && OPENED_NEW && place > 0 && card.plates[place - 1] && !(card.plates[place] && card.plates[place].code === editCode())) {
+        // a new plate after others: the surroundings of the plate before it come along (once the builder has laid out the course);
+        // not for a real course, whose plates are all built the same way
+        if (!ctx.osm && !opts.card && !opts.quiet && OPENED_NEW && place > 0 && card.plates[place - 1] && !(card.plates[place] && card.plates[place].code === editCode())) {
             inheritFromPlate(card.plates[place - 1].code, place);
         }
         if (!opts.quiet) {
-            const a = place * PER_PLATE + 1;
+            const a = place * per(card) + 1;
             toast(tr('cb_started', '🧩 Platta {p} av {n}: hål {a}–{b}. Publicera så hamnar den på sin plats.')
-                .replace('{p}', place + 1).replace('{n}', card.name || '').replace('{a}', a).replace('{b}', a + PER_PLATE - 1), '#38bdf8');
+                .replace('{p}', place + 1).replace('{n}', card.name || '').replace('{a}', a).replace('{b}', a + per(card) - 1), '#38bdf8');
         }
         return ctx;
     }
     // What the other plates bring: their holes before and after this plate, and the size of the whole course; null without a context
     function others() {
         if (!ctx || !ctx.card) return null;
-        const first = ctx.slot * PER_PLATE + 1, last = first + PER_PLATE - 1;
+        const first = ctx.slot * per() + 1, last = first + per() - 1;
         const sum = function (list) {
             return { par: list.reduce(function (a, h) { return a + h.par; }, 0), length: list.reduce(function (a, h) { return a + (h.length || 0); }, 0), holes: list.length,
                 from: list.length ? list[0].no : 0, to: list.length ? list[list.length - 1].no : 0 };
@@ -115,36 +139,57 @@
             name: ctx.card.name || ''
         };
     }
+    // a saved plate opened with its place in the address (the bar's ← →, the real-courses page): what the save kept of the context that the
+    // address does not say (the real course it is built from); saved is theme_data.collectionSlot
+    function adoptSaved(saved) {
+        if (!ctx || !saved || String(saved.id || '').toUpperCase() !== ctx.id || ctx.osm || !osmId(saved.osm)) return false;
+        ctx.osm = osmId(saved.osm);
+        renderBar();
+        return true;
+    }
     // what a save keeps of the context (theme_data.collectionSlot)
-    function themeData() { return ctx ? { id: ctx.id, slot: ctx.slot } : undefined; }
+    function themeData() { return ctx ? { id: ctx.id, slot: ctx.slot, osm: ctx.osm || undefined } : undefined; }
 
-    // After the plate was published: put it in its place in the collection (the server checks the list again)
+    // After the plate was published: put it in its place in the collection (the server checks the list again). The save says which list it
+    // read (expect_plates): if another tab changed the collection meanwhile the server refuses it (409) and the list is read again. A real
+    // course's plate goes only in the next free place: if its place has been taken meanwhile (the same hole published from another tab), it is
+    // not put in front of it (that would push the rest of the course along).
     async function afterPublish(code, name) {
         if (!ctx || !code) return false;
         code = String(code).toUpperCase();
         try {
-            const res = await fetch('/api/collections/' + encodeURIComponent(ctx.id), { headers: headers() });
-            if (!res.ok) throw new Error('no collection');
-            const col = await res.json();
-            let plates = col.plates;
-            if (typeof plates === 'string') plates = JSON.parse(plates);
-            plates = Array.isArray(plates) ? plates.slice() : [];
-            const codes = plates.map(function (p) { return String(typeof p === 'string' ? p : p.plate_code).toUpperCase(); });
-            if (codes.indexOf(code) >= 0) { await refreshCard(); return true; }   // already there (published again)
-            const room = Math.floor(parseInt(col.type, 10) / PER_PLATE);
-            if (plates.length >= room) { toast(tr('cb_no_room', '⚠️ Samlingen är redan full: plattan publicerades men lades inte till.'), '#f59e0b'); return false; }
-            const at = Math.min(ctx.slot, plates.length);
-            plates.splice(at, 0, { plate_code: code, plate_name: name || '' });
-            const saved = await fetch('/api/collections', {
-                method: 'POST', headers: headers(),
-                body: JSON.stringify({ id: col.id, name: col.name, author: col.author, type: col.type, expect_existing: true, cover_image: col.cover_image, plates: plates })
-            });
-            if (!saved.ok) throw new Error('save refused');
-            ctx.slot = at;
-            applyOffset();
-            await refreshCard();   // the bar can now offer the next plate
-            toast(tr('cb_added', '🧩 Plattan ligger nu på plats {p} i {n}.').replace('{p}', at + 1).replace('{n}', col.name || ''), '#4ade80');
-            return true;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const res = await fetch('/api/collections/' + encodeURIComponent(ctx.id), { headers: headers() });
+                if (!res.ok) throw new Error('no collection');
+                const col = await res.json();
+                let plates = col.plates;
+                if (typeof plates === 'string') plates = JSON.parse(plates);
+                plates = Array.isArray(plates) ? plates.slice() : [];
+                const codes = plates.map(function (p) { return String(typeof p === 'string' ? p : p.plate_code).toUpperCase(); });
+                if (codes.indexOf(code) >= 0) { await refreshCard(); return true; }   // already there (published again)
+                const room = Math.floor(parseInt(col.type, 10) / (parseInt(col.plate_holes, 10) === 1 ? 1 : PER_PLATE));
+                if (plates.length >= room) { toast(tr('cb_no_room', '⚠️ Samlingen är redan full: plattan publicerades men lades inte till.'), '#f59e0b'); return false; }
+                if ((ctx.osm || parseInt(col.plate_holes, 10) === 1) && ctx.slot !== plates.length) {
+                    toast(tr('cb_slot_taken', '⚠️ Plats {p} i banan är redan tagen (publicerad från en annan flik?). Plattan publicerades men lades inte till.')
+                        .replace('{p}', ctx.slot + 1), '#f59e0b');
+                    root._collectionSlotTaken = true;
+                    return false;
+                }
+                const at = Math.min(ctx.slot, plates.length);
+                plates.splice(at, 0, { plate_code: code, plate_name: name || '' });
+                const saved = await fetch('/api/collections', {
+                    method: 'POST', headers: headers(),
+                    body: JSON.stringify({ id: col.id, name: col.name, author: col.author, type: col.type, expect_existing: true, cover_image: col.cover_image, plates: plates, expect_plates: codes })
+                });
+                if (saved.status === 409) continue;   // changed meanwhile: read it again
+                if (!saved.ok) throw new Error('save refused');
+                ctx.slot = at;
+                applyOffset();
+                await refreshCard();   // the bar can now offer the next plate
+                toast(tr('cb_added', '🧩 Plattan ligger nu på plats {p} i {n}.').replace('{p}', at + 1).replace('{n}', col.name || ''), '#4ade80');
+                return true;
+            }
+            throw new Error('changed every time');
         } catch (e) {
             toast(tr('cb_add_failed', '⚠️ Plattan publicerades men kunde inte läggas till i samlingen. Lägg till den på byggsidan.'), '#f59e0b');
             return false;
@@ -314,7 +359,9 @@
         if (c.plates[at + 1]) next = edit(at + 1);
         else if (at + 1 < c.room && at + 1 === c.filled && inCollection) {
             const world = c.plates[at] && c.plates[at].world;   // the world of this plate: the new one takes over its surroundings
-            next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') };
+            // a real course: the next plate of it is built straight away
+            if (ctx.osm) next = { slot: at + 1, kind: 'build', url: osmLink(ctx.osm, at + 2, ctx.id, at + 1) };
+            else next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') };
         } else if (at + 1 < c.room && !inCollection) next = { slot: at + 1, kind: 'publish_first' };
         return { prev: prev, next: next, inCollection: inCollection };
     }
@@ -353,7 +400,7 @@
             if (on) b.onclick = onclick;
             return b;
         };
-        const plateHoles = function (slot) { const f = slot * PER_PLATE + 1; return tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', f + PER_PLATE - 1); };
+        const plateHoles = function (slot) { const n = per(), f = slot * n + 1; return n === 1 ? tr('cb_hole', 'hål {a}').replace('{a}', f) : tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', f + n - 1); };
         const prev = nav.prev
             ? mk('← ' + tr('cb_plate', 'Platta') + ' ' + (nav.prev.slot + 1), tr('cb_open_plate', 'Öppna platta {p} ({h})').replace('{p}', nav.prev.slot + 1).replace('{h}', plateHoles(nav.prev.slot)), function () { go(nav.prev.url); }, true)
             : mk('←', tr('cb_first_plate', 'Det här är den första plattan'), null, false);
@@ -376,7 +423,7 @@
     if (root.addEventListener) root.addEventListener('resize', function () { if (root.document && root.document.getElementById('cb-bar')) renderBar(); });
     if (typeof setInterval === 'function' && root.document) setInterval(function () { const bar = root.document.getElementById('cb-bar'); if (bar) bar.style.display = playing() ? 'none' : 'flex'; }, 800);
 
-    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, themeData: themeData, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
+    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, themeData: themeData, adoptSaved: adoptSaved, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
         inheritFrom: inheritFrom, addInheritedFigures: addInheritedFigures, revertInherit: revertInherit, showInheritCard: showInheritCard };
 
     // a new plate for a place (the new-course page passes it on)

@@ -67,9 +67,14 @@ window.ArcadeAPI = {
     /**
      * Load a course by share code or edit code.
      * @param {string} code — share_code or edit_code
+     * @param {Object} [opts] — { preloaded: true } takes the course from arcade-preload.js when it was fetched ahead (a collection's next plate)
      * @returns {Object} — course data or { error }
      */
-    async loadCourse(code) {
+    async loadCourse(code, opts) {
+        // the next plate of a collection being played: fetched while the plate before was played (arcade-preload.js)
+        if (opts && opts.preloaded && window.CoursePreload) {
+            try { const pre = await window.CoursePreload.take(code); if (pre) return pre; } catch (e) { /* fetched below */ }
+        }
         // the reference holes for judging the style and measuring smoothness (tools/reference-hole, perf-tour.js): files, not the database
         const REF = { REFHOLE: 'tools/reference-hole/reference-hole.json.gz', REFHOLE2: 'tools/reference-hole/reference-hole-2.json.gz' };
         if (REF[code] && typeof pako !== 'undefined') {

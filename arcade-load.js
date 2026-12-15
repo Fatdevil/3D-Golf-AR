@@ -124,6 +124,7 @@
 
                     if (data.terrain_heightmap) {
                         let mapData = (typeof data.terrain_heightmap === 'string') ? JSON.parse(data.terrain_heightmap) : data.terrain_heightmap;
+                        if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
                         let pos = planeGeo.attributes.position;
                         if (window.waterData) {
                             window.waterData.fill(-99);
@@ -962,7 +963,8 @@
 
         if (targetCode) {
             try {
-                let data = await ArcadeAPI.loadCourse(targetCode);
+                // a collection's next plate, played: it may have been fetched while the plate before was played (arcade-preload.js)
+                let data = await ArcadeAPI.loadCourse(targetCode, { preloaded: !!(courseCode && !editCode && collectionId) });
                 if(data.share_code) {
                     savedStr = data;
                     isCloud = true;
@@ -1016,6 +1018,12 @@
                                 if (loadingScreen) loadingScreen.classList.add('hidden');
                                 return;
                             }
+                            // a plate fetched ahead (arcade-preload.js) that was published again since: the page loads again and fetches it
+                            // now (the copy fetched ahead is used once, so this cannot repeat)
+                            if (colRes && colRes.plate_versions && window._coursePreloaded && String(window._coursePreloaded).toUpperCase() === String(data.share_code).toUpperCase()) {
+                                const now = colRes.plate_versions[String(data.share_code).toUpperCase()];
+                                if (now !== undefined && Number(now) !== Number(data.version || 1)) { window.location.reload(); return; }
+                            }
                             if (colRes && colRes.plates) {
                                 window._activeCollection = colRes;
                                 // the keys of the round's state in sessionStorage use the collection's own (upper case) id, as the next plate's page and the scorecard do, whatever case the link had
@@ -1060,7 +1068,9 @@
                                 } else {
                                 window._collectionScores = JSON.parse(sessionStorage.getItem('collection_scores_' + roundKey) || '[]');
                                 // Override displayed hole numbers based on plate position
-                                window._holeNumberOffset = plateIndex * MAX_HOLES;
+                                window._holeNumberOffset = plateIndex * (parseInt(colRes.plate_holes, 10) === 1 ? 1 : MAX_HOLES);   // a real course: one hole a plate
+                                // the next plate's course is fetched while this one is played (the next page then starts without it)
+                                if (courseCode && !editCode && window.CoursePreload) window.CoursePreload.prefetchNext(colRes, plateIndex);
                                 // Plate 2 and on: the players of the round come along (the page started over with one player)
                                 try {
                                     let roster = JSON.parse(sessionStorage.getItem('collection_roster_' + roundKey) || 'null');
@@ -1195,9 +1205,17 @@
                 if (window.setShoreWidth) window.setShoreWidth((arr.theme_data && arr.theme_data.shoreWidth) || 'MEDIUM', true);
                 if (arr.theme_data && typeof arr.theme_data === 'object' && Object.keys(arr.theme_data).length > 0) {
                     let td = arr.theme_data;
+                    // a plate built from OpenStreetMap: its credit on screen, and kept when it is saved again (map-attribution.js)
+                    if (td.mapSource && window.MapAttribution) window.MapAttribution.set(td.mapSource);
+                    // and the map round it: the surroundings painted from it (arcade-landcover.js; the sides were saved with the holes)
+                    if (td.landCover && window.LandCover) window.LandCover.set(td.landCover, false);
+                    if (td.mapBuildings && window.MapBuildings) window.MapBuildings.set(td.mapBuildings);   // and its buildings (arcade-map-buildings.js)
+                    if (td.mapHorizon && window.MapHorizon) window.MapHorizon.set(td.mapHorizon);   // and its horizon (arcade-horizon.js)
                     // a plate built for a place in a collection: the builder picks its place up again (collection-build.js; only in the builder)
                     if (td.collectionSlot && window.CollectionBuild && !window.CollectionBuild.get()) {
-                        try { window.CollectionBuild.start(td.collectionSlot.id, td.collectionSlot.slot, { quiet: true }); } catch (e) { /* the numbers stay plain */ }
+                        try { window.CollectionBuild.start(td.collectionSlot.id, td.collectionSlot.slot, { quiet: true, osm: td.collectionSlot.osm }); } catch (e) { /* the numbers stay plain */ }
+                    } else if (td.collectionSlot && window.CollectionBuild && window.CollectionBuild.adoptSaved) {
+                        try { window.CollectionBuild.adoptSaved(td.collectionSlot); } catch (e) { /* the bar builds the next plate the usual way */ }
                     }
                     if (td.config) {
                         window.CURRENT_BIOME_CONFIG = td.config;
@@ -1407,6 +1425,7 @@
 
                 if (isCloud && arr.terrain_heightmap) {
                     let mapData = (typeof arr.terrain_heightmap === 'string') ? JSON.parse(arr.terrain_heightmap) : arr.terrain_heightmap;
+                    if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
                     let pos = planeGeo.attributes.position;
                     // RESET water data to -99 BEFORE loading — prevents ghost water in bunkers
                     if (window.waterData) {

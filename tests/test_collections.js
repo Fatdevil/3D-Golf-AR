@@ -50,7 +50,7 @@ check('en platta med färre hål fylls ut till tre, en med fler kapas, trasiga d
 // --- hålnumren ---
 const arcade = read('arcade.html'), builder = read('smart-builder.js'), load = read('arcade-load.js');
 check('arcade.html har holeNumber() som lägger till plattans förskjutning', /window\.holeNumber\s*=\s*function\s*\(index\)\s*\{\s*return \(window\._holeNumberOffset \|\| 0\) \+ index \+ 1;/.test(arcade));
-check('förskjutningen sätts när samlingen laddas (plattnummer × hål per platta)', /_holeNumberOffset\s*=\s*plateIndex\s*\*\s*MAX_HOLES/.test(load));
+check('förskjutningen sätts när samlingen laddas (plattnummer × hål per platta)', /_holeNumberOffset\s*=\s*plateIndex\s*\*\s*\(parseInt\(colRes\.plate_holes, 10\) === 1 \? 1 : MAX_HOLES\)/.test(load));
 check('rubriken, toppraden och flygningens stora hålnummer använder holeNumber()', /innerText = "Hole " \+ window\.holeNumber\(currentHoleIndex\)/.test(arcade) && /flyover-hole-big'\)\.innerText = window\.holeNumber\(playingHoleIndex\)/.test(arcade));
 check('byggarens sidopanel och topprad använder holeNumber() också', (builder.match(/window\.holeNumber \? window\.holeNumber\(window\.currentHoleIndex\)/g) || []).length === 3);
 check('samlingens slagliste och "hål spelade" räknar med MAX_HOLES, inte ett hårdkodat 3', !/pIdx\s*\*\s*3|plateIndex\s*\*\s*3|i<3 && \(offset/.test(arcade));
@@ -117,17 +117,36 @@ check('katalogens samlingskort hämtar samlingens topplista (/api/collections/<i
 check('katalogen läser svaret { leaderboard: [...] } (inte en lista) och skriver spelarnamn escapade', /data\.leaderboard/.test(catalog) && /name: esc\(r\.player_name/.test(catalog));
 
 // --- servern ---
+// --- en riktig bana: ett hål per platta (plate_holes 1); allt annat har 3 som förut ---
+check('hål per platta: 3 som standard (inget värde, gammal samling, skräp), 1 bara för en riktig bana', core.perPlate(undefined) === 3 && core.perPlate({}) === 3 && core.perPlate({ plate_holes: null }) === 3 && core.perPlate('x') === 3 && core.perPlate(3) === 3 && core.perPlate(1) === 1 && core.perPlate({ plate_holes: 1 }) === 1 && core.perPlate('1') === 1);
+check('plats för plattor: 18 hål är 6 plattor med 3 hål, 18 med 1 hål', core.roomFor('18') === 6 && core.roomFor('18', null) === 6 && core.roomFor('18', 1) === 18 && core.roomFor('9', { plate_holes: 1 }) === 9 && core.roomFor('3', 1) === 3);
+check('en riktig 18-hålsbana rymmer 18 plattor men inte 19; en vanlig fortfarande bara 6', !core.checkPlateList('18', new Array(18).fill(0).map((_, i) => ({ plate_code: 'P' + i })), 1).error && !!core.checkPlateList('18', new Array(19).fill(0).map((_, i) => ({ plate_code: 'P' + i })), 1).error && !!core.checkPlateList('18', new Array(7).fill(0).map((_, i) => ({ plate_code: 'P' + i }))).error);
+{
+  const one = [{ plate_code: 'A1' }, { plate_code: 'B2' }];
+  const r1 = (code, extra) => Object.assign({ share_code: code, is_draft: false, hole_count: 1, total_par: 4 }, extra || {});
+  check('i en riktig bana är en platta med 1 hål rätt och en med 3 hål fel', !core.checkPlatesExist(one, [r1('A1'), r1('B2')], 1).error && /holes, a plate has 1/.test(core.checkPlatesExist(one, [r1('A1'), r1('B2', { hole_count: 3 })], 1).error || ''));
+  check('och i en vanlig samling är en platta med 1 hål fortfarande fel', /holes, a plate has 3/.test(core.checkPlatesExist(one, [r1('A1', { hole_count: 3 }), r1('B2')]).error || ''));
+  const comb = core.combineHoles([[{ n: 1 }, { n: 'x' }, { n: 'y' }], [{ n: 2 }]], 1);
+  check('hålen i en riktig bana: ett per platta, i plattornas ordning', comb.length === 2 && comb[0].n === 1 && comb[1].n === 2, JSON.stringify(comb));
+  const card = core.courseCard('18', [{ plate_code: 'A', name: 'Hål 1', holes: [{ par: 4 }] }, { plate_code: 'B', name: 'Hål 2', holes: [{ par: 5 }] }], { plate_holes: 1 });
+  check('scorekortet för en riktig bana: hål 1 och 2 från platta 1 och 2, plats för 18 plattor', card.plateHoles === 1 && card.room === 18 && card.filled === 2 && card.holes.length === 2 && card.holes[1].no === 2 && card.holes[1].plate === 1, JSON.stringify(card));
+  check('en vanlig samlings scorekort säger 3 hål per platta', core.courseCard('9', [{ plate_code: 'A', holes: [] }]).plateHoles === 3);
+}
+
 const server = read('server.js');
 check('plattväljaren erbjuder bara banor med 3 hål', /!c\.hole_count \|\| c\.hole_count === 3/.test(read('build.html')));
 check('topplistan räknar bara rundor på plattornas nuvarande version', /JOIN courses c ON c\.share_code = r\.course_code AND r\.course_version = COALESCE\(c\.version, 1\)/.test(server));
 check('topplistan skiljer spelare på plats (player_slot), inte på namn', /COALESCE\(r\.stats->>'player_slot', r\.player_name\)/.test(server));
-check('servern kontrollerar plattorna vid sparande och räknar totalpar själv', /checkPlateList\(type, plates\)/.test(server) && /checkPlatesExist\(cleanPlates, found\.rows\)/.test(server) && !/total_par\s*\}\s*=\s*req\.body/.test(server.slice(server.indexOf("app.post('/api/collections'"), server.indexOf("app.get('/api/collections/:id/leaderboard'"))));
+check('servern kontrollerar plattorna vid sparande och räknar totalpar själv', /checkPlateList\(type, plates, per\)/.test(server) && /checkPlatesExist\(cleanPlates, found\.rows, per\)/.test(server) && !/total_par\s*\}\s*=\s*req\.body/.test(server.slice(server.indexOf("app.post('/api/collections'"), server.indexOf("app.get('/api/collections/:id/leaderboard'"))));
 check('servern lagrar samlingens slagindex och betyg, räknar om dem i samma transaktion som banan när en platta publiceras igen och låter en samlingsrunda ge en differential', /ADD COLUMN IF NOT EXISTS stroke_index JSONB/.test(server) && /await txdb\.query\('BEGIN'\);[\s\S]{0,2500}refreshCollectionsOf\(txdb, updateResult\.rows\[0\]\.share_code\);\s*await txdb\.query\('COMMIT'\)/.test(server) && /collDifferential/.test(server));
 check('handikapphistoriken visar en samlingsrunda ur den ögonblicksbild servern skrev när rundan slutfördes (collection_go), inte ur föränderliga data, och en klient kan inte skicka in en egen', /stats \|\| jsonb_build_object\('collection_go'/.test(server) && /const go = r\.stats && r\.stats\.collection_go/.test(server) && /delete storedStats\.collection_go/.test(server));
 check('betyg som saknas på en äldre samling räknas fram när de behövs (när samlingen läses och när ett resultat kommer in)', /async function ensureCollectionRatings/.test(server) && /coll = await ensureCollectionRatings\(pool, cr\.rows\[0\]\)/.test(server) && /const row = await ensureCollectionRatings\(pool, result\.rows\[0\]\)/.test(server));
-check('en samling sparas i en transaktion som läser plattorna med delat lås, så en publicering som pågår inte kan smita förbi', /async function saveCollection\(db, req, shape\)/.test(server) && /FROM courses WHERE share_code = ANY\(\$1\) FOR SHARE/.test(server) && /await db\.query\('BEGIN'\);\s*const out = await saveCollection\(db, req, shape\)/.test(server));
-check('omräkningen när en platta publiceras låser samlingens rad innan plattorna läses', /SELECT id, plates FROM course_collections WHERE id = \$1 FOR UPDATE/.test(server));
+check('en samling sparas i en transaktion som läser plattorna med delat lås, så en publicering som pågår inte kan smita förbi', /async function saveCollection\(db, req, shape\)/.test(server) && /FROM courses WHERE share_code = ANY\(\$1\) FOR SHARE/.test(server) && /await db\.query\('BEGIN'\);[\s\S]{0,1400}?const out = await saveCollection\(db, req, shape\)/.test(server));
+check('en sparning som säger vilken lista den läste (expect_plates) låser samlingens rad och avvisas med 409 om listan ändrats under tiden', /SELECT plates FROM course_collections WHERE id = \$1 FOR UPDATE/.test(server) && /samePlateCodes\(cur\.rows\[0\]\.plates, req\.body\.expect_plates\)/.test(server) && /status\(409\)\.json\(\{ error: 'Collection changed', code: 'collection_changed' \}\)/.test(server));
+check('omräkningen när en platta publiceras låser samlingens rad innan plattorna läses', /SELECT id, plates, plate_holes FROM course_collections WHERE id = \$1 FOR UPDATE/.test(server));
 check('klienten skickar platsen (player_slot) med varje resultat, också på vanliga banor, och servern räknar bara plats 0 (eller ingen angiven plats) för handicapet', /: \{ player_slot: seat \},/.test(result) && /const guest = !!\(stats && stats\.player_slot !== undefined/.test(server) && /!flagged && !guest\) \{\s*newHcp = await updateHandicapIndex/.test(server));
+check('servern lagrar hål per platta, väljer det när samlingen skapas och behåller det sedan, och räknar platser och hål med det', /ADD COLUMN IF NOT EXISTS plate_holes SMALLINT/.test(server) && /SELECT plate_holes FROM course_collections WHERE id = \$1/.test(server) && /collectionsCore\.roomFor\(coll\.type, coll\)/.test(server) && /collectionsCore\.roomFor\(col\.rows\[0\]\.type, col\.rows\[0\]\)/.test(server) && /courseCard\(col\.type, ordered, col\)/.test(server) && !/HOLES_PER_PLATE/.test(server));
+check('spelet räknar hålnummer och scorekort med samlingens hål per platta', /plateIndex \* \(parseInt\(colRes\.plate_holes, 10\) === 1 \? 1 : MAX_HOLES\)/.test(read('arcade-load.js')) && /let offset = acc\.plateIndex \* per;/.test(read('arcade.html')) && /let offset = pIdx \* per;/.test(read('arcade.html')) && /const holeOffset = collection \? plateIndex \* perPlate : 0;/.test(read('arcade_mobile.html')) && /Math\.floor\(parseInt\(col\.type\) \/ perPlate\)/.test(read('build.html')));
 check('servern har en topplista för samlingen', /app\.get\('\/api\/collections\/:id\/leaderboard'/.test(server));
 
 console.log(failed ? '\n' + failed + ' failed' : '\nall passed');

@@ -1,7 +1,7 @@
-    // fences, walls, hedges and OB stakes drawn as paths: only the path is saved, the meshes are rebuilt when the course opens
+    // fences, walls, hedges, OB stakes, roads and paths drawn as paths: only the path (and a road's width) is saved, the meshes are rebuilt when the course opens
     window.serializeEnvObjects = function (h) {
         return (h && h.envObjects ? h.envObjects : []).filter(o => o && o.type && o.splineData && o.splineData.length >= 2)
-            .map(o => ({ type: o.type, splineData: o.splineData.map(p => ({ x: p.x, y: p.y, z: p.z })) }));
+            .map(o => Object.assign({ type: o.type, splineData: o.splineData.map(p => ({ x: p.x, y: p.y, z: p.z })) }, o.width ? { width: o.width } : {}));
     };
     window.restoreEnvObjects = function (h, saved) {
         (h.envObjects || []).forEach(o => { if (o && o.mesh) scene.remove(o.mesh); });
@@ -11,11 +11,13 @@
             try {
                 const pts = eo.splineData.map(p => new THREE.Vector3(p.x, p.y, p.z));
                 if (pts.length < 2) return;
-                const mesh = window.buildFenceMesh(eo.type, pts);
+                const width = +eo.width > 0 ? Math.min(30, +eo.width) : undefined;   // a road's or a path's own width (arcade-roads.js)
+                const mesh = window.buildFenceMesh(eo.type, pts, { width: width });
                 scene.add(mesh);
-                h.envObjects.push({ id: Math.random().toString(36).substr(2, 9), type: eo.type, mesh: mesh, splineData: eo.splineData, collisionData: mesh.userData.collisionPts || [] });
+                h.envObjects.push(Object.assign({ id: Math.random().toString(36).substr(2, 9), type: eo.type, mesh: mesh, splineData: eo.splineData, collisionData: mesh.userData.collisionPts || [] }, width ? { width: width } : {}));
             } catch (e) { console.warn('Could not rebuild path object', e); }
         });
+        if (window.Roads) window.Roads.changed();
     };
 
     // every hole with all of its editable definitions (greens, fairways, bunkers, tee boxes): what the builder needs to open it again
@@ -426,6 +428,10 @@
             terrain_biomemap: biome,
             theme_data: {
                 collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined,   // the plate's place in a collection (collection-build.js)
+                mapSource: window._mapSource || undefined,   // a plate built from OpenStreetMap: its credit (map-attribution.js)
+                landCover: window._landCover || undefined,   // and the map round it, the surroundings are painted from (arcade-landcover.js)
+                mapBuildings: window._mapBuildings || undefined,   // and its buildings (arcade-map-buildings.js)
+                mapHorizon: window._mapHorizon || undefined,   // and its horizon (arcade-horizon.js)
                 biomeId: window.ACTIVE_BIOME || 'GLOBAL',
                 config: window.CURRENT_BIOME_CONFIG,
                 particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6,
@@ -844,8 +850,12 @@
         }));
         let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0})) : [];
         
-        let hm = Array.from(planeGeo.attributes.position.array).filter((v, i) => i % 3 === 2); 
-        let w_hm = window.waterData ? Array.from(window.waterData) : [];
+        // the heights as the terrain holds them (Float32), stored compactly (heightmap-codec.js: base64, a quarter of the JSON numbers, nothing rounded)
+        const posArr = planeGeo.attributes.position.array, hmF = new Float32Array(posArr.length / 3);
+        for (let i = 0; i < hmF.length; i++) hmF[i] = posArr[i * 3 + 2];
+        const codec = window.HeightmapCodec;
+        let hm = codec ? codec.encode(hmF) : Array.from(hmF);
+        let w_hm = window.waterData ? (codec ? codec.encode(window.waterData) : Array.from(window.waterData)) : [];
         let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8);
 
         try {
@@ -868,7 +878,7 @@
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
                 builder_holes: options.isDraft ? undefined : window.serializeHolesFull(),
                 is_range: (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode,
-                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
+                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, mapSource: window._mapSource || undefined, landCover: window._landCover || undefined, mapBuildings: window._mapBuildings || undefined, mapHorizon: window._mapHorizon || undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 

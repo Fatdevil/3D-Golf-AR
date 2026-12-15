@@ -21,18 +21,21 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=83"></script>
+<script src="i18n.js?v=86"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
-<script src="arcade-api-service.js?v=2"></script>
+<script src="arcade-api-service.js?v=3"></script>
+<script src="arcade-preload.js?v=1"></script>   <!-- a collection's next plate fetched while this one is played -->
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=3"></script>
 <script src="arcade-surface.js?v=2"></script>
 <script src="water-core.js?v=3"></script>
+<script src="heightmap-codec.js?v=2"></script>
+<script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=9"></script>
@@ -55,7 +58,7 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=10"></script>
-<script src="arcade-surround-veg.js?v=13"></script>
+<script src="arcade-surround-veg.js?v=14"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -942,11 +945,11 @@
         };
         window.mmNum = function (v) { const s = (+v).toFixed(1); return window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s; };
         const SURF_KEY = { 'FAIRWAY': 'surf_fairway', 'ROUGH': 'surf_rough', 'SEMI-ROUGH': 'surf_semi', 'DEEP ROUGH': 'surf_deep', 'FESCUE': 'surf_fescue',
-            'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
+            'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'ROAD': 'surf_road', 'PATH': 'surf_path', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
             'WATER': 'surf_water', 'OB': 'surf_ob' };
         window.surfaceLabel = function (type) { const k = SURF_KEY[type]; return k ? window.mmText(k) : (type || ''); };
         window.surfaceColour = function (type) {
-            return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
+            return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'ROAD': '#94a3b8', 'PATH': '#d6c7a1', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
                       'SEMI-ROUGH': '#22c55e', 'OB': '#ef4444', 'GREEN': '#86efac', 'FOREGREEN': '#86efac', 'TEE': '#4ade80' })[type] || '#4ade80';
         };
         window.formatDistStr = function(meters, dec=1) { return window.useMeters ? (meters).toFixed(dec) + ' m' : (meters * 1.09361).toFixed(dec) + ' yds'; };
@@ -1636,6 +1639,35 @@
                 <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <span style="font-size:16px;">🌿</span> <span data-i18n="spline_hedge">Häck</span>
                 </button>
+                <button onclick="executeSplinePath('WHITE_FENCE')" style="background:linear-gradient(135deg, #e7e5df, #c9c6bd); color:#1f2937; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🤍</span> <span data-i18n="spline_white_fence">Vitt staket</span>
+                </button>
+                <button onclick="executeSplinePath('STONE_BRIDGE')" style="background:linear-gradient(135deg, #9a9384, #6f695d); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🌉</span> <span data-i18n="spline_stone_bridge">Stenbro</span>
+                </button>
+            </div>
+
+            <label data-i18n="spline_roads" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Vägar och stigar</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🛣️</span> <span data-i18n="spline_road">Väg</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🛺</span> <span data-i18n="spline_cart">Bangång</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🪨</span> <span data-i18n="spline_gravel">Grusväg</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🥾</span> <span data-i18n="spline_foot">Gångstig</span>
+                </button>
+            </div>
+            <div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <label for="road-width" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="spline_width">Bredd</span></label>
+                    <span id="road-width-val" class="field-val" data-i18n="spline_width_auto">typens egen</span>
+                </div>
+                <input type="range" id="road-width" min="0" max="12" step="0.5" value="0" oninput="window.setRoadWidth(this.value)" style="width:100%; cursor:pointer;">
             </div>
 
             <button onclick="clearSpline()" style="width:100%; background:rgba(239,68,68,0.15); color:#f87171; font-weight:bold; padding:8px; border-radius:6px; border:1px solid rgba(239,68,68,0.3); cursor:pointer; font-size:11px;">
@@ -6832,6 +6864,7 @@
                 cls[y * n + x] = lastOut;
             }
         }
+        if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
         window._terrainShells.setClassMap(cls, n);
 
         // Debug: the share of each class (only when asked for)
@@ -7264,6 +7297,10 @@
                         float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
                         float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
                         diffuseColor.rgb = mix(max(diffuseColor.rgb, mix(diffuseColor.rgb, uFesLinks.rgb * 0.62, uFesLinks.w * fesLift)), uFesLinks.rgb * 0.8, fesDry * 0.7);
+                        // the bottom of the sward stays alive: between the dry tussocks a green-gold (greener, a little lighter), so the
+                        // fescue reads as grass gone to seed and not as bare earth under straw
+                        float fesGreen = uFesLinks.w * (1.0 - smoothstep(0.32, 0.72, fesN)) * 0.6;
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.1, 0.72) * 1.05, fesGreen);
                     }
                     if (uToonWorld > 0.5) {
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
@@ -7295,6 +7332,25 @@
                         float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF
                                  + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7);
                         dabs += (st - 0.03) * gR;
+                        // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
+                        // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the painted map; and out where
+                        // the tufts end (terrain-shells.js, 20-120 m by level), soft darker blots of tussock shade so the far rough is not a
+                        // flat colour. Both in the rough only.
+                        if (gR > 0.0) {
+                            float rEdge = 0.0;
+                            for (int ri = 0; ri < 8; ri++) {
+                                float ra = float(ri) * 1.5708 + (ri < 4 ? 0.0 : 0.7854);
+                                vec2 ro = vec2(cos(ra), -sin(ra)) * (ri < 4 ? 0.6 : 1.3) / 600.0;
+                                vec3 rc = texture2D(map, vUv + ro).rgb;
+                                float rs = min(min(dot(rc - uGdCols[6], rc - uGdCols[6]), dot(rc - uGdCols[5], rc - uGdCols[5])),
+                                               min(dot(rc - uGdCols[2], rc - uGdCols[2]), dot(rc - uGdCols[3], rc - uGdCols[3])));
+                                rEdge = max(rEdge, (1.0 - smoothstep(0.006, 0.03, rs)) * (ri < 4 ? 1.0 : 0.55));
+                            }
+                            dabs -= rEdge * 0.1 * gR;
+                            float rFar = smoothstep(25.0, 55.0, distance(vTerrW, cameraPosition));
+                            float rb = gdNoise(gp * 0.85 + 3.0) * 0.6 + gdNoise(gp * 2.2 + 11.0) * 0.4;
+                            dabs -= (smoothstep(0.52, 0.64, rb) * 0.07 + 0.015) * rFar * gR;
+                        }
                     }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
                     // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
@@ -7733,6 +7789,8 @@
     //   vertex[i*3+2] = local Z (= height / world Y)
     // Grid: (TERRAIN_SEGS+1) x (TERRAIN_SEGS+1), spanning -TERRAIN_SIZE/2 to +TERRAIN_SIZE/2
     window.getTerrainHeight = function(worldX, worldZ) {
+        // outside the plate of a real course: the ground round it at its real heights (arcade-surround-ground.js)
+        if (window.SurroundGround && window.SurroundGround.active() && (Math.abs(worldX) > TERRAIN_SIZE / 2 || Math.abs(worldZ) > TERRAIN_SIZE / 2)) return window.SurroundGround.heightAt(worldX, worldZ);
         if (!window._arcadePlaneGeo) return 0;
         let positions = window._arcadePlaneGeo.attributes.position.array;
         let segs = window.TERRAIN_SEGS;
@@ -8007,7 +8065,16 @@
         colorW: { value: new THREE.Color(0x315b2b) },
         blendPower: { value: 1.5 },
         oceanSides: { value: new THREE.Vector4(0, 0, 0, 0) },  // E, S, W, N: 1 where the side is the sea (updateSurroundColors)
-        grassSides: { value: new THREE.Vector4(0, 0, 0, 0) }   // E, S, W, N: 1 rough, 0.6 deep rough (the plate's painted rough is laid on them)
+        grassSides: { value: new THREE.Vector4(0, 0, 0, 0) },  // E, S, W, N: 1 rough, 0.6 deep rough (the plate's painted rough is laid on them)
+        // the map round a real course (arcade-landcover.js): its colours, its kinds (r sea, g grass) and where it lies (x0, z0, size, on)
+        landTex: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat) },
+        landFlag: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat) },
+        landRect: { value: new THREE.Vector4(0, 0, 1, 0) },
+        // the horizon round a real course (arcade-horizon.js): beyond this half size (m; 0 = none) its ring of hills and sea is the ground
+        horizonR: { value: 0 },
+        // the ground round a real course's plate at its real heights (arcade-surround-ground.js): inside this half size (m; 0 = none) it
+        // is the ground, and the flat plane is cut away
+        holeR: { value: 0 }
     };
     
     window.surroundMat.onBeforeCompile = (shader) => {
@@ -8019,6 +8086,11 @@
         // the sea beyond the plate: drawn as the plate's own water (arcade-water.js) is, so the two meet without a seam
         shader.uniforms.oceanSides = window.surroundMat.userData.oceanSides;
         shader.uniforms.grassSides = window.surroundMat.userData.grassSides;
+        shader.uniforms.uLandTex = window.surroundMat.userData.landTex;
+        shader.uniforms.uLandFlag = window.surroundMat.userData.landFlag;
+        shader.uniforms.uLandRect = window.surroundMat.userData.landRect;
+        shader.uniforms.uHorizonR = window.surroundMat.userData.horizonR;
+        shader.uniforms.uHoleR = window.surroundMat.userData.holeR;
         // THE PAINTED STYLE (2026-12): the surroundings were lit as a realistic ground, a lighter, yellower green than the plate's rough
         // (the plate's light is the painted style's flat steps), with a seam at the plate's edge. Now they are lit as the plate is
         // (TOON_LIGHT_GLSL with TOON_GROUND), and their grass sides get the plate's painted fields and rough patches (below)
@@ -8051,6 +8123,11 @@
             uniform float blendPower;
             uniform vec4 oceanSides;
             uniform vec4 grassSides;
+            uniform sampler2D uLandTex;
+            uniform sampler2D uLandFlag;
+            uniform vec4 uLandRect;
+            uniform float uHorizonR;
+            uniform float uHoleR;
             uniform float uRoughSward;
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
@@ -8068,6 +8145,10 @@
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+             #ifndef SURROUND_GROUND
+             if (uHorizonR > 0.0 && max(abs(vSurroundWorldPos.x), abs(vSurroundWorldPos.z)) > uHorizonR) discard;
+             if (uHoleR > 0.0 && max(abs(vSurroundWorldPos.x), abs(vSurroundWorldPos.z)) < uHoleR) discard;
+             #endif
              // Calculate angle from center (-PI to PI)
              float angle = atan(vSurroundWorldPos.z, vSurroundWorldPos.x); 
              if (angle < 0.0) angle += 6.28318530718;
@@ -8089,10 +8170,28 @@
              sOceanW = (oceanSides.x * wE + oceanSides.y * wS + oceanSides.z * wW + oceanSides.w * wN) / sum;
              
              diffuseColor.rgb = finalColor;
+             // the map round a real course (arcade-landcover.js): its colour over the side's, faded into the sides over its last 150 m;
+             // its edges a little uneven (a painted edge, not the 5 m cells)
+             float sLandW = 0.0;
+             vec4 sLandF = vec4(0.0);
+             if (uLandRect.w > 0.5) {
+                 vec2 lp = vSurroundWorldPos.xz;
+                 lp += (vec2(sNoise(lp * 0.09 + 7.0), sNoise(lp * 0.09 + 19.0)) - 0.5) * 6.0;
+                 vec2 luv = (lp - uLandRect.xy) / uLandRect.z;
+                 if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
+                     vec4 lc = texture2D(uLandTex, luv);
+                     vec2 le = min(luv, 1.0 - luv) * uLandRect.z;
+                     sLandW = lc.a * smoothstep(0.0, 150.0, min(le.x, le.y));
+                     sLandF = texture2D(uLandFlag, luv);
+                     if (lc.a > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, lc.rgb / lc.a, sLandW);
+                     sOceanW = mix(sOceanW, sLandF.r, sLandW);
+                 }
+             }
              // the plate's painted ground on the grass sides (arcade.html PAINTED GROUND and PAINTED ROUGH, the same noises and
              // steps, on the world position so they run on over the plate's edge): the warm and cool drift, the large soft fields,
              // the dry and lush patches, the brush strokes near the camera, the sward's slightly darker tone and the extra saturation
              float sGrass = (grassSides.x * wE + grassSides.y * wS + grassSides.z * wW + grassSides.w * wN) / sum;
+             sGrass = mix(sGrass, sLandF.g, sLandW);
              if (uToonWorld > 0.5 && sGrass > 0.0) {
                  vec2 gp = vSurroundWorldPos.xz;
                  float pxm = length(fwidth(gp));
@@ -8117,6 +8216,23 @@
                  float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                  tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * 1.15);
                  diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
+             }
+             // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's
+             // lawn a little its own green, soft beds of earth with dabs of flowers in them
+             float sGard = sLandF.b * sLandW;
+             if (uToonWorld > 0.5 && sGard > 0.01) {
+                 vec2 gp = vSurroundWorldPos.xz;
+                 vec2 wq = gp + (vec2(sNoise(gp * 0.06 + 13.0), sNoise(gp * 0.06 + 29.0)) - 0.5) * 9.0;
+                 float ph = sHash(floor(wq / 16.0) + 3.1);
+                 vec3 gc = diffuseColor.rgb * mix(vec3(0.93, 1.0, 0.9), vec3(1.08, 1.05, 0.84), ph);
+                 float bn = sNoise(gp * 0.28 + 11.0) * 0.65 + sNoise(gp * 0.85 + 5.0) * 0.35;
+                 float bed = smoothstep(0.68, 0.71, bn);
+                 vec2 fc = floor(gp * 1.6);
+                 float fh = sHash(fc + 7.0);
+                 vec3 flower = mix(mix(vec3(0.89, 0.6, 0.66), vec3(0.95, 0.85, 0.45), step(0.5, sHash(fc + 2.0))), vec3(0.72, 0.6, 0.82), step(0.8, sHash(fc + 5.0)));
+                 vec3 bedc = mix(vec3(0.45, 0.37, 0.27), flower, step(0.55, fh) * (1.0 - smoothstep(0.4, 1.2, length(fwidth(gp)))));
+                 gc = mix(gc, bedc, bed * 0.85);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, gc, sGard);
              }
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
             `
@@ -8316,6 +8432,8 @@
         let cW = getCol(wK);
         
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // AUTO vegetation follows the ground colour of its side
+        if (window.LandCover && window.LandCover.active()) window.LandCover.refresh();   // the map's colours follow the biome too
+        if (window.MapHorizon) window.MapHorizon.refresh();   // and the horizon's (arcade-horizon.js)
         if(window.surroundMat.userData.colorN) {
             window.surroundMat.userData.colorN.value.copy(cN);
             window.surroundMat.userData.colorE.value.copy(cE);
@@ -8333,7 +8451,8 @@
             // showed as a light hairline across the sea. Land edges are locked at y=0, so they still cover it there.
             if (window.surroundPlane) {
                 const anySea = sea(eK) + sea(sK) + sea(wK) + sea(nK) > 0;
-                window.surroundPlane.position.y = anySea ? -0.6 : -0.1;   // the plate's sea lies at -0.5
+                const mapSea = window.LandCover && window.LandCover.active() && window.LandCover.hasSea();
+                window.surroundPlane.position.y = (anySea || mapSea) ? -0.6 : -0.1;   // the plate's sea lies at -0.5
             }
         }
     };
@@ -8855,6 +8974,9 @@
         // One classifier for the lie and for the ball physics (arcade-surface.js); snow never changes what the ground is
         let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
         let biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
+        // a road or a path drawn over the ground (arcade-roads.js): the ground under the ball is the road's, whatever is painted under it
+        const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
+        if (roadType) biomeType = roadType;
         
         // water: at least half wet between the four grid points around, and the ground here under the surface (water-core.js), the
         // same edge the water picture is cut at
@@ -10957,14 +11079,14 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=19"></script>
+<script src="arcade-save.js?v=24"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=37"></script>
+<script src="arcade-load.js?v=46"></script>
 <script>
     
     let isFlying = false;
@@ -11721,7 +11843,7 @@
                     "Laddar upp drivern..."
                 ];
                 let rndText = loadingTexts[Math.floor(Math.random() * loadingTexts.length)];
-                pop.innerHTML = `✅ ${(pIdx + 1) * MAX_HOLES} HÅL SPELADE<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
+                pop.innerHTML = `✅ ${(pIdx + 1) * collectionPlateHoles(col)} HÅL SPELADE<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
                 pop.style.opacity = '1';
                 pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
                 
@@ -11800,7 +11922,11 @@
         window.playingHoleIndex = playingHoleIndex;
         teleportToHole(playingHoleIndex);
     }
+    // the holes a plate of collection col has: MAX_HOLES, or 1 for a real course (collections-core.js plate_holes)
+    function collectionPlateHoles(col) { return col && parseInt(col.plate_holes, 10) === 1 ? 1 : MAX_HOLES; }
+    window.collectionPlateHoles = collectionPlateHoles;
     function renderCollectionScorecard(col, tbody) {
+        const per = collectionPlateHoles(col);
         let accumulated = JSON.parse(sessionStorage.getItem('collection_scores_' + col.id) || '[]');
         let totalHoles = parseInt(col.type) || 9;
         
@@ -11815,10 +11941,10 @@
         for(let pi=0; pi<players.length; pi++) globalScores[slotOf(players[pi], pi)] = new Array(totalHoles).fill(null);
         
         accumulated.forEach(acc => {
-            let offset = acc.plateIndex * MAX_HOLES;
+            let offset = acc.plateIndex * per;
             // Pars
             if(acc.platePars) {
-                for(let i=0; i<acc.platePars.length && (offset+i)<totalHoles; i++) globalPars[offset+i] = acc.platePars[i];
+                for(let i=0; i<acc.platePars.length && i<per && (offset+i)<totalHoles; i++) globalPars[offset+i] = acc.platePars[i];
             }
             // Scores
             for(let pi=0; pi<acc.plateScores.length; pi++) {
@@ -11826,7 +11952,7 @@
                 if(!globalScores[seat]) globalScores[seat] = new Array(totalHoles).fill(null);
                 let pScores = acc.plateScores[pi].scores;
                 if(pScores) {
-                    for(let i=0; i<pScores.length && (offset+i)<totalHoles; i++) globalScores[seat][offset+i] = pScores[i];
+                    for(let i=0; i<pScores.length && i<per && (offset+i)<totalHoles; i++) globalScores[seat][offset+i] = pScores[i];
                 }
             }
         });
@@ -11834,14 +11960,14 @@
         // Mix in current plate if we are currently playing it (so it shows live score)
         let pIdx = window._activePlateIndex;
         if(pIdx !== undefined && pIdx !== null) {
-            let offset = pIdx * MAX_HOLES;
-            for(let i=0; i<MAX_HOLES && (offset+i)<totalHoles; i++) {
+            let offset = pIdx * per;
+            for(let i=0; i<per && (offset+i)<totalHoles; i++) {
                 if(courseHoles[i]) globalPars[offset+i] = courseHoles[i].par || 4;
             }
             for(let pi=0; pi<players.length; pi++) {
                 let pl = players[pi];
                 if(pl && pl.scores) {
-                    for(let i=0; i<MAX_HOLES && (offset+i)<totalHoles; i++) {
+                    for(let i=0; i<per && (offset+i)<totalHoles; i++) {
                         if(pl.scores[i] !== null && pl.scores[i] !== undefined) {
                             globalScores[slotOf(pl, pi)][offset+i] = pl.scores[i];
                         }
@@ -12512,6 +12638,9 @@
         } else {
             biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
         }
+        // a road or a path (arcade-roads.js), as localGetTerrainAt
+        const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
+        if (roadType) biomeType = roadType;
         // water: the same edge as localGetTerrainAt and the water picture (water-core.js)
         let wSample = window.waterSampleAt ? window.waterSampleAt(threeX, threeZ) : null;
         if (WaterCore.isWaterAt(wSample, height)) {
@@ -12721,6 +12850,12 @@
                     }
                 }
                 
+                // the buildings round a real course that stand on the plate (arcade-map-buildings.js)
+                if (window.MapBuildings) {
+                    let bh = window.MapBuildings.hitAt(threeX, threeZ, z);
+                    if (bh) return bh;
+                }
+
                 // === SPLINE OBJECTS COLLISION (Fences, Walls, OB Stakes) ===
                 // every hole of the plate stands in the same world, so the fences, walls and stakes of all of them are in the way
                 // (not only those of the hole the builder happened to have selected)
@@ -12734,7 +12869,7 @@
                         
                         let radius = 0;
                         let height = 0;
-                        if (obj.type === 'WOOD_FENCE') { radius = 0.2; height = 1.2; }
+                        if (obj.type === 'WOOD_FENCE' || obj.type === 'WHITE_FENCE') { radius = 0.2; height = 1.2; }
                         else if (obj.type === 'STONE_WALL') { radius = 0.35; height = 0.85; }
                         else if (obj.type === 'OB_STAKES') { radius = 0.15; height = 1.2; }
                         else continue;
@@ -13601,6 +13736,7 @@
                 }
                 h.envObjects = hState.envObjects ? hState.envObjects.slice() : [];
                 h.envObjects.forEach(obj => { if(obj.mesh) scene.add(obj.mesh); });
+                if (window.Roads) window.Roads.changed();   // an undone or redone road: the lie and the tufts follow
                 h.greenData = hState.greenData ? { ...hState.greenData, points: (hState.greenData.points || []).map(p => ({ ...p })), lastBuiltPoints: hState.greenData.lastBuiltPoints ? hState.greenData.lastBuiltPoints.map(p => ({ ...p })) : hState.greenData.lastBuiltPoints } : null;
                 h.fairways = hState.fairways ? hState.fairways.map(f => ({ ...f, points: f.points ? f.points.map(p => ({ ...p })) : [] })) : (hState.fairwayData ? [{ ...hState.fairwayData, points: hState.fairwayData.points ? hState.fairwayData.points.map(p => ({ ...p })) : [] }] : []);
                 h.activeFairwayIndex = hState.activeFairwayIndex !== undefined ? hState.activeFairwayIndex : (h.fairways.length > 0 ? 0 : null);
@@ -13919,7 +14055,7 @@
                             saveUndoState(false, beforeErase);
                             scene.remove(envObjs[i].mesh);
                             if(envObjs[i].mesh.geometry) envObjs[i].mesh.geometry.dispose();
-                            if(envObjs[i].mesh.material) envObjs[i].mesh.material.dispose();
+                            if(envObjs[i].mesh.material && !envObjs[i].mesh.userData.road) envObjs[i].mesh.material.dispose();   // the roads share theirs
                             if(envObjs[i].mesh.children) {
                                 envObjs[i].mesh.children.forEach(c => {
                                     if(c.geometry) c.geometry.dispose();
@@ -13927,6 +14063,7 @@
                                 });
                             }
                             envObjs.splice(i, 1);
+                            if (window.Roads) window.Roads.changed();
                             saveLevel();
                             return;
                         }
@@ -14997,7 +15134,7 @@
             if(h.envObjects) {
                 for(let i=0; i<h.envObjects.length; i++) {
                     let obj = h.envObjects[i];
-                    if((obj.type === 'WOOD_FENCE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL') && obj.splineData && typeof window.buildFenceMesh === 'function') {
+                    if((obj.type === 'WOOD_FENCE' || obj.type === 'WHITE_FENCE' || obj.type === 'STONE_BRIDGE' || obj.type === 'OB_STAKES' || obj.type === 'STONE_WALL' || obj.type === 'HEDGE' || (window.Roads && window.Roads.isRoad(obj.type))) && obj.splineData && typeof window.buildFenceMesh === 'function') {
                         if(obj.mesh) {
                             scene.remove(obj.mesh);
                             if(obj.mesh.children) {
@@ -15008,7 +15145,7 @@
                             }
                         }
                         let pts = obj.splineData.map(p => new THREE.Vector3(p.x, p.y, p.z));
-                        let newMesh = window.buildFenceMesh(obj.type, pts);
+                        let newMesh = window.buildFenceMesh(obj.type, pts, { width: obj.width });
                         obj.mesh = newMesh;
                         if (newMesh.userData.collisionPts) obj.collisionData = newMesh.userData.collisionPts;
                         scene.add(newMesh);
@@ -15017,6 +15154,14 @@
             }
         }
     }
+
+    // the width of the next road or path drawn (0: its type's own: a road 6 m, a cart path 2.4, gravel 3, a footpath 1.4; arcade-roads.js)
+    window.roadWidth = 0;
+    window.setRoadWidth = function (v) {
+        window.roadWidth = Math.max(0, Math.min(12, +v || 0));
+        const el = document.getElementById('road-width-val');
+        if (el) el.textContent = window.roadWidth > 0 ? window.fmtM(window.roadWidth, 1) : (window.t ? window.t('spline_width_auto') : 'typens egen');
+    };
 
     window.greenDifficulty = 'FLAT';
 
@@ -19364,6 +19509,14 @@ window.triggerExplosion = function(x, y, z) {
         <button onclick="executeSplinePath('STONE_WALL')" style="background:linear-gradient(135deg, #64748b, #475569); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🧱 Stone Wall</button>
         <button onclick="executeSplinePath('OB_STAKES')" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">⛳ O.B. Stakes</button>
         <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌿 Leaf Hedge</button>
+        <button onclick="executeSplinePath('WHITE_FENCE')" style="background:linear-gradient(135deg, #e7e5df, #c9c6bd); color:#1f2937; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🤍 <span data-i18n="spline_white_fence">White fence</span></button>
+        <button onclick="executeSplinePath('STONE_BRIDGE')" style="background:linear-gradient(135deg, #9a9384, #6f695d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌉 <span data-i18n="spline_stone_bridge">Stone bridge</span></button>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+        <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛣️ <span data-i18n="spline_road">Road</span></button>
+        <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛺 <span data-i18n="spline_cart">Cart path</span></button>
+        <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🪨 <span data-i18n="spline_gravel">Gravel track</span></button>
+        <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🥾 <span data-i18n="spline_foot">Footpath</span></button>
     </div>
     
     <!-- Clear Row -->
@@ -20100,14 +20253,24 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=11"></script>
 <script src="bunker-studio.js?v=6"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=84"></script>
+<script src="smart-builder.js?v=85"></script>
+<script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
+<script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
+<script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
+<script src="arcade-landcover.js?v=2"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-house-kit.js?v=1"></script>   <!-- the houses in the painted style (HouseKit) -->
+<script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
+<script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
+<script src="arcade-horizon.js?v=2"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=7"></script>
 <script src="hole-generator.js?v=35"></script>
+<script src="arcade-osm-import.js?v=10"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=6"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=8"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=27"></script>
 <script src="backdrop.js?v=21"></script>

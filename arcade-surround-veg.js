@@ -244,8 +244,18 @@
             sideVeg[s] = v;
             if (v !== 'NONE' && !pools[v]) { pools[v] = poolFor(v); if (!pools[v].length) missing.push(v); }
         });
+        // a plate from the map (arcade-landcover.js): the trees grow where the map has woods (and a few in the scrub, the gardens and the
+        // grass), whatever the side; the side's own setting applies only where the map has nothing. The forest's trees are loaded for it.
+        const LC = root.LandCover && typeof root.LandCover.active === 'function' && root.LandCover.active() ? root.LandCover : null;
+        if (LC && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
+        // the map's share at x, z: { v, k } (the vegetation and its share of the forest's trees), null for none, undefined off the map
+        const mapVeg = function (x, z) {
+            if (!LC) return undefined;
+            const t = LC.trees(x, z);
+            return t === undefined ? undefined : (t > 0 ? { v: 'FOREST', k: t } : null);
+        };
         // the back row (backRow): broad trees of the forest's style, loaded with the rest
-        const back = SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; }) ? backRowType(pools.FOREST || []) : null;
+        const back = (LC || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; })) ? backRowType(pools.FOREST || []) : null;
         if (back) pools.BACK = [{ type: back, w: 1 }];
         // the models: ask for those not loaded; build again when they are
         let waiting = 0;
@@ -268,11 +278,13 @@
         for (let i = 0; i < candidates && n < MAX_TREES; i++) {
             const x = (r() * 2 - 1) * outer, z = (r() * 2 - 1) * outer, keep = r(), which = r(), sc = r(), tint = r();
             if (Math.abs(x) < half && Math.abs(z) < half) continue;
-            const side = sideAt(x, z), v = sideVeg[side];
+            const side = sideAt(x, z), mv = mapVeg(x, z);
+            if (mv === null) continue;
+            const v = mv ? mv.v : sideVeg[side], kf = mv ? mv.k : 1;
             if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
             const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = grove(seed, x, z, d, v);
             // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
-            if (keep > (KEEP[v] || 0.5) * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
+            if (keep > (KEEP[v] || 0.5) * kf * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
@@ -288,10 +300,12 @@
             const x = (re() * 2 - 1) * bandOuter, z = (re() * 2 - 1) * bandOuter, keep = re(), which = re(), sc = re(), tint = re();
             const d = Math.max(Math.abs(x), Math.abs(z)) - half;
             if (d < 0 || d > EDGE_BAND) continue;
-            const side = sideAt(x, z), v = sideVeg[side];
+            const side = sideAt(x, z), mv = mapVeg(x, z);
+            if (mv === null) continue;
+            const v = mv ? mv.v : sideVeg[side], kf = mv ? mv.k : 1;
             if ((v !== 'FOREST' && v !== 'CUSTOM') || !pools[v] || !pools[v].length) continue;
             const g = grove(seed, x, z, 1e9, v);   // the grove alone (no wall): a little variation along the edge
-            if (keep > (KEEP[v] || 0.5) * Math.max(0.55, g) * Math.exp(-d / EDGE)) continue;
+            if (keep > (KEEP[v] || 0.5) * kf * Math.max(0.55, g) * Math.exp(-d / EDGE)) continue;
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
@@ -309,8 +323,8 @@
                     for (let e = 0; e < 4; e++) {
                         const j = (rb() - 0.5) * BACK_STEP * 0.8;
                         const x = e === 0 ? a : (e === 1 ? R + j : (e === 2 ? -a : -R - j)), z = e === 0 ? -R - j : (e === 1 ? a : (e === 2 ? R + j : -a));
-                        const side = sideAt(x, z), sc = rb(), tint = rb();
-                        if (sideVeg[side] !== 'FOREST') continue;
+                        const side = sideAt(x, z), sc = rb(), tint = rb(), mv = mapVeg(x, z);
+                        if (mv === undefined ? sideVeg[side] !== 'FOREST' : !(mv && mv.k >= 0.5)) continue;
                         const byType = per[back] || (per[back] = {});
                         (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, 0]);
                         n++;
