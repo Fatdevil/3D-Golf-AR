@@ -160,13 +160,15 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
   // A pick in the menu's input picker. Right after test mode starts, the desktop page draws the course on the software renderer, and a
   // mouse click waits on a dozen or more of its frames (stable, then move / down / up, each acknowledged by the renderer): on a CI
   // runner that went past 30 s now and then. So the click is dispatched to the button, after checking that a real click would land
-  // on it (it is shown and on top at its centre), which is what the mouse click proved.
+  // on it (it is shown and, scrolled into view, on top at its centre), which is what the mouse click proved.
   const pickInput = async function (page, mode) {
     const hit = await page.evaluate(function (m) {
       const b = document.querySelector('#hb-input-mode .input-btn[data-input="' + m + '"]');
       if (!b) return 'no button';
+      if (getComputedStyle(b).display === 'none') return 'hidden';
+      b.scrollIntoView({ block: 'center', inline: 'center' });   // the menu scrolls: as the mouse click, bring the button into view first
       const r = b.getBoundingClientRect();
-      if (getComputedStyle(b).display === 'none' || r.width <= 0 || r.height <= 0) return 'hidden';
+      if (r.width <= 0 || r.height <= 0) return 'hidden';
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       if (top !== b && !b.contains(top)) return 'covered by ' + (top ? top.tagName + '#' + top.id + '.' + top.className : 'nothing');
       b.click();
