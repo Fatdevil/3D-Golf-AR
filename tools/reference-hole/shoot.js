@@ -9,6 +9,10 @@
 //   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
 //             slope grid (cycleGreenSlopeMode GRID)
 // LOCK_SKY=1 freezes cloud drift and the ground shadow offset. SHOTS_ONLY=1 skips the frame benchmarks.
+// REAL_BALL=1 shows the game's own ball (window.ballMesh, its material and size, sunk in the rough as the game sinks it) in place of the
+//   plain reference ball, and the rough's tufts give way round it as in a round.
+//   fairgame, roughgame  a shot camera (3.5 m behind, 1.5 m up) looking 30 m down the line, on a ball 130 m out on the fairway / in the rough beside it
+//   roughclose  the same rough ball from 2.5 m behind and 1 m up (the address)
 // SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
@@ -28,6 +32,8 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
+  // ROUGH_FORCE=full|classic: the rough's tufts as at Ultra (full) whatever the level, or the old scattered tufts (terrain-shells.js golf_rough_force)
+  if (process.env.ROUGH_FORCE) await B.ctx.addInitScript(function (v) { try { localStorage.setItem('golf_rough_force', v); } catch (e) { /* storage blocked */ } }, process.env.ROUGH_FORCE);
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
   await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => typeof courseHoles !== 'undefined' && courseHoles[0] && courseHoles[0].flag &&
@@ -73,6 +79,17 @@ const C = require('./common.js');
   const dx = F.x - T.x, dz = F.z - T.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
   const at = function (d, side) { return [T.x + ux * d - uz * (side || 0), T.z + uz * d + ux * (side || 0)]; };
   const ap = at(L - 95), pb = at(L - 6);
+  // a ball 130 m out on the fairway and the nearest rough beside it (the game's surface types, both sides tried)
+  const spots = await page.evaluate(function (p) {
+    const type = function (x, z) { const t = window.localGetTerrainAt && window.localGetTerrainAt(x, -z); return t ? t.type : null; };
+    const pt = function (d, side) { return [p.T.x + p.ux * d - p.uz * side, p.T.z + p.uz * d + p.ux * side]; };
+    let fair = null, rough = null;
+    for (let d = 130; d < 200 && !fair; d += 5) { const q = pt(d, 0); if (type(q[0], q[1]) === 'FAIRWAY') fair = q; }
+    for (let d = 130; d < 200 && !rough; d += 5) for (let s = 3; s < 45 && !rough; s += 1) for (const sg of [1, -1]) {
+      const q = pt(d, s * sg); if (!rough && type(q[0], q[1]) === 'ROUGH') rough = pt(d, (s + 3) * sg);
+    }
+    return { fair: fair, rough: rough };
+  }, { T: T, ux: ux, uz: uz });
   const V = {
     tee: { cam: [T.x - ux * 6, 2.2, T.z - uz * 6], look: at(230) },
     approach: { cam: [ap[0] - ux * 3, 1.9, ap[1] - uz * 3], look: [F.x, F.z], lookY: 0.8 },
@@ -87,6 +104,9 @@ const C = require('./common.js');
     puttcross_grid: (function () { const b = [F.x - uz * 6, F.z + ux * 6]; return { cam: [b[0] - uz * 2.5, 1.2, b[1] + ux * 2.5], camOn: b, look: [F.x, F.z], ball: b, grid: true }; })(),
     oakside: TR ? { cam: [TR.x + uz * 35, 1.8, TR.z - ux * 35], look: [TR.x, TR.z], lookY: 5 } : null,
     // the bunker nearest the flag: from the fairway side 14 m short of it, from 5 m (the sand up close), and from above at an angle
+    fairgame: spots.fair ? { cam: [spots.fair[0] - ux * 3.5, 1.5, spots.fair[1] - uz * 3.5], camOn: spots.fair, look: [spots.fair[0] + ux * 30, spots.fair[1] + uz * 30], ball: spots.fair } : null,
+    roughgame: spots.rough ? { cam: [spots.rough[0] - ux * 3.5, 1.5, spots.rough[1] - uz * 3.5], camOn: spots.rough, look: [spots.rough[0] + ux * 30, spots.rough[1] + uz * 30], ball: spots.rough } : null,
+    roughclose: spots.rough ? { cam: [spots.rough[0] - ux * 2.5, 1.0, spots.rough[1] - uz * 2.5], camOn: spots.rough, look: [spots.rough[0], spots.rough[1]], ball: spots.rough } : null,
     bunker: setup.bunker ? { cam: [setup.bunker.x - ux * 14, 1.8, setup.bunker.z - uz * 14], look: [setup.bunker.x, setup.bunker.z] } : null,
     bunkerclose: setup.bunker ? { cam: [setup.bunker.x - ux * 5, 1.7, setup.bunker.z - uz * 5], look: [setup.bunker.x, setup.bunker.z] } : null,
     bunkerhigh: setup.bunker ? { cam: [setup.bunker.x - ux * 16 + uz * 8, 14, setup.bunker.z - uz * 16 - ux * 8], look: [setup.bunker.x, setup.bunker.z] } : null
@@ -95,6 +115,7 @@ const C = require('./common.js');
   const stats = {};
   for (const k of Object.keys(V)) {
     const v = V[k]; if (!v) continue;
+    v.realBall = process.env.REAL_BALL === '1';
     await page.evaluate(function (v) {
       const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object;
       // camOn: the camera's height is counted from the ground at that spot (the ball's), as the game does, not from the ground under it
@@ -103,10 +124,18 @@ const C = require('./common.js');
       if (typeof window.cycleGreenSlopeMode === 'function') window.cycleGreenSlopeMode(v.grid ? 'GRID' : 'OFF');
       ctl.target.set(v.look[0], gh(v.look[0], v.look[1]) + (v.lookY || 0), v.look[1]); ctl.update();
       // the putt view's ball: a white ball on the green, 6 m short of the hole
-      if (v.ball) {
+      if (v.ball && v.realBall) {
+        // the game's ball where the game puts it: its centre 2.13 cm over the ground, sunk a little more in the rough (arcade.html)
+        const t = window.localGetTerrainAt && window.localGetTerrainAt(v.ball[0], -v.ball[1]), ty = t ? t.type : '';
+        const sink = ty === 'SEMI-ROUGH' ? 0.3 : ty === 'FESCUE' ? 0.45 : (ty === 'ROUGH' || ty === 'DEEP ROUGH') ? 0.6 : 0;
+        window.ballMesh.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + 0.0213 - 0.0213 * sink, v.ball[1]);
+        window.ballMesh.visible = true;
+        if (window.__refBall) window.__refBall.visible = false;
+      } else if (v.ball) {
+        if (window.ballMesh) window.ballMesh.visible = false;
         if (!window.__refBall) { window.__refBall = new THREE.Mesh(new THREE.SphereGeometry(0.0214, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff })); scene.add(window.__refBall); }
         window.__refBall.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + 0.0214, v.ball[1]); window.__refBall.visible = true;
-      } else if (window.__refBall) window.__refBall.visible = false;
+      } else { if (window.__refBall) window.__refBall.visible = false; if (window.ballMesh) window.ballMesh.visible = false; }
     }, v);
     await page.waitForTimeout(4500);
     await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });

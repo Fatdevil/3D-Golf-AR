@@ -49,6 +49,7 @@
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=2"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
+<script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
@@ -4692,6 +4693,10 @@
     window.ballPos = new THREE.Vector3(0,0,0);
     window.ballVelocity = new THREE.Vector3(0,0,0);
     let ballGeo = new THREE.SphereGeometry(0.0427, 32, 32);
+    // The ball is drawn at twice its size (4.27 cm radius, so it can be seen from the shot camera) but placed where the physics puts its
+    // centre (2.13 cm over the ground): it stood half in the ground and read as a dome. Its picture is lifted so it rests on the ground
+    // (the mesh never turns, so the offset stays under it); the rough's sink below still lowers it into the grass.
+    ballGeo.translate(0, 0.0214, 0);
     let ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0.1 });
     window.ballMesh = new THREE.Mesh(ballGeo, ballMat);
     window.ballMesh.castShadow = true;
@@ -6617,6 +6622,8 @@
     dirLight.shadow.camera.far = 600;
     scene.add(dirLight);
     scene.add(dirLight.target);
+    // the ball in the painted look: flat painted tones, a painted highlight and a cool edge (arcade-painted-ball.js)
+    if (window.PaintedBall && window.ballMesh) window.PaintedBall.attach(window.ballMesh, dirLight, ambientLight);
     // ULTRA (the automatic graphics' level above 1, a computer only: arcade-auto-quality.js): a shadow map of 4096 texels over 260 m, so the
     // shadows reach further out over the hole and are sharper (6.3 cm a texel, 8 cm before). The map is made again at the new size.
     window.setShadowUltra = function (on) {
