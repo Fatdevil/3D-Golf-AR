@@ -7164,6 +7164,7 @@
                 vec2 u = f * f * (3.0 - 2.0 * f);
                 return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
+            ${window.PAINTED_FIELDS_GLSL}   // PAINTED FIELDS (terrain-shells.js): pfHue, pfStep, pfRough, shared with the tufts' roots
             
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
@@ -7314,14 +7315,11 @@
                     // between a warmer and a cooler green (the same drift as the painted tufts in terrain-shells.js, so tufts and ground
                     // match), brush dabs in the rough near the camera, a little more saturation. The green stays clean.
                     float gGreen = (dot(gc - uGdCols[5], gc - uGdCols[5]) < 0.0384 && dot(gc - uGdCols[5], gc - uGdCols[5]) <= dot(gc - uGdCols[6], gc - uGdCols[6])) ? 1.0 : 0.0;
-                    float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                    float hue = pfHue(gp);
                     // the painted fields (2026-12): large, rounded and soft. The old ones (one grid noise at 9 m, two hard steps) read as a
                     // square camouflage from above; now the noise is turned off the grid's axes and bent by a slow warp, so the fields are
-                    // round blobs of 15-40 m, and their edges are wider and the step smaller
-                    vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
-                    pq += (vec2(gdNoise(gp * 0.017 + 31.0), gdNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
-                    float pn = gdNoise(pq * 0.045) * 0.62 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
-                    float pStep = smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+                    // round blobs of 15-40 m, and their edges are wider and the step smaller (PAINTED FIELDS, shared with the tufts' roots)
+                    float pStep = pfStep(gp);
                     float pAmp = mix(0.035, 0.055, gRough);
                     pAmp = mix(pAmp, 0.055, gSemi);
                     pAmp = mix(pAmp, 0.025, gFore + gSand * 0.5);
@@ -7380,13 +7378,9 @@
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
                     if (rAmt > 0.0) {
-                        vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
-                        rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
-                        float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
-                        float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
-                        float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround));
-                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rAmt * (1.0 - uMoonGround));
+                        vec2 rT = pfRough(gp);   // dry (x) and lush (y): PAINTED FIELDS, shared with the tufts' roots
+                        tc = mix(tc, tc * PF_DRY, rT.x * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * PF_LUSH, rT.y * rAmt * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;

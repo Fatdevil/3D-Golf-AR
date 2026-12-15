@@ -14,7 +14,7 @@ check('the rim leans toward the middle and the clump leans its own way', /clTo \
 check('the clump tints its tufts', /\(clId - 0\.5\) \* 2\.0\) \* mix\(1\.05, 0\.93, clEdge\)/.test(vert));
 check('the gust sheen is set at every level (stronger in Ultra)', /if \(uWindStr > 0\.0\) \{\s*float gu = windGust\(iBase\.xz\);\s*vGust = gu \* min\(1\.0, uWindStr \* 3\.0\) \* \(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(vert));
 check('the per-tuft flutter stays Ultra only', /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(vert));
-check('both painted branches show the sheen', /tip \*= 1\.0 \+ vGust \* 0\.24/.test(frag) && /col \*= 1\.0 \+ vGust \* 0\.2/.test(frag));
+check('both painted branches show the sheen (gentler in the rough: SOFT ROUGH)', /tip \*= 1\.0 \+ vGust \* mix\(0\.24, 0\.08, vRough\)/.test(frag) && /col \*= 1\.0 \+ vGust \* 0\.2/.test(frag));
 check('the lean never turns upwind', /return uWindStr \* max\(0\.05, 0\.5 \+ 0\.6 \* g\)/.test(s));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }

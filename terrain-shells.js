@@ -103,6 +103,33 @@
     }
     if (typeof window !== 'undefined') { window.CONTACT_GLSL = CONTACT_GLSL; contactShadowUniforms(); }
 
+    // PAINTED FIELDS (2026-12): the painted ground's colour variation, shared by the ground's shader (arcade.html, PAINTED GROUND and
+    // PAINTED ROUGH) and the tufts' roots here, so a tuft's foot is the colour of the ground under it (they had drifted apart: the
+    // ground's fields were turned off the grid, warped and softened while the roots kept the old grid noise). Needs gdNoise (both
+    // shaders define the same one). gp: world x, z.
+    //   pfHue(gp)    the slow drift between a warmer and a cooler green, -1..1
+    //   pfStep(gp)   the large soft fields (15-40 m, rounded and warped), two flat steps, -0.5..0.5
+    //   pfRough(gp)  the rough's dry (x) and lush (y) patches, 25-60 m, 0..1 each; tint with PF_DRY / PF_LUSH
+    const PAINTED_FIELDS_GLSL = `
+        float pfHue(vec2 gp) { return sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5; }
+        float pfStep(vec2 gp) {
+            vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+            pq += (vec2(gdNoise(gp * 0.017 + 31.0), gdNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
+            float pn = gdNoise(pq * 0.045) * 0.62 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
+            return smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+        }
+        vec2 pfRough(vec2 gp) {
+            vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
+            rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
+            float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
+            return vec2(smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45,
+                        smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45);
+        }
+        const vec3 PF_DRY = vec3(1.22, 1.13, 0.76);
+        const vec3 PF_LUSH = vec3(0.78, 0.88, 0.94);
+    `;
+    if (typeof window !== 'undefined') window.PAINTED_FIELDS_GLSL = PAINTED_FIELDS_GLSL;
+
     // ─── Grass cards: 2D tufts on crossed quads in a ring around the camera ─────────────
     // Each card is two crossed quads showing a painted tuft from grass/tuft-atlas.webp (rendered in Blender, see TUFT_URL;
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
@@ -138,6 +165,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
+        varying float vRough;     // 1 on the rough (iClass 0): its tufts in the softer painted look (SOFT ROUGH)
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gdNoise(vec2 p) {
@@ -145,6 +173,7 @@
             vec2 u = f * f * (3.0 - 2.0 * f);
             return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
         }
+        ${PAINTED_FIELDS_GLSL}
         void main() {
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
@@ -200,19 +229,23 @@
             float fesN = gdNoise(iBase.xz * 0.09) * 0.6 + gdNoise(iBase.xz * 0.31 + 7.0) * 0.4;
             float fesDry = isFes * uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
             vFesDry = fesDry;
+            vRough = iClass < 0.5 ? 1.0 : 0.0;
             // (a very dark palette colour, as the cold desert's night-blue, all the more: it would read as grey under the gold)
             float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(base, vec3(0.299, 0.587, 0.114))));
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
-            float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
+            float hue = pfHue(iBase.xz);
             vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
             vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
-            float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
-            float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
-            g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            // (PAINTED FIELDS, shared with the ground: the same fields, steps and amplitude, and the rough's dry and lush patches in
+            // the rough and deep rough, half in the semi, as the ground's PAINTED ROUGH; the fescue and the waste have their own)
+            g *= 1.0 + pfStep(iBase.xz) * 0.055 * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            vec2 rT = pfRough(iBase.xz) * (iClass < 1.5 ? 1.0 : (iClass < 2.5 ? 0.5 : 0.0));
+            g = mix(g, g * PF_DRY, rT.x);
+            g = mix(g, g * PF_LUSH, rT.y);
             g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
@@ -241,6 +274,7 @@
         uniform vec4 uToonLit;     // the painted light's colour by the time of day (arcade.html, THE PAINTED LIGHT'S COLOUR)
         uniform vec3 uToonShade;
         varying float vFesDry;
+        varying float vRough;
         varying float vGust;
         varying vec3 vCol;
         varying vec3 vGround;
@@ -273,8 +307,12 @@
                 // PAINTED: the foot of the tuft is the ground's own colour, lit as the ground is (the same light steps, the same cool
                 // shade, the same slope light, the trees' shadows), so where a tuft starts cannot be seen; up the blades the painted tone
                 // steps, a little lighter, come in, and the ink and the straw only on the upper part: mainly the tips read
-                float up = smoothstep(0.04, 0.5, vT);
-                vec3 tip = vCol * mix(0.92, 1.32, a.r);
+                // SOFT ROUGH (2026-12): in the rough a hundred tufts should read as one soft mat, the blades showing mainly at their
+                // outline against what is behind them: the ground's colour up to 60 % of the blade (50 % elsewhere), the tone steps
+                // 0.96-1.12 (0.92-1.32), a faint ink (0.15 of 0.75) and a gentler gust sheen (8 % of 24 %). Deep rough, semi and fescue
+                // keep their look.
+                float up = smoothstep(0.04, mix(0.5, 0.6, vRough), vT);
+                vec3 tip = vCol * mix(mix(0.92, 0.96, vRough), mix(1.32, 1.12, vRough), a.r);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
@@ -283,10 +321,10 @@
                 float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
-                float inkW = a.b * 0.75 * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                float inkW = a.b * mix(0.75, 0.15, vRough) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
-                tip *= 1.0 + vGust * 0.24 * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
-                tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
+                tip *= 1.0 + vGust * mix(0.24, 0.08, vRough) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * mix(0.5, 0.17, vRough) * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
@@ -979,7 +1017,7 @@
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
-                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
+                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], c === 1 ? 0.94 + rnd(k * 7 + 5) * 0.1 : 0.85 + rnd(k * 7 + 5) * 0.25);   // the rough's tufts close in shade (SOFT ROUGH): 0.94-1.04, not 0.82-1.07
                 klass.push(c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
