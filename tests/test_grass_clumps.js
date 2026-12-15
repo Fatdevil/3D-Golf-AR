@@ -45,7 +45,7 @@ check('painted deep and links use their own classes', vert.includes('deep = pain
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
   vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
 check('tall grass only softens across the ball sight line', vert.includes('(deep || links) && uBallT.z > 0.5') &&
-  frag.includes('length(vMeadow.yzw)') && s.includes('uBallCenter.value.copy(bm.position)'));
+  frag.includes('length(vMeadow.yzw)') && s.includes('uBallCenter: { value: new THREE.Vector3() }') && s.includes('uBallCenter.value.copy(bm.position)'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');
