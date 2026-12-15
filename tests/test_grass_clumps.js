@@ -24,6 +24,9 @@ check('only ordinary rough cards get soft tips', vert.includes('vSoft = softCard
   frag.includes('mix(0.75, 0.15, vSoft)') && frag.includes('mix(0.96, 1.12, a.r)'));
 check('only ordinary rough in play gets quieter marks', html.includes('softGround && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
   html.includes('st * markStrength - 0.03') && html.includes('0.07 * markStrength + 0.015'));
+check('only ordinary painted rough fades into the rendered ground without cutting holes in the canvas',
+  frag.includes('float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft)') && frag.includes(', coverage);') &&
+  s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 const vm = require('vm');
 const paint = s.slice(s.indexOf('const roughPaint ='), s.indexOf('const CARD_VERT ='));
 for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true]]) {

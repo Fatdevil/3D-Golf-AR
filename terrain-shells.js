@@ -321,7 +321,10 @@
                 float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
                 vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
+                // A root on a dark edge or slope can never exactly predict the pixel behind it.
+                // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
+                float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft);
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
@@ -1064,6 +1067,11 @@
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
                     vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, side: THREE.DoubleSide,
+                    // Still in the depth-writing opaque pass (order 121, after the ground). Source-over alpha
+                    // keeps the canvas opaque over terrain even when the colour at a root is nearly transparent.
+                    blending: roughPaint === 'a' ? THREE.NoBlending : THREE.CustomBlending,
+                    blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+                    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
                     defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
                 });
             }
