@@ -8,6 +8,7 @@
 //   puttgame  the game's putting camera (2.5 m behind the ball, 0.4 m up) for the same 6 m putt
 //   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
 //             slope grid (cycleGreenSlopeMode GRID)
+// LOCK_SKY=1 freezes cloud drift and the ground shadow offset. SHOTS_ONLY=1 skips the frame benchmarks.
 // SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
@@ -29,6 +30,8 @@ const C = require('./common.js');
   const page = B.page;
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
   await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForFunction(() => typeof courseHoles !== 'undefined' && courseHoles[0] && courseHoles[0].flag &&
+    window.placedTrees && window.placedTrees.some(t => t.type === 'toon_oak'), null, { timeout: 150000 });
   await page.waitForTimeout(9000);
   // locked: noon, clear, no wind, builder overlays off, the play look of the ground (uPlayMode), the UI hidden
   const setup = await page.evaluate(async function () {
@@ -52,6 +55,19 @@ const C = require('./common.js');
       let x = 0, z = 0; b.points.forEach(function (p) { x += p.x; z += p.z; }); return { x: x / b.points.length, z: z / b.points.length };
     }).sort(function (a, b) { return Math.hypot(a.x - h.flag.x, a.z - h.flag.z) - Math.hypot(b.x - h.flag.x, b.z - h.flag.z); });
     return { tee: tee, aim: h.aimPoint || null, flag: h.flag, tree: tree ? { x: tree.x, z: tree.z } : null, bunker: bks[0] || null, toon: window.toonWorldUniform && window.toonWorldUniform.value };
+  });
+  // Zero wind still moves clouds at 3 m/s. Lock both layers for reproducible palette comparisons.
+  if (process.env.LOCK_SKY === '1') await page.evaluate(function () {
+    const clouds = scene.getObjectByName('paintedClouds');
+    if (!clouds) throw new Error('Missing reference clouds');
+    clouds.onBeforeRender = function () { clouds.material.uniforms.uTime.value = 0; };
+    const sync = window.syncCloudShadows;
+    window.syncCloudShadows = function () {
+      sync();
+      const v = window.terrainShaderUniforms.uCloudSh.value;
+      v.x = v.y = 0;
+    };
+    window.syncCloudShadows();
   });
   const T = setup.tee, F = setup.flag, TR = setup.tree;
   const dx = F.x - T.x, dz = F.z - T.z, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
@@ -93,7 +109,8 @@ const C = require('./common.js');
       } else if (window.__refBall) window.__refBall.visible = false;
     }, v);
     await page.waitForTimeout(4500);
-    await page.screenshot({ path: path.join(out, label + '_' + k + '.png') });
+    await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
+    if (process.env.SHOTS_ONLY === '1') continue;
     // renderer.info resets on every render call and the last one is the post pass (2 triangles): sum the whole frame instead
     stats[k] = await page.evaluate(async function () {
       const sh = window._terrainShells; let tufts = 0, fl = 0;
@@ -109,7 +126,7 @@ const C = require('./common.js');
     });
   }
   // the camera along the rough, 40 m in 4 s at a golfer's height: the frame times
-  const move = await page.evaluate(async function (p) {
+  const move = process.env.SHOTS_ONLY === '1' ? null : await page.evaluate(async function (p) {
     const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object, times = [];
     let last = performance.now();
     const t0 = last;
@@ -127,7 +144,7 @@ const C = require('./common.js');
     const q = function (f) { return Math.round(times[Math.min(times.length - 1, Math.floor(times.length * f))]); };
     return { frames: times.length, median: q(0.5), p95: q(0.95), worst: Math.round(times[times.length - 1]) };
   }, { T: T, ux: ux, uz: uz });
-  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();

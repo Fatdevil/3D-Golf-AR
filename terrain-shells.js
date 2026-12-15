@@ -216,6 +216,8 @@
             g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
+            // Match the painted ground's softer greens, including half strength in the semi.
+            if (iClass < 2.5) vGround = mix(vGround, vec3(gl), 0.17 * (1.0 - 0.5 * isSemi));
             if (iClass > 2.5 && iClass < 3.5) vGround = uWasteGround;
             vRootW = iBase + vec3(0.0, 0.2, 0.0);
             vNrm = normalize(vec3(-iNorm.x, 1.0, -iNorm.y));
