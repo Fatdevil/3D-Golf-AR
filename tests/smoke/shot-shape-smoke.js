@@ -157,25 +157,26 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     return { ctx: ctx, page: page, errors: errors };
   }
   const shot = function (page, name) { return SHOTS ? page.screenshot({ path: path.join(SHOTS, name) }) : null; };
-  // A pick in the menu's input picker. Right after test mode starts, the desktop page draws the course on the software renderer, and a
-  // mouse click waits on a dozen or more of its frames (stable, then move / down / up, each acknowledged by the renderer): on a CI
-  // runner that went past 30 s now and then. So the click is dispatched to the button, after checking that a real click would land
-  // on it (it is shown and, scrolled into view, on top at its centre), which is what the mouse click proved.
-  const pickInput = async function (page, mode) {
-    const hit = await page.evaluate(function (m) {
-      const b = document.querySelector('#hb-input-mode .input-btn[data-input="' + m + '"]');
-      if (!b) return 'no button';
-      if (getComputedStyle(b).display === 'none') return 'hidden';
-      b.scrollIntoView({ block: 'center', inline: 'center' });   // the menu scrolls: as the mouse click, bring the button into view first
+  // A mouse click on a button right after test mode starts, on the desktop page. The page then draws the course on the software renderer,
+  // and page.click waits on a dozen or more of its frames (stable, scroll, then move / down / up, then scheduled navigations): on a CI
+  // runner that went past its 30 s now and then. This checks what page.click checks (shown, scrolled into view, on top at its centre)
+  // in one step, then clicks there with the real mouse (so focus moves as for a person), which has no time limit of its own.
+  const mouseClick = async function (page, selector) {
+    const at = await page.evaluate(function (sel) {
+      const b = document.querySelector(sel);
+      if (!b) return { err: 'no element' };
+      if (getComputedStyle(b).display === 'none') return { err: 'hidden' };
+      b.scrollIntoView({ block: 'center', inline: 'center' });
       const r = b.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return 'hidden';
-      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (top !== b && !b.contains(top)) return 'covered by ' + (top ? top.tagName + '#' + top.id + '.' + top.className : 'nothing');
-      b.click();
-      return null;
-    }, mode);
-    if (hit) throw new Error('input picker: the ' + mode + ' button cannot be clicked: ' + hit);
+      if (r.width <= 0 || r.height <= 0) return { err: 'hidden' };
+      const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+      if (top !== b && !b.contains(top)) return { err: 'covered by ' + (top ? top.tagName + '#' + top.id + '.' + top.className : 'nothing') };
+      return { x: x, y: y };
+    }, selector);
+    if (at.err) throw new Error(selector + ' cannot be clicked: ' + at.err);
+    await page.mouse.click(at.x, at.y);
   };
+  const pickInput = function (page, mode) { return mouseClick(page, '#hb-input-mode .input-btn[data-input="' + mode + '"]'); };
 
   // ---- the shape row must be visible, tappable and fit on the screen ----
   async function shapeRow(page, selector, minHeight) {
@@ -396,7 +397,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     check('desktop: Space / Enter behind the scorecard dialog do not touch the swing', behind === false);
     // a held firing key does not skip the flight
     await page.evaluate(function () { window.__skips = 0; const f = window.skipFlight; window.skipFlight = function () { window.__skips++; return f.apply(this, arguments); }; });
-    await page.click('#club-selector .club-btn[data-club="I7"]');   // the focus stays on the clicked club button
+    await mouseClick(page, '#club-selector .club-btn[data-club="I7"]');   // the focus stays on the clicked club button
     await page.keyboard.press('Space');      // start
     check('desktop: Space starts the swing even when the last thing clicked was a club button (mouse focus is not keyboard focus)', await overlay() === true);
     await page.keyboard.press('Space');      // lock the power
