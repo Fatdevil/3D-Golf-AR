@@ -1,0 +1,47 @@
+name: Rough paint comparison
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - terrain-shells.js
+      - tools/reference-hole/shoot.js
+      - .github/workflows/rough-paint.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-painted-field'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        level: [HIGH, ULTRA]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix tests install --no-audit --no-fund
+      - run: npx --prefix tests playwright-core install --with-deps chromium
+      - name: Compare original, softer cards and softer ground
+        env:
+          REF: REFHOLE2
+          VIEWS: teegame,approach,oak,roughEdge,roughBall,roughOak
+          ROUGH_LEVEL: ${{ matrix.level }}
+          ROUGH_VIEWS: '1'
+          SHOTS_ONLY: '1'
+          LOCK_SKY: '1'
+        run: |
+          for variant in a b c; do
+            node tools/reference-hole/shoot.js photos "$variant" "&roughPaint=$variant"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rough-paint-${{ matrix.level }}
+          path: photos/
+          retention-days: 7

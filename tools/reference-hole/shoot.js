@@ -28,6 +28,7 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
+  if (process.env.ROUGH_VIEWS === '1') page.on('console', m => { if (m.type() === 'error' && /shader error|VALIDATE_STATUS|shader failed/i.test(m.text())) B.errors.push(m.text().slice(0, 800)); });
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
   await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => typeof courseHoles !== 'undefined' && courseHoles[0] && courseHoles[0].flag &&
@@ -91,6 +92,27 @@ const C = require('./common.js');
     bunkerclose: setup.bunker ? { cam: [setup.bunker.x - ux * 5, 1.7, setup.bunker.z - uz * 5], look: [setup.bunker.x, setup.bunker.z] } : null,
     bunkerhigh: setup.bunker ? { cam: [setup.bunker.x - ux * 16 + uz * 8, 14, setup.bunker.z - uz * 16 - ux * 8], look: [setup.bunker.x, setup.bunker.z] } : null
   };
+  // Opt in to close views for the rough paint comparison. Find the first rough cell on
+  // the right of the playing line so a change of fairway width cannot move the ball onto the short grass.
+  if (process.env.ROUGH_VIEWS === '1') {
+    const edge = await page.evaluate(function ({ T, ux, uz, level }) {
+      const sh = window._terrainShells;
+      sh.setCardCap(null);
+      sh.setCardQuality('HIGH');
+      sh.setUltra(level === 'ULTRA');
+      const scale = 1024 / (window.TERRAIN_SIZE || 600);
+      for (let d = 0; d < 60; d += 0.25) {
+        const x = T.x + ux * 85 - uz * d, z = T.z + uz * 85 + ux * d;
+        const i = Math.floor(512 + x * scale), j = Math.floor(512 + z * scale);
+        if (sh._cls[j * 1024 + i] === 1) return d;
+      }
+      throw new Error('No rough found at 85 m');
+    }, { T, ux, uz, level: process.env.ROUGH_LEVEL });
+    const low = at(82, edge - 0.6), ball = at(85, edge + 1);
+    V.roughEdge = { cam: [low[0], 0.35, low[1]], look: at(92, edge + 1) };
+    V.roughBall = { cam: [ball[0] - ux * 1.6, 0.55, ball[1] - uz * 1.6], look: ball, ball, useGameBall: true };
+    if (TR) V.roughOak = { cam: [TR.x - ux * 5, 0.65, TR.z - uz * 5], look: [TR.x, TR.z], lookY: 0.45 };
+  }
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
   for (const k of Object.keys(V)) {
@@ -103,16 +125,28 @@ const C = require('./common.js');
       if (typeof window.cycleGreenSlopeMode === 'function') window.cycleGreenSlopeMode(v.grid ? 'GRID' : 'OFF');
       ctl.target.set(v.look[0], gh(v.look[0], v.look[1]) + (v.lookY || 0), v.look[1]); ctl.update();
       // the putt view's ball: a white ball on the green, 6 m short of the hole
-      if (v.ball) {
+      if (v.useGameBall) {
+        const b = window.ballMesh;
+        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + b.geometry.parameters.radius, v.ball[1]);
+        b.visible = true;
+        window.__roughBall = b;
+      } else if (window.__roughBall) window.__roughBall.visible = false;
+      if (v.ball && !v.useGameBall) {
         if (!window.__refBall) { window.__refBall = new THREE.Mesh(new THREE.SphereGeometry(0.0214, 24, 16), new THREE.MeshLambertMaterial({ color: 0xffffff })); scene.add(window.__refBall); }
         window.__refBall.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + 0.0214, v.ball[1]); window.__refBall.visible = true;
       } else if (window.__refBall) window.__refBall.visible = false;
     }, v);
     await page.waitForTimeout(4500);
+    if (process.env.ROUGH_VIEWS === '1') {
+      stats[k] = await page.evaluate(() => {
+        const sh = window._terrainShells;
+        return { level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex };
+      });
+    }
     await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
     if (process.env.SHOTS_ONLY === '1') continue;
     // renderer.info resets on every render call and the last one is the post pass (2 triangles): sum the whole frame instead
-    stats[k] = await page.evaluate(async function () {
+    Object.assign(stats[k] ||= {}, await page.evaluate(async function () {
       const sh = window._terrainShells; let tufts = 0, fl = 0;
       if (sh) { for (const c of sh.cards.values()) tufts += c.count || 0; if (sh.flowers) for (const c of sh.flowers.values()) fl += c.count || 0; }
       const info = renderer.info;
@@ -123,7 +157,7 @@ const C = require('./common.js');
       const tri = Math.round(info.render.triangles / 10), calls = Math.round(info.render.calls / 10);
       info.autoReset = true;
       return { triangles: tri, calls: calls, tufts: tufts, flowers: fl };
-    });
+    }));
   }
   // the camera along the rough, 40 m in 4 s at a golfer's height: the frame times
   const move = process.env.SHOTS_ONLY === '1' ? null : await page.evaluate(async function (p) {
@@ -148,4 +182,6 @@ const C = require('./common.js');
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
+  if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
+      Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;
 })();
