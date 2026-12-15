@@ -81,8 +81,16 @@ function check(name, ok, detail) {
   console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (detail ? '  ' + detail : ''));
 }
 
+// the time a click or a wait may take on CI's software renderer; the page's own timers (the 500 ms build cooldown, the tips card's
+// 1 s check) run late there too. Waits on page state poll on a timer, not on frames, since frames are what is slow.
+const SLOW_MS = 90000;
+const POLL = { polling: 100, timeout: SLOW_MS };
+
 async function setupContext(browser, viewport, extraOpts) {
   const ctx = await browser.newContext(Object.assign({ viewport: viewport, serviceWorkers: 'block' }, extraOpts || {}));
+  // CI draws the 3D scene in software: a frame can take seconds, and a click waits for the button to stand still over two frames
+  // (Playwright's "stable"), so the 30 s default ran out on the first rail click (main, run 48496800434). Slow, not wrong.
+  ctx.setDefaultTimeout(SLOW_MS);
   await ctx.addInitScript(function () {
     // half resolution: CI draws in software, where a frame's cost is its pixels (arcade.html golf_test_pixel_cap)
     try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {}
@@ -650,7 +658,7 @@ async function setupContext(browser, viewport, extraOpts) {
   await page.mouse.move(740, 220);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
   await page.mouse.click(740, 220);
-  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 });   // the aim click starts the build cooldown
+  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, POLL);   // the aim click starts the build cooldown
   const teeAim2 = await page.evaluate(function (boxesBefore) {
     const h = courseHoles[currentHoleIndex];
     // setting the aim point builds the tee box the builder asked for: no second press of Create Tee Box
@@ -730,7 +738,7 @@ async function setupContext(browser, viewport, extraOpts) {
     camera.updateMatrixWorld(true);
   });
   // the tee box built above started the 500ms build cooldown; timers run late under the software renderer
-  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 });
+  await page.waitForFunction(function () { return !window._smartBuildCooldown; }, null, POLL);
   await page.mouse.click(560, 560);
   await page.mouse.click(660, 560);
   await page.waitForTimeout(200);
@@ -926,7 +934,7 @@ async function setupContext(browser, viewport, extraOpts) {
       };
     });
   };
-  const noCooldown = function () { return apage.waitForFunction(function () { return !window._smartBuildCooldown; }, null, { timeout: 10000 }); };
+  const noCooldown = function () { return apage.waitForFunction(function () { return !window._smartBuildCooldown; }, null, POLL); };
   // the build buttons pulse when ready, so they are clicked at their centre with the mouse (a real click, no wait for "stable")
   const clickCentre = async function (sel) {
     const c = await apage.evaluate(function (q) {
@@ -1325,7 +1333,7 @@ async function setupContext(browser, viewport, extraOpts) {
   await cpage.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
   await cpage.waitForTimeout(1500);
   // the first time in the builder: a card at the top of the dock with the keys that matter, closed once and gone for good
-  const tipsShown = await cpage.waitForSelector('#builder-tips-card', { timeout: 15000 }).then(function () { return true; }, function () { return false; });
+  const tipsShown = await cpage.waitForSelector('#builder-tips-card', { timeout: SLOW_MS }).then(function () { return true; }, function () { return false; });
   const tips = await cpage.evaluate(function () {
     const card = document.getElementById('builder-tips-card');
     if (!card) return null;
