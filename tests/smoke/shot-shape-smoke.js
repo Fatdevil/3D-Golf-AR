@@ -157,6 +157,23 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     return { ctx: ctx, page: page, errors: errors };
   }
   const shot = function (page, name) { return SHOTS ? page.screenshot({ path: path.join(SHOTS, name) }) : null; };
+  // A pick in the menu's input picker. Right after test mode starts, the desktop page draws the course on the software renderer, and a
+  // mouse click waits on a dozen or more of its frames (stable, then move / down / up, each acknowledged by the renderer): on a CI
+  // runner that went past 30 s now and then. So the click is dispatched to the button, after checking that a real click would land
+  // on it (it is shown and on top at its centre), which is what the mouse click proved.
+  const pickInput = async function (page, mode) {
+    const hit = await page.evaluate(function (m) {
+      const b = document.querySelector('#hb-input-mode .input-btn[data-input="' + m + '"]');
+      if (!b) return 'no button';
+      const r = b.getBoundingClientRect();
+      if (getComputedStyle(b).display === 'none' || r.width <= 0 || r.height <= 0) return 'hidden';
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (top !== b && !b.contains(top)) return 'covered by ' + (top ? top.tagName + '#' + top.id + '.' + top.className : 'nothing');
+      b.click();
+      return null;
+    }, mode);
+    if (hit) throw new Error('input picker: the ' + mode + ' button cannot be clicked: ' + hit);
+  };
 
   // ---- the shape row must be visible, tappable and fit on the screen ----
   async function shapeRow(page, selector, minHeight) {
@@ -308,7 +325,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { toggleHamburgerMenu(); });
     st = await state();
     check('the menu shows the input picker outside build mode', st.pick, JSON.stringify(st));
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     st = await state();
     check('Swing: the swing circle UI is on (clubs, shapes) and the numbers are hidden', st.mode === 'SWING' && st.swing && st.clubs && st.shapes && !st.numbers && st.saved === 'SWING', JSON.stringify(st));
     await shot(page, 'desktop_swing.png');
@@ -319,7 +336,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const kb = await page.evaluate(function () { return { overlay: document.getElementById('swing-overlay').classList.contains('active'), shape: SwingEngine.getShotShape() }; });
     check('desktop: Space starts the swing and "," has picked the draw', kb.overlay === true && kb.shape === -1, JSON.stringify(kb));
     await page.evaluate(function () { const m = document.getElementById('hamburger-menu'); if (m && !m.classList.contains('open')) toggleHamburgerMenu(); });   // the menu is open again for the picker clicks below
-    await page.click('#hb-input-mode .input-btn[data-input="LM"]');
+    await pickInput(page, 'LM');
     st = await state();
     check('Launch monitor: no controls on the screen (neither swing UI nor numbers)', st.mode === 'LM' && !st.swing && !st.clubs && !st.numbers && st.saved === 'LM', JSON.stringify(st));
     const labBtn = function () { return page.evaluate(function () { const b = document.querySelector('#hb-input-mode .input-btn[data-input="NUMBERS"]'); return !!b && getComputedStyle(b).display !== 'none'; }); };
@@ -327,7 +344,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     // the switch (?lab=1 keeps golfos_lab): the lab button shows in test mode
     await page.evaluate(function () { localStorage.setItem('golfos_lab', '1'); SwingEngine.applyInputMode({ lab: true }); });
     check('with the switch the physics lab is in the menu (test mode)', await labBtn() === true);
-    await page.click('#hb-input-mode .input-btn[data-input="NUMBERS"]');
+    await pickInput(page, 'NUMBERS');
     st = await state();
     check('Physics lab: the typed values are back and the swing UI is off; the round-mode choice is untouched', st.mode === 'NUMBERS' && st.numbers && !st.swing && !st.clubs && st.saved === 'LM', JSON.stringify(st));
     const fields = await page.evaluate(function () { return { labels: Array.from(document.querySelectorAll('#manual-tools .mt-field span')).map(function (e) { return e.textContent; }), badge: !!document.querySelector('#manual-tools .lab-badge') }; });
@@ -365,7 +382,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { localStorage.removeItem('golfos_input_mode'); });
     await page.evaluate(ENTER_TEST);
     await page.evaluate(function () { toggleHamburgerMenu(); });
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     await page.evaluate(function () { toggleHamburgerMenu(); });
     const overlay = function () { return page.evaluate(function () { return document.getElementById('swing-overlay').classList.contains('active'); }); };
     // behind a dialog the keys belong to the dialog
@@ -400,7 +417,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { localStorage.removeItem('golfos_input_mode'); });
     await page.evaluate(ENTER_TEST);
     await page.evaluate(function () { toggleHamburgerMenu(); });
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     await page.evaluate(function () { toggleHamburgerMenu(); });
     const overlayOn = function () { return page.evaluate(function () { return document.getElementById('swing-overlay').classList.contains('active'); }); };
     const menuOpen = function () { return page.evaluate(function () { return document.getElementById('hamburger-menu').classList.contains('open'); }); };
