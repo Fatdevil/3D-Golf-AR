@@ -27,16 +27,16 @@ jobs:
           node-version: 22
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
-      - name: Compare original, softer cards and softer ground
+      - name: Compare soft ground with the brighter near layer
         env:
           REF: REFHOLE2
-          VIEWS: teegame,approach,oak,roughEdge,roughBall,roughOak
+          VIEWS: teegame,roughEdge,roughBall,roughOak
           ROUGH_LEVEL: ${{ matrix.level }}
           ROUGH_VIEWS: '1'
           SHOTS_ONLY: '1'
           LOCK_SKY: '1'
         run: |
-          for variant in a b c; do
+          for variant in c d; do
             node tools/reference-hole/shoot.js photos "$variant" "&roughPaint=$variant"
           done
       - uses: actions/upload-artifact@v4

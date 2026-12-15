@@ -29,9 +29,11 @@ check('only ordinary painted rough fades into the rendered ground without cuttin
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 const vm = require('vm');
 const paint = s.slice(s.indexOf('const roughPaint ='), s.indexOf('const CARD_VERT ='));
-for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true]]) {
+for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true]]) {
   const window = { location: { search } };
   vm.runInNewContext(paint, { window, URLSearchParams });
+  check('turf lift ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('roughLift = vec3(1.17, 1.18, 1.24)') ===
+    (search === '' || search === '?roughPaint=d'));
   check('paint mode ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('softCards = ' + cards) &&
     window.PAINTED_FIELD_GLSL.includes('softGround = ' + ground));
 }

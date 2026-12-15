@@ -140,7 +140,12 @@ const C = require('./common.js');
     if (process.env.ROUGH_VIEWS === '1') {
       stats[k] = await page.evaluate(() => {
         const sh = window._terrainShells;
-        return { level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex };
+        let nearTufts = 0, nearTiles = 0;
+        for (const [key, tile] of sh.cards) if (key < 0 && tile.count) {
+          nearTufts += tile.count;
+          nearTiles++;
+        }
+        return { level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex, nearTufts, nearTiles };
       });
     }
     await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
@@ -182,6 +187,9 @@ const C = require('./common.js');
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
+  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cd]/.test(extra)) {
+    if ((stats.roughBall.nearTufts > 0) !== extra.includes('roughPaint=d')) throw new Error('Unexpected near grass count at the ball');
+  }
   if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
       Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;
 })();

@@ -110,7 +110,12 @@
     // that are built as the camera moves and dropped behind it. They bend with the wind.
     // Reference comparisons only, never persisted. A = original, B = soft cards, C = cards + calmer ground.
     const roughPaint = window.location ? new URLSearchParams(window.location.search).get('roughPaint') : null;
+    // D adds a lighter base and a short underlayer within walking distance. C remains the control.
+    const softTurf = !['a', 'b', 'c'].includes(roughPaint);
+    const TURF_RADIUS = 7.5;
+    const TURF_TILE = 6;
     const PAINTED_FIELD_GLSL = `
+        const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
         const bool softCards = ${roughPaint !== 'a'};
         const bool softGround = ${roughPaint !== 'a' && roughPaint !== 'b'};
         // Both shaders use world XZ in metres. Only the broad colour fields follow the card roots.
@@ -126,7 +131,7 @@
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
-        attribute float iClass;   // 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
+        attribute float iClass;   // -1 short near rough, 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
         attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
         uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
@@ -185,7 +190,16 @@
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
             if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
-            vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
+            // The near layer is rooted in world space. Shrink the same tuft as it leaves
+            // the inner circle, before its tile is recycled. Keep the shot line open.
+            float width = 1.2;
+            if (iClass < -0.5) {
+                float d = distance(cameraPosition, iBase);
+                if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS}, d);
+                width = 2.25;
+            }
+            vec3 l = vec3(position.x, t, position.z) * vec3(h * width, h, h * width);
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
             float bend = windLean(iBase.xz) * t * t * h;
@@ -229,6 +243,7 @@
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
             vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
             if (vSoft > 0.5) {
+                g *= roughLift;
                 g *= 1.0 + paintedField(iBase.xz) * 0.055 * 2.0 - uSward * 0.03;
             } else {
                 float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
@@ -412,7 +427,7 @@
         return '#8d9a52';
     }
     // The rough's style. 'sward' (the default): a real course's rough is an even carpet of longer grass, not clumps on a smooth floor. So
-    // no tufts on semi-rough (the first cut) or inside the rough; the ground shader gives the rough a fine painted grain (uRoughSward), and a
+    // semi-rough stays clear. The ground carries a painted grain with short tufts in the foreground on High and Ultra. A
     // dense row of low clumps stands along the rough's edge (next to fairway, semi-rough, green, sand), so the rough reads as standing a
     // little higher than the short grass beside it. The deep rough keeps its tufts (a course's natural areas are tussocky).
     // 'tufts': the tufts scattered over rough and semi-rough as before. ?rough=tufts / ?rough=sward (remembered in golf_rough_style).
@@ -943,14 +958,15 @@
         }
 
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
-        _buildCardChunk(ix, iz, preset) {
+        _buildCardChunk(ix, iz, preset, near = false) {
+            const size = near ? TURF_TILE : CARD_CHUNK;
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
             const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight, WASTE_HEIGHT, this.deepHeight * LINKS_HEIGHT];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
             const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward', RS = roughFor(this.cardLevel());
-            // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
+            // The near layer only fills ordinary rough. The normal grid owns the edges and taller clumps.
             const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
             const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
             const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0, wasteA, linksA]
@@ -971,28 +987,30 @@
                 return false;
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
-            const tries = Math.round(preset.density * maxA * CARD_CHUNK * CARD_CHUNK);
-            const x0 = ix * CARD_CHUNK - half, z0 = iz * CARD_CHUNK - half;
-            const ck = ix * 4099 + iz;
+            // Near tiles only sample ordinary rough. Bound the work even at 600% density.
+            const density = near ? Math.min(20, preset.density * 4 * r) : preset.density * maxA;
+            const tries = Math.round(density * size * size);
+            const x0 = ix * size - half, z0 = iz * size - half;
+            const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [], klass = [], nrm = [];
-            const rocks = this._rockDiscs(x0, z0, CARD_CHUNK);
+            const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
-                const wx = x0 + rnd(k * 7) * CARD_CHUNK, wz = z0 + rnd(k * 7 + 1) * CARD_CHUNK;
+                const wx = x0 + rnd(k * 7) * size, wz = z0 + rnd(k * 7 + 1) * size;
                 if (rocks.length && inRock(wx, wz)) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
-                if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
-                let lip = false, fill = false;
+                if (near ? c !== 1 : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
                     const heart = Math.min(1, Math.max(0, (clusterNoise(wx * 0.45 + 31, wz * 0.45 - 17) - WASTE_PATCH) / 0.1));
                     if (rnd(k * 7 + 6) * maxA / Math.max(wasteA, 1e-6) >= WASTE_LONE / WASTE_DENSITY + heart) continue;
                 }
-                if (sward && c === 1) {
+                if (!near && sward && c === 1) {
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
@@ -1002,13 +1020,14 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                const scale = near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
-                klass.push(c - 1);
+                klass.push(near ? -1 : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
@@ -1028,7 +1047,7 @@
             geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
             geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
             geo.instanceCount = count;
-            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + CARD_CHUNK / 2, (minY + maxY) / 2, z0 + CARD_CHUNK / 2), CARD_CHUNK * 0.71 + (maxY - minY) + maxH * 1.5 * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
+            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2), size * 0.71 + (maxY - minY) + maxH * (near ? 2.5 : 1.5) * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
             const mesh = new THREE.Mesh(geo, this._cardMat);
             mesh.frustumCulled = true;
             mesh.renderOrder = 121;
@@ -1104,6 +1123,26 @@
                 keep.add(key);
                 if (!this.cards.has(key)) want.push({ i: i, j: j, key: key, d: d });
             }
+            // Negative keys keep the two grids independent while sharing disposal, rock
+            // exclusion, height sampling and the material. No new tiles on LOW or MED.
+            const near = [];
+            if (softTurf && !ROUGH_FORCE && this.roughStyle === 'sward' && this.cardTune.rough.amount > 0 &&
+                this._cardMat.uniforms.uToonWorld.value > 0.5 && preset.density >= CARDS.HIGH.density &&
+                !/MOON/.test(String(window.ACTIVE_BIOME || ''))) {
+                const n = Math.ceil(world / TURF_TILE), x = cp.x + half, z = cp.z + half;
+                const reachNear = TURF_RADIUS + TURF_TILE * Math.SQRT1_2;
+                for (let i = Math.max(0, Math.floor((x - reachNear) / TURF_TILE)); i < n && i * TURF_TILE <= x + reachNear; i++) {
+                    for (let j = Math.max(0, Math.floor((z - reachNear) / TURF_TILE)); j < n && j * TURF_TILE <= z + reachNear; j++) {
+                        const d = Math.hypot((i + 0.5) * TURF_TILE - x, (j + 0.5) * TURF_TILE - z);
+                        if (d > reachNear) continue;
+                        const key = -1 - i * n - j;
+                        keep.add(key);
+                        if (!this.cards.has(key)) near.push({ i, j, key, d });
+                    }
+                }
+            }
+            near.sort((a, b) => a.d - b.d);
+            for (const tile of near.slice(0, 2)) this.cards.set(tile.key, this._buildCardChunk(tile.i, tile.j, preset, true));
             for (const [key, c] of this.cards) if (!keep.has(key)) { this._dropCardChunk(c); this.cards.delete(key); }
             want.sort(function (a, b) { return a.d - b.d; });   // nearest first
             for (let k = 0; k < want.length && k < 2; k++) this.cards.set(want[k].key, this._buildCardChunk(want[k].i, want[k].j, preset));
