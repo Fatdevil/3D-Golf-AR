@@ -118,9 +118,15 @@
     const fullerGrass = meadow && roughPaint !== 'e';
     // G (a comparison, F is its control): the near layer grows round the ball, not the camera, while the ball lies still, and it
     // fills deep rough and the links fescue there too, not only the rough. In flight (or with no ball) it follows the camera, as F.
-    const ballTurf = fullerGrass && roughPaint === 'g';
+    const ballTurf = fullerGrass && (roughPaint === 'g' || roughPaint === 'h');
+    // H (G made stronger, a comparison): the patch's deep rough and fescue grow thick and tall close round the ball, as the ball may
+    // hide now (it sinks in, the lie marker shows where it is): more of them are built, and the shader keeps G's share of them from
+    // 3 m out but all of them within 1.2 m, at the class's own height there (G's lower fill further out)
+    const strongTurf = ballTurf && roughPaint === 'h';
     const TURF_RADIUS = 7.5;
-    const TURF_TALL_SHARE = 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
+    const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
+    const TURF_TALL_KEEP = 0.35 / 0.8;                 // H: the share of those kept away from the ball (G's 0.35 of all tries)
+    const TURF_TALL_NEAR = 0.95;                       // H: their height close to the ball, against a tuft of the class
     const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
     const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
@@ -222,7 +228,13 @@
                 if (iClass < -0.5) width = 2.25 + 0.32 * nearView;
                 // the patch's deep rough and fescue grow right up to the ball (it sinks into them, the lie marker shows it): none rooted
                 // inside the ball itself, full height from 0.35 m
-                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.08, 0.35, distance(iBase.xz, uBallT.xy));
+                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(${strongTurf ? '0.06, 0.28' : '0.08, 0.35'}, distance(iBase.xz, uBallT.xy));
+                if (${strongTurf} && turfPatch) {
+                    // H: thick and tall close round the resting ball, G's share and height further out (and with no ball at rest)
+                    float close = uTurfC.z > 0.5 ? 1.0 - smoothstep(1.2, 3.0, d) : 0.0;
+                    if (fract(iParam.y * 13.7) > mix(${TURF_TALL_KEEP.toFixed(4)}, 1.0, close)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                    h *= mix(1.0, ${(TURF_TALL_NEAR / TURF_TALL_SCALE).toFixed(4)}, close);
+                }
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
             // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
