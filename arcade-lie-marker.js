@@ -19,6 +19,36 @@
     const SINK = { 'DEEP ROUGH': 0.7, 'FESCUE': 0.42 };
     function sinkFor(surface) { return SINK[surface] ? SINK[surface] * BALL_DRAWN_R : 0; }
 
+    // The look, for a comparison (?markerStyle=, never stored): none = the flat UI sign and a flat dark wedge; b = the wedge painted as
+    // the world is (flat tone bands, a lit and a shaded side, an ink outline, a slightly uneven edge, a brush tip); c = b and the sign
+    // painted to go with it (an ink outline, two flat tone steps, a hand-cut corner, a flat offset shadow). The digits stay a crisp face.
+    const STYLE = (function () {
+        try { const v = new URLSearchParams(window.location.search).get('markerStyle'); return v === 'b' || v === 'c' ? v : null; } catch (e) { return null; }
+    })();
+    const PAINTED_WEDGE = STYLE === 'b' || STYLE === 'c';
+    const PAINTED_SIGN = STYLE === 'c';
+    // the slate of the sign: the painted wedge's lit and shaded bands and its ink (the darkest, as the grass's ink is its shade)
+    const INK = '#0b1220', LIT = '#334155', SHADE = '#1e293b';
+    const TIP = PAINTED_WEDGE ? 0.22 : 0;   // the wedge's width at the ball, as a share of its width at the sign (the brush's last touch)
+    const WEDGE_VERT = [
+        'varying vec2 vUv;',
+        'void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+    ].join('\n');
+    // u: across (0 left .. 1 right), v: along (0 at the ball .. 1 at the sign)
+    const WEDGE_FRAG = [
+        'uniform vec3 uLit; uniform vec3 uShade; uniform vec3 uInk;',
+        'varying vec2 vUv;',
+        'void main() {',
+        '    float wob = 0.05 * sin(vUv.y * 37.0) + 0.035 * sin(vUv.y * 91.0 + 1.3);   // a painted edge is not ruled',
+        '    float d = abs(vUv.x - 0.5) * 2.0 + wob;',
+        '    if (d > 1.0) discard;',
+        '    float ink = mix(0.42, 0.3, vUv.y);   // the outline: wider at the tip, where the brush runs out',
+        '    vec3 col = vUv.x < 0.5 + 0.06 * sin(vUv.y * 13.0) ? uLit : uShade;   // the lit side and the shaded side, split along it',
+        '    if (d > 1.0 - ink) col = uInk;',
+        '    gl_FragColor = vec4(col, 1.0);',
+        '}'
+    ].join('\n');
+
     // Whether the marker is up: in play (or a test round), the ball at rest in a tall lie, the camera aiming (not following a flight,
     // settling after a landing or flying over the hole) and no swing under way.
     function shouldShow(s) {
@@ -40,19 +70,30 @@
             el.id = 'lie-marker';
             el.setAttribute('aria-hidden', 'true');
             el.style.cssText = 'position:absolute; left:0; top:0; display:none; opacity:0; transition:opacity 0.25s; pointer-events:none; z-index:99;' +
-                'transform:translate(-50%, -100%); padding:4px 10px 3px; border-radius:6px; background:rgba(15,23,42,0.92);' +
-                'border:1px solid rgba(255,255,255,0.18); box-shadow:0 3px 8px rgba(0,0,0,0.45); font-family:Inter, sans-serif; white-space:nowrap;';
+                'transform:translate(-50%, -100%); padding:4px 10px 3px; font-family:Inter, sans-serif; white-space:nowrap;' +
+                (PAINTED_SIGN
+                    // two flat steps (no gradient), the ink round it, a corner cut by hand, a flat shadow under it as the world casts
+                    ? 'background:linear-gradient(' + LIT + ' 0 46%, ' + SHADE + ' 46% 100%); border:2px solid ' + INK + ';' +
+                      'border-radius:7px 10px 6px 9px / 9px 6px 10px 7px; box-shadow:2px 3px 0 rgba(11,18,32,0.55);'
+                    : 'border-radius:6px; background:rgba(15,23,42,0.92); border:1px solid rgba(255,255,255,0.18); box-shadow:0 3px 8px rgba(0,0,0,0.45);');
             numEl = document.createElement('span');
-            numEl.style.cssText = 'font-size:22px; font-weight:900; color:#4ade80; letter-spacing:0.3px;';
+            numEl.style.cssText = 'font-size:22px; font-weight:900; color:#4ade80; letter-spacing:0.3px;' + (PAINTED_SIGN ? 'text-shadow:0 2px 0 ' + INK + ';' : '');
             unitEl = document.createElement('span');
             unitEl.style.cssText = 'margin-left:3px; font-size:12px; font-weight:800; color:#e2e8f0;';
             el.appendChild(numEl); el.appendChild(unitEl);
             document.body.appendChild(el);
         }
         if (!mesh && scene && typeof THREE !== 'undefined') {
+            // a quad: 0, 1 the sign's end (left, right), 2, 3 the ball's end (left, right)
             const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-            mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide, fog: false }));
+            geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+            geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]), 2));
+            geo.setIndex([0, 2, 1, 1, 2, 3]);
+            const mat = PAINTED_WEDGE
+                ? new THREE.ShaderMaterial({ vertexShader: WEDGE_VERT, fragmentShader: WEDGE_FRAG, side: THREE.DoubleSide,
+                    uniforms: { uLit: { value: new THREE.Color(LIT) }, uShade: { value: new THREE.Color(SHADE) }, uInk: { value: new THREE.Color(INK) } } })
+                : new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide, fog: false });
+            mesh = new THREE.Mesh(geo, mat);
             mesh.frustumCulled = false;   // its corners move every frame
             mesh.renderOrder = 0;         // opaque, before the grass cards: the grass in front of the ball covers its lower end
             mesh.visible = false;
@@ -82,7 +123,8 @@
         const p = mesh.geometry.attributes.position.array;
         p[0] = top.x - across.x; p[1] = top.y - across.y; p[2] = top.z - across.z;
         p[3] = top.x + across.x; p[4] = top.y + across.y; p[5] = top.z + across.z;
-        p[6] = b.x; p[7] = b.y; p[8] = b.z;
+        p[6] = b.x - across.x * TIP; p[7] = b.y - across.y * TIP; p[8] = b.z - across.z * TIP;
+        p[9] = b.x + across.x * TIP; p[10] = b.y + across.y * TIP; p[11] = b.z + across.z * TIP;
         mesh.geometry.attributes.position.needsUpdate = true;
         // the sign sits on the wedge's top, on the screen (only in front of the camera)
         const sp = top.clone().project(camera);
@@ -97,5 +139,5 @@
         if (!shown) { shown = true; el.style.display = 'block'; void el.offsetWidth; el.style.opacity = '1'; }
     }
 
-    window.LieMarker = { update: update, shouldShow: shouldShow, signText: signText, sinkFor: sinkFor, SHOW_ON: SHOW_ON };
+    window.LieMarker = { update: update, shouldShow: shouldShow, signText: signText, sinkFor: sinkFor, SHOW_ON: SHOW_ON, STYLE: STYLE };
 })();

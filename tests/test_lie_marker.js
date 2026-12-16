@@ -28,11 +28,11 @@ function fakeDocument() {
 let THREE = null;
 try { THREE = require(path.join(__dirname, 'node_modules', 'three')); } catch (e) { /* the geometry checks are skipped */ }
 
-function load() {
+function load(search) {
   const added = [];
-  const window = { innerWidth: 1280, innerHeight: 720 };
+  const window = { innerWidth: 1280, innerHeight: 720, location: { search: search || '' } };
   const scene = { add: function (o) { added.push(o); } };
-  vm.runInNewContext(code, { window: window, document: fakeDocument(), THREE: THREE || undefined, Math: Math });
+  vm.runInNewContext(code, { window: window, document: fakeDocument(), THREE: THREE || undefined, Math: Math, URLSearchParams: URLSearchParams });
   return { M: window.LieMarker, scene: scene, added: added, window: window };
 }
 
@@ -55,7 +55,16 @@ if (THREE) {
   L.M.update(L.scene, cam, Object.assign({}, base, { ball: ball, flag: { x: 0, z: -120 }, useMeters: true }));
   const mesh = L.added[0], p = mesh && mesh.geometry.attributes.position.array;
   check('a wedge is put in the scene and shown', !!mesh && mesh.visible === true);
-  check('the wedge\'s tip is the ball', !!p && Math.abs(p[6] - ball.x) < 1e-6 && Math.abs(p[7] - ball.y) < 1e-6 && Math.abs(p[8] - ball.z) < 1e-6);
+  check('the wedge\'s tip is the ball (its two ball-end corners on it)', !!p && [6, 9].every(function (i) { return Math.abs(p[i] - ball.x) < 1e-6 && Math.abs(p[i + 1] - ball.y) < 1e-6 && Math.abs(p[i + 2] - ball.z) < 1e-6; }));
+  // the painted styles (?markerStyle=b / c): a shader with the lit, shaded and ink colours, a brush tip a little wide round the ball
+  const P = load('?markerStyle=c');
+  P.M.update(P.scene, cam, Object.assign({}, base, { ball: ball, flag: { x: 0, z: -120 }, useMeters: true }));
+  const pm = P.added[0], pp = pm && pm.geometry.attributes.position.array;
+  const tipW = pp ? Math.hypot(pp[6] - pp[9], pp[7] - pp[10], pp[8] - pp[11]) : 0, topW = pp ? Math.hypot(pp[0] - pp[3], pp[1] - pp[4], pp[2] - pp[5]) : 0;
+  check('painted: a shader wedge with a lit and a shaded side and ink, its tip a fifth of its top, centred on the ball',
+    P.M.STYLE === 'c' && !!pm && pm.material.type === 'ShaderMaterial' && !!pm.material.uniforms.uInk && Math.abs(tipW / topW - 0.22) < 0.01 &&
+    Math.abs((pp[6] + pp[9]) / 2 - ball.x) < 1e-6 && Math.abs((pp[8] + pp[11]) / 2 - ball.z) < 1e-6, JSON.stringify({ tipW: tipW, topW: topW }));
+  check('an unknown style is the plain one', load('?markerStyle=zz').M.STYLE === null && L.M.STYLE === null);
   const topX = (p[0] + p[3]) / 2, topY = (p[1] + p[4]) / 2;
   check('its top stands over the ball and leans to the left seen from the camera (off the shot line)', topY > ball.y + 0.5 && topX < -0.1, JSON.stringify({ topX: topX, topY: topY }));
   check('its top has a width, the tip none', Math.hypot(p[0] - p[3], p[1] - p[4], p[2] - p[5]) > 0.02);
