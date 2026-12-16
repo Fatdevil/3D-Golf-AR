@@ -64,8 +64,13 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const dialogs = [];
     page.on('dialog', function (d) { dialogs.push(d.message()); d.accept(); });
 
+    const guarded = [];
     const open = async function (q, ms) {
       await page.goto(BASE + '/arcade.html?' + q, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      // a new course over a draft with work the server does not have asks first (draft-guard.js); this test starts afresh, so it throws
+      // the draft away (the guard itself: builder-trust-smoke.js)
+      await page.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null, { timeout: 120000 });
+      if (await page.$('#draft-guard')) { guarded.push(q); await page.click('#draft-guard-drop'); }
       await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
       await wait(ms || 5000);
     };
@@ -357,7 +362,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await pool.query("DELETE FROM courses WHERE share_code = $1", [tag + '-F']);
 
     // Save & play on a new course saves the real draft (not a play copy): the working copy must learn its code
+    // (the published course above was left with an edit that is not published: the new course asks before it clears that)
     await open('autorun=new_build&template=blank&biome=GLOBAL', 4000);
+    check('a new course over the unpublished edit of a published course asks first', guarded.length === 1, JSON.stringify(guarded));
     await page.evaluate(function () { window.HoleGenerator.generate({ par: 4, seed: 7 }); document.getElementById('course-name-input').value = 'E2E Spela'; });
     await wait(2500);
     const sp = await page.evaluate(async function () { window._savingForPlay = true; const ok = await publishCourse({ isDraft: true, overwrite: false }); window._savingForPlay = false; const d = await ArcadeStorage.loadFullDraft('quick_draft'); return { ok: ok, code: currentEditCode, quick: d && d.edit_code }; });

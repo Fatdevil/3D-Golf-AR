@@ -373,6 +373,7 @@
         const plate = plateOf(course, plateNo);
         if (!plate) throw new Error('the course has no plate ' + plateNo);
         if (plate.error) throw new Error('plate ' + plateNo + ' could not be laid out (' + plate.error + ')');
+        const rev0 = root._editRev, untouched = root._editRevBase === rev0;   // nothing done to the plate before it is built
         if (!root.courseHoles || typeof root.executeSmartFairway !== 'function') throw new Error('the builder is not ready');
         const t0 = Date.now();
         const summary = { course: course.name, plate: plateNo, holes: [], water: 0, trees: 0, barriers: 0, roads: 0, failed: [], scenery: null };
@@ -430,7 +431,11 @@
         // a links course: its rough is fescue (after the land cover is set: its heath and scrub too)
         if (course.links) { try { summary.fescue = paintLinksFescue(plate, course.links); } catch (e) { if (root.console) console.warn('OSM import: the fescue was not painted', e); } }
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
-        if (typeof root.saveLevel === 'function') root.saveLevel();
+        // a change for the server and the next-step guide, as a direct save always was; but what is built here is the plate's starting
+        // point, not the builder's own work: the edit counter starts from here, so a new course over it does not ask (draft-guard.js)
+        if (typeof root._editRev === 'number') root._editRev++;
+        if (untouched && typeof root._editRev === 'number') root._editRevBase = root._editRev;
+        if (typeof root.saveLevel === 'function') root.saveLevel(false, true);
         if (typeof root.updateHoleMenu === 'function') root.updateHoleMenu(true);
         summary.ms = Date.now() - t0;
         root._osmImportSummary = summary;

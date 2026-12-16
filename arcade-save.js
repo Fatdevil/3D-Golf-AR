@@ -409,6 +409,9 @@
             is_range: !!window._isRangeMode,   // the working copy reopens as a range (see loadLevelBody)
             // changed since it was last sent to the server: a reload must still say "Sparad lokalt", not "Utkast online"
             server_dirty: !!window._serverDirty,
+            // the builder changed something (not only the template or a course opened as it was): a new course asks before it clears
+            // a copy that is edited and not on the server (draft-guard.js)
+            edited: !!window._draftEdited || (window._editRevBase !== undefined && (window._editRev || 0) > window._editRevBase),
             // the holes planned on the course map but not built yet (blueprint.js): they come back after a reload
             bp_plan: (window.HoleBlueprint && window.HoleBlueprint.snapshot) ? window.HoleBlueprint.snapshot() : null,
             name: (document.getElementById('course-name-input') && document.getElementById('course-name-input').value) || 'Quick Draft',

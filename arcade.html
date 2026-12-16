@@ -8313,7 +8313,10 @@
         window.panoramaName = null;
         let nameEl = document.getElementById('panorama-name');
         if(nameEl) nameEl.textContent = 'No panorama loaded';
-        if(courseHoles[currentHoleIndex]) {
+        // a change only when the hole had a panorama: switching to a hole without one (restorePanorama) clears the picture and saves
+        // nothing, so it does not count as an edit (it used to: publishing a collection's plate switches hole, and the plate counted as
+        // unsaved right after it was published)
+        if(courseHoles[currentHoleIndex] && courseHoles[currentHoleIndex].panorama) {
             delete courseHoles[currentHoleIndex].panorama;
             saveLevel();
         }
@@ -11099,14 +11102,15 @@
         }
     }
 </script>
-<script src="arcade-save.js?v=24"></script>
+<script src="draft-guard.js?v=1"></script>
+<script src="arcade-save.js?v=26"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=46"></script>
+<script src="arcade-load.js?v=47"></script>
 <script>
     
     let isFlying = false;
@@ -20306,14 +20310,14 @@ window.triggerExplosion = function(x, y, z) {
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=7"></script>
 <script src="hole-generator.js?v=35"></script>
-<script src="arcade-osm-import.js?v=10"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=8"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=9"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=27"></script>
 <script src="backdrop.js?v=21"></script>
-<script src="guide.js?v=18"></script>
+<script src="guide.js?v=19"></script>
 <script src="arcade-lm-bridge.js"></script>
 
 <script>

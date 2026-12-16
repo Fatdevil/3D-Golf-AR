@@ -219,7 +219,10 @@
             const src = await res.json();
             if (!(await waitForCourse(30000))) return;
             if (!ctx || ctx.slot !== place) return;
+            const rev0 = root._editRev, untouched = root._editRevBase === rev0;
             const done = inheritFrom(src);
+            // the surroundings taken over are the plate's starting point, not the builder's own work (draft-guard.js)
+            if (done && untouched) root._editRevBase = root._editRev;
             if (done) showInheritCard(done, place);
         } catch (e) { /* the plate starts from the page's own choices */ }
     }

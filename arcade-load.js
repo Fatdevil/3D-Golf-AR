@@ -818,6 +818,7 @@
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
         window._restoredServerDirty = undefined;
+        window._draftEdited = false;   // the working copy's own flag comes back with it (below); a new course or a server copy starts untouched
         window._bpKeep = null;   // a plan belongs to the course it was made on: only that course's working copy brings it back
         try {
             await loadLevelBody();
@@ -829,6 +830,8 @@
         if (window._loadedServerCopy) window._serverDirty = false;
         else if (window._restoredServerDirty !== undefined) window._serverDirty = window._restoredServerDirty;
         if (window.refreshSaveStatus) window.refreshSaveStatus();
+        // what loading itself counted is not an edit: from here on a change to the course marks the working copy as edited (arcade-save.js)
+        window._editRevBase = window._editRev || 0;
         if (startsNew && typeof saveLevel === 'function') saveLevel(true, true);
         window._levelLoadedAt = Date.now();   // the course is in place: what comes on top of it (collection-build.js) waits for this
     }
@@ -848,6 +851,9 @@
             // the ready practice range, played straight from the hub: built here and played, nothing saved on this device
             const practice = params.get('practice') === '1', playNow = practice && params.get('play') === '1';
             if (playNow) window._practiceOnly = true;
+            // the working copy on this device is cleared below: a draft with work the server does not have is offered first (draft-guard.js).
+            // Going on with it moves the page there and this never returns, so nothing below can clear or save over it.
+            if (!playNow && window.DraftGuard && !(await window.DraftGuard.allowNew())) return;
             if (typeof executeClear === 'function') executeClear();
             else ArcadeStorage.removeCustomLevel();
             
@@ -1164,6 +1170,8 @@
                         }
                         // what the server has: an older draft without the flag counts as changed (it may be), so it says "Sparad lokalt"
                         window._restoredServerDirty = fullDraft.server_dirty !== false;
+                        // whether the builder has done anything to it (an older copy without the flag: whether it has work in it)
+                        window._draftEdited = fullDraft.edited !== undefined ? !!fullDraft.edited : !!(window.DraftGuard && window.DraftGuard.hasWork(fullDraft));
                         // the holes planned on the course map but not built yet come back (blueprint.js checks them against the course)
                         const bp = fullDraft.bp_plan;
                         window._bpKeep = (bp && Array.isArray(bp.sketches) && bp.sketches.length && Array.isArray(bp.holes)) ? bp : null;
