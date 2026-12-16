@@ -143,7 +143,8 @@
         if (!host) return;
         const mode = typeof root.getAppMode === 'function' ? root.getAppMode() : 'BUILD';
         const overlay = document.getElementById('bp-overlay') || document.getElementById('bd-overlay');
-        host.style.display = (mode === 'BUILD' && !overlay && !isRange()) ? 'block' : 'none';
+        // not over the maps, a range, or the photos for the cover (arcade-save.js keeps the builder's chrome out of them)
+        host.style.display = (mode === 'BUILD' && !overlay && !isRange() && !root._captureChrome) ? 'block' : 'none';
         if (host.style.display === 'none') return;
         const list = steps(), next = nextStep(list);
         const sig = [hidden, listOpen, next.id, list.map(function (s) { return s.done + s.info; }).join('|'), root.getGolfLanguage ? root.getGolfLanguage() : ''].join('#');

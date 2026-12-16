@@ -4250,6 +4250,8 @@
                 <button class="pub-btn pub-btn-publish" onclick="publishCourse({ isDraft: false })"><span data-i18n="pub_publish">🌍 Publicera</span></button>
             </div>
 
+            <button type="button" onclick="startCaptureMode()" class="pub-btn pub-btn-share" style="margin-top:10px;"><span data-i18n="pub_photos">📸 Ta egna omslagsbilder (valfritt)</span></button>
+            <div id="pub-cover-note" style="margin-top:6px; color:#64748b; font-size:12px; text-align:center; min-height:16px;"></div>
             <div class="pub-divider"><span data-i18n="pub_offline">eller dela offline</span></div>
 
             <button onclick="exportCourseURL()" class="pub-btn pub-btn-share"><span data-i18n="pub_copy">🔗 Kopiera delningslänk</span></button>
@@ -4276,18 +4278,18 @@
             </div>
             <div id="capture-counter" style="color:#fff; font-weight:900; font-size:16px; text-shadow:0 2px 4px rgba(0,0,0,1);">Photos: 0 / 5</div>
         </div>
-        <button onclick="endCaptureMode()" style="position:absolute; top:-40px; right:20px; background:#475569; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto;">Finish Early</button>
+        <button onclick="endCaptureMode()" style="position:absolute; top:-40px; right:20px; background:#475569; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; pointer-events:auto;"><span data-i18n="cap_finish">Klar</span></button>
     </div>
 
     <!-- GALLERY MODAL -->
     <div id="gallery-modal" style="display:none; pointer-events:auto; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.95); backdrop-filter:blur(10px); z-index:9999; align-items:center; justify-content:center; flex-direction:column;">
-        <h2 style="color:#fff; font-weight:900; font-size:32px; margin-bottom:10px;">SELECT COVER IMAGE</h2>
-        <p style="color:#94a3b8; font-size:16px; margin-bottom:30px;">Click the best photo to set as the main cover in the Hub.</p>
+        <h2 style="color:#fff; font-weight:900; font-size:32px; margin-bottom:10px;"><span data-i18n="gal_title">VÄLJ OMSLAG</span></h2>
+        <p style="color:#94a3b8; font-size:16px; margin-bottom:30px;"><span data-i18n="gal_sub">Klicka på det bästa fotot: det blir banans bild i listorna.</span></p>
         <div id="gallery-container" style="display:flex; flex-wrap:wrap; gap:15px; justify-content:center; max-width:900px; margin-bottom:40px;">
         </div>
         <div style="display:flex; gap:20px;">
-            <button onclick="document.getElementById('gallery-modal').style.display='none'; document.getElementById('publish-modal').style.display='flex';" style="background:#475569; color:#fff; border:none; padding:15px 30px; border-radius:12px; font-weight:bold; font-size:18px; cursor:pointer;">Cancel</button>
-            <button id="btn-gallery-publish" onclick="finalizePublish()" style="background:#10b981; color:#fff; border:none; padding:15px 30px; border-radius:12px; font-weight:bold; font-size:18px; cursor:pointer; box-shadow:0 10px 20px rgba(16,185,129,0.4);" disabled>PUBLISH NOW</button>
+            <button onclick="document.getElementById('gallery-modal').style.display='none'; document.getElementById('publish-modal').style.display='flex';" style="background:#475569; color:#fff; border:none; padding:15px 30px; border-radius:12px; font-weight:bold; font-size:18px; cursor:pointer;"><span data-i18n="gal_cancel">Avbryt</span></button>
+            <button id="btn-gallery-publish" onclick="finalizePublish()" style="background:#10b981; color:#fff; border:none; padding:15px 30px; border-radius:12px; font-weight:bold; font-size:18px; cursor:pointer; box-shadow:0 10px 20px rgba(16,185,129,0.4);" disabled><span data-i18n="gal_use">Använd som omslag</span></button>
         </div>
     </div>
 

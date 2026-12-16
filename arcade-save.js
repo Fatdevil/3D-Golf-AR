@@ -490,34 +490,95 @@
     window.capturedPhotos = [];
     window.coverImageIndex = 0;
     
+    // The builder's own chrome is hidden while photos are taken: every visible part of the interface layer except the photo tools and
+    // their dialogs, and the floating controls outside it. Each one gets back the inline display it had (endCaptureMode, the studio snap).
+    // (The ids this used to hide, main-ui and build-toolbar, no longer exist: looking them up threw, and publishing stopped there.)
+    const CAPTURE_KEEP = ['capture-ui', 'gallery-modal', 'publish-modal'];
+    const CAPTURE_FLOATING = ['voice-ctl', 'voice-chip', 'next-step-guide', 'minimap-container', 'brush-marker'];
+    function hideBuilderChrome() {
+        const saved = [];
+        const hide = function (el) {
+            if (!el || CAPTURE_KEEP.indexOf(el.id) >= 0 || getComputedStyle(el).display === 'none') return;
+            saved.push([el, el.style.display]);
+            el.style.display = 'none';
+        };
+        const layer = document.getElementById('ui-layer');
+        if (layer) Array.prototype.forEach.call(layer.children, hide);
+        CAPTURE_FLOATING.forEach(function (id) { hide(document.getElementById(id)); });
+        return saved;
+    }
+    function showBuilderChrome(saved) { (saved || []).forEach(function (p) { p[0].style.display = p[1]; }); }
+    function captureSv() { return !!(window.getGolfLanguage && window.getGolfLanguage() === 'sv'); }
+    function photoCount(n) { return (captureSv() ? 'Foton: ' : 'Photos: ') + n + ' / 5'; }
+    // The 3D scene's renderer, scene and camera are the page's own constants (arcade.html), not properties of window: looking for them on
+    // window found nothing, so no photo was ever taken and the studio snap gave nothing
+    function captureGfx() {
+        return {
+            renderer: window.renderer || (typeof renderer !== 'undefined' ? renderer : null),
+            scene: window.scene || (typeof scene !== 'undefined' ? scene : null),
+            camera: window.camera || (typeof camera !== 'undefined' ? camera : null),
+            controls: window.controls || (typeof controls !== 'undefined' ? controls : null)
+        };
+    }
+    // A photo shows the course as it is played: the builder's own drawing on the ground (height contours, slope map, brush ring, grid,
+    // distance rings, the OB tint) and the hole labels and aim markers are left out of it. Set just before the render, put back right after.
+    const PHOTO_UNIFORMS = { uPlayMode: 1, uContour: 0, uSlopeMap: 0, uBrushOn: 0, uGridMode: 0, uShowRings: 0 };
+    function photoLook(G3) {
+        const u = window.terrainShaderUniforms || {}, keep = {}, hidden = [];
+        Object.keys(PHOTO_UNIFORMS).forEach(function (k) { if (u[k]) { keep[k] = u[k].value; u[k].value = PHOTO_UNIFORMS[k]; } });
+        if (G3.scene) G3.scene.traverse(function (o) { if ((o.name === 'holeLabel' || o.name === 'aimPointMarker') && o.visible) { o.visible = false; hidden.push(o); } });
+        return function () {
+            Object.keys(keep).forEach(function (k) { u[k].value = keep[k]; });
+            hidden.forEach(function (o) { o.visible = true; });
+        };
+    }
+    function studioView() {
+        const pts = [];
+        (typeof courseHoles !== 'undefined' ? courseHoles : []).forEach(function (h) {
+            if (!h || !h.flag) return;
+            pts.push(h.flag);
+            ['red', 'yellow', 'white', 'black'].forEach(function (k) { if (h.tees && h.tees[k]) pts.push(h.tees[k]); });
+        });
+        if (!pts.length) return { pos: { x: 135, y: 105, z: 135 }, at: { x: 0, y: 0, z: 0 } };
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y = 0;
+        pts.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); y += p.y || 0; });
+        const at = { x: (x0 + x1) / 2, y: y / pts.length, z: (z0 + z1) / 2 };
+        const d = Math.max(150, 0.85 * Math.max(x1 - x0, z1 - z0) + 60), el = 40 * Math.PI / 180, h = d * Math.cos(el) / Math.SQRT2;
+        return { pos: { x: at.x + h, y: at.y + d * Math.sin(el), z: at.z + h }, at: at };
+    }
+    window._captureChrome = null;
+
     window.startCaptureMode = function() {
         // Hide hole number labels and aim markers during photography
-        scene.traverse(function(obj) { if(obj.name === 'holeLabel' || obj.name === 'aimPointMarker') obj.visible = false; });
+        // (photoLook hides them too, and puts back only the ones that were showing)
         document.getElementById('publish-modal').style.display = 'none';
-        setMode('INSPECT');
-        // Hide standard UI components
-        document.getElementById('main-ui').style.display = 'none';
-        document.getElementById('build-toolbar').style.display = 'none';
-        if(document.getElementById('minimap-container')) document.getElementById('minimap-container').style.display = 'none';
-        
+        // the camera moves freely and nothing is changed by a click while framing (Markera: look around without changing the course)
+        if (window._captureTool === undefined && typeof currentTool !== 'undefined') window._captureTool = currentTool;
+        if (typeof setTool === 'function') setTool('INSPECT');
+        if (!window._captureChrome) window._captureChrome = hideBuilderChrome();
+        if (!window._capturePhotoLook) window._capturePhotoLook = photoLook(captureGfx());   // what is framed looks like the photo
+
         window.capturedPhotos = [];
-        document.getElementById('capture-counter').innerText = 'Photos: 0 / 5';
+        document.getElementById('capture-counter').innerText = photoCount(0);
         document.getElementById('capture-ui').style.display = 'flex';
     };
     
     window.takeScreenshot = function() {
+        const G3 = captureGfx();
         let ui = document.getElementById('capture-ui');
         ui.style.display = 'none'; // hide briefly
         
         setTimeout(() => {
-            if(window.renderer && window.scene && window.camera) {
-                window.renderer.render(window.scene, window.camera);
+            if(G3.renderer && G3.scene && G3.camera) {
+                const restore = photoLook(G3);
+                G3.renderer.render(G3.scene, G3.camera);
+                restore();
                 // Lower resolution webp to save db space
-                let dataUrl = window.renderer.domElement.toDataURL('image/webp', 0.6);
+                let dataUrl = G3.renderer.domElement.toDataURL('image/webp', 0.6);   // read in the same task as the render: the picture is there
                 window.capturedPhotos.push(dataUrl);
             }
             
-            document.getElementById('capture-counter').innerText = 'Photos: ' + window.capturedPhotos.length + ' / 5';
+            document.getElementById('capture-counter').innerText = photoCount(window.capturedPhotos.length);
             
             if (window.capturedPhotos.length >= 5) {
                 endCaptureMode();
@@ -528,46 +589,42 @@
     };
 
     window.takeStudioScreenshot = function() {
+        const G3 = captureGfx();
         return new Promise((resolve) => {
-            if (!window.renderer || !window.scene || !window.camera || !window.controls) {
+            if (!G3.renderer || !G3.scene || !G3.camera || !G3.controls) {
                 resolve(null);
                 return;
             }
             
-            const savedPos = window.camera.position.clone();
-            const savedTarget = window.controls.target.clone();
+            const savedPos = G3.camera.position.clone();
+            const savedTarget = G3.controls.target.clone();
             
-            const hideIds = ['main-ui', 'build-toolbar', 'minimap-container', 'hud-overlay', 'capture-ui', 'brush-marker'];
-            const savedDisplays = {};
-            hideIds.forEach(id => {
-                const el = document.getElementById(id);
-                if (el) {
-                    savedDisplays[id] = el.style.display;
-                    el.style.display = 'none';
-                }
-            });
+            // the builder's chrome is out of the picture (already hidden in the photo mode); the photo tools too
+            const chrome = window._captureChrome ? [] : hideBuilderChrome();
+            const capUi = document.getElementById('capture-ui'), capDisplay = capUi ? capUi.style.display : '';
+            if (capUi) capUi.style.display = 'none';
             
-            // Standard 45° isometric studio viewpoint of the full plate
-            window.camera.position.set(135, 105, 135);
-            window.controls.target.set(0, 0, 0);
-            window.camera.lookAt(0, 0, 0);
+            // The studio viewpoint: from the south-east, 40° up, far enough out to hold every built hole (tees and flags) with a margin;
+            // with no hole built yet, the old fixed view of the plate's middle
+            const v = studioView();
+            G3.camera.position.set(v.pos.x, v.pos.y, v.pos.z);
+            G3.controls.target.set(v.at.x, v.at.y, v.at.z);
+            G3.camera.lookAt(v.at.x, v.at.y, v.at.z);
             
             setTimeout(() => {
-                window.renderer.render(window.scene, window.camera);
-                const dataUrl = window.renderer.domElement.toDataURL('image/webp', 0.8);
+                const restore = photoLook(G3);
+                G3.renderer.render(G3.scene, G3.camera);
+                const dataUrl = G3.renderer.domElement.toDataURL('image/webp', 0.8);
+                restore();
                 
                 // Restore camera
-                window.camera.position.copy(savedPos);
-                window.controls.target.copy(savedTarget);
-                window.camera.lookAt(savedTarget);
+                G3.camera.position.copy(savedPos);
+                G3.controls.target.copy(savedTarget);
+                G3.camera.lookAt(savedTarget);
                 
                 // Restore UI
-                hideIds.forEach(id => {
-                    const el = document.getElementById(id);
-                    if (el && savedDisplays[id] !== undefined) {
-                        el.style.display = savedDisplays[id];
-                    }
-                });
+                showBuilderChrome(chrome);
+                if (capUi) capUi.style.display = window._captureChrome ? 'flex' : capDisplay;   // in the photo mode its tools come back even if a photo was being taken
                 
                 resolve(dataUrl);
             }, 60);
@@ -583,7 +640,7 @@
         if (dataUrl) {
             window.capturedPhotos.push(dataUrl);
             const counter = document.getElementById('capture-counter');
-            if (counter) counter.innerText = 'Photos: ' + window.capturedPhotos.length + ' / 5';
+            if (counter) counter.innerText = photoCount(window.capturedPhotos.length);
             if (window.capturedPhotos.length >= 5) {
                 endCaptureMode();
             }
@@ -592,17 +649,18 @@
     
     window.endCaptureMode = function() {
         document.getElementById('capture-ui').style.display = 'none';
-        
-        // Restore UI
-        setMode('BUILD');
-        document.getElementById('main-ui').style.display = 'flex';
-        // build toolbar will be handled by setMode
+        showBuilderChrome(window._captureChrome);
+        window._captureChrome = null;
+        if (window._capturePhotoLook) { window._capturePhotoLook(); window._capturePhotoLook = null; }
+        if (window._captureTool !== undefined && typeof setTool === 'function') { try { setTool(window._captureTool); } catch (e) {} }
+        window._captureTool = undefined;
         
         if (window.capturedPhotos.length > 0) {
             showGalleryModal();
         } else {
             document.getElementById('publish-modal').style.display = 'flex';
         }
+        if (window.updateCoverNote) window.updateCoverNote();
     };
     
     window.showGalleryModal = function() {
@@ -636,13 +694,19 @@
         });
     };
     
+    // The picked photo is the cover: back to the publish dialog, where Publicera uses it (the gallery no longer publishes by itself,
+    // so the course's name can still be typed and a draft is never published by choosing a photo)
     window.finalizePublish = function() {
         document.getElementById('gallery-modal').style.display = 'none';
         document.getElementById('publish-modal').style.display = 'flex';
-        // Proceed with publish directly
-        window._bypassCapture = true;
-        publishCourse({ isDraft: false });
-        window._bypassCapture = false;
+        if (window.updateCoverNote) window.updateCoverNote();
+    };
+    window.updateCoverNote = function() {
+        const el = document.getElementById('pub-cover-note');
+        if (!el) return;
+        const n = (window.capturedPhotos || []).length, sv = captureSv();
+        el.textContent = n ? (sv ? '✓ Egen omslagsbild vald (' + n + ' foton)' : '✓ Your own cover picked (' + n + ' photos)')
+            : (sv ? 'Omslaget blir en bild av hela plattan.' : 'The cover will be a picture of the whole plate.');
     };
     // ── Smart Draft: auto-overwrite if we have an edit_code, otherwise new slot ──
     window.smartSaveDraft = function() {
@@ -743,6 +807,7 @@
         if (el1) el1.textContent = holeCount || '—';
         if (el2) el2.textContent = holeCount > 0 ? totalPar : '—';
         if (el3) el3.textContent = biome;
+        if (window.updateCoverNote) window.updateCoverNote();
 
         // Pre-fill author from auth
         let authorInput = document.getElementById('author-name-input');
@@ -776,15 +841,6 @@
                     return;
                 }
             }
-        }
-
-                // === CAPTURE REQUIREMENT ===
-        if (!options.isDraft && (!window.capturedPhotos || window.capturedPhotos.length === 0) && !window._bypassCapture) {
-            document.getElementById('publish-modal').style.display = 'none';
-            if (confirm("📸 To publish your course, you need to capture showcase photos first.\n\nEnter Camera Mode?")) {
-                startCaptureMode();
-            }
-            return;
         }
 
         // === HOLE INTEGRITY VALIDATION ===
@@ -837,6 +893,14 @@
             }
         }
         
+        // === COVER ===
+        // Own photos are optional (📸 in the dialog). Without them the cover is the whole plate from the studio angle, taken now
+        // (rendered and read in one go, so it is never a blank canvas). Batch publishing and tests that set _bypassCapture keep the view.
+        let studioCover = null;
+        if (!options.isDraft && !window._savingPlayCopy && !(window.capturedPhotos && window.capturedPhotos.length) && !window._bypassCapture && window.takeStudioScreenshot) {
+            try { studioCover = await window.takeStudioScreenshot(); } catch (e) { studioCover = null; }
+        }
+
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         // a draft is opened in the builder again, so it keeps every editable definition; a published course only needs what is played
         let dumpHoles = options.isDraft ? window.serializeHolesFull() : courseHoles.map((h, hi) => ({
@@ -882,7 +946,7 @@
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 
-                    : ((typeof renderer !== 'undefined' && renderer && renderer.domElement) ? (() => {
+                    : studioCover ? studioCover : ((typeof renderer !== 'undefined' && renderer && renderer.domElement) ? (() => {
                         try { return renderer.domElement.toDataURL('image/jpeg', 0.8); } catch(e) { return null; }
                       })() : null)
             };
