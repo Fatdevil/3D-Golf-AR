@@ -43,7 +43,9 @@ const C = require('./common.js');
     if (window.terrainShaderUniforms) { window.terrainShaderUniforms.uPlayMode.value = 1; window.terrainShaderUniforms.uGridMode.value = 0; window.terrainShaderUniforms.uShowRings.value = 0; window.terrainShaderUniforms.uBrushOn.value = 0; }
     scene.traverse(function (o) { if (o.name === 'holeLabel' || o.name === 'aimPointMarker') o.visible = false; });
     const css = document.createElement('style');
-    css.textContent = 'body > *:not(canvas):not(#canvas-container) { visibility: hidden !important; } canvas { visibility: visible !important; }';
+    // the lie marker's sign stays (LIE_MARKER=1: the views with it); every other overlay is hidden
+    css.textContent = 'body > *:not(canvas):not(#canvas-container) { visibility: hidden !important; } canvas { visibility: visible !important; }' +
+      ' html body > div#lie-marker { visibility: visible !important; }';
     document.head.appendChild(css);
     for (let w = 0; w < 100 && !(window.customModels && window.customModels.toon_oak); w++) await wait(200);
     const h = courseHoles[0];
@@ -133,6 +135,7 @@ const C = require('./common.js');
       V.linksFar = { ...far, surface: 5, second: 0 };
     }
   }
+  if (process.env.LIE_MARKER === '1') Object.keys(V).forEach(function (k) { if (V[k] && V[k].surface) V[k].lieMarker = true; });
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
   for (const k of Object.keys(V)) {
@@ -159,6 +162,9 @@ const C = require('./common.js');
         if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
         window.__grassSecond = v.second || 0;
         if (typeof v.growAt === 'number') window.__turfGrowAt = v.growAt; else delete window.__turfGrowAt;
+        // LIE_MARKER=1: the sign over the ball in the tall lies (arcade-lie-marker.js), as in a round
+        window.__lieMarkerShots = v.lieMarker === true;
+        if (v.lieMarker) window.currentBallSurface = v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH';
         window.currentWindMph = 12;
         window.currentWindDir = 70;
         sh.updateWind();

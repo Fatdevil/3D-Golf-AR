@@ -43,6 +43,7 @@
 <script src="arcade-flowers.js?v=1"></script>
 <script src="terrain-shells.js?v=89"></script>
 <script src="arcade-perf-hud.js?v=5"></script>
+<script src="arcade-lie-marker.js?v=1"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=24"></script>
 <script src="arcade-clouds.js?v=7"></script>
@@ -19162,6 +19163,19 @@ window.triggerExplosion = function(x, y, z) {
             if(bb) bb.style.display = 'none';
         }
         
+        // --- LIE MARKER: in the deep rough and the fescue a sign over the ball with the distance to the flag (arcade-lie-marker.js) ---
+        if (window.LieMarker) {
+            let mHole = courseHoles[playingHoleIndex], so = document.getElementById('swing-overlay');
+            let mShot = window.__lieMarkerShots === true;   // the reference shots (tools/reference-hole/shoot.js LIE_MARKER=1): no round is under way
+            window.LieMarker.update(scene, camera, {
+                playing: mShot || ((appMode === 'PLAY' || appMode === 'TEST') && playState === 'ROUND_IDLE' && !window._isRangeMode),
+                atRest: !!window.ballMesh && window.ballMesh.visible && !(window.isBallFlying && window.isBallFlying()),
+                swinging: !!so && so.classList.contains('active'),
+                surface: window.currentBallSurface, camPhase: gameCamPhase,
+                ball: window.ballMesh ? window.ballMesh.position : null, flag: mHole && mHole.flag ? mHole.flag : null, useMeters: !!window.useMeters
+            });
+        }
+
         // --- LIE & CONDITIONS HUD ---
         let lieHud = document.getElementById('lie-conditions-hud');
         if ((appMode === 'PLAY' || appMode === 'TEST') && playState === 'ROUND_IDLE') {
