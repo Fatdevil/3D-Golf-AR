@@ -64,14 +64,15 @@ check('G: the near layer and its deep and fescue tufts fade round the ball or th
 check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
 check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5);') &&
   s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
-check('G: the patch keeps the ball clear and grows no seed heads', vert.includes('if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.7, 1.7, distance(iBase.xz, uBallT.xy));') &&
+check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes('if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.08, 0.35, distance(iBase.xz, uBallT.xy));') &&
   s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
   vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
-check('tall grass only softens across the ball sight line', vert.includes('(deep || links) && uBallT.z > 0.5') &&
-  frag.includes('length(vMeadow.yzw)') && s.includes('uBallCenter: { value: new THREE.Vector3() }') && s.includes('uBallCenter.value.copy(bm.position)'));
+// the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning across the sight line to it any more
+check('tall grass is not thinned across the sight line to the ball', !vert.includes('vMeadow.yzw') && !frag.includes('length(vMeadow.yzw)') &&
+  !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

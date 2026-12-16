@@ -177,7 +177,10 @@ const C = require('./common.js');
       // the putt view's ball: a white ball on the green, 6 m short of the hole
       if (v.useGameBall) {
         const b = window.ballMesh;
-        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + b.geometry.parameters.radius, v.ball[1]);
+        // in the deep rough and the fescue the ball lies as in a round: its centre 0.0213 m over the ground, sunk into the grass
+        // (arcade-lie-marker.js sinkFor, applied by arcade.html switchTurnTo)
+        const sunk = v.surface && window.LieMarker ? window.LieMarker.sinkFor(v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH') : null;
+        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + (sunk !== null ? 0.0213 - sunk : b.geometry.parameters.radius), v.ball[1]);
         b.visible = true;
         window.__roughBall = b;
       } else if (window.__roughBall) window.__roughBall.visible = false;

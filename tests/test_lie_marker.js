@@ -67,6 +67,14 @@ if (THREE) {
   console.log('  (three is not installed in tests/node_modules: the geometry checks are skipped)');
 }
 
+const r = 0.0427;   // the ball's drawn radius (arcade.html ballGeo)
+check('the ball sinks deepest in the deep rough, less in the fescue, not at all elsewhere (the sign shows it)',
+  Math.abs(M.sinkFor('DEEP ROUGH') - 0.7 * r) < 1e-9 && Math.abs(M.sinkFor('FESCUE') - 0.42 * r) < 1e-9 &&
+  ['ROUGH', 'SEMI-ROUGH', 'FAIRWAY', 'SAND', 'GREEN', undefined].every(function (k) { return M.sinkFor(k) === 0; }));
+check('arcade.html sinks it from the ground up (a lie put back after a penalty does not sink twice), rough and semi-rough as before',
+  html.includes('let tallSink = window.LieMarker && typeof window.getTerrainHeight === \'function\' ? window.LieMarker.sinkFor(lieType) : 0;') &&
+  html.includes('window.ballMesh.position.y = window.getTerrainHeight(p.lie.x, p.lie.z) + 0.0213 - tallSink;') &&
+  html.includes("} else if(lieType === 'ROUGH' || lieType === 'SEMI-ROUGH') {"));
 check('arcade.html loads it and feeds it every frame: the lie, the camera phase, the swing, the ball and the flag',
   /<script src="arcade-lie-marker\.js\?v=\d+"><\/script>/.test(html) && html.includes('window.LieMarker.update(scene, camera, {') &&
   html.includes('surface: window.currentBallSurface, camPhase: gameCamPhase') && html.includes("swinging: !!so && so.classList.contains('active')"));

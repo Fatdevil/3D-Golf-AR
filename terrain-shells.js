@@ -156,7 +156,6 @@
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         uniform float uToonWorld;
-        uniform vec3 uBallCenter;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
         uniform vec4 uTurfC;      // G: the near layer's centre (x, z), 1 when it is the ball (else the camera), and how far it has grown (0..1)
         #ifdef CARD_WATER_VERTEX
@@ -172,7 +171,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
-        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links. yzw: offset from the sight line to the ball
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links
         varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -221,9 +220,9 @@
                 if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
                 h *= (1.0 - smoothstep(3.5, ${TURF_RADIUS}, d)) * (uTurfC.z > 0.5 ? uTurfC.w : 1.0);
                 if (iClass < -0.5) width = 2.25 + 0.32 * nearView;
-                // the patch's deep rough and fescue keep the ball clear: none within 0.7 m, full height from 1.7 m (the rough's own
-                // clearance is lower but softer, above); only thinned on the sight line, they veiled the ball as a grey film
-                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.7, 1.7, distance(iBase.xz, uBallT.xy));
+                // the patch's deep rough and fescue grow right up to the ball (it sinks into them, the lie marker shows it): none rooted
+                // inside the ball itself, full height from 0.35 m
+                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.08, 0.35, distance(iBase.xz, uBallT.xy));
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
             // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
@@ -267,12 +266,6 @@
                     float fl = sin(uTime * (5.5 + 2.0 * gdHash(iBase.zx)) + ph) * (0.05 + 0.25 * uWindStr) * (0.5 + 0.5 * gu) * t * t * h;
                     wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl * (links ? 0.3 : 1.0);
                 }
-            }
-            // Smooth only the blades crossing the ball, without clearing a circle in the ground.
-            if ((deep || links) && uBallT.z > 0.5 && distance(iBase.xz, uBallT.xy) < 3.0) {
-                vec3 ray = cameraPosition - uBallCenter;
-                vec3 delta = wp - uBallCenter;
-                vMeadow.yzw = delta - ray * clamp(dot(delta, ray) / max(dot(ray, ray), 0.0001), 0.0, 1.0);
             }
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
@@ -331,7 +324,7 @@
         uniform vec4 uToonLit;     // the painted light's colour by the time of day (arcade.html, THE PAINTED LIGHT'S COLOUR)
         uniform vec3 uToonShade;
         varying float vFesDry;
-        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links. yzw: offset from the sight line to the ball
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links
         varying float vSoft;
         varying float vGust;
         varying vec3 vCol;
@@ -405,7 +398,8 @@
                 float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft);
                 if (vMeadow.x > 1.5) {
                     coverage = smoothstep(0.0, 0.48, vT);
-                    coverage *= mix(0.18, 1.0, smoothstep(0.034, 0.095, length(vMeadow.yzw)));
+                    // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
+                    // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }
                 gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
@@ -1154,7 +1148,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uBallCenter: { value: new THREE.Vector3() }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1173,7 +1167,6 @@
             u.uWorld.value = window.TERRAIN_SIZE || 600;
             u.uMaxDist.value = preset.radius;
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
-            if (bm && bm.visible) u.uBallCenter.value.copy(bm.position);
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
             // G: the near layer's centre is the ball while it lies still; it grows in when the ball has come to rest somewhere new
             const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());
