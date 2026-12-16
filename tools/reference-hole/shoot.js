@@ -210,11 +210,13 @@ const C = require('./common.js');
       const info = renderer.info;
       await new Promise(function (r) { requestAnimationFrame(r); });
       info.autoReset = false; info.reset();
-      // ten frames, averaged (where the app's own rAF falls against ours does not matter then)
-      for (let i = 0; i < 10; i++) await new Promise(function (r) { requestAnimationFrame(r); });
+      // ten frames, averaged (where the app's own rAF falls against ours does not matter then); their times as well (median, worst)
+      const ft = []; let last = performance.now();
+      for (let i = 0; i < 10; i++) { await new Promise(function (r) { requestAnimationFrame(r); }); const now = performance.now(); ft.push(now - last); last = now; }
       const tri = Math.round(info.render.triangles / 10), calls = Math.round(info.render.calls / 10);
       info.autoReset = true;
-      return { triangles: tri, calls: calls, tufts: tufts, flowers: fl };
+      ft.sort(function (a, b) { return a - b; });
+      return { triangles: tri, calls: calls, tufts: tufts, flowers: fl, frameMs: Math.round(ft[5]), frameWorstMs: Math.round(ft[9]) };
     }));
   }
   // the camera along the rough, 40 m in 4 s at a golfer's height: the frame times
