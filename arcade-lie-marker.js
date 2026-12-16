@@ -10,8 +10,8 @@
     const SHOW_ON = ['DEEP ROUGH', 'FESCUE'];   // the lies where the grass can hide the ball
     const LEAN = 0.45;        // the sign's offset to the side, as a share of its height above the ball
     const WIDTH = 0.09;       // the wedge's width at the sign, as a share of its length
-    const HEIGHT_K = 0.16;    // the sign's height above the ball per metre from the camera (so the wedge is about as long on the screen)
-    const HEIGHT_MIN = 0.7, HEIGHT_MAX = 10;   // metres
+    const HEIGHT_K = 0.19;    // the sign's height above the ball per metre from the camera (so the wedge is about as long on the screen)
+    const HEIGHT_MIN = 0.85, HEIGHT_MAX = 10;   // metres (0.85 close up: the sign and most of the wedge stand over the thick fescue round the ball)
     // How far the ball sinks into the tall grass, as a share of its drawn radius (0.0427 m, arcade.html ballGeo): the deep rough holds
     // it lowest, the fescue (a thinner lie, the physics' lighter penalty) a little higher. Only the picture: the lie the physics plays
     // from is unchanged. With the ball down in the grass, the sign shows where it is.
