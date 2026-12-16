@@ -64,6 +64,8 @@ check('G: the near layer and its deep and fescue tufts fade round the ball or th
 check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
 check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5);') &&
   s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
+check('G: the patch keeps the ball clear and grows no seed heads', vert.includes('if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.7, 1.7, distance(iBase.xz, uBallT.xy));') &&
+  s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&

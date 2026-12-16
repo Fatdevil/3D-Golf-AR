@@ -221,6 +221,9 @@
                 if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
                 h *= (1.0 - smoothstep(3.5, ${TURF_RADIUS}, d)) * (uTurfC.z > 0.5 ? uTurfC.w : 1.0);
                 if (iClass < -0.5) width = 2.25 + 0.32 * nearView;
+                // the patch's deep rough and fescue keep the ball clear: none within 0.7 m, full height from 1.7 m (the rough's own
+                // clearance is lower but softer, above); only thinned on the sight line, they veiled the ball as a grey film
+                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.7, 1.7, distance(iBase.xz, uBallT.xy));
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
             // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
@@ -502,6 +505,9 @@
     const LIP_HEIGHT = 0.6;       // its height, x the rough's tuft height: low (the blades about 10 cm), so a ball just inside the rough
                                   // has a few blades over its lower edge and its top in plain view from the shot camera (the ball test)
     const LIP_CELLS = [2];        // the low broad blades
+    // G: the patch round the ball takes its class's tufts without the seed heads (3 stalks, 5 fescue gone to seed): a round head beside
+    // the ball read as a second ball or a speck
+    const TURF_TALL_CELLS = CARD_CLASS_CELLS.map(function (cells) { return cells.filter(function (c) { return c !== 3 && c !== 5; }); });
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
@@ -1092,7 +1098,7 @@
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
+                const cells = patchTall ? TURF_TALL_CELLS[c] : sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25 + (patchTall ? 2 : 0));
                 klass.push(near && !patchTall ? -1 : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
@@ -1174,7 +1180,8 @@
             const nowS = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
             if (atBall && (!this._turfRest || Math.hypot(bm.position.x - this._turfRest.x, bm.position.z - this._turfRest.z) > 0.5)) this._turfRest = { x: bm.position.x, z: bm.position.z, t: nowS };
             if (!atBall) this._turfRest = null;
-            const grow = this._turfRest ? Math.min(1, (nowS - this._turfRest.t) / TURF_GROW_S) : 1;
+            let grow = this._turfRest ? Math.min(1, (nowS - this._turfRest.t) / TURF_GROW_S) : 1;
+            if (typeof window.__turfGrowAt === 'number') grow = window.__turfGrowAt;   // the reference shots: a growth caught mid-way
             u.uTurfC.value.set(atBall ? bm.position.x : 0, atBall ? bm.position.z : 0, atBall ? 1 : 0, grow * grow * (3 - 2 * grow));
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);

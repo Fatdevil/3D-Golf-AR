@@ -30,7 +30,7 @@ jobs:
       - name: Compare F and G across rough, deep rough and a temporary links patch
         env:
           REF: REFHOLE2
-          VIEWS: roughEdge,roughBall,roughOak,deepBall,linksBall,linksGust
+          VIEWS: roughEdge,roughBall,roughOak,deepBall,deepFar,deepSide,deepLand,linksBall,linksGust,linksFar
           ROUGH_LEVEL: ${{ matrix.level }}
           ROUGH_VIEWS: '1'
           SHOTS_ONLY: '1'

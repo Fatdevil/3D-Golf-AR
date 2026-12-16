@@ -121,9 +121,16 @@ const C = require('./common.js');
       const lie = at(85, 29);
       const tall = { cam: [lie[0] - ux * 2.2, 1.05, lie[1] - uz * 2.2], look: lie, ball: lie, useGameBall: true };
       V.deepBall = { ...tall, surface: 2 };
+      // The grass round the ball (roughPaint=g) where the camera is not beside the ball: 12 m back and 3 m up (the ball in view over the grass), from the side (the patch's
+      // edge, 3.5 - 7.5 m round the ball, in view), and a ball just come to rest (its patch a third grown, __turfGrowAt)
+      const far = { cam: [lie[0] - ux * 12, 3.0, lie[1] - uz * 12], look: lie, ball: lie, useGameBall: true };
+      V.deepFar = { ...far, surface: 2 };
+      V.deepSide = { cam: [lie[0] - uz * 9, 1.3, lie[1] + ux * 9], look: lie, ball: lie, useGameBall: true, surface: 2 };
+      V.deepLand = { ...tall, surface: 2, growAt: 0.35 };
       // Keep these last. Only this browser's in-memory paint changes, never the saved reference hole.
       V.linksBall = { ...tall, surface: 5, second: 0 };
       V.linksGust = { ...tall, surface: 5, second: 1.6 };
+      V.linksFar = { ...far, surface: 5, second: 0 };
     }
   }
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
@@ -151,6 +158,7 @@ const C = require('./common.js');
         const idx = Math.floor(512 + z * 1024 / world) * 1024 + Math.floor(512 + x * 1024 / world);
         if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
         window.__grassSecond = v.second || 0;
+        if (typeof v.growAt === 'number') window.__turfGrowAt = v.growAt; else delete window.__turfGrowAt;
         window.currentWindMph = 12;
         window.currentWindDir = 70;
         sh.updateWind();
