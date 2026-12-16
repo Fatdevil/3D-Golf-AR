@@ -48,7 +48,7 @@ const m = M.signText(133.6, true), y = M.signText(133.6, false);
 check('the sign: the distance to the flag in the player\'s unit, a whole number', m.num === '134' && m.unit === 'M' && y.num === '146' && y.unit === 'YD', JSON.stringify([m, y]));
 
 if (THREE) {
-  const L = load();
+  const L = load('?markerStyle=a');   // the plain one: a flat wedge whose tip is the ball
   const cam = new THREE.PerspectiveCamera(60, 1280 / 720, 0.1, 2000);
   cam.position.set(0, 1.5, 3); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   const ball = new THREE.Vector3(0, 0.02, 0);
@@ -79,7 +79,7 @@ if (THREE) {
     P.M.wedgeColors('FESCUE').lit === P.M.COLORS.lit, JSON.stringify([fd, dd]));
   D.M.update(D.scene, cam, Object.assign({}, base, { surface: 'FESCUE', ball: ball, flag: { x: 0, z: -120 }, useMeters: true }));
   check('d: in the fescue the wedge is drawn in the darker colours', '#' + dm.material.uniforms.uLit.value.getHexString() === fd.lit);
-  check('an unknown style is the plain one', load('?markerStyle=zz').M.STYLE === null && L.M.STYLE === null);
+  check('d is the default (no style, or an unknown one); a is the plain one', load().M.STYLE === 'd' && load('?markerStyle=zz').M.STYLE === 'd' && L.M.STYLE === null);
   const topX = (p[0] + p[3]) / 2, topY = (p[1] + p[4]) / 2;
   check('its top stands over the ball and leans to the left seen from the camera (off the shot line)', topY > ball.y + 0.5 && topX < -0.1, JSON.stringify({ topX: topX, topY: topY }));
   check('its top has a width, the tip none', Math.hypot(p[0] - p[3], p[1] - p[4], p[2] - p[5]) > 0.02);

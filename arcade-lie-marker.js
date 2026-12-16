@@ -19,13 +19,14 @@
     const SINK = { 'DEEP ROUGH': 0.7, 'FESCUE': 0.42 };
     function sinkFor(surface) { return SINK[surface] ? SINK[surface] * BALL_DRAWN_R : 0; }
 
-    // The look, for a comparison (?markerStyle=, never stored): none = the flat UI sign and a flat dark wedge; b = the wedge painted as
+    // The look (?markerStyle=, never stored; d when none is given): a = the flat UI sign and a flat dark wedge; b = the wedge painted as
     // the world is (flat tone bands, a lit and a shaded side, an ink outline, a slightly uneven edge, a brush tip); c = b and the sign
     // painted to go with it (an ink outline, two flat tone steps, a hand-cut corner, a flat offset shadow); d = c refined: the warm
     // dark olive-brown of the world's shade instead of the UI's slate, one flat fill with a thin light rim along the top (as a lit
     // blade tip) instead of two steps, and a smooth edge on the wedge (it read as stairs). The digits stay a crisp face.
     const STYLE = (function () {
-        try { const v = new URLSearchParams(window.location.search).get('markerStyle'); return v === 'b' || v === 'c' || v === 'd' ? v : null; } catch (e) { return null; }
+        // d is the default; a is the plain one, for a comparison
+        try { const v = new URLSearchParams(window.location.search).get('markerStyle'); return v === 'a' ? null : v === 'b' || v === 'c' ? v : 'd'; } catch (e) { return 'd'; }
     })();
     const PAINTED_WEDGE = STYLE === 'b' || STYLE === 'c' || STYLE === 'd';
     const PAINTED_SIGN = STYLE === 'c' || STYLE === 'd';
