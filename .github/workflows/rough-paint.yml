@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   compare:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-painted-field'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-fescue-shadows'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -27,16 +27,16 @@ jobs:
           node-version: 22
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
-      - name: Compare D and E across rough, deep rough and a temporary links patch
+      - name: Compare E and F across rough, deep rough and a temporary links patch
         env:
           REF: REFHOLE2
-          VIEWS: roughEdge,roughBall,deepBall,linksBall,linksGust
+          VIEWS: roughEdge,roughBall,roughOak,deepBall,linksBall,linksGust
           ROUGH_LEVEL: ${{ matrix.level }}
           ROUGH_VIEWS: '1'
           SHOTS_ONLY: '1'
           LOCK_SKY: '1'
         run: |
-          for variant in d e; do
+          for variant in e f; do
             node tools/reference-hole/shoot.js photos "$variant" "&roughPaint=$variant"
           done
       - uses: actions/upload-artifact@v4
