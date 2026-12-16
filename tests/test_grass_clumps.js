@@ -29,15 +29,16 @@ check('ordinary painted rough fades into the rendered ground without cutting hol
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 const vm = require('vm');
 const paint = s.slice(s.indexOf('const roughPaint ='), s.indexOf('const CARD_VERT ='));
-for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true], ['?roughPaint=e', true, true], ['?roughPaint=f', true, true]]) {
+for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true], ['?roughPaint=e', true, true], ['?roughPaint=f', true, true], ['?roughPaint=g', true, true]]) {
   const window = { location: { search } };
   vm.runInNewContext(paint, { window, URLSearchParams });
   check('turf lift ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('roughLift = vec3(1.17, 1.18, 1.24)') ===
-    (search === '' || search === '?roughPaint=d' || search === '?roughPaint=e' || search === '?roughPaint=f'));
+    (search === '' || search === '?roughPaint=d' || search === '?roughPaint=e' || search === '?roughPaint=f' || search === '?roughPaint=g'));
   check('meadow mode ' + (search || 'default'), vm.runInNewContext(paint + '\nmeadow', { window, URLSearchParams }) ===
-    (search === '' || search === '?roughPaint=e' || search === '?roughPaint=f'));
+    (search === '' || search === '?roughPaint=e' || search === '?roughPaint=f' || search === '?roughPaint=g'));
   check('fuller grass ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('const bool fullerGrass = ' +
-    (search === '' || search === '?roughPaint=f') + ';'));
+    (search === '' || search === '?roughPaint=f' || search === '?roughPaint=g') + ';'));
+  check('grass round the ball ' + (search || 'default'), vm.runInNewContext(paint + '\nballTurf', { window, URLSearchParams }) === (search === '?roughPaint=g'));
   check('paint mode ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('softCards = ' + cards) &&
     window.PAINTED_FIELD_GLSL.includes('softGround = ' + ground));
 }
@@ -54,12 +55,24 @@ check('terrain shadow transition uses existing grass detail outside the map and 
   html.includes('gGrassEdge.x * smoothstep') && html.includes('#define TOON_GRASS_EDGE'));
 // rough in full sun (tL from 0.95) keeps the lit step: the softening is held to the band round the step at tL 0.833
 check('the shadow-edge softening leaves rough in full sun on the lit step', html.includes('* (1.0 - smoothstep(0.833, 0.95, tL)))'));
+// G: the near layer fades round its centre (the ball while it lies still, else the camera), grows in, and its deep rough and
+// fescue tufts (shade + 2) are faded and culled with it; their colour takes the shade back
+check('G: the near layer and its deep and fescue tufts fade round the ball or the camera, and grow in',
+  vert.includes('bool turfPatch = iParam.w > 1.5;') && vert.includes('if (iClass < -0.5 || turfPatch) {') &&
+  vert.includes('uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase)') &&
+  vert.includes('(uTurfC.z > 0.5 ? uTurfC.w : 1.0)') && vert.includes('(turfPatch ? iParam.w - 2.0 : iParam.w)'));
+check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
+check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5);') &&
+  s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
+check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes('if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.08, 0.35, distance(iBase.xz, uBallT.xy));') &&
+  s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
   vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
-check('tall grass only softens across the ball sight line', vert.includes('(deep || links) && uBallT.z > 0.5') &&
-  frag.includes('length(vMeadow.yzw)') && s.includes('uBallCenter: { value: new THREE.Vector3() }') && s.includes('uBallCenter.value.copy(bm.position)'));
+// the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning across the sight line to it any more
+check('tall grass is not thinned across the sight line to the ball', !vert.includes('vMeadow.yzw') && !frag.includes('length(vMeadow.yzw)') &&
+  !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

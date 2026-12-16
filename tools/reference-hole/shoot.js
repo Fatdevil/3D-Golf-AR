@@ -43,7 +43,9 @@ const C = require('./common.js');
     if (window.terrainShaderUniforms) { window.terrainShaderUniforms.uPlayMode.value = 1; window.terrainShaderUniforms.uGridMode.value = 0; window.terrainShaderUniforms.uShowRings.value = 0; window.terrainShaderUniforms.uBrushOn.value = 0; }
     scene.traverse(function (o) { if (o.name === 'holeLabel' || o.name === 'aimPointMarker') o.visible = false; });
     const css = document.createElement('style');
-    css.textContent = 'body > *:not(canvas):not(#canvas-container) { visibility: hidden !important; } canvas { visibility: visible !important; }';
+    // the lie marker's sign stays (LIE_MARKER=1: the views with it); every other overlay is hidden
+    css.textContent = 'body > *:not(canvas):not(#canvas-container) { visibility: hidden !important; } canvas { visibility: visible !important; }' +
+      ' html body > div#lie-marker { visibility: visible !important; }';
     document.head.appendChild(css);
     for (let w = 0; w < 100 && !(window.customModels && window.customModels.toon_oak); w++) await wait(200);
     const h = courseHoles[0];
@@ -121,11 +123,19 @@ const C = require('./common.js');
       const lie = at(85, 29);
       const tall = { cam: [lie[0] - ux * 2.2, 1.05, lie[1] - uz * 2.2], look: lie, ball: lie, useGameBall: true };
       V.deepBall = { ...tall, surface: 2 };
+      // The grass round the ball (roughPaint=g) where the camera is not beside the ball: 12 m back and 3 m up (the ball in view over the grass), from the side (the patch's
+      // edge, 3.5 - 7.5 m round the ball, in view), and a ball just come to rest (its patch a third grown, __turfGrowAt)
+      const far = { cam: [lie[0] - ux * 12, 3.0, lie[1] - uz * 12], look: lie, ball: lie, useGameBall: true };
+      V.deepFar = { ...far, surface: 2 };
+      V.deepSide = { cam: [lie[0] - uz * 9, 1.3, lie[1] + ux * 9], look: lie, ball: lie, useGameBall: true, surface: 2 };
+      V.deepLand = { ...tall, surface: 2, growAt: 0.35 };
       // Keep these last. Only this browser's in-memory paint changes, never the saved reference hole.
       V.linksBall = { ...tall, surface: 5, second: 0 };
       V.linksGust = { ...tall, surface: 5, second: 1.6 };
+      V.linksFar = { ...far, surface: 5, second: 0 };
     }
   }
+  if (process.env.LIE_MARKER === '1') Object.keys(V).forEach(function (k) { if (V[k] && V[k].surface) V[k].lieMarker = true; });
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
   for (const k of Object.keys(V)) {
@@ -151,6 +161,10 @@ const C = require('./common.js');
         const idx = Math.floor(512 + z * 1024 / world) * 1024 + Math.floor(512 + x * 1024 / world);
         if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
         window.__grassSecond = v.second || 0;
+        if (typeof v.growAt === 'number') window.__turfGrowAt = v.growAt; else delete window.__turfGrowAt;
+        // LIE_MARKER=1: the sign over the ball in the tall lies (arcade-lie-marker.js), as in a round
+        window.__lieMarkerShots = v.lieMarker === true;
+        if (v.lieMarker) window.currentBallSurface = v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH';
         window.currentWindMph = 12;
         window.currentWindDir = 70;
         sh.updateWind();
@@ -163,7 +177,10 @@ const C = require('./common.js');
       // the putt view's ball: a white ball on the green, 6 m short of the hole
       if (v.useGameBall) {
         const b = window.ballMesh;
-        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + b.geometry.parameters.radius, v.ball[1]);
+        // in the deep rough and the fescue the ball lies as in a round: its centre 0.0213 m over the ground, sunk into the grass
+        // (arcade-lie-marker.js sinkFor, applied by arcade.html switchTurnTo)
+        const sunk = v.surface && window.LieMarker ? window.LieMarker.sinkFor(v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH') : null;
+        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + (sunk !== null ? 0.0213 - sunk : b.geometry.parameters.radius), v.ball[1]);
         b.visible = true;
         window.__roughBall = b;
       } else if (window.__roughBall) window.__roughBall.visible = false;
@@ -223,8 +240,8 @@ const C = require('./common.js');
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
-  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdef]/.test(extra)) {
-    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[def]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
+  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdefg]/.test(extra)) {
+    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[defg]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
   }
   if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
       Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;
