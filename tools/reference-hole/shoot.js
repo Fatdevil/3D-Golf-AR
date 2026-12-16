@@ -223,8 +223,8 @@ const C = require('./common.js');
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
-  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdef]/.test(extra)) {
-    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[def]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
+  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdefg]/.test(extra)) {
+    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[defg]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
   }
   if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
       Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;

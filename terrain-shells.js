@@ -116,7 +116,13 @@
     const meadow = softTurf && roughPaint !== 'd';
     // F broadens neighbouring tufts without adding instances. E stays available as the control.
     const fullerGrass = meadow && roughPaint !== 'e';
+    // G (a comparison, F is its control): the near layer grows round the ball, not the camera, while the ball lies still, and it
+    // fills deep rough and the links fescue there too, not only the rough. In flight (or with no ball) it follows the camera, as F.
+    const ballTurf = fullerGrass && roughPaint === 'g';
     const TURF_RADIUS = 7.5;
+    const TURF_TALL_SHARE = 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
+    const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
+    const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
     const PAINTED_FIELD_GLSL = `
         const bool fullerGrass = ${fullerGrass};
@@ -152,6 +158,7 @@
         uniform float uToonWorld;
         uniform vec3 uBallCenter;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
+        uniform vec4 uTurfC;      // G: the near layer's centre (x, z), 1 when it is the ball (else the camera), and how far it has grown (0..1)
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -207,11 +214,13 @@
             // Broaden existing clumps close up. At distance keep the original pixel footprint.
             float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
-            if (iClass < -0.5) {
-                float d = distance(cameraPosition, iBase);
+            // G: the deep rough and fescue of the patch round the ball carry their shade + 2 (the near layer's own tufts, iClass -1)
+            bool turfPatch = iParam.w > 1.5;
+            if (iClass < -0.5 || turfPatch) {
+                float d = uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase);
                 if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS}, d);
-                width = 2.25 + 0.32 * nearView;
+                h *= (1.0 - smoothstep(3.5, ${TURF_RADIUS}, d)) * (uTurfC.z > 0.5 ? uTurfC.w : 1.0);
+                if (iClass < -0.5) width = 2.25 + 0.32 * nearView;
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
             // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
@@ -276,7 +285,7 @@
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
-            vCol = base * iParam.w * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
+            vCol = base * (turfPatch ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
@@ -1059,7 +1068,9 @@
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
-                if (near ? c !== 1 : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                // G: the patch round the ball also thickens the deep rough and the fescue, with fewer and lower tufts of their own class
+                const patchTall = near && ballTurf && (c === 2 || c === 5);
+                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= TURF_TALL_SHARE) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
                 let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
@@ -1076,14 +1087,14 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const scale = near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const scale = patchTall ? TURF_TALL_SCALE : near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
                 const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
-                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
-                klass.push(near ? -1 : c - 1);
+                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25 + (patchTall ? 2 : 0));
+                klass.push(near && !patchTall ? -1 : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
@@ -1137,7 +1148,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uBallCenter: { value: new THREE.Vector3() }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uBallCenter: { value: new THREE.Vector3() }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1158,6 +1169,13 @@
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
             if (bm && bm.visible) u.uBallCenter.value.copy(bm.position);
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
+            // G: the near layer's centre is the ball while it lies still; it grows in when the ball has come to rest somewhere new
+            const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());
+            const nowS = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+            if (atBall && (!this._turfRest || Math.hypot(bm.position.x - this._turfRest.x, bm.position.z - this._turfRest.z) > 0.5)) this._turfRest = { x: bm.position.x, z: bm.position.z, t: nowS };
+            if (!atBall) this._turfRest = null;
+            const grow = this._turfRest ? Math.min(1, (nowS - this._turfRest.t) / TURF_GROW_S) : 1;
+            u.uTurfC.value.set(atBall ? bm.position.x : 0, atBall ? bm.position.z : 0, atBall ? 1 : 0, grow * grow * (3 - 2 * grow));
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);
@@ -1186,7 +1204,8 @@
             if (softTurf && !ROUGH_FORCE && this.roughStyle === 'sward' && this.cardTune.rough.amount > 0 &&
                 this._cardMat.uniforms.uToonWorld.value > 0.5 && preset.density >= CARDS.HIGH.density &&
                 !/MOON/.test(String(window.ACTIVE_BIOME || ''))) {
-                const n = Math.ceil(world / TURF_TILE), x = cp.x + half, z = cp.z + half;
+                const tc = u.uTurfC.value.z > 0.5 ? { x: u.uTurfC.value.x, z: u.uTurfC.value.y } : cp;   // G: round the ball
+                const n = Math.ceil(world / TURF_TILE), x = tc.x + half, z = tc.z + half;
                 const reachNear = TURF_RADIUS + TURF_TILE * Math.SQRT1_2;
                 for (let i = Math.max(0, Math.floor((x - reachNear) / TURF_TILE)); i < n && i * TURF_TILE <= x + reachNear; i++) {
                     for (let j = Math.max(0, Math.floor((z - reachNear) / TURF_TILE)); j < n && j * TURF_TILE <= z + reachNear; j++) {
