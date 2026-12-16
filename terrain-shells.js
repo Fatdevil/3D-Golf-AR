@@ -214,9 +214,11 @@
                 width = 2.25 + 0.32 * nearView;
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
-            // original silhouette beside the ball and beyond the near layer.
+            // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
+            // none, so its widening fades over the same 0.9 - 1.7 m as its height clearance round the ball (above).
             if (fullerGrass && painted && (links || iClass < 0.5)) {
-                float fill = nearView * (uBallT.z > 0.5 ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy)) : 1.0);
+                float fill = nearView * (uBallT.z > 0.5 ? (links ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy))
+                                                                 : smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy))) : 1.0);
                 float spread = links ? mix(0.38, 0.16, t) : mix(0.32, 0.11, t);
                 width *= 1.0 + fill * spread * mix(0.8, 1.15, clEdge);
             }

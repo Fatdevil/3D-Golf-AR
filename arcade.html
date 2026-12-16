@@ -6152,9 +6152,10 @@
         #ifdef TOON_GROUND
         tS = min(tS, 1.0);   // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it)
         #ifdef TOON_GRASS_EDGE
-        // Keep the two painted endpoints, soften the switch only on rough terrain.
+        // Keep the two painted endpoints, soften the switch only on rough terrain. The blend is held to the band round the step
+        // (tL 0.833): from tL 0.95 the rough in full sun keeps the lit step, untouched by the marks' noise.
         float edgeLight = smoothstep(0.61, 1.055, tL + 0.18 * gGrassEdge.y);
-        tS = mix(tS, mix(0.66667, 1.0, edgeLight), gGrassEdge.x * smoothstep(0.5, 0.61, tL));
+        tS = mix(tS, mix(0.66667, 1.0, edgeLight), gGrassEdge.x * smoothstep(0.5, 0.61, tL) * (1.0 - smoothstep(0.833, 0.95, tL)));
         #endif
         #else
         // the light hierarchy (the reference hole 2, 2026-12): far away (120-380 m from the camera) the top step goes, and the colour

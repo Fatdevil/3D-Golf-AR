@@ -44,10 +44,16 @@ for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false
 
 check('extra width fades at the ball and only affects painted rough and links',
   vert.includes('fullerGrass && painted && (links || iClass < 0.5)') &&
-  vert.includes('nearView * (uBallT.z > 0.5 ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy))'));
+  vert.includes('links ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy))'));
+// the rough has no sight-line fade: its widening must clear the ball over the same 0.9 - 1.7 m as its height clearance
+check('the rough widening fades over the same range as the rough height clearance round the ball',
+  vert.includes('h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)))') &&
+  vert.includes(': smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy))) : 1.0)'));
 check('terrain shadow transition uses existing grass detail outside the map and moon',
   html.includes('if (fullerGrass) gGrassEdge = vec2(gRough * (1.0 - uMapMode) * (1.0 - uMoonGround) * coarseF') &&
   html.includes('gGrassEdge.x * smoothstep') && html.includes('#define TOON_GRASS_EDGE'));
+// rough in full sun (tL from 0.95) keeps the lit step: the softening is held to the band round the step at tL 0.833
+check('the shadow-edge softening leaves rough in full sun on the lit step', html.includes('* (1.0 - smoothstep(0.833, 0.95, tL)))'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
