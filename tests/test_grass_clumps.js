@@ -29,17 +29,25 @@ check('ordinary painted rough fades into the rendered ground without cutting hol
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 const vm = require('vm');
 const paint = s.slice(s.indexOf('const roughPaint ='), s.indexOf('const CARD_VERT ='));
-for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true], ['?roughPaint=e', true, true]]) {
+for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true], ['?roughPaint=e', true, true], ['?roughPaint=f', true, true]]) {
   const window = { location: { search } };
   vm.runInNewContext(paint, { window, URLSearchParams });
   check('turf lift ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('roughLift = vec3(1.17, 1.18, 1.24)') ===
-    (search === '' || search === '?roughPaint=d' || search === '?roughPaint=e'));
+    (search === '' || search === '?roughPaint=d' || search === '?roughPaint=e' || search === '?roughPaint=f'));
   check('meadow mode ' + (search || 'default'), vm.runInNewContext(paint + '\nmeadow', { window, URLSearchParams }) ===
-    (search === '' || search === '?roughPaint=e'));
+    (search === '' || search === '?roughPaint=e' || search === '?roughPaint=f'));
+  check('fuller grass ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('const bool fullerGrass = ' +
+    (search === '' || search === '?roughPaint=f') + ';'));
   check('paint mode ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('softCards = ' + cards) &&
     window.PAINTED_FIELD_GLSL.includes('softGround = ' + ground));
 }
 
+check('extra width fades at the ball and only affects painted rough and links',
+  vert.includes('fullerGrass && painted && (links || iClass < 0.5)') &&
+  vert.includes('nearView * (uBallT.z > 0.5 ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy))'));
+check('terrain shadow transition uses existing grass detail outside the map and moon',
+  html.includes('if (fullerGrass) gGrassEdge = vec2(gRough * (1.0 - uMapMode) * (1.0 - uMoonGround) * coarseF') &&
+  html.includes('gGrassEdge.x * smoothstep') && html.includes('#define TOON_GRASS_EDGE'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&

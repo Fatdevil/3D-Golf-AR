@@ -114,9 +114,12 @@
     const softTurf = !['a', 'b', 'c'].includes(roughPaint);
     // E reuses the same instance buffers as D. The extra shading is restricted to the painted world.
     const meadow = softTurf && roughPaint !== 'd';
+    // F broadens neighbouring tufts without adding instances. E stays available as the control.
+    const fullerGrass = meadow && roughPaint !== 'e';
     const TURF_RADIUS = 7.5;
     const TURF_TILE = 6;
     const PAINTED_FIELD_GLSL = `
+        const bool fullerGrass = ${fullerGrass};
         const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
         const bool softCards = ${roughPaint !== 'a'};
         const bool softGround = ${roughPaint !== 'a' && roughPaint !== 'b'};
@@ -209,6 +212,13 @@
                 if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
                 h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS}, d);
                 width = 2.25 + 0.32 * nearView;
+            }
+            // Interlock the lower blades while retaining loose tips. Ease back to the
+            // original silhouette beside the ball and beyond the near layer.
+            if (fullerGrass && painted && (links || iClass < 0.5)) {
+                float fill = nearView * (uBallT.z > 0.5 ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy)) : 1.0);
+                float spread = links ? mix(0.38, 0.16, t) : mix(0.32, 0.11, t);
+                width *= 1.0 + fill * spread * mix(0.8, 1.15, clEdge);
             }
             vec3 l = vec3(position.x, t, position.z) * vec3(h * width, h, h * width);
             float c = cos(iParam.y), s = sin(iParam.y);
