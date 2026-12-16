@@ -157,6 +157,26 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     return { ctx: ctx, page: page, errors: errors };
   }
   const shot = function (page, name) { return SHOTS ? page.screenshot({ path: path.join(SHOTS, name) }) : null; };
+  // A mouse click on a button right after test mode starts, on the desktop page. The page then draws the course on the software renderer,
+  // and page.click waits on a dozen or more of its frames (stable, scroll, then move / down / up, then scheduled navigations): on a CI
+  // runner that went past its 30 s now and then. This checks what page.click checks (shown, scrolled into view, on top at its centre)
+  // in one step, then clicks there with the real mouse (so focus moves as for a person), which has no time limit of its own.
+  const mouseClick = async function (page, selector) {
+    const at = await page.evaluate(function (sel) {
+      const b = document.querySelector(sel);
+      if (!b) return { err: 'no element' };
+      if (getComputedStyle(b).display === 'none') return { err: 'hidden' };
+      b.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = b.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return { err: 'hidden' };
+      const x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
+      if (top !== b && !b.contains(top)) return { err: 'covered by ' + (top ? top.tagName + '#' + top.id + '.' + top.className : 'nothing') };
+      return { x: x, y: y };
+    }, selector);
+    if (at.err) throw new Error(selector + ' cannot be clicked: ' + at.err);
+    await page.mouse.click(at.x, at.y);
+  };
+  const pickInput = function (page, mode) { return mouseClick(page, '#hb-input-mode .input-btn[data-input="' + mode + '"]'); };
 
   // ---- the shape row must be visible, tappable and fit on the screen ----
   async function shapeRow(page, selector, minHeight) {
@@ -308,7 +328,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { toggleHamburgerMenu(); });
     st = await state();
     check('the menu shows the input picker outside build mode', st.pick, JSON.stringify(st));
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     st = await state();
     check('Swing: the swing circle UI is on (clubs, shapes) and the numbers are hidden', st.mode === 'SWING' && st.swing && st.clubs && st.shapes && !st.numbers && st.saved === 'SWING', JSON.stringify(st));
     await shot(page, 'desktop_swing.png');
@@ -319,7 +339,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const kb = await page.evaluate(function () { return { overlay: document.getElementById('swing-overlay').classList.contains('active'), shape: SwingEngine.getShotShape() }; });
     check('desktop: Space starts the swing and "," has picked the draw', kb.overlay === true && kb.shape === -1, JSON.stringify(kb));
     await page.evaluate(function () { const m = document.getElementById('hamburger-menu'); if (m && !m.classList.contains('open')) toggleHamburgerMenu(); });   // the menu is open again for the picker clicks below
-    await page.click('#hb-input-mode .input-btn[data-input="LM"]');
+    await pickInput(page, 'LM');
     st = await state();
     check('Launch monitor: no controls on the screen (neither swing UI nor numbers)', st.mode === 'LM' && !st.swing && !st.clubs && !st.numbers && st.saved === 'LM', JSON.stringify(st));
     const labBtn = function () { return page.evaluate(function () { const b = document.querySelector('#hb-input-mode .input-btn[data-input="NUMBERS"]'); return !!b && getComputedStyle(b).display !== 'none'; }); };
@@ -327,7 +347,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     // the switch (?lab=1 keeps golfos_lab): the lab button shows in test mode
     await page.evaluate(function () { localStorage.setItem('golfos_lab', '1'); SwingEngine.applyInputMode({ lab: true }); });
     check('with the switch the physics lab is in the menu (test mode)', await labBtn() === true);
-    await page.click('#hb-input-mode .input-btn[data-input="NUMBERS"]');
+    await pickInput(page, 'NUMBERS');
     st = await state();
     check('Physics lab: the typed values are back and the swing UI is off; the round-mode choice is untouched', st.mode === 'NUMBERS' && st.numbers && !st.swing && !st.clubs && st.saved === 'LM', JSON.stringify(st));
     const fields = await page.evaluate(function () { return { labels: Array.from(document.querySelectorAll('#manual-tools .mt-field span')).map(function (e) { return e.textContent; }), badge: !!document.querySelector('#manual-tools .lab-badge') }; });
@@ -365,7 +385,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { localStorage.removeItem('golfos_input_mode'); });
     await page.evaluate(ENTER_TEST);
     await page.evaluate(function () { toggleHamburgerMenu(); });
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     await page.evaluate(function () { toggleHamburgerMenu(); });
     const overlay = function () { return page.evaluate(function () { return document.getElementById('swing-overlay').classList.contains('active'); }); };
     // behind a dialog the keys belong to the dialog
@@ -377,7 +397,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     check('desktop: Space / Enter behind the scorecard dialog do not touch the swing', behind === false);
     // a held firing key does not skip the flight
     await page.evaluate(function () { window.__skips = 0; const f = window.skipFlight; window.skipFlight = function () { window.__skips++; return f.apply(this, arguments); }; });
-    await page.click('#club-selector .club-btn[data-club="I7"]');   // the focus stays on the clicked club button
+    await mouseClick(page, '#club-selector .club-btn[data-club="I7"]');   // the focus stays on the clicked club button
     await page.keyboard.press('Space');      // start
     check('desktop: Space starts the swing even when the last thing clicked was a club button (mouse focus is not keyboard focus)', await overlay() === true);
     await page.keyboard.press('Space');      // lock the power
@@ -400,7 +420,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { localStorage.removeItem('golfos_input_mode'); });
     await page.evaluate(ENTER_TEST);
     await page.evaluate(function () { toggleHamburgerMenu(); });
-    await page.click('#hb-input-mode .input-btn[data-input="SWING"]');
+    await pickInput(page, 'SWING');
     await page.evaluate(function () { toggleHamburgerMenu(); });
     const overlayOn = function () { return page.evaluate(function () { return document.getElementById('swing-overlay').classList.contains('active'); }); };
     const menuOpen = function () { return page.evaluate(function () { return document.getElementById('hamburger-menu').classList.contains('open'); }); };

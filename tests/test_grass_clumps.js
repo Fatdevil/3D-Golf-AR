@@ -14,8 +14,38 @@ check('the rim leans toward the middle and the clump leans its own way', /clTo \
 check('the clump tints its tufts', /\(clId - 0\.5\) \* 2\.0\) \* mix\(1\.05, 0\.93, clEdge\)/.test(vert));
 check('the gust sheen is set at every level (stronger in Ultra)', /if \(uWindStr > 0\.0\) \{\s*float gu = windGust\(iBase\.xz\);\s*vGust = gu \* min\(1\.0, uWindStr \* 3\.0\) \* \(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(vert));
 check('the per-tuft flutter stays Ultra only', /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(vert));
-check('both painted branches show the sheen', /tip \*= 1\.0 \+ vGust \* 0\.24/.test(frag) && /col \*= 1\.0 \+ vGust \* 0\.2/.test(frag));
+check('both painted branches show the sheen', /tip \*= 1\.0 \+ vGust \* mix\(0\.24, 0\.08, vSoft\)/.test(frag) && /col \*= 1\.0 \+ vGust \* 0\.2/.test(frag));
 check('the lean never turns upwind', /return uWindStr \* max\(0\.05, 0\.5 \+ 0\.6 \* g\)/.test(s));
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
+check('terrain and cards share the same world-space field', html.includes('${window.PAINTED_FIELD_GLSL}') &&
+  html.includes('float pStep = paintedField(gp)') && vert.includes('${PAINTED_FIELD_GLSL}') && vert.includes('paintedField(iBase.xz)'));
+check('only ordinary rough cards get soft tips', vert.includes('vSoft = softCards && iClass < 0.5') &&
+  frag.includes('mix(0.75, 0.15, vSoft)') && frag.includes('mix(0.96, 1.12, a.r)'));
+check('only ordinary rough in play gets quieter marks', html.includes('softGround && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
+  html.includes('st * markStrength - 0.03') && html.includes('0.07 * markStrength + 0.015'));
+check('ordinary painted rough fades into the rendered ground without cutting holes in the canvas',
+  frag.includes('float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft)') && frag.includes(', coverage);') &&
+  s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
+const vm = require('vm');
+const paint = s.slice(s.indexOf('const roughPaint ='), s.indexOf('const CARD_VERT ='));
+for (const [search, cards, ground] of [['', true, true], ['?roughPaint=a', false, false], ['?roughPaint=b', true, false], ['?roughPaint=c', true, true], ['?roughPaint=d', true, true], ['?roughPaint=e', true, true]]) {
+  const window = { location: { search } };
+  vm.runInNewContext(paint, { window, URLSearchParams });
+  check('turf lift ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('roughLift = vec3(1.17, 1.18, 1.24)') ===
+    (search === '' || search === '?roughPaint=d' || search === '?roughPaint=e'));
+  check('meadow mode ' + (search || 'default'), vm.runInNewContext(paint + '\nmeadow', { window, URLSearchParams }) ===
+    (search === '' || search === '?roughPaint=e'));
+  check('paint mode ' + (search || 'default'), window.PAINTED_FIELD_GLSL.includes('softCards = ' + cards) &&
+    window.PAINTED_FIELD_GLSL.includes('softGround = ' + ground));
+}
+
+check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
+  vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
+check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
+  vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
+check('tall grass only softens across the ball sight line', vert.includes('(deep || links) && uBallT.z > 0.5') &&
+  frag.includes('length(vMeadow.yzw)') && s.includes('uBallCenter: { value: new THREE.Vector3() }') && s.includes('uBallCenter.value.copy(bm.position)'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

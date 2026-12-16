@@ -108,10 +108,32 @@
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
     // always match the ground (autumn, winter, desert). Placed from the grass class map, only near the camera, in chunks
     // that are built as the camera moves and dropped behind it. They bend with the wind.
+    // Reference comparisons only, never persisted. A = original, B = soft cards, C = cards + calmer ground.
+    const roughPaint = window.location ? new URLSearchParams(window.location.search).get('roughPaint') : null;
+    // D adds a lighter base and a short underlayer within walking distance. C remains the control.
+    const softTurf = !['a', 'b', 'c'].includes(roughPaint);
+    // E reuses the same instance buffers as D. The extra shading is restricted to the painted world.
+    const meadow = softTurf && roughPaint !== 'd';
+    const TURF_RADIUS = 7.5;
+    const TURF_TILE = 6;
+    const PAINTED_FIELD_GLSL = `
+        const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
+        const bool softCards = ${roughPaint !== 'a'};
+        const bool softGround = ${roughPaint !== 'a' && roughPaint !== 'b'};
+        // Both shaders use world XZ in metres. Only the broad colour fields follow the card roots.
+        float paintedField(vec2 gp) {
+            vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
+            pq += (vec2(gdNoise(gp * 0.017 + 31.0), gdNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
+            float pn = gdNoise(pq * 0.045) * 0.62 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
+            return smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
+        }
+    `;
+    window.PAINTED_FIELD_GLSL = PAINTED_FIELD_GLSL;
+
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
-        attribute float iClass;   // 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
+        attribute float iClass;   // -1 short near rough, 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
         attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
         uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
@@ -124,6 +146,8 @@
         uniform float uCells;
         uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
+        uniform float uToonWorld;
+        uniform vec3 uBallCenter;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
@@ -138,6 +162,8 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links. yzw: offset from the sight line to the ball
+        varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gdNoise(vec2 p) {
@@ -145,7 +171,9 @@
             vec2 u = f * f * (3.0 - 2.0 * f);
             return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
         }
+        ${PAINTED_FIELD_GLSL}
         void main() {
+            vSoft = softCards && iClass < 0.5 ? 1.0 : 0.0;
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
             // no tuft in water: the test is at the root, the same for every pixel of the card, so it is made once per corner here and a
@@ -167,14 +195,38 @@
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
             if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
-            vec3 l = vec3(position.x, t, position.z) * vec3(h * 1.2, h, h * 1.2);   // a tuft is a little wider than tall
+            // The near layer is rooted in world space. Shrink the same tuft as it leaves
+            // the inner circle, before its tile is recycled. Keep the shot line open.
+            bool painted = ${meadow} && uToonWorld > 0.5;
+            bool deep = painted && iClass == 1.0;
+            bool links = painted && iClass == 4.0;
+            vMeadow = vec4(deep ? 2.0 : links ? 3.0 : (painted && iClass < 0.5 ? 1.0 : 0.0), 1.0, 0.0, 0.0);
+            // Broaden existing clumps close up. At distance keep the original pixel footprint.
+            float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
+            float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
+            if (iClass < -0.5) {
+                float d = distance(cameraPosition, iBase);
+                if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS}, d);
+                width = 2.25 + 0.32 * nearView;
+            }
+            vec3 l = vec3(position.x, t, position.z) * vec3(h * width, h, h * width);
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
             float bend = windLean(iBase.xz) * t * t * h;
+            // A broad travelling front drives both bend and reflected light in links grass.
+            float swell = 0.0;
+            if (links && uWindStr > 0.0) {
+                float along = dot(iBase.xz, uWindDir);
+                float across = dot(iBase.xz, vec2(-uWindDir.y, uWindDir.x));
+                swell = 0.5 + 0.5 * sin(along * 0.47 - uTime * 1.65 + 0.8 * sin(across * 0.36 + along * 0.1));
+                bend = mix(bend, uWindStr * (0.18 + 0.82 * swell) * t * t * h, 0.78);
+            }
             wp.xz += uWindDir * bend;
             // the clump's lean: the rim's tufts tip in toward the middle (the pull), and the whole clump a little one way (its own)
             float clA = gdHash(vec2(clId, 3.1)) * 6.2832;
             vec2 clLean = (clR > 0.01 ? clTo / clR : vec2(0.0)) * 0.32 * clEdge + vec2(cos(clA), sin(clA)) * 0.14;
+            if (links) clLean *= 0.55;
             wp.xz += clLean * t * t * h;
             float bendAll = length(uWindDir * bend + clLean * t * t * h);
             wp.y -= 0.5 * bendAll * bendAll / max(h, 0.01);
@@ -185,11 +237,18 @@
             if (uWindStr > 0.0) {
                 float gu = windGust(iBase.xz);
                 vGust = gu * min(1.0, uWindStr * 3.0) * (uGrassUltra > 0.5 ? 1.0 : 0.7);
+                if (links) vGust = mix(vGust, swell * min(1.0, uWindStr * 2.0), 0.8);
                 if (uGrassUltra > 0.5) {
                     float ph = gdHash(iBase.xz * 0.37) * 6.2832;
                     float fl = sin(uTime * (5.5 + 2.0 * gdHash(iBase.zx)) + ph) * (0.05 + 0.25 * uWindStr) * (0.5 + 0.5 * gu) * t * t * h;
-                    wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl;
+                    wp.xz += vec2(-uWindDir.y, uWindDir.x) * fl * (links ? 0.3 : 1.0);
                 }
+            }
+            // Smooth only the blades crossing the ball, without clearing a circle in the ground.
+            if ((deep || links) && uBallT.z > 0.5 && distance(iBase.xz, uBallT.xy) < 3.0) {
+                vec3 ray = cameraPosition - uBallCenter;
+                vec3 delta = wp - uBallCenter;
+                vMeadow.yzw = delta - ray * clamp(dot(delta, ray) / max(dot(ray, ray), 0.0001), 0.0, 1.0);
             }
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
@@ -210,9 +269,16 @@
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
             vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
-            float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
-            float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
-            g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            if (vSoft > 0.5) {
+                g *= roughLift;
+                g *= 1.0 + paintedField(iBase.xz) * 0.055 * 2.0 - uSward * 0.03;
+            } else if (deep || links) {
+                g *= 1.0 + paintedField(iBase.xz) * 0.11 - (deep ? uSward * 0.0135 : 0.0);
+            } else {
+                float pn = gdNoise(iBase.xz * 0.11) * 0.6 + gdNoise(iBase.xz * 0.041 + 3.0) * 0.4;
+                float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
+                g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
+            }
             g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
@@ -241,6 +307,8 @@
         uniform vec4 uToonLit;     // the painted light's colour by the time of day (arcade.html, THE PAINTED LIGHT'S COLOUR)
         uniform vec3 uToonShade;
         varying float vFesDry;
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links. yzw: offset from the sight line to the ball
+        varying float vSoft;
         varying float vGust;
         varying vec3 vCol;
         varying vec3 vGround;
@@ -273,8 +341,10 @@
                 // PAINTED: the foot of the tuft is the ground's own colour, lit as the ground is (the same light steps, the same cool
                 // shade, the same slope light, the trees' shadows), so where a tuft starts cannot be seen; up the blades the painted tone
                 // steps, a little lighter, come in, and the ink and the straw only on the upper part: mainly the tips read
-                float up = smoothstep(0.04, 0.5, vT);
-                vec3 tip = vCol * mix(0.92, 1.32, a.r);
+                float up = smoothstep(0.04, mix(0.5, 0.6, vSoft), vT);
+                // Keep the clump tint but pull individual tips toward their own patch of ground.
+                vec3 blade = mix(vCol, vGround, 0.6 * vSoft);
+                vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), vSoft);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
@@ -283,11 +353,21 @@
                 float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
-                float inkW = a.b * 0.75 * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                float inkW = a.b * mix(0.75, 0.15, vSoft) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                // Darker, cooler overlapping blades in deep grass. Keep links seed heads
+                // distinct and let the biome supply the straw colour, including in winter.
+                if (vMeadow.x > 1.5) {
+                    bool links = vMeadow.x > 2.5;
+                    inkW *= links ? 0.35 : 0.30;
+                    tip = mix(tip, vGround, links ? 0.14 : 0.34);
+                    if (links) tip = mix(tip, fesStraw, vFesDry * 0.36 * smoothstep(0.2, 0.86, vT));
+                    else tip *= mix(vec3(0.72, 0.79, 0.86), vec3(1.04, 1.06, 1.02), smoothstep(0.12, 0.86, vT));
+                }
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
-                tip *= 1.0 + vGust * 0.24 * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip *= 1.0 + vGust * mix(0.24, 0.08, vSoft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
                 tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
+                if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
@@ -296,7 +376,14 @@
                 float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
                 vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), 1.0);
+                // A root on a dark edge or slope can never exactly predict the pixel behind it.
+                // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
+                float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft);
+                if (vMeadow.x > 1.5) {
+                    coverage = smoothstep(0.0, 0.48, vT);
+                    coverage *= mix(0.18, 1.0, smoothstep(0.034, 0.095, length(vMeadow.yzw)));
+                }
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
@@ -384,7 +471,7 @@
         return '#8d9a52';
     }
     // The rough's style. 'sward' (the default): a real course's rough is an even carpet of longer grass, not clumps on a smooth floor. So
-    // no tufts on semi-rough (the first cut) or inside the rough; the ground shader gives the rough a fine painted grain (uRoughSward), and a
+    // semi-rough stays clear. The ground carries a painted grain with short tufts in the foreground on High and Ultra. A
     // dense row of low clumps stands along the rough's edge (next to fairway, semi-rough, green, sand), so the rough reads as standing a
     // little higher than the short grass beside it. The deep rough keeps its tufts (a course's natural areas are tussocky).
     // 'tufts': the tufts scattered over rough and semi-rough as before. ?rough=tufts / ?rough=sward (remembered in golf_rough_style).
@@ -915,14 +1002,15 @@
         }
 
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
-        _buildCardChunk(ix, iz, preset) {
+        _buildCardChunk(ix, iz, preset, near = false) {
+            const size = near ? TURF_TILE : CARD_CHUNK;
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
             const heights = [0, this.roughHeight, this.deepHeight, this.semiHeight, WASTE_HEIGHT, this.deepHeight * LINKS_HEIGHT];
             // the amount per class (1 rough, 2 deep rough, 3 semi-rough): as many tries as the densest class needs, each class keeps its share
             // the lie shows in the grass: deep rough thick, rough even, semi-rough a sprinkle (CARD_CLASS_DENSITY), none on fairway or green
             const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward', RS = roughFor(this.cardLevel());
-            // sward: none on semi-rough, and the rough's share goes to the row of low clumps along its edge (none inside)
+            // The near layer only fills ordinary rough. The normal grid owns the edges and taller clumps.
             const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
             const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
             const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0, wasteA, linksA]
@@ -943,28 +1031,30 @@
                 return false;
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
-            const tries = Math.round(preset.density * maxA * CARD_CHUNK * CARD_CHUNK);
-            const x0 = ix * CARD_CHUNK - half, z0 = iz * CARD_CHUNK - half;
-            const ck = ix * 4099 + iz;
+            // Near tiles only sample ordinary rough. Bound the work even at 600% density.
+            const density = near ? Math.min(20, preset.density * 4 * r) : preset.density * maxA;
+            const tries = Math.round(density * size * size);
+            const x0 = ix * size - half, z0 = iz * size - half;
+            const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [], klass = [], nrm = [];
-            const rocks = this._rockDiscs(x0, z0, CARD_CHUNK);
+            const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
-                const wx = x0 + rnd(k * 7) * CARD_CHUNK, wz = z0 + rnd(k * 7 + 1) * CARD_CHUNK;
+                const wx = x0 + rnd(k * 7) * size, wz = z0 + rnd(k * 7 + 1) * size;
                 if (rocks.length && inRock(wx, wz)) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
-                if (!c || rnd(k * 7 + 6) * maxA >= amt[c]) continue;
-                let lip = false, fill = false;
+                if (near ? c !== 1 : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
                     const heart = Math.min(1, Math.max(0, (clusterNoise(wx * 0.45 + 31, wz * 0.45 - 17) - WASTE_PATCH) / 0.1));
                     if (rnd(k * 7 + 6) * maxA / Math.max(wasteA, 1e-6) >= WASTE_LONE / WASTE_DENSITY + heart) continue;
                 }
-                if (sward && c === 1) {
+                if (!near && sward && c === 1) {
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
@@ -974,13 +1064,14 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const y = gh ? gh(wx, wz) : 0, h = heights[c] * (sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1) * (0.8 + rnd(k * 7 + 2) * 0.45);
+                const scale = near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
-                klass.push(c - 1);
+                klass.push(near ? -1 : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
@@ -1000,7 +1091,7 @@
             geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
             geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
             geo.instanceCount = count;
-            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + CARD_CHUNK / 2, (minY + maxY) / 2, z0 + CARD_CHUNK / 2), CARD_CHUNK * 0.71 + (maxY - minY) + maxH * 1.5 * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
+            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2), size * 0.71 + (maxY - minY) + maxH * (near ? 2.5 : 1.5) * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
             const mesh = new THREE.Mesh(geo, this._cardMat);
             mesh.frustumCulled = true;
             mesh.renderOrder = 121;
@@ -1034,11 +1125,16 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uBallCenter: { value: new THREE.Vector3() }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
                     vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, side: THREE.DoubleSide,
+                    // Still in the depth-writing opaque pass (order 121, after the ground). Source-over alpha
+                    // keeps the canvas opaque over terrain even when the colour at a root is nearly transparent.
+                    blending: roughPaint === 'a' ? THREE.NoBlending : THREE.CustomBlending,
+                    blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+                    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
                     defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
                 });
             }
@@ -1048,6 +1144,7 @@
             u.uWorld.value = window.TERRAIN_SIZE || 600;
             u.uMaxDist.value = preset.radius;
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
+            if (bm && bm.visible) u.uBallCenter.value.copy(bm.position);
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
@@ -1071,6 +1168,26 @@
                 keep.add(key);
                 if (!this.cards.has(key)) want.push({ i: i, j: j, key: key, d: d });
             }
+            // Negative keys keep the two grids independent while sharing disposal, rock
+            // exclusion, height sampling and the material. No new tiles on LOW or MED.
+            const near = [];
+            if (softTurf && !ROUGH_FORCE && this.roughStyle === 'sward' && this.cardTune.rough.amount > 0 &&
+                this._cardMat.uniforms.uToonWorld.value > 0.5 && preset.density >= CARDS.HIGH.density &&
+                !/MOON/.test(String(window.ACTIVE_BIOME || ''))) {
+                const n = Math.ceil(world / TURF_TILE), x = cp.x + half, z = cp.z + half;
+                const reachNear = TURF_RADIUS + TURF_TILE * Math.SQRT1_2;
+                for (let i = Math.max(0, Math.floor((x - reachNear) / TURF_TILE)); i < n && i * TURF_TILE <= x + reachNear; i++) {
+                    for (let j = Math.max(0, Math.floor((z - reachNear) / TURF_TILE)); j < n && j * TURF_TILE <= z + reachNear; j++) {
+                        const d = Math.hypot((i + 0.5) * TURF_TILE - x, (j + 0.5) * TURF_TILE - z);
+                        if (d > reachNear) continue;
+                        const key = -1 - i * n - j;
+                        keep.add(key);
+                        if (!this.cards.has(key)) near.push({ i, j, key, d });
+                    }
+                }
+            }
+            near.sort((a, b) => a.d - b.d);
+            for (const tile of near.slice(0, 2)) this.cards.set(tile.key, this._buildCardChunk(tile.i, tile.j, preset, true));
             for (const [key, c] of this.cards) if (!keep.has(key)) { this._dropCardChunk(c); this.cards.delete(key); }
             want.sort(function (a, b) { return a.d - b.d; });   // nearest first
             for (let k = 0; k < want.length && k < 2; k++) this.cards.set(want[k].key, this._buildCardChunk(want[k].i, want[k].j, preset));
