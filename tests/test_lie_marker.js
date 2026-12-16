@@ -72,6 +72,13 @@ if (THREE) {
     D.M.STYLE === 'd' && !!dm && dm.material.type === 'ShaderMaterial' && warm(D.M.COLORS.ink) && warm(D.M.COLORS.lit) && warm(D.M.COLORS.shade) &&
     !warm(P.M.COLORS.shade) && dm.material.transparent === true && 'SOFT_EDGE' in (dm.material.defines || {}) &&
     !pm.material.transparent && !('SOFT_EDGE' in (pm.material.defines || {})), JSON.stringify(D.M.COLORS));
+  const lum = function (h) { const v = parseInt(h.slice(1), 16); return 0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255); };
+  const fd = D.M.wedgeColors('FESCUE'), dd = D.M.wedgeColors('DEEP ROUGH');
+  check('d: the wedge goes darker in the fescue (still warm), stays as it is in the deep rough; c does not change',
+    lum(fd.lit) < lum(dd.lit) * 0.75 && lum(fd.shade) < lum(dd.shade) * 0.75 && warm(fd.lit) && dd.lit === D.M.COLORS.lit &&
+    P.M.wedgeColors('FESCUE').lit === P.M.COLORS.lit, JSON.stringify([fd, dd]));
+  D.M.update(D.scene, cam, Object.assign({}, base, { surface: 'FESCUE', ball: ball, flag: { x: 0, z: -120 }, useMeters: true }));
+  check('d: in the fescue the wedge is drawn in the darker colours', '#' + dm.material.uniforms.uLit.value.getHexString() === fd.lit);
   check('an unknown style is the plain one', load('?markerStyle=zz').M.STYLE === null && L.M.STYLE === null);
   const topX = (p[0] + p[3]) / 2, topY = (p[1] + p[4]) / 2;
   check('its top stands over the ball and leans to the left seen from the camera (off the shot line)', topY > ball.y + 0.5 && topX < -0.1, JSON.stringify({ topX: topX, topY: topY }));

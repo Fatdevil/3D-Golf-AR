@@ -34,6 +34,12 @@
     // or (d) the warm olive-brown shade the painted world is drawn with
     const INK = WARM ? '#1a140a' : '#0b1220', LIT = WARM ? '#4a4128' : '#334155', SHADE = WARM ? '#352e1c' : '#1e293b';
     const UNIT_COL = WARM ? '#f1e8cf' : '#e2e8f0';
+    // d in the fescue: the wedge darker (the warm brown went into the gold grass, its shaded side into the shaded stems); the same
+    // hue, near black, so it still reads as the sign's stake. In the deep rough the brown stands out against the green as it is.
+    const WEDGE_DARK = { FESCUE: { ink: '#0a0703', lit: '#2e2614', shade: '#1c170c' } };
+    const WEDGE_BASE = { ink: INK, lit: LIT, shade: SHADE };
+    function wedgeColors(surface) { return (WARM && WEDGE_DARK[surface]) || WEDGE_BASE; }
+    let wedgeFor = null;
     const TIP = PAINTED_WEDGE ? 0.22 : 0;   // the wedge's width at the ball, as a share of its width at the sign (the brush's last touch)
     const WEDGE_VERT = [
         'varying vec2 vUv;',
@@ -144,6 +150,11 @@
         p[6] = b.x - across.x * TIP; p[7] = b.y - across.y * TIP; p[8] = b.z - across.z * TIP;
         p[9] = b.x + across.x * TIP; p[10] = b.y + across.y * TIP; p[11] = b.z + across.z * TIP;
         mesh.geometry.attributes.position.needsUpdate = true;
+        const u = mesh.material.uniforms;
+        if (u && wedgeFor !== s.surface) {
+            const wc = wedgeColors(s.surface); wedgeFor = s.surface;
+            u.uLit.value.set(wc.lit); u.uShade.value.set(wc.shade); u.uInk.value.set(wc.ink);
+        }
         // the sign sits on the wedge's top, on the screen (only in front of the camera)
         const sp = top.clone().project(camera);
         if (sp.z >= 1 || sp.z <= -1) { hide(); return; }
@@ -158,5 +169,5 @@
     }
 
     window.LieMarker = { update: update, shouldShow: shouldShow, signText: signText, sinkFor: sinkFor, SHOW_ON: SHOW_ON, STYLE: STYLE,
-        COLORS: { ink: INK, lit: LIT, shade: SHADE } };
+        COLORS: { ink: INK, lit: LIT, shade: SHADE }, wedgeColors: wedgeColors };
 })();
