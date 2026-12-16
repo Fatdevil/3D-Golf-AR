@@ -64,6 +64,14 @@ if (THREE) {
   check('painted: a shader wedge with a lit and a shaded side and ink, its tip a fifth of its top, centred on the ball',
     P.M.STYLE === 'c' && !!pm && pm.material.type === 'ShaderMaterial' && !!pm.material.uniforms.uInk && Math.abs(tipW / topW - 0.22) < 0.01 &&
     Math.abs((pp[6] + pp[9]) / 2 - ball.x) < 1e-6 && Math.abs((pp[8] + pp[11]) / 2 - ball.z) < 1e-6, JSON.stringify({ tipW: tipW, topW: topW }));
+  // d: c refined with the world's warm olive-brown shade, and a soft edge (drawn after the grass, whose depth still hides its end)
+  const D = load('?markerStyle=d');
+  D.M.update(D.scene, cam, Object.assign({}, base, { ball: ball, flag: { x: 0, z: -120 }, useMeters: true }));
+  const dm = D.added[0], warm = function (h) { const v = parseInt(h.slice(1), 16); return ((v >> 16) & 255) > (v & 255); };
+  check('d: a painted wedge in warm colours (red over blue) with a soft edge, c stays slate and hard-edged',
+    D.M.STYLE === 'd' && !!dm && dm.material.type === 'ShaderMaterial' && warm(D.M.COLORS.ink) && warm(D.M.COLORS.lit) && warm(D.M.COLORS.shade) &&
+    !warm(P.M.COLORS.shade) && dm.material.transparent === true && 'SOFT_EDGE' in (dm.material.defines || {}) &&
+    !pm.material.transparent && !('SOFT_EDGE' in (pm.material.defines || {})), JSON.stringify(D.M.COLORS));
   check('an unknown style is the plain one', load('?markerStyle=zz').M.STYLE === null && L.M.STYLE === null);
   const topX = (p[0] + p[3]) / 2, topY = (p[1] + p[4]) / 2;
   check('its top stands over the ball and leans to the left seen from the camera (off the shot line)', topY > ball.y + 0.5 && topX < -0.1, JSON.stringify({ topX: topX, topY: topY }));

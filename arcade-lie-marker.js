@@ -21,14 +21,19 @@
 
     // The look, for a comparison (?markerStyle=, never stored): none = the flat UI sign and a flat dark wedge; b = the wedge painted as
     // the world is (flat tone bands, a lit and a shaded side, an ink outline, a slightly uneven edge, a brush tip); c = b and the sign
-    // painted to go with it (an ink outline, two flat tone steps, a hand-cut corner, a flat offset shadow). The digits stay a crisp face.
+    // painted to go with it (an ink outline, two flat tone steps, a hand-cut corner, a flat offset shadow); d = c refined: the warm
+    // dark olive-brown of the world's shade instead of the UI's slate, one flat fill with a thin light rim along the top (as a lit
+    // blade tip) instead of two steps, and a smooth edge on the wedge (it read as stairs). The digits stay a crisp face.
     const STYLE = (function () {
-        try { const v = new URLSearchParams(window.location.search).get('markerStyle'); return v === 'b' || v === 'c' ? v : null; } catch (e) { return null; }
+        try { const v = new URLSearchParams(window.location.search).get('markerStyle'); return v === 'b' || v === 'c' || v === 'd' ? v : null; } catch (e) { return null; }
     })();
-    const PAINTED_WEDGE = STYLE === 'b' || STYLE === 'c';
-    const PAINTED_SIGN = STYLE === 'c';
-    // the slate of the sign: the painted wedge's lit and shaded bands and its ink (the darkest, as the grass's ink is its shade)
-    const INK = '#0b1220', LIT = '#334155', SHADE = '#1e293b';
+    const PAINTED_WEDGE = STYLE === 'b' || STYLE === 'c' || STYLE === 'd';
+    const PAINTED_SIGN = STYLE === 'c' || STYLE === 'd';
+    const WARM = STYLE === 'd';
+    // the sign's colours: the painted wedge's lit and shaded bands and its ink (the darkest, as the grass's ink is its shade); slate,
+    // or (d) the warm olive-brown shade the painted world is drawn with
+    const INK = WARM ? '#1a140a' : '#0b1220', LIT = WARM ? '#4a4128' : '#334155', SHADE = WARM ? '#352e1c' : '#1e293b';
+    const UNIT_COL = WARM ? '#f1e8cf' : '#e2e8f0';
     const TIP = PAINTED_WEDGE ? 0.22 : 0;   // the wedge's width at the ball, as a share of its width at the sign (the brush's last touch)
     const WEDGE_VERT = [
         'varying vec2 vUv;',
@@ -41,11 +46,18 @@
         'void main() {',
         '    float wob = 0.05 * sin(vUv.y * 37.0) + 0.035 * sin(vUv.y * 91.0 + 1.3);   // a painted edge is not ruled',
         '    float d = abs(vUv.x - 0.5) * 2.0 + wob;',
+        '#ifdef SOFT_EDGE',
+        '    float aa = max(fwidth(d), 0.002);   // one pixel of soft edge: the wobble reads as a brush, not as stairs',
+        '    float alpha = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);',
+        '    if (alpha <= 0.0) discard;',
+        '#else',
+        '    float alpha = 1.0;',
         '    if (d > 1.0) discard;',
+        '#endif',
         '    float ink = mix(0.42, 0.3, vUv.y);   // the outline: wider at the tip, where the brush runs out',
         '    vec3 col = vUv.x < 0.5 + 0.06 * sin(vUv.y * 13.0) ? uLit : uShade;   // the lit side and the shaded side, split along it',
         '    if (d > 1.0 - ink) col = uInk;',
-        '    gl_FragColor = vec4(col, 1.0);',
+        '    gl_FragColor = vec4(col, alpha);',
         '}'
     ].join('\n');
 
@@ -71,7 +83,11 @@
             el.setAttribute('aria-hidden', 'true');
             el.style.cssText = 'position:absolute; left:0; top:0; display:none; opacity:0; transition:opacity 0.25s; pointer-events:none; z-index:99;' +
                 'transform:translate(-50%, -100%); padding:4px 10px 3px; font-family:Inter, sans-serif; white-space:nowrap;' +
-                (PAINTED_SIGN
+                (WARM
+                    // one flat fill, a thin light rim along the top (as a lit blade tip), the ink round it, a corner cut by hand, a flat shadow
+                    ? 'background:' + SHADE + '; border:2px solid ' + INK + ';' +
+                      'border-radius:7px 10px 6px 9px / 9px 6px 10px 7px; box-shadow:inset 0 2px 0 rgba(255,236,190,0.2), 2px 3px 0 rgba(26,20,10,0.55);'
+                    : PAINTED_SIGN
                     // two flat steps (no gradient), the ink round it, a corner cut by hand, a flat shadow under it as the world casts
                     ? 'background:linear-gradient(' + LIT + ' 0 46%, ' + SHADE + ' 46% 100%); border:2px solid ' + INK + ';' +
                       'border-radius:7px 10px 6px 9px / 9px 6px 10px 7px; box-shadow:2px 3px 0 rgba(11,18,32,0.55);'
@@ -79,7 +95,7 @@
             numEl = document.createElement('span');
             numEl.style.cssText = 'font-size:22px; font-weight:900; color:#4ade80; letter-spacing:0.3px;' + (PAINTED_SIGN ? 'text-shadow:0 2px 0 ' + INK + ';' : '');
             unitEl = document.createElement('span');
-            unitEl.style.cssText = 'margin-left:3px; font-size:12px; font-weight:800; color:#e2e8f0;';
+            unitEl.style.cssText = 'margin-left:3px; font-size:12px; font-weight:800; color:' + UNIT_COL + ';';
             el.appendChild(numEl); el.appendChild(unitEl);
             document.body.appendChild(el);
         }
@@ -91,6 +107,8 @@
             geo.setIndex([0, 2, 1, 1, 2, 3]);
             const mat = PAINTED_WEDGE
                 ? new THREE.ShaderMaterial({ vertexShader: WEDGE_VERT, fragmentShader: WEDGE_FRAG, side: THREE.DoubleSide,
+                    // d: a soft edge, so drawn with the transparent pass, after the grass; the grass's depth still hides the lower end
+                    defines: WARM ? { SOFT_EDGE: '' } : {}, extensions: { derivatives: true }, transparent: WARM,
                     uniforms: { uLit: { value: new THREE.Color(LIT) }, uShade: { value: new THREE.Color(SHADE) }, uInk: { value: new THREE.Color(INK) } } })
                 : new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide, fog: false });
             mesh = new THREE.Mesh(geo, mat);
@@ -139,5 +157,6 @@
         if (!shown) { shown = true; el.style.display = 'block'; void el.offsetWidth; el.style.opacity = '1'; }
     }
 
-    window.LieMarker = { update: update, shouldShow: shouldShow, signText: signText, sinkFor: sinkFor, SHOW_ON: SHOW_ON, STYLE: STYLE };
+    window.LieMarker = { update: update, shouldShow: shouldShow, signText: signText, sinkFor: sinkFor, SHOW_ON: SHOW_ON, STYLE: STYLE,
+        COLORS: { ink: INK, lit: LIT, shade: SHADE } };
 })();
