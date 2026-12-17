@@ -30,6 +30,7 @@
     // ---- sketches ----------------------------------------------------------------------------------------
     function cur() { return S.sketches[S.sel]; }
     // the number hole i is shown with: on plate 4 of a collection the first hole is hole 10 (window.holeNumber, collection-build.js)
+    function holeNumberOf(idx) { return typeof root.holeNumber === 'function' ? root.holeNumber(idx) : idx + 1; }
     function holeNo(i) { return typeof root.holeNumber === 'function' ? root.holeNumber(S.holes[i]) : S.holes[i] + 1; }
     // the other plates of the collection this plate is built for (collection-build.js), or null
     function collectionOthers() { return root.CollectionBuild && root.CollectionBuild.others ? root.CollectionBuild.others() : null; }
@@ -365,7 +366,7 @@
             lab.scope = r.head ? 'col' : 'row';
             if (co) greyCol(tr_, r, ri, co.before);
             S.sketches.forEach(function (sk, i) {
-                const on = i === S.sel, bad = sk.ev && !sk.ev.ok, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
+                const on = i === S.sel, bad = (sk.ev && !sk.ev.ok) || !!sk.failed, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
                 const d = walkOf(i);
                 let text = '', style = on ? 'background:' + (r.head ? '#166534' : '#fde68a') + ';' : '';
                 if (r.head) {
@@ -454,6 +455,7 @@
         const ev = cur().ev;
         if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
         else if (S.note) setStatus(S.noteBad ? '⛔ ' + S.note : S.note, !S.noteBad);
+        else if (cur().failed) setStatus('⛔ ' + tr('bp_failed_hole', 'Hål {h} byggdes inte: {why}').replace('{h}', holeNo(S.sel)).replace('{why}', cur().failed), false);
         else if (ev && ev.ok && ev.shaped && ev.shaped.length) setStatus('⚠️ ' + tr('bp_shape', 'Kräver utplaning'), 'warn');
         else if (ev && ev.ok) setStatus('✓ ' + tr('bp_ok', 'Bra plats!'), true);
         else if (ev) setStatus('⛔ ' + reasonText(ev.reasons[0]), false);
@@ -494,9 +496,11 @@
         if (shapedNow) detailText = (cutOff ? stEl.textContent + ': ' : '') + shapeBits(ev);
         else if (cutOff) detailText = stEl.textContent;
         if (carryNow) detailText = (detailText ? detailText + ' · ' : '') + carryText(ev);
+        const failedNow = !S.busy && !S.note && cur().failed;
+        if (failedNow) detailText = (cutOff ? stEl.textContent + '. ' : '') + tr('bp_failed_help', 'Flytta eller vrid hålet, eller välj 🎲 Ny form, och bygg igen. De andra hålen är redan byggda.');
         if (!detailText && S.dropNote) detailText = S.dropNote;   // see open(): a kept plan whose holes were built meanwhile
         S.dom.detail.textContent = detailText;
-        S.dom.detail.style.color = shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
+        S.dom.detail.style.color = failedNow ? '#fca5a5' : shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
         S.dom.detail.title = detailText;
         buildScorecard();
         S.dom.mowBtns.forEach(function (b) {
@@ -536,6 +540,7 @@
         }, 30);
     }
     function settle(i) {
+        S.sketches[i].failed = null;   // changed since the build that failed: the plan's own check says the rest
         evaluate(i);
         if (!S.sketches[i].ev.ok) snapToValid(i, true);
         else { revalidateOthers(i); refreshUi(); }
@@ -895,8 +900,10 @@
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
         const parts = root._hgParts || null;
+        // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
+        const plan = keepOf(S);
         close(true);
-        runJobs(jobs, parts, 0, []);
+        runJobs(jobs, parts, 0, [], plan);
     }
     // One hole at a time, with a pause in between so the progress message can paint
     // Why a hole could not be built, in words: the blueprint's own reasons for a spot that no longer works, else the kind of failure
@@ -929,8 +936,8 @@
         const later = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (f) { setTimeout(f, 0); };
         later(function () { later(function () { setTimeout(function () { if (card.parentNode) card.remove(); }, 15000); }); });
     }
-    // failed: [{ no: hole number, why: text }]
-    function runJobs(jobs, parts, k, failed) {
+    // failed: [{ no: hole number, why: text }]; plan: the plan that was built (keepOf), for the holes that fail
+    function runJobs(jobs, parts, k, failed, plan) {
         const HG = root.HoleGenerator;
         failed = failed || [];
         if (k >= jobs.length) {
@@ -938,9 +945,27 @@
             if (jobs.length > 1 || failed.length) {
                 if (typeof root.changeHoleTo === 'function') root.changeHoleTo((failed.length ? jobs.filter(function (j) { return j.idx + 1 === failed[0].no; })[0] : jobs[0]).idx);
                 if (failed.length) {
-                    const list = failed.map(function (f) { return tr('bp_hole', 'Hål') + ' ' + f.no + ': ' + f.why; }).join(' · ');
-                    toast(tr('bp_done_some', '⚠️ Några hål kunde inte byggas. Öppna kartan och försök igen.') + ' (' + list + ')', '#f59e0b');
+                    const list = failed.map(function (f) { return tr('bp_hole', 'Hål') + ' ' + holeNumberOf(f.no - 1) + ': ' + f.why; }).join(' · ');
+                    toast(tr('bp_done_some_n', '⚠️ {b} av {n} hål byggda. Kartan visar det som inte gick.').replace('{b}', jobs.length - failed.length).replace('{n}', jobs.length) + ' (' + list + ')', '#f59e0b');
                 } else toast(tr('bp_done_all', '🗺️ Alla hål byggda! Ångra tar bort ett hål i taget.'), '#4ade80');
+            }
+            if (failed.length && plan) {
+                // the holes that failed stay in the plan, marked with why, and the map opens on the first of them: move it, turn it
+                // or pick a new shape, and build again (the holes that were built drop out of the plan, see restorePlan)
+                const why = {}, holes = [], sketches = [];
+                failed.forEach(function (f) { why[f.no - 1] = f.why; });
+                plan.sketches.forEach(function (sk, i) {
+                    const h = plan.holes[i];
+                    if (why[h] == null) return;   // built: not part of the plan any more
+                    sk.failed = why[h]; holes.push(h); sketches.push(sk);
+                });
+                plan.holes.slice(plan.sketches.length).forEach(function (h) { if (holes.indexOf(h) < 0) holes.push(h); });
+                plan.holes = holes; plan.sketches = sketches;
+                plan.sel = Math.max(0, holes.indexOf(failed[0].no - 1));
+                plan.searching = null;
+                root._bpKeep = plan;
+                if (typeof root.saveQuickDraft === 'function') root.saveQuickDraft(true);
+                setTimeout(function () { if (!S && root._bpKeep === plan) open(); }, 400);
             }
             if (!failed.length) offerNextStep(jobs.length);
             return;
@@ -951,7 +976,7 @@
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
             const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true });
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
-            runJobs(jobs, parts, k + 1, failed);
+            runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
     }
 
@@ -1055,7 +1080,7 @@
             holes: st.holes.slice(), sel: st.sel, mow: st.mow, pending: st.pending || null,
             // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
             searching: st.busy && st.searchIdx != null ? st.searchIdx : null,
-            sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading }; })
+            sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading, failed: s.failed || null }; })
         };
     }
     // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy

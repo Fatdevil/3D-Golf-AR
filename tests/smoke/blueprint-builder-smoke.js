@@ -245,11 +245,35 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const mowBefore = window._smartMowPattern;
     S.dom.mowBtns.filter(function (b) { return b.dataset.mow === 'CHECKERBOARD'; })[0].click();
     const mowPicked = S.mow;
+    // the first build: hole 2 cannot be built (its spot is taken meanwhile); holes 1 and 3 are
+    const HG = window.HoleGenerator, realGen = HG.generate, realLast = HG.lastFailure;
+    let failOnce = true;
+    HG.generate = function (o) {
+      if (failOnce && window.currentHoleIndex === 1) { failOnce = false; HG.lastFailure = function () { return { code: 'site', reasons: ['close'] }; }; return null; }
+      HG.lastFailure = realLast;
+      return realGen.apply(this, arguments);
+    };
     window.HoleBlueprint.build();
     const paused = window._pause3D;
     for (let w = 0; w < 600 && !window._bpLastBuild; w++) await wait(200);
+    HG.generate = realGen; HG.lastFailure = realLast;
+    // the map opens again by itself on the hole that failed, with why, and only that hole is in the plan
+    for (let w = 0; w < 50 && !window.HoleBlueprint.state(); w++) await wait(100);
+    const F = window.HoleBlueprint.state();
+    const partial = { last: window._bpLastBuild, reopened: !!F, holes: F && F.holes.slice(), sketches: F && F.sketches.length, failed: F && F.sketches[0] && F.sketches[0].failed,
+      status: F && F.dom.status.textContent, detail: F && F.dom.detail.textContent, head: F && F.dom.card.querySelector('tr').textContent,
+      built: [0, 2].map(function (i) { return !HG.holeIsEmpty(courseHoles[i]); }), emptyTwo: HG.holeIsEmpty(courseHoles[1]),
+      keptInDraft: !!(window.HoleBlueprint.snapshot() && window.HoleBlueprint.snapshot().sketches.length === 1) };
+    for (let w = 0; w < 300 && F && F.busy; w++) await wait(100);
+    partial.okNow = !!(F && F.sketches[0].ev && F.sketches[0].ev.ok);
+    // build again: hole 2 only
+    window._bpLastBuild = null;
+    if (F) window.HoleBlueprint.build();
+    for (let w = 0; w < 600 && !window._bpLastBuild; w++) await wait(200);
+    partial.second = window._bpLastBuild;
     await wait(500);
     return {
+      partial: partial,
       pausedAfterClose: paused, last: window._bpLastBuild, overlay: !!document.getElementById('bp-overlay'),
       nextCard: (function () {
         // keep the card's first button: the card goes away by itself after 15 s, and a slow runner can pass that before the next step
@@ -276,7 +300,12 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     };
   });
   check('closing the map lets the scene run again', built.pausedAfterClose === false, String(built.pausedAfterClose));
-  check('every hole is built', !!built.last && built.last.jobs === 3 && built.last.failed.length === 0 && built.holes.every(function (h) { return h.green && h.tees === 3; }), JSON.stringify({ last: built.last, holes: built.holes }));
+  const pt = built.partial;
+  check('a hole that cannot be built: the others are, and the map opens again on it with why; the plan keeps only it (also on the device)',
+    pt.last && pt.last.jobs === 3 && pt.last.failed.length === 1 && pt.last.failed[0].no === 2 && pt.built.every(Boolean) && pt.emptyTwo && pt.reopened &&
+    pt.holes.join() === '1' && pt.sketches === 1 && !!pt.failed && /^⛔ Hål 2 byggdes inte/.test(pt.status) && /bygg igen/.test(pt.detail) && /⛔/.test(pt.head) && pt.keptInDraft, JSON.stringify(pt));
+  check('building again builds only that hole', pt.okNow && pt.second && pt.second.jobs === 1 && pt.second.failed.length === 0, JSON.stringify(pt.second));
+  check('every hole is built', !!built.last && built.last.jobs === 1 && built.last.failed.length === 0 && built.holes.every(function (h) { return h.green && h.tees === 3; }), JSON.stringify({ last: built.last, holes: built.holes }));
   // the green is built before the tees and the flag: its tilt used to have no direction and the green came out flat (2026-12)
   check('every built green has the Green Studio tilt (2 %), rising away from the tee',
     built.holes.every(function (h) { return h.tilt && Math.abs(h.tilt.slope - h.tilt.pct) < 0.6 && h.tilt.away > h.tilt.pct * 0.7; }), JSON.stringify(built.holes.map(function (h) { return h.tilt; })));
