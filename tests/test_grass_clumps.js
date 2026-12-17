@@ -64,8 +64,14 @@ check('G: the near layer and its deep and fescue tufts fade round the ball or th
 check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
 check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5);') &&
   s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
-check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes('if (turfPatch && uBallT.z > 0.5) h *= smoothstep(0.08, 0.35, distance(iBase.xz, uBallT.xy));') &&
+check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes("if (turfPatch && uBallT.z > 0.5) h *= smoothstep(${strongTurf ? '0.06, 0.28' : '0.08, 0.35'}, distance(iBase.xz, uBallT.xy));") &&
   s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));
+check('H: G made stronger: more patch tufts built, all kept within 1.2 m of the resting ball at the class height, G\'s share and height from 3 m',
+  s.includes("const ballTurf = fullerGrass && (roughPaint === 'g' || roughPaint === 'h');") && s.includes("const strongTurf = ballTurf && roughPaint === 'h';") &&
+  s.includes('const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;') && s.includes('const TURF_TALL_KEEP = 0.35 / 0.8;') &&
+  vert.includes('float close = uTurfC.z > 0.5 ? 1.0 - smoothstep(1.2, 3.0, d) : 0.0;') &&
+  vert.includes('if (fract(iParam.y * 13.7) > mix(${TURF_TALL_KEEP.toFixed(4)}, 1.0, close))') &&
+  vert.includes('h *= mix(1.0, ${(TURF_TALL_NEAR / TURF_TALL_SCALE).toFixed(4)}, close);'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
