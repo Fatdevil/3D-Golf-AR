@@ -33,6 +33,27 @@
     function holeNo(i) { return typeof root.holeNumber === 'function' ? root.holeNumber(S.holes[i]) : S.holes[i] + 1; }
     // the other plates of the collection this plate is built for (collection-build.js), or null
     function collectionOthers() { return root.CollectionBuild && root.CollectionBuild.others ? root.CollectionBuild.others() : null; }
+    // The par plan of the collection this plate is built for (collection-build.js plateParPlan), around this plate's holes that have
+    // a par: parOf { hole index: par }; skip: the index whose par is being chosen. null: no collection (or a real course's).
+    function collectionPlan(parOf, skip) {
+        const CB = root.CollectionBuild;
+        if (!CB || typeof CB.plateParPlan !== 'function') return null;
+        const fixed = {};
+        Object.keys(parOf || {}).forEach(function (i) { if (Number(i) !== skip) fixed[i] = parOf[i]; });
+        const p = CB.plateParPlan(fixed);
+        return p && p.plan.length >= p.first - 1 + (root.MAX_HOLES || 3) ? p : null;
+    }
+    // This plate's holes that have a par now: the planned ones (their sketch's) and the built ones, { hole index: par }
+    function plateParsNow() {
+        const HG = root.HoleGenerator, all = root.courseHoles || [], out = {};
+        const total = Math.min(root.MAX_HOLES || all.length, all.length);
+        for (let i = 0; i < total; i++) {
+            const k = S ? S.holes.indexOf(i) : -1;
+            if (k >= 0 && k < S.sketches.length) out[i] = S.sketches[k].par;
+            else if (all[i] && HG && !HG.holeIsEmpty(all[i])) out[i] = all[i].par;
+        }
+        return out;
+    }
     // The base environment plus every OTHER sketch as an obstacle.
     // Neighbours in the round (by hole number, built or sketched) are softer: the previous hole's green may lie
     // HoleGenerator.TEE_NEAR (not CLEARANCE) from this hole's tee boxes, and the next hole's tee boxes that close to this green,
@@ -376,6 +397,47 @@
             table.appendChild(tr_);
         });
         box.appendChild(table);
+        if (co) parPlanRow(box);
+    }
+    // Under the scorecard of a plate for a collection: the whole course's par plan, plate by plate, this plate marked. The holes the
+    // other plates already have are white, the ones still to build grey: they are the plan for those plates and follow it when they
+    // are built. The line ends with the mix the plan gives.
+    function parPlanRow(box) {
+        const p = collectionPlan(plateParsNow(), -1);
+        if (!p) return;
+        const CB = root.CollectionBuild, card = CB.get && CB.get() && CB.get().card, done = {};
+        ((card && card.holes) || []).forEach(function (h) { if (h.length > 0) done[h.no] = true; });
+        const per = root.MAX_HOLES || 3, mine = p.first, row = document.createElement('div');
+        row.id = 'bp-par-plan';
+        row.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; margin-top:6px; padding:5px 8px; border-radius:8px; background:rgba(15,23,42,0.85); color:#cbd5e1; font-size:12px; font-variant-numeric:tabular-nums;';
+        const lab = document.createElement('span');
+        lab.textContent = tr('bp_par_plan', 'Banans parplan');
+        lab.style.cssText = 'font-weight:bold; color:#e2e8f0;';
+        row.appendChild(lab);
+        for (let f = 1; f <= p.size; f += per) {
+            const g = document.createElement('span'), own = f === mine;
+            g.dataset.plate = String((f - 1) / per + 1);
+            if (own) g.dataset.own = '1';
+            g.style.cssText = 'padding:1px 5px; border-radius:6px; letter-spacing:1px;' + (own ? 'background:#fde68a; color:#0f172a; font-weight:bold;' : '');
+            for (let h = f; h < f + per && h <= p.size; h++) {
+                const s = document.createElement('span');
+                s.textContent = String(p.plan[h - 1]);
+                if (!own && !done[h]) s.style.color = '#64748b';
+                g.appendChild(s);
+            }
+            g.title = (own ? tr('bp_par_plan_this', 'Den här plattan') : tr('bp_par_plan_plate', 'Platta {p}').replace('{p}', g.dataset.plate)) +
+                ': ' + tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', Math.min(p.size, f + per - 1));
+            row.appendChild(g);
+        }
+        const mix = { 3: 0, 4: 0, 5: 0 };
+        p.plan.forEach(function (x) { if (mix[x] !== undefined) mix[x]++; });
+        const sum = document.createElement('span');
+        sum.textContent = '= ' + tr('bp_par_plan_mix', '{a} par 3 · {b} par 4 · {c} par 5 · par {t}').replace('{a}', mix[3]).replace('{b}', mix[4]).replace('{c}', mix[5])
+            .replace('{t}', p.plan.reduce(function (a, b) { return a + b; }, 0));
+        sum.style.cssText = 'color:#94a3b8;';
+        row.appendChild(sum);
+        row.title = tr('bp_par_plan_t', 'Paren som hålen föreslås få, så att hela banan får en vanlig blandning. Ändra par på ett hål så anpassas resten.');
+        box.appendChild(row);
     }
     function refreshUi() {
         if (!S) return;
@@ -515,16 +577,11 @@
         }
         Object.keys(parOf).forEach(function (i) { if (count[parOf[i]] !== undefined) count[parOf[i]]++; });
         const prev = parOf[idx - 1], pref = [4, 3, 5];
-        // a plate for a place in a collection: the pars of the other plates count too, and the mix aims at the usual one for the whole
-        // course (collection-build.js parTargets: about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes) instead of one of each per plate
-        const co = collectionOthers();
-        if (co && co.size) {
-            co.pars.forEach(function (p) { if (count[p] !== undefined) count[p]++; });
-            const want = root.CollectionBuild.parTargets(co.size);
-            return pref.slice().sort(function (a, b) {
-                return ((want[b] - count[b]) - (want[a] - count[a])) || ((a === prev ? 1 : 0) - (b === prev ? 1 : 0)) || (pref.indexOf(a) - pref.indexOf(b));
-            })[0];
-        }
+        // a plate for a place in a collection: the hole's par in the whole course's par plan (collection-build.js parPlan), which
+        // spreads the usual mix (about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes) over the round around the pars the other plates
+        // and this plate's other holes already have, instead of one of each on every plate
+        const plan = collectionPlan(parOf, idx);
+        if (plan) return plan.plan[plan.first - 1 + idx];
         return pref.slice().sort(function (a, b) {
             return (count[a] - count[b]) || ((a === prev ? 1 : 0) - (b === prev ? 1 : 0)) || (pref.indexOf(a) - pref.indexOf(b));
         })[0];

@@ -500,6 +500,10 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const rows = S.dom.card.querySelectorAll('tr'), cells = function (r) { return Array.prototype.map.call(rows[r].children, function (c) { return c.textContent.trim(); }); };
     out.head = cells(0); out.par = cells(1);
     out.sketchPar = S.sketches[0].par; out.sketchNo = window.holeNumber(S.holes[0]);
+    // the course's par plan under the scorecard: six plates, this one (4) marked, the mix it gives
+    const pp = document.getElementById('bp-par-plan');
+    out.planRow = pp ? { plates: pp.querySelectorAll('[data-plate]').length, mine: Array.prototype.filter.call(pp.querySelectorAll('[data-plate]'), function (g) { return g.dataset.own === '1'; }).map(function (g) { return g.dataset.plate + ':' + g.textContent; }), text: pp.textContent } : null;
+    out.plan = pp ? Array.prototype.map.call(pp.querySelectorAll('[data-plate]'), function (g) { return g.textContent; }).join('') : '';
     let platePar = 0;
     for (let i = 0; i < 3; i++) { const k = S.holes.indexOf(i); platePar += k >= 0 && k < S.sketches.length ? S.sketches[k].par : (window.HoleGenerator.holeIsEmpty(window.courseHoles[i]) ? 0 : window.courseHoles[i].par); }
     out.wantCourse = 36 + platePar;
@@ -528,7 +532,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     col.api && col.leave && col.leave.autosaved && col.leave.serverDirty && col.leave.asked === 1 && col.leave.stayed, JSON.stringify(col.leave));
   check('the map scorecard shows the other plates (1–9) in a grey column and the whole course in a last column',
     col.api && col.head && col.head[1] === '1–9' && col.head[col.head.length - 1] === 'Bana' && col.par[1] === '36' && Number(col.par[col.par.length - 1]) === col.wantCourse, JSON.stringify(col));
-  check('the par suggestion balances the whole course: nine par 4s on the other plates, so the new hole is a par 3 or 5', col.api && (col.sketchPar === 3 || col.sketchPar === 5), JSON.stringify(col));
+  check('the par suggestion follows the course\'s par plan: nine par 4s on the other plates, so the new hole is a par 3 or 5', col.api && (col.sketchPar === 3 || col.sketchPar === 5) && col.plan && Number(col.plan[col.sketchNo - 1]) === col.sketchPar, JSON.stringify(col));
+  check('the map shows the course\'s par plan under the scorecard: six plates, this one (4) marked, 4 par 3s, 10 par 4s and 4 par 5s',
+    col.api && col.planRow && col.planRow.plates === 6 && col.planRow.mine.length === 1 && /^4:/.test(col.planRow.mine[0]) && /4 par 3 · 10 par 4 · 4 par 5 · par 72/.test(col.planRow.text), JSON.stringify(col.planRow));
 
   // a new plate takes over the surroundings of the plate before it (collection-build.js inheritFrom): biome, horizon, trees around the
   // plate, weather; the backdrop figures only on request; and back to the start values
