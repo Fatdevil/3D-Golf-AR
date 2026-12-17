@@ -181,7 +181,7 @@
                     if (data.trees && Array.isArray(data.trees) && typeof createTree === 'function') {
                         let uniqueTypes = new Set();
                         data.trees.forEach(t => {
-                            createTree(t.type || t.t, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, window.savedPropBrightness ? window.savedPropBrightness(t.type || t.t, t.brightness) : (t.brightness !== undefined ? t.brightness : 1.0), true, t.tilt, t.roll);
+                            const n0 = window.placedTrees.length; createTree(t.type || t.t, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, window.savedPropBrightness ? window.savedPropBrightness(t.type || t.t, t.brightness) : (t.brightness !== undefined ? t.brightness : 1.0), true, t.tilt, t.roll); if (typeof t.bp === 'number' && window.placedTrees.length > n0) window.placedTrees[window.placedTrees.length - 1].bp = t.bp;   // a tree the blueprint planted for hole bp
                             uniqueTypes.add(t.type || t.t);
                         });
                         uniqueTypes.forEach(type => {
@@ -1529,7 +1529,7 @@
                     if(arr.trees && Array.isArray(arr.trees)) {
                         let uniqueTypes = new Set();
                         arr.trees.forEach(t => {
-                            createTree(t.type || t.t, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, window.savedPropBrightness ? window.savedPropBrightness(t.type || t.t, t.brightness) : (t.brightness !== undefined ? t.brightness : 1.0), true, t.tilt, t.roll);
+                            const n0 = window.placedTrees.length; createTree(t.type || t.t, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, window.savedPropBrightness ? window.savedPropBrightness(t.type || t.t, t.brightness) : (t.brightness !== undefined ? t.brightness : 1.0), true, t.tilt, t.roll); if (typeof t.bp === 'number' && window.placedTrees.length > n0) window.placedTrees[window.placedTrees.length - 1].bp = t.bp;   // a tree the blueprint planted for hole bp
                             uniqueTypes.add(t.type || t.t);
                         });
                         uniqueTypes.forEach(type => {

@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=90"></script>
+<script src="i18n.js?v=91"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -59,7 +59,7 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=11"></script>
-<script src="arcade-surround-veg.js?v=14"></script>
+<script src="arcade-surround-veg.js?v=15"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -11103,14 +11103,14 @@
     }
 </script>
 <script src="draft-guard.js?v=2"></script>
-<script src="arcade-save.js?v=26"></script>
+<script src="arcade-save.js?v=27"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=47"></script>
+<script src="arcade-load.js?v=48"></script>
 <script>
     
     let isFlying = false;
@@ -13605,7 +13605,7 @@
         let wPosCopy = window.waterData ? new Float32Array(window.waterData) : null;
         
         let blocksCopy = targets.map(b => ({x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z, color: b.defColor || 0xffffff}));
-        let treesCopy = window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, scale: t.scale, rot: t.rot, tilt: t.tiltX, roll: t.rollZ, color: t.color, trunkColor: t.trunkColor, yOffset: t.yOffset, brightness: t.brightness}));
+        let treesCopy = window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, scale: t.scale, rot: t.rot, tilt: t.tiltX, roll: t.rollZ, color: t.color, trunkColor: t.trunkColor, yOffset: t.yOffset, brightness: t.brightness, ...(typeof t.bp === 'number' ? { bp: t.bp } : {})}));
         
         let holesCopy = courseHoles.map(h => ({
             par: h.par !== undefined ? h.par : 4,
@@ -13704,7 +13704,9 @@
         if (state.trees) {
             let uniqueTypes = new Set();
             state.trees.forEach(t => {
+                const n0 = window.placedTrees.length;
                 createTree(t.type, t.x, t.z, t.scale, t.rot, t.color, t.trunkColor, t.yOffset, t.brightness, true, t.tilt, t.roll);
+                if (typeof t.bp === 'number' && window.placedTrees.length > n0) window.placedTrees[window.placedTrees.length - 1].bp = t.bp;
                 uniqueTypes.add(t.type);
             });
             uniqueTypes.forEach(type => {
@@ -20309,13 +20311,13 @@ window.triggerExplosion = function(x, y, z) {
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=7"></script>
-<script src="hole-generator.js?v=37"></script>
+<script src="hole-generator.js?v=38"></script>
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=10"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=5"></script>
-<script src="blueprint.js?v=33"></script>
+<script src="blueprint.js?v=34"></script>
 <script src="backdrop.js?v=21"></script>
 <script src="guide.js?v=20"></script>
 <script src="arcade-lm-bridge.js"></script>

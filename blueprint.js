@@ -81,6 +81,25 @@
     function revalidateOthers(except) {
         S.sketches.forEach(function (s, j) { if (j !== except && s.ev) evaluate(j); });
     }
+    const TREE_KINDS = ['NONE', 'SPARSE', 'DENSE'];
+    // Where the build will plant sketch i's trees (HoleGenerator.holeTrees), for the map: the same seed, the same spots, clear of the
+    // other sketches and the built holes. Cached by everything it depends on; none while a hole is being dragged (too slow per frame).
+    function treesOf(i) {
+        const sk = S.sketches[i], HG = root.HoleGenerator;
+        if (S.trees === 'NONE' || !sk || !sk.ev || !sk.ev.ok || !HG.holeTrees) return [];
+        const planned = S.sketches.map(function (o, j) { return j !== i && o.ev && o.ev.ok ? o.ev.world : null; });
+        const key = [S.trees, sk.seed, sk.par, sk.origin.x, sk.origin.z, sk.heading, JSON.stringify(sk.shape)].join('|') + '|' +
+            planned.map(function (w, j) { return w ? [S.sketches[j].origin.x, S.sketches[j].origin.z, S.sketches[j].heading, S.sketches[j].seed].join(',') : ''; }).join(';');
+        const c = S.treeCache[i];
+        if (c && c.key === key) return c.spots;
+        if (S.drag) return c ? c.spots : [];
+        const spots = HG.holeTrees(sk.ev.world, {
+            density: S.trees, seed: sk.seed, half: S.half, isWater: S.baseEnv.isWater,
+            others: HG.treeOthers(S.holes[i], planned), objects: S.baseEnv.objects || []
+        });
+        S.treeCache[i] = { key: key, spots: spots };
+        return spots;
+    }
     function makeSketch(par) {
         const seed = Math.floor(Math.random() * 1e9);
         // shape: what the player asked for with the bend / length buttons (null = random), see HoleGenerator.buildPlan
@@ -257,6 +276,14 @@
             labels.push({ x: gx + (tx - gx) * 0.35 + nx * 14, y: gy + (ty - gy) * 0.35 + ny * 14, text: '🚶 ' + d + ' m', long: long });
         }
         ctx.setLineDash([]);
+        // the trees the build will plant along each hole: small canopies, drawn under the holes
+        for (let i = 0; i < S.sketches.length; i++) {
+            const rr = Math.max(1.6, 3.2 * pxPerM());
+            treesOf(i).forEach(function (t) {
+                ctx.beginPath(); ctx.arc(cx(t.x), cz(t.z), rr, 0, 7); ctx.fillStyle = 'rgba(22,101,52,0.9)'; ctx.fill();
+                ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(187,247,208,0.55)'; ctx.stroke();
+            });
+        }
         S.sketches.forEach(function (sk, i) { if (i !== S.sel) drawSketch(ctx, sk, i, false); });
         S.handles = null;
         if (S.sketches.length) drawSketch(ctx, cur(), S.sel, true);
@@ -509,6 +536,13 @@
             b.style.borderColor = on ? '#38bdf8' : '#334155';
             b.style.background = on ? '#0c4a6e' : '#1e293b';
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        S.dom.treeBtns.forEach(function (b) {
+            const on = b.dataset.trees === S.trees;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!S.busy;
         });
         draw();
     }
@@ -917,6 +951,9 @@
         const jobs = S.sketches.map(function (s, i) {
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
+        // the trees along each hole keep clear of the other holes this build plans, built or still to come
+        const worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; });
+        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }) }; });
         const parts = root._hgParts || null;
         // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
         const plan = keepOf(S);
@@ -960,6 +997,8 @@
         failed = failed || [];
         if (k >= jobs.length) {
             root._bpLastBuild = { jobs: jobs.length, failed: failed };   // read by the smoke test and when debugging a report
+            // the device's working copy at once: the autosave runs once a minute, and a page closed before that lost the last holes built
+            if (!(failed.length && plan) && typeof root.saveQuickDraft === 'function') root.saveQuickDraft(true);
             if (jobs.length > 1 || failed.length) {
                 if (typeof root.changeHoleTo === 'function') root.changeHoleTo((failed.length ? jobs.filter(function (j) { return j.idx + 1 === failed[0].no; })[0] : jobs[0]).idx);
                 if (failed.length) {
@@ -992,7 +1031,7 @@
         toast(jobs.length > 1 ? tr('bp_busy_n', '⏳ Bygger hål {i} av {n}…').replace('{i}', k + 1).replace('{n}', jobs.length) : tr('hg_busy', '⏳ Bygger hålet…'), '#a855f7');
         setTimeout(function () {
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
-            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true });
+            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null });
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
             runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
@@ -1026,7 +1065,7 @@
     function replaceBuilt(i) {
         const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
         if (!h || !sum || typeof HG.clearHole !== 'function') return;
-        const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, pending: null, searching: null, sketches: [] };
+        const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, trees: S.trees, pending: null, searching: null, sketches: [] };
         if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra och försök igen.'), '#ef4444'); return; }
         const sk = makeSketch(clamp(h.par || 4, 3, 6));
         if (sum.tee && sum.green) {
@@ -1122,7 +1161,7 @@
     // switch, editing a built hole, "Forma marken här"); building or "Börja om" end the plan. quiet: no toast about the kept plan.
     function keepOf(st) {
         return {
-            holes: st.holes.slice(), sel: st.sel, mow: st.mow, pending: st.pending || null,
+            holes: st.holes.slice(), sel: st.sel, mow: st.mow, trees: st.trees, pending: st.pending || null,
             // the player changed the plan (not only the map's own suggestions): the draft guard (draft-guard.js) protects it then
             touched: !!st.touched,
             // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
@@ -1183,7 +1222,7 @@
         return {
             holes: holes, sketches: sketches, dropped: keep.sketches.length - sketches.length,
             sel: from[keep.sel] != null ? from[keep.sel] : 0, searching: keep.searching != null && from[keep.searching] != null ? from[keep.searching] : null,
-            mow: keep.mow, pending: keep.pending, touched: !!keep.touched
+            mow: keep.mow, trees: keep.trees, pending: keep.pending, touched: !!keep.touched
         };
     }
     function droppedText(n) { return tr('bp_plan_dropped', '{n} hål i planen har byggts i buildern och togs bort ur planen').replace('{n}', n); }
@@ -1341,9 +1380,26 @@
             rowMow.appendChild(b);
             return b;
         });
-        [head, statusRow, help, detail, card, mapWrap, row1, rowShape, rowMow, row2, build_].forEach(function (el) { overlay.appendChild(el); });
+        // trees along the holes: one choice for the whole build, like the mowing
+        const rowTrees = document.createElement('div');
+        rowTrees.style.cssText = 'width:' + C + 'px; display:flex; gap:4px; align-items:center;';
+        const treesLabel = document.createElement('span');
+        treesLabel.textContent = '🌲 ' + tr('bp_trees', 'Träd');
+        treesLabel.style.cssText = mowLabel.style.cssText;
+        rowTrees.appendChild(treesLabel);
+        const treeNames = { NONE: tr('bp_trees_none', 'Inga'), SPARSE: tr('bp_trees_sparse', 'Glest'), DENSE: tr('bp_trees_dense', 'Tätt') };
+        const treeTips = { NONE: tr('bp_trees_none_t', 'Inga träd längs hålen'), SPARSE: tr('bp_trees_sparse_t', 'En gles rad träd längs hålen, bakom greenen och i doglegens innerkurva'), DENSE: tr('bp_trees_dense_t', 'Täta trädridåer längs hålen') };
+        const treeBtns = TREE_KINDS.map(function (k) {
+            const b = btn(treeNames[k], function () { if (S && !S.busy && S.trees !== k) { S.trees = k; root._bpTrees = k; S.touched = true; refreshUi(); } }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.trees = k;
+            b.title = treeTips[k];
+            b.setAttribute('aria-label', '🌲 ' + tr('bp_trees', 'Träd') + ': ' + treeTips[k]);
+            rowTrees.appendChild(b);
+            return b;
+        });
+        [head, statusRow, help, detail, card, mapWrap, row1, rowShape, rowMow, rowTrees, row2, build_].forEach(function (el) { overlay.appendChild(el); });
         // the overview has nothing to plan: no scorecard of planned holes, no planning buttons
-        if (overview) [card, row1, rowShape, rowMow, row2].forEach(function (el) { el.style.display = 'none'; });
+        if (overview) [card, row1, rowShape, rowMow, rowTrees, row2].forEach(function (el) { el.style.display = 'none'; });
         if (overview) { build_.style.visibility = 'hidden'; build_.style.minHeight = '0'; build_.style.height = '0'; }
         // every overlay row keeps its height: a page taller than the screen scrolls instead of squeezing the status and summary lines
         Array.prototype.forEach.call(overlay.children, function (el) { el.style.flexShrink = '0'; });
@@ -1353,11 +1409,13 @@
 
         S = {
             zoom: zoom,
-            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, card: card, mowBtns: mowBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
+            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
             mow: MOW_PATTERNS.indexOf(root._bpMow) >= 0 ? root._bpMow : 'STRIPES',
+            // trees along the holes: none, a sparse row or a dense one (hole-generator.js holeTrees); the last choice is kept
+            trees: TREE_KINDS.indexOf(root._bpTrees) >= 0 ? root._bpTrees : 'SPARSE', treeCache: {},
             drag: null, busy: false, snapToken: 0, findToken: 0, raf: 0, note: null, noteBad: false, handles: null
         };
         const env = HG.siteEnv(root._hgParts || null, { allowShaping: true });
@@ -1377,6 +1435,7 @@
             S.touched = keep.touched;
             S.sel = clamp(keep.sel, 0, S.sketches.length - 1);
             S.mow = keep.mow || S.mow;
+            if (TREE_KINDS.indexOf(keep.trees) >= 0) S.trees = keep.trees;
             S.pending = keep.pending;
             S.sketches.forEach(function (sk, k) { evaluate(k); });
             if (dropped) S.dropNote = droppedText(dropped);
@@ -1391,5 +1450,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

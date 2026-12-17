@@ -1,0 +1,90 @@
+// Trees along a hole (hole-generator.js holeTrees, the blueprint's 🌲 choice): the same seed gives the same trees, none stands in
+// play (fairway, green, tee boxes, bunkers, the line of play), on water, outside the plate or near another hole, and dense is
+// denser than sparse within its cap.
+global.courseHoles = [];
+const HG = require('../hole-generator.js');
+
+let failed = 0;
+function check(name, ok, detail) {
+  console.log((ok ? '✅ ' : '❌ ') + name + (ok || detail === undefined ? '' : '   ' + JSON.stringify(detail)));
+  if (!ok) failed++;
+}
+function inPoly(x, z, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) c = !c;
+  }
+  return c;
+}
+function seg(px, pz, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / l2)) : 0;
+  return Math.hypot(px - (a.x + dx * t), pz - (a.z + dz * t));
+}
+function toPoly(x, z, p) { if (inPoly(x, z, p)) return 0; let d = Infinity; for (let i = 0; i < p.length; i++) d = Math.min(d, seg(x, z, p[i], p[(i + 1) % p.length])); return d; }
+function toLine(x, z, l) { let d = Infinity; for (let i = 0; i < l.length - 1; i++) d = Math.min(d, seg(x, z, l[i], l[i + 1])); return d; }
+
+const G = HG.TREE_STYLE && { sparse: HG.TREE_STYLE.SPARSE, dense: HG.TREE_STYLE.DENSE };
+check('holeTrees and its styles are exported', typeof HG.holeTrees === 'function' && !!G);
+
+const half = 300, bad = [], counts = { SPARSE: [], DENSE: [] };
+let mismatch = 0, none = 0;
+[3, 4, 5].forEach(function (par) {
+  for (let seed = 1; seed <= 60; seed++) {
+    const wp = HG.worldPlan(HG.planFor(par, seed * 104729 + 7), { x: -120, z: 150 }, -Math.PI / 2 + (seed % 7) * 0.2);
+    ['SPARSE', 'DENSE'].forEach(function (d) {
+      const st = HG.TREE_STYLE[d];
+      const o = { density: d, seed: seed, half: half };
+      const t = HG.holeTrees(wp, o);
+      counts[d].push(t.length);
+      if (JSON.stringify(t) !== JSON.stringify(HG.holeTrees(wp, o))) mismatch++;
+      if (t.length > st.cap) bad.push([par, seed, d, 'cap', t.length]);
+      t.forEach(function (p) {
+        const why = Math.abs(p.x) > half - 8 || Math.abs(p.z) > half - 8 ? 'edge'
+          : (wp.fairway && toPoly(p.x, p.z, wp.fairway) < st.gap - 0.01) ? 'fairway'
+          : toPoly(p.x, p.z, wp.green) < 16 - 0.01 ? 'green'
+          : toLine(p.x, p.z, wp.centerline) < 20 - 0.01 ? 'line'
+          : wp.teeBoxes.some(function (b) { return toPoly(p.x, p.z, b) < 8 - 0.01; }) ? 'tee'
+          : wp.bunkers.some(function (b) { return toPoly(p.x, p.z, b) < 6 - 0.01; }) ? 'bunker' : null;
+        if (why) bad.push([par, seed, d, why]);
+      });
+    });
+    if (!HG.holeTrees(wp, { density: 'NONE', seed: seed, half: half }).length) none++;
+  }
+});
+check('no tree in play, outside the plate or over the cap (360 holes)', !bad.length, bad.slice(0, 5));
+check('the same seed gives the same trees', mismatch === 0, mismatch);
+check("'NONE' plants nothing", none === 180);
+const avg = function (a) { return a.reduce(function (s, v) { return s + v; }, 0) / a.length; };
+check('sparse plants a row along every hole (avg ' + avg(counts.SPARSE).toFixed(1) + ', min ' + Math.min.apply(null, counts.SPARSE) + ')', Math.min.apply(null, counts.SPARSE) >= 6);
+check('dense plants more than sparse (' + avg(counts.DENSE).toFixed(1) + ' > ' + avg(counts.SPARSE).toFixed(1) + ')', avg(counts.DENSE) > avg(counts.SPARSE) * 1.8);
+
+// another hole (planned next to it), water and placed objects are kept clear of
+(function () {
+  const a = HG.worldPlan(HG.planFor(4, 11), { x: -60, z: 200 }, -Math.PI / 2);
+  const b = HG.worldPlan(HG.planFor(4, 12), { x: 60, z: 200 }, -Math.PI / 2);
+  const others = HG.treeOthers(0, [b]);
+  const water = function (x, z) { return x < -110; };
+  const objects = [{ x: -60 - 40, z: 50, r: 3 }];
+  const t = HG.holeTrees(a, { density: 'DENSE', seed: 3, half: 300, others: others, isWater: water, objects: objects });
+  const near = t.filter(function (p) { return [b.green, b.fairway].concat(b.teeBoxes, b.bunkers).filter(Boolean).some(function (q) { return toPoly(p.x, p.z, q) < 16 - 0.01; }) || toLine(p.x, p.z, b.centerline) < 24 - 0.01; });
+  check('trees keep 16 m from another hole and 24 m from its line of play', !near.length, near.slice(0, 3));
+  check('no tree on water', !t.some(function (p) { return water(p.x, p.z); }));
+  check('no tree on a placed object', !t.some(function (p) { return Math.hypot(p.x - objects[0].x, p.z - objects[0].z) < objects[0].r + 2.5; }));
+  check('the hole still gets trees on its free side (' + t.length + ')', t.length >= 10);
+})();
+
+// the walk from this green to the next tee (and from the last green to this tee) stays open
+(function () {
+  const wp = HG.worldPlan(HG.planFor(4, 21), { x: 0, z: 150 }, -Math.PI / 2);
+  const g = wp.greenCenter, t = wp.tee;
+  const nextTee = { x: g.x + 70, z: g.z + 10 }, lastGreen = { x: t.x - 70, z: t.z + 10 };
+  const trees = HG.holeTrees(wp, { density: 'DENSE', seed: 5, half: 300, others: { polygons: [], lines: [], tees: [nextTee], greens: [lastGreen] } });
+  const free = HG.holeTrees(wp, { density: 'DENSE', seed: 5, half: 300 });
+  const onWalk = trees.filter(function (p) { return toLine(p.x, p.z, [g, nextTee]) < 9 - 0.01 || toLine(p.x, p.z, [lastGreen, t]) < 9 - 0.01; });
+  const wouldBe = free.filter(function (p) { return toLine(p.x, p.z, [g, nextTee]) < 9 || toLine(p.x, p.z, [lastGreen, t]) < 9; });
+  check('no tree on the walk to the next tee or from the last green (' + wouldBe.length + ' would stand there without it)', !onWalk.length && wouldBe.length > 0, onWalk.slice(0, 3));
+})();
+
+console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll hole tree checks passed');
+process.exit(failed ? 1 : 0);

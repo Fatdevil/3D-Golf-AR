@@ -256,6 +256,13 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const mowBefore = window._smartMowPattern;
     S.dom.mowBtns.filter(function (b) { return b.dataset.mow === 'CHECKERBOARD'; })[0].click();
     const mowPicked = S.mow;
+    // trees along the holes: sparse by default; Inga hides them from the map, Glest brings them back (the build plants what the map shows)
+    const treeBtn = function (k) { return S.dom.treeBtns.filter(function (b) { return b.dataset.trees === k; })[0]; };
+    const treesUi = { def: S.trees, pressed: treeBtn('SPARSE').getAttribute('aria-pressed') };
+    treeBtn('NONE').click();
+    treesUi.none = S.trees; treesUi.noneCount = S.sketches.map(function (s, i) { return window.HoleBlueprint.treesOf(i).length; });
+    treeBtn('SPARSE').click();
+    treesUi.preview = S.sketches.map(function (s, i) { return window.HoleBlueprint.treesOf(i).map(function (t) { return t.x.toFixed(1) + ',' + t.z.toFixed(1); }); });
     // the first build: hole 2 cannot be built (its spot is taken meanwhile); holes 1 and 3 are
     const HG = window.HoleGenerator, realGen = HG.generate, realLast = HG.lastFailure;
     let failOnce = true;
@@ -295,6 +302,15 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
         return c ? c.textContent : null;
       })(),
       mowPicked: mowPicked, mowBefore: mowBefore, mowAfter: window._smartMowPattern,
+      trees: (function () {
+        // hole 1 and 3 (built first) are compared with the map's picture; hole 2 was built in a second round, from a new plan
+        const of = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }); };
+        const match = [0, 2].map(function (i) {
+          const spots = treesUi.preview[i] || [], got = of(i);
+          return got.length ? got.filter(function (t) { return spots.indexOf(t.x.toFixed(1) + ',' + t.z.toFixed(1)) >= 0; }).length / got.length : 0;
+        });
+        return { ui: treesUi, counts: [0, 1, 2].map(function (i) { return of(i).length; }), match: match };
+      })(),
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
         // the green's mean slope (a plane fitted inside 6 m of its centre) and how much of it rises away from the tee, in %
@@ -325,6 +341,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   check('every built green has the Green Studio tilt (2 %), rising away from the tee',
     built.holes.every(function (h) { return h.tilt && Math.abs(h.tilt.slope - h.tilt.pct) < 0.6 && h.tilt.away > h.tilt.pct * 0.7; }), JSON.stringify(built.holes.map(function (h) { return h.tilt; })));
   check('the holes take the planned par; the par 3 has its approach strip, the others their fairway', built.holes.map(function (h) { return h.par; }).join() === '4,3,5' && built.holes.every(function (h) { return h.fairways === 1; }), JSON.stringify(built.holes));
+  check('trees along the holes: sparse by default, Inga shows none on the map, every built hole gets its own trees (marked with the hole)',
+    built.trees.ui.def === 'SPARSE' && built.trees.ui.pressed === 'true' && built.trees.ui.none === 'NONE' && built.trees.ui.noneCount.every(function (n) { return n === 0; }) && built.trees.counts.every(function (n) { return n >= 5; }), JSON.stringify(built.trees));
+  check('the build plants the trees the map showed', built.trees.match.every(function (m) { return m >= 0.8; }), JSON.stringify(built.trees.match));
   check('the course style: the mowing pattern picked on the map is on every built fairway and green, and the global is put back',
     built.mowPicked === 'CHECKERBOARD' && built.holes.every(function (h) { return h.mow.every(function (m) { return m === 'CHECKERBOARD'; }); }) && built.mowAfter === built.mowBefore,
     JSON.stringify({ picked: built.mowPicked, holes: built.holes.map(function (h) { return h.mow; }), before: built.mowBefore, after: built.mowAfter }));
@@ -347,7 +366,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   const swap = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const HG = window.HoleGenerator, h1 = courseHoles[1];
-    const before = { par: h1.par, green: h1.greenData && h1.greenData.points.length, tees: (h1.teeBoxes || []).length, fairways: (h1.fairways || []).length };
+    const treesOf = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }).length; };
+    const before = { par: h1.par, green: h1.greenData && h1.greenData.points.length, tees: (h1.teeBoxes || []).length, fairways: (h1.fairways || []).length, trees: [0, 1, 2].map(treesOf) };
     window.openHoleBlueprint();
     let S = window.HoleBlueprint.state();
     const overview = S && S.sketches.length === 0;
@@ -361,16 +381,19 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     for (let w = 0; w < 300 && S && S.busy; w++) await wait(100);
     const out = { button: true, overview: overview, before: before, empty: HG.holeIsEmpty(courseHoles[1]), others: [0, 2].map(function (i) { return !HG.holeIsEmpty(courseHoles[i]); }),
       open: !!S, holes: S && S.holes.slice(), sketches: S && S.sketches.length, par: S && S.sketches[0] && S.sketches[0].par, ok: !!(S && S.sketches[0] && S.sketches[0].ev && S.sketches[0].ev.ok),
-      flagGone: !courseHoles[1].flagMesh && !courseHoles[1].flag, teeMeshes: Object.values(courseHoles[1].teeMeshes || {}).filter(Boolean).length };
+      flagGone: !courseHoles[1].flagMesh && !courseHoles[1].flag, teeMeshes: Object.values(courseHoles[1].teeMeshes || {}).filter(Boolean).length,
+      trees: [0, 1, 2].map(treesOf) };
     window.HoleBlueprint.close(false);
     window.performUndo();
     await wait(1500);
     const h = courseHoles[1];
-    out.undone = { empty: HG.holeIsEmpty(h), par: h.par, green: h.greenData && h.greenData.points.length, tees: (h.teeBoxes || []).length, fairways: (h.fairways || []).length };
+    out.undone = { trees: [0, 1, 2].map(treesOf), empty: HG.holeIsEmpty(h), par: h.par, green: h.greenData && h.greenData.points.length, tees: (h.teeBoxes || []).length, fairways: (h.fairways || []).length };
     return out;
   });
   check('"Byt ut" empties the built hole only and plans it again in the map, same par, on a spot that works',
     swap.button && swap.overview && swap.empty && swap.others.every(Boolean) && swap.open && swap.holes.join() === '1' && swap.sketches === 1 && swap.par === swap.before.par && swap.ok && swap.flagGone && swap.teeMeshes === 0, JSON.stringify(swap));
+  check('"Byt ut" takes away the hole\'s own trees, not the others\'; Ångra brings them back, still marked with the hole',
+    swap.before && swap.before.trees[1] > 0 && swap.trees && swap.trees[1] === 0 && swap.trees[0] === swap.before.trees[0] && swap.trees[2] === swap.before.trees[2] && swap.undone && swap.undone.trees.join() === swap.before.trees.join(), JSON.stringify([swap.before && swap.before.trees, swap.trees, swap.undone && swap.undone.trees]));
   check('Ångra after "Byt ut" brings the hole back', swap.undone && !swap.undone.empty && swap.undone.par === swap.before.par && swap.undone.green === swap.before.green && swap.undone.tees === swap.before.tees && swap.undone.fairways === swap.before.fairways, JSON.stringify(swap.undone));
 
   // 4. the backdrop map draws the same course: the shared course map module, the built holes on the plate in course colours
