@@ -7,7 +7,8 @@
  *
  * Work that is "at risk": the copy has changes the server does not have (server_dirty, an older copy without the flag counts
  * as changed) and the builder really did something to it (edited, set by arcade-save.js from the edit counter; an older copy
- * without that flag counts when it has a built hole, a planned hole or a placed object). A fresh template nobody touched, or a
+ * without that flag counts when it has a built hole, a planned hole or a placed object). A Blueprint plan the builder changed is
+ * at risk too (bp_plan.touched): it lives only on this device. A fresh template nobody touched, or a
  * course saved as a draft or published since its last change, is not at risk.
  *
  * atRisk / summary are pure (tests/test_draft_guard.js); ask draws the dialog.
@@ -29,6 +30,10 @@
     }
     function atRisk(d) {
         if (!d || !d._fullSave) return false;
+        // a Blueprint plan the player changed is work, whatever the course's own flags say: the plan is saved on the device only
+        // (blueprint.js savePlanSoon) and does not count as a change to the course (it never bumps the edit counter)
+        const bp = d.bp_plan;
+        if (bp && bp.touched && Array.isArray(bp.sketches) && bp.sketches.length) return true;
         if (d.server_dirty === false) return false;
         return d.edited === undefined ? hasWork(d) : !!d.edited;
     }

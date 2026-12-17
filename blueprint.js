@@ -541,6 +541,7 @@
         }, 30);
     }
     function settle(i) {
+        S.touched = true;   // a sketch moved, turned or got a new par or shape
         S.sketches[i].failed = null;   // changed since the build that failed: the plan's own check says the rest
         evaluate(i);
         if (!S.sketches[i].ev.ok) snapToValid(i, true);
@@ -782,6 +783,7 @@
     }
     function addHole() {
         if (S.busy || S.sketches.length >= S.holes.length) return;
+        if (!S.autoFill) S.touched = true;
         // the par: see suggestPar (building syncs the hole to its sketch's par)
         const idx = S.holes[S.sketches.length];
         const par = suggestPar(idx, S.holes, S.sketches), sk = makeSketch(par);
@@ -807,6 +809,7 @@
         }
     }
     function removeHole() {
+        if (!S.busy && S.sketches.length >= 2) S.touched = true;
         if (S.busy || S.sketches.length < 2) return;
         S.sketches.splice(S.sel, 1);
         S.sel = clamp(S.sel, 0, S.sketches.length - 1);
@@ -814,6 +817,7 @@
         refreshUi();
     }
     function moveHole(dir) {
+        if (!S.busy && S.sel + dir >= 0 && S.sel + dir < S.sketches.length) S.touched = true;
         const j = S.sel + dir;
         if (S.busy || j < 0 || j >= S.sketches.length) return;
         const t = S.sketches[S.sel]; S.sketches[S.sel] = S.sketches[j]; S.sketches[j] = t;
@@ -1119,6 +1123,8 @@
     function keepOf(st) {
         return {
             holes: st.holes.slice(), sel: st.sel, mow: st.mow, pending: st.pending || null,
+            // the player changed the plan (not only the map's own suggestions): the draft guard (draft-guard.js) protects it then
+            touched: !!st.touched,
             // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
             searching: st.busy && st.searchIdx != null ? st.searchIdx : null,
             sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading, failed: s.failed || null }; })
@@ -1177,7 +1183,7 @@
         return {
             holes: holes, sketches: sketches, dropped: keep.sketches.length - sketches.length,
             sel: from[keep.sel] != null ? from[keep.sel] : 0, searching: keep.searching != null && from[keep.searching] != null ? from[keep.searching] : null,
-            mow: keep.mow, pending: keep.pending
+            mow: keep.mow, pending: keep.pending, touched: !!keep.touched
         };
     }
     function droppedText(n) { return tr('bp_plan_dropped', '{n} hål i planen har byggts i buildern och togs bort ur planen').replace('{n}', n); }
@@ -1368,6 +1374,7 @@
         // the plan kept from the last time the map was open (see restorePlan): its holes that are still empty, where they were
         if (keep) {
             S.sketches = keep.sketches.map(function (k) { return Object.assign(makeSketch(k.par), k); });
+            S.touched = keep.touched;
             S.sel = clamp(keep.sel, 0, S.sketches.length - 1);
             S.mow = keep.mow || S.mow;
             S.pending = keep.pending;

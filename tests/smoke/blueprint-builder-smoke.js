@@ -119,7 +119,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       if (S.sketches.length !== n0) { times.push(Date.now() - t0); t0 = Date.now(); n0 = S.sketches.length; }
     }
     times.push(Date.now() - t0);
-    const filled = { sketches: S.sketches.length, sel: S.sel, note: S.dom.status.textContent };
+    const filled = { sketches: S.sketches.length, sel: S.sel, note: S.dom.status.textContent, touched: window.HoleBlueprint.snapshot().touched };
     await wait(300);
     const framesWhileOpen = (window._frameNo || 0) - frame0;   // the frame counter keeps going (only the scene is skipped)
     const walks = S.sketches.map(function (s, i) {
@@ -234,6 +234,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     S.sel = S.sketches.length - 1;
     S.dom.remove.click();                       // drop the last hole and add it again: its search starts
     window.HoleBlueprint.addHole();
+    const touchedAfterEdit = window.HoleBlueprint.snapshot().touched;
     const busyAtSwitch = window.HoleBlueprint.state().busy;
     tabBtn('surround').click();
     await wait(300);
@@ -241,8 +242,10 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     await wait(200);
     S = window.HoleBlueprint.state();
     for (let w = 0; w < 300 && S && S.busy; w++) await wait(100);
-    return { busyAtSwitch: busyAtSwitch, n: S && S.sketches.length, ok: S ? S.sketches.map(function (s) { return !!(s.ev && s.ev.ok); }) : null, buildEnabled: S && !S.dom.build.disabled };
+    return { touchedAfterEdit: touchedAfterEdit, busyAtSwitch: busyAtSwitch, n: S && S.sketches.length, ok: S ? S.sketches.map(function (s) { return !!(s.ev && s.ev.ok); }) : null, buildEnabled: S && !S.dom.build.disabled };
   });
+  check('the draft guard\'s flag: the map\'s own suggestions leave the plan untouched, removing and adding a hole touches it',
+    plan.filled.touched === false && midSearch.touchedAfterEdit === true, JSON.stringify([plan.filled.touched, midSearch.touchedAfterEdit]));
   check('tabs: a hole whose spot was still being found when the tab changed gets its search again and a good spot', midSearch.busyAtSwitch && midSearch.n === 3 && midSearch.ok.every(Boolean) && midSearch.buildEnabled, JSON.stringify(midSearch));
 
   // 3. build: every hole, the par 3 with its approach strip, and the scene runs again

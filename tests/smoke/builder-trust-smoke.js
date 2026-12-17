@@ -220,6 +220,8 @@ const status = function (page) {
 
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
+    // a new course is saved once as it opens: wait until that save is done (as at the start, at most 30 s)
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     const fresh = await page.evaluate(function () { return { keep: window._bpKeep, state: document.getElementById('save-status-indicator').dataset.state }; });
     check('a new course starts without the old plan, "Sparad lokalt"', !fresh.keep && fresh.state === 'local', JSON.stringify(fresh));
 
