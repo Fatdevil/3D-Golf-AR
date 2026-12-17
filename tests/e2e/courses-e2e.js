@@ -61,10 +61,16 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await ctx.route('https://3d-golf-ar-production.up.railway.app/**', async function (r) { try { const u = new URL(r.request().url()); await r.fulfill({ response: await r.fetch({ url: BASE + u.pathname + u.search }) }); } catch (e) { r.abort(); } });
     await ctx.route(/^https:\/\/(?!cdn|3d-golf)/, function (r) { r.abort(); });
     const page = await ctx.newPage();
-    page.on('dialog', function (d) { d.accept(); });
+    const dialogs = [];
+    page.on('dialog', function (d) { dialogs.push(d.message()); d.accept(); });
 
+    const guarded = [];
     const open = async function (q, ms) {
       await page.goto(BASE + '/arcade.html?' + q, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      // a new course over a draft with work the server does not have asks first (draft-guard.js); this test starts afresh, so it throws
+      // the draft away (the guard itself: builder-trust-smoke.js)
+      await page.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null, { timeout: 120000 });
+      if (await page.$('#draft-guard')) { guarded.push(q); await page.click('#draft-guard-drop'); }
       await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
       await wait(ms || 5000);
     };
@@ -101,8 +107,37 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     let st = await state();
     check('reopen draft: green, fairway, bunkers and tee boxes are back', st.flag && st.green && st.fairways === built.fairways && st.bunkers === built.bunkers && st.teeBoxes === built.teeBoxes && built.bunkers > 0 && st.name === 'E2E Bana v2', JSON.stringify([st, built]));
 
+    // 3a. the cover photos are optional and work: the photo mode hides the builder, the studio snap and a photo from the view are taken,
+    // the gallery picks one and goes back to the publish dialog without publishing (the photo mode used to stop on ids that are gone)
+    const photo = await page.evaluate(async function () {
+      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      const shown = function (id) { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+      const tool0 = currentTool;
+      document.getElementById('publish-modal').style.display = 'flex';
+      startCaptureMode();
+      const during = { capture: shown('capture-ui'), topBar: shown('top-bar'), dock: shown('left-toolbar'), tool: currentTool };
+      takeScreenshot();
+      for (let w = 0; w < 100 && capturedPhotos.length < 1; w++) await wait(100);
+      await takeStudioScreenshotAndAdd();
+      const n = capturedPhotos.length, isImage = capturedPhotos.every(function (u) { return /^data:image\/webp;base64,.{1000}/.test(u); });
+      endCaptureMode();
+      const gallery = shown('gallery-modal');
+      finalizePublish();
+      const after = { publishDialog: shown('publish-modal'), gallery: shown('gallery-modal'), topBar: shown('top-bar'), tool: currentTool, note: document.getElementById('pub-cover-note').textContent };
+      window.capturedPhotos = [];   // the publish below takes its own cover
+      return { tool0: tool0, during: during, n: n, isImage: isImage, gallery: gallery, after: after };
+    });
+    check('cover photos: the photo mode hides the builder, takes a photo and a studio snap, and the gallery goes back to the publish dialog',
+      photo.during.capture && !photo.during.topBar && !photo.during.dock && photo.during.tool === 'INSPECT' && photo.n === 2 && photo.isImage && photo.gallery &&
+      photo.after.publishDialog && !photo.after.gallery && photo.after.topBar && photo.after.tool === photo.tool0 && /2/.test(photo.after.note), JSON.stringify(photo));
+    await page.evaluate(function () { document.getElementById('publish-modal').style.display = 'none'; });
+
     // 3. publish: the draft becomes the published course (and the working copy knows it by the time publishing is reported done)
-    const qd = await page.evaluate(async function () { window._bypassCapture = true; await publishCourse({ isDraft: false }); const d = await ArcadeStorage.loadFullDraft('quick_draft'); return { published: d.edit_is_published, code: d.edit_code }; });
+    // Published as the dialog's button does, without own photos: nothing asks for them, and the cover is a picture of the plate
+    const dialogs0 = dialogs.length;
+    const qd = await page.evaluate(async function () { await publishCourse({ isDraft: false }); const d = await ArcadeStorage.loadFullDraft('quick_draft'); return { published: d.edit_is_published, code: d.edit_code }; });
+    const cover = (await pool.query('SELECT length(cover_image) AS n, left(cover_image, 23) AS head FROM courses WHERE owner_id = $1', [deviceId])).rows[0];
+    check('publish: no photos are asked for (no dialog) and the cover is a picture of the plate', dialogs.length === dialogs0 && cover && cover.head === 'data:image/webp;base64,' && cover.n > 5000, JSON.stringify({ dialogs: dialogs.slice(dialogs0), cover: cover }));
     check('publish: the working copy is marked published before success is reported', qd.published === true && qd.code === code, JSON.stringify(qd));
     check('publish: nothing is unsaved for the server any more', (await state()).serverDirty === false);
     await wait(1500);
@@ -327,7 +362,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await pool.query("DELETE FROM courses WHERE share_code = $1", [tag + '-F']);
 
     // Save & play on a new course saves the real draft (not a play copy): the working copy must learn its code
+    // (the published course above was left with an edit that is not published: the new course asks before it clears that)
     await open('autorun=new_build&template=blank&biome=GLOBAL', 4000);
+    check('a new course over the unpublished edit of a published course asks first', guarded.length === 1, JSON.stringify(guarded));
     await page.evaluate(function () { window.HoleGenerator.generate({ par: 4, seed: 7 }); document.getElementById('course-name-input').value = 'E2E Spela'; });
     await wait(2500);
     const sp = await page.evaluate(async function () { window._savingForPlay = true; const ok = await publishCourse({ isDraft: true, overwrite: false }); window._savingForPlay = false; const d = await ArcadeStorage.loadFullDraft('quick_draft'); return { ok: ok, code: currentEditCode, quick: d && d.edit_code }; });

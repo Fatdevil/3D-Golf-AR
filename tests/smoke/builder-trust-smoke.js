@@ -3,6 +3,7 @@
 //     has surviving a reload, and the status still there on a phone (as its icon)
 //   - the course map's plan of unbuilt holes surviving a reload (the device's working copy), also when the course is opened from
 //     the server (?edit=), and not following into another or a new course
+//   - a new course asking before it clears a draft with work the server does not have (draft-guard.js)
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Terrass, Kupering and Mät
 //   - the shore set in one place (Vatten), with the way there from Miljö, and the water reflection a graphics choice of the
@@ -134,8 +135,17 @@ const status = function (page) {
 
     // what the server has survives a reload of the working copy
     await page.evaluate(async function () { window._serverDirty = false; window._editIsPublished = false; await window.saveQuickDraft(true); });
+    // switching hole is not an edit (it cleared the panorama of a hole without one with a save that counted as a change: a collection's
+    // plate, which switches hole as it is published, counted as unsaved right after publishing)
+    const switched = await page.evaluate(async function () {
+      const rev = window._editRev;
+      window.changeHoleTo(1); await new Promise(function (r) { setTimeout(r, 300); });
+      window.changeHoleTo(0); await new Promise(function (r) { setTimeout(r, 300); });
+      return { dirty: !!window._serverDirty, rev: window._editRev - rev };
+    });
+    check('switching hole does not make the course unsaved for the server', !switched.dirty && switched.rev === 0, JSON.stringify(switched));
 
-    // 2. the course map's plan: two holes planned, the map closed with ✕
+    // 2. the course map's plan: the map suggests every empty hole (three) by itself, then is closed with ✕
     const plan = await page.evaluate(async function () {
       const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
       (function (seed) {   // the same holes every run (see blueprint-builder-smoke.js)
@@ -147,9 +157,7 @@ const status = function (page) {
       window._serverDirty = false;
       window.HoleBlueprint.open();
       const S = window.HoleBlueprint.state();
-      for (let w = 0; w < 300 && S.busy; w++) await wait(100);
-      window.HoleBlueprint.addHole();
-      for (let w = 0; w < 300 && S.busy; w++) await wait(100);
+      for (let w = 0; w < 600 && (S.busy || S.autoFill); w++) await wait(100);
       const sig = S.sketches.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|');
       const x = Array.prototype.find.call(S.dom.overlay.querySelectorAll('button'), function (b) { return b.textContent.trim() === '✕'; });
       x.click();
@@ -157,8 +165,8 @@ const status = function (page) {
       const toast = Array.prototype.map.call(document.querySelectorAll('div'), function (d) { return d.children.length === 0 ? d.textContent : ''; }).filter(function (t) { return /Planen är sparad/.test(t); })[0] || '';
       return { n: S.sketches.length, sig: sig, kept: !!(window._bpKeep && window._bpKeep.sketches.length === S.sketches.length), toast: toast, dirty: !!window._serverDirty };
     });
-    check('two holes planned and kept when the map closes', plan.n === 2 && plan.kept, JSON.stringify(plan));
-    check('the toast says where the plan is saved', /Planen är sparad på den här enheten \(2 hål\)/.test(plan.toast), plan.toast);
+    check('every empty hole (three) planned by itself, and kept when the map closes', plan.n === 3 && plan.kept, JSON.stringify(plan));
+    check('the toast says where the plan is saved', /Planen är sparad på den här enheten \(3 hål\)/.test(plan.toast), plan.toast);
     check('a plan does not mark the course as changed on the server', plan.dirty === false);
     // the plan is saved on the device a moment after it stops changing
     // (the same holes in the same places, not only two of them: the plan is also saved while the second hole is still being placed,
@@ -167,7 +175,7 @@ const status = function (page) {
       for (let w = 0; w < 60; w++) {
         const d = await window.ArcadeStorage.loadFullDraft('quick_draft');
         const sk = d && d.bp_plan && d.bp_plan.sketches;
-        if (sk && sk.length === 2 && sk.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|') === want) return true;
+        if (sk && sk.length === 3 && sk.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|') === want) return true;
         await new Promise(function (r) { setTimeout(r, 500); });
       }
       return false;
@@ -184,7 +192,7 @@ const status = function (page) {
       const S = window.HoleBlueprint.state();
       const sig = S.sketches.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|');
       window.HoleBlueprint.close(false, true, true);
-      return { kept: !!(keep && keep.sketches.length === 2), sig: sig, badge: !!(badge && badge.style.display !== 'none'),
+      return { kept: !!(keep && keep.sketches.length === 3), sig: sig, badge: !!(badge && badge.style.display !== 'none'),
         state: document.getElementById('save-status-indicator').dataset.state, code: typeof currentEditCode !== 'undefined' ? currentEditCode : null };
     });
     check('after a reload the plan is back, the same holes in the same places', back.kept && back.sig === plan.sig, back.sig + ' vs ' + plan.sig);
@@ -204,7 +212,7 @@ const status = function (page) {
     await page.goto(base + '/arcade.html?autorun=edit_build&edit=TRUST1', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
     let srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
-    check('opened from the server (?edit=): the plan comes back from the working copy of the same course', srvLoad.server && srvLoad.n === 2, JSON.stringify(srvLoad));
+    check('opened from the server (?edit=): the plan comes back from the working copy of the same course', srvLoad.server && srvLoad.n === 3, JSON.stringify(srvLoad));
     await page.goto(base + '/arcade.html?autorun=edit_build&edit=OTHER1', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
     srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
@@ -212,8 +220,51 @@ const status = function (page) {
 
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
+    // a new course is saved once as it opens: wait until that save is done (as at the start, at most 30 s)
+    await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     const fresh = await page.evaluate(function () { return { keep: window._bpKeep, state: document.getElementById('save-status-indicator').dataset.state }; });
     check('a new course starts without the old plan, "Sparad lokalt"', !fresh.keep && fresh.state === 'local', JSON.stringify(fresh));
+
+    // 2b. a new course does not clear a draft with work in it that the server does not have (draft-guard.js): it asks first.
+    // The fresh course above was not touched: its working copy is not at risk. A hole built on it is.
+    const untouched = await page.evaluate(async function () { const d = await window.ArcadeStorage.loadFullDraft('quick_draft'); return { edited: d.edited, dirty: d.server_dirty }; });
+    check('draft guard: a new course nobody touched is saved as not edited', untouched.edited === false, JSON.stringify(untouched));
+    await page.evaluate(function () { window.HoleGenerator.generate({ par: 4, seed: 12345 }); });
+    const edited = await page.evaluate(async function () {
+      for (let w = 0; w < 60; w++) {
+        const d = await window.ArcadeStorage.loadFullDraft('quick_draft');
+        if (d && d.edited && d.holes && d.holes[0] && d.holes[0].flag) return true;
+        await new Promise(function (r) { setTimeout(r, 500); });
+      }
+      return false;
+    });
+    check('draft guard: a built hole marks the working copy as edited', edited);
+    const guardOpen = async function () {
+      await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+      await page.waitForSelector('#draft-guard', { timeout: 60000 });
+      return page.evaluate(function () {
+        const g = document.getElementById('draft-guard');
+        return { text: g.textContent, focus: document.activeElement && document.activeElement.id, role: g.getAttribute('role'), loading: window._courseLoading,
+          reachable: document.elementFromPoint.apply(document, (function (b) { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })(document.getElementById('draft-guard-drop'))) === document.getElementById('draft-guard-drop') };
+      });
+    };
+    let guard = await guardOpen();
+    check('draft guard: a new course over an edited draft asks first (nothing cleared yet), the safe choice has the focus',
+      /osparat utkast/.test(guard.text) && /1 hål/.test(guard.text) && /Fortsätt på utkastet/.test(guard.text) && /Släng utkastet och börja nytt/.test(guard.text) &&
+      guard.focus === 'draft-guard-keep' && guard.role === 'alertdialog' && guard.loading === true && guard.reachable, JSON.stringify(guard));
+    await page.keyboard.press('Escape');
+    await page.waitForURL(/autorun=edit_build/, { timeout: 60000 });
+    await loaded(page);
+    const kept = await page.evaluate(function () { return { flag: !!courseHoles[0].flag, green: !!courseHoles[0].greenData, guard: !!document.getElementById('draft-guard') }; });
+    check('draft guard: Esc goes on with the draft, its hole still there', kept.flag && kept.green && !kept.guard, JSON.stringify(kept));
+    guard = await guardOpen();
+    await page.click('#draft-guard-drop');
+    await loaded(page);
+    const dropped = await page.evaluate(async function () { const d = await window.ArcadeStorage.loadFullDraft('quick_draft'); return { flag: !!courseHoles[0].flag, guard: !!document.getElementById('draft-guard'), edited: d.edited, draftFlag: !!(d.holes[0] && d.holes[0].flag) }; });
+    check('draft guard: "Släng utkastet och börja nytt" starts the new course and the draft is gone', !dropped.flag && !dropped.guard && !dropped.draftFlag && dropped.edited === false, JSON.stringify(dropped));
+    await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+    await loaded(page);
+    check('draft guard: the next new course over that untouched one does not ask', !(await page.evaluate(function () { return !!document.getElementById('draft-guard'); })));
 
     // 3. Polygon: a second tap keeps the points, another mode starts over
     const poly = await page.evaluate(function () {
@@ -598,6 +649,9 @@ const status = function (page) {
     spage.setDefaultTimeout(120000);
     spage.on('pageerror', function (e) { errors.push('[ipad tee/bunker] ' + e.message.slice(0, 160)); });
     await spage.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+    // the green built on the iPad above is this profile's draft: the new course asks first (draft-guard.js), and here it is thrown away
+    await spage.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null, { timeout: 120000 });
+    if (await spage.$('#draft-guard')) await spage.click('#draft-guard-drop');
     await loaded(spage);
     const scdp = await tctx.newCDPSession(spage);
     const holdAt = async function (xy, ms) {

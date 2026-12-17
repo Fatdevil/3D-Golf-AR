@@ -18,6 +18,13 @@ const UPDATE = process.argv.includes('--update');
 const SMOKE_PART = String(process.env.SMOKE_PART || '').trim();
 if (SMOKE_PART && ['1', '2'].indexOf(SMOKE_PART) < 0) { console.error('SMOKE_PART must be 1 or 2: ' + process.env.SMOKE_PART); process.exit(2); }
 function runsPart(n) { return !SMOKE_PART || SMOKE_PART === String(n); }
+// A new course over a draft an earlier step edited asks first (draft-guard.js): each part here starts afresh, so it throws the draft away.
+// Waits until the new course has been read. (The guard itself: builder-trust-smoke.js.)
+async function newCourseLoaded(p) {
+  await p.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null, { timeout: 120000 });
+  if (await p.$('#draft-guard')) await p.click('#draft-guard-drop');
+  await p.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+}
 
 function need(mod) {
   try { return require(path.join(TESTS, 'node_modules', mod)); }
@@ -1675,7 +1682,7 @@ function serve() {
     // a page opened like the builder is (the range page used above handles clicks differently)
     const pp = await ctx2.newPage();
     await pp.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await pp.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    await newCourseLoaded(pp);
     await pp.waitForTimeout(4000);
     await pp.evaluate(function () { setMode('BUILD'); setTool('INSPECT'); });
     await pp.waitForTimeout(500);
@@ -2087,7 +2094,7 @@ function serve() {
     await ctxU.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
     const pu = await ctxU.newPage();
     await pu.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await pu.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    await newCourseLoaded(pu);
     await pu.waitForTimeout(4000);
     await pu.evaluate(function () { setMode('BUILD'); });
     const snapU = function () {
@@ -2207,7 +2214,7 @@ function serve() {
     const beltErrors = [];
     pb.on('pageerror', function (e) { beltErrors.push(e.message.slice(0, 120)); });
     await pb.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await pb.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    await newCourseLoaded(pb);
     await pb.waitForTimeout(4000);
     const beltSetup = await pb.evaluate(async function () {
       const g = new THREE.Group(), leaves = new THREE.Mesh(new THREE.ConeGeometry(3, 8, 12, 4), new THREE.MeshLambertMaterial({ color: 0x2f7a2f }));
@@ -2308,7 +2315,7 @@ function serve() {
     rangeStep = 'range builder'; const rp = await ctx3.newPage();
     const rangeErrors = []; rp.on('pageerror', function (e) { rangeErrors.push(e.message.slice(0, 120)); });
     await rp.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await rp.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    await newCourseLoaded(rp);
     await rp.waitForTimeout(4000);
     rangeStep = 'range builder tools';
     const rb = await rp.evaluate(async function () {
@@ -2689,7 +2696,7 @@ function serve() {
     rangeStep = 'bag on a course';
     const cp = await ctx3.newPage();
     await cp.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await cp.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    await newCourseLoaded(cp);
     await cp.waitForTimeout(3000);
     await cp.evaluate(function () {
       // the bag already has the two 7i shots from the range above; a few more so that two clubs are known

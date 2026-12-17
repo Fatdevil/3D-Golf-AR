@@ -30,9 +30,31 @@
     // ---- sketches ----------------------------------------------------------------------------------------
     function cur() { return S.sketches[S.sel]; }
     // the number hole i is shown with: on plate 4 of a collection the first hole is hole 10 (window.holeNumber, collection-build.js)
+    function holeNumberOf(idx) { return typeof root.holeNumber === 'function' ? root.holeNumber(idx) : idx + 1; }
     function holeNo(i) { return typeof root.holeNumber === 'function' ? root.holeNumber(S.holes[i]) : S.holes[i] + 1; }
     // the other plates of the collection this plate is built for (collection-build.js), or null
     function collectionOthers() { return root.CollectionBuild && root.CollectionBuild.others ? root.CollectionBuild.others() : null; }
+    // The par plan of the collection this plate is built for (collection-build.js plateParPlan), around this plate's holes that have
+    // a par: parOf { hole index: par }; skip: the index whose par is being chosen. null: no collection (or a real course's).
+    function collectionPlan(parOf, skip) {
+        const CB = root.CollectionBuild;
+        if (!CB || typeof CB.plateParPlan !== 'function') return null;
+        const fixed = {};
+        Object.keys(parOf || {}).forEach(function (i) { if (Number(i) !== skip) fixed[i] = parOf[i]; });
+        const p = CB.plateParPlan(fixed);
+        return p && p.plan.length >= p.first - 1 + (root.MAX_HOLES || 3) ? p : null;
+    }
+    // This plate's holes that have a par now: the planned ones (their sketch's) and the built ones, { hole index: par }
+    function plateParsNow() {
+        const HG = root.HoleGenerator, all = root.courseHoles || [], out = {};
+        const total = Math.min(root.MAX_HOLES || all.length, all.length);
+        for (let i = 0; i < total; i++) {
+            const k = S ? S.holes.indexOf(i) : -1;
+            if (k >= 0 && k < S.sketches.length) out[i] = S.sketches[k].par;
+            else if (all[i] && HG && !HG.holeIsEmpty(all[i])) out[i] = all[i].par;
+        }
+        return out;
+    }
     // The base environment plus every OTHER sketch as an obstacle.
     // Neighbours in the round (by hole number, built or sketched) are softer: the previous hole's green may lie
     // HoleGenerator.TEE_NEAR (not CLEARANCE) from this hole's tee boxes, and the next hole's tee boxes that close to this green,
@@ -344,7 +366,7 @@
             lab.scope = r.head ? 'col' : 'row';
             if (co) greyCol(tr_, r, ri, co.before);
             S.sketches.forEach(function (sk, i) {
-                const on = i === S.sel, bad = sk.ev && !sk.ev.ok, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
+                const on = i === S.sel, bad = (sk.ev && !sk.ev.ok) || !!sk.failed, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
                 const d = walkOf(i);
                 let text = '', style = on ? 'background:' + (r.head ? '#166534' : '#fde68a') + ';' : '';
                 if (r.head) {
@@ -376,6 +398,47 @@
             table.appendChild(tr_);
         });
         box.appendChild(table);
+        if (co) parPlanRow(box);
+    }
+    // Under the scorecard of a plate for a collection: the whole course's par plan, plate by plate, this plate marked. The holes the
+    // other plates already have are white, the ones still to build grey: they are the plan for those plates and follow it when they
+    // are built. The line ends with the mix the plan gives.
+    function parPlanRow(box) {
+        const p = collectionPlan(plateParsNow(), -1);
+        if (!p) return;
+        const CB = root.CollectionBuild, card = CB.get && CB.get() && CB.get().card, done = {};
+        ((card && card.holes) || []).forEach(function (h) { if (h.length > 0) done[h.no] = true; });
+        const per = root.MAX_HOLES || 3, mine = p.first, row = document.createElement('div');
+        row.id = 'bp-par-plan';
+        row.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; margin-top:6px; padding:5px 8px; border-radius:8px; background:rgba(15,23,42,0.85); color:#cbd5e1; font-size:12px; font-variant-numeric:tabular-nums;';
+        const lab = document.createElement('span');
+        lab.textContent = tr('bp_par_plan', 'Banans parplan');
+        lab.style.cssText = 'font-weight:bold; color:#e2e8f0;';
+        row.appendChild(lab);
+        for (let f = 1; f <= p.size; f += per) {
+            const g = document.createElement('span'), own = f === mine;
+            g.dataset.plate = String((f - 1) / per + 1);
+            if (own) g.dataset.own = '1';
+            g.style.cssText = 'padding:1px 5px; border-radius:6px; letter-spacing:1px;' + (own ? 'background:#fde68a; color:#0f172a; font-weight:bold;' : '');
+            for (let h = f; h < f + per && h <= p.size; h++) {
+                const s = document.createElement('span');
+                s.textContent = String(p.plan[h - 1]);
+                if (!own && !done[h]) s.style.color = '#64748b';
+                g.appendChild(s);
+            }
+            g.title = (own ? tr('bp_par_plan_this', 'Den här plattan') : tr('bp_par_plan_plate', 'Platta {p}').replace('{p}', g.dataset.plate)) +
+                ': ' + tr('cb_holes', 'hål {a}–{b}').replace('{a}', f).replace('{b}', Math.min(p.size, f + per - 1));
+            row.appendChild(g);
+        }
+        const mix = { 3: 0, 4: 0, 5: 0 };
+        p.plan.forEach(function (x) { if (mix[x] !== undefined) mix[x]++; });
+        const sum = document.createElement('span');
+        sum.textContent = '= ' + tr('bp_par_plan_mix', '{a} par 3 · {b} par 4 · {c} par 5 · par {t}').replace('{a}', mix[3]).replace('{b}', mix[4]).replace('{c}', mix[5])
+            .replace('{t}', p.plan.reduce(function (a, b) { return a + b; }, 0));
+        sum.style.cssText = 'color:#94a3b8;';
+        row.appendChild(sum);
+        row.title = tr('bp_par_plan_t', 'Paren som hålen föreslås få, så att hela banan får en vanlig blandning. Ändra par på ett hål så anpassas resten.');
+        box.appendChild(row);
     }
     function refreshUi() {
         if (!S) return;
@@ -390,8 +453,10 @@
             return;
         }
         const ev = cur().ev;
-        if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
+        if (S.busy && S.autoFill) setStatus(tr('bp_suggesting', '⏳ Föreslår hål {i} av {n}…').replace('{i}', S.sketches.length).replace('{n}', S.holes.length), null);
+        else if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
         else if (S.note) setStatus(S.noteBad ? '⛔ ' + S.note : S.note, !S.noteBad);
+        else if (cur().failed) setStatus('⛔ ' + tr('bp_failed_hole', 'Hål {h} byggdes inte: {why}').replace('{h}', holeNo(S.sel)).replace('{why}', cur().failed), false);
         else if (ev && ev.ok && ev.shaped && ev.shaped.length) setStatus('⚠️ ' + tr('bp_shape', 'Kräver utplaning'), 'warn');
         else if (ev && ev.ok) setStatus('✓ ' + tr('bp_ok', 'Bra plats!'), true);
         else if (ev) setStatus('⛔ ' + reasonText(ev.reasons[0]), false);
@@ -432,9 +497,11 @@
         if (shapedNow) detailText = (cutOff ? stEl.textContent + ': ' : '') + shapeBits(ev);
         else if (cutOff) detailText = stEl.textContent;
         if (carryNow) detailText = (detailText ? detailText + ' · ' : '') + carryText(ev);
+        const failedNow = !S.busy && !S.note && cur().failed;
+        if (failedNow) detailText = (cutOff ? stEl.textContent + '. ' : '') + tr('bp_failed_help', 'Flytta eller vrid hålet, eller välj 🎲 Ny form, och bygg igen. De andra hålen är redan byggda.');
         if (!detailText && S.dropNote) detailText = S.dropNote;   // see open(): a kept plan whose holes were built meanwhile
         S.dom.detail.textContent = detailText;
-        S.dom.detail.style.color = shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
+        S.dom.detail.style.color = failedNow ? '#fca5a5' : shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
         S.dom.detail.title = detailText;
         buildScorecard();
         S.dom.mowBtns.forEach(function (b) {
@@ -474,6 +541,8 @@
         }, 30);
     }
     function settle(i) {
+        S.touched = true;   // a sketch moved, turned or got a new par or shape
+        S.sketches[i].failed = null;   // changed since the build that failed: the plan's own check says the rest
         evaluate(i);
         if (!S.sketches[i].ev.ok) snapToValid(i, true);
         else { revalidateOthers(i); refreshUi(); }
@@ -515,16 +584,11 @@
         }
         Object.keys(parOf).forEach(function (i) { if (count[parOf[i]] !== undefined) count[parOf[i]]++; });
         const prev = parOf[idx - 1], pref = [4, 3, 5];
-        // a plate for a place in a collection: the pars of the other plates count too, and the mix aims at the usual one for the whole
-        // course (collection-build.js parTargets: about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes) instead of one of each per plate
-        const co = collectionOthers();
-        if (co && co.size) {
-            co.pars.forEach(function (p) { if (count[p] !== undefined) count[p]++; });
-            const want = root.CollectionBuild.parTargets(co.size);
-            return pref.slice().sort(function (a, b) {
-                return ((want[b] - count[b]) - (want[a] - count[a])) || ((a === prev ? 1 : 0) - (b === prev ? 1 : 0)) || (pref.indexOf(a) - pref.indexOf(b));
-            })[0];
-        }
+        // a plate for a place in a collection: the hole's par in the whole course's par plan (collection-build.js parPlan), which
+        // spreads the usual mix (about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes) over the round around the pars the other plates
+        // and this plate's other holes already have, instead of one of each on every plate
+        const plan = collectionPlan(parOf, idx);
+        if (plan) return plan.plan[plan.first - 1 + idx];
         return pref.slice().sort(function (a, b) {
             return (count[a] - count[b]) || ((a === prev ? 1 : 0) - (b === prev ? 1 : 0)) || (pref.indexOf(a) - pref.indexOf(b));
         })[0];
@@ -619,6 +683,7 @@
             revalidateOthers(i);
             if (!spot) flashNote(tr('bp_none', 'Ingen ledig plats här – flytta hålet'), true);
             refreshUi();
+            autoFillNext(i, !!spot);
         };
         const tick = function () {
             if (!S || token !== S.findToken) return;
@@ -718,6 +783,7 @@
     }
     function addHole() {
         if (S.busy || S.sketches.length >= S.holes.length) return;
+        if (!S.autoFill) S.touched = true;
         // the par: see suggestPar (building syncs the hole to its sketch's par)
         const idx = S.holes[S.sketches.length];
         const par = suggestPar(idx, S.holes, S.sketches), sk = makeSketch(par);
@@ -730,7 +796,20 @@
         S.note = null; S.noteBad = false;
         suggest(S.sel);
     }
+    // A fresh plan fills itself: when the last sketch has found its spot the next empty hole gets one, until every empty hole on the
+    // plate has a suggestion. It stops at a sketch that found no spot (that one needs the player first); then hole 1 is selected.
+    function autoFillNext(i, found) {
+        if (!S || !S.autoFill) return;
+        if (found && i === S.sketches.length - 1 && S.sketches.length < S.holes.length) { addHole(); return; }
+        S.autoFill = false;
+        if (found && S.sketches.length > 1) {
+            S.sel = 0;
+            flashNote(tr('bp_filled', '{n} hål föreslagna. Tryck på ett hål för att ändra det.').replace('{n}', S.sketches.length), false);
+            refreshUi();
+        }
+    }
     function removeHole() {
+        if (!S.busy && S.sketches.length >= 2) S.touched = true;
         if (S.busy || S.sketches.length < 2) return;
         S.sketches.splice(S.sel, 1);
         S.sel = clamp(S.sel, 0, S.sketches.length - 1);
@@ -738,6 +817,7 @@
         refreshUi();
     }
     function moveHole(dir) {
+        if (!S.busy && S.sel + dir >= 0 && S.sel + dir < S.sketches.length) S.touched = true;
         const j = S.sel + dir;
         if (S.busy || j < 0 || j >= S.sketches.length) return;
         const t = S.sketches[S.sel]; S.sketches[S.sel] = S.sketches[j]; S.sketches[j] = t;
@@ -838,8 +918,10 @@
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
         const parts = root._hgParts || null;
+        // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
+        const plan = keepOf(S);
         close(true);
-        runJobs(jobs, parts, 0, []);
+        runJobs(jobs, parts, 0, [], plan);
     }
     // One hole at a time, with a pause in between so the progress message can paint
     // Why a hole could not be built, in words: the blueprint's own reasons for a spot that no longer works, else the kind of failure
@@ -872,8 +954,8 @@
         const later = typeof root.requestAnimationFrame === 'function' ? root.requestAnimationFrame.bind(root) : function (f) { setTimeout(f, 0); };
         later(function () { later(function () { setTimeout(function () { if (card.parentNode) card.remove(); }, 15000); }); });
     }
-    // failed: [{ no: hole number, why: text }]
-    function runJobs(jobs, parts, k, failed) {
+    // failed: [{ no: hole number, why: text }]; plan: the plan that was built (keepOf), for the holes that fail
+    function runJobs(jobs, parts, k, failed, plan) {
         const HG = root.HoleGenerator;
         failed = failed || [];
         if (k >= jobs.length) {
@@ -881,9 +963,27 @@
             if (jobs.length > 1 || failed.length) {
                 if (typeof root.changeHoleTo === 'function') root.changeHoleTo((failed.length ? jobs.filter(function (j) { return j.idx + 1 === failed[0].no; })[0] : jobs[0]).idx);
                 if (failed.length) {
-                    const list = failed.map(function (f) { return tr('bp_hole', 'Hål') + ' ' + f.no + ': ' + f.why; }).join(' · ');
-                    toast(tr('bp_done_some', '⚠️ Några hål kunde inte byggas. Öppna kartan och försök igen.') + ' (' + list + ')', '#f59e0b');
+                    const list = failed.map(function (f) { return tr('bp_hole', 'Hål') + ' ' + holeNumberOf(f.no - 1) + ': ' + f.why; }).join(' · ');
+                    toast(tr('bp_done_some_n', '⚠️ {b} av {n} hål byggda. Kartan visar det som inte gick.').replace('{b}', jobs.length - failed.length).replace('{n}', jobs.length) + ' (' + list + ')', '#f59e0b');
                 } else toast(tr('bp_done_all', '🗺️ Alla hål byggda! Ångra tar bort ett hål i taget.'), '#4ade80');
+            }
+            if (failed.length && plan) {
+                // the holes that failed stay in the plan, marked with why, and the map opens on the first of them: move it, turn it
+                // or pick a new shape, and build again (the holes that were built drop out of the plan, see restorePlan)
+                const why = {}, holes = [], sketches = [];
+                failed.forEach(function (f) { why[f.no - 1] = f.why; });
+                plan.sketches.forEach(function (sk, i) {
+                    const h = plan.holes[i];
+                    if (why[h] == null) return;   // built: not part of the plan any more
+                    sk.failed = why[h]; holes.push(h); sketches.push(sk);
+                });
+                plan.holes.slice(plan.sketches.length).forEach(function (h) { if (holes.indexOf(h) < 0) holes.push(h); });
+                plan.holes = holes; plan.sketches = sketches;
+                plan.sel = Math.max(0, holes.indexOf(failed[0].no - 1));
+                plan.searching = null;
+                root._bpKeep = plan;
+                if (typeof root.saveQuickDraft === 'function') root.saveQuickDraft(true);
+                setTimeout(function () { if (!S && root._bpKeep === plan) open(); }, 400);
             }
             if (!failed.length) offerNextStep(jobs.length);
             return;
@@ -894,7 +994,7 @@
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
             const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true });
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
-            runJobs(jobs, parts, k + 1, failed);
+            runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
     }
 
@@ -920,6 +1020,32 @@
         toast(tr('bp_editing', '✏️ Hål {h}: ändra det i buildern. 🗺️ öppnar kartan igen.').replace('{h}', sum ? sum.number : i + 1) +
             (n ? ' ' + tr('bp_plan_kept_short', 'Planen ({n} hål) är sparad.').replace('{n}', n) : ''), '#38bdf8');
     }
+    // "Byt ut": built hole i is emptied (HoleGenerator.clearHole, one undo step) and planned again where it stood: a new sketch
+    // with its par, its back tee where the tee was and the green toward where the flag was, so another par or a new shape can be
+    // picked and the hole built again. The rest of the plan stays; the map opens again on the new sketch.
+    function replaceBuilt(i) {
+        const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
+        if (!h || !sum || typeof HG.clearHole !== 'function') return;
+        const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, pending: null, searching: null, sketches: [] };
+        if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra och försök igen.'), '#ef4444'); return; }
+        const sk = makeSketch(clamp(h.par || 4, 3, 6));
+        if (sum.tee && sum.green) {
+            const gc = sk.plan.greenCenter;
+            sk.origin = { x: sum.tee.x, z: sum.tee.z };
+            sk.heading = Math.atan2(sum.green.z - sum.tee.z, sum.green.x - sum.tee.x) - Math.atan2(gc.l, gc.f);
+        }
+        keep.holes = keep.holes.filter(function (x) { return x !== i; });
+        keep.holes.splice(keep.sketches.length, 0, i);
+        keep.sketches.push({ par: sk.par, seed: sk.seed, shape: sk.shape, plan: sk.plan, origin: sk.origin, heading: sk.heading, failed: null });
+        keep.sel = keep.sketches.length - 1;
+        keep.searching = null;
+        close(false, false, true);
+        root._bpKeep = keep;
+        open();
+        if (!S) return;
+        toast(tr('bp_swapped', '🔄 Hål {h} är borttaget och planeras på nytt. Välj par eller 🎲 Ny form och bygg. Ångra tar tillbaka det.').replace('{h}', sum.number), '#38bdf8');
+        if (!(cur().ev && cur().ev.ok)) settle(S.sel);   // the new shape does not fit the old spot: the nearest one that works
+    }
     // "Forma marken här": the map closes with the plan kept and the camera flies to the selected hole's spot; its outline stays in
     // the 3D view (planMarkers) so a hill or a pond can be built where the plan needs it
     function shapeGround() {
@@ -935,6 +1061,7 @@
         S.findToken++; S.snapToken++;
         S.pending = null; S.note = null; S.noteBad = false; S.builtSel = null;
         S.sketches = [makeSketch(suggestPar(S.holes[0], S.holes, []))];
+        S.autoFill = S.holes.length > 1;
         S.sel = 0;
         suggest(0);
     }
@@ -996,9 +1123,11 @@
     function keepOf(st) {
         return {
             holes: st.holes.slice(), sel: st.sel, mow: st.mow, pending: st.pending || null,
+            // the player changed the plan (not only the map's own suggestions): the draft guard (draft-guard.js) protects it then
+            touched: !!st.touched,
             // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
             searching: st.busy && st.searchIdx != null ? st.searchIdx : null,
-            sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading }; })
+            sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading, failed: s.failed || null }; })
         };
     }
     // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy
@@ -1054,7 +1183,7 @@
         return {
             holes: holes, sketches: sketches, dropped: keep.sketches.length - sketches.length,
             sel: from[keep.sel] != null ? from[keep.sel] : 0, searching: keep.searching != null && from[keep.searching] != null ? from[keep.searching] : null,
-            mow: keep.mow, pending: keep.pending
+            mow: keep.mow, pending: keep.pending, touched: !!keep.touched
         };
     }
     function droppedText(n) { return tr('bp_plan_dropped', '{n} hål i planen har byggts i buildern och togs bort ur planen').replace('{n}', n); }
@@ -1121,9 +1250,12 @@
         builtText.style.cssText = 'flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         const builtEdit = btn('✏️ ' + tr('bp_edit_built', 'Ändra i buildern'), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
         builtEdit.dataset.role = 'edit-built';
+        const builtSwap = btn('🔄 ' + tr('bp_swap_built', 'Byt ut'), function () { if (S && S.builtSel != null && !S.busy) replaceBuilt(S.builtSel); }, 'background:#7c2d12; color:#fff; min-height:40px;');
+        builtSwap.dataset.role = 'swap-built';
+        builtSwap.title = tr('bp_swap_built_t', 'Ta bort det byggda hålet och planera ett nytt på samma plats. Ångra tar tillbaka det.');
         const builtX = btn('✕', function () { if (S) { S.builtSel = null; refreshUi(); } }, 'min-width:40px;');
         builtX.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
-        [builtText, builtEdit, builtX].forEach(function (el) { builtCard.appendChild(el); });
+        [builtText, builtSwap, builtEdit, builtX].forEach(function (el) { builtCard.appendChild(el); });
         mapWrap.appendChild(builtCard);
         const row1 = document.createElement('div');
         row1.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; align-items:center; justify-content:center;';
@@ -1242,6 +1374,7 @@
         // the plan kept from the last time the map was open (see restorePlan): its holes that are still empty, where they were
         if (keep) {
             S.sketches = keep.sketches.map(function (k) { return Object.assign(makeSketch(k.par), k); });
+            S.touched = keep.touched;
             S.sel = clamp(keep.sel, 0, S.sketches.length - 1);
             S.mow = keep.mow || S.mow;
             S.pending = keep.pending;
@@ -1253,7 +1386,8 @@
         }
         if (dropped) S.dropNote = droppedText(dropped);
         refreshUi();
-        if (!overview) suggest(0);
+        // a fresh plan suggests every empty hole on the plate, one after the other (see autoFillNext); each can then be changed
+        if (!overview) { S.autoFill = S.holes.length > 1; suggest(0); }
     }
 
     root.openHoleBlueprint = open;

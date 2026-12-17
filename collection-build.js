@@ -5,7 +5,7 @@
  * In the builder (autorun=new_build / edit_build only, never in a round) the context:
  *   - numbers the holes for their place: plate n holds holes 3n+1..3n+3 (window._holeNumberOffset, as when the collection is played)
  *   - gives the blueprint map the other plates (GET /api/collections/<id>/card): its scorecard shows them and the whole course, and its
- *     par suggestion balances the whole course (parTargets: about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes)
+ *     par suggestion follows the whole course's par plan (parPlan: about 4 par 3s, 10 par 4s and 4 par 5s in 18 holes, spread over the round)
  *   - on publish puts the plate in its place in the collection (afterPublish)
  * A bar under the top bar names the collection and the place and goes to the plate before and after it (or builds the next one once
  * this plate is in the collection), so a whole 18 hole course can be built in one go (navTargets, renderBar).
@@ -52,6 +52,64 @@
     function parTargets(n) {
         const short = Math.round(n * 4 / 18), long = Math.round(n * 4 / 18);
         return { 3: short, 4: Math.max(0, n - short - long), 5: long };
+    }
+
+    // The par plan of a whole course of n holes: the par every hole gets, as an array (index 0 is hole 1). parTargets' par 3s and
+    // par 5s are spread evenly over the round, a par 3 and a par 5 in turn, so no plate gets the same 3, 4, 5 and the par 4s do not
+    // bunch up at the start (18: 4 3 4 · 5 4 3 · 4 5 4 · 4 3 4 · 5 4 3 · 4 5 4, par 72).
+    // fixed: { hole number: par } for the holes that already have their par (the other plates, the holes of this plate that are
+    // built or planned). They are kept, and the rest is changed as little as possible so the whole course still gets the mix: a hole
+    // the plan gave a par there are too many of becomes the one there are too few of, where it is furthest from a hole of that par
+    // and never right next to one when there is a choice. A course built along the plan gets the same plan back at every plate.
+    function parPlan(n, fixed) {
+        n = Math.max(0, n | 0);
+        fixed = fixed || {};
+        const want = parTargets(n), plan = new Array(n).fill(4);
+        const odd = want[3] + want[5];
+        for (let i = 0; i < odd; i++) plan[Math.floor((i + 0.5) * n / odd)] = i % 2 ? 5 : 3;
+        const free = [];
+        for (let i = 0; i < n; i++) {
+            const f = Number(fixed[i + 1]);
+            if (f >= 3 && f <= 6) plan[i] = f; else free.push(i);
+        }
+        const count = function (p) { return plan.filter(function (x) { return x === p; }).length; };
+        const nearest = function (i, p) {   // holes to the nearest other hole of par p (n when there is none)
+            let d = n;
+            for (let j = 0; j < n; j++) if (j !== i && plan[j] === p) d = Math.min(d, Math.abs(j - i));
+            return d;
+        };
+        for (let guard = 0; guard < 2 * n; guard++) {
+            const over = [3, 5, 4].filter(function (p) { return count(p) > want[p] && free.some(function (i) { return plan[i] === p; }); });
+            const under = [3, 5, 4].filter(function (p) { return count(p) < want[p]; });
+            if (!over.length || !under.length) break;
+            // the par most short of its count first, so par 3s and 5s that are both short come in turn
+            const from = over[0], to = under.sort(function (a, b) { return (want[b] - count(b)) - (want[a] - count(a)); })[0];
+            // the hole to change: the one that is best as a hole of par `to` (far from the others of that par, and for a par 3 or 5
+            // also far from the other odd one), then the one that was worst as par `from` (next to another of that par); then the first
+            let best = -1, score = -Infinity;
+            free.forEach(function (i) {
+                if (plan[i] !== from) return;
+                const gain = to === 4 ? 0 : 2 * Math.min(nearest(i, to), 4) + Math.min(nearest(i, to === 3 ? 5 : 3), 2);
+                const s = gain * 10 + (nearest(i, from) === 1 ? 5 : 0) - i / (10 * n);
+                if (s > score) { score = s; best = i; }
+            });
+            plan[best] = to;
+        }
+        return plan;
+    }
+    // The plan for the course of this plate's collection: { plan, first (the plate's first hole number), size }, null without one.
+    // fixed: this plate's own holes with a par, { index on the plate: par }; the other plates' holes are read from the scorecard
+    // (a hole there without tee and flag has no par of its own yet and is planned like an empty one)
+    function plateParPlan(fixed) {
+        if (!ctx || !ctx.card) return null;
+        const size = parseInt(ctx.card.type, 10) || 0;
+        if (!size || per() !== PER_PLATE) return null;
+        const first = ctx.slot * per() + 1, all = {};
+        (ctx.card.holes || []).forEach(function (h) {
+            if ((h.no < first || h.no >= first + per()) && h.length > 0) all[h.no] = h.par;
+        });
+        Object.keys(fixed || {}).forEach(function (i) { all[first + Number(i)] = fixed[i]; });
+        return { plan: parPlan(size, all), first: first, size: size };
     }
 
     // the hole numbers on screen follow the place (topbar, hole menu, maps)
@@ -219,7 +277,10 @@
             const src = await res.json();
             if (!(await waitForCourse(30000))) return;
             if (!ctx || ctx.slot !== place) return;
+            const rev0 = root._editRev, untouched = root._editRevBase === rev0;
             const done = inheritFrom(src);
+            // the surroundings taken over are the plate's starting point, not the builder's own work (draft-guard.js)
+            if (done && untouched) root._editRevBase = root._editRev;
             if (done) showInheritCard(done, place);
         } catch (e) { /* the plate starts from the page's own choices */ }
     }
@@ -423,7 +484,7 @@
     if (root.addEventListener) root.addEventListener('resize', function () { if (root.document && root.document.getElementById('cb-bar')) renderBar(); });
     if (typeof setInterval === 'function' && root.document) setInterval(function () { const bar = root.document.getElementById('cb-bar'); if (bar) bar.style.display = playing() ? 'none' : 'flex'; }, 800);
 
-    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, themeData: themeData, adoptSaved: adoptSaved, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
+    root.CollectionBuild = { start: start, get: function () { return ctx; }, others: others, parTargets: parTargets, parPlan: parPlan, plateParPlan: plateParPlan, themeData: themeData, adoptSaved: adoptSaved, afterPublish: afterPublish, clear: clear, placeIn: placeIn, navTargets: navTargets, renderBar: renderBar,
         inheritFrom: inheritFrom, addInheritedFigures: addInheritedFigures, revertInherit: revertInherit, showInheritCard: showInheritCard };
 
     // a new plate for a place (the new-course page passes it on)
