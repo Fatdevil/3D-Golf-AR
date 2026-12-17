@@ -373,7 +373,7 @@
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         let dumpHoles = window.serializeHolesFull();
         let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({
-            type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0
+            type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0, ...(typeof t.bp === 'number' ? { bp: t.bp } : {})
         })) : [];
 
         // Fast heightmap extraction (1ms instead of 200ms Array.from.filter)
@@ -915,7 +915,7 @@
             surroundVeg: h.surroundVeg || null,
             envObjects: window.serializeEnvObjects(h)
         }));
-        let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0})) : [];
+        let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({type: t.type, x: t.x, z: t.z, s: t.scale, r: t.rot, tilt: t.tiltX, roll: t.rollZ, c: t.color, tc: t.trunkColor, yOffset: t.yOffset || 0, brightness: t.brightness !== undefined ? t.brightness : 1.0, ...(typeof t.bp === 'number' ? { bp: t.bp } : {})})) : [];
         
         // the heights as the terrain holds them (Float32), stored compactly (heightmap-codec.js: base64, a quarter of the JSON numbers, nothing rounded)
         const posArr = planeGeo.attributes.position.array, hmF = new Float32Array(posArr.length / 3);
@@ -1022,7 +1022,7 @@
             let dumpHoles = courseHoles.map(h => ({
                 par: h.par, tees: h.tees, flag: h.flag ? {x:h.flag.x, y:h.flag.y, z:h.flag.z} : null
             }));
-            let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({t:t.type, x:Math.round(t.x*10)/10, z:Math.round(t.z*10)/10, s:Math.round(t.scale*100)/100, r:Math.round((t.rot||0)*100)/100, tilt:Math.round((t.tiltX||0)*100)/100, roll:Math.round((t.rollZ||0)*100)/100, c:t.color, tc:t.trunkColor, yOffset:Math.round((t.yOffset||0)*100)/100, brightness:t.brightness !== undefined ? Math.round(t.brightness*100)/100 : 1.0})) : [];
+            let dumpTrees = window.placedTrees ? window.placedTrees.map(t => ({t:t.type, x:Math.round(t.x*10)/10, z:Math.round(t.z*10)/10, s:Math.round(t.scale*100)/100, r:Math.round((t.rot||0)*100)/100, tilt:Math.round((t.tiltX||0)*100)/100, roll:Math.round((t.rollZ||0)*100)/100, c:t.color, tc:t.trunkColor, yOffset:Math.round((t.yOffset||0)*100)/100, brightness:t.brightness !== undefined ? Math.round(t.brightness*100)/100 : 1.0, ...(typeof t.bp === 'number' ? { bp: t.bp } : {})})) : [];
 
             // Compact terrain heightmap (only Y values, rounded to 2 decimals)
             let heights = [];

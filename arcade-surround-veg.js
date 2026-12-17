@@ -554,6 +554,9 @@
         // the automatic graphics level thins the trees (0.3-1) without touching the saved density; grows them again when it changes
         setAutoScale: function (f) { f = Math.max(0.3, Math.min(1, +f || 1)); if (f === autoScale) return; autoScale = f; schedule(); },
         autoScale: function () { return autoScale; },
+        // what the blueprint plants along a hole (hole-generator.js plantTrees): the forest the plate grows around it, in the desert
+        // its cacti and palms, on the moon its crags
+        holeTreePool: function () { return poolFor(desertBiome() ? 'DESERT' : 'FOREST'); },
         restore: restore, schedule: schedule, build: build, clear: clear
     };
     root.SurroundVeg = api;
