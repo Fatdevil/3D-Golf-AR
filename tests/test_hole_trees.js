@@ -86,5 +86,22 @@ check('dense plants more than sparse (' + avg(counts.DENSE).toFixed(1) + ' > ' +
   check('no tree on the walk to the next tee or from the last green (' + wouldBe.length + ' would stand there without it)', !onWalk.length && wouldBe.length > 0, onWalk.slice(0, 3));
 })();
 
+// a built hole (courseHoles, as the builder keeps it) read back for planting: its parts, the back tee, the dogleg knee
+(function () {
+  const wp = HG.worldPlan(HG.planFor(5, 99, { dogleg: 'left' }), { x: 0, z: 200 }, -Math.PI / 2);
+  const P = function (pts) { return { points: pts.map(function (p) { return { x: p.x, y: 0, z: p.z }; }) }; };
+  global.courseHoles = [{ par: 5, greenData: P(wp.green), fairways: wp.fairway ? [P(wp.fairway)] : [], teeBoxes: wp.teeBoxes.map(P), bunkers: wp.bunkers.map(P), aimPoint: wp.aim, tees: {} }, {}];
+  const b = HG.builtPlan(0);
+  const back = wp.teeBoxes.map(function (t) { let x = 0, z = 0; t.forEach(function (p) { x += p.x / t.length; z += p.z / t.length; }); return { x: x, z: z }; })
+    .sort(function (p, q) { return Math.hypot(q.x - wp.greenCenter.x, q.z - wp.greenCenter.z) - Math.hypot(p.x - wp.greenCenter.x, p.z - wp.greenCenter.z); })[0];
+  check('a built hole reads back with its back tee, its green and the dogleg knee in the line of play',
+    !!b && Math.hypot(b.tee.x - back.x, b.tee.z - back.z) < 0.01 && Math.hypot(b.greenCenter.x - wp.greenCenter.x, b.greenCenter.z - wp.greenCenter.z) < 3 && b.centerline.length === 3 && b.fairways.length === 1);
+  const t = b ? HG.holeTrees(b, { density: 'SPARSE', seed: 4, half: 300 }) : [];
+  const inPlay = t.filter(function (p) { return toPoly(p.x, p.z, wp.green) < 16 - 0.01 || (wp.fairway && toPoly(p.x, p.z, wp.fairway) < 14 - 0.01) || wp.teeBoxes.some(function (q) { return toPoly(p.x, p.z, q) < 8 - 0.01; }); });
+  check('trees for a built hole stay out of play (' + t.length + ' trees)', t.length >= 6 && !inPlay.length, inPlay.slice(0, 3));
+  check('a hole without a green has nothing to plant along', HG.builtPlan(1) === null);
+  global.courseHoles = [];
+})();
+
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll hole tree checks passed');
 process.exit(failed ? 1 : 0);

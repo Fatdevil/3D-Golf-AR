@@ -891,6 +891,7 @@
             [S.handles && S.handles.green, S.handles && S.handles.tee].some(function (h) { return h && Math.hypot(p.px - h.x, p.py - h.y) < 24; });
         const built = onSketch ? -1 : CM.builtHoleAt(p.x, p.z, 14 / pxPerM(), { skip: S.holes });
         if (built >= 0 || !S.sketches.length) {
+            if (S.builtSel !== (built >= 0 ? built : null)) S.builtTreeChoice = false;
             S.builtSel = built >= 0 ? built : null;
             S.drag = null;
             refreshUi();
@@ -1042,8 +1043,13 @@
     function refreshBuiltCard() {
         const card = S.dom.builtCard, i = S.builtSel;
         const sum = i != null ? CM.holeSummary(i) : null;
-        if (!sum) { card.style.display = 'none'; return; }
-        S.dom.builtText.textContent = tr('bp_hole', 'Hål') + ' ' + sum.number + ' · Par ' + sum.par + (sum.length ? ' · ' + sum.length + ' m' : '');
+        if (!sum) { card.style.display = 'none'; S.builtTreeChoice = false; return; }
+        const pick = !!S.builtTreeChoice;
+        const n = (root.placedTrees || []).filter(function (t) { return t && t.bp === i; }).length;
+        S.dom.builtText.textContent = pick ? '🌲 ' + (S.C < 440 ? tr('bp_hole', 'Hål') + ' ' + sum.number : tr('bp_trees_for', 'Träd längs hål {h}').replace('{h}', sum.number) + (n ? ' (' + n + ')' : ''))
+            : tr('bp_hole', 'Hål') + ' ' + sum.number + ' · Par ' + sum.par + (sum.length ? ' · ' + sum.length + ' m' : '');
+        [S.dom.builtTrees, S.dom.builtSwap, S.dom.builtEdit].forEach(function (b) { b.style.display = pick ? 'none' : ''; });
+        S.dom.treePick.concat([S.dom.builtBack]).forEach(function (b) { b.style.display = pick ? '' : 'none'; });
         card.style.display = 'flex';
     }
     function flyTo(tee, green) {
@@ -1058,6 +1064,23 @@
         if (sum) flyTo(sum.tee, sum.green);
         toast(tr('bp_editing', '✏️ Hål {h}: ändra det i buildern. 🗺️ öppnar kartan igen.').replace('{h}', sum ? sum.number : i + 1) +
             (n ? ' ' + tr('bp_plan_kept_short', 'Planen ({n} hål) är sparad.').replace('{n}', n) : ''), '#38bdf8');
+    }
+    // "🌲 Plantera träd" on built hole i: its blueprint trees are replaced by `density` ones (none for 'NONE'), one undo step, clear of
+    // the holes still planned on the map; the map then shows them, and the planned holes are checked again (a tree may be in the way)
+    function replantBuilt(i, density) {
+        const HG = root.HoleGenerator;
+        if (!HG || typeof HG.replantTrees !== 'function') return;
+        const planned = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }).filter(Boolean);
+        const n = HG.replantTrees(i, density, planned);
+        if (n === null) { toast(tr('bp_trees_no_hole', '⚠️ Hålet behöver en green och en tee för att få träd.'), '#f59e0b'); return; }
+        S.baseEnv.objects = HG.collectObjects();
+        S.treeCache = {};
+        S.sketches.forEach(function (sk, k) { if (sk.ev) evaluate(k); });
+        S.builtTreeChoice = false;
+        const no = (CM.holeSummary(i) || {}).number || i + 1;
+        toast(n ? tr('bp_trees_planted', '🌲 {n} träd längs hål {h}. Ångra tar bort dem.').replace('{n}', n).replace('{h}', no)
+            : tr('bp_trees_removed', '🌲 Träden längs hål {h} är borttagna. Ångra tar tillbaka dem.').replace('{h}', no), '#4ade80');
+        refreshUi();
     }
     // "Byt ut": built hole i is emptied (HoleGenerator.clearHole, one undo step) and planned again where it stood: a new sketch
     // with its par, its back tee where the tee was and the green toward where the flag was, so another par or a new shape can be
@@ -1287,14 +1310,29 @@
         builtCard.style.cssText = 'position:absolute; left:10px; right:10px; bottom:12px; z-index:3; display:none; align-items:center; gap:8px; padding:8px 8px 8px 12px; border-radius:12px; background:rgba(15,23,42,0.94); border:1px solid #38bdf8; color:#f1f5f9; font-size:13px; font-weight:bold; box-shadow:0 6px 18px rgba(0,0,0,0.45);';
         const builtText = document.createElement('span');
         builtText.style.cssText = 'flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-        const builtEdit = btn('✏️ ' + tr('bp_edit_built', 'Ändra i buildern'), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
+        const builtEdit = btn('✏️ ' + (C < 440 ? tr('bp_edit_short', 'Ändra') : tr('bp_edit_built', 'Ändra i buildern')), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
         builtEdit.dataset.role = 'edit-built';
+        builtEdit.title = tr('bp_edit_built', 'Ändra i buildern');
         const builtSwap = btn('🔄 ' + tr('bp_swap_built', 'Byt ut'), function () { if (S && S.builtSel != null && !S.busy) replaceBuilt(S.builtSel); }, 'background:#7c2d12; color:#fff; min-height:40px;');
         builtSwap.dataset.role = 'swap-built';
         builtSwap.title = tr('bp_swap_built_t', 'Ta bort det byggda hålet och planera ett nytt på samma plats. Ångra tar tillbaka det.');
         const builtX = btn('✕', function () { if (S) { S.builtSel = null; refreshUi(); } }, 'min-width:40px;');
         builtX.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
-        [builtText, builtSwap, builtEdit, builtX].forEach(function (el) { builtCard.appendChild(el); });
+        // trees along the built hole: the card turns into a choice (Inga / Glest / Tätt) and back
+        // a phone has no room for the words: the tree alone, the words stay in the tooltip / screen-reader name
+        const builtTrees = btn(C < 440 ? '🌲' : '🌲 ' + tr('bp_trees_built', 'Plantera träd'), function () { if (S && S.builtSel != null && !S.busy) { S.builtTreeChoice = true; refreshUi(); } }, 'background:#166534; color:#fff; min-height:40px;');
+        builtTrees.dataset.role = 'trees-built';
+        builtTrees.title = tr('bp_trees_built_t', 'Lägg till, byt eller ta bort träden längs det här hålet');
+        builtTrees.setAttribute('aria-label', tr('bp_trees_built', 'Plantera träd'));
+        const treePick = TREE_KINDS.map(function (k) {
+            const names = { NONE: tr('bp_trees_none', 'Inga'), SPARSE: tr('bp_trees_sparse', 'Glest'), DENSE: tr('bp_trees_dense', 'Tätt') };
+            const b = btn(names[k], function () { if (S && S.builtSel != null && !S.busy) replantBuilt(S.builtSel, k); }, 'min-height:40px; display:none;');
+            b.dataset.builtTrees = k;
+            return b;
+        });
+        const builtBack = btn('←', function () { if (S) { S.builtTreeChoice = false; refreshUi(); } }, 'min-width:40px; display:none;');
+        builtBack.setAttribute('aria-label', tr('bp_back', 'Tillbaka'));
+        [builtText, builtTrees, builtSwap, builtEdit].concat(treePick, [builtBack, builtX]).forEach(function (el) { builtCard.appendChild(el); });
         mapWrap.appendChild(builtCard);
         const row1 = document.createElement('div');
         row1.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; align-items:center; justify-content:center;';
@@ -1410,7 +1448,7 @@
         S = {
             zoom: zoom,
             dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
-                shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit },
+                shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
             mow: MOW_PATTERNS.indexOf(root._bpMow) >= 0 ? root._bpMow : 'STRIPES',

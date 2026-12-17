@@ -396,6 +396,35 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     swap.before && swap.before.trees[1] > 0 && swap.trees && swap.trees[1] === 0 && swap.trees[0] === swap.before.trees[0] && swap.trees[2] === swap.before.trees[2] && swap.undone && swap.undone.trees.join() === swap.before.trees.join(), JSON.stringify([swap.before && swap.before.trees, swap.trees, swap.undone && swap.undone.trees]));
   check('Ångra after "Byt ut" brings the hole back', swap.undone && !swap.undone.empty && swap.undone.par === swap.before.par && swap.undone.green === swap.before.green && swap.undone.tees === swap.before.tees && swap.undone.fairways === swap.before.fairways, JSON.stringify(swap.undone));
 
+  // "🌲 Plantera träd" on a built hole's card: a choice of Inga / Glest / Tätt that replaces only that hole's trees; Ångra puts them back
+  const replant = await page.evaluate(async function () {
+    const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    const count = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }).length; };
+    window.openHoleBlueprint();
+    const S = window.HoleBlueprint.state();
+    for (let w = 0; w < 300 && S.busy; w++) await wait(100);
+    const before = [0, 1, 2].map(count);
+    S.builtSel = 0;
+    const btnT = S.dom.builtCard.querySelector('[data-role="trees-built"]');
+    if (!btnT) return { button: false };
+    btnT.click();
+    const pick = function (k) { return S.dom.builtCard.querySelector('[data-built-trees="' + k + '"]'); };
+    const shown = ['NONE', 'SPARSE', 'DENSE'].every(function (k) { return pick(k) && pick(k).style.display !== 'none'; }) && S.dom.builtSwap.style.display === 'none';
+    pick('DENSE').click();
+    const dense = [0, 1, 2].map(count), backToCard = S.dom.builtSwap.style.display !== 'none' && pick('DENSE').style.display === 'none';
+    btnT.click(); pick('NONE').click();
+    const none = [0, 1, 2].map(count);
+    window.HoleBlueprint.close(false);
+    window.performUndo();
+    await wait(1500);
+    const undone = [0, 1, 2].map(count);
+    window.performUndo();   // and the step before: the holes as they were (the undo checks further down count on it)
+    await wait(1500);
+    return { button: true, before: before, shown: shown, dense: dense, backToCard: backToCard, none: none, undone: undone, undone2: [0, 1, 2].map(count) };
+  });
+  check('"🌲 Plantera träd" on a built hole: Tätt gives it more trees, Inga takes them away, the other holes keep theirs, Ångra brings the last ones back',
+    replant.button && replant.shown && replant.backToCard && replant.dense[0] > replant.before[0] && replant.none[0] === 0 && replant.dense[1] === replant.before[1] && replant.none[2] === replant.before[2] && replant.undone[0] === replant.dense[0] && replant.undone2.join() === replant.before.join(), JSON.stringify(replant));
+
   // 4. the backdrop map draws the same course: the shared course map module, the built holes on the plate in course colours
   const backdrop = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };

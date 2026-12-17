@@ -782,6 +782,7 @@
         const rng = mulberry32(((o.seed || 1) ^ 0x2545f491) >>> 0);
         const half = o.half || 300, others = o.others || {}, objects = o.objects || [];
         const otherPolys = others.polygons || [], otherLines = others.lines || [];
+        const fairways = wp.fairways || (wp.fairway ? [wp.fairway] : []);   // a built hole may have more than one
         // the walks to and from the other holes (this green to their tees, their greens to this tee) stay open
         const walks = [];
         (others.tees || []).forEach(function (t) { if (Math.hypot(t.x - wp.greenCenter.x, t.z - wp.greenCenter.z) < TREE_GAP.walkReach) walks.push([wp.greenCenter, t]); });
@@ -789,7 +790,7 @@
         const minSpace = st.step * 0.5, out = [];
         const ok = function (x, z) {
             if (Math.abs(x) > half - TREE_GAP.edge || Math.abs(z) > half - TREE_GAP.edge) return false;
-            if (wp.fairway && distToPoly(x, z, wp.fairway) < st.gap) return false;
+            if (fairways.some(function (f) { return distToPoly(x, z, f) < st.gap; })) return false;
             if (wp.green && wp.green.length && distToPoly(x, z, wp.green) < TREE_GAP.green) return false;
             if (distToLine(x, z, wp.centerline) < TREE_GAP.line) return false;
             if ((wp.teeBoxes || []).some(function (t) { return distToPoly(x, z, t) < TREE_GAP.tee; })) return false;
@@ -900,6 +901,41 @@
         });
         Object.keys(types).forEach(function (k) { if (root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
         return spots.length;
+    }
+    // A built hole as the tree planner needs it (holeTrees' wp): its green, fairways, tee boxes and bunkers, the back tee (the box
+    // farthest from the green), and the line of play from it over the aim point (a dogleg's knee) to the green. null: no green or tee.
+    function builtPlan(idx) {
+        const h = root.courseHoles && root.courseHoles[idx];
+        const ok = function (o) { return o && o.points && o.points.length >= 3; };
+        if (!h || !ok(h.greenData)) return null;
+        const mid = function (pts) { let x = 0, z = 0; pts.forEach(function (p) { x += p.x; z += p.z; }); return { x: x / pts.length, z: z / pts.length }; };
+        const green = h.greenData.points.map(function (p) { return { x: p.x, z: p.z }; }), gc = mid(green);
+        let reach = 0;
+        green.forEach(function (p) { reach = Math.max(reach, Math.hypot(p.x - gc.x, p.z - gc.z)); });
+        const boxes = (h.teeBoxes || []).filter(ok).map(function (t) { return t.points.map(function (p) { return { x: p.x, z: p.z }; }); });
+        let tee = null;
+        boxes.forEach(function (b) { const c = mid(b); if (!tee || Math.hypot(c.x - gc.x, c.z - gc.z) > Math.hypot(tee.x - gc.x, tee.z - gc.z)) tee = c; });
+        if (!tee) Object.keys(h.tees || {}).forEach(function (k) { const t = h.tees[k]; if (t && typeof t.x === 'number' && (!tee || Math.hypot(t.x - gc.x, t.z - gc.z) > Math.hypot(tee.x - gc.x, tee.z - gc.z))) tee = { x: t.x, z: t.z }; });
+        if (!tee) return null;
+        const a = h.aimPoint, knee = a && Math.hypot(a.x - gc.x, a.z - gc.z) > reach + 10 && Math.hypot(a.x - tee.x, a.z - tee.z) > 30 ? { x: a.x, z: a.z } : null;
+        return {
+            par: h.par, tee: tee, green: green, greenCenter: gc, greenReach: reach, teeBoxes: boxes, aim: knee,
+            fairways: (h.fairways || []).filter(ok).map(function (f) { return f.points.map(function (p) { return { x: p.x, z: p.z }; }); }),
+            bunkers: (h.bunkers || []).filter(ok).map(function (b) { return b.points.map(function (p) { return { x: p.x, z: p.z }; }); }),
+            centerline: knee ? [tee, knee, gc] : [tee, gc]
+        };
+    }
+    // Trees for built hole idx, after it was built (the blueprint card's "🌲 Träd"): its old blueprint trees go and new ones of
+    // `density` ('NONE': none) are planted, in one undo step. planned: world plans of holes still to be built, kept clear of.
+    // Returns how many trees it has now, or null when the hole has no green and tee to plant along.
+    function replantTrees(idx, density, planned, seed) {
+        const wp = builtPlan(idx);
+        if (!wp) return null;
+        if (typeof root.saveUndoState === 'function') root.saveUndoState();
+        removeTrees(idx);
+        const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned) : 0;
+        if (typeof root.saveLevel === 'function') root.saveLevel();
+        return n;
     }
     // Takes away the trees planted for hole idx (plantTrees). Returns how many.
     function removeTrees(idx) {
@@ -1542,7 +1578,7 @@
 
     root.HoleGenerator = {
         RULES: RULES, CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)
