@@ -328,6 +328,36 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   });
   check('after the build a card offers the next step, and it opens the Omgivning tab', !!built.nextCard && next.card && next.opened && next.cardGone, JSON.stringify([built.nextCard, next]));
 
+  // "Byt ut" on a built hole: it is emptied (one undo step) and planned again where it stood, with its par; Ångra brings it back
+  const swap = await page.evaluate(async function () {
+    const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    const HG = window.HoleGenerator, h1 = courseHoles[1];
+    const before = { par: h1.par, green: h1.greenData && h1.greenData.points.length, tees: (h1.teeBoxes || []).length, fairways: (h1.fairways || []).length };
+    window.openHoleBlueprint();
+    let S = window.HoleBlueprint.state();
+    const overview = S && S.sketches.length === 0;
+    S.builtSel = 1;
+    S.dom.builtCard.style.display = 'flex';
+    const swapBtn = S.dom.builtCard.querySelector('[data-role="swap-built"]');
+    if (!swapBtn) return { button: false };
+    swapBtn.click();
+    await wait(300);
+    S = window.HoleBlueprint.state();
+    for (let w = 0; w < 300 && S && S.busy; w++) await wait(100);
+    const out = { button: true, overview: overview, before: before, empty: HG.holeIsEmpty(courseHoles[1]), others: [0, 2].map(function (i) { return !HG.holeIsEmpty(courseHoles[i]); }),
+      open: !!S, holes: S && S.holes.slice(), sketches: S && S.sketches.length, par: S && S.sketches[0] && S.sketches[0].par, ok: !!(S && S.sketches[0] && S.sketches[0].ev && S.sketches[0].ev.ok),
+      flagGone: !courseHoles[1].flagMesh && !courseHoles[1].flag, teeMeshes: Object.values(courseHoles[1].teeMeshes || {}).filter(Boolean).length };
+    window.HoleBlueprint.close(false);
+    window.performUndo();
+    await wait(1500);
+    const h = courseHoles[1];
+    out.undone = { empty: HG.holeIsEmpty(h), par: h.par, green: h.greenData && h.greenData.points.length, tees: (h.teeBoxes || []).length, fairways: (h.fairways || []).length };
+    return out;
+  });
+  check('"Byt ut" empties the built hole only and plans it again in the map, same par, on a spot that works',
+    swap.button && swap.overview && swap.empty && swap.others.every(Boolean) && swap.open && swap.holes.join() === '1' && swap.sketches === 1 && swap.par === swap.before.par && swap.ok && swap.flagGone && swap.teeMeshes === 0, JSON.stringify(swap));
+  check('Ångra after "Byt ut" brings the hole back', swap.undone && !swap.undone.empty && swap.undone.par === swap.before.par && swap.undone.green === swap.before.green && swap.undone.tees === swap.before.tees && swap.undone.fairways === swap.before.fairways, JSON.stringify(swap.undone));
+
   // 4. the backdrop map draws the same course: the shared course map module, the built holes on the plate in course colours
   const backdrop = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };

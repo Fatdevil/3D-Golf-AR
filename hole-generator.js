@@ -981,6 +981,72 @@
     }
 
     // ---- apply to the open hole (browser only) ------------------------------
+    // Empties built hole idx again: its tee boxes and tee markers, bunkers, green and flag, fairways and aim point go, in the reverse of
+    // the order generate() builds them, so each part gives back the ground it was built on. One undo step for all of it (the parts'
+    // own delete functions ask first and take a step each: both are muted here). The par stays. true when the hole is empty after.
+    const CLEAR_BAND = 6;   // m around the green that clearHole paints with the plain ground
+    function clearHole(idx) {
+        const all = root.courseHoles || [], hole = all[idx];
+        if (!hole || holeIsEmpty(hole)) return !!hole;
+        if (typeof root.changeHoleTo === 'function' && root.currentHoleIndex !== idx) root.changeHoleTo(idx);
+        // the undo step keeps the paint under every part of the hole
+        const pts = [];
+        const add = function (o) { ((o && o.points) || []).forEach(function (p) { pts.push({ x: p.x, y: 0, z: p.z }); }); };
+        add(hole.greenData); (hole.fairways || []).forEach(add); (hole.bunkers || []).forEach(add); (hole.teeBoxes || []).forEach(add);
+        ['red', 'yellow', 'white', 'black'].forEach(function (k) { const t = hole.tees && hole.tees[k]; if (t) pts.push({ x: t.x, y: 0, z: t.z }); });
+        if (hole.flag) pts.push({ x: hole.flag.x, y: 0, z: hole.flag.z });
+        // the green and a band around it: the parts' own delete functions put back pictures of the ground that were taken after the
+        // approach and the fringe were painted, so some colour stays there; it is painted over with the plain ground at the end
+        let greenBand = null;
+        const gd = hole.greenData, gp = gd && (gd.lastBuiltPoints || gd.points);
+        if (gp && gp.length >= 3 && typeof root.getDenseGreenPoints === 'function' && typeof root.offsetPolygon === 'function') {
+            try { greenBand = root.offsetPolygon(root.getDenseGreenPoints(gp, gd.tension !== undefined ? gd.tension : 0.5), CLEAR_BAND); } catch (e) { greenBand = null; }
+            (greenBand || []).forEach(function (p) { pts.push({ x: p.x, y: 0, z: p.z }); });
+        }
+        root.smartGreenPoints = pts;
+        if (typeof root.saveUndoStateWithPatch === 'function') root.saveUndoStateWithPatch(); else root.saveUndoState();
+        root.smartGreenPoints = [];
+        const real = { save: root.saveUndoState, level: root.saveLevel, toast: root.showBuildToast, confirm: root.confirm };
+        root.saveUndoState = function () { };
+        root.saveLevel = function () { };
+        root.showBuildToast = function () { };
+        root.confirm = function () { return true; };
+        try {
+            if ((hole.teeBoxes || []).length && typeof root.deleteAllSmartTeeBoxes === 'function') root.deleteAllSmartTeeBoxes();
+            ['red', 'yellow', 'white', 'black'].forEach(function (k) {
+                if (hole.teeMeshes && hole.teeMeshes[k] && root._arcadeScene) root._arcadeScene.remove(hole.teeMeshes[k]);
+                if (hole.teeMeshes) hole.teeMeshes[k] = null;
+                if (hole.tees) hole.tees[k] = null;
+            });
+            if ((hole.bunkers || []).length && typeof root.deleteAllSmartBunkers === 'function') root.deleteAllSmartBunkers(idx);
+            if (hole.greenData && typeof root.deleteSmartGreen === 'function') root.deleteSmartGreen(idx);
+            if (hole.flagMesh && root._arcadeScene) { root._arcadeScene.remove(hole.flagMesh); hole.flagMesh = null; }
+            hole.flag = null; hole.pins = {};
+            if ((hole.fairways || []).length && typeof root.deleteAllSmartFairways === 'function') root.deleteAllSmartFairways(idx);
+            if (hole.aimMesh && root._arcadeScene) root._arcadeScene.remove(hole.aimMesh);
+            hole.aimMesh = null; hole.aimPoint = null; hole.plannedGreen = null;
+            const ctx = root._arcadePCtx, T = root.TERRAIN_SIZE;
+            if (greenBand && greenBand.length >= 3 && ctx && T && typeof root.getBaseGroundColor === 'function') {
+                ctx.save();
+                ctx.filter = 'none';
+                ctx.beginPath();
+                greenBand.forEach(function (p, k) {
+                    const x = (p.x + T / 2) / T * 4096, y = (p.z + T / 2) / T * 4096;
+                    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+                });
+                ctx.closePath();
+                ctx.fillStyle = root.getBaseGroundColor(hole);
+                ctx.fill();
+                ctx.restore();
+                if (root._arcadeMapTex) root._arcadeMapTex.needsUpdate = true;
+                if (typeof root.invalidateBiomeData === 'function') root.invalidateBiomeData(true);
+            }
+        } finally {
+            root.saveUndoState = real.save; root.saveLevel = real.level; root.showBuildToast = real.toast; root.confirm = real.confirm;
+        }
+        if (typeof root.saveLevel === 'function') root.saveLevel();
+        return holeIsEmpty(hole);
+    }
     function holeIsEmpty(hole) {
         let has = function (arr) { return (arr || []).some(function (o) { return o && o.points && o.points.length >= 3; }); };
         return !(hole.tees && (hole.tees.red || hole.tees.yellow || hole.tees.white || hole.tees.black)) &&
@@ -1318,7 +1384,7 @@
 
     root.HoleGenerator = {
         RULES: RULES, CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)

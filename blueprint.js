@@ -1002,6 +1002,32 @@
         toast(tr('bp_editing', '✏️ Hål {h}: ändra det i buildern. 🗺️ öppnar kartan igen.').replace('{h}', sum ? sum.number : i + 1) +
             (n ? ' ' + tr('bp_plan_kept_short', 'Planen ({n} hål) är sparad.').replace('{n}', n) : ''), '#38bdf8');
     }
+    // "Byt ut": built hole i is emptied (HoleGenerator.clearHole, one undo step) and planned again where it stood: a new sketch
+    // with its par, its back tee where the tee was and the green toward where the flag was, so another par or a new shape can be
+    // picked and the hole built again. The rest of the plan stays; the map opens again on the new sketch.
+    function replaceBuilt(i) {
+        const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
+        if (!h || !sum || typeof HG.clearHole !== 'function') return;
+        const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, pending: null, searching: null, sketches: [] };
+        if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra och försök igen.'), '#ef4444'); return; }
+        const sk = makeSketch(clamp(h.par || 4, 3, 6));
+        if (sum.tee && sum.green) {
+            const gc = sk.plan.greenCenter;
+            sk.origin = { x: sum.tee.x, z: sum.tee.z };
+            sk.heading = Math.atan2(sum.green.z - sum.tee.z, sum.green.x - sum.tee.x) - Math.atan2(gc.l, gc.f);
+        }
+        keep.holes = keep.holes.filter(function (x) { return x !== i; });
+        keep.holes.splice(keep.sketches.length, 0, i);
+        keep.sketches.push({ par: sk.par, seed: sk.seed, shape: sk.shape, plan: sk.plan, origin: sk.origin, heading: sk.heading, failed: null });
+        keep.sel = keep.sketches.length - 1;
+        keep.searching = null;
+        close(false, false, true);
+        root._bpKeep = keep;
+        open();
+        if (!S) return;
+        toast(tr('bp_swapped', '🔄 Hål {h} är borttaget och planeras på nytt. Välj par eller 🎲 Ny form och bygg. Ångra tar tillbaka det.').replace('{h}', sum.number), '#38bdf8');
+        if (!(cur().ev && cur().ev.ok)) settle(S.sel);   // the new shape does not fit the old spot: the nearest one that works
+    }
     // "Forma marken här": the map closes with the plan kept and the camera flies to the selected hole's spot; its outline stays in
     // the 3D view (planMarkers) so a hill or a pond can be built where the plan needs it
     function shapeGround() {
@@ -1203,9 +1229,12 @@
         builtText.style.cssText = 'flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
         const builtEdit = btn('✏️ ' + tr('bp_edit_built', 'Ändra i buildern'), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
         builtEdit.dataset.role = 'edit-built';
+        const builtSwap = btn('🔄 ' + tr('bp_swap_built', 'Byt ut'), function () { if (S && S.builtSel != null && !S.busy) replaceBuilt(S.builtSel); }, 'background:#7c2d12; color:#fff; min-height:40px;');
+        builtSwap.dataset.role = 'swap-built';
+        builtSwap.title = tr('bp_swap_built_t', 'Ta bort det byggda hålet och planera ett nytt på samma plats. Ångra tar tillbaka det.');
         const builtX = btn('✕', function () { if (S) { S.builtSel = null; refreshUi(); } }, 'min-width:40px;');
         builtX.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
-        [builtText, builtEdit, builtX].forEach(function (el) { builtCard.appendChild(el); });
+        [builtText, builtSwap, builtEdit, builtX].forEach(function (el) { builtCard.appendChild(el); });
         mapWrap.appendChild(builtCard);
         const row1 = document.createElement('div');
         row1.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; align-items:center; justify-content:center;';
