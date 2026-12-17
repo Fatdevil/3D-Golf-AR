@@ -44,6 +44,7 @@ let mismatch = 0, none = 0;
           : (wp.fairway && toPoly(p.x, p.z, wp.fairway) < st.gap - 0.01) ? 'fairway'
           : toPoly(p.x, p.z, wp.green) < 16 - 0.01 ? 'green'
           : toLine(p.x, p.z, wp.centerline) < 20 - 0.01 ? 'line'
+          : wp.teeBoxes.some(function (b) { const c = b.reduce(function (q, v) { return { x: q.x + v.x / b.length, z: q.z + v.z / b.length }; }, { x: 0, z: 0 }); return toLine(p.x, p.z, [c].concat(wp.centerline.slice(1))) < 20 - 0.01; }) ? 'tee line'
           : wp.teeBoxes.some(function (b) { return toPoly(p.x, p.z, b) < 8 - 0.01; }) ? 'tee'
           : wp.bunkers.some(function (b) { return toPoly(p.x, p.z, b) < 6 - 0.01; }) ? 'bunker' : null;
         if (why) bad.push([par, seed, d, why]);
@@ -52,7 +53,7 @@ let mismatch = 0, none = 0;
     if (!HG.holeTrees(wp, { density: 'NONE', seed: seed, half: half }).length) none++;
   }
 });
-check('no tree in play, outside the plate or over the cap (360 holes)', !bad.length, bad.slice(0, 5));
+check('no tree in play (also not in the line of play from any tee box), outside the plate or over the cap (360 holes)', !bad.length, bad.slice(0, 5));
 check('the same seed gives the same trees', mismatch === 0, mismatch);
 check("'NONE' plants nothing", none === 180);
 const avg = function (a) { return a.reduce(function (s, v) { return s + v; }, 0) / a.length; };

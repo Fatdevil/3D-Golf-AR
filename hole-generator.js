@@ -783,6 +783,13 @@
         const half = o.half || 300, others = o.others || {}, objects = o.objects || [];
         const otherPolys = others.polygons || [], otherLines = others.lines || [];
         const fairways = wp.fairways || (wp.fairway ? [wp.fairway] : []);   // a built hole may have more than one
+        // the line of play from every tee box, not only the back one: the boxes stand side by side, and a tree just clear of the back
+        // tee's line could stand right in front of the yellow tee
+        const playLines = [wp.centerline].concat((wp.teeBoxes || []).map(function (b) {
+            let x = 0, z = 0;
+            b.forEach(function (p) { x += p.x / b.length; z += p.z / b.length; });
+            return [{ x: x, z: z }].concat(wp.centerline.slice(1));
+        }));
         // the walks to and from the other holes (this green to their tees, their greens to this tee) stay open
         const walks = [];
         (others.tees || []).forEach(function (t) { if (Math.hypot(t.x - wp.greenCenter.x, t.z - wp.greenCenter.z) < TREE_GAP.walkReach) walks.push([wp.greenCenter, t]); });
@@ -792,7 +799,7 @@
             if (Math.abs(x) > half - TREE_GAP.edge || Math.abs(z) > half - TREE_GAP.edge) return false;
             if (fairways.some(function (f) { return distToPoly(x, z, f) < st.gap; })) return false;
             if (wp.green && wp.green.length && distToPoly(x, z, wp.green) < TREE_GAP.green) return false;
-            if (distToLine(x, z, wp.centerline) < TREE_GAP.line) return false;
+            if (playLines.some(function (l) { return distToLine(x, z, l) < TREE_GAP.line; })) return false;
             if ((wp.teeBoxes || []).some(function (t) { return distToPoly(x, z, t) < TREE_GAP.tee; })) return false;
             if ((wp.bunkers || []).some(function (b) { return distToPoly(x, z, b) < TREE_GAP.bunker; })) return false;
             if (otherPolys.some(function (p) { return distToPoly(x, z, p) < TREE_GAP.other; })) return false;
