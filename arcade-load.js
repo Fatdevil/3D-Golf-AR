@@ -44,7 +44,7 @@
             let result = {
                 targets: data.t || [],
                 holes: data.h || [],
-                trees: (data.r || []).map(t => ({type: t.t, x: t.x, z: t.z, s: t.s, r: t.r, tilt: t.tilt, roll: t.roll}))
+                trees: (data.r || []).map(t => Object.assign({type: t.t, x: t.x, z: t.z, s: t.s, r: t.r, tilt: t.tilt, roll: t.roll}, typeof t.bp === 'number' ? { bp: t.bp } : {}))   // bp: the hole a blueprint tree belongs to
             };
             
             // _resampleHeightmap is now defined at top-level scope (always available)
