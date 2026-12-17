@@ -88,8 +88,11 @@
     function steps() {
         const h = holeCount();
         return [
-            { id: 'holes', done: h.first && h.partial < 0, optionalMore: h.built >= 1 && h.built < h.total,
-              label: (h.partial >= 0) ? tr('g_finish_hole', 'Slutför hålet (tee, green och flagga)') : tr('g_holes', 'Placera hålen'),
+            // done once every hole on the plate is built: until then "Nästa hål (n av m)" stays the main button (publishing needs only
+            // Hole 1, but a plate is three holes and a collection counts on them)
+            { id: 'holes', done: h.total > 0 && h.built >= h.total && h.partial < 0,
+              label: (h.partial >= 0) ? tr('g_finish_hole', 'Slutför hålet (tee, green och flagga)')
+                  : (h.built ? tr('g_next_hole_n', 'Nästa hål ({n} av {m} byggda)').replace('{n}', h.built).replace('{m}', h.total) : tr('g_holes', 'Placera hålen')),
               info: h.built ? tr('g_holes_n', '{n} av {m} hål byggda').replace('{n}', h.built).replace('{m}', h.total) : '',
               button: (h.partial >= 0) ? tr('g_open', 'Öppna') : (h.built ? tr('g_add_hole', 'Nästa hål') : tr('g_open', 'Öppna')),
               run: (h.partial >= 0) ? function () { finishHole(h.partial); } : placeHole },

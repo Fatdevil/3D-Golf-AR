@@ -453,7 +453,8 @@
             return;
         }
         const ev = cur().ev;
-        if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
+        if (S.busy && S.autoFill) setStatus(tr('bp_suggesting', '⏳ Föreslår hål {i} av {n}…').replace('{i}', S.sketches.length).replace('{n}', S.holes.length), null);
+        else if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
         else if (S.note) setStatus(S.noteBad ? '⛔ ' + S.note : S.note, !S.noteBad);
         else if (cur().failed) setStatus('⛔ ' + tr('bp_failed_hole', 'Hål {h} byggdes inte: {why}').replace('{h}', holeNo(S.sel)).replace('{why}', cur().failed), false);
         else if (ev && ev.ok && ev.shaped && ev.shaped.length) setStatus('⚠️ ' + tr('bp_shape', 'Kräver utplaning'), 'warn');
@@ -681,6 +682,7 @@
             revalidateOthers(i);
             if (!spot) flashNote(tr('bp_none', 'Ingen ledig plats här – flytta hålet'), true);
             refreshUi();
+            autoFillNext(i, !!spot);
         };
         const tick = function () {
             if (!S || token !== S.findToken) return;
@@ -791,6 +793,18 @@
         S.sel = S.sketches.length - 1;
         S.note = null; S.noteBad = false;
         suggest(S.sel);
+    }
+    // A fresh plan fills itself: when the last sketch has found its spot the next empty hole gets one, until every empty hole on the
+    // plate has a suggestion. It stops at a sketch that found no spot (that one needs the player first); then hole 1 is selected.
+    function autoFillNext(i, found) {
+        if (!S || !S.autoFill) return;
+        if (found && i === S.sketches.length - 1 && S.sketches.length < S.holes.length) { addHole(); return; }
+        S.autoFill = false;
+        if (found && S.sketches.length > 1) {
+            S.sel = 0;
+            flashNote(tr('bp_filled', '{n} hål föreslagna. Tryck på ett hål för att ändra det.').replace('{n}', S.sketches.length), false);
+            refreshUi();
+        }
     }
     function removeHole() {
         if (S.busy || S.sketches.length < 2) return;
@@ -1043,6 +1057,7 @@
         S.findToken++; S.snapToken++;
         S.pending = null; S.note = null; S.noteBad = false; S.builtSel = null;
         S.sketches = [makeSketch(suggestPar(S.holes[0], S.holes, []))];
+        S.autoFill = S.holes.length > 1;
         S.sel = 0;
         suggest(0);
     }
@@ -1364,7 +1379,8 @@
         }
         if (dropped) S.dropNote = droppedText(dropped);
         refreshUi();
-        if (!overview) suggest(0);
+        // a fresh plan suggests every empty hole on the plate, one after the other (see autoFillNext); each can then be changed
+        if (!overview) { S.autoFill = S.holes.length > 1; suggest(0); }
     }
 
     root.openHoleBlueprint = open;

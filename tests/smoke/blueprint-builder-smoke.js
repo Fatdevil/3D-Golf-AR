@@ -111,8 +111,15 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const S = window.HoleBlueprint.state();
     const paused = window._pause3D === true;
     const frame0 = window._frameNo || 0;
-    const times = [await settle()];
-    for (let k = 0; k < 2; k++) { window.HoleBlueprint.addHole(); times.push(await settle()); }
+    // a fresh plan fills itself: every empty hole gets a suggestion, one after the other; each search is timed on its own
+    const times = [];
+    let t0 = Date.now(), n0 = S.sketches.length;
+    for (let w = 0; w < 600 && (S.busy || S.autoFill); w++) {
+      await wait(50);
+      if (S.sketches.length !== n0) { times.push(Date.now() - t0); t0 = Date.now(); n0 = S.sketches.length; }
+    }
+    times.push(Date.now() - t0);
+    const filled = { sketches: S.sketches.length, sel: S.sel, note: S.dom.status.textContent };
     await wait(300);
     const framesWhileOpen = (window._frameNo || 0) - frame0;   // the frame counter keeps going (only the scene is skipped)
     const walks = S.sketches.map(function (s, i) {
@@ -123,7 +130,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const card = S.dom.card, rows = card.querySelectorAll('tr');
     const cellsOf = function (r) { return Array.prototype.map.call(rows[r].children, function (c) { return c.textContent.trim(); }); };
     return {
-      paused: paused, framesWhileOpen: framesWhileOpen, times: times,
+      paused: paused, framesWhileOpen: framesWhileOpen, times: times, filled: filled,
       ok: S.sketches.map(function (s) { return !!(s.ev && s.ev.ok); }), pars: S.sketches.map(function (s) { return s.par; }), walks: walks,
       buildEnabled: !S.dom.build.disabled, cardRows: rows.length, cardHeight: card.getBoundingClientRect().height,
       parRow: cellsOf(1), lenRow: cellsOf(2), lengths: S.sketches.map(function (s) { return Math.round(s.plan.length); }),
@@ -137,6 +144,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   // that each search ended inside the budget; elsewhere it must end well inside it.
   const SEARCH_MS = process.env.CI ? 7000 : 6000;
   check('three holes get good spots, each search finishing inside its 7 s budget (well inside, off CI)', plan.ok.every(Boolean) && plan.times.every(function (t) { return t < SEARCH_MS; }) && plan.buildEnabled, JSON.stringify({ ok: plan.ok, ms: plan.times, limit: SEARCH_MS }));
+  check('the map opens with a suggestion for every empty hole (three), hole 1 selected, and says so', plan.filled.sketches === 3 && plan.filled.sel === 0 && /3 hål föreslagna|3 holes suggested/.test(plan.filled.note), JSON.stringify(plan.filled));
   check('a new course gets a par mix: 4, 3, 5', plan.pars.join() === '4,3,5', plan.pars.join());
   // a crowded plate can now and then leave no room near a green; well past the map's long-walk warning (150 m) is a regression
   check('the walks from green to tee stay short', plan.walks.slice(1).every(function (w) { return w <= 260; }), JSON.stringify(plan.walks));
@@ -263,7 +271,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const partial = { last: window._bpLastBuild, reopened: !!F, holes: F && F.holes.slice(), sketches: F && F.sketches.length, failed: F && F.sketches[0] && F.sketches[0].failed,
       status: F && F.dom.status.textContent, detail: F && F.dom.detail.textContent, head: F && F.dom.card.querySelector('tr').textContent,
       built: [0, 2].map(function (i) { return !HG.holeIsEmpty(courseHoles[i]); }), emptyTwo: HG.holeIsEmpty(courseHoles[1]),
-      keptInDraft: !!(window.HoleBlueprint.snapshot() && window.HoleBlueprint.snapshot().sketches.length === 1) };
+      keptInDraft: !!(window.HoleBlueprint.snapshot() && window.HoleBlueprint.snapshot().sketches.length === 1),
+      guide: window.NextStepGuide ? { id: window.NextStepGuide.next().id, label: window.NextStepGuide.next().label } : null };
     for (let w = 0; w < 300 && F && F.busy; w++) await wait(100);
     partial.okNow = !!(F && F.sketches[0].ev && F.sketches[0].ev.ok);
     // build again: hole 2 only
@@ -272,6 +281,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     for (let w = 0; w < 600 && !window._bpLastBuild; w++) await wait(200);
     partial.second = window._bpLastBuild;
     await wait(500);
+    partial.guideAfter = window.NextStepGuide ? window.NextStepGuide.next().id : null;
     return {
       partial: partial,
       pausedAfterClose: paused, last: window._bpLastBuild, overlay: !!document.getElementById('bp-overlay'),
@@ -304,6 +314,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   check('a hole that cannot be built: the others are, and the map opens again on it with why; the plan keeps only it (also on the device)',
     pt.last && pt.last.jobs === 3 && pt.last.failed.length === 1 && pt.last.failed[0].no === 2 && pt.built.every(Boolean) && pt.emptyTwo && pt.reopened &&
     pt.holes.join() === '1' && pt.sketches === 1 && !!pt.failed && /^⛔ Hål 2 byggdes inte/.test(pt.status) && /bygg igen/.test(pt.detail) && /⛔/.test(pt.head) && pt.keptInDraft, JSON.stringify(pt));
+  check('the guide keeps "Nästa hål (2 av 3 byggda)" as the next step until every hole is built, then moves on',
+    pt.guide && pt.guide.id === 'holes' && /2 av 3|2 of 3/.test(pt.guide.label) && pt.guideAfter && pt.guideAfter !== 'holes', JSON.stringify([pt.guide, pt.guideAfter]));
   check('building again builds only that hole', pt.okNow && pt.second && pt.second.jobs === 1 && pt.second.failed.length === 0, JSON.stringify(pt.second));
   check('every hole is built', !!built.last && built.last.jobs === 1 && built.last.failed.length === 0 && built.holes.every(function (h) { return h.green && h.tees === 3; }), JSON.stringify({ last: built.last, holes: built.holes }));
   // the green is built before the tees and the flag: its tilt used to have no direction and the green came out flat (2026-12)

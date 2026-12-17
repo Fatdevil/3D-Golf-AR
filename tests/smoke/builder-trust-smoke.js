@@ -145,7 +145,7 @@ const status = function (page) {
     });
     check('switching hole does not make the course unsaved for the server', !switched.dirty && switched.rev === 0, JSON.stringify(switched));
 
-    // 2. the course map's plan: two holes planned, the map closed with ✕
+    // 2. the course map's plan: the map suggests every empty hole (three) by itself, then is closed with ✕
     const plan = await page.evaluate(async function () {
       const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
       (function (seed) {   // the same holes every run (see blueprint-builder-smoke.js)
@@ -157,9 +157,7 @@ const status = function (page) {
       window._serverDirty = false;
       window.HoleBlueprint.open();
       const S = window.HoleBlueprint.state();
-      for (let w = 0; w < 300 && S.busy; w++) await wait(100);
-      window.HoleBlueprint.addHole();
-      for (let w = 0; w < 300 && S.busy; w++) await wait(100);
+      for (let w = 0; w < 600 && (S.busy || S.autoFill); w++) await wait(100);
       const sig = S.sketches.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|');
       const x = Array.prototype.find.call(S.dom.overlay.querySelectorAll('button'), function (b) { return b.textContent.trim() === '✕'; });
       x.click();
@@ -167,8 +165,8 @@ const status = function (page) {
       const toast = Array.prototype.map.call(document.querySelectorAll('div'), function (d) { return d.children.length === 0 ? d.textContent : ''; }).filter(function (t) { return /Planen är sparad/.test(t); })[0] || '';
       return { n: S.sketches.length, sig: sig, kept: !!(window._bpKeep && window._bpKeep.sketches.length === S.sketches.length), toast: toast, dirty: !!window._serverDirty };
     });
-    check('two holes planned and kept when the map closes', plan.n === 2 && plan.kept, JSON.stringify(plan));
-    check('the toast says where the plan is saved', /Planen är sparad på den här enheten \(2 hål\)/.test(plan.toast), plan.toast);
+    check('every empty hole (three) planned by itself, and kept when the map closes', plan.n === 3 && plan.kept, JSON.stringify(plan));
+    check('the toast says where the plan is saved', /Planen är sparad på den här enheten \(3 hål\)/.test(plan.toast), plan.toast);
     check('a plan does not mark the course as changed on the server', plan.dirty === false);
     // the plan is saved on the device a moment after it stops changing
     // (the same holes in the same places, not only two of them: the plan is also saved while the second hole is still being placed,
@@ -177,7 +175,7 @@ const status = function (page) {
       for (let w = 0; w < 60; w++) {
         const d = await window.ArcadeStorage.loadFullDraft('quick_draft');
         const sk = d && d.bp_plan && d.bp_plan.sketches;
-        if (sk && sk.length === 2 && sk.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|') === want) return true;
+        if (sk && sk.length === 3 && sk.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|') === want) return true;
         await new Promise(function (r) { setTimeout(r, 500); });
       }
       return false;
@@ -194,7 +192,7 @@ const status = function (page) {
       const S = window.HoleBlueprint.state();
       const sig = S.sketches.map(function (k) { return [k.par, k.seed, Math.round(k.origin.x), Math.round(k.origin.z)].join(':'); }).join('|');
       window.HoleBlueprint.close(false, true, true);
-      return { kept: !!(keep && keep.sketches.length === 2), sig: sig, badge: !!(badge && badge.style.display !== 'none'),
+      return { kept: !!(keep && keep.sketches.length === 3), sig: sig, badge: !!(badge && badge.style.display !== 'none'),
         state: document.getElementById('save-status-indicator').dataset.state, code: typeof currentEditCode !== 'undefined' ? currentEditCode : null };
     });
     check('after a reload the plan is back, the same holes in the same places', back.kept && back.sig === plan.sig, back.sig + ' vs ' + plan.sig);
@@ -214,7 +212,7 @@ const status = function (page) {
     await page.goto(base + '/arcade.html?autorun=edit_build&edit=TRUST1', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
     let srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
-    check('opened from the server (?edit=): the plan comes back from the working copy of the same course', srvLoad.server && srvLoad.n === 2, JSON.stringify(srvLoad));
+    check('opened from the server (?edit=): the plan comes back from the working copy of the same course', srvLoad.server && srvLoad.n === 3, JSON.stringify(srvLoad));
     await page.goto(base + '/arcade.html?autorun=edit_build&edit=OTHER1', { waitUntil: 'load', timeout: 120000 });
     await loaded(page);
     srvLoad = await page.evaluate(function () { return { server: window._loadedServerCopy === true, n: window._bpKeep ? window._bpKeep.sketches.length : 0 }; });
