@@ -32,7 +32,7 @@
 <script src="arcade-preload.js?v=1"></script>   <!-- a collection's next plate fetched while this one is played -->
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=3"></script>
-<script src="arcade-surface.js?v=2"></script>
+<script src="arcade-surface.js?v=4"></script>
 <script src="water-core.js?v=3"></script>
 <script src="heightmap-codec.js?v=2"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
@@ -6750,10 +6750,12 @@
         Object.defineProperty(window, 'terrainBiomeData', {
             configurable: true, enumerable: true,
             get: function() {
-                if (stale && window.pCtx) { data = window.pCtx.getImageData(0, 0, 4096, 4096).data; stale = false; }
+                if (stale && window.pCtx) { data = window.pCtx.getImageData(0, 0, 4096, 4096).data; stale = false; window._biomeDataVersion = (window._biomeDataVersion || 0) + 1; }
                 return data;
             },
-            set: function(v) { data = v; stale = false; }
+            // every new paint bumps the version, so the surface class map (arcade-surface.js forData) is built again even if a
+            // caller hands back the same array after changing it
+            set: function(v) { data = v; stale = false; window._biomeDataVersion = (window._biomeDataVersion || 0) + 1; }
         });
         window.invalidateBiomeData = function(force) { if (force || data !== undefined) stale = true; };
     })();
@@ -6796,7 +6798,7 @@
 
     // === GRASS CLASS MAP: where the tufts and flowers grow (terrain-shells.js setClassMap) ===
     // The painted ground (terrainBiomeData, 4096²) read at the centre of each of 1024 × 1024 cells (every 4th pixel, about 0.6 m) and
-    // classified by the nearest biome colour: 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
+    // classified as the lie reads it (arcade-surface.js forData, with the 3 × 3 majority filter): 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
     // sand, water). Built only while the tufts or the flowers are on; otherwise marked dirty (_roughMaskDirty) and built when one of them
     // is switched on (TerrainShellManager._ensureClassMap). Until 2026-12 a 4096² rough mask canvas (64 MB, painted live under the brush)
     // and a closeness-to-border map were made for the layered 3D grass; the 3D grass is gone and nothing read them: the class map is
@@ -6821,56 +6823,26 @@
         const [rR, rG, rB] = rgb(cfg.roughColor || '#4c7d32');
         const [dR, dG, dB] = rgb(cfg.fescueColor || '#315b2b');
         const [sR, sG, sB] = rgb(cfg.semiColor || '#659a3f');
-        const [fR, fG, fB] = rgb(cfg.foregreenColor || '#9acb67');
         const [wsR, wsG, wsB] = rgb(cfg.wasteColor || '#c2af7c');
-        const [bR, bG, bB] = rgb(cfg.bunkerColor || '#e0d8a4');
-        // green and fairway: never grass
-        const [gR, gG, gB] = rgb(cfg.greenColor || '#8acf72');
-        const [wR, wG, wB] = rgb(cfg.fairwayColor || '#79b84f');
-
         const [lkR, lkG, lkB] = rgb(cfg.linksColor || '#a8984e');   // the links fescue: its own class
 
-        // thresholds (squared colour distance): rough, deep rough & links fescue (noisy paint), semi-rough & foregreen (cleaner), sand and waste
-        const threshRD = 3500, threshSF = 2500, threshBK = 3000;
-        // the class of each nearest colour: rough, deep, semi, foregreen, sand, waste, links fescue
-        const CLASS_OF = [1, 2, 3, 0, 0, 4, 5];
-
-        // big flat areas repeat the same colour: reuse the previous classification when the pixel is unchanged
-        const LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
-        const src32 = LE ? new Uint32Array(tData.buffer, tData.byteOffset, tData.length >> 2) : null;
-        let lastC = -1, lastOut = 0;
+        // The type of each cell is the lie's (arcade-surface.js forData: nearest palette colour, then the most common type in the
+        // 3 × 3 pixels around), read on the paint as it is drawn (the snow included), so the tufts grow where the ball plays rough.
+        // A cell whose own colour is far from its type's colour (snow, a colour of no surface) grows nothing, as before (squared distance):
+        // rough, deep rough & links fescue (noisy paint) 3500, semi-rough 2500, waste 3000.
+        const GRASS_OF = { 'ROUGH': [1, rR, rG, rB, 3500], 'DEEP ROUGH': [2, dR, dG, dB, 3500], 'SEMI-ROUGH': [3, sR, sG, sB, 2500],
+            'WASTE': [4, wsR, wsG, wsB, 3000], 'FESCUE': [5, lkR, lkG, lkB, 3500] };
+        const surf = SurfaceClassifier.forData(tData, null, cfg);
         const cls = new Uint8Array(n * n);
 
         for (let y = 0; y < n; y++) {
-            const row = (y * step + half) * src;
+            const cz = y * step + half, row = cz * src;
             for (let x = 0; x < n; x++) {
-                const p = row + x * step + half, i = p * 4;
-                if (LE) {
-                    const c = src32[p];
-                    if (c === lastC) { cls[y * n + x] = lastOut; continue; }
-                    lastC = c;
-                }
+                const cx = x * step + half, i = (row + cx) * 4;
+                const gc = GRASS_OF[surf.computeAt(cx, cz, true)];   // tee or fairway alike: no grass on either
+                if (!gc) continue;
                 const r = tData[i], g = tData[i + 1], b = tData[i + 2];
-                const distRough = (r-rR)*(r-rR) + (g-rG)*(g-rG) + (b-rB)*(b-rB);
-                const distDeep  = (r-dR)*(r-dR) + (g-dG)*(g-dG) + (b-dB)*(b-dB);
-                const distSemi  = (r-sR)*(r-sR) + (g-sG)*(g-sG) + (b-sB)*(b-sB);
-                const distFore  = (r-fR)*(r-fR) + (g-fG)*(g-fG) + (b-fB)*(b-fB);
-                const distSand  = (r-bR)*(r-bR) + (g-bG)*(g-bG) + (b-bB)*(b-bB);
-                const distWaste = (r-wsR)*(r-wsR) + (g-wsG)*(g-wsG) + (b-wsB)*(b-wsB);
-                const distLinks = (r-lkR)*(r-lkR) + (g-lkG)*(g-lkG) + (b-lkB)*(b-lkB);
-                // closer to green or fairway: not grass (sand does not need that check)
-                const noGrass = Math.min((r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB), (r-wR)*(r-wR) + (g-wG)*(g-wG) + (b-wB)*(b-wB));
-                // exclusive closest match
-                let bestDist = Infinity, bestType = -1;
-                if (distRough < threshRD && distRough < bestDist && distRough < noGrass) { bestDist = distRough; bestType = 0; }
-                if (distDeep  < threshRD && distDeep  < bestDist && distDeep  < noGrass) { bestDist = distDeep;  bestType = 1; }
-                if (distSemi  < threshSF && distSemi  < bestDist && distSemi  < noGrass) { bestDist = distSemi;  bestType = 2; }
-                if (distFore  < threshSF && distFore  < bestDist && distFore  < noGrass) { bestDist = distFore;  bestType = 3; }
-                if (distSand  < threshBK && distSand  < bestDist)                        { bestDist = distSand;  bestType = 4; }
-                if (distWaste < threshBK && distWaste < bestDist && distWaste < noGrass) { bestDist = distWaste; bestType = 5; }
-                if (distLinks < threshRD && distLinks < bestDist && distLinks < noGrass) { bestDist = distLinks; bestType = 6; }
-                lastOut = bestType < 0 ? 0 : CLASS_OF[bestType];
-                cls[y * n + x] = lastOut;
+                if ((r-gc[1])*(r-gc[1]) + (g-gc[2])*(g-gc[2]) + (b-gc[3])*(b-gc[3]) < gc[4]) cls[y * n + x] = gc[0];
             }
         }
         if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
@@ -8993,10 +8965,9 @@
         if (cX < 0) cX = 0; if (cX >= 4096) cX = 4095;
         if (cZ < 0) cZ = 0; if (cZ >= 4096) cZ = 4095;
         
-        let pIdx = (cZ * 4096 + cX) * 4;
-        // One classifier for the lie and for the ball physics (arcade-surface.js); snow never changes what the ground is
-        let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
-        let biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
+        // One class map for the lie and for the ball physics (arcade-surface.js forData: the nearest palette colour, then the most
+        // common type in the 3 × 3 pixels around, so the JPEG's colour drift at the edges does not flicker); snow never changes what the ground is
+        let biomeType = SurfaceClassifier.forData(window.terrainBiomeData, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG).typeAt(cX, cZ);
         // a road or a path drawn over the ground (arcade-roads.js): the ground under the ball is the road's, whatever is painted under it
         const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
         if (roadType) biomeType = roadType;
@@ -12662,9 +12633,7 @@
         // Same classifier as localGetTerrainAt (arcade-surface.js), so the lie the player sees is the ground the ball hits
         let biomeType = 'ROUGH';
         if (window.terrainBiomeData) {
-            let pIdx = (cZ * 4096 + cX) * 4;
-            let px4 = SurfaceClassifier.pixelAt(window.terrainBiomeData, pIdx, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG);
-            biomeType = SurfaceClassifier.classify(px4[0], px4[1], px4[2], window.CURRENT_BIOME_CONFIG);
+            biomeType = SurfaceClassifier.forData(window.terrainBiomeData, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG).typeAt(cX, cZ);
         } else {
             biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
         }

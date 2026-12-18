@@ -42,7 +42,7 @@ const near = Object.keys(B).map(id => {
 check('the fescue colour stands well apart from the other ground colours in every world', near.length === 0, JSON.stringify(near));
 check('the lie: fescue on its colour, deep rough on its own', Object.keys(B).every(id => S.classify(...rgb(B[id].linksColor), B[id]) === 'FESCUE' && (id === 'WINTER' || id === 'SNOW' || S.classify(...rgb(B[id].fescueColor), B[id]) === 'DEEP ROUGH')));
 check('the grass class map gives it its own class (5) from the paint',
-  /const CLASS_OF = \[1, 2, 3, 0, 0, 4, 5\];/.test(html) && /distLinks < threshRD && distLinks < bestDist && distLinks < noGrass\) \{ bestDist = distLinks; bestType = 6; \}/.test(html));
+  /'FESCUE': \[5, lkR, lkG, lkB, 3500\]/.test(html) && /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(html));
 check('a palette button and a smart-paint button', /id="pal-links"/.test(html) && /id="sp-links"/.test(html));
 
 console.log('Milder than the deep rough');

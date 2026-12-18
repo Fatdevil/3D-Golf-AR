@@ -200,8 +200,10 @@ console.log('\n4. arcade.html använder klassificeraren på båda ställena');
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const local = html.slice(html.indexOf('window.localGetTerrainAt = function'), html.indexOf('const greenBeadsGroup'));
   const phys = html.slice(html.indexOf('function physicsTerrainAt'), html.indexOf('window.calibratePuttSpeed'));
-  check('localGetTerrainAt anropar SurfaceClassifier.classify', /SurfaceClassifier\.classify\(/.test(local));
-  check('physicsTerrainAt anropar SurfaceClassifier.classify', /SurfaceClassifier\.classify\(/.test(phys));
+  // båda läser samma klasskarta (3 × 3-filtret, test_surface_class_map.js), med snön borttagen
+  const viaMap = /SurfaceClassifier\.forData\(window\.terrainBiomeData, window\._snowLayerActive \? window\._preSnowSurfaceData : null, window\.CURRENT_BIOME_CONFIG\)\.typeAt\(cX, cZ\)/;
+  check('localGetTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(local));
+  check('physicsTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(phys));
   check('physicsTerrainAt har ingen egen färgtabell kvar', !/surfaceMap/.test(phys));
   check('arcade.html laddar arcade-surface.js före användningen', /<script src="arcade-surface\.js[^"]*"><\/script>/.test(html));
 }
