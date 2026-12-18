@@ -136,9 +136,13 @@
     //      toward the tip in its mass's own colour
     //   M  L + the rough's tufts taller on the steps between two masses (up to MASS_TALL x within about 0.15 m of a step, back to their
     //      own height by about 0.5 m), so the fringe of blades over the next mass is longer; held to the ball rule round a resting ball
-    const massFields = ['i', 'j', 'k', 'l', 'm'].includes(roughPaint);
-    const massCards = ['j', 'k', 'l', 'm'].includes(roughPaint);
-    const massHue = roughPaint === 'l' || roughPaint === 'm';
+    //   N  L + the patch and its grass as one: the step between two masses is a row of blade tips (pointed tongues of one mass into
+    //      the other, from both sides, in the ground shader, so they show from every camera), and the tufts on a step lean out over
+    //      the neighbouring mass in the colour of the mass they grow from, a little taller
+    const massFields = ['i', 'j', 'k', 'l', 'm', 'n'].includes(roughPaint);
+    const massCards = ['j', 'k', 'l', 'm', 'n'].includes(roughPaint);
+    const massHue = ['l', 'm', 'n'].includes(roughPaint);
+    const massBlades = roughPaint === 'n';
     const massTall = roughPaint === 'm';
     const MASS_TALL = 1.7;
     const massEdges = roughPaint === 'k';
@@ -168,6 +172,7 @@
         const bool massFields = ${massFields};
         const bool massCards = ${massCards};
         const bool massHue = ${massHue};
+        const bool massBlades = ${massBlades};
         float massNoise(vec2 gp, float fine) {
             vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * gp;
             q += (vec2(gdNoise(gp * 0.23 + 13.0), gdNoise(gp * 0.23 + 71.0)) - 0.5) * 3.0;
@@ -180,6 +185,39 @@
         // three flat tones: -1 dark (a quarter), 0, +1 light (a quarter); w: the width of the step in noise units
         // L: a third each (its noise is narrower: the thresholds at its 33rd and 67th percentile), the step a little softer
         vec2 massSteps() { return massHue ? vec2(0.426, 0.581) : vec2(0.4, 0.6); }
+        // N: one row of blade tips along a step, as an offset of the step (m) at s along it: one tip per cell of 'spacing' m, from the
+        // upper or the lower mass by turns (a hash), its length up to 'len' m, pointed (the cell's middle, narrowing to nothing)
+        // N: one row of blade tips: in each cell of a world grid (sp apart, jittered) a narrow wedge, a ridge across the edge (along
+        // u, the noise's slope) that falls off sideways to a point. Shifting the step by it pushes a pointed tongue across: half the
+        // cells push light into dark, half dark into light. The 3 x 3 cells around cover wedges that reach into this one.
+        float massBladeRow(vec2 gp, vec2 u, float sp, float len, float seed) {
+            vec2 pr = vec2(-u.y, u.x), cell = floor(gp / sp);
+            float o = 0.0;
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+                vec2 id = cell + vec2(float(i), float(j));
+                float h1 = gdHash(id + seed), h2 = gdHash(id + seed + 7.3), h3 = gdHash(id * 1.7 + seed), h4 = gdHash(id + seed + 3.1);
+                vec2 d = gp - (id + vec2(h1, h2)) * sp;
+                float t = dot(d, u), w = abs(dot(d, pr));
+                float k = max(0.0, 1.0 - w / (sp * (0.16 + 0.1 * h3))) * (1.0 - smoothstep(sp * 0.8, sp * 1.4, abs(t)));
+                o += (h4 < 0.5 ? 1.0 : -1.0) * len * (0.55 + 0.45 * h3) * k;
+            }
+            return o;
+        }
+        // N: the masses' noise with its steps made of blade tips. n: the plain noise here, g: its slope in noise per metre (the
+        // ground takes it from dFdx, which a vertex shader lacks). Near a step (within 0.4 m) the step moves by the tips: fine ones
+        // (8 cm apart, to 12 cm long) while a pixel is under ~1.4 cm, coarser ones (25 cm, to 30 cm) to ~4 cm a pixel, then none.
+        float massBladeNoise(vec2 gp, float n, vec2 g, float pxm) {
+            vec2 th = massSteps();
+            float tx = abs(n - th.x) < abs(n - th.y) ? th.x : th.y;
+            float gl = max(length(g), 1e-4);
+            float near = 1.0 - smoothstep(0.2, 0.4, abs(n - tx) / gl);   // fades out, so no line where it stops
+            if (near <= 0.0) return n;
+            vec2 u = g / gl;
+            float nearB = 1.0 - smoothstep(0.008, 0.014, pxm);
+            float off = massBladeRow(gp, u, 0.08, 0.12, 11.0) * nearB
+                      + massBladeRow(gp, u, 0.25, 0.3, 37.0) * (1.0 - nearB) * (1.0 - smoothstep(0.025, 0.04, pxm));
+            return n + off * gl * near;
+        }
         float massTone(float n, float w) {
             vec2 th = massSteps();
             if (massHue) w = max(w, 0.018);
@@ -277,14 +315,18 @@
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
             // M: the rough's tufts taller on a step between two colour masses: the distance to the step is the noise's distance to the
             // nearer threshold over its slope (two more reads 0.1 m off), the same masses the root's colour is taken from (MASS FIELDS)
-            if (${massTall} && painted && iClass < 0.5) {
+            vec2 mLean = vec2(0.0);
+            if ((${massTall} || massBlades) && painted && iClass < 0.5) {
                 float mf = massFine(distance(cameraPosition, iBase));
                 float n0 = massNoise(iBase.xz, mf);
                 vec2 gr = (vec2(massNoise(iBase.xz + vec2(0.1, 0.0), mf), massNoise(iBase.xz + vec2(0.0, 0.1), mf)) - n0) / 0.1;
                 vec2 th = massSteps();
                 float sd = min(abs(n0 - th.x), abs(n0 - th.y)) / max(length(gr), 1e-4);
                 float tall = (1.0 - smoothstep(0.15, 0.5, sd)) * (uBallT.z > 0.5 ? smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)) : 1.0);
-                h *= 1.0 + ${(MASS_TALL - 1).toFixed(2)} * tall;
+                h *= 1.0 + ${massBlades ? '0.4' : (MASS_TALL - 1).toFixed(2)} * tall;
+                // N: a tuft on a step leans out over the neighbouring mass (down the noise's slope from the upper one, up it from the lower)
+                float tx = abs(n0 - th.x) < abs(n0 - th.y) ? th.x : th.y;
+                if (massBlades) mLean = (n0 > tx ? -1.0 : 1.0) * gr / max(length(gr), 1e-4) * 0.5 * tall;
             }
             // G: the deep rough and fescue of the patch round the ball carry their shade + 2 (the near layer's own tufts, iClass -1)
             bool turfPatch = iParam.w > 1.5;
@@ -329,6 +371,7 @@
             float clA = gdHash(vec2(clId, 3.1)) * 6.2832;
             vec2 clLean = (clR > 0.01 ? clTo / clR : vec2(0.0)) * 0.32 * clEdge + vec2(cos(clA), sin(clA)) * 0.14;
             if (links) clLean *= 0.55;
+            clLean += mLean;   // N: a tuft on a step leans over the neighbouring mass (zero otherwise)
             wp.xz += clLean * t * t * h;
             float bendAll = length(uWindDir * bend + clLean * t * t * h);
             wp.y -= 0.5 * bendAll * bendAll / max(h, 0.01);
@@ -385,7 +428,8 @@
             bool massRough = massFields && painted && iClass < 0.5;
             if (massRough) {
                 float md = distance(cameraPosition, iBase);
-                g *= massColour(massTone(massNoise(iBase.xz, massFine(md)), 0.012) * massFade(md));
+                float mnC = massNoise(iBase.xz, massFine(md));   // N: the tips are drawn in the ground only (they need dFdx)
+                g *= massColour(massTone(mnC, 0.012) * massFade(md));
             }
             g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));

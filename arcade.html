@@ -41,7 +41,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=99"></script>
+<script src="terrain-shells.js?v=108"></script>
 <script src="arcade-perf-hud.js?v=5"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7383,8 +7383,16 @@
                     // does not shimmer; the small masses go by 30 m, the masses by 110 m. Ordinary rough only, never the minimap or the moon.
                     if (massFields && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) {
                         float md = vTerrCam;
-                        float mn = massNoise(gp, massFine(md));
-                        tc *= massColour(massTone(mn, max(0.012, fwidth(mn) * 0.8)) * massFade(md));
+                        // N: steps of blade tips. The step width comes from the plain noise: the tips' jumps would widen it everywhere.
+                        float mn0 = massNoise(gp, massFine(md));
+                        float mn = mn0;
+                        if (massBlades) {   // N: the noise's slope in the world (per metre), from the screen slopes of it and of gp
+                            vec2 ga = dFdx(gp), gb = dFdy(gp);
+                            float det = ga.x * gb.y - ga.y * gb.x;
+                            vec2 gn = abs(det) > 1e-12 ? vec2(gb.y * dFdx(mn0) - ga.y * dFdy(mn0), -gb.x * dFdx(mn0) + ga.x * dFdy(mn0)) / det : vec2(0.0);
+                            mn = massBladeNoise(gp, mn0, gn, pxm);
+                        }
+                        tc *= massColour(massTone(mn, max(0.012, fwidth(mn0) * 0.8)) * massFade(md));
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));

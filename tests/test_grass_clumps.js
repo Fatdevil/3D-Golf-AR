@@ -82,10 +82,11 @@ check('tall grass is not thinned across the sight line to the ball', !vert.inclu
 
 // I, J, K: the colour-mass comparisons (F is their control), never a default, ordinary rough only
 for (const [search, fields, cards, edges] of [['', false, false, false], ['?roughPaint=f', false, false, false], ['?roughPaint=i', true, false, false],
-    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true], ['?roughPaint=l', true, true, false], ['?roughPaint=m', true, true, false]]) {
+    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true], ['?roughPaint=l', true, true, false], ['?roughPaint=m', true, true, false], ['?roughPaint=n', true, true, false]]) {
   const window = { location: { search } };
-  const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass, massHue]', { window, URLSearchParams });
-  check('hue-shifted masses only in L and M ' + (search || 'default'), got[4] === (search === '?roughPaint=l' || search === '?roughPaint=m') && window.PAINTED_FIELD_GLSL.includes('const bool massHue = ' + got[4] + ';'));
+  const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass, massHue, massBlades]', { window, URLSearchParams });
+  check('hue-shifted masses only in L, M and N ' + (search || 'default'), got[4] === ['?roughPaint=l', '?roughPaint=m', '?roughPaint=n'].includes(search) && window.PAINTED_FIELD_GLSL.includes('const bool massHue = ' + got[4] + ';'));
+  check('blade-tip edges only in N ' + (search || 'default'), got[5] === (search === '?roughPaint=n') && window.PAINTED_FIELD_GLSL.includes('const bool massBlades = ' + got[5] + ';'));
   check('colour masses ' + (search || 'default'), got[0] === fields && got[1] === cards && got[2] === edges && got[3] === true &&
     window.PAINTED_FIELD_GLSL.includes('const bool massFields = ' + fields + ';') && window.PAINTED_FIELD_GLSL.includes('const bool massCards = ' + cards + ';'));
 }
@@ -99,9 +100,14 @@ check('L: hue-shifted masses with a large layer, the blade its ground\'s colour,
   s.includes('vec3(0.68, 0.90, 1.04)') && s.includes('if (massHue) { mid = mid * 0.3 + gdNoise(') && frag.includes("massHue ? 'mix(vec3(0.97, 0.985, 0.99), vec3(1.05, 1.01, 0.99), a.r)'") && frag.includes('if (${massHue} && massC > 0.5) col *= vec3(0.81, 0.88, 0.95);') &&
   s.includes("const massEdges = roughPaint === 'k';"));
 check('M: the rough tufts taller on a step between two masses, the same masses as the colour, held back round a resting ball',
-  s.includes("const massTall = roughPaint === 'm';") && vert.includes('if (${massTall} && painted && iClass < 0.5) {') &&
+  s.includes("const massTall = roughPaint === 'm';") && vert.includes('if ((${massTall} || massBlades) && painted && iClass < 0.5) {') &&
   vert.includes('float sd = min(abs(n0 - th.x), abs(n0 - th.y)) / max(length(gr), 1e-4);') &&
-  vert.includes('smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)) : 1.0);') && vert.includes('h *= 1.0 + ${(MASS_TALL - 1).toFixed(2)} * tall;'));
+  vert.includes('smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)) : 1.0);') && vert.includes("h *= 1.0 + ${massBlades ? '0.4' : (MASS_TALL - 1).toFixed(2)} * tall;"));
+check('N: the steps drawn as blade tips in the ground only (world slope from the screen slopes), tufts leaning over the neighbour',
+  s.includes('float massBladeNoise(vec2 gp, float n, vec2 g, float pxm) {') && s.includes('float massBladeRow(vec2 gp, vec2 u, float sp, float len, float seed) {') &&
+  html.includes('mn = massBladeNoise(gp, mn0, gn, pxm);') && html.includes('massTone(mn, max(0.012, fwidth(mn0) * 0.8))') &&
+  !vert.includes('massBladeNoise(') && vert.includes('if (massBlades) mLean = (n0 > tx ? -1.0 : 1.0) * gr / max(length(gr), 1e-4) * 0.5 * tall;') &&
+  vert.includes('clLean += mLean;'));
 check('K: placed by the masses only in the rough sward, the edge row as F', s.includes('else if (massEdges) {') &&
   s.includes('if (share >= md * ms) continue;'));
 {
