@@ -134,9 +134,13 @@
     //      alone) J's tufts at F's density everywhere (no edge control), the masses shifted in hue (dark toward blue-green, light toward
     //      yellow-green) and stronger, a layer of large masses (10-25 m) that still reads at a distance, and the blade lighter and warmer
     //      toward the tip in its mass's own colour
-    const massFields = ['i', 'j', 'k', 'l'].includes(roughPaint);
-    const massCards = roughPaint === 'j' || roughPaint === 'k' || roughPaint === 'l';
-    const massHue = roughPaint === 'l';
+    //   M  L + the rough's tufts taller on the steps between two masses (up to MASS_TALL x within about 0.15 m of a step, back to their
+    //      own height by about 0.5 m), so the fringe of blades over the next mass is longer; held to the ball rule round a resting ball
+    const massFields = ['i', 'j', 'k', 'l', 'm'].includes(roughPaint);
+    const massCards = ['j', 'k', 'l', 'm'].includes(roughPaint);
+    const massHue = roughPaint === 'l' || roughPaint === 'm';
+    const massTall = roughPaint === 'm';
+    const MASS_TALL = 1.7;
     const massEdges = roughPaint === 'k';
     const TURF_RADIUS = 7.5;
     const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
@@ -175,8 +179,9 @@
         }
         // three flat tones: -1 dark (a quarter), 0, +1 light (a quarter); w: the width of the step in noise units
         // L: a third each (its noise is narrower: the thresholds at its 33rd and 67th percentile), the step a little softer
+        vec2 massSteps() { return massHue ? vec2(0.426, 0.581) : vec2(0.4, 0.6); }
         float massTone(float n, float w) {
-            vec2 th = massHue ? vec2(0.426, 0.581) : vec2(0.4, 0.6);
+            vec2 th = massSteps();
             if (massHue) w = max(w, 0.018);
             return smoothstep(th.x - w, th.x + w, n) + smoothstep(th.y - w, th.y + w, n) - 1.0;
         }
@@ -267,6 +272,17 @@
             // Broaden existing clumps close up. At distance keep the original pixel footprint.
             float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
+            // M: the rough's tufts taller on a step between two colour masses: the distance to the step is the noise's distance to the
+            // nearer threshold over its slope (two more reads 0.1 m off), the same masses the root's colour is taken from (MASS FIELDS)
+            if (${massTall} && painted && iClass < 0.5) {
+                float mf = massFine(distance(cameraPosition, iBase));
+                float n0 = massNoise(iBase.xz, mf);
+                vec2 gr = (vec2(massNoise(iBase.xz + vec2(0.1, 0.0), mf), massNoise(iBase.xz + vec2(0.0, 0.1), mf)) - n0) / 0.1;
+                vec2 th = massSteps();
+                float sd = min(abs(n0 - th.x), abs(n0 - th.y)) / max(length(gr), 1e-4);
+                float tall = (1.0 - smoothstep(0.15, 0.5, sd)) * (uBallT.z > 0.5 ? smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)) : 1.0);
+                h *= 1.0 + ${(MASS_TALL - 1).toFixed(2)} * tall;
+            }
             // G: the deep rough and fescue of the patch round the ball carry their shade + 2 (the near layer's own tufts, iClass -1)
             bool turfPatch = iParam.w > 1.5;
             if (iClass < -0.5 || turfPatch) {

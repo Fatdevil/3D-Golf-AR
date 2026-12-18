@@ -82,10 +82,10 @@ check('tall grass is not thinned across the sight line to the ball', !vert.inclu
 
 // I, J, K: the colour-mass comparisons (F is their control), never a default, ordinary rough only
 for (const [search, fields, cards, edges] of [['', false, false, false], ['?roughPaint=f', false, false, false], ['?roughPaint=i', true, false, false],
-    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true], ['?roughPaint=l', true, true, false]]) {
+    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true], ['?roughPaint=l', true, true, false], ['?roughPaint=m', true, true, false]]) {
   const window = { location: { search } };
   const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass, massHue]', { window, URLSearchParams });
-  check('hue-shifted masses only in L ' + (search || 'default'), got[4] === (search === '?roughPaint=l') && window.PAINTED_FIELD_GLSL.includes('const bool massHue = ' + got[4] + ';'));
+  check('hue-shifted masses only in L and M ' + (search || 'default'), got[4] === (search === '?roughPaint=l' || search === '?roughPaint=m') && window.PAINTED_FIELD_GLSL.includes('const bool massHue = ' + got[4] + ';'));
   check('colour masses ' + (search || 'default'), got[0] === fields && got[1] === cards && got[2] === edges && got[3] === true &&
     window.PAINTED_FIELD_GLSL.includes('const bool massFields = ' + fields + ';') && window.PAINTED_FIELD_GLSL.includes('const bool massCards = ' + cards + ';'));
 }
@@ -98,6 +98,10 @@ check('J: the rough tufts take the ground colour, without ink or straw', vert.in
 check('L: hue-shifted masses with a large layer, a lit tip, F\'s density (no edge control)', s.includes('vec3(1.30, 1.13, 0.98)') &&
   s.includes('vec3(0.68, 0.90, 1.04)') && s.includes('if (massHue) { mid = mid * 0.3 + gdNoise(') && frag.includes("massHue ? 'mix(vec3(0.97), vec3(1.16, 1.12, 1.0), a.r)'") &&
   s.includes("const massEdges = roughPaint === 'k';"));
+check('M: the rough tufts taller on a step between two masses, the same masses as the colour, held back round a resting ball',
+  s.includes("const massTall = roughPaint === 'm';") && vert.includes('if (${massTall} && painted && iClass < 0.5) {') &&
+  vert.includes('float sd = min(abs(n0 - th.x), abs(n0 - th.y)) / max(length(gr), 1e-4);') &&
+  vert.includes('smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)) : 1.0);') && vert.includes('h *= 1.0 + ${(MASS_TALL - 1).toFixed(2)} * tall;'));
 check('K: placed by the masses only in the rough sward, the edge row as F', s.includes('else if (massEdges) {') &&
   s.includes('if (share >= md * ms) continue;'));
 {
