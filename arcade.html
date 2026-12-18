@@ -41,7 +41,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=94"></script>
+<script src="terrain-shells.js?v=99"></script>
 <script src="arcade-perf-hud.js?v=5"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7337,7 +7337,9 @@
                                 rEdge = max(rEdge, (1.0 - smoothstep(0.006, 0.03, rs)) * (ri < 4 ? 1.0 : 0.55));
                             }
                             dabs -= rEdge * 0.1 * gR;
-                            float rFar = smoothstep(25.0, 55.0, distance(vTerrW, cameraPosition));
+                            // (cameraPosition reads 0, 0, 0 in this material: with the colour masses on the true distance is used, vTerrCam;
+                            // in the default the blots stay where they have been drawn, the distance from the world's middle)
+                            float rFar = smoothstep(25.0, 55.0, massFields ? vTerrCam : distance(vTerrW, cameraPosition));
                             float rb = gdNoise(gp * 0.85 + 3.0) * 0.6 + gdNoise(gp * 2.2 + 11.0) * 0.4;
                             dabs -= (smoothstep(0.52, 0.64, rb) * 0.07 * markStrength + 0.015) * rFar * gR;
                         }

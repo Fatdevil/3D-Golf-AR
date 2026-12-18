@@ -95,8 +95,8 @@ check('I: the ground and the tufts read the same masses in world metres (one fun
   vert.includes('massNoise(iBase.xz, massFine(md))'));
 check('J: the rough tufts take the ground colour, without ink or straw', vert.includes('if (massCards && massRough) { vCol = vGround; vMeadow.z = 1.0; }') &&
   frag.includes('float massC = vMeadow.z;') && /inkW[^;]*\(1\.0 - massC\)/.test(frag));
-check('L: hue-shifted masses with a large layer, a lit tip, F\'s density (no edge control)', s.includes('vec3(1.30, 1.13, 0.98)') &&
-  s.includes('vec3(0.68, 0.90, 1.04)') && s.includes('if (massHue) { mid = mid * 0.3 + gdNoise(') && frag.includes("massHue ? 'mix(vec3(0.97), vec3(1.16, 1.12, 1.0), a.r)'") &&
+check('L: hue-shifted masses with a large layer, the blade its ground\'s colour, F\'s density (no edge control)', s.includes('vec3(1.30, 1.13, 0.98)') &&
+  s.includes('vec3(0.68, 0.90, 1.04)') && s.includes('if (massHue) { mid = mid * 0.3 + gdNoise(') && frag.includes("massHue ? 'mix(vec3(0.97, 0.985, 0.99), vec3(1.05, 1.01, 0.99), a.r)'") && frag.includes('if (${massHue} && massC > 0.5) col *= vec3(0.81, 0.88, 0.95);') &&
   s.includes("const massEdges = roughPaint === 'k';"));
 check('M: the rough tufts taller on a step between two masses, the same masses as the colour, held back round a resting ball',
   s.includes("const massTall = roughPaint === 'm';") && vert.includes('if (${massTall} && painted && iClass < 0.5) {') &&

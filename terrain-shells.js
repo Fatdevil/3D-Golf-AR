@@ -221,6 +221,9 @@
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
         #endif
+        #ifdef CARD_GROUND_MAP
+        uniform sampler2D uGroundMap;   // L, M: the painted ground (window.mapTex), read at the rough tuft's root
+        #endif
         varying vec3 vCol;
         varying vec3 vGround;     // the ground's own colour at the root (before light), so the tuft's foot melts into it
         varying vec3 vRootW;      // the root, a little above the ground (where the shadow is looked up)
@@ -361,7 +364,13 @@
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
-            vec3 g = base * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
+            vec3 gBase = base;
+            #ifdef CARD_GROUND_MAP
+            // L, M: the rough's root takes the painted map's own colour there, as the ground shader does (not the palette's: the painted
+            // rough is darker than it and varies, so a tuft read from the palette stood 10-15 units lighter than its ground)
+            if (iClass < 0.5 && painted) gBase = texture2D(uGroundMap, vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld)).rgb;
+            #endif
+            vec3 g = gBase * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue * mix(1.0, 0.35, isSemi));
             if (vSoft > 0.5) {
                 g *= roughLift;
                 g *= 1.0 + paintedField(iBase.xz) * 0.055 * 2.0 - uSward * 0.03;
@@ -448,7 +457,9 @@
                 vec3 blade = mix(vCol, vGround, 0.6 * vSoft);
                 vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), vSoft);
                 float massC = vMeadow.z;   // J, K: the mass's own colour, only a faint lift up the blade, no straw, no ink
-                tip = mix(tip, blade * ${massHue ? 'mix(vec3(0.97), vec3(1.16, 1.12, 1.0), a.r)' : 'mix(0.98, 1.05, a.r)'}, massC);   // L: a lit, warmer tip
+                tip = mix(tip, blade * ${massHue ? 'mix(vec3(0.97, 0.985, 0.99), vec3(1.05, 1.01, 0.99), a.r)' : 'mix(0.98, 1.05, a.r)'}, massC);
+                // L, M: the blade is its ground's colour from the root to the tip, at most a few units off and those a touch warmer (the
+                // reference's first blades: 5-10 units from the ground beside them, nearly all in red), no lit tip, no ink, no straw
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * (1.0 - massC));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
@@ -468,7 +479,7 @@
                     else tip *= mix(vec3(0.72, 0.79, 0.86), vec3(1.04, 1.06, 1.02), smoothstep(0.12, 0.86, vT));
                 }
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
-                tip *= 1.0 + vGust * mix(0.24, 0.08, vSoft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip *= 1.0 + vGust * mix(0.24, 0.08, vSoft) * smoothstep(0.3, 1.0, vT) * (${massHue} ? 1.0 - 0.7 * massC : 1.0);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
                 tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
@@ -488,6 +499,10 @@
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }
+                // L, M: the tuft's estimate of its ground (vGround, lit) stood lighter and warmer than the ground drawn beside it (measured
+                // on the reference hole: R x1.24, G x1.14, B x1.06 over the tufts, about a third of it the ground's softened light step,
+                // the rest the ground shader's grading the estimate does not follow); held back by that, so a tuft melts into its ground
+                if (${massHue} && massC > 0.5) col *= vec3(0.81, 0.88, 0.95);
                 gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
             }
@@ -1280,6 +1295,7 @@
                     uniforms: {
                         uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector3(1, 1, 1) },
                         uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: preset.radius },
+                        uGroundMap: { value: window.mapTex || this._dummyWaterTex },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
                         uWasteCol: { value: this._wasteCol.clone() }, uWasteGround: { value: this._wasteGround.clone() }, uLinksCol: { value: this._linksCol.clone() },
                         uLightDir: { value: new THREE.Vector3(0, 1, 0) }, uDirColor: { value: new THREE.Vector3(1, 1, 1) }, uAmbColor: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
@@ -1296,7 +1312,7 @@
                     blending: roughPaint === 'a' ? THREE.NoBlending : THREE.CustomBlending,
                     blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
                     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-                    defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
+                    defines: window._vertexTextures === true ? Object.assign({ CARD_WATER_VERTEX: '' }, massHue && window.mapTex ? { CARD_GROUND_MAP: '' } : {}) : {}
                 });
             }
             const u = this._cardMat.uniforms;
