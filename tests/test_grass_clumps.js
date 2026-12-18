@@ -82,9 +82,10 @@ check('tall grass is not thinned across the sight line to the ball', !vert.inclu
 
 // I, J, K: the colour-mass comparisons (F is their control), never a default, ordinary rough only
 for (const [search, fields, cards, edges] of [['', false, false, false], ['?roughPaint=f', false, false, false], ['?roughPaint=i', true, false, false],
-    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true]]) {
+    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true], ['?roughPaint=l', true, true, false]]) {
   const window = { location: { search } };
-  const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass]', { window, URLSearchParams });
+  const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass, massHue]', { window, URLSearchParams });
+  check('hue-shifted masses only in L ' + (search || 'default'), got[4] === (search === '?roughPaint=l') && window.PAINTED_FIELD_GLSL.includes('const bool massHue = ' + got[4] + ';'));
   check('colour masses ' + (search || 'default'), got[0] === fields && got[1] === cards && got[2] === edges && got[3] === true &&
     window.PAINTED_FIELD_GLSL.includes('const bool massFields = ' + fields + ';') && window.PAINTED_FIELD_GLSL.includes('const bool massCards = ' + cards + ';'));
 }
@@ -94,6 +95,9 @@ check('I: the ground and the tufts read the same masses in world metres (one fun
   vert.includes('massNoise(iBase.xz, massFine(md))'));
 check('J: the rough tufts take the ground colour, without ink or straw', vert.includes('if (massCards && massRough) { vCol = vGround; vMeadow.z = 1.0; }') &&
   frag.includes('float massC = vMeadow.z;') && /inkW[^;]*\(1\.0 - massC\)/.test(frag));
+check('L: hue-shifted masses with a large layer, a lit tip, F\'s density (no edge control)', s.includes('vec3(1.30, 1.13, 0.98)') &&
+  s.includes('vec3(0.68, 0.90, 1.04)') && s.includes('if (massHue) { mid = mid * 0.3 + gdNoise(') && frag.includes("massHue ? 'mix(vec3(0.97), vec3(1.16, 1.12, 1.0), a.r)'") &&
+  s.includes("const massEdges = roughPaint === 'k';"));
 check('K: placed by the masses only in the rough sward, the edge row as F', s.includes('else if (massEdges) {') &&
   s.includes('if (share >= md * ms) continue;'));
 {

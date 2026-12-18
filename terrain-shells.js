@@ -130,8 +130,13 @@
     //   J  I + the rough's tufts take their mass's colour from the root nearly to the tip: no ink, no straw, no per-tuft shade or clump tint
     //   K  J + the rough's tufts placed by the masses: full on a step between two tones, 60 % near one, 20 % inside a mass; the row along
     //      the fairway's edge (LIP) as in F
-    const massFields = ['i', 'j', 'k'].includes(roughPaint);
-    const massCards = roughPaint === 'j' || roughPaint === 'k';
+    //   L  (after the reference's build-up: its masses differ in hue, its grass covers everything and shows at the steps by contrast
+    //      alone) J's tufts at F's density everywhere (no edge control), the masses shifted in hue (dark toward blue-green, light toward
+    //      yellow-green) and stronger, a layer of large masses (10-25 m) that still reads at a distance, and the blade lighter and warmer
+    //      toward the tip in its mass's own colour
+    const massFields = ['i', 'j', 'k', 'l'].includes(roughPaint);
+    const massCards = roughPaint === 'j' || roughPaint === 'k' || roughPaint === 'l';
+    const massHue = roughPaint === 'l';
     const massEdges = roughPaint === 'k';
     const TURF_RADIUS = 7.5;
     const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
@@ -158,20 +163,32 @@
         // in JavaScript (the tufts' placement in K).
         const bool massFields = ${massFields};
         const bool massCards = ${massCards};
+        const bool massHue = ${massHue};
         float massNoise(vec2 gp, float fine) {
             vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * gp;
             q += (vec2(gdNoise(gp * 0.23 + 13.0), gdNoise(gp * 0.23 + 71.0)) - 0.5) * 3.0;
             float mid = gdNoise(q * 0.62 + 7.0) * 0.65 + gdNoise(mat2(0.6, -0.8, 0.8, 0.6) * q * 1.1 + 29.0) * 0.35;
             float sm = gdNoise(mat2(0.28, 0.96, -0.96, 0.28) * q * 2.6 + 19.0);
+            // L: the large masses (10-25 m) carry most of the tone, so the fields are broad and read from far off too; the small ones less
+            if (massHue) { mid = mid * 0.3 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * q * 0.075 + 51.0) * 0.7; return mix(mid, mid * 0.85 + sm * 0.15, fine); }
             return mix(mid, mid * 0.72 + sm * 0.28, fine);
         }
         // three flat tones: -1 dark (a quarter), 0, +1 light (a quarter); w: the width of the step in noise units
-        float massTone(float n, float w) { return smoothstep(0.4 - w, 0.4 + w, n) + smoothstep(0.6 - w, 0.6 + w, n) - 1.0; }
+        // L: a third each (its noise is narrower: the thresholds at its 33rd and 67th percentile), the step a little softer
+        float massTone(float n, float w) {
+            vec2 th = massHue ? vec2(0.426, 0.581) : vec2(0.4, 0.6);
+            if (massHue) w = max(w, 0.018);
+            return smoothstep(th.x - w, th.x + w, n) + smoothstep(th.y - w, th.y + w, n) - 1.0;
+        }
         // how much of each layer shows at a distance (m): the small masses to about 30 m, the masses to about 110 m (the tufts' reach)
         float massFine(float d) { return 1.0 - smoothstep(14.0, 32.0, d); }
-        float massFade(float d) { return 1.0 - smoothstep(60.0, 110.0, d); }
+        float massFade(float d) { return massHue ? 1.0 - smoothstep(140.0, 240.0, d) : 1.0 - smoothstep(60.0, 110.0, d); }
         // a mass's colour, as a factor: the light ones a little warmer, the dark ones cooler (a painter's lit and shaded grass)
-        vec3 massColour(float t) { return t >= 0.0 ? mix(vec3(1.0), vec3(1.09, 1.1, 0.97), t) : mix(vec3(1.0), vec3(0.88, 0.92, 0.98), -t); }
+        // L: shifted in hue as the reference (from its middle tone the light one about R x1.4, G x1.16, B x1.09, the dark R x0.6, G x0.88):
+        // lit grass yellow-green, shaded grass blue-green, a little held back so the light rough stays far from the fairway's colour
+        vec3 massColour(float t) {
+            if (massHue) return t >= 0.0 ? mix(vec3(1.0), vec3(1.30, 1.13, 0.98), t) : mix(vec3(1.0), vec3(0.68, 0.90, 1.04), -t);
+            return t >= 0.0 ? mix(vec3(1.0), vec3(1.09, 1.1, 0.97), t) : mix(vec3(1.0), vec3(0.88, 0.92, 0.98), -t); }
     `;
     window.PAINTED_FIELD_GLSL = PAINTED_FIELD_GLSL;
     window.ROUGH_MASS_FIELDS = massFields;   // the ground shader (arcade.html) adds its camera distance only for these
@@ -415,7 +432,7 @@
                 vec3 blade = mix(vCol, vGround, 0.6 * vSoft);
                 vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), vSoft);
                 float massC = vMeadow.z;   // J, K: the mass's own colour, only a faint lift up the blade, no straw, no ink
-                tip = mix(tip, blade * mix(0.98, 1.05, a.r), massC);
+                tip = mix(tip, blade * ${massHue ? 'mix(vec3(0.97), vec3(1.16, 1.12, 1.0), a.r)' : 'mix(0.98, 1.05, a.r)'}, massC);   // L: a lit, warmer tip
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * (1.0 - massC));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
