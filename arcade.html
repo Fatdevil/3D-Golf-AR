@@ -32,7 +32,7 @@
 <script src="arcade-preload.js?v=1"></script>   <!-- a collection's next plate fetched while this one is played -->
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=3"></script>
-<script src="arcade-surface.js?v=3"></script>
+<script src="arcade-surface.js?v=4"></script>
 <script src="water-core.js?v=3"></script>
 <script src="heightmap-codec.js?v=2"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
@@ -6839,7 +6839,7 @@
             const cz = y * step + half, row = cz * src;
             for (let x = 0; x < n; x++) {
                 const cx = x * step + half, i = (row + cx) * 4;
-                const gc = GRASS_OF[surf.computeAt(cx, cz)];
+                const gc = GRASS_OF[surf.computeAt(cx, cz, true)];   // tee or fairway alike: no grass on either
                 if (!gc) continue;
                 const r = tData[i], g = tData[i + 1], b = tData[i + 2];
                 if ((r-gc[1])*(r-gc[1]) + (g-gc[2])*(g-gc[2]) + (b-gc[3])*(b-gc[3]) < gc[4]) cls[y * n + x] = gc[0];
