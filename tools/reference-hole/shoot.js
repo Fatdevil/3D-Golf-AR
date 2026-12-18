@@ -212,6 +212,8 @@ const C = require('./common.js');
         return { wind: sh._windStr, second: window.__grassSecond || 0, level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex, nearTufts, nearTiles };
       });
     }
+    // HIDE_CARDS=1: the same picture without the tufts (the ground under them), to compare a tuft's colour with its ground's
+    if (process.env.HIDE_CARDS === '1') await page.evaluate(() => { for (const c of window._terrainShells.cards.values()) if (c.mesh) c.mesh.visible = false; });
     await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
     if (process.env.SHOTS_ONLY === '1') continue;
     // renderer.info resets on every render call and the last one is the post pass (2 triangles): sum the whole frame instead
