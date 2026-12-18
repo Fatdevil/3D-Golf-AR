@@ -146,6 +146,7 @@
     const CODE = {};
     TYPES.forEach(function (t, i) { CODE[t] = i + 1; });   // 0: not read yet
     const TILE = 64;
+    const TEE_REACH = 4;   // pixels: the tee/fairway decision counts a 9 × 9 square (1.3 m)
 
     function paletteSig(cfg) {
         cfg = cfg || {};
@@ -180,7 +181,7 @@
             return codeOfColour(data[i], data[i + 1], data[i + 2]);
         }
         const counts = new Uint8Array(TYPES.length + 1), win = new Uint8Array(9);
-        function computeCode(cx, cz) {
+        function computeCode(cx, cz, anyTee) {
             const x0 = cx > 0 ? cx - 1 : 0, x2 = cx < size - 1 ? cx + 1 : size - 1;
             const z0 = cz > 0 ? cz - 1 : 0, z2 = cz < size - 1 ? cz + 1 : size - 1;
             const p = cz * size + cx;
@@ -188,7 +189,11 @@
             if (u32 && !useBase) {
                 const c = u32[p], r0 = z0 * size, r1 = cz * size, r2 = z2 * size;
                 if (u32[r0 + x0] === c && u32[r0 + cx] === c && u32[r0 + x2] === c && u32[r1 + x0] === c && u32[r1 + x2] === c &&
-                    u32[r2 + x0] === c && u32[r2 + cx] === c && u32[r2 + x2] === c) return rawCode(p);
+                    u32[r2 + x0] === c && u32[r2 + cx] === c && u32[r2 + x2] === c) {
+                    const one = rawCode(p);
+                    // a JPEG block can shift a patch of fairway evenly to a colour nearer the tee: the larger window decides that too
+                    return one === CODE.TEE && !anyTee ? teeOrFairway(cx, cz) : one;
+                }
             }
             const xs = [x0, cx, x2], zs = [z0, cz, z2];
             let k = 0;
@@ -197,8 +202,26 @@
             let max = 0;
             for (k = 0; k < 9; k++) { const v = ++counts[win[k]]; if (v > max) max = v; }
             const centre = win[4];
-            for (k = 0; k < 9; k++) { if (k !== 4 && counts[win[k]] === max && win[k] !== centre) return win[k]; }
-            return centre;
+            let best = centre;
+            for (k = 0; k < 9; k++) { if (k !== 4 && counts[win[k]] === max && win[k] !== centre) { best = win[k]; break; } }
+            if (!anyTee && (best === CODE.TEE || (best === CODE.FAIRWAY && counts[CODE.TEE] > 0))) return teeOrFairway(cx, cz);
+            return best;
+        }
+        // Tee and fairway are 5 colour units apart in the palettes: the JPEG's drift, and the blend with semi-rough at the fairway's
+        // edge, make bands and specks of fairway read as tee (and of a tee box as fairway) a few pixels wide, more than the 3 × 3 can
+        // outvote. A tee box is metres across, so a larger window decides between the two wherever the 3 × 3 says tee, or says fairway
+        // with tee in it: tee when it has more pixels than fairway in the TEE_REACH square around, else fairway (a tie too: the tee box
+        // is the small special area). A band of tee where the fairway blends into semi-rough has the fairway beside it and loses.
+        // With no fairway near (a tee box in the rough) a pixel the 3 × 3 calls tee stays tee.
+        function teeOrFairway(cx, cz) {
+            const xa = Math.max(0, cx - TEE_REACH), xb = Math.min(size - 1, cx + TEE_REACH);
+            const za = Math.max(0, cz - TEE_REACH), zb = Math.min(size - 1, cz + TEE_REACH);
+            let tee = 0, fw = 0;
+            for (let z = za; z <= zb; z++) {
+                const row = z * size;
+                for (let x = xa; x <= xb; x++) { const c = rawCode(row + x); if (c === CODE.TEE) tee++; else if (c === CODE.FAIRWAY) fw++; }
+            }
+            return tee > fw ? CODE.TEE : CODE.FAIRWAY;
         }
         function clampX(v) { v = Math.floor(v); return v < 0 ? 0 : v >= size ? size - 1 : v; }
         return {
@@ -213,8 +236,9 @@
                 return t[j] || (t[j] = computeCode(cx, cz));
             },
             typeAt: function (cx, cz) { return TYPES[this.codeAt(cx, cz) - 1]; },
-            // the same type, not kept
-            computeAt: function (cx, cz) { return TYPES[computeCode(clampX(cx), clampX(cz)) - 1]; },
+            // the same type, not kept. anyTee: tee or fairway as the 3 × 3 says, without the larger window that tells them apart
+            // (the grass grows on neither; on a noisy fairway the window is most of the work: 1024² cells 2.2 s, without it 0.1 s)
+            computeAt: function (cx, cz, anyTee) { return TYPES[computeCode(clampX(cx), clampX(cz), !!anyTee) - 1]; },
             rawTypeAt: function (cx, cz) { return TYPES[rawCode(clampX(cz) * size + clampX(cx)) - 1]; },
             tileCount: function () { return tiles.size; }
         };

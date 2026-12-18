@@ -4,6 +4,7 @@
  * 2. En ring på en pixel mellan två ytor (blandfärgen fairway/foregreen läses som semi-rough) går till en av ytorna.
  * 3. En rak kant flyttas inte; en remsa på tre pixlar finns kvar (en linje på en pixel försvinner, det är priset).
  * 4. Mot en målning med mjuka kanter och brus som JPEG blir felen färre och inget fel ligger inne i en yta.
+ * 4b. Tee och fairway (5 färgsteg isär) avgörs i ett fönster på 9 × 9: ingen tee på fairwayn, tee-boxen hel.
  * 5. typeAt (sparad i rutor om 64 × 64) ger samma svar som computeAt; bara de rutor som lästs hålls.
  * 6. forData bygger om när målningen, snön eller paletten ändras, annars samma karta.
  * 7. Snön ändrar inte underlaget (som pixelAt).
@@ -70,7 +71,7 @@ console.log('Kanter och smala ytor');
 console.log('Mjuka kanter och brus (som en sparad JPEG)');
 {
   // a hole in rings: deep rough, rough, semi, fairway, foregreen, green, a bunker; soft edges (a blend over 2 px) and noise of +-4
-  // (a JPEG at 0.8 drifts a few units inside an area; more than that and the fairway reads as TEE, its colour is 5 units away)
+  // (a JPEG at 0.8 drifts a few units inside an area)
   const N = 256, cx = 128, cz = 128;
   const rings = [[110, 'DEEP'], [92, 'ROUGH'], [80, 'SEMI'], [70, 'FAIR'], [36, 'FORE'], [26, 'GREEN']];
   const truthName = { DEEP: 'DEEP ROUGH', ROUGH: 'ROUGH', SEMI: 'SEMI-ROUGH', FAIR: 'FAIRWAY', FORE: 'FOREGREEN', GREEN: 'GREEN', SAND: 'SAND' };
@@ -101,10 +102,40 @@ console.log('Mjuka kanter och brus (som en sparad JPEG)');
     }
   }
   check('klasskartan har färre fel än en pixel i taget (högst hälften)', mapWrong * 2 <= rawWrong, 'pixel ' + rawWrong + ', karta ' + mapWrong);
-  // FAIRWAY -> TEE is left out: the two palette colours are 5 units apart, so a drift of a few units inside the fairway reads as
-  // tee on many pixels at once and the majority cannot outvote it (the palette's matter, not the map's)
-  const otherInside = inside - (conf['FAIRWAY->TEE'] || 0);
-  check('inget fel inne i en yta (mer än 2 px från en kant), utom fairway/tee', otherInside === 0, inside + " st " + JSON.stringify(conf));
+  check('inget fel inne i en yta (mer än 2 px från en kant)', inside === 0, inside + " st " + JSON.stringify(conf));
+}
+
+console.log('Tee och fairway (färgerna 5 steg isär)');
+{
+  // noise of +-7 (a hard JPEG): read alone, a large share of the fairway is tee and of the tee box fairway
+  let seed = 11;
+  const rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const jitter = function (c) { return c.map(function (v) { return Math.round(v + (rnd() - 0.5) * 14); }); };
+  // fairway at the left, a tee box (20 × 14 px, 3 × 2 m) in rough at the right, semi-rough between with a 2 px blend fairway/semi
+  const d = paint(96, function (x, z) {
+    if (x >= 60 && x < 80 && z >= 40 && z < 54) return jitter(C.TEE);
+    if (x < 40) return jitter(C.FAIR);
+    if (x < 42) return jitter(mix(C.FAIR, C.SEMI, 0.3));
+    return x < 50 ? jitter(C.SEMI) : jitter(C.ROUGH);
+  });
+  const m = S.createClassMap(d, null, {});
+  let rawTee = 0, mapTee = 0, boxRawFw = 0, boxFw = 0, box = 0;
+  for (let z = 2; z < 94; z++) for (let x = 2; x < 38; x++) { if (m.rawTypeAt(x, z) === 'TEE') rawTee++; if (m.typeAt(x, z) === 'TEE') mapTee++; }
+  for (let z = 41; z < 53; z++) for (let x = 61; x < 79; x++) { box++; if (m.rawTypeAt(x, z) !== 'TEE') boxRawFw++; if (m.typeAt(x, z) !== 'TEE') boxFw++; }
+  check('ensam läses en stor del av fairwayn som tee', rawTee > 200, rawTee + ' px');
+  check('klasskartan: ingen tee på fairwayn', mapTee === 0, mapTee + ' px');
+  check('tee-boxen är tee rakt igenom (innanför kanten)', boxFw === 0, 'ensam ' + boxRawFw + ', karta ' + boxFw + ' av ' + box);
+  let edgeTee = 0;
+  for (let z = 2; z < 94; z++) for (let x = 38; x < 44; x++) if (m.typeAt(x, z) === 'TEE') edgeTee++;
+  check('ingen tee i bandet där fairway blandas med semi-rough', edgeTee === 0, edgeTee + ' px');
+  check('tee-markörerna har tee att stå på (byggaren kräver TEE, arcade.html)', m.typeAt(70, 47) === 'TEE');
+
+  // a patch of fairway (4 × 4 px, 60 cm) shifted evenly to a colour nearer the tee (all nine pixels alike: the fast path); a patch the
+  // size of a small tee box (8 × 8 px, 1.2 m) would read as tee
+  const d2 = paint(64, function (x, z) { return x >= 22 && x < 26 && z >= 22 && z < 26 ? [123, 182, 77] : C.FAIR; });
+  const m2 = S.createClassMap(d2, null, {});
+  check('en jämnt förskjuten fläck på fairwayn blir fairway (också när alla nio pixlar är lika)', m2.rawTypeAt(24, 24) === 'TEE' && m2.typeAt(24, 24) === 'FAIRWAY');
+  check('gräsets läsning (anyTee) säger tee eller fairway som 3 × 3 säger, utan fönstret', m2.computeAt(24, 24, true) === 'TEE' && m2.computeAt(5, 5, true) === 'FAIRWAY');
 }
 
 console.log('Sparad karta, rutor och prestanda');
@@ -159,7 +190,7 @@ console.log('arcade.html');
   const grass = html.slice(html.indexOf('window.rebuildRoughMask = function'), html.indexOf('window.debounceRebuildRoughMask'));
   check('lien läser kartan', /SurfaceClassifier\.forData\([^)]*\)\.typeAt\(cX, cZ\)/.test(local) && !/SurfaceClassifier\.classify\(/.test(local));
   check('fysiken läser kartan', /SurfaceClassifier\.forData\([^)]*\)\.typeAt\(cX, cZ\)/.test(phys));
-  check('gräsets klasskarta läser kartan (målningen som den syns)', /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(grass) && /surf\.computeAt\(cx, cz\)/.test(grass));
+  check('gräsets klasskarta läser kartan (målningen som den syns, tee och fairway lika)', /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(grass) && /surf\.computeAt\(cx, cz, true\)/.test(grass));
   check('ny målning räknar upp _biomeDataVersion (i set och vid omläsning)', (html.match(/window\._biomeDataVersion = \(window\._biomeDataVersion \|\| 0\) \+ 1;/g) || []).length === 2);
 }
 
