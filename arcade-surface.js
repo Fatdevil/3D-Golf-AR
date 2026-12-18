@@ -125,7 +125,120 @@
         return [r, g, b];
     }
 
-    const api = { classify: classify, pixelAt: pixelAt, isSnowBlend: isSnowBlend, isPaletteColor: isPaletteColor, isSnowColour: isSnowColour };
+    // ================================================================
+    //  CLASS MAP — the painted ground as surface types, one byte per pixel, with a 3 × 3 majority filter
+    //  A pixel's type is the most common type among it and its eight neighbours. The saved paint is a JPEG (arcade-save.js), whose
+    //  colours drift at every edge between two surfaces, and the canvas's soft edges hold blends of two colours: read one pixel at
+    //  a time, a fairway edge flickered between FAIRWAY, TEE and SEMI-ROUGH, a rough edge between ROUGH and DEEP ROUGH. A stray
+    //  pixel, or a one-pixel ring between two surfaces, is outvoted by the area around it.
+    //  Ties (three or more types in the window): a neighbour's type wins over the centre's, so a one-pixel ring of a third type
+    //  between two areas (the blend fairway/foregreen reads as semi-rough) goes to one of the two areas. Neighbours are taken in
+    //  reading order (top row left to right, the middle row, the bottom row).
+    //  At the map's border the missing neighbours are the nearest border pixel.
+    //
+    //  forData(data, base, cfg) gives the map for that paint (data), the paint under the snow (base, or null) and that palette.
+    //  It is rebuilt when any of them changes: data and base by identity (and window._biomeDataVersion, bumped by arcade.html
+    //  whenever the paint is assigned or re-read), the palette by its colours. Types are read lazily: typeAt memoizes each pixel
+    //  in tiles of 64 × 64 (only the tiles the ball and the lie touch are held); computeAt reads without keeping anything
+    //  (the grass class map reads a million pixels once each).
+    // ================================================================
+    const TYPES = ['ROUGH', 'SAND', 'WASTE', 'GREEN', 'TEE', 'FOREGREEN', 'OB', 'WATER', 'FAIRWAY', 'SEMI-ROUGH', 'DEEP ROUGH', 'FESCUE'];
+    const CODE = {};
+    TYPES.forEach(function (t, i) { CODE[t] = i + 1; });   // 0: not read yet
+    const TILE = 64;
+
+    function paletteSig(cfg) {
+        cfg = cfg || {};
+        let s = '';
+        for (const k in CFG_KEY) s += (cfg[CFG_KEY[k]] || '') + '|';
+        return s;
+    }
+
+    function createClassMap(data, base, cfg) {
+        const size = Math.round(Math.sqrt(data.length / 4)), n = size * size;
+        const aligned = data.byteOffset % 4 === 0;
+        const u32 = aligned ? new Uint32Array(data.buffer, data.byteOffset, n) : null;
+        const useBase = !!(base && base.length === data.length);
+        const b32 = useBase && base.byteOffset % 4 === 0 ? new Uint32Array(base.buffer, base.byteOffset, n) : null;
+        const byColour = new Map();   // packed RGBA -> type code
+        const tiles = new Map();      // tile index -> Uint8Array(TILE * TILE) of filtered codes
+        const tilesPerRow = Math.ceil(size / TILE);
+
+        function codeOfColour(r, g, b) {
+            const key = (r << 16) | (g << 8) | b;
+            let c = byColour.get(key);
+            if (c === undefined) { c = CODE[classify(r, g, b, cfg)]; byColour.set(key, c); }
+            return c;
+        }
+        // the type of one pixel, unfiltered (the snow undone as SurfaceClassifier.pixelAt does)
+        function rawCode(p) {
+            const i = p * 4;
+            if (useBase && (b32 ? b32[p] !== u32[p] : (data[i] !== base[i] || data[i + 1] !== base[i + 1] || data[i + 2] !== base[i + 2]))) {
+                const px = pixelAt(data, i, base, cfg);
+                return codeOfColour(px[0], px[1], px[2]);
+            }
+            return codeOfColour(data[i], data[i + 1], data[i + 2]);
+        }
+        const counts = new Uint8Array(TYPES.length + 1), win = new Uint8Array(9);
+        function computeCode(cx, cz) {
+            const x0 = cx > 0 ? cx - 1 : 0, x2 = cx < size - 1 ? cx + 1 : size - 1;
+            const z0 = cz > 0 ? cz - 1 : 0, z2 = cz < size - 1 ? cz + 1 : size - 1;
+            const p = cz * size + cx;
+            // one colour everywhere in the window (most of a course, and nothing under snow): the centre's type
+            if (u32 && !useBase) {
+                const c = u32[p], r0 = z0 * size, r1 = cz * size, r2 = z2 * size;
+                if (u32[r0 + x0] === c && u32[r0 + cx] === c && u32[r0 + x2] === c && u32[r1 + x0] === c && u32[r1 + x2] === c &&
+                    u32[r2 + x0] === c && u32[r2 + cx] === c && u32[r2 + x2] === c) return rawCode(p);
+            }
+            const xs = [x0, cx, x2], zs = [z0, cz, z2];
+            let k = 0;
+            for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) win[k++] = rawCode(zs[a] * size + xs[b]);
+            counts.fill(0);
+            let max = 0;
+            for (k = 0; k < 9; k++) { const v = ++counts[win[k]]; if (v > max) max = v; }
+            const centre = win[4];
+            for (k = 0; k < 9; k++) { if (k !== 4 && counts[win[k]] === max && win[k] !== centre) return win[k]; }
+            return centre;
+        }
+        function clampX(v) { v = Math.floor(v); return v < 0 ? 0 : v >= size ? size - 1 : v; }
+        return {
+            size: size,
+            // the filtered type at pixel (cx, cz), memoized
+            codeAt: function (cx, cz) {
+                cx = clampX(cx); cz = clampX(cz);
+                const ti = Math.floor(cz / TILE) * tilesPerRow + Math.floor(cx / TILE);
+                let t = tiles.get(ti);
+                if (!t) { t = new Uint8Array(TILE * TILE); tiles.set(ti, t); }
+                const j = (cz % TILE) * TILE + (cx % TILE);
+                return t[j] || (t[j] = computeCode(cx, cz));
+            },
+            typeAt: function (cx, cz) { return TYPES[this.codeAt(cx, cz) - 1]; },
+            // the same type, not kept
+            computeAt: function (cx, cz) { return TYPES[computeCode(clampX(cx), clampX(cz)) - 1]; },
+            rawTypeAt: function (cx, cz) { return TYPES[rawCode(clampX(cz) * size + clampX(cx)) - 1]; },
+            tileCount: function () { return tiles.size; }
+        };
+    }
+
+    // the map for this paint, snow and palette; the last two are kept (the lie and the ball read it with the snow undone, the grass
+    // the paint as it is drawn)
+    const _maps = [];
+    function forData(data, base, cfg) {
+        if (!data) return null;
+        base = base || null;
+        const version = root ? (root._biomeDataVersion || 0) : 0, sig = paletteSig(cfg);
+        for (let i = 0; i < _maps.length; i++) {
+            const m = _maps[i];
+            if (m.data === data && m.base === base && m.version === version && m.sig === sig) return m.map;
+        }
+        const entry = { data: data, base: base, version: version, sig: sig, map: createClassMap(data, base, cfg) };
+        _maps.unshift(entry);
+        if (_maps.length > 2) _maps.length = 2;
+        return entry.map;
+    }
+
+    const api = { classify: classify, pixelAt: pixelAt, isSnowBlend: isSnowBlend, isPaletteColor: isPaletteColor, isSnowColour: isSnowColour,
+        createClassMap: createClassMap, forData: forData, TYPES: TYPES };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.SurfaceClassifier = api;
 
