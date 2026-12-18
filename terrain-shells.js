@@ -123,6 +123,16 @@
     // hide now (it sinks in, the lie marker shows where it is): more of them are built, and the shader keeps G's share of them from
     // 3 m out but all of them within 1.2 m, at the class's own height there (G's lower fill further out)
     const strongTurf = ballTurf && roughPaint === 'h';
+    // I, J, K (comparisons, F is their control; ordinary rough only, never a default): the rough as painted colour masses, where blades
+    // show mainly at the steps between two masses (the reference: a painted meadow, its blades at the colour changes).
+    //   I  the masses in the ground only: organic fields of 1-3 m with smaller ones of 0.2-0.8 m in them, three flat tones, in world
+    //      metres, the same function for the ground and the tufts (MASS FIELDS below); the sward's fine stipple at half
+    //   J  I + the rough's tufts take their mass's colour from the root nearly to the tip: no ink, no straw, no per-tuft shade or clump tint
+    //   K  J + the rough's tufts placed by the masses: full on a step between two tones, 60 % near one, 20 % inside a mass; the row along
+    //      the fairway's edge (LIP) as in F
+    const massFields = ['i', 'j', 'k'].includes(roughPaint);
+    const massCards = roughPaint === 'j' || roughPaint === 'k';
+    const massEdges = roughPaint === 'k';
     const TURF_RADIUS = 7.5;
     const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
     const TURF_TALL_KEEP = 0.35 / 0.8;                 // H: the share of those kept away from the ball (G's 0.35 of all tries)
@@ -142,8 +152,29 @@
             float pn = gdNoise(pq * 0.045) * 0.62 + gdNoise(mat2(0.6, 0.8, -0.8, 0.6) * pq * 0.11 + 3.0) * 0.38;
             return smoothstep(0.38, 0.56, pn) * 0.6 + smoothstep(0.56, 0.7, pn) * 0.4 - 0.5;
         }
+        // MASS FIELDS (roughPaint i, j, k): the noise of the colour masses at gp (world XZ, m). Turned off the grid's axes and bent by a
+        // slow warp (about 4 m), so the masses are rounded blobs with no grid in them: mid masses of 1-3 m, and with fine = 1 smaller ones
+        // of 0.2-0.8 m inside them (fine fades out with the distance, before it can shimmer). massNoiseJs in terrain-shells.js is the same
+        // in JavaScript (the tufts' placement in K).
+        const bool massFields = ${massFields};
+        const bool massCards = ${massCards};
+        float massNoise(vec2 gp, float fine) {
+            vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * gp;
+            q += (vec2(gdNoise(gp * 0.23 + 13.0), gdNoise(gp * 0.23 + 71.0)) - 0.5) * 3.0;
+            float mid = gdNoise(q * 0.62 + 7.0) * 0.65 + gdNoise(mat2(0.6, -0.8, 0.8, 0.6) * q * 1.1 + 29.0) * 0.35;
+            float sm = gdNoise(mat2(0.28, 0.96, -0.96, 0.28) * q * 2.6 + 19.0);
+            return mix(mid, mid * 0.72 + sm * 0.28, fine);
+        }
+        // three flat tones: -1 dark (a quarter), 0, +1 light (a quarter); w: the width of the step in noise units
+        float massTone(float n, float w) { return smoothstep(0.4 - w, 0.4 + w, n) + smoothstep(0.6 - w, 0.6 + w, n) - 1.0; }
+        // how much of each layer shows at a distance (m): the small masses to about 30 m, the masses to about 110 m (the tufts' reach)
+        float massFine(float d) { return 1.0 - smoothstep(14.0, 32.0, d); }
+        float massFade(float d) { return 1.0 - smoothstep(60.0, 110.0, d); }
+        // a mass's colour, as a factor: the light ones a little warmer, the dark ones cooler (a painter's lit and shaded grass)
+        vec3 massColour(float t) { return t >= 0.0 ? mix(vec3(1.0), vec3(1.09, 1.1, 0.97), t) : mix(vec3(1.0), vec3(0.88, 0.92, 0.98), -t); }
     `;
     window.PAINTED_FIELD_GLSL = PAINTED_FIELD_GLSL;
+    window.ROUGH_MASS_FIELDS = massFields;   // the ground shader (arcade.html) adds its camera distance only for these
 
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
@@ -308,12 +339,21 @@
                 float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
                 g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
             }
+            // I, J, K: the rough's colour mass at the root, as the ground shader paints it there (MASS FIELDS), so the foot still melts in
+            bool massRough = massFields && painted && iClass < 0.5;
+            if (massRough) {
+                float md = distance(cameraPosition, iBase);
+                g *= massColour(massTone(massNoise(iBase.xz, massFine(md)), 0.012) * massFade(md));
+            }
             g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
             // Match the painted ground's softer greens, including half strength in the semi.
             if (iClass < 2.5) vGround = mix(vGround, vec3(gl), 0.17 * (1.0 - 0.5 * isSemi));
             if (iClass > 2.5 && iClass < 3.5) vGround = uWasteGround;
+            // J, K: the blade is its mass's colour from the root nearly to the tip (no shade per tuft, no clump tint); the fragment
+            // shader drops the ink and the straw for it (vMeadow.z)
+            if (massCards && massRough) { vCol = vGround; vMeadow.z = 1.0; }
             vRootW = iBase + vec3(0.0, 0.2, 0.0);
             vNrm = normalize(vec3(-iNorm.x, 1.0, -iNorm.y));
             vDist = distance(wp, cameraPosition);
@@ -374,15 +414,17 @@
                 // Keep the clump tint but pull individual tips toward their own patch of ground.
                 vec3 blade = mix(vCol, vGround, 0.6 * vSoft);
                 vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), vSoft);
+                float massC = vMeadow.z;   // J, K: the mass's own colour, only a faint lift up the blade, no straw, no ink
+                tip = mix(tip, blade * mix(0.98, 1.05, a.r), massC);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
-                tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
+                tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * (1.0 - massC));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
                 // (the accent) all gold, and the drier the tussock the more of it; the seed heads pale gold
                 vec3 fesStraw = uFesLinks.rgb * mix(0.78, 1.12, a.r);
                 float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
-                float inkW = a.b * mix(0.75, 0.15, vSoft) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                float inkW = a.b * mix(0.75, 0.15, vSoft) * (1.0 - massC) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 // Darker, cooler overlapping blades in deep grass. Keep links seed heads
                 // distinct and let the biome supply the straw colour, including in winter.
                 if (vMeadow.x > 1.5) {
@@ -527,6 +569,48 @@
                                                                                      // density between the patches; cells: the patches' tufts
     const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
     function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
+    // K: MASS FIELDS' noise (massNoise in PAINTED_FIELD_GLSL, with fine = 1) in JavaScript, in 32-bit floats as the graphics card
+    // computes it, so the tufts are placed by the same masses the ground and the tufts are coloured with. A card can round a hash
+    // differently (fused multiply-add): then one noise cell of the placement differs from the colour, which only moves a few tufts.
+    const f32 = Math.fround;
+    function fr32(v) { return f32(v - Math.floor(v)); }
+    function gdHashJs(x, y) {
+        let px = fr32(f32(x * f32(123.34))), py = fr32(f32(y * f32(456.21)));
+        const d = f32(f32(px * f32(px + f32(45.32))) + f32(py * f32(py + f32(45.32))));
+        px = f32(px + d); py = f32(py + d);
+        return fr32(f32(px * py));
+    }
+    function gdNoiseJs(x, y) {
+        const ix = Math.floor(x), iy = Math.floor(y), fx = f32(x - ix), fy = f32(y - iy);
+        const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const a = gdHashJs(ix, iy), b = gdHashJs(ix + 1, iy), c = gdHashJs(ix, iy + 1), d = gdHashJs(ix + 1, iy + 1);
+        return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+    }
+    // GLSL's mat2(a, b, c, d) * v is (a * v.x + c * v.y, b * v.x + d * v.y): the matrices below are written as the shader's
+    function massNoiseJs(x, z, fine) {
+        let qx = f32(0.8 * x - 0.6 * z), qz = f32(0.6 * x + 0.8 * z);
+        qx = f32(qx + (gdNoiseJs(f32(x * 0.23 + 13), f32(z * 0.23 + 13)) - 0.5) * 3);
+        qz = f32(qz + (gdNoiseJs(f32(x * 0.23 + 71), f32(z * 0.23 + 71)) - 0.5) * 3);
+        const mid = gdNoiseJs(f32(qx * 0.62 + 7), f32(qz * 0.62 + 7)) * 0.65 +
+                    gdNoiseJs(f32((0.6 * qx + 0.8 * qz) * 1.1 + 29), f32((-0.8 * qx + 0.6 * qz) * 1.1 + 29)) * 0.35;
+        if (!fine) return mid;
+        const sm = gdNoiseJs(f32((0.28 * qx - 0.96 * qz) * 2.6 + 19), f32((0.96 * qx + 0.28 * qz) * 2.6 + 19));
+        return mid * 0.72 + sm * 0.28;
+    }
+    // K: where a rough tuft at (x, z) stands among the masses of 1-3 m (the placement follows these; the small masses inside them are
+    // colour only: with them, three quarters of the rough is within 0.3 m of a step and the density would have no shape): 1 on a step
+    // between two tones (within MASS_EDGE_NEAR m), MASS_NEAR_SHARE near one (within MASS_EDGE_FAR m), MASS_INSIDE_SHARE inside a mass.
+    // The distance to the nearest step is the noise's distance to a tone's threshold (0.4, 0.6) over its slope (three noise reads).
+    const MASS_EDGE_NEAR = 0.15, MASS_EDGE_FAR = 0.5, MASS_NEAR_SHARE = 0.6, MASS_INSIDE_SHARE = 0.2, MASS_EPS = 0.05;
+    // K's density in units of the rough's amount: the average share is 0.63, F lite averages 0.90 and F full 1.28 (measured on the
+    // reference hole's noise), so K places about as many tufts as F on each level.
+    const MASS_DENSITY_LITE = 1.43, MASS_DENSITY_FULL = 2.0;
+    function massEdgeShare(x, z) {
+        const n = massNoiseJs(x, z, 0);
+        const gx = (massNoiseJs(x + MASS_EPS, z, 0) - n) / MASS_EPS, gz = (massNoiseJs(x, z + MASS_EPS, 0) - n) / MASS_EPS;
+        const d = Math.min(Math.abs(n - 0.4), Math.abs(n - 0.6)) / Math.max(Math.hypot(gx, gz), 1e-4);
+        return d < MASS_EDGE_NEAR ? 1 : d < MASS_EDGE_FAR ? MASS_NEAR_SHARE : MASS_INSIDE_SHARE;
+    }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
@@ -1093,6 +1177,15 @@
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
+                    else if (massEdges) {
+                        // K: the density follows the colour masses (1 on a step, 0.6 near one, 0.2 inside); MASS_DENSITY keeps the count
+                        // about F's for the level. Inside a mass the tufts are the low fill.
+                        const md = RS === ROUGH_FULL ? MASS_DENSITY_FULL : MASS_DENSITY_LITE;
+                        if (share >= md) continue;
+                        const ms = massEdgeShare(wx, wz);
+                        if (share >= md * ms) continue;
+                        fill = ms === MASS_INSIDE_SHARE;
+                    }
                     else {
                         const heart = Math.min(1, Math.max(0, (clusterNoise(wx, wz) - RS.thr) / 0.08));   // soft at the patch's rim
                         if (share >= Math.max(CLUSTER_DENSITY * heart, RS.fill)) continue;

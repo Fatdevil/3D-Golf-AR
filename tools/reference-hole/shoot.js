@@ -14,6 +14,7 @@
 // (swiftshader: a software renderer, only useful to compare runs on this machine, not a phone's frame rate).
 //   node tools/reference-hole/shoot.js <outdir> [label] [extra query, e.g. "&style=real"]
 //   REF=REFHOLE2 node tools/reference-hole/shoot.js ...   the shaped hole (make.js ... shaped) instead of the flat control
+//   ROUGH_VIEWS=1 adds roughEdge, roughBall, roughShot, roughTop, roughTurn, roughLod (and roughOak)
 //   VIEWS=bunker,bunkerclose node tools/reference-hole/shoot.js ...   only these views (the rough walk is still measured)
 const fs = require('fs');
 const path = require('path');
@@ -118,6 +119,13 @@ const C = require('./common.js');
     const low = at(82, edge - 0.6), ball = at(85, edge + 1);
     V.roughEdge = { cam: [low[0], 0.35, low[1]], look: at(92, edge + 1) };
     V.roughBall = { cam: [ball[0] - ux * 1.6, 0.55, ball[1] - uz * 1.6], look: ball, ball, useGameBall: true };
+    // The colour-mass comparison (roughPaint i/j/k against F): the same rough from the shot camera (3 m behind the ball, 1.6 m up),
+    // from above (18 m), turned a quarter (the camera rotation), and from 30 m back (the change between the levels of detail)
+    const mid = at(88, edge + 4);
+    V.roughShot = { cam: [ball[0] - ux * 3, 1.6, ball[1] - uz * 3], look: at(110, edge + 1), ball, useGameBall: true };
+    V.roughTop = { cam: [mid[0] - ux * 0.5, 18, mid[1] - uz * 0.5], look: mid };
+    V.roughTurn = { cam: [ball[0] - uz * 3, 1.6, ball[1] + ux * 3], look: [ball[0] + uz * 20, ball[1] - ux * 20] };
+    V.roughLod = { cam: [ball[0] - ux * 30, 3.2, ball[1] - uz * 30], look: ball };
     if (TR) V.roughOak = { cam: [TR.x - ux * 5, 0.65, TR.z - uz * 5], look: [TR.x, TR.z], lookY: 0.45 };
     if (process.env.REF === 'REFHOLE2') {
       const lie = at(85, 29);
@@ -136,6 +144,9 @@ const C = require('./common.js');
     }
   }
   if (process.env.LIE_MARKER === '1') Object.keys(V).forEach(function (k) { if (V[k] && V[k].surface) V[k].lieMarker = true; });
+  // CAM_SHIFT=0.05: every camera moved 5 cm sideways (and its target with it): two runs compared show what shimmers as the camera moves
+  const SHIFT = parseFloat(process.env.CAM_SHIFT || '0');
+  if (SHIFT) Object.keys(V).forEach(function (k) { const v = V[k]; if (!v) return; v.cam = [v.cam[0] + SHIFT, v.cam[1], v.cam[2]]; if (v.look) v.look = [v.look[0] + SHIFT, v.look[1]]; });
   if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
   for (const k of Object.keys(V)) {

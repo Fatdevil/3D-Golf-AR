@@ -41,7 +41,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=91"></script>
+<script src="terrain-shells.js?v=92"></script>
 <script src="arcade-perf-hud.js?v=5"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7085,9 +7085,12 @@
             shader.uniforms[k] = window.terrainShaderUniforms[k];
         });
         // the world position of each ground pixel, for the overlays (height contours, slope, the brush)
-        shader.vertexShader = 'varying vec3 vTerrW;\nvarying vec3 vTerrN;\n' + shader.vertexShader.replace(
+        // vTerrCam: the distance to the camera, only with the colour masses (terrain-shells.js roughPaint i, j, k; the default shader is
+        // unchanged). The ground's material gets no cameraPosition in its fragment shader: there it reads 0, 0, 0.
+        const massVary = window.ROUGH_MASS_FIELDS === true;
+        shader.vertexShader = 'varying vec3 vTerrW;\nvarying vec3 vTerrN;\n' + (massVary ? 'varying float vTerrCam;\n' : '') + shader.vertexShader.replace(
             '#include <project_vertex>',
-            '#include <project_vertex>\n            vTerrW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n            vTerrN = normalize(mat3(modelMatrix) * objectNormal);'
+            '#include <project_vertex>\n            vTerrW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n            vTerrN = normalize(mat3(modelMatrix) * objectNormal);' + (massVary ? '\n            vTerrCam = length(mvPosition.xyz);' : '')
         );
         
         shader.fragmentShader = `
@@ -7129,6 +7132,7 @@
             uniform float uContourStep;
             uniform float uSlopeMap;
             varying vec3 vTerrW;
+            ${window.ROUGH_MASS_FIELDS === true ? 'varying float vTerrCam;' : '#define vTerrCam 0.0'}
             varying vec3 vTerrN;
 
             // value noise for the ground detail (smooth, 0..1)
@@ -7317,7 +7321,7 @@
                         // Reuse the grass marks in the penumbra. Both frequencies fade with distance.
                         if (fullerGrass) gGrassEdge = vec2(gRough * (1.0 - uMapMode) * (1.0 - uMoonGround) * coarseF,
                             (sf - 0.5) * fineF + (sc - 0.5) * 0.35);
-                        dabs += (st * markStrength - 0.03) * gR;
+                        dabs += (st * markStrength * (massFields && gType == 0.0 ? 0.5 : 1.0) - 0.03) * gR;   // I, J, K: the stipple at half
                         // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
                         // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the painted map; and out where
                         // the tufts end (terrain-shells.js, 20-120 m by level), soft darker blots of tussock shade so the far rough is not a
@@ -7371,6 +7375,14 @@
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
                         float sFade = 1.0 - smoothstep(0.15, 0.6, pxm);
                         tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * markStrength * sFade * rAmt * (1.0 - uMoonGround);
+                    }
+                    // MASS FIELDS (roughPaint i, j, k; terrain-shells.js): the rough as colour masses of 1-3 m with smaller ones inside, three
+                    // flat tones, the same function the tufts colour their roots with. The step is widened to about a pixel (fwidth), so it
+                    // does not shimmer; the small masses go by 30 m, the masses by 110 m. Ordinary rough only, never the minimap or the moon.
+                    if (massFields && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        float md = vTerrCam;
+                        float mn = massNoise(gp, massFine(md));
+                        tc *= massColour(massTone(mn, max(0.012, fwidth(mn) * 0.8)) * massFade(md));
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));

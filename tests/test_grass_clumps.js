@@ -23,7 +23,7 @@ check('terrain and cards share the same world-space field', html.includes('${win
 check('only ordinary rough cards get soft tips', vert.includes('vSoft = softCards && iClass < 0.5') &&
   frag.includes('mix(0.75, 0.15, vSoft)') && frag.includes('mix(0.96, 1.12, a.r)'));
 check('only ordinary rough in play gets quieter marks', html.includes('softGround && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
-  html.includes('st * markStrength - 0.03') && html.includes('0.07 * markStrength + 0.015'));
+  html.includes('st * markStrength * (massFields && gType == 0.0 ? 0.5 : 1.0) - 0.03') && html.includes('0.07 * markStrength + 0.015'));
 check('ordinary painted rough fades into the rendered ground without cutting holes in the canvas',
   frag.includes('float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft)') && frag.includes(', coverage);') &&
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
@@ -79,6 +79,43 @@ check('a shared wind front drives links bend and sheen only with wind', vert.inc
 // the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning across the sight line to it any more
 check('tall grass is not thinned across the sight line to the ball', !vert.includes('vMeadow.yzw') && !frag.includes('length(vMeadow.yzw)') &&
   !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
+
+// I, J, K: the colour-mass comparisons (F is their control), never a default, ordinary rough only
+for (const [search, fields, cards, edges] of [['', false, false, false], ['?roughPaint=f', false, false, false], ['?roughPaint=i', true, false, false],
+    ['?roughPaint=j', true, true, false], ['?roughPaint=k', true, true, true]]) {
+  const window = { location: { search } };
+  const got = vm.runInNewContext(paint + '\n[massFields, massCards, massEdges, fullerGrass]', { window, URLSearchParams });
+  check('colour masses ' + (search || 'default'), got[0] === fields && got[1] === cards && got[2] === edges && got[3] === true &&
+    window.PAINTED_FIELD_GLSL.includes('const bool massFields = ' + fields + ';') && window.PAINTED_FIELD_GLSL.includes('const bool massCards = ' + cards + ';'));
+}
+check('I: the ground and the tufts read the same masses in world metres (one function, in the shared field), ordinary rough in play only',
+  s.includes('float massNoise(vec2 gp, float fine)') && html.includes('massFields && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
+  html.includes('massNoise(gp, massFine(md))') && html.includes('float md = vTerrCam;') && html.includes('vTerrCam = length(mvPosition.xyz);') && html.includes('const massVary = window.ROUGH_MASS_FIELDS === true;') && vert.includes('bool massRough = massFields && painted && iClass < 0.5;') &&
+  vert.includes('massNoise(iBase.xz, massFine(md))'));
+check('J: the rough tufts take the ground colour, without ink or straw', vert.includes('if (massCards && massRough) { vCol = vGround; vMeadow.z = 1.0; }') &&
+  frag.includes('float massC = vMeadow.z;') && /inkW[^;]*\(1\.0 - massC\)/.test(frag));
+check('K: placed by the masses only in the rough sward, the edge row as F', s.includes('else if (massEdges) {') &&
+  s.includes('if (share >= md * ms) continue;'));
+{
+  // the placement's noise is the shader's: the same constants, and the edge share is 1 / 0.6 / 0.2 with about 20 % inside
+  const port = s.slice(s.indexOf('    const f32 = Math.fround;'), s.indexOf('    function clusterNoise(x, z) {'));
+  const m = vm.runInNewContext(port + '\n({ massNoiseJs, massEdgeShare })', {});
+  const consts = ['0.23', '13', '71', '0.62', '7', '1.1', '29', '2.6', '19', '0.72', '0.28', '0.65', '0.35'];
+  const glsl = s.slice(s.indexOf('float massNoise(vec2 gp, float fine)'), s.indexOf('float massTone('));
+  const js = s.slice(s.indexOf('function massNoiseJs('), s.indexOf('// K: where a rough tuft'));
+  check('K: the JavaScript noise has the shader\'s constants', consts.every(c => glsl.includes(c) && js.includes(c)) &&
+    glsl.includes('mat2(0.80, 0.60, -0.60, 0.80)') && glsl.includes('mat2(0.6, -0.8, 0.8, 0.6)') && glsl.includes('mat2(0.28, 0.96, -0.96, 0.28)'));
+  const n = {}; let inRange = true, sum = 0, N = 20000, seed = 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < N; i++) {
+    const x = rnd() * 400 - 200, z = rnd() * 400 - 200, v = m.massNoiseJs(x, z, 1), e = m.massEdgeShare(x, z);
+    if (!(v >= 0 && v <= 1)) inRange = false;
+    n[e] = (n[e] || 0) + 1; sum += e;
+  }
+  const inside = (n[0.2] || 0) / N;
+  check('K: the edge share is 1 / 0.6 / 0.2, about a fifth of the rough inside a mass', inRange && Object.keys(n).length === 3 &&
+    inside > 0.15 && inside < 0.35, { shares: n, avg: (sum / N).toFixed(3) });
+}
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');
