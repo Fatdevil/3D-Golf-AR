@@ -22,7 +22,7 @@
 
 <!-- Hämta vår grymma Fysikmotor! -->
 <script src="i18n.js?v=92"></script>
-<script src="physics.js?v=16"></script>
+<script src="physics.js?v=17"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
 <script src="device-token.js"></script>
@@ -3649,7 +3649,7 @@
                 <div id="actions-popup" style="display:none; position:absolute; bottom:calc(100% + 6px); right:0; background:rgba(15,23,42,0.97); border:1px solid #475569; border-radius:10px; padding:6px; min-width:175px; box-shadow:0 -8px 24px rgba(0,0,0,0.5); z-index:1000;">
                     <button id="btn-mulligan" onclick="takeMulligan(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Free replay (casual)">↺ MULLIGAN</button>
                     <button id="btn-rehit" onclick="takeRehit(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Replay with +1 penalty stroke">↩️ REHIT (+1)</button>
-                    <button id="btn-drop" onclick="takePenaltyDrop(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#3b82f6; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; text-align:left;" title="Drop ball at new position (+1 penalty)">📍 DROP (+1)</button>
+                    <button id="btn-drop" onclick="takePenaltyDrop(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#3b82f6; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; text-align:left;" title="Unplayable ball: replay, back on the line or two club lengths (+1)">🚫 UNPLAYABLE</button>
                 </div>
             </div>
         </div>
@@ -4302,7 +4302,7 @@
                 <button id="penalty-btn-rehit" onclick="penaltyDecisionRehit()" style="flex:1; min-width:140px; padding:14px; background:#f59e0b; color:#0f172a; border:none; border-radius:10px; font-weight:800; font-size:14px; cursor:pointer;">🔄 REHIT</button>
                 <button id="penalty-btn-drop" onclick="penaltyDecisionDrop()" style="flex:1; min-width:140px; padding:14px; background:#3b82f6; color:#fff; border:none; border-radius:10px; font-weight:800; font-size:14px; cursor:pointer;">📍 LATERAL DROP</button>
             </div>
-            <div id="penalty-info" style="color:#64748b; font-size:11px; margin-top:14px;">Rehit: Play from previous position | Drop: Within 2 club lengths of water entry</div>
+            <div id="penalty-info" style="color:#64748b; font-size:11px; margin-top:14px;">Rehit: from the previous spot | Lateral: within 2 club lengths of where the ball crossed into the water | Back on line: behind that point</div>
         </div>
     </div>
 
@@ -4554,8 +4554,8 @@
 <script src="paint-play.js?v=1"></script>   <!-- Färgkriget on the practice range (?game=paint) -->
 <script src="arcade-range-template.js?v=1"></script>
 <script src="arcade-flight-cam.js?v=2"></script>
-<script src="arcade-relief.js?v=2"></script>
-<script src="arcade-rules.js?v=3"></script>
+<script src="arcade-relief.js?v=3"></script>
+<script src="arcade-rules.js?v=4"></script>
 <script>
 
     const scene = new THREE.Scene();
@@ -11505,6 +11505,7 @@
         switchTurnTo(startPlayerIdx);
     }
     
+    window.switchTurnTo = function (idx) { switchTurnTo(idx); };   // arcade-rules.js: a Rehit or Mulligan puts the player up again as at any turn
     function switchTurnTo(idx) {
         if(idx === -1) {
             nextHole(); 
@@ -11534,9 +11535,11 @@
                 window.ballMesh.position.y = window.getTerrainHeight(p.lie.x, p.lie.z) + 0.0213 - tallSink;
             } else if(lieType === 'ROUGH' || lieType === 'SEMI-ROUGH') {
                 // Sink ball: ROUGH = 60% buried, SEMI-ROUGH = 30% buried
+                // counted from the ground too, so a ball put back on a sunk spot (Rehit, Mulligan, out of bounds) does not sink again
                 let sinkFactor = (lieType === 'SEMI-ROUGH') ? 0.3 : 0.6;
                 let ballRadius = 0.0213;
-                window.ballMesh.position.y -= ballRadius * sinkFactor;
+                let ground = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight(p.lie.x, p.lie.z) : p.lie.y - ballRadius;
+                window.ballMesh.position.y = ground + ballRadius - ballRadius * sinkFactor;
             }
         }
         
@@ -18452,60 +18455,43 @@ window.triggerExplosion = function(x, y, z) {
                         let landSurf = localGetTerrainAt(window.ballMesh.position.x, -window.ballMesh.position.z);
                         
                         // === WATER HAZARD & OB AUTO-DETECTION ===
+                        // where the ball came to rest (physics.js sets finalTerrainType to WATER / OB from the rest; a ball outside the map is
+                        // OB by localGetTerrainAt). The +1 is counted now; the relief is chosen in arcade-rules.js (showPenaltyDecision).
                         let finalTerrain = flightData && flightData.metrics ? flightData.metrics.finalTerrainType : (landSurf ? landSurf.type : 'FAIRWAY');
-                        if (finalTerrain === 'WATER' || (landSurf && landSurf.type === 'WATER')) {
+                        let penaltyType = (finalTerrain === 'WATER' || (landSurf && landSurf.type === 'WATER')) ? 'WATER'
+                            : ((finalTerrain === 'OB' || (landSurf && landSurf.type === 'OB')) ? 'OB' : null);
+                        if (penaltyType) {
                             let p = window.players[window.activePlayerIndex];
                             p.penaltyStrokes++;
-                            
-                            // === AUDIO: Splash sound ===
-                            if (window.AudioEngine && window.AudioEngine.playSplash) window.AudioEngine.playSplash();
-                            
                             document.getElementById('hud-play-strokes').innerText = p.strokes + p.penaltyStrokes;
-                            
-                            // Where the ball last crossed the edge of the water: walk the flight back from where it ended until it is over dry ground
-                            // (a ball that flew over the edge counts as having crossed it there). path points are in physics order (x, forward y, height).
-                            let entryPoint = null;
-                            if (flightData && flightData.path && flightData.path.length) {
-                                const path = flightData.path;
-                                for (let fi = path.length - 1; fi >= 0; fi -= 2) {
-                                    let fp = path[fi];
-                                    let fSurf = localGetTerrainAt(fp.x, fp.y);
-                                    if (fSurf && fSurf.type !== 'WATER') { entryPoint = {x: fp.x, y: fSurf.z, z: -fp.y}; break; }
-                                }
+                            if (penaltyType === 'WATER' && window.AudioEngine && window.AudioEngine.playSplash) window.AudioEngine.playSplash();
+
+                            // where the ball last crossed into the water / out of bounds (a ball that flew over the edge crossed it there)
+                            let entryPoint = window.lastPointOutside ? window.lastPointOutside(flightData && flightData.path, penaltyType) : null;
+                            // the previous spot (the position before this shot)
+                            let prevLie = p.prevPos || p.lie || p.teePosition;
+                            window._penaltyType = penaltyType;
+                            window._penaltyPlayer = p;
+                            window._penaltyEntryPoint = entryPoint || (penaltyType === 'WATER' ? prevLie : null);
+                            window._penaltyPrevLie = prevLie;
+                            isFlying = false;
+
+                            // a tournament plays out of bounds as stroke and distance only (no Local Rule E-5): no choice to make
+                            if (penaltyType === 'OB' && window.matchSettings && window.matchSettings.tournamentMode) {
+                                p.penaltyResolved = true;   // the relief is taken: no Rehit button on top of it (arcade-rules.js)
+                                window.ballMesh.position.set(prevLie.x, prevLie.y, prevLie.z);
+                                window.ballPos.x = prevLie.x;
+                                window.ballPos.y = prevLie.y;
+                                window.ballPos.z = prevLie.z;
+                                let pop = document.getElementById('score-popup');
+                                pop.innerText = '🔴 OUT OF BOUNDS — Stroke & Distance (+1)';
+                                pop.style.color = '#ef4444';
+                                pop.style.opacity = '1';
+                                pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
+                                window.nextTurnTimeout = setTimeout(() => { pop.style.opacity = '0'; evaluateNextTurn(); }, 2500);
+                                return;
                             }
-                            if (!entryPoint) entryPoint = p.teePosition || p.lie;
-                            window._penaltyEntryPoint = entryPoint;
-                            // BUG-H02 FIX: Use prevPos (position before this shot) as primary fallback
-                            window._penaltyPrevLie = p.prevPos || p.teePosition || p.lie;
-                            
-                            // Show penalty decision UI
-                            window.showPenaltyDecision('WATER');
-                            isFlying = false;
-                            return;
-                        }
-                        
-                        if (finalTerrain === 'OB' || (landSurf && landSurf.type === 'OB')) {
-                            let p = window.players[window.activePlayerIndex];
-                            p.penaltyStrokes++;
-                            
-                            // OB = Stroke & Distance — always rehit from previous
-                            // BUG-C02 FIX: Use prevPos (position before this shot), not teePosition
-                            let prevLie = p.prevPos || p.teePosition || p.lie;
-                            p.penaltyResolved = true;   // the relief is taken: no Rehit button on top of it (arcade-rules.js)
-                            window.ballMesh.position.set(prevLie.x, prevLie.y, prevLie.z);
-                            window.ballPos.x = prevLie.x;
-                            window.ballPos.y = prevLie.y;
-                            window.ballPos.z = prevLie.z;
-                            
-                            let pop = document.getElementById('score-popup');
-                            pop.innerText = '🔴 OUT OF BOUNDS — Stroke & Distance (+1)';
-                            pop.style.color = '#ef4444';
-                            pop.style.opacity = '1';
-                            pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
-                            
-                            document.getElementById('hud-play-strokes').innerText = p.strokes + p.penaltyStrokes;
-                            window.nextTurnTimeout = setTimeout(() => { pop.style.opacity = '0'; evaluateNextTurn(); }, 2500);
-                            isFlying = false;
+                            window.showPenaltyDecision(penaltyType);
                             return;
                         }
                         
