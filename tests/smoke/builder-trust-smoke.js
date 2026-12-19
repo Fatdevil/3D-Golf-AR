@@ -66,6 +66,7 @@ function check(name, ok, detail) {
 
 async function setupContext(browser, opts) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' }, opts || {}));
+  ctx.setDefaultTimeout(90000);   // CI draws in software: a click can take more than the 30 s default (as in builder-ui-smoke.js)
   await ctx.addInitScript(function () {
     try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_os_lang', 'sv'); localStorage.setItem('golf_builder_tips_seen', '1'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {}
   });

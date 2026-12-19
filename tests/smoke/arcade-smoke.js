@@ -20,6 +20,9 @@ if (SMOKE_PART && ['1', '2'].indexOf(SMOKE_PART) < 0) { console.error('SMOKE_PAR
 function runsPart(n) { return !SMOKE_PART || SMOKE_PART === String(n); }
 // A new course over a draft an earlier step edited asks first (draft-guard.js): each part here starts afresh, so it throws the draft away.
 // Waits until the new course has been read. (The guard itself: builder-trust-smoke.js.)
+// CI draws the 3D scene in software: a frame can take seconds, and a click waits for the button to stand still over two frames, so
+// Playwright's 30 s default ran out on the kept draft's button. Slow, not wrong (as in builder-ui-smoke.js).
+const SLOW_MS = 90000;
 async function newCourseLoaded(p) {
   await p.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null, { timeout: 120000 });
   if (await p.$('#draft-guard')) await p.click('#draft-guard-drop');
@@ -82,6 +85,7 @@ function serve() {
   classicRough(browser);
   console.log('rough: ' + (ROUGH_FORCE || 'per level'));
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+  ctx.setDefaultTimeout(SLOW_MS);
   // a recogniser the test can talk to: the real one needs a microphone
   await ctx.addInitScript(function () {
     // the automatic graphics level is off here (the software renderer is slow: it would lower the picture under the other checks);
@@ -1637,6 +1641,7 @@ function serve() {
     await browser.close(); // and the pages below get a browser of their own (a clean profile: the stored draft is theirs alone)
     browser = classicRough(await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }));
     const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+    ctx2.setDefaultTimeout(SLOW_MS);
     await ctx2.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) { /* storage blocked */ } });
     await ctx2.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
       const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
@@ -2086,6 +2091,7 @@ function serve() {
   let undoStep = 'start';
   try {
     const ctxU = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+    ctxU.setDefaultTimeout(SLOW_MS);
     await ctxU.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) { /* storage blocked */ } });
     await ctxU.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
       const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
@@ -2307,6 +2313,7 @@ function serve() {
   let rangeStep = 'start';
   try {
     const ctx3 = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+    ctx3.setDefaultTimeout(SLOW_MS);
     await ctx3.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); } catch (e) { /* storage blocked */ } });
     await ctx3.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
       const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
