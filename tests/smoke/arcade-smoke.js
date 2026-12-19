@@ -2210,6 +2210,7 @@ function serve() {
     // belt's shadow threw in every frame and the rest of the picture was not drawn. Here: far trees on the plate drawn as cards first,
     // then the belt grows (and again, as the automatic graphics level does), and no frame throws.
     undoStep = 'belt shadows after plate shadows';
+    await pu.close();   // done with it: left open, its render loop slows the pages below (the click past the kept draft timed out in CI)
     const pb = await ctxU.newPage();
     const beltErrors = [];
     pb.on('pageerror', function (e) { beltErrors.push(e.message.slice(0, 120)); });
