@@ -51,7 +51,7 @@
             const lvl = typeof sh.cardLevel === 'function' ? sh.cardLevel() : '?';
             const t = sh.cardTune || {}, pc = function (v) { return Math.round((v === undefined ? 1 : v) * 100); };
             const cl = function (k, c) { return k + ' ' + pc(c && c.amount) + '%/h' + pc(c && c.height) + '%'; };
-            cards = lvl + ' ' + cl('R', t.rough) + ' ' + cl('D', t.deep) + ' semi ' + onOff(sh.cardSemi !== false) + ' (' + n + (sv() ? ' tuvor)' : ' tufts)');
+            cards = lvl + ' ' + cl('R', t.rough) + ' ' + cl('D', t.deep) + ' ' + cl('F', t.links) + ' semi ' + onOff(sh.cardSemi !== false) + ' (' + n + (sv() ? ' tuvor)' : ' tufts)');
         }
         const fl = sh.flowersOn ? (typeof sh.flowerCount === 'function' ? sh.flowerCount() : 0) + (sv() ? ' st' : '') : onOff(false);
         return (sv() ? 'gräs ' : 'grass ') + cards + (sv() ? ' · blommor ' : ' · flowers ') + fl;

@@ -62,7 +62,7 @@ check('G: the near layer and its deep and fescue tufts fade round the ball or th
   vert.includes('uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase)') &&
   vert.includes('(uTurfC.z > 0.5 ? uTurfC.w : 1.0)') && vert.includes('(turfPatch ? iParam.w - 2.0 : iParam.w)'));
 check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
-check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5);') &&
+check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5) && amt[c] > 0;') &&
   s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
 check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes("if (turfPatch && uBallT.z > 0.5) h *= smoothstep(${strongTurf ? '0.06, 0.28' : '0.08, 0.35'}, distance(iBase.xz, uBallT.xy));") &&
   s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));

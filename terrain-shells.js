@@ -250,7 +250,7 @@
         uniform vec3 uLinksCol;     // the links fescue (linksColor)
         uniform float uWorld;
         uniform float uCells;
-        uniform vec3 uCardH;      // the player's height for the 2D grass per class: rough, deep rough, semi-rough (1 = the shell heights)
+        uniform vec4 uCardH;      // the course's height for the 2D grass per class: rough, deep rough, semi-rough, links fescue (1 = the class heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         uniform float uToonWorld;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
@@ -302,7 +302,7 @@
             vec2 clTo = clC - iBase.xz;
             float clR = sqrt(clD);
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
-            float h = iParam.x * (iClass < 0.5 ? uCardH.x : ((iClass < 1.5 || iClass > 3.5) ? uCardH.y : uCardH.z)) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // the fescue takes the deep rough's slider                     // t: 0 at the root, 1 at the top of the card
+            float h = iParam.x * (iClass < 0.5 ? uCardH.x : (iClass < 1.5 ? uCardH.y : (iClass > 3.5 ? uCardH.w : uCardH.z))) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // t: 0 at the root, 1 at the top of the card
             if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
             // The near layer is rooted in world space. Shrink the same tuft as it leaves
             // the inner circle, before its tile is recycled. Keep the shot line open.
@@ -576,15 +576,16 @@
         ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
     const CARD_CHUNK = 16;       // metres
-    // the 2D grass's own sliders, per class (rough, deep rough): amount 0-600 % of the quality's density (0 = none on that class),
-    // height 25-300 % of the shell heights. Semi-rough is on or off and then takes the rough's.
+    // the 2D grass's own sliders, per class (rough, deep rough, links fescue): amount 0-600 % of the quality's density (0 = none on that class),
+    // height 25-300 % of the class heights (the menu stops at 200 % for deep rough and fescue, where more hides the view from the shot
+    // camera; a course saved higher keeps its height). Semi-rough is on or off and then takes the rough's.
     const CARD_AMOUNT_MIN = 0, CARD_AMOUNT_MAX = 6, CARD_HEIGHT_MIN = 0.25, CARD_HEIGHT_MAX = 3;
     const CARD_QUALITIES = ['AUTO', 'LOW', 'MED', 'HIGH'];
     // The course sets the amount (saved with it); at the LOW and MED levels (a phone, a slow machine, the automatic graphics stepping
     // down) the densest class is drawn at most this much, the others scaled with it so the course keeps its proportions
     const AMOUNT_CAP_LOW = 2;
     function amountScale(level, maxAmount) { return (level === 'LOW' || level === 'MED') && maxAmount > AMOUNT_CAP_LOW ? AMOUNT_CAP_LOW / maxAmount : 1; }
-    const CARD_CLASSES = ['rough', 'deep'];
+    const CARD_CLASSES = ['rough', 'deep', 'links'];   // links: the links fescue (its own since 2026-12-19; before, the deep rough's)
     function clampCardAmount(a) { a = parseFloat(a); return isFinite(a) ? Math.min(CARD_AMOUNT_MAX, Math.max(CARD_AMOUNT_MIN, a)) : 1; }
     function clampCardHeight(h) { h = parseFloat(h); return isFinite(h) ? Math.min(CARD_HEIGHT_MAX, Math.max(CARD_HEIGHT_MIN, h)) : 1; }
     const CARD_CELLS = 6;        // tuft variants in the atlas
@@ -597,8 +598,8 @@
     // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12); class 5, the links fescue
     // (its own surface, 2026-12): the airy tussocks (4), now and then one gone to seed (5)
     const CARD_CLASS_CELLS = [[0], [0, 2, 0, 0, 2, 0], [1, 1, 0, 0, 1, 0, 0, 3], [2], [1, 1, 3, 0], [4, 4, 4, 4, 5, 4, 4, 4]];
-    const LINKS_DENSITY = 1.1;    // x the deep rough's amount slider: airier than the deep rough
-    const LINKS_HEIGHT = 0.95;    // x the deep rough's height
+    const LINKS_DENSITY = 1.1;    // x the fescue's amount slider: airier than the deep rough (CARD_CLASS_DENSITY)
+    const LINKS_HEIGHT = 0.95;    // x the deep rough's base height (the fescue's slider scales it)
     // LINKS FESCUE per world: the straw colour and how dry the fescue's tussocks are (0: all its own colour)
     const FESCUE_LINKS = {
         GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85], WINTER: ['#d8cfae', 0.6], SNOW: ['#d8cfae', 0.6],
@@ -905,7 +906,7 @@
             } catch (e) { /* storage blocked: stays on */ }
             this.cardsOn = cardFlag !== '0';
             // the 2D grass's own amount (x the level's density) and height (x the class heights below) per class, and semi-rough on / off
-            this.cardTune = { rough: { amount: 1, height: 1 }, deep: { amount: 1, height: 1 } };
+            this.cardTune = { rough: { amount: 1, height: 1 }, deep: { amount: 1, height: 1 }, links: { amount: 1, height: 1 } };
             this.cardSemi = true;
             this.roughStyle = 'sward';
             try {
@@ -1044,7 +1045,7 @@
             return !this._classStale;
         }
 
-        // The 2D grass's own amount or height for a class ('rough' or 'deep'; the grass menu's sliders). The height is a uniform (live,
+        // The 2D grass's own amount or height for a class ('rough', 'deep' or 'links', the links fescue; the grass menu's sliders). The height is a uniform (live,
         // nothing rebuilt); a new amount drops the chunks and they are built again around the camera (two per frame).
         setCardTuning(cls, kind, value) {
             const t = this.cardTune[cls];
@@ -1062,18 +1063,21 @@
             return {
                 rough: { amount: this.cardTune.rough.amount, height: this.cardTune.rough.height },
                 deep: { amount: this.cardTune.deep.amount, height: this.cardTune.deep.height },
+                links: { amount: this.cardTune.links.amount, height: this.cardTune.links.height },
                 semi: this.cardSemi,
                 flowerAmount: this.flowerAmount,
                 flowerSize: this.flowerSize
             };
         }
-        // a look to apply; anything missing (an older course) takes the default
+        // a look to apply; anything missing (an older course) takes the default, but the links fescue takes the deep rough's: a course
+        // saved before the fescue had its own sliders was drawn with them, so it looks as it did
         setCourseLook(look) {
             const l = look && typeof look === 'object' ? look : {};
             for (const c of CARD_CLASSES) {
                 const t = l[c] && typeof l[c] === 'object' ? l[c] : {};
-                this.setCardTuning(c, 'amount', isFinite(parseFloat(t.amount)) ? t.amount : 1);
-                this.setCardTuning(c, 'height', isFinite(parseFloat(t.height)) ? t.height : 1);
+                const d = c === 'links' ? this.cardTune.deep : { amount: 1, height: 1 };   // (deep is set before links)
+                this.setCardTuning(c, 'amount', isFinite(parseFloat(t.amount)) ? t.amount : d.amount);
+                this.setCardTuning(c, 'height', isFinite(parseFloat(t.height)) ? t.height : d.height);
             }
             this.setCardSemi(l.semi !== false);
             this.setFlowerTuning('amount', isFinite(parseFloat(l.flowerAmount)) ? l.flowerAmount : 1);
@@ -1185,7 +1189,7 @@
             return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density * this.cardAmountScale() };
         }
         // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
-        cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount)); }
+        cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount, this.cardTune.links.amount)); }
         flowerAmountScale() { return amountScale(this.flowerLevel(), this.flowerAmount); }
 
         // The placed rocks that reach into a square (x0, z0, size): [x, z, r * r] each, r their hard footprint (the ball's cylinder or
@@ -1221,7 +1225,7 @@
             const r = this.cardTune.rough.amount, D = CARD_CLASS_DENSITY, sward = this.roughStyle === 'sward', RS = roughFor(this.cardLevel());
             // The near layer only fills ordinary rough. The normal grid owns the edges and taller clumps.
             const wasteA = this._wasteOn ? r * WASTE_DENSITY * wasteGrassDensity(window.ACTIVE_BIOME) : 0;
-            const linksA = this.cardTune.deep.amount * LINKS_DENSITY;   // the links fescue: the deep rough's amount slider
+            const linksA = this.cardTune.links.amount * LINKS_DENSITY;   // the links fescue: its own amount slider
             const amt = sward ? [0, r * Math.max(LIP_DENSITY, CLUSTER_DENSITY), this.cardTune.deep.amount * D[2], 0, wasteA, linksA]
                               : [0, r * D[1], this.cardTune.deep.amount * D[2], this.cardSemi ? r * D[3] : 0, wasteA, linksA];
             if (/MOON/.test(String(window.ACTIVE_BIOME || ''))) amt.fill(0);   // no grass grows on the moon (its ground is rock and dust)
@@ -1257,7 +1261,7 @@
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
                 // G: the patch round the ball also thickens the deep rough and the fescue, with fewer and lower tufts of their own class
-                const patchTall = near && ballTurf && (c === 2 || c === 5);
+                const patchTall = near && ballTurf && (c === 2 || c === 5) && amt[c] > 0;   // (none on a class whose amount is 0)
                 if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= TURF_TALL_SHARE) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
                 let lip = false, fill = near;
                 if (c === 4) {
@@ -1337,7 +1341,7 @@
                 }
                 this._cardMat = new THREE.ShaderMaterial({
                     uniforms: {
-                        uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector3(1, 1, 1) },
+                        uAtlas: { value: this._tuftTex || this._cardAtlas }, uCells: { value: CARD_CELLS }, uWorld: { value: window.TERRAIN_SIZE || 600 }, uCardH: { value: new THREE.Vector4(1, 1, 1, 1) },
                         uWaterMap: { value: this._dummyWaterTex }, uShoreCut: shoreCutUniform(), uMaxDist: { value: preset.radius },
                         uGroundMap: { value: window.mapTex || this._dummyWaterTex },
                         uRoughCol: { value: this._roughCol.clone() }, uDeepCol: { value: this._deepCol.clone() }, uSemiCol: { value: this._semiCol.clone() },
@@ -1374,7 +1378,7 @@
             let grow = this._turfRest ? Math.min(1, (nowS - this._turfRest.t) / TURF_GROW_S) : 1;
             if (typeof window.__turfGrowAt === 'number') grow = window.__turfGrowAt;   // the reference shots: a growth caught mid-way
             u.uTurfC.value.set(atBall ? bm.position.x : 0, atBall ? bm.position.z : 0, atBall ? 1 : 0, grow * grow * (3 - 2 * grow));
-            u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height);
+            u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height, this.cardTune.links.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);
             u.uWasteCol.value.copy(this._wasteCol); u.uWasteGround.value.copy(this._wasteGround); u.uLinksCol.value.copy(this._linksCol);
