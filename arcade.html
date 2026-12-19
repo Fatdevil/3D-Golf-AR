@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=92"></script>
+<script src="i18n.js?v=93"></script>
 <script src="physics.js?v=16"></script>
 <script src="hitbox-fit.js?v=1"></script>
 <script src="prop-collision.js?v=3"></script>
@@ -41,8 +41,8 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=91"></script>
-<script src="arcade-perf-hud.js?v=5"></script>
+<script src="terrain-shells.js?v=92"></script>
+<script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
 <script src="arcade-scene-engine.js?v=24"></script>
@@ -1833,6 +1833,7 @@
                         <button id="sp-ob" onclick="setSmartPaintSurface('ob')" class="sp-btn" style="background:#ef4444; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_ob">OB</button>
                     </div>
                     <button type="button" id="sp-water-link" class="sp-water-link" onclick="setTool('WATER')" data-i18n="paint_water_link">Vatten? Använd verktyget Vatten →</button>
+                    <button type="button" id="sp-grass-link" class="sp-water-link" style="display:none;" onclick="openGrassHeight(window._smartPaintSurface)" data-i18n="paint_grass_link">Gräsets höjd och mängd →</button>
                     <div style="background:#1e293b; padding:5px 8px; border-radius:6px; margin-bottom:4px;">
                         <div style="display:flex; align-items:center; gap:6px;">
                             <span style="color:#94a3b8; font-size:8px; font-weight:bold; text-transform:uppercase;" data-i18n="sb_custom">Custom:</span>
@@ -2033,8 +2034,10 @@
             <div data-i18n="env_grass_course_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.</div>
             <div id="env-grass-device-note" style="display:none; font-size:9px; color:#fbbf24; line-height:1.4;"><span data-i18n="env_grass_device_off">Grästuvor eller blommor är av på den här enheten.</span> <button type="button" onclick="openGraphicsPanel()" data-i18n="env_grass_device_open" style="background:none; border:none; color:#38bdf8; font-size:9px; padding:0; cursor:pointer; text-decoration:underline;">Slå på under ☰ → Grafik</button></div>
             <div data-i18n="env_grass_cap_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Med låg eller medel grafiknivå (t.ex. en mobil) ritas högst 200 %, i samma proportioner.</div>
+            <div data-i18n="env_grass_height_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Höjden och mängden ändrar bara utseendet. Slaget och rullen följer underlaget.</div>
             <div id="grass-cards-tuning">
-                <!-- per class: rough and deep rough each their own amount (0-600 %, 0 = none) and height (25-300 %); semi-rough on / off, then as the rough -->
+                <!-- per class: rough, deep rough and fescue each their own amount (0-600 %, 0 = none) and height (rough 25-300 %, the tall ones
+                     25-200 %: more hides the view from the shot camera; a course saved higher keeps it, syncGrassExtraUI); semi-rough on / off, then as the rough -->
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><span data-i18n="env_grass_cards_rough_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: mängd</span><span id="grass-cards-rough-amount-val" class="field-val">100%</span></div>
                         <input type="range" id="grass-cards-rough-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('rough', 'amount', this.value, false)" onchange="setGrassCardTuning('rough', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_rough_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Rough: höjd</span><span id="grass-cards-rough-height-val" class="field-val">100%</span></div>
@@ -2042,7 +2045,11 @@
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: mängd</span><span id="grass-cards-deep-amount-val" class="field-val">100%</span></div>
                         <input type="range" id="grass-cards-deep-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('deep', 'amount', this.value, false)" onchange="setGrassCardTuning('deep', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_deep_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Deep rough: höjd</span><span id="grass-cards-deep-height-val" class="field-val">100%</span></div>
-                        <input type="range" id="grass-cards-deep-height" min="0.25" max="3" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <input type="range" id="grass-cards-deep-height" min="0.25" max="2" step="0.05" value="1" oninput="setGrassCardTuning('deep', 'height', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_links_amount" style="color:#94a3b8; font-size:9px; font-weight:bold;">Fescue: mängd</span><span id="grass-cards-links-amount-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-links-amount" min="0" max="6" step="0.25" value="1" oninput="setGrassCardTuning('links', 'amount', this.value, false)" onchange="setGrassCardTuning('links', 'amount', this.value, true)" style="width:100%; cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:6px;"><span data-i18n="env_grass_cards_links_height" style="color:#94a3b8; font-size:9px; font-weight:bold;">Fescue: höjd</span><span id="grass-cards-links-height-val" class="field-val">100%</span></div>
+                        <input type="range" id="grass-cards-links-height" min="0.25" max="2" step="0.05" value="1" oninput="setGrassCardTuning('links', 'height', this.value, true)" style="width:100%; cursor:pointer;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:2px; margin-top:8px;"><span data-i18n="env_grass_cards_semi" style="color:#94a3b8; font-size:9px; font-weight:bold;">Semi-rough (som rough)</span></div>
                         <div class="seg"><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-0" data-i18n="env_grass_opt_off" onclick="setGrassCardSemi(false)">Av</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-cards-semi-1" data-i18n="env_grass_opt_on" onclick="setGrassCardSemi(true)">På</button></div>
             </div>
@@ -3326,9 +3333,11 @@
                 const b = document.getElementById('grass-cq-' + q); if (!b) return;
                 window.segPress(b, sh.cardQuality === q);
             });
-            if (sh.cardTune) ['rough', 'deep'].forEach(function(c) {
+            if (sh.cardTune) ['rough', 'deep', 'links'].forEach(function(c) {
                 ['amount', 'height'].forEach(function(k) {
                     const v = sh.cardTune[c][k], el = document.getElementById('grass-cards-' + c + '-' + k), val = document.getElementById('grass-cards-' + c + '-' + k + '-val');
+                    // a course saved above the slider's end (deep rough and fescue: 200 %) keeps its height: the slider reaches up to it
+                    if (el && k === 'height' && c !== 'rough' && typeof v === 'number') el.max = String(Math.max(2, v));
                     if (el && typeof v === 'number') { el.value = String(v); if (val) val.textContent = Math.round(v * 100) + '%'; }
                 });
             });
@@ -3362,7 +3371,7 @@
             if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse();
         };
 
-        // The 2D grass's amount and height sliders per class ('rough', 'deep'): the label follows the slider; apply = false only updates the
+        // The 2D grass's amount and height sliders per class ('rough', 'deep', 'links' = the fescue): the label follows the slider; apply = false only updates the
         // label (the amount is applied when the slider is let go, as it rebuilds the tufts). The course's look: saved with the course.
         // The automatic graphics level's cap (arcade-auto-quality.js): the highest level of the painted tufts (null: none). Not stored:
         // the player's own level is drawn again when the cap is lifted.
@@ -3377,6 +3386,14 @@
             sh.setCardQuality(q);
             try { localStorage.setItem('golf_grass_cards_q', sh.cardQuality); } catch (e) { /* storage blocked: not remembered */ }
             window.syncGrassExtraUI();
+        };
+
+        // Måla yta → Deep rough / Fescue: open Miljö → Gräs & blommor at that grass's height slider
+        window.openGrassHeight = function(surface) {
+            const cls = surface === 'links' ? 'links' : 'deep';
+            window.selectEnvCategory('GRASS');
+            const el = document.getElementById('grass-cards-' + cls + '-height');
+            if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
         };
 
         window.setGrassCardTuning = function(cls, kind, v, apply) {
@@ -19547,6 +19564,8 @@ window.triggerExplosion = function(x, y, z) {
 
         function setSmartPaintSurface(surface) {
             window._smartPaintSurface = surface;
+            var grassLink = document.getElementById('sp-grass-link');   // the tall grasses: a link to their height and amount
+            if (grassLink) grassLink.style.display = (surface === 'fescue' || surface === 'links') ? 'block' : 'none';
             var cfg = window.CURRENT_BIOME_CONFIG || {};
             var customEl = document.getElementById('sp-custom-color');
             var customColor = (customEl && customEl.value) ? customEl.value : '#79b84f';
