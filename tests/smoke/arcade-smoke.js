@@ -1940,7 +1940,7 @@ function serve() {
       window.setGrassCardTuning('deep', 'height', '2.4', true);
       sh.update(3, cam);
       const u = sh._cardMat && sh._cardMat.uniforms.uCardH.value;
-      out.uniform = !!u && Math.abs(u.x - 0.6) < 1e-9 && Math.abs(u.y - 2.4) < 1e-9 && Math.abs(u.z - 0.6) < 1e-9;
+      out.uniform = !!u && Math.abs(u.x - 0.6) < 1e-9 && Math.abs(u.y - 2.4) < 1e-9 && Math.abs(u.z - 0.6) < 1e-9 && Math.abs(u.w - 1) < 1e-9;   // the fescue (w) has its own slider, untouched here
       out.noRebuild = JSON.stringify(perClass()) === JSON.stringify(n2);
       // the course's look: saved with the course (the course is marked edited), not on the device
       const look = sh.courseLook();
