@@ -5,13 +5,15 @@ on:
     paths:
       - terrain-shells.js
       - tools/reference-hole/shoot.js
+      - arcade.html
+      - grass/**
       - .github/workflows/rough-paint.yml
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   compare:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-fescue-shadows'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-fescue-shadows' || github.head_ref == 'codex/painted-rough-af'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -27,18 +29,19 @@ jobs:
           node-version: 22
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
-      - name: Compare F and G across rough, deep rough and a temporary links patch
+      # the default against AG (roughPaint=ag): the photos, and the deep rough measured against the rough from above (roughTop,
+      # deepTop: shoot.js fails when the deep rough is not at least 8 % darker)
+      - name: Compare the default and AG across rough, deep rough and a temporary links patch
         env:
           REF: REFHOLE2
-          VIEWS: roughEdge,roughBall,roughOak,deepBall,deepFar,deepSide,deepLand,linksBall,linksGust,linksFar
+          VIEWS: roughEdge,roughBall,roughOak,deepBall,deepFar,deepSide,deepLand,linksBall,linksGust,linksFar,roughTop,deepTop
           ROUGH_LEVEL: ${{ matrix.level }}
           ROUGH_VIEWS: '1'
           SHOTS_ONLY: '1'
           LOCK_SKY: '1'
         run: |
-          for variant in f g; do
-            node tools/reference-hole/shoot.js photos "$variant" "&roughPaint=$variant"
-          done
+          node tools/reference-hole/shoot.js photos default ""
+          node tools/reference-hole/shoot.js photos ag "&roughPaint=ag"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
