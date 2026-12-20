@@ -117,10 +117,14 @@ check('en droppning kan avbrytas (knapp), och då går man tillbaka till valet',
 check('vatten: spela om, sidodroppning och bakåt på linjen', /penalty-btn-rehit/.test(rules) && /penalty-btn-drop/.test(rules) && /penalty-btn-line/.test(rules));
 check('OB: E-5 (+2) utom i turnering, och i turnering slag och distans direkt', /penalty-btn-e5/.test(rules) && /tournamentMode/.test(rules) && /penaltyType === 'OB' && window\.matchSettings && window\.matchSettings\.tournamentMode/.test(html));
 check('mulligan och rehit sätter spelaren på tur via switchTurnTo (puttläge, kamera, sikte nollställs) och mulligan stänger plikt-rutan',
-  /window\.switchTurnTo = function/.test(html) && /resumeTurn\(lastIdx\)/.test(rules) && /hideReliefChoice\(\);\s*\/\/ a water/.test(rules));
+  /\n    function switchTurnTo\(idx\)/.test(html) && !/window\.switchTurnTo\s*=/.test(html) && /resumeTurn\(lastIdx\)/.test(rules) && /hideReliefChoice\(\);\s*\/\/ a water/.test(rules));
 check('rehit gäller spelaren som är på tur (hans eget förra slag)', /if \(pu && pu\.prevPos && !pu\.penaltyResolved && !pu\.holedOut\) return up;/.test(rules));
 check('bollen sjunker i rough räknat från marken (inte en gång till efter rehit eller OB)', /window\.ballMesh\.position\.y = ground \+ ballRadius - ballRadius \* sinkFactor;/.test(html));
 check('ingångspunkten i vattnet / ut ur banan letas i varje punkt av banan', /window\.lastPointOutside = function/.test(rules) && /for \(let i = path\.length - 1; i >= 0; i--\)/.test(rules));
+
+check('arcade-rules.js har ett eget scope (en funktion på toppnivå är window-egenskap: window.cancelPendingDrop = ... ersatte funktionen den anropade)',
+  /\(function \(\) \{\s*const BALL_REST/.test(rules) && /\}\)\(\);\s*$/.test(rules));
+check('arcade.html skriver inte över sina egna globala funktioner med en omslagsfunktion av samma namn', !/window\.(switchTurnTo|evaluateNextTurn) = function \(idx\) \{ \1\(/.test(html));
 
 console.log(failed ? '\n' + failed + ' failed' : '\nall passed');
 process.exit(failed ? 1 : 0);

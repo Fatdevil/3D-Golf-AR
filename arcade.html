@@ -11505,7 +11505,7 @@
         switchTurnTo(startPlayerIdx);
     }
     
-    window.switchTurnTo = function (idx) { switchTurnTo(idx); };   // arcade-rules.js: a Rehit or Mulligan puts the player up again as at any turn
+    // switchTurnTo is a top-level function, so window.switchTurnTo too: arcade-rules.js calls it after a Rehit or Mulligan
     function switchTurnTo(idx) {
         if(idx === -1) {
             nextHole(); 

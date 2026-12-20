@@ -10,6 +10,10 @@
     //  bunker, and for +2 the ball is dropped back on the line outside it.
     // ================================================================
 
+    // one scope of its own: a top-level function of a classic script is a property of window, so window.cancelPendingDrop = ... used to
+    // replace the function it called (endless recursion), and helper names here could clash with the page's own
+    (function () {
+
     const BALL_REST = 0.0213;   // the ball's centre over the ground when it lies on it (its radius)
 
     function scorePopup(text, color, ms) {
@@ -438,3 +442,5 @@
         if (actionsContainer) actionsContainer.style.display = any ? 'block' : 'none';
         if (!any && actionsPopup) actionsPopup.classList.remove('open');
     }, 500);
+
+    })();
