@@ -7158,6 +7158,7 @@
             
             ${window.PAINTED_FIELD_GLSL}
             ${window.PAINTED_SEAM_GLSL}
+            ${window.AG_TONE_GLSL}
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
             float mapShort(vec3 c) {
@@ -7403,6 +7404,7 @@
                     }
                     if (meadowV && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5)
                         tc = meadowTone(tc,gp,gType == 6.0,distance(gp,cameraPosition.xz));
+                    if (agMode && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) tc = agTone(tc, gp, gType == 6.0);
                     if (softenSeam && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5)   // the seam (PAINTED_SEAM_GLSL)
                         tc = paintSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp,cameraPosition.xz));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);

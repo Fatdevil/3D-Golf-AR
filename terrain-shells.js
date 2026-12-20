@@ -164,6 +164,34 @@
     const denseFields = coolFields || roughPaint === 'l';
     const edgeFields = denseFields || roughPaint === 'k' || roughPaint === 'fields';
     const matchFields = edgeFields || roughPaint === 'j';
+    // AG (2026-12, a comparison; the default is its control): the default deep rough and links fescue with their own shapes and
+    // tuft counts, only their colour varied in broad patches. Deep rough a little lighter but still darker than the rough, drifting
+    // between a cool blue-green and a warmer green; the fescue's straw in patches of pale yellow, gold and grey-green, with greener
+    // tussocks in its gaps. agTone() is applied by world position to the ground (arcade.html) and to the tufts (CARD_FRAG, at the
+    // tuft's root), so a tuft's foot still melts into its ground. Its own noise: the card fragment shader has no gdNoise.
+    const agTone = roughPaint === 'ag';
+    window.AG_TONE_GLSL = `
+        const bool agMode = ${agTone};
+        float agHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float agNoise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(agHash(i), agHash(i + vec2(1.0, 0.0)), u.x), mix(agHash(i + vec2(0.0, 1.0)), agHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        vec3 agTone(vec3 c, vec2 p, bool straw) {
+            vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+            q += 2.2 * (vec2(agNoise(q * 0.11 + 7.0), agNoise(q * 0.11 + 19.0)) - 0.5);
+            float field = agNoise(q * 0.21) * 0.7 + agNoise(q * 0.53 + 11.0) * 0.3;   // patches of 3-8 m
+            float tuss = agNoise(p * 0.85 + 3.0);                                     // tussocks of about 1 m
+            if (straw) {
+                vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.09, 0.95, 0.72), smoothstep(0.30, 0.46, field));   // grey-green to gold
+                t = mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                              // to pale yellow
+                return c * mix(t, vec3(0.76, 1.00, 0.72), 0.5 * smoothstep(0.62, 0.84, tuss));                // green tussocks
+            }
+            vec3 t = mix(vec3(0.84, 0.99, 1.15), vec3(1.18, 1.12, 0.84), smoothstep(0.34, 0.66, field));      // cool to warm
+            return c * 1.14 * t * (1.0 + 0.10 * (tuss - 0.5));
+        }
+    `;
     const PAINTED_FIELD_GLSL = `
         const bool fullerGrass = ${fullerGrass};
         const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
@@ -200,9 +228,9 @@
             if (${coolFields}) return vec3(0.83,1.055,1.40) + vec3(0.22,0.135,-0.05)*t;
             return vec3(1.0) + vec3(0.23,0.135,-0.035)*t;
         }
-        const bool featherJoin = ${feather};
-        const bool wovenEdge = ${woven};
-        const bool softenSeam = ${edgeTufts};
+        const bool featherJoin = ${feather || agTone};
+        const bool wovenEdge = ${woven || agTone};
+        const bool softenSeam = ${edgeTufts || agTone};
         const bool meadowW = ${meadowW};
         const bool meadowV = ${meadowV};
         vec3 meadowTone(vec3 ground, vec2 p, bool straw, float dist) {
@@ -517,7 +545,7 @@
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
     `;
-    const CARD_FRAG = CLOUD_SHADOW_GLSL + CONTACT_GLSL + `
+    const CARD_FRAG = CLOUD_SHADOW_GLSL + CONTACT_GLSL + window.AG_TONE_GLSL + `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -643,6 +671,7 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
+                if (agMode && vMeadow.x > 1.5) col = agTone(col, vRootW.xz, vMeadow.x > 2.5);   // AG: the ground's own patches
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
