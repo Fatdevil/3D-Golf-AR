@@ -184,7 +184,7 @@
             float field = agNoise(q * 0.21) * 0.7 + agNoise(q * 0.53 + 11.0) * 0.3;   // patches of 3-8 m
             float tuss = agNoise(p * 0.85 + 3.0);                                     // tussocks of about 1 m
             if (straw) {
-                vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.09, 0.95, 0.72), smoothstep(0.30, 0.46, field));   // grey-green to gold
+                vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to gold (not orange)
                 t = mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                              // to pale yellow
                 return c * mix(t, vec3(0.76, 1.00, 0.72), 0.5 * smoothstep(0.62, 0.84, tuss));                // green tussocks
             }
