@@ -130,40 +130,50 @@
     const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
     const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
-    // AG (2026-12, a comparison; the default is its control): the default deep rough and links fescue, with their own shapes and tuft
-    // counts, in broad colour patches. Deep rough a little lighter but still darker than the rough, drifting between a cool blue-green
-    // and a warmer green; the fescue's straw in patches of grey-green, straw gold and pale yellow, with greener tussocks in its gaps.
-    // agTone() is applied by world position to the ground (arcade.html) and to the tufts at their root (CARD_FRAG), so a tuft's foot
-    // still melts into its ground. agSeam() shades the ground's seam between deep rough and fescue (it reads the ground map, so the
-    // ground shader only). Also: the fescue's seed heads as airy panicles (grass/tuft-atlas-ag.webp, tools/grass/panicle_atlas.py) and
-    // the deep rough's tufts lower within 2.6 m of the camera (CARD_VERT). Its own noise: the card fragment shader has no gdNoise.
-    const agTone = roughPaint === 'ag';
-    window.AG_TONE_GLSL = `
-        const bool agMode = ${agTone};
-        float agHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float agNoise(vec2 p) {
+    // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison, #292): the links fescue's straw in broad colour patches of 3-8 m,
+    // grey-green, straw gold and pale yellow (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
+    // tussock is, so this has no tussock layer of its own), and a soft seam on the ground where deep rough meets fescue, near the camera
+    // only. fescueField() is applied by world position to the ground (arcade.html) and to the tufts at their root (CARD_FRAG), so a
+    // tuft's foot still melts into its ground; grassSeam() reads the ground map, so the ground shader only. Its own noise: the card
+    // fragment shader has no gdNoise. The links fescue is never a side of the surround (arcade.html surroundConfig: rough or deep
+    // rough), so nothing is needed past the plate's edge.
+    // AG (?roughPaint=ag, a comparison still open; the default is its control): the deep rough a little lighter (still at least 8 %
+    // darker than the rough, tools/reference-hole/shoot.js) in patches of 3-8 m between a cool blue-green and a warmer green, IN PLACE
+    // of the painted rough's 25-60 m dry and lush patches there (arcade.html PAINTED ROUGH), not on top of them; the surround's deep
+    // rough sides the same, so the plate's edge does not show.
+    const agDeep = roughPaint === 'ag';
+    window.GRASS_PATCH_GLSL = `
+        const bool agDeep = ${agDeep};
+        float gpHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float gpNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
             vec2 u = f * f * (3.0 - 2.0 * f);
-            return mix(mix(agHash(i), agHash(i + vec2(1.0, 0.0)), u.x), mix(agHash(i + vec2(0.0, 1.0)), agHash(i + vec2(1.0, 1.0)), u.x), u.y);
+            return mix(mix(gpHash(i), gpHash(i + vec2(1.0, 0.0)), u.x), mix(gpHash(i + vec2(0.0, 1.0)), gpHash(i + vec2(1.0, 1.0)), u.x), u.y);
         }
-        vec3 agTone(vec3 c, vec2 p, bool straw) {
+        // patches of 3-8 m, round and warped (0..1)
+        float gpField(vec2 p) {
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
-            q += 2.2 * (vec2(agNoise(q * 0.11 + 7.0), agNoise(q * 0.11 + 19.0)) - 0.5);
-            float field = agNoise(q * 0.21) * 0.7 + agNoise(q * 0.53 + 11.0) * 0.3;   // patches of 3-8 m
-            float tuss = agNoise(p * 0.85 + 3.0);                                     // tussocks of about 1 m
-            if (straw) {
-                vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-                t = mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                              // to pale yellow
-                return c * mix(t, vec3(0.76, 1.00, 0.72), 0.5 * smoothstep(0.62, 0.84, tuss));                 // green tussocks
-            }
-            vec3 t = mix(vec3(0.84, 0.99, 1.15), vec3(1.18, 1.12, 0.84), smoothstep(0.34, 0.66, field));      // cool to warm
-            return c * 1.14 * t * (1.0 + 0.10 * (tuss - 0.5));
+            q += 2.2 * (vec2(gpNoise(q * 0.11 + 7.0), gpNoise(q * 0.11 + 19.0)) - 0.5);
+            return gpNoise(q * 0.21) * 0.7 + gpNoise(q * 0.53 + 11.0) * 0.3;
+        }
+        vec3 fescueField(vec3 c, vec2 p) {
+            float field = gpField(p);
+            vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
+            return c * mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+        }
+        // AG only: the deep rough lifted a little (x1.06: without the painted rough's darker lush patches x1.14 made it nearly as light as
+        // the rough, shoot.js deepVsRough 0.97), cool to warm in patches, with a faint 1 m tussock
+        vec3 agDeepTone(vec3 c, vec2 p) {
+            vec3 t = mix(vec3(0.84, 0.99, 1.15), vec3(1.18, 1.12, 0.84), smoothstep(0.34, 0.66, gpField(p)));
+            return c * 1.06 * t * (1.0 + 0.10 * (gpNoise(p * 0.85 + 3.0) - 0.5));
         }
         // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) the ground map holds close by,
-        // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join within 12-22 m
-        vec3 agSeam(vec3 tc, sampler2D tex, vec2 uv, vec2 gp, vec3 otherGrass, float dist) {
+        // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join; faded out from 12 to
+        // 22 m and not looked for beyond (8 reads of the ground map a pixel)
+        vec3 grassSeam(vec3 tc, sampler2D tex, vec2 uv, vec2 gp, vec3 otherGrass, float dist) {
+            if (dist >= 22.0) return tc;
             float edgeMix = 0.0;
-            float reach = 0.20 + 0.40 * agNoise(gp * 1.35 + 9.0);
+            float reach = 0.20 + 0.40 * gpNoise(gp * 1.35 + 9.0);
             for (int k = 0; k < 4; k++) {
                 vec2 axis = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
                 vec2 dd = axis * (reach / 600.0);
@@ -172,7 +182,8 @@
                 edgeMix += 0.38 * (1.0 - smoothstep(0.002, 0.030, dot(closeCol, closeCol)))
                          + 0.16 * (1.0 - smoothstep(0.002, 0.030, dot(farCol, farCol)));
             }
-            vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, agNoise(gp * 1.65)));
+            if (edgeMix <= 0.0) return tc;
+            vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, gpNoise(gp * 1.65)));
             return mix(tc, joinTone, min(0.86, edgeMix * 0.78) * (1.0 - smoothstep(12.0, 22.0, dist)));
         }
     `;
@@ -256,8 +267,6 @@
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : (iClass < 1.5 ? uCardH.y : (iClass > 3.5 ? uCardH.w : uCardH.z))) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // t: 0 at the root, 1 at the top of the card
             if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
-            // AG: the deep rough's tufts lower close to a low camera, so a few blades do not fill the view (from 2.6 m as before)
-            if (${agTone} && uToonWorld > 0.5 && iClass == 1.0) h *= mix(0.5, 1.0, smoothstep(0.7, 2.6, distance(cameraPosition.xz, iBase.xz)));
             // The near layer is rooted in world space. Shrink the same tuft as it leaves
             // the inner circle, before its tile is recycled. Keep the shot line open.
             bool painted = ${meadow} && uToonWorld > 0.5;
@@ -368,7 +377,7 @@
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
     `;
-    const CARD_FRAG = CLOUD_SHADOW_GLSL + CONTACT_GLSL + window.AG_TONE_GLSL + `
+    const CARD_FRAG = CLOUD_SHADOW_GLSL + CONTACT_GLSL + window.GRASS_PATCH_GLSL + `
         uniform sampler2D uAtlas;
         uniform sampler2D uWaterMap;
         uniform float uShoreCut;   // the water picture's red at the shore band's outer edge (arcade-water.js): no tufts inside
@@ -446,7 +455,8 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
-                if (agMode && vMeadow.x > 1.5) col = agTone(col, vRootW.xz, vMeadow.x > 2.5);   // AG: the ground's own patches
+                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);                          // the fescue: its ground's patches
+                else if (agDeep && vMeadow.x > 1.5) col = agDeepTone(col, vRootW.xz);             // AG: the deep rough's
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
@@ -507,8 +517,7 @@
     // the painted tufts (tools/grass/build_tuft_atlas.py): 0 rough tuft, 1 tall deep-rough tuft with straw, 2 low broad blades, 3 seed stalks,
     // 4 the links fescue tussock (hair-fine blades, green and straw), 5 fescue gone to seed (fine stems with open heads).
     // R tone step, G straw accent, B ink outline, A coverage. Until it has loaded (or if it cannot), the code-painted atlas below is used.
-    // AG: the same atlas with the fescue's seed heads as panicles (cells 4 and 5, tools/grass/panicle_atlas.py)
-    const TUFT_URL = agTone ? 'grass/tuft-atlas-ag.webp?v=1' : 'grass/tuft-atlas.webp?v=3';
+    const TUFT_URL = 'grass/tuft-atlas.webp?v=3';
     // per class (1 rough, 2 deep rough, 3 semi-rough): density factor and the tufts it may show
     const CARD_CLASS_DENSITY = [0, 0.8, 1.35, 0.3];
     // seed stalks (3) only now and then in the deep rough: a calmer foreground (the reference hole, 2026-12); class 5, the links fescue

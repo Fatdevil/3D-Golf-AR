@@ -7157,7 +7157,7 @@
             }
             
             ${window.PAINTED_FIELD_GLSL}
-            ${window.AG_TONE_GLSL}   // AG (terrain-shells.js, roughPaint=ag): agTone, agSeam
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField, grassSeam, and AG's agDeepTone (roughPaint=ag)
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
             float mapShort(vec3 c) {
@@ -7376,14 +7376,16 @@
                     //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
+                    // AG (roughPaint=ag): its own patches replace these in the deep rough (agDeepTone below), the brush strokes stay
+                    float rPatch = rAmt * (agDeep && gType == 1.0 ? 0.0 : 1.0);
                     if (rAmt > 0.0) {
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
                         float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                         float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround));
-                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rPatch * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rPatch * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -7398,9 +7400,12 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
-                    if (agMode && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {   // AG: deep rough and fescue in patches, a soft seam
-                        tc = agTone(tc, gp, gType == 6.0);
-                        tc = agSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
+                    // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
+                    // join where deep rough meets fescue near the camera; with AG the deep rough in its own patches. Not on the map or the moon.
+                    if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        if (gType == 6.0) tc = fescueField(tc, gp);
+                        else if (agDeep) tc = agDeepTone(tc, gp);
+                        tc = grassSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
@@ -8153,6 +8158,7 @@
                 return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), u.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
             ${window.CLOUD_SHADOW_GLSL}
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: AG's agDeepTone on the deep rough sides (roughPaint=ag)
             float sOceanW;
         ` + shader.fragmentShader;
         
@@ -8221,14 +8227,17 @@
                  float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
                  float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                  float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry);
-                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush);
+                 // AG (roughPaint=ag): on the deep rough sides (grassSides 0.6) its own patches in place of these, as on the plate
+                 float sDeep = agDeep ? dot(step(vec4(0.5), grassSides) * step(grassSides, vec4(0.7)), vec4(wE, wS, wW, wN)) / sum : 0.0;
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * (1.0 - sDeep));
+                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * (1.0 - sDeep));
                  float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
                  vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                  float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
                  tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * (1.0 - smoothstep(0.15, 0.6, pxm));
                  float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                  tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * (1.15 * 0.83));
+                 if (sDeep > 0.0) tc = mix(tc, agDeepTone(tc, gp), sDeep);
                  diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
              }
              // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's

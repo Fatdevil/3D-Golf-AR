@@ -1,7 +1,6 @@
 """Painted grass tufts for the 2D grass (terrain-shells.js), rendered in Blender.
 
     bvenv/bin/python tools/grass/build_tuft_atlas.py <outdir>
-    HEADS=panicle bvenv/bin/python tools/grass/build_tuft_atlas.py <outdir>     the fescue with panicles: tuft-atlas-ag.webp
 
 Writes tuft-atlas.webp (1536 x 256, six 256 x 256 cells side by side) into outdir. The picture is data, not colour,
 so the game can tint the tufts with the biome's grass colour:
@@ -236,55 +235,6 @@ def fescue_head(B, rnd, rx, h, lean, depth):
         spikelet(B, cx, cz, ang, 0.007, 0.02, depth - 0.001 * j, rnd.choice((0.95, 0.85, 0.7)))
 
 
-
-def hair(B, p0, p1, p2, w, depth, tone):
-    """A hair-fine straw branch along a quadratic curve: one band, and an ink copy just behind."""
-    n = 8
-    pts = [bez(p0, p1, p2, i / n) for i in range(n + 1)]
-    for ink, ww, dy, col in ((False, w, 0.0, (tone, 1.0, 0.0)), (True, w + 0.0035, 0.0004, (0.0, 0.0, 1.0))):
-        for i in range(n):
-            a, c = pts[i], pts[i + 1]
-            dx, dz = c[0] - a[0], c[1] - a[1]
-            L = math.hypot(dx, dz) or 1.0
-            nx, nz = -dz / L * ww / 2, dx / L * ww / 2
-            B.quad([(a[0] - nx, a[1] - nz), (c[0] - nx, c[1] - nz), (c[0] + nx, c[1] + nz), (a[0] + nx, a[1] + nz)], depth + dy, col)
-
-
-def panicle_head(B, rnd, rx, h, lean, depth):
-    """HEADS=panicle (roughPaint=ag, tuft-atlas-ag.webp): a links fescue stem with an open panicle instead of fescue_head's stacked
-    seeds (up close those read as an ear of wheat). The stalk as before, then 3-5 hair-fine branches off its top quarter, splayed
-    and drooping, the lower ones longer, each with 2-3 seeds of a third of the old size on its outer half; two at the nodding tip."""
-    blade(B, rx, h, lean, 0.010, depth, accent=1.0, curve=0.55, n=12, ink=0.004)
-    p0, tip = (rx, -0.04), (rx + lean, h)
-    p1 = (rx + lean * 0.55, h * 0.62)
-    m = rnd.randint(3, 5)
-    up = math.atan2(h, lean)
-    for j in range(m):
-        t = 0.74 + 0.22 * j / max(1, m - 1)
-        x, z = bez(p0, p1, tip, t)
-        x2, z2 = bez(p0, p1, tip, min(1.0, t + 0.01))
-        up = math.atan2(z2 - z, x2 - x)
-        side = 1 if (j + rnd.randint(0, 1)) % 2 else -1
-        ln = (0.05 + 0.05 * (1 - j / max(1, m - 1))) * rnd.uniform(0.8, 1.15)
-        ang = up + side * rnd.uniform(0.45, 0.85)
-        mid = (x + math.cos(ang) * ln * 0.55, z + math.sin(ang) * ln * 0.55)
-        end = (x + math.cos(ang) * ln, z + math.sin(ang) * ln - ln * rnd.uniform(0.25, 0.5))   # droops at the end
-        tone = rnd.choice((0.95, 0.85, 0.72))
-        hair(B, (x, z), mid, end, 0.0042, depth - 0.0006 * (j + 1), tone)
-        for s in range(rnd.randint(2, 3)):
-            u = 0.5 + 0.5 * (s + 1) / 3
-            cx, cz = bez((x, z), mid, end, u)
-            ex, ez = bez((x, z), mid, end, min(1.0, u + 0.02))
-            spikelet(B, cx, cz, math.atan2(ez - cz, ex - cx) - math.pi / 2 + side * 0.3, 0.0038, 0.0100,
-                     depth - 0.0006 * (j + 1) - 0.0002, tone)
-    for s in range(2):
-        cx, cz = bez(p0, p1, tip, 0.985 - 0.02 * s)
-        spikelet(B, cx, cz + 0.004 * s, up + (0.3 if s else -0.3) - math.pi / 2, 0.0038, 0.0100, depth - 0.004, 0.9)
-
-
-# HEADS=panicle: the fescue's heads as panicles, written as tuft-atlas-ag.webp (the other cells unchanged)
-HEADS = os.environ.get('HEADS', 'ear')
-
 def render_fescue(v, B, rnd):
     """The links fescue (cells 4 and 5): many hair-fine blades in a loose, airy tussock, arching and flopping over, more than half
     of them dry straw (the accent, in steps, so a tussock is a mix of green and gold), and fine stems with open seed heads above."""
@@ -310,8 +260,7 @@ def render_fescue(v, B, rnd):
         blade(B, b['x'], b['h'], b['lean'], b['w'], depth, dim=dim, accent=acc, curve=rnd.uniform(0.45, 0.8) if not b['arch'] else rnd.uniform(0.15, 0.3), n=14, ink=0.0045, arch=b['arch'])
     for s in range(v['heads']):
         x = 0.5 + (rnd.random() - 0.5) * 0.45
-        (panicle_head if HEADS == 'panicle' else fescue_head)(B, rnd, x, rnd.uniform(*v['head_h']), (x - 0.5) * 0.7 + (rnd.random() - 0.5) * 0.25,
-                                                              1.04 + s * 0.012)
+        fescue_head(B, rnd, x, rnd.uniform(*v['head_h']), (x - 0.5) * 0.7 + (rnd.random() - 0.5) * 0.25, 1.04 + s * 0.012)
 
 
 VARIANTS = [
@@ -382,7 +331,7 @@ def main():
     a[clear, 0] = 0
     a[clear, 1] = 0
     a[clear, 2] = 255
-    Image.fromarray(a, 'RGBA').save(os.path.join(out, 'tuft-atlas-ag.webp' if HEADS == 'panicle' else 'tuft-atlas.webp'), lossless=True, exact=True, method=6)
+    Image.fromarray(a, 'RGBA').save(os.path.join(out, 'tuft-atlas.webp'), lossless=True, exact=True, method=6)
     # a coloured preview (not used by the game): a mid green with the shader's rules
     col = np.array([0.36, 0.62, 0.22])
     f = a.astype(np.float32) / 255.0

@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   compare:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-fescue-shadows' || github.head_ref == 'codex/painted-rough-af'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/rough-fescue-shadows' || github.head_ref == 'codex/painted-rough-af' || github.head_ref == 'claude/wonderful-dirac-7hjp57'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -29,8 +29,8 @@ jobs:
           node-version: 22
       - run: npm --prefix tests install --no-audit --no-fund
       - run: npx --prefix tests playwright-core install --with-deps chromium
-      # the default against AG (roughPaint=ag): the photos, and the deep rough measured against the rough from above (roughTop,
-      # deepTop: shoot.js fails when the deep rough is not at least 8 % darker)
+      # the default (fescue patches and the seam) against AG (roughPaint=ag: the deep rough's own patches): the photos, and the deep
+      # rough measured against the rough from above (roughTop, deepTop: shoot.js fails when the deep rough is not at least 8 % darker)
       - name: Compare the default and AG across rough, deep rough and a temporary links patch
         env:
           REF: REFHOLE2
