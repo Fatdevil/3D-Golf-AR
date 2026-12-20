@@ -1314,12 +1314,17 @@
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
             // Near tiles only sample ordinary rough. L samples four times as many candidates before edge thinning.
-            const density = near ? Math.min(denseFields ? 60 : 20, preset.density * (denseFields ? 16 : 4) * r) : preset.density * maxA;
+            const nearDensity = a => Math.min(denseFields ? 60 : 20, preset.density * (denseFields ? 16 : 4) * a);
+            const density = near ? nearDensity(r) : preset.density * maxA;
             const tries = Math.round(density * size * size);
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             const base = [], param = [], klass = [], nrm = [];
+            // V..AF: the near layer's own deep rough and fescue tufts (meadowV, the seam) follow their own amount. The tile's tries
+            // come from the rough's amount, so the share is scaled to the tries their own amount would give (G's patch is as before)
+            const ownDeep = near ? nearDensity(this.cardTune.deep.amount) / Math.max(density, 1e-6) : 1;
+            const ownLinks = near ? nearDensity(this.cardTune.links.amount) / Math.max(density, 1e-6) : 1;
             const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             let minY = 1e9, maxY = -1e9, maxH = 0;
@@ -1333,7 +1338,7 @@
                 // Fill only the first links cells beside deep rough, leaving the seed heads intact.
                 const seam = edgeTufts && near && c === 5 && amt[5] > 0 && neighbourAtEdge(cls,n,cx,cz,2);
                 const patchTall = seam || near && ((ballTurf && (c === 2 || c === 5)) || (meadowV && c === 2)) && amt[c] > 0;   // (none on a class whose amount is 0)
-                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= (seam ? 0.53 : TURF_TALL_SHARE)) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= (seam ? 0.53 : TURF_TALL_SHARE) * (ballTurf ? 1 : c === 2 ? ownDeep : ownLinks)) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
                 let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
