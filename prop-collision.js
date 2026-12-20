@@ -7,11 +7,15 @@
 (function (root) {
   'use strict';
   // obj: a placedTrees entry; threeX/threeZ: where the ball is (three.js x and z); z: its height above the ground there
-  root.propHitAt = function (obj, threeX, threeZ, z) {
+  root.propHitAt = function (obj, threeX, threeZ, z, treeWind, elapsed, worldHeight) {
     const dx = obj.x - threeX, dz = obj.z - threeZ, distSq = dx * dx + dz * dz, dist = Math.sqrt(distSq) || 0.001;
     const nxThree = -dx / dist, nzThree = -dz / dist, nxPhys = nxThree, nyPhys = -nzThree;
     const assetDef = root.ASSET_REGISTRY && root.ASSET_REGISTRY[obj.type] ? root.ASSET_REGISTRY[obj.type] : null;
     if (!assetDef || !assetDef.physics) return null;
+    if (assetDef.paintedSpecies) {
+      const height = Number.isFinite(worldHeight) && Number.isFinite(obj.y) ? worldHeight - obj.y : z;
+      return root.PaintedTrees.hit(assetDef, obj, threeX, threeZ, height, treeWind, elapsed);
+    }
     const phys = assetDef.physics;
 
     if (phys.type === 'sphere') {

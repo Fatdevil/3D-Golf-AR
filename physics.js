@@ -575,7 +575,7 @@ window.GolfPhysics = (function() {
             const inAir = state.phase === "flight";
             const onGround = state.phase === "bounce" || state.phase === "roll" || state.phase === "skid";
             if (t > 0.20 && envCtx && envCtx.checkCollisionCallback && (inAir || onGround)) {
-                let terrain = envCtx.checkCollisionCallback(state.pos[0], state.pos[1], state.pos[2]);
+                let terrain = envCtx.checkCollisionCallback(state.pos[0], state.pos[1], state.pos[2], t);
                 const isSolid = terrain && (terrain.solid || terrain.type === 'ROCK' || terrain.type === 'CACTUS' || terrain.part === 'TRUNK');
                 if (terrain && (inAir || isSolid)) {
                     if (isSolid) {
@@ -624,7 +624,7 @@ window.GolfPhysics = (function() {
                         }
                     } else if (terrain.part === 'CANOPY') {   // any tree-like prop, not only the built-in 'TREE' (custom assets report their own id)
                         let treeHeight = terrain.height || 15.0;
-                        if (state.pos[2] < treeHeight && state.pos[2] > 0.1) {
+                        if (terrain.localCrown || (state.pos[2] < treeHeight && state.pos[2] > 0.1)) {
                             let speed = vecMag(state.vel);
                             let distTraveled = speed * dt;
                             
@@ -772,7 +772,7 @@ window.GolfPhysics = (function() {
                 if (envCtx && envCtx.checkCollisionCallback) {
                     // BUG-03 FIX: Pass actual impact height (was hardcoded 0) so
                     // cylinder/sphere/tree physics use correct height for collision.
-                    let impactRes = envCtx.checkCollisionCallback(impactPos[0], impactPos[1], impactPos[2]);
+                    let impactRes = envCtx.checkCollisionCallback(impactPos[0], impactPos[1], impactPos[2], t);
                     if (impactRes && impactRes.type) impactTerrainType = impactRes.type;
                 }
                 

@@ -151,7 +151,7 @@
         return 1.0;
     };
 
-    window.getPlacementParams = function(type) {
+    window.getPlacementParams = function(type, x = 0, z = 0) {
         let finalType = type || window.currentNatureType;
         if (window.propsMixEnabled && window.selectedNatureTypes && window.selectedNatureTypes.length > 0) {
             let randIdx = Math.floor(Math.random() * window.selectedNatureTypes.length);
@@ -161,7 +161,9 @@
         // A model with variants (the cartoon spruce: A, B and C) places one of them at random; the variants are not in the catalogue
         // (variantOf), and a placed tree keeps the variant it got, so a course looks the same when it is opened again
         const chosen = finalType, vreg = window.ASSET_REGISTRY[finalType];
-        if (vreg && Array.isArray(vreg.variants) && vreg.variants.length) {
+        if (vreg && vreg.paintedPair) {
+            finalType = window.PaintedTrees.placement(vreg, x, z);
+        } else if (vreg && Array.isArray(vreg.variants) && vreg.variants.length) {
             const pick = [finalType].concat(vreg.variants.filter(k => window.ASSET_REGISTRY[k]));
             finalType = pick[Math.floor(Math.random() * pick.length)];
         }
@@ -174,7 +176,10 @@
         let scale = baseScale;
         let rot = 0;
         
-        if (window.propsVarianceEnabled) {
+        if (vreg && vreg.paintedSpecies) {
+            // The instance transform already supplies width and height variation.
+            if (window.propsVarianceEnabled) rot = window.PaintedTrees.sample(x, z, 7) * Math.PI * 2;
+        } else if (window.propsVarianceEnabled) {
             scale = baseScale * (1.0 + (Math.random() * 0.4 - 0.2));
             rot = Math.random() * Math.PI * 2;
         }

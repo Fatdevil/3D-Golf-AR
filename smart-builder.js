@@ -6101,7 +6101,7 @@ window.executeSplineSmartGreen = function() {
             let p = validPoints[i];
             let randX = p.x;
             let randZ = p.z;
-            let params = window.getPlacementParams(window.currentNatureType);
+            let params = window.getPlacementParams(window.currentNatureType, randX, randZ);
             if (params && params.type) {
                 if (typeof window.createTree === 'function') {
                     window.createTree(params.type, randX, randZ, params.scale, params.rot, '#ffffff', '#ffffff', params.yOffset, params.brightness, true);

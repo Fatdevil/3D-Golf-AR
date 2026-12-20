@@ -148,14 +148,19 @@
             if (!pool || !pool.meshes) continue;
 
             pool.meshes.forEach((iMesh, idx) => {
-                _patchMaterial(iMesh.material, true);
+                _patchMaterial(iMesh.material, true, reg);
             });
         }
     }
 
-    function _patchMaterial(material, isInstanced) {
+    function _patchMaterial(material, isInstanced, reg) {
         if (!material || _patchedMaterials.has(material.uuid)) return;
 
+        if (reg && reg.paintedSpecies) {
+            window.PaintedTrees.patch(material, reg);
+            _patchedMaterials.add(material.uuid);
+            return;
+        }
         let originalOnBeforeCompile = material.onBeforeCompile;
 
         material.onBeforeCompile = function(shader) {
