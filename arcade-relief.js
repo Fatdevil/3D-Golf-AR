@@ -81,7 +81,7 @@
     //   mode 'lateral' (default): inside two club lengths of ref, not nearer the hole
     //   mode 'line': behind ref on the line from the hole through it (back-on-the-line relief: water, an unplayable ball, +2 out of a bunker)
     //   mode 'e5': Local Rule E-5 (out of bounds): between the lines from the hole through ref (where the ball went out) and through
-    //              fairwayRef, not nearer the hole than ref, not on the putting green
+    //              fairwayRef, not nearer the hole than ref, in the general area (not on the putting green, not in a bunker)
     //   mustBeIn: a surface the drop has to be on, and the whole way from the ball to it (SAND: in the same bunker)
     //   mustBeOutOf: a surface the drop may not be on where it is the area the ball lies in (SAND: out of the ball's bunker; with surfaceAt
     //                another bunker further back is allowed, the ground between the two not being sand)
@@ -109,7 +109,9 @@
         }
         const type = o.surface || null;
         if (type === 'WATER' || type === 'OB') return 'Cannot drop in ' + type + '!';
+        // E-5: the relief area is in the general area (Model Local Rule E-5): not on the putting green, not in a bunker
         if (o.mode === 'e5' && type === 'GREEN') return 'Cannot drop on the putting green.';
+        if (o.mode === 'e5' && type === 'SAND') return 'Cannot drop in a bunker.';
         if (o.mustBeIn && type !== o.mustBeIn) return 'Must stay in the bunker. (Or take two penalty strokes and drop outside it.)';
         if (o.mustBeIn && o.surfaceAt && !pathAllOf(ref, drop, o.mustBeIn, o.surfaceAt)) return 'Must stay in the same bunker as the ball.';
         if (o.mustBeOutOf && type === o.mustBeOutOf) {

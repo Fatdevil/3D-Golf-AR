@@ -309,8 +309,10 @@
     // ---------------- unplayable ball ----------------
     // The player who is up declares his ball unplayable (Rule 19): a choice, the penalty only once an option is picked (Cancel costs nothing).
     function canDeclareUnplayable(p) {
-        // not before the player has teed off (no ball in play), not for one who has finished the hole, not while a drop is being placed
-        return !!p && !!p.lie && !p.holedOut && p.strokes > 0 && !window._pendingDrop;
+        // not before the player has teed off (no ball in play), not for one who has finished the hole, not while a drop is being placed,
+        // and only once the player is up: while the turn is being settled the ball is locked (a pending turn change would move the turn on
+        // with the choice still open, and the drop would go to the next player)
+        return !!p && !!p.lie && !p.holedOut && p.strokes > 0 && !window._pendingDrop && !window.ballLocked;
     }
     window.takePenaltyDrop = function() {
         if (typeof appMode === 'undefined' || (appMode !== 'PLAY' && appMode !== 'TEST')) return;

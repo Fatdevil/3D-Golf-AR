@@ -69,6 +69,7 @@ check('på fairway, vid fairwaypunkten: godkänt', e5({ x: fwRef.x, z: fwRef.z +
 check('två klubblängder utanför bollens linje: godkänt, fem meter utanför: inte', e5({ x: 32, z: 1 }) === null && /between the two blue lines/.test(e5({ x: 36, z: 4 }) || ''));
 check('närmare hålet än där bollen gick ut: inte godkänt', /closer to the hole/.test(e5({ x: 20, z: -10 }) || ''));
 check('på andra sidan fairway: inte godkänt', /between the two blue lines/.test(e5({ x: -15, z: 5 }) || ''));
+check('i bunker: inte godkänt (E-5-området ligger i allmänna området)', /bunker/.test(e5({ x: 20, z: 5 }, 'SAND') || '') && e5({ x: 20, z: 5 }, 'WASTE') === null);
 check('på green, i vatten eller OB: inte godkänt', /putting green/.test(e5({ x: 20, z: 5 }, 'GREEN') || '') && /OB/.test(e5({ x: 20, z: 5 }, 'OB') || '') && /WATER/.test(e5({ x: 20, z: 5 }, 'WATER') || ''));
 
 console.log('OB och vatten avgörs där bollen stannar (physics.js)');
@@ -112,7 +113,7 @@ check('ospelbar boll: ett val med Avbryt, plikten räknas först när ett altern
 check('ospelbar utanför bunker: spela om, två klubblängder, bakåt på linjen (+1)', /relief-opt-stroke/.test(rules) && /2 CLUB LENGTHS \(\+1\)'/.test(rules) && /'📏 BACK ON LINE \(\+1\)', pick: drop\(1, 'back on the line', \{ mode: 'line' \}\)/.test(rules));
 check('ospelbar i bunker: två klubblängder och bakåt på linjen i bunkern (+1), bakåt på linjen utanför (+2)',
   /drop\(1, 'in the bunker', \{ mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(1, 'back on the line', \{ mode: 'line', mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(2, 'out of the bunker', \{ mode: 'line', mustBeOutOf: 'SAND' \}\)/.test(rules));
-check('inte ospelbar innan spelaren slagit ut', /p\.strokes > 0/.test(rules));
+check('inte ospelbar innan spelaren slagit ut, och inte medan turen avgörs (bollen låst: ett väntande turbyte skulle flytta turen med valet öppet)', /p\.strokes > 0/.test(rules) && /!window\._pendingDrop && !window\.ballLocked;/.test(rules));
 check('en droppning kan avbrytas (knapp), och då går man tillbaka till valet', /btn-cancel-drop/.test(rules) && /onCancel: function \(\) \{ window\.showPenaltyDecision\(type\); \}/.test(rules));
 check('vatten: spela om, sidodroppning och bakåt på linjen', /penalty-btn-rehit/.test(rules) && /penalty-btn-drop/.test(rules) && /penalty-btn-line/.test(rules));
 check('OB: E-5 (+2) utom i turnering, och i turnering slag och distans direkt', /penalty-btn-e5/.test(rules) && /tournamentMode/.test(rules) && /penaltyType === 'OB' && window\.matchSettings && window\.matchSettings\.tournamentMode/.test(html));
