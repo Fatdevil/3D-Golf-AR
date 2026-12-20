@@ -56,14 +56,21 @@ check('terrain shadow transition uses existing grass detail outside the map and 
 // rough in full sun (tL from 0.95) keeps the lit step: the softening is held to the band round the step at tL 0.833
 check('the shadow-edge softening leaves rough in full sun on the lit step', html.includes('* (1.0 - smoothstep(0.833, 0.95, tL)))'));
 // G: the near layer fades round its centre (the ball while it lies still, else the camera), grows in, and its deep rough and
-// fescue tufts (shade + 2) are faded and culled with it; their colour takes the shade back
+// fescue tufts (shade + 2) are faded and culled with it; their colour takes the shade back. The shade's sign marks a card on the
+// deep rough / fescue boundary (roughPaint Y and later), so the patch and the colour read its size (abs); without it the shade is > 0
 check('G: the near layer and its deep and fescue tufts fade round the ball or the camera, and grow in',
-  vert.includes('bool turfPatch = iParam.w > 1.5;') && vert.includes('if (iClass < -0.5 || turfPatch) {') &&
+  vert.includes('float cardShade = abs(iParam.w);') && vert.includes('bool turfPatch = cardShade > 1.5;') &&
+  s.includes('if (transition) param[param.length-1] *= -1;') && s.includes('const transition = blendLinks && ') && vert.includes('if (iClass < -0.5 || turfPatch) {') &&
   vert.includes('uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase)') &&
-  vert.includes('(uTurfC.z > 0.5 ? uTurfC.w : 1.0)') && vert.includes('(turfPatch ? iParam.w - 2.0 : iParam.w)'));
+  vert.includes('(uTurfC.z > 0.5 ? uTurfC.w : 1.0)') && vert.includes('(turfPatch ? cardShade - 2.0 : cardShade)'));
 check('G: the ball is the centre only while it lies still', s.includes("const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());"));
-check('G: only the patch takes deep rough and fescue, as lower tufts of their own class', s.includes('const patchTall = near && ballTurf && (c === 2 || c === 5) && amt[c] > 0;') &&
-  s.includes('klass.push(near && !patchTall ? -1 : c - 1);') && s.includes('(patchTall ? 2 : 0)'));
+// (roughPaint Z and later add the fescue cells beside deep rough to the patch, V and later the near deep rough; W..AF may draw a
+// boundary card as the other class: all opt-in, so without roughPaint the patch is G's and a card keeps its own class)
+check('G: only the patch takes deep rough and fescue, as lower tufts of their own class',
+  s.includes('const seam = edgeTufts && near && c === 5 && amt[5] > 0 && neighbourAtEdge(cls,n,cx,cz,2);') &&
+  s.includes('const patchTall = seam || near && ((ballTurf && (c === 2 || c === 5)) || (meadowV && c === 2)) && amt[c] > 0;') &&
+  s.includes('let visual = c;') && s.includes('if (woven && !near && transition && amt[2] > 0 && amt[5] > 0) {') &&
+  s.includes('klass.push(near && !patchTall ? -1 : visual - 1);') && s.includes('(patchTall ? 2 : 0)'));
 check('G: the patch grows right up to the ball (none rooted in it) and grows no seed heads', vert.includes("if (turfPatch && uBallT.z > 0.5) h *= smoothstep(${strongTurf ? '0.06, 0.28' : '0.08, 0.35'}, distance(iBase.xz, uBallT.xy));") &&
   s.includes('const cells = patchTall ? TURF_TALL_CELLS[c]') && s.includes('return c !== 3 && c !== 5;'));
 check('H: G made stronger: more patch tufts built, all kept within 1.2 m of the resting ball at the class height, G\'s share and height from 3 m',
@@ -76,9 +83,12 @@ check('painted deep and links use their own classes', vert.includes('deep = pain
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
 check('a shared wind front drives links bend and sheen only with wind', vert.includes('if (links && uWindStr > 0.0)') &&
   vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
-// the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning across the sight line to it any more
-check('tall grass is not thinned across the sight line to the ball', !vert.includes('vMeadow.yzw') && !frag.includes('length(vMeadow.yzw)') &&
-  !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
+// the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning or lowering across the sight line to it
+// any more. vMeadow.yzw may only carry the painted strokes' own data (a flag of 2 and the card's coordinates), never a ray to the ball
+check('tall grass is not thinned across the sight line to the ball', !/vMeadow\.yzw\s*=(?!\s*vec3\(2\.0,)/.test(vert) &&
+  !frag.includes('length(vMeadow.yzw)') && !s.includes('uBallCenter') && !s.includes('uBallHeight') &&
+  !vert.includes('cameraPosition.xz-uBallT.xy') && !vert.includes('cameraPosition.xz - uBallT.xy') &&
+  frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');

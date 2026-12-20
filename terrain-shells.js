@@ -242,6 +242,33 @@
         }
     `;
     window.PAINTED_FIELD_GLSL = PAINTED_FIELD_GLSL;
+    // AF/AA/Z: the ground's seam between deep rough and links fescue (arcade.html's ground shader only, after PAINTED_FIELD_GLSL:
+    // it needs the ground map). Shades only the seam, after classification; the source texture stays untouched.
+    window.PAINTED_SEAM_GLSL = `
+        vec3 paintSeam(vec3 tc, sampler2D tex, vec2 uv, vec2 gp, vec3 otherGrass, float dist) {
+            float edgeMix = 0.0;
+            float reach = wovenEdge ? 0.20+0.40*gdNoise(gp*1.35+9.0) : 0.32;
+            if (featherJoin) {
+                // Two scales keep a single neighbour from painting a solid stripe.
+                for (int k = 0; k < 4; k++) {
+                    vec2 axis = k == 0 ? vec2(1.,0.) : k == 1 ? vec2(-1.,0.) : k == 2 ? vec2(0.,1.) : vec2(0.,-1.);
+                    vec2 dirDelta = axis * (reach/600.);
+                    vec3 closeCol = texture2D(tex, uv + dirDelta*0.42).rgb - otherGrass;
+                    vec3 farCol = texture2D(tex, uv + dirDelta*1.16).rgb - otherGrass;
+                    edgeMix += 0.38*(1.-smoothstep(0.002,0.030,dot(closeCol,closeCol)))
+                             + 0.16*(1.-smoothstep(0.002,0.030,dot(farCol,farCol)));
+                }
+            } else for (int k = 0; k < 4; k++) {
+                vec2 dir = k == 0 ? vec2(1.,0.) : k == 1 ? vec2(-1.,0.) : k == 2 ? vec2(0.,1.) : vec2(0.,-1.);
+                vec3 dCol = texture2D(tex, uv + dir * (reach/600.0)).rgb - otherGrass;
+                edgeMix += 1.0-smoothstep(0.002,0.023,dot(dCol,dCol));
+            }
+            float warm = smoothstep(0.25,0.73,gdNoise(gp*1.65));
+            vec3 joinTone = mix(vec3(0.33,0.48,0.23),vec3(0.54,0.59,0.26),warm);
+            if (wovenEdge) joinTone = mix(vec3(0.34,0.49,0.22),vec3(0.65,0.63,0.31),warm);
+            return mix(tc,joinTone,min(wovenEdge ? 0.86 : 0.78,edgeMix*(wovenEdge ? 0.78 : 0.57))*(1.0-smoothstep(12.,22.,dist)));
+        }
+    `;
 
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
@@ -260,7 +287,6 @@
         uniform vec4 uCardH;      // the course's height for the 2D grass per class: rough, deep rough, semi-rough, links fescue (1 = the class heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         uniform float uToonWorld;
-        uniform float uBallHeight;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
         uniform vec4 uTurfC;      // G: the near layer's centre (x, z), 1 when it is the ball (else the camera), and how far it has grown (0..1)
         #ifdef CARD_WATER_VERTEX
@@ -376,27 +402,6 @@
             if (${softStrokes} && vMeadow.y > 1.5) {
                 float steep = abs(normalize(cameraPosition - iBase).y);
                 h *= 1.0 - 0.70 * smoothstep(0.56,0.94,steep);
-            }
-            // Lower only cards crossing the view towards the resting ball.
-            if (${varied} && painted && iClass < 0.5 && uBallT.z > 0.5) {
-                vec2 toEye = cameraPosition.xz-uBallT.xy;
-                vec2 axis = toEye/max(0.001,length(toEye));
-                vec2 offset = iBase.xz-uBallT.xy;
-                float along = dot(offset,axis);
-                float lateral = abs(dot(offset,vec2(axis.y,-axis.x)));
-                float mask = (1.0-smoothstep(0.045,0.19,lateral))
-                           * smoothstep(-0.08,0.01,along)*(1.0-smoothstep(0.09,0.42,along));
-                if (${fineFields}) {
-                    // Limit the projected height of near and regular cards together.
-                    float slope = clamp((cameraPosition.y-uBallHeight)/max(0.1,length(toEye)),0.0,1.0);
-                    float reach = h*width*0.4;
-                    float line = uBallHeight - iBase.y + slope*max(0.0,along-reach);
-                    float limit = max(0.014, line * 1.06);
-                    if (${softLie}) limit += 0.014 + 0.025*smoothstep(0.03,0.22,along);
-                    float cover = (1.0-smoothstep(0.025+reach,0.10+reach,lateral))
-                                * smoothstep(-0.09-reach,-reach,along);
-                    h = mix(h, min(h,limit),cover);
-                } else h *= 1.0 - 0.34*mask;
             }
             vec3 l = vec3(position.x, t, position.z) * vec3(h * width, h, h * width);
             float c = cos(iParam.y), s = sin(iParam.y);
@@ -1423,7 +1428,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallHeight: { value: 0 }, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1442,7 +1447,6 @@
             u.uWorld.value = window.TERRAIN_SIZE || 600;
             u.uMaxDist.value = preset.radius;
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
-            if (fineFields && bm && bm.visible) u.uBallHeight.value = bm.position.y;
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
             // G: the near layer's centre is the ball while it lies still; it grows in when the ball has come to rest somewhere new
             const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());
