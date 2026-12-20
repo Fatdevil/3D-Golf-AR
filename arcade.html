@@ -7157,8 +7157,7 @@
             }
             
             ${window.PAINTED_FIELD_GLSL}
-            ${window.PAINTED_SEAM_GLSL}
-            ${window.AG_TONE_GLSL}
+            ${window.AG_TONE_GLSL}   // AG (terrain-shells.js, roughPaint=ag): agTone, agSeam
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
             float mapShort(vec3 c) {
@@ -7399,14 +7398,10 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
-                    if (grassFields && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) {
-                        tc *= roughTint(roughBands(gp), distance(gp,cameraPosition.xz));
+                    if (agMode && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {   // AG: deep rough and fescue in patches, a soft seam
+                        tc = agTone(tc, gp, gType == 6.0);
+                        tc = agSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
                     }
-                    if (meadowV && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5)
-                        tc = meadowTone(tc,gp,gType == 6.0,distance(gp,cameraPosition.xz));
-                    if (agMode && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) tc = agTone(tc, gp, gType == 6.0);
-                    if (softenSeam && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5)   // the seam (PAINTED_SEAM_GLSL)
-                        tc = paintSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp,cameraPosition.xz));
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
@@ -9823,22 +9818,6 @@
         const subMat = pool.subs[mi].material;
         const isInk = !!(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
         iMesh.castShadow = !isInk;
-        if (window.refineMeadow && isInk && /^toon_(stone|boulder|slab|cliff)/.test(pool.type) && src.attributes.normal) {
-            // Inward normals on the inverted hull. Share one thinner copy per source mesh.
-            const sub = pool.subs[mi];
-            if (!sub.softInkPos) {
-                const pos = src.attributes.position.clone(), normal = src.attributes.normal;
-                const span = new THREE.Box3().setFromBufferAttribute(pos).getSize(new THREE.Vector3());
-                const inset = Math.max(span.x,span.y,span.z)*0.0062;
-                for (let k=0;k<pos.count;k++) pos.setXYZ(k,pos.getX(k)+normal.getX(k)*inset,
-                    pos.getY(k)+normal.getY(k)*inset,pos.getZ(k)+normal.getZ(k)*inset);
-                sub.softInkPos = pos;
-                sub.softInkMat = subMat.clone();
-                if (sub.softInkMat.color) sub.softInkMat.color.setRGB(0.23,0.25,0.24);
-            }
-            g.setAttribute('position',sub.softInkPos);
-            iMesh.material = sub.softInkMat;
-        }
         // the outline (a painted tree's trunk: build_hybrid_tree.py INK_TREES; a painted rock: build_toon_rocks.py) costs triangles:
         // drawn only when the player has switched it on (window.setInk)
         if (isInk) { iMesh.userData.ink = true; iMesh.visible = window.inkOn(); }
