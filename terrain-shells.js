@@ -130,11 +130,109 @@
     const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
     const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
+    // F control, I ground, J matched tips, K (fields) edge-biased near layer.
+    // M: cooler. N: curved strokes on near cards. P: fill around the ball.
+    // R varies the silhouette. S also groups neighbouring strokes by colour.
+    // T favours a clear ball. U permits a few tips at the lower edge.
+    // X adds occasional taller strokes and a two-tone field. Y grades the join with fescue.
+    // Cumulative comparisons against Z. All changes remain opt-in.
+    const feather = roughPaint === 'af';
+    const sunlit = feather || roughPaint === 'ae';
+    const prairie = sunlit || roughPaint === 'ad';
+    const flowing = prairie || roughPaint === 'ac';
+    const largeDabs = flowing || roughPaint === 'ab';
+    const woven = largeDabs || roughPaint === 'aa';
+    const edgeTufts = woven || roughPaint === 'z';
+    const blendLinks = edgeTufts || roughPaint === 'y';
+    const wildFields = blendLinks || roughPaint === 'x';
+    function neighbourAtEdge(cls,n,x,z,target) {
+        const i = z*n+x;
+        return (x>0 && cls[i-1]===target) || (x+1<n && cls[i+1]===target) ||
+            cls[i-n]===target || cls[i+n]===target;
+    }
+    const meadowW = wildFields || roughPaint === 'w';
+    const meadowV = meadowW || roughPaint === 'v';
+    window.refineMeadow = meadowV;
+    const softLie = meadowV || roughPaint === 'u';
+    const fineFields = softLie || roughPaint === 't';
+    const broadFields = fineFields || roughPaint === 's';
+    const varied = broadFields || roughPaint === 'r';
+    const softStrokes = varied || roughPaint === 'q';
+    const ballFill = softStrokes || roughPaint === 'p';
+    const strokes = ballFill || roughPaint === 'n';
+    const coolFields = strokes || roughPaint === 'm';
+    const denseFields = coolFields || roughPaint === 'l';
+    const edgeFields = denseFields || roughPaint === 'k' || roughPaint === 'fields';
+    const matchFields = edgeFields || roughPaint === 'j';
     const PAINTED_FIELD_GLSL = `
         const bool fullerGrass = ${fullerGrass};
         const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
         const bool softCards = ${roughPaint !== 'a'};
         const bool softGround = ${roughPaint !== 'a' && roughPaint !== 'b'};
+        const bool grassFields = ${matchFields || roughPaint === 'i'};
+        // Distances are in metres. Only colour is affected, never the source map.
+        vec2 roughBands(vec2 p) {
+            vec2 q = mat2(0.8,-0.6,0.6,0.8)*p;
+            if (${largeDabs}) {
+                q *= vec2(0.52,0.68);
+                q += vec2(0.94,-0.65)*(gdNoise(q*0.68+9.0)-0.5);
+                return vec2(gdNoise(q*0.47),gdNoise(q*1.14+11.0));
+            }
+            if (${broadFields}) {
+                q *= vec2(0.73, 0.89);
+                q += 0.66 * (gdNoise(q*0.76+7.0)-0.5);
+                return vec2(gdNoise(q*0.48), gdNoise(q*1.35+11.0));
+            }
+            q += 0.48 * (gdNoise(q*0.91 + 7.0)-0.5);
+            return vec2(gdNoise(q*0.53), gdNoise(q*1.95 + 11.0));
+        }
+        vec3 roughTint(vec2 bands, float metres) {
+            vec2 steps = smoothstep(vec2(0.36),vec2(0.41),bands)
+                       + smoothstep(vec2(0.59),vec2(0.64),bands) - 1.0;
+            float t = steps.x*(1.0-smoothstep(12.0,28.0,metres))
+                    + 0.36*steps.y*(1.0-smoothstep(4.0,12.0,metres));
+            if (${broadFields}) {
+                t -= 0.18*steps.y*(1.0-smoothstep(4.0,12.0,metres));
+                if (${fineFields}) return vec3(0.98,1.16,1.44) + vec3(0.26,0.16,0.018)*t;
+                return vec3(0.91,1.14,1.45) + vec3(0.245,0.146,0.018)*t;
+            }
+            if (${softStrokes}) return vec3(0.90,1.10,1.36) + vec3(0.205,0.135,0.015)*t;
+            if (${coolFields}) return vec3(0.83,1.055,1.40) + vec3(0.22,0.135,-0.05)*t;
+            return vec3(1.0) + vec3(0.23,0.135,-0.035)*t;
+        }
+        const bool featherJoin = ${feather};
+        const bool wovenEdge = ${woven};
+        const bool softenSeam = ${edgeTufts};
+        const bool meadowW = ${meadowW};
+        const bool meadowV = ${meadowV};
+        vec3 meadowTone(vec3 ground, vec2 p, bool straw, float dist) {
+            vec2 bands = roughBands(p);
+            float light = smoothstep(0.35,0.64,bands.x);
+            if (straw) {
+                float gold = smoothstep(0.27,0.71,0.8*bands.x+0.2*bands.y);
+                if (${prairie}) {
+                    float field = 0.72*bands.x+0.28*bands.y;
+                    vec3 ink = mix(vec3(0.56,0.69,0.57),vec3(0.68,0.84,0.66),smoothstep(0.27,0.35,field));
+                    ink = mix(ink,vec3(1.02,0.96,0.84),smoothstep(0.42,0.52,field));
+                    ink = mix(ink,vec3(1.08,1.08,1.18),smoothstep(0.61,0.72,field));
+                    return ground*ink;
+                }
+                if (${blendLinks}) return ground * mix(vec3(0.58,0.78,0.73),vec3(1.04,1.01,0.96),gold);
+                if (meadowW) return ground * mix(vec3(0.67,0.84,0.80),vec3(1.03,1.02,1.04),gold);
+                return ground * mix(vec3(0.59,0.81,0.69),vec3(1.05,1.02,0.97),gold);
+            }
+            if (${wildFields}) {
+                float patchLight = smoothstep(0.38,0.50,bands.x)*0.55 + smoothstep(0.57,0.66,bands.x)*0.45;
+                float small = (smoothstep(0.37,0.62,bands.y)-0.5)*(1.0-smoothstep(5.0,16.0,dist));
+                if (${sunlit}) return ground * mix(vec3(1.16,1.24,1.35),vec3(1.49,1.43,1.34),patchLight)
+                    * (1.0 + 0.075*small);
+                return ground * mix(vec3(0.89,1.04,1.36),vec3(1.43,1.37,1.32),patchLight)
+                    * (1.0 + 0.095*small);
+            }
+            if (meadowW) return ground * mix(vec3(0.96,1.09,1.35),vec3(1.21,1.29,1.47),light);
+            return ground * mix(vec3(1.04,1.22,1.29),vec3(1.37,1.47,1.36),light)
+                   * mix(vec3(1.0),roughTint(bands,dist),0.23);
+        }
         // Both shaders use world XZ in metres. Only the broad colour fields follow the card roots.
         float paintedField(vec2 gp) {
             vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
@@ -162,6 +260,7 @@
         uniform vec4 uCardH;      // the course's height for the 2D grass per class: rough, deep rough, semi-rough, links fescue (1 = the class heights)
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         uniform float uToonWorld;
+        uniform float uBallHeight;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
         uniform vec4 uTurfC;      // G: the near layer's centre (x, z), 1 when it is the ball (else the camera), and how far it has grown (0..1)
         #ifdef CARD_WATER_VERTEX
@@ -220,7 +319,9 @@
             float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
             // G: the deep rough and fescue of the patch round the ball carry their shade + 2 (the near layer's own tufts, iClass -1)
-            bool turfPatch = iParam.w > 1.5;
+            // A negative shade marks cards along the deep rough / links boundary in Y.
+            float cardShade = abs(iParam.w);
+            bool turfPatch = cardShade > 1.5;
             if (iClass < -0.5 || turfPatch) {
                 float d = uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase);
                 if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -245,6 +346,58 @@
                 float spread = links ? mix(0.38, 0.16, t) : mix(0.32, 0.11, t);
                 width *= 1.0 + fill * spread * mix(0.8, 1.15, clEdge);
             }
+            if (${edgeTufts} && links && turfPatch) {
+                vMeadow.yzw = vec3(2.0,uv.x,fract(iParam.y*3.17));
+                width = 1.74;
+                h *= 0.74 + 0.26*clId;
+            }
+            if (meadowV && deep) {
+                // Short undergrowth and taller strokes share the same world-space colour.
+                vMeadow.yzw = vec3(2.0,uv.x,fract(iParam.y*3.17));
+                width = turfPatch ? 1.95 : 1.38;
+                h *= turfPatch ? 0.73 : mix(0.67,1.04,clId);
+                if (meadowW && !turfPatch) {
+                    h *= 0.75 + 0.27*fract(iParam.y*4.9);
+                    width *= 1.16;
+                }
+            }
+            float ballCover = 0.0;
+            if (${strokes} && painted && iClass < -0.5) {
+                vMeadow.yzw = vec3(2.0, uv.x, fract(iParam.y * 3.17));
+                if (${ballFill} && uBallT.z > 0.5) {
+                    float db = distance(iBase.xz, uBallT.xy);
+                    ballCover = 1.0 - smoothstep(0.55, 1.55, db);
+                    // Preserve the short sightline across the ball while filling the foreground.
+                    width *= 1.0 + 0.32*ballCover;
+                    h *= mix(0.46, 1.28, smoothstep(0.04, 0.38, db)) - 0.28*(1.0-ballCover);
+                }
+            }
+            // Reduce the visible crosses at steep angles. Affects only Q's near layer.
+            if (${softStrokes} && vMeadow.y > 1.5) {
+                float steep = abs(normalize(cameraPosition - iBase).y);
+                h *= 1.0 - 0.70 * smoothstep(0.56,0.94,steep);
+            }
+            // Lower only cards crossing the view towards the resting ball.
+            if (${varied} && painted && iClass < 0.5 && uBallT.z > 0.5) {
+                vec2 toEye = cameraPosition.xz-uBallT.xy;
+                vec2 axis = toEye/max(0.001,length(toEye));
+                vec2 offset = iBase.xz-uBallT.xy;
+                float along = dot(offset,axis);
+                float lateral = abs(dot(offset,vec2(axis.y,-axis.x)));
+                float mask = (1.0-smoothstep(0.045,0.19,lateral))
+                           * smoothstep(-0.08,0.01,along)*(1.0-smoothstep(0.09,0.42,along));
+                if (${fineFields}) {
+                    // Limit the projected height of near and regular cards together.
+                    float slope = clamp((cameraPosition.y-uBallHeight)/max(0.1,length(toEye)),0.0,1.0);
+                    float reach = h*width*0.4;
+                    float line = uBallHeight - iBase.y + slope*max(0.0,along-reach);
+                    float limit = max(0.014, line * 1.06);
+                    if (${softLie}) limit += 0.014 + 0.025*smoothstep(0.03,0.22,along);
+                    float cover = (1.0-smoothstep(0.025+reach,0.10+reach,lateral))
+                                * smoothstep(-0.09-reach,-reach,along);
+                    h = mix(h, min(h,limit),cover);
+                } else h *= 1.0 - 0.34*mask;
+            }
             vec3 l = vec3(position.x, t, position.z) * vec3(h * width, h, h * width);
             float c = cos(iParam.y), s = sin(iParam.y);
             vec3 wp = iBase + vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c);
@@ -263,6 +416,16 @@
             vec2 clLean = (clR > 0.01 ? clTo / clR : vec2(0.0)) * 0.32 * clEdge + vec2(cos(clA), sin(clA)) * 0.14;
             if (links) clLean *= 0.55;
             wp.xz += clLean * t * t * h;
+            if (${flowing} && painted && (deep || links || iClass < 0.5)) {
+                vec2 layXZ = iBase.xz;
+                float wave = sin(dot(layXZ,vec2(0.84,0.57))-uTime*0.83)*uWindStr;
+                float lay = smoothstep(0.44,0.79,gdNoise(layXZ*0.49+5.0));
+                float amount = (0.13+0.36*lay+0.14*wave)*t*t*h;
+                if (uBallT.z > 0.5) amount *= smoothstep(0.25,1.15,distance(layXZ,uBallT.xy));
+                float direction = 5.3*gdNoise(layXZ*0.28+11.0);
+                wp.xz += vec2(cos(direction),sin(direction))*amount;
+                wp.y -= amount*0.38*lay;
+            }
             float bendAll = length(uWindDir * bend + clLean * t * t * h);
             wp.y -= 0.5 * bendAll * bendAll / max(h, 0.01);
             // ULTRA: each tuft flutters on its own (a quick sway across the wind, its own phase), more in a gust; and the gust's sheen
@@ -293,7 +456,7 @@
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
-            vCol = base * (turfPatch ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
+            vCol = base * (turfPatch ? cardShade - 2.0 : cardShade) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
@@ -314,8 +477,37 @@
             // Match the painted ground's softer greens, including half strength in the semi.
             if (iClass < 2.5) vGround = mix(vGround, vec3(gl), 0.17 * (1.0 - 0.5 * isSemi));
             if (iClass > 2.5 && iClass < 3.5) vGround = uWasteGround;
+            if (meadowV && (deep || links)) {
+                vGround = meadowTone(vGround,iBase.xz,links,distance(iBase.xz,cameraPosition.xz));
+                if (${blendLinks} && iParam.w < 0.0) {
+                    float warmth = 0.5 + 0.5*clId;
+                    if (${edgeTufts} && deep) warmth *= 1.5;
+                    vGround = mix(vGround,vec3(0.46,0.55,0.25),warmth*(links ? 0.64 : 0.37));
+                    if (featherJoin) {
+                        float straw = smoothstep(0.27,0.78,gdNoise(iBase.xz*1.65));
+                        vec3 edgeGrass = mix(vec3(0.34,0.49,0.22),vec3(0.61,0.61,0.29),straw);
+                        vGround = mix(vGround,edgeGrass,0.49);
+                    }
+                    if (links) vFesDry *= 0.62;
+                }
+                if (${prairie} && links) vFesDry *= 0.75 + 0.25*clId;
+                if (links) vFesDry *= 0.46+0.54*smoothstep(0.28,0.68,roughBands(iBase.xz).x);
+            }
             vRootW = iBase + vec3(0.0, 0.2, 0.0);
             vNrm = normalize(vec3(-iNorm.x, 1.0, -iNorm.y));
+            if (${matchFields} && painted && iClass < 0.5) {
+                vec2 bands = roughBands(iBase.xz);
+                vGround *= roughTint(bands, distance(iBase.xz,cameraPosition.xz));
+                // Only thin the extra near layer. Keep the fairway lip and ball sightline.
+                if (${edgeFields} && iClass < -0.5) {
+                    vec2 delta = abs(abs(bands - 0.5) - 0.115);
+                    float edge = 1.0 - smoothstep(0.02,0.095,min(delta.x,delta.y*1.6));
+                    if (fract(iParam.y*13.7) > mix(0.2 + 0.8*edge, 1.0, ballCover)) {
+                        gl_Position = vec4(2.0,2.0,2.0,1.0);
+                        return;
+                    }
+                }
+            }
             vDist = distance(wp, cameraPosition);
             gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }
@@ -360,7 +552,40 @@
         void main() {
             if (vDist > uMaxDist) discard;
             vec4 a = texture2D(uAtlas, vUv);                        // r: tone step, g: straw accent, b: ink outline, a: coverage
-            if (a.a < 0.5) discard;
+            if (${strokes} && vMeadow.y > 1.5) {
+                // Local coordinates keep the strokes attached to the swaying card.
+                float seed = vMeadow.w;
+                const bool rounded = ${softStrokes};
+                float x = vMeadow.z * 13.0 + (seed-0.5)*2.6*vT*vT;
+                if (rounded) x = vMeadow.z * (16.0 + floor(seed*5.0)) + (seed-0.42)*2.1*vT*vT;
+                float stroke = fract((floor(x)+seed)*0.618 + seed*3.1);
+                float y = vT / (0.54 + 0.43*stroke);
+                if (rounded) {
+                    stroke = fract((floor(x)+19.0*seed)*0.4321);
+                    stroke = fract(stroke*(stroke+13.3));
+                    y = vT / (0.34 + 0.43*stroke);
+                }
+                if (${varied}) {
+                    float u = vMeadow.z*((${fineFields} ? 20.0 : 14.0)+floor(8.0*seed));
+                    x = u + 0.24*sin(1.6*u+seed*12.0) + (seed-0.44)*2.65*vT*vT;
+                    vec2 rnd = fract((floor(x)+seed*31.0)*vec2(0.423,0.721));
+                    rnd = fract(rnd*(rnd.yx+vec2(19.27,33.13)));
+                    stroke = rnd.x;
+                    float crest = 0.11*sin(6.28*(vMeadow.z+seed));
+                    float lengthT = 0.32 + 0.35*stroke + 0.12*rnd.y + crest;
+                    if (${wildFields} && vMeadow.x > 1.5 && rnd.y > 0.91)
+                        lengthT = 0.84 + 0.14*stroke;
+                    y = vT / lengthT;
+                }
+                float halfWidth = 0.62*(1.0-y*y);
+                if (rounded) halfWidth = 0.64*(1.0-y*y*y*y);
+                if (${varied}) halfWidth = (0.52+0.14*stroke)*(1.0-y*y*y);
+                float bend = (stroke-0.5)*0.39*y;
+                if (${meadowW} && vMeadow.x > 1.5) halfWidth *= 0.87;
+                if (${wildFields} && vMeadow.x > 1.5) halfWidth *= 1.0 - 0.46*smoothstep(0.36,0.80,vT);
+                if (abs(fract(x)-0.5+bend) > halfWidth) discard;
+                a = vec4(stroke,0.0,0.0,1.0);
+            } else if (a.a < 0.5) discard;
             #ifndef CARD_WATER_VERTEX
             if (texture2D(uWaterMap, vWaterUv).r > uShoreCut) discard;
             #endif
@@ -395,6 +620,21 @@
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
                 tip *= 1.0 + vGust * mix(0.24, 0.08, vSoft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
                 tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
+                if (${matchFields} && vMeadow.x == 1.0) tip = vGround * (1.025 + 0.035*a.r);
+                if (${strokes} && vMeadow.y > 1.5) tip = vGround * (1.055 + 0.046*a.r);
+                if (${softStrokes} && vMeadow.y > 1.5) tip = vGround * (1.015 + 0.03*a.r);
+                if (${broadFields} && vMeadow.x > 0.5 && vMeadow.x < 1.5)
+                    tip = vGround * (1.008 + 0.018*a.r);
+                if (${meadowV} && vMeadow.x > 1.5) {
+                    if (vMeadow.x < 2.5) tip = vGround * (${meadowW} ? 1.015 + 0.083*a.r : 1.05 + 0.11*a.r);
+                    else tip = mix(vGround,tip,0.36+0.58*vFesDry);
+                }
+                if (${wildFields} && vMeadow.x > 1.5 && vMeadow.x < 2.5) {
+                    float accent = smoothstep(0.48,0.88,vT);
+                    tip *= mix(vec3(1.0),vec3(1.32,1.16,0.93),accent);
+                }
+                if (${edgeTufts} && vMeadow.x > 2.5 && vMeadow.y > 1.5)
+                    tip = mix(vGround,vec3(0.82,0.74,0.37),0.17+0.29*a.r);
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
@@ -1068,8 +1308,8 @@
                 return false;
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
-            // Near tiles only sample ordinary rough. Bound the work even at 600% density.
-            const density = near ? Math.min(20, preset.density * 4 * r) : preset.density * maxA;
+            // Near tiles only sample ordinary rough. L samples four times as many candidates before edge thinning.
+            const density = near ? Math.min(denseFields ? 60 : 20, preset.density * (denseFields ? 16 : 4) * r) : preset.density * maxA;
             const tries = Math.round(density * size * size);
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
@@ -1085,8 +1325,10 @@
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
                 // G: the patch round the ball also thickens the deep rough and the fescue, with fewer and lower tufts of their own class
-                const patchTall = near && ballTurf && (c === 2 || c === 5) && amt[c] > 0;   // (none on a class whose amount is 0)
-                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= TURF_TALL_SHARE) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                // Fill only the first links cells beside deep rough, leaving the seed heads intact.
+                const seam = edgeTufts && near && c === 5 && amt[5] > 0 && neighbourAtEdge(cls,n,cx,cz,2);
+                const patchTall = seam || near && ((ballTurf && (c === 2 || c === 5)) || (meadowV && c === 2)) && amt[c] > 0;   // (none on a class whose amount is 0)
+                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= (seam ? 0.53 : TURF_TALL_SHARE)) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
                 let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
@@ -1103,14 +1345,31 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const scale = patchTall ? TURF_TALL_SCALE : near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const transition = blendLinks && (c === 2 || c === 5) &&
+                    neighbourAtEdge(cls,n,cx,cz,c === 2 ? 5 : 2);
+                const margin = meadowV && !near && (c === 2 || c === 5) && neighbourAtEdge(cls,n,cx,cz,1);
+                const join = meadowW && !near && c === 2 && neighbourAtEdge(cls,n,cx,cz,5);
+                const scale = margin || join ? 0.57+0.29*rnd(k*7+1) : patchTall ? TURF_TALL_SCALE : near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
                 const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = patchTall ? TURF_TALL_CELLS[c] : sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25 + (patchTall ? 2 : 0));
-                klass.push(near && !patchTall ? -1 : c - 1);
+                if (transition) param[param.length-1] *= -1;
+                // Exchange visual strokes only where both surfaces exist and both are enabled.
+                // Keep the density, class map and original shot location intact.
+                let visual = c;
+                if (woven && !near && transition && amt[2] > 0 && amt[5] > 0) {
+                    const drift = clusterNoise(wx*2.7+11,wz*2.7);
+                    const chance = c === 2 ? 0.08+0.52*drift : 0.58-0.44*drift;
+                    if (rnd(k*7+5) < chance) {
+                        visual = c === 2 ? 5 : 2;
+                        param[param.length-2] = visual === 5 ? (rnd(k*7+4)<0.20 ? 5 : 4) : 2;
+                        param[param.length-4] *= 0.72+0.23*drift;
+                    }
+                }
+                klass.push(near && !patchTall ? -1 : visual - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
@@ -1164,7 +1423,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallHeight: { value: 0 }, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1183,6 +1442,7 @@
             u.uWorld.value = window.TERRAIN_SIZE || 600;
             u.uMaxDist.value = preset.radius;
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
+            if (fineFields && bm && bm.visible) u.uBallHeight.value = bm.position.y;
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
             // G: the near layer's centre is the ball while it lies still; it grows in when the ball has come to rest somewhere new
             const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());
@@ -1340,7 +1600,14 @@
             const rocks = this._rockDiscs(x0, z0, FLOWER_CHUNK);
             let minY = 1e9, maxY = -1e9;
             for (let k = 0; k < tries; k++) {
-                const wx = x0 + rnd(k * 9) * FLOWER_CHUNK, wz = z0 + rnd(k * 9 + 1) * FLOWER_CHUNK;
+                let wx = x0 + rnd(k * 9) * FLOWER_CHUNK, wz = z0 + rnd(k * 9 + 1) * FLOWER_CHUNK;
+                if (meadowV) {
+                    // Pull flowers into loose groups, then apply the normal paint and rock checks.
+                    const a = Math.floor(wx/1.6), b = Math.floor(wz/1.6);
+                    const pull = prairie ? 0.55+0.32*rnd(k*9+4) : 0.45+0.30*rnd(k*9+4);
+                    wx += ((a+0.25+0.5*flowerHash(a,b))*1.6-wx)*pull;
+                    wz += ((b+0.25+0.5*flowerHash(b+39,a))*1.6-wz)*pull;
+                }
                 let inRock = false;
                 for (let q = 0; q < rocks.length && !inRock; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; inRock = dx * dx + dz * dz < rocks[q + 2]; }
                 if (inRock) continue;
@@ -1365,7 +1632,7 @@
                 const y = gh ? gh(wx, wz) : 0;
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
-                param.push(0.78 + rnd(k * 9 + 6) * 0.4, rnd(k * 9 + 7) * Math.PI * 2, col, 0.88 + rnd(k * 9 + 8) * 0.2);
+                param.push(prairie ? 0.48+0.70*rnd(k*9+6) : meadowV ? 0.62 + rnd(k * 9 + 6)*0.56 : 0.78 + rnd(k * 9 + 6) * 0.4, rnd(k * 9 + 7) * Math.PI * 2, col, 0.88 + rnd(k * 9 + 8) * 0.2);
                 if (y < minY) minY = y; if (y > maxY) maxY = y;
             }
             const count = base.length / 3;

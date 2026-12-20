@@ -41,7 +41,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=92"></script>
+<script src="terrain-shells.js?v=93"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7397,6 +7397,36 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
+                    if (grassFields && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        tc *= roughTint(roughBands(gp), distance(gp,cameraPosition.xz));
+                    }
+                    if (meadowV && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5)
+                        tc = meadowTone(tc,gp,gType == 6.0,distance(gp,cameraPosition.xz));
+                    // Shade only the seam, after surface classification. The source texture stays untouched.
+                    if (softenSeam && (gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        vec3 otherGrass = gType == 1.0 ? uGdCols[8] : uGdCols[1];
+                        float edgeMix = 0.0;
+                        float reach = wovenEdge ? 0.20+0.40*gdNoise(gp*1.35+9.0) : 0.32;
+                        if (featherJoin) {
+                            // Two scales keep a single neighbour from painting a solid stripe.
+                            for (int k = 0; k < 4; k++) {
+                                vec2 axis = k == 0 ? vec2(1.,0.) : k == 1 ? vec2(-1.,0.) : k == 2 ? vec2(0.,1.) : vec2(0.,-1.);
+                                vec2 dirDelta = axis * (reach/600.);
+                                vec3 closeCol = texture2D(map, vUv + dirDelta*0.42).rgb - otherGrass;
+                                vec3 farCol = texture2D(map, vUv + dirDelta*1.16).rgb - otherGrass;
+                                edgeMix += 0.38*(1.-smoothstep(0.002,0.030,dot(closeCol,closeCol)))
+                                         + 0.16*(1.-smoothstep(0.002,0.030,dot(farCol,farCol)));
+                            }
+                        } else for (int k = 0; k < 4; k++) {
+                            vec2 dir = k == 0 ? vec2(1.,0.) : k == 1 ? vec2(-1.,0.) : k == 2 ? vec2(0.,1.) : vec2(0.,-1.);
+                            vec3 dCol = texture2D(map, vUv + dir * (reach/600.0)).rgb - otherGrass;
+                            edgeMix += 1.0-smoothstep(0.002,0.023,dot(dCol,dCol));
+                        }
+                        float warm = smoothstep(0.25,0.73,gdNoise(gp*1.65));
+                        vec3 joinTone = mix(vec3(0.33,0.48,0.23),vec3(0.54,0.59,0.26),warm);
+                        if (wovenEdge) joinTone = mix(vec3(0.34,0.49,0.22),vec3(0.65,0.63,0.31),warm);
+                        tc = mix(tc,joinTone,min(wovenEdge ? 0.86 : 0.78,edgeMix*(wovenEdge ? 0.78 : 0.57))*(1.0-smoothstep(12.,22.,distance(gp,cameraPosition.xz))));
+                    }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
@@ -9812,6 +9842,22 @@
         // rock, and its shadow would put the whole rock in the shade
         const subMat = pool.subs[mi].material;
         const isInk = !!(subMat && !Array.isArray(subMat) && /_ink$/.test(subMat.name || ''));
+        if (window.refineMeadow && isInk && /^toon_(stone|boulder|slab|cliff)/.test(pool.type) && src.attributes.normal) {
+            // Inward normals on the inverted hull. Share one thinner copy per source mesh.
+            const sub = pool.subs[mi];
+            if (!sub.softInkPos) {
+                const pos = src.attributes.position.clone(), normal = src.attributes.normal;
+                const span = new THREE.Box3().setFromBufferAttribute(pos).getSize(new THREE.Vector3());
+                const inset = Math.max(span.x,span.y,span.z)*0.0062;
+                for (let k=0;k<pos.count;k++) pos.setXYZ(k,pos.getX(k)+normal.getX(k)*inset,
+                    pos.getY(k)+normal.getY(k)*inset,pos.getZ(k)+normal.getZ(k)*inset);
+                sub.softInkPos = pos;
+                sub.softInkMat = subMat.clone();
+                if (sub.softInkMat.color) sub.softInkMat.color.setRGB(0.23,0.25,0.24);
+            }
+            g.setAttribute('position',sub.softInkPos);
+            iMesh.material = sub.softInkMat;
+        }
         iMesh.castShadow = !isInk;
         // the outline (a painted tree's trunk: build_hybrid_tree.py INK_TREES; a painted rock: build_toon_rocks.py) costs triangles:
         // drawn only when the player has switched it on (window.setInk)
