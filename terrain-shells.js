@@ -127,6 +127,8 @@
     // lighter ground (from B-D), the painted shading (E), broadened neighbouring tufts (F) and a short near layer of rough within walking
     // distance of the camera (D). G and H (the near layer grown round the ball) were left out: the ball has its own collar (BALL COLLAR).
     const TURF_RADIUS = 7.5;
+    const TURF_FADE = 3.5;
+    const TURF_DENSITY = 1;
     const TURF_TILE = 6;
     // BALL COLLAR: the tufts round a ball at rest in the rough (see _updateCollar)
     const COLLAR_N = 18;
@@ -273,7 +275,7 @@
             if (iClass < -0.5) {
                 float d = distance(cameraPosition, iBase);
                 if (d >= ${TURF_RADIUS.toFixed(1)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS.toFixed(1)}, d);
+                h *= 1.0 - smoothstep(${TURF_FADE.toFixed(1)}, ${TURF_RADIUS.toFixed(1)}, d);
                 width = 2.25 + 0.32 * nearView;
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
@@ -1182,7 +1184,7 @@
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
             // Near tiles only sample ordinary rough. Bound the work even at 600% density.
-            const density = near ? Math.min(20, preset.density * 4 * r) : preset.density * maxA;
+            const density = near ? Math.min(20, preset.density * 4 * r) * TURF_DENSITY : preset.density * maxA;
             const tries = Math.round(density * size * size);
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
