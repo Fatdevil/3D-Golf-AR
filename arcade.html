@@ -51,6 +51,7 @@
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=2"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
+<script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
@@ -4731,8 +4732,31 @@
     window.ballVelocity = new THREE.Vector3(0,0,0);
     let ballGeo = new THREE.SphereGeometry(0.0427, 32, 32);
     let ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0.1 });
+    // The ball is drawn at twice its size (4.27 cm radius, so it can be seen from the shot camera) but placed where the physics puts its
+    // centre (2.13 cm over the ground): on the fairway and the green it stood half in the ground and read as a dome. Only its picture is
+    // lifted (window.ballLift, in the vertex shader; the mesh never turns), so it rests on the ground. The position, which the next shot
+    // starts from, is unchanged. In the rough, deep rough and fescue the lift is off (the sink below), so a ball there sits exactly as
+    // deep in the grass as before.
+    window.BALL_LIFT = 0.0214;
+    window.ballLift = { value: window.BALL_LIFT };
+    ballMat.onBeforeCompile = function (sh) {
+        sh.uniforms.uBallLift = window.ballLift;
+        sh.vertexShader = 'uniform float uBallLift;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += uBallLift;');
+    };
     window.ballMesh = new THREE.Mesh(ballGeo, ballMat);
     window.ballMesh.castShadow = true;
+    // the lift, each frame: off for a ball resting in the rough, deep rough or fescue (the sink in the lie code puts it down in the grass
+    // as deep as before), on everywhere else, in flight too. Wherever the ball was put (a lie, a tee, a drop, a penalty), it follows.
+    const SUNK_LIES = { 'ROUGH': 1, 'SEMI-ROUGH': 1, 'DEEP ROUGH': 1, 'FESCUE': 1 };
+    window.ballMesh.onBeforeRender = function () {
+        const b = window.ballMesh.position;
+        let lift = window.BALL_LIFT;
+        if (typeof window.getTerrainHeight === 'function' && typeof window.localGetTerrainAt === 'function' && b.y - window.getTerrainHeight(b.x, b.z) < 0.03) {
+            const t = window.localGetTerrainAt(b.x, -b.z);
+            if (t && SUNK_LIES[t.type]) lift = 0;
+        }
+        window.ballLift.value = lift;
+    };
     window.ballMesh.visible = false;
     scene.add(window.ballMesh);
     window.ball = window.ballMesh; // Add this alias to fix legacy code expecting 'ball' object
@@ -6662,6 +6686,8 @@
     dirLight.shadow.camera.far = 600;
     scene.add(dirLight);
     scene.add(dirLight.target);
+    // the ball in the painted look: flat painted tones, a painted highlight and a cool edge (arcade-painted-ball.js)
+    if (window.PaintedBall && window.ballMesh) window.PaintedBall.attach(window.ballMesh, dirLight, ambientLight);
     // ULTRA (the automatic graphics' level above 1, a computer only: arcade-auto-quality.js): a shadow map of 4096 texels over 260 m, so the
     // shadows reach further out over the hole and are sharper (6.3 cm a texel, 8 cm before). The map is made again at the new size.
     window.setShadowUltra = function (on) {

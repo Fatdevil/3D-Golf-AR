@@ -98,6 +98,27 @@ const C = require('./common.js');
   };
   // Opt in to close views for the rough paint comparison. Find the first rough cell on
   // the right of the playing line so a change of fairway width cannot move the ball onto the short grass.
+  // BALL_VIEWS=1: the game's own ball (arcade-painted-ball.js) where a round puts it, from the shot camera and up close: on the fairway
+  // 130-200 m out, in the rough beside it and on the green 6 m short of the hole (only these views)
+  if (process.env.BALL_VIEWS === '1') {
+    const spots = await page.evaluate(function (p) {
+      const type = function (x, z) { const t = window.localGetTerrainAt(x, -z); return t ? t.type : null; };
+      const pt = function (d, side) { return [p.T.x + p.ux * d - p.uz * side, p.T.z + p.uz * d + p.ux * side]; };
+      let fair = null, rough = null;
+      for (let d = 130; d < 200 && !fair; d += 5) { const q = pt(d, 0); if (type(q[0], q[1]) === 'FAIRWAY') fair = q; }
+      for (let d = 130; d < 200 && !rough; d += 5) for (let s = 3; s < 45 && !rough; s += 1) for (const sg of [1, -1]) {
+        const q = pt(d, s * sg); if (!rough && type(q[0], q[1]) === 'ROUGH' && type(pt(d, (s + 3) * sg)[0], pt(d, (s + 3) * sg)[1]) === 'ROUGH') rough = pt(d, (s + 3) * sg);
+      }
+      return { fair, rough };
+    }, { T, ux, uz });
+    const shot = (b) => ({ cam: [b[0] - ux * 3.5, 1.5, b[1] - uz * 3.5], camOn: b, look: [b[0] + ux * 30, b[1] + uz * 30], ball: b, useGameBall: true });
+    const close = (b) => ({ cam: [b[0] - ux * 0.9, 0.25, b[1] - uz * 0.9], camOn: b, look: b, ball: b, useGameBall: true });
+    const g = at(L - 6);
+    for (const k of Object.keys(V)) delete V[k];
+    if (spots.fair) { V.ballFair = shot(spots.fair); V.ballFairClose = close(spots.fair); }
+    if (spots.rough) { V.ballRough = shot(spots.rough); V.ballRoughClose = close(spots.rough); }
+    V.ballGreenClose = close(g);
+  }
   if (process.env.ROUGH_VIEWS === '1') {
     const edge = await page.evaluate(function ({ T, ux, uz, level }) {
       const sh = window._terrainShells;
@@ -251,7 +272,11 @@ const C = require('./common.js');
         // in the deep rough and the fescue the ball lies as in a round: its centre 0.0213 m over the ground, sunk into the grass
         // (arcade-lie-marker.js sinkFor, applied by arcade.html switchTurnTo)
         const sunk = v.surface && window.LieMarker ? window.LieMarker.sinkFor(v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH') : null;
-        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + (sunk !== null ? 0.0213 - sunk : b.geometry.parameters.radius), v.ball[1]);
+        // elsewhere where the game puts it: its centre 0.0213 m over the ground, sunk 60 % / 30 % in the rough / semi-rough (arcade.html);
+        // its picture rests on the ground by the lift (window.ballLift, arcade.html), off in the rough lies
+        const ty = (window.localGetTerrainAt(v.ball[0], -v.ball[1]) || {}).type;
+        const rough = ty === 'ROUGH' ? 0.6 : ty === 'SEMI-ROUGH' ? 0.3 : 0;
+        b.position.set(v.ball[0], gh(v.ball[0], v.ball[1]) + (sunk !== null ? 0.0213 - sunk : 0.0213 - 0.0213 * rough), v.ball[1]);
         b.visible = true;
         window.__roughBall = b;
       } else if (window.__roughBall) window.__roughBall.visible = false;
