@@ -41,7 +41,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=92"></script>
+<script src="terrain-shells.js?v=93"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7157,6 +7157,7 @@
             }
             
             ${window.PAINTED_FIELD_GLSL}
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField, grassSeam
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
             float mapShort(vec3 c) {
@@ -7397,6 +7398,12 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
+                    // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
+                    // join where deep rough meets fescue near the camera. Not on the map or the moon.
+                    if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        if (gType == 6.0) tc = fescueField(tc, gp);
+                        tc = grassSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
+                    }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
