@@ -130,20 +130,14 @@
     const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
     const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
-    // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison, #292): the links fescue's straw in broad colour patches of 3-8 m,
+    // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison in #292): the links fescue's straw in broad colour patches of 3-8 m,
     // grey-green, straw gold and pale yellow (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
     // tussock is, so this has no tussock layer of its own), and a soft seam on the ground where deep rough meets fescue, near the camera
     // only. fescueField() is applied by world position to the ground (arcade.html) and to the tufts at their root (CARD_FRAG), so a
     // tuft's foot still melts into its ground; grassSeam() reads the ground map, so the ground shader only. Its own noise: the card
     // fragment shader has no gdNoise. The links fescue is never a side of the surround (arcade.html surroundConfig: rough or deep
-    // rough), so nothing is needed past the plate's edge.
-    // AG (?roughPaint=ag, a comparison still open; the default is its control): the deep rough a little lighter (still at least 8 %
-    // darker than the rough, tools/reference-hole/shoot.js) in patches of 3-8 m between a cool blue-green and a warmer green, IN PLACE
-    // of the painted rough's 25-60 m dry and lush patches there (arcade.html PAINTED ROUGH), not on top of them; the surround's deep
-    // rough sides the same, so the plate's edge does not show.
-    const agDeep = roughPaint === 'ag';
+    // rough), so nothing is needed past the plate's edge. AG's deep rough patches (?roughPaint=ag) were left out: a cold blue-green.
     window.GRASS_PATCH_GLSL = `
-        const bool agDeep = ${agDeep};
         float gpHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gpNoise(vec2 p) {
             vec2 i = floor(p), f = fract(p);
@@ -160,12 +154,6 @@
             float field = gpField(p);
             vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
             return c * mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
-        }
-        // AG only: the deep rough lifted a little (x1.06: without the painted rough's darker lush patches x1.14 made it nearly as light as
-        // the rough, shoot.js deepVsRough 0.97), cool to warm in patches, with a faint 1 m tussock
-        vec3 agDeepTone(vec3 c, vec2 p) {
-            vec3 t = mix(vec3(0.84, 0.99, 1.15), vec3(1.18, 1.12, 0.84), smoothstep(0.34, 0.66, gpField(p)));
-            return c * 1.06 * t * (1.0 + 0.10 * (gpNoise(p * 0.85 + 3.0) - 0.5));
         }
         // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) the ground map holds close by,
         // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join; faded out from 12 to
@@ -455,8 +443,7 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
-                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);                          // the fescue: its ground's patches
-                else if (agDeep && vMeadow.x > 1.5) col = agDeepTone(col, vRootW.xz);             // AG: the deep rough's
+                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);   // the fescue: its ground's patches
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
