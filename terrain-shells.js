@@ -1336,7 +1336,9 @@
                 const ci = Math.floor((bm.position.x + half) / world * 1024), cj = Math.floor((bm.position.z + half) / world * 1024);
                 if (ci >= 0 && cj >= 0 && ci < 1024 && cj < 1024) collarCls = this._cls[cj * 1024 + ci];
             }
-            this._updateCollar(collarCls === 1 || collarCls === 3, bm, collarCls);
+            // only where the course grows that grass: no collar on rough set to bare, nor on semi-rough without its tufts
+            const collarOn = this.cardTune.rough.amount > 0 && (collarCls === 1 || (collarCls === 3 && this.cardSemi));
+            this._updateCollar(collarOn, bm, collarCls);
             near.sort((a, b) => a.d - b.d);
             for (const tile of near.slice(0, 2)) this.cards.set(tile.key, this._buildCardChunk(tile.i, tile.j, preset, true));
             for (const [key, c] of this.cards) if (!keep.has(key)) { this._dropCardChunk(c); this.cards.delete(key); }

@@ -49,7 +49,8 @@ check('the near layer fades round the camera', vert.includes('if (iClass < -0.5)
 check('the ball collar: its own height, the rough\'s colour, solid roots, only round a resting ball on rough or semi-rough',
   vert.includes('bool collar = iParam.w > 1.5;') && vert.includes('if (collar) h = iParam.x * (iClass < 0.5 ? uCardH.x : uCardH.z);') &&
   vert.includes('vCol = base * (collar ? iParam.w - 2.0 : iParam.w)') && vert.includes('vSoft = iClass < 0.5 ? (collar ? 2.0 : 1.0) : 0.0;') &&
-  frag.includes('float coverage = vSoft > 1.5 ? 1.0 :') && s.includes('this._updateCollar(collarCls === 1 || collarCls === 3, bm, collarCls);') &&
+  frag.includes('float coverage = vSoft > 1.5 ? 1.0 :') && s.includes('const collarOn = this.cardTune.rough.amount > 0 && (collarCls === 1 || (collarCls === 3 && this.cardSemi));') &&
+  s.includes('this._updateCollar(collarOn, bm, collarCls);') &&
   s.includes("!(typeof window.isBallFlying === 'function' && window.isBallFlying())") && s.includes('if (this._collar) this._updateCollar(false);'));
 check('painted deep and links use their own classes', vert.includes('deep = painted && iClass == 1.0') &&
   vert.includes('links = painted && iClass == 4.0') && vert.includes('paintedField(iBase.xz) * 0.11'));
