@@ -51,6 +51,13 @@ check('the near zone: 12 m, fading from 7 m, twice as dense, HIGH and above only
   s.includes('const TURF_RADIUS = 12;') && s.includes('const TURF_FADE = 7;') &&
   s.includes('near ? Math.min(20, preset.density * 4 * r) * TURF_DENSITY :') && s.includes('const TURF_DENSITY = 2;') &&
   s.includes('preset.density >= CARDS.HIGH.density'));
+// the inner ring: three times the near tufts within 3 m of the camera, the extra ones (iClass -2) dropped past 3.5 m
+check('the inner ring: extra tufts within 3 m, dropped past it',
+  s.includes('const TURF_INNER = 3;') && s.includes('const TURF_INNER_DENSITY = 3;') &&
+  s.includes('const tries = near ? Math.round(baseTries * TURF_INNER_DENSITY) : baseTries;') &&
+  s.includes('klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);') &&
+  vert.includes('(iClass < -1.5 && d >= ${(TURF_INNER + 0.5).toFixed(1)})') &&
+  vert.includes('if (iClass < -1.5) h *= 1.0 - smoothstep(${(TURF_INNER - 0.5).toFixed(1)}, ${(TURF_INNER + 0.5).toFixed(1)}, d);'));
 // BALL COLLAR: a ring of short tufts round a ball at rest in the rough or semi-rough, on the card material, solid at the root
 check('the ball collar: its own height, the rough\'s colour, solid roots, only round a resting ball on rough or semi-rough',
   vert.includes('bool collar = iParam.w > 1.5;') && vert.includes('if (collar) h = iParam.x * (iClass < 0.5 ? uCardH.x : uCardH.z);') &&
