@@ -200,30 +200,100 @@
     return o;
   }
 
+  // ---- the stem: the tree's bole followed in sections of STEM_DY from the ground up (mesh.trunkIndices: the mesh named "trunk", tools/
+  // glb-mesh.js), in the profile's frame (opts as fit: targetHeight, bbox). The profile's trunk is one upright cylinder, so a bent or leaning
+  // bole (a palm, a pine, a crooked oak) was missed or met in the air beside it, and where the fit found no clear stem (the spruces, the
+  // cypress) it was a guessed pole up to 0.8 m thick. Each section is the middle of where the trunk's triangles cross its height and the
+  // radius that holds 60 % of them; only the triangles near the section below count (the main bole, not a branch leaving it). The
+  // stem ends where fewer than four cross (the top of the bole, or a gap), where it is thinner than a twig (5 cm), widens at once or
+  // bends off faster than 40 degrees (a branch). [[cx, cz, r], ...], section k from k * STEM_DY to (k + 1) * STEM_DY.
+  var STEM_DY = 0.125, STEM_MIN = 4, STEM_TWIG = 0.05;   // fewer sections than this (half a metre): no stem, the profile's trunk stays
+  function traceStem(mesh, opts) {
+    opts = opts || {};
+    var pos = mesh.positions, ids = mesh.trunkIndices || [];
+    if (ids.length < 3 || !opts.bbox) return null;
+    var min = opts.bbox.min, max = opts.bbox.max, H = opts.targetHeight > 0 ? opts.targetHeight : 1, s = H / (max[1] - min[1]);
+    var cx0 = (min[0] + max[0]) / 2, cz0 = (min[2] + max[2]) / 2;
+    function P(i) { return [(pos[i * 3] - cx0) * s, (pos[i * 3 + 1] - min[1]) * s, (pos[i * 3 + 2] - cz0) * s]; }
+    var tri = [];
+    for (var t = 0; t + 2 < ids.length; t += 3) tri.push([P(ids[t]), P(ids[t + 1]), P(ids[t + 2])]);
+    var stem = [];
+    for (var y = STEM_DY / 2; y < H; y += STEM_DY) {
+      var hits = [], prev = stem[stem.length - 1];
+      for (var i = 0; i < tri.length; i++) for (var k = 0; k < 3; k++) {
+        var A = tri[i][k], B = tri[i][(k + 1) % 3];
+        if ((A[1] - y) * (B[1] - y) > 0 || A[1] === B[1]) continue;
+        var f = (y - A[1]) / (B[1] - A[1]), hx = A[0] + f * (B[0] - A[0]), hz = A[2] + f * (B[2] - A[2]);
+        if (!prev || Math.hypot(hx - prev[0], hz - prev[1]) < prev[2] * 1.3 + 0.045) hits.push([hx, hz]);
+      }
+      if (hits.length < 4) break;
+      var x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      hits.forEach(function (h) { x0 = Math.min(x0, h[0]); x1 = Math.max(x1, h[0]); z0 = Math.min(z0, h[1]); z1 = Math.max(z1, h[1]); });
+      var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      var radii = hits.map(function (h) { return Math.hypot(h[0] - cx, h[1] - cz); }).sort(function (p, q) { return p - q; });
+      var r = radii[Math.floor(radii.length * 0.6)];
+      // the bole has ended: it widens at once or past its foot (the crown's wood or a fork taken as one), turns into a twig, or bends off faster than
+      // 40 degrees (a branch leaving the bole); above that the crown is the canopy as before
+      if (prev && (r > prev[2] * 1.25 + 0.03 || r > stem[0][2] * 1.15 || Math.hypot(cx - prev[0], cz - prev[1]) > STEM_DY * 0.85)) break;
+      if (r < STEM_TWIG) break;
+      stem.push([round3(cx), round3(cz), round3(r)]);
+    }
+    return stem.length >= STEM_MIN ? stem : null;
+  }
+
   // Is the ball at (bx, bz) (three.js x and z) at height zb above the ground inside a placed object? The object is at (ox, oz), scale s, turned rot
   // around y. Returns null, or { part: 'TRUNK', nx, nz, sx, sz } (outward normal and a safe position on the trunk's surface, three.js x and z)
   // or { part: 'CANOPY' }. Same parts the tree collision already uses.
-  function hit(p, s, rot, ox, oz, bx, bz, zb) {
-    if (!p || zb < 0 || zb > p.height * s) return null;
-    var dx = bx - ox, dz = bz - oz, reach = p.reach * s + 0.05;
+  // v (optional): how this tree is drawn, so the ball meets it there: { w, h } its own width and height (arcade.html propVariation: a painted
+  // tree is up to 11 % taller or shorter and 9 % wider or narrower), { tiltX, rollZ } its lean (the builder's and its own, radians, turned
+  // as three.js Euler 'YXZ' with rot, as rebuildInstancePool draws it), stem: its traced bole (traceStem, tree-stems.js) in place of the
+  // trunk cylinder. Without v: as before (an upright tree of the profile times s).
+  function hit(p, s, rot, ox, oz, bx, bz, zb, v) {
+    if (!p) return null;
+    v = v || {};
+    var w = s * (v.w || 1), hh = s * (v.h || 1), tx = v.tiltX || 0, rz = v.rollZ || 0, lean = Math.abs(tx) + Math.abs(rz);
+    // a leaning crown reaches above the upright top by up to its radius times the lean (Codex review on PR #295)
+    if (zb < 0 || zb > p.height * hh + p.reach * w * Math.sin(Math.min(lean, Math.PI / 2))) return null;
+    var dx = bx - ox, dz = bz - oz, reach = p.reach * w + 0.05 + p.height * hh * lean;
     if (dx * dx + dz * dz > reach * reach) return null;
-    var cs = Math.cos(rot), sn = Math.sin(rot);
-    function at(cx, cz) { return [ox + (cx * cs + cz * sn) * s, oz + (-cx * sn + cz * cs) * s]; }
-    var tr = p.trunk;
-    if (tr && zb < tr.h * s) {
-      var tp = at(tr.cx, tr.cz), tdx = bx - tp[0], tdz = bz - tp[1], td = Math.hypot(tdx, tdz);
-      if (td < tr.r * s) {
-        var nx = td > 1e-9 ? tdx / td : 1, nz = td > 1e-9 ? tdz / td : 0, rr = tr.r * s + 0.05;   // exactly on the axis: any outward direction will do
-        return { part: 'TRUNK', nx: nx, nz: nz, sx: tp[0] + nx * rr, sz: tp[1] + nz * rr };
+    // into the tree's own frame: R = Ry(rot) Rx(tiltX) Rz(rollZ), back with Rz(-rollZ) Rx(-tiltX) Ry(-rot), then the tree's own size
+    var cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(tx), st = Math.sin(tx), cl = Math.cos(rz), sl0 = Math.sin(rz);
+    var x1 = dx * cr - dz * sr, z1 = dx * sr + dz * cr, y1 = zb;               // Ry(-rot)
+    var y2 = y1 * ct + z1 * st, z2 = -y1 * st + z1 * ct, x2 = x1;              // Rx(-tiltX)
+    var x3 = x2 * cl + y2 * sl0, y3 = -x2 * sl0 + y2 * cl, z3 = z2;            // Rz(-rollZ)
+    var lx = x3 / w, ly = y3 / hh, lz = z3 / w;
+    if (ly < 0 || ly > p.height) return null;
+    // back to the world: R times a vector of the tree's frame (already scaled)
+    function toWorld(x, y, z) {
+      var xa = x * cl - y * sl0, ya = x * sl0 + y * cl, za = z;                 // Rz(rollZ)
+      var yb = ya * ct - za * st, zb2 = ya * st + za * ct, xb = xa;             // Rx(tiltX)
+      return [xb * cr + zb2 * sr, yb, -xb * sr + zb2 * cr];                     // Ry(rot)
+    }
+    var tc = null;   // the trunk at this height: [cx, cz, r] in the tree's frame
+    if (v.stem) { var sec = v.stem[Math.floor(ly / STEM_DY)]; if (sec) tc = sec; }
+    else if (p.trunk && ly < p.trunk.h) tc = [p.trunk.cx, p.trunk.cz, p.trunk.r];
+    if (tc) {
+      var ax = lx - tc[0], az = lz - tc[1], d = Math.hypot(ax, az);
+      if (d < tc[2]) {
+        var nlx = d > 1e-9 ? ax / d : 1, nlz = d > 1e-9 ? az / d : 0;          // exactly on the axis: any outward direction will do
+        var nw = toWorld(nlx, 0, nlz), nl = Math.hypot(nw[0], nw[2]) || 1, nx = nw[0] / nl, nz = nw[2] / nl;
+        // the safe spot: out from the ball along the normal, level (physics.js keeps the ball's height), to where it leaves the trunk.
+        // A leaning trunk's surface point at this section is at another height, and the ball put there level could still be inside it
+        // (Codex review on PR #295). Moving the ball by t along the world's (nx, 0, nz) moves it in the trunk's frame by t * (ux, uy, uz):
+        // solve |(ax, az) + t (ux, uz) / w| = r (the section's circle; over the few centimetres the section stays the same).
+        var u1x = nx * cr - nz * sr, u1z = nx * sr + nz * cr;                         // Ry(-rot)
+        var u2y = u1z * st, u2z = u1z * ct;                                            // Rx(-tiltX), the level vector has y = 0
+        var ux = (u1x * cl + u2y * sl0) / w, uz = u2z / w;                             // Rz(-rollZ), its x; z is unchanged
+        var qa = ux * ux + uz * uz, qb = 2 * (ax * ux + az * uz), qc = d * d - tc[2] * tc[2];
+        var t = qa > 1e-12 ? (-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa) : (tc[2] - d) * w;
+        return { part: 'TRUNK', nx: nx, nz: nz, sx: bx + nx * (t + 0.05), sz: bz + nz * (t + 0.05) };
       }
     }
-    var zu = zb / s;
-    if (zu >= p.crownY) {
+    if (ly >= p.crownY) {
       for (var i = 0; i < p.slices.length; i++) {
         var sl = p.slices[i];
-        if (zu >= sl.y0 && (zu < sl.y1 || i === p.slices.length - 1)) {
-          var cp = at(sl.cx, sl.cz);
-          if (Math.hypot(bx - cp[0], bz - cp[1]) < sl.r * s) return { part: 'CANOPY' };
+        if (ly >= sl.y0 && (ly < sl.y1 || i === p.slices.length - 1)) {
+          if (Math.hypot(lx - sl.cx, lz - sl.cz) < sl.r) return { part: 'CANOPY' };
           break;
         }
       }
@@ -239,5 +309,5 @@
       ' m upp till ' + p.trunk.h.toFixed(1) + ' m' + (p.trunk.guessed ? ' (stammen är gissad: modellen har ingen tydlig stam)' : '');
   }
 
-  return { fit: fit, scale: scale, hit: hit, describe: describe, enclosingCircle: enclosingCircle, SLICES: SLICES };
+  return { fit: fit, scale: scale, hit: hit, traceStem: traceStem, describe: describe, enclosingCircle: enclosingCircle, SLICES: SLICES, STEM_DY: STEM_DY };
 });

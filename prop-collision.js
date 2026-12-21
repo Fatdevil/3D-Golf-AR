@@ -63,9 +63,17 @@
       }
     } else if (phys.type === 'profile' && root.HitboxFit) {
       // The model stands higher or lower than where it is placed: the asset's own yOffset is baked into the loaded model (and scaled with the
-      // prop, see rebuildInstancePool) and the prop adds its own yOffset on top. The ball's height is measured from the model's base.
+      // prop and its own height, see rebuildInstancePool) and the prop adds its own yOffset on top. The ball's height is measured from the
+      // model's base. A painted tree is drawn a little taller or wider and leaning (arcade.html propShape) and the builder may tilt it
+      // (tiltX, rollZ): the ball meets it there. Its bole, where traced (tree-stems.js), is followed section by section in place of the
+      // profile's one upright trunk.
       const model = root.customModels && root.customModels[obj.type], baked = (model && model.userData && model.userData.bakedYOffset) || 0;
-      const h = root.HitboxFit.hit(phys, obj.scale, obj.rot || 0, obj.x, obj.z, threeX, threeZ, z - baked * obj.scale - (obj.yOffset || 0)), height = phys.height * obj.scale;
+      const s = obj.scale, dx = threeX - obj.x, dz = threeZ - obj.z, far = phys.reach * s * 1.1 + phys.height * s * 1.12 * (Math.abs(obj.tiltX || 0) + Math.abs(obj.rollZ || 0) + 0.08) + 0.1;
+      if (dx * dx + dz * dz > far * far) return null;   // nowhere near: no need to work out its shape
+      const pv = root.propShape ? root.propShape(obj) : null, ph = pv ? pv.h : 1;
+      const v = { w: pv ? pv.w : 1, h: ph, tiltX: (obj.tiltX || 0) + (pv ? pv.tiltX : 0), rollZ: (obj.rollZ || 0) + (pv ? pv.rollZ : 0),
+        stem: root.TREE_STEMS && root.TREE_STEMS[obj.type] || null };
+      const h = root.HitboxFit.hit(phys, s, obj.rot || 0, obj.x, obj.z, threeX, threeZ, z - baked * s * ph - (obj.yOffset || 0), v), height = phys.height * s * ph;
       if (h) {
         if (h.part === 'TRUNK') return { type: obj.type, height: height, part: 'TRUNK', n: [h.nx, -h.nz, 0], safePos: [h.sx, -h.sz] };
         return { type: obj.type, height: height, part: 'CANOPY' };

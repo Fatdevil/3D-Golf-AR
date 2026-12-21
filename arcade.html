@@ -23,8 +23,9 @@
 <!-- Hämta vår grymma Fysikmotor! -->
 <script src="i18n.js?v=93"></script>
 <script src="physics.js?v=17"></script>
-<script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=3"></script>
+<script src="hitbox-fit.js?v=2"></script>
+<script src="tree-stems.js?v=1"></script>
+<script src="prop-collision.js?v=4"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
@@ -41,7 +42,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=92"></script>
+<script src="terrain-shells.js?v=93"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7157,6 +7158,7 @@
             }
             
             ${window.PAINTED_FIELD_GLSL}
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField, grassSeam
             // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
             // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
             float mapShort(vec3 c) {
@@ -7397,6 +7399,12 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
+                    // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
+                    // join where deep rough meets fescue near the camera. Not on the map or the moon.
+                    if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
+                        if (gType == 6.0) tc = fescueField(tc, gp);
+                        tc = grassSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
+                    }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
@@ -9848,17 +9856,24 @@
 
     // A painted tree's own small variation, the same every time for the same spot: a little taller or shorter, wider or narrower, a lean of
     // 1-3 degrees, and a tone a few percent lighter or darker, toward olive or toward blue-green. Only trees whose registry entry has
-    // style: 'toon'; only how they look (their place, their physics and the lie are untouched).
+    // style: 'toon'. Its place and the lie are untouched; its shape (propShape: size and lean) is also what the ball meets
+    // (prop-collision.js), its tone only how it looks.
     const PROP_VAR_NONE = { w: 1, h: 1, tiltX: 0, rollZ: 0, tone: null };
-    function propVariation(t) {
+    const propVarHash = (t, k) => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
+    function propShape(t) {
         const r = window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
         if (!r || r.style !== 'toon' || window.propVariationOff) return PROP_VAR_NONE;
-        const hv = k => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
-        const h = 1 + (hv(1) - 0.5) * 0.22, w = 1 + (hv(2) - 0.5) * 0.18;
-        const lean = (0.017 + hv(3) * 0.035) * (hv(4) < 0.5 ? -1 : 1), dir = hv(5) * Math.PI * 2;
-        const L = 0.93 + hv(6) * 0.10, shift = hv(7) - 0.5;   // lightness 0.93-1.03; shift <0 toward blue-green, >0 toward olive
-        const tone = new THREE.Color(L * (1 + shift * 0.08), L, L * (1 - shift * 0.10));
-        return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: tone };
+        const h = 1 + (propVarHash(t, 1) - 0.5) * 0.22, w = 1 + (propVarHash(t, 2) - 0.5) * 0.18;
+        const lean = (0.017 + propVarHash(t, 3) * 0.035) * (propVarHash(t, 4) < 0.5 ? -1 : 1), dir = propVarHash(t, 5) * Math.PI * 2;
+        return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: null };
+    }
+    window.propShape = propShape;   // prop-collision.js: the ball meets the tree as it is drawn (no THREE objects, called in the physics step)
+    function propVariation(t) {
+        const pv = propShape(t);
+        if (pv === PROP_VAR_NONE) return pv;
+        const L = 0.93 + propVarHash(t, 6) * 0.10, shift = propVarHash(t, 7) - 0.5;   // lightness 0.93-1.03; shift <0 toward blue-green, >0 toward olive
+        pv.tone = new THREE.Color(L * (1 + shift * 0.08), L, L * (1 - shift * 0.10));
+        return pv;
     }
 
     // A prop's canopy and trunk colour (its own, else the biome's; times its brightness). A palette of the season's leaf colours

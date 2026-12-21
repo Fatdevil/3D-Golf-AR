@@ -129,6 +129,12 @@ const C = require('./common.js');
       V.deepFar = { ...far, surface: 2 };
       V.deepSide = { cam: [lie[0] - uz * 9, 1.3, lie[1] + ux * 9], look: lie, ball: lie, useGameBall: true, surface: 2 };
       V.deepLand = { ...tall, surface: 2, growAt: 0.35 };
+      // (before the links views: their patch is painted over this deep rough) the deep rough against the rough: each looked at from 2 m above (a little back, so the orbit camera is not straight overhead),
+      // no ball, the same light; the mean brightness of the picture is measured (lum) and AG's deep rough must stay darker (deepVsRough)
+      const roughLie = at(85, edge + 2.5);
+      const top = function (p, cls) { return { cam: [p[0] - ux * 0.3, 2.0, p[1] - uz * 0.3], look: p, lum: true, lumCls: cls }; };
+      V.roughTop = top(roughLie, 1);
+      V.deepTop = top(lie, 2);
       // Keep these last. Only this browser's in-memory paint changes, never the saved reference hole.
       V.linksBall = { ...tall, surface: 5, second: 0 };
       V.linksGust = { ...tall, surface: 5, second: 1.6 };
@@ -201,7 +207,27 @@ const C = require('./common.js');
         return { wind: sh._windStr, second: window.__grassSecond || 0, level: sh.cardLevel(), chunks: sh.cards.size, atlas: !!sh._tuftTex, nearTufts, nearTiles };
       });
     }
-    await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
+    const shot = await page.screenshot({ timeout: 120000, path: path.join(out, label + '_' + k + '.png') });
+    if (v.lum) {
+      // the class under the spot (the measurement is of that surface), then the picture's mean brightness (Rec. 709 luma, 0..255)
+      const cls = await page.evaluate(function (p) {
+        const world = window.TERRAIN_SIZE || 600;
+        return window._terrainShells._cls[Math.floor(512 + p[1] * 1024 / world) * 1024 + Math.floor(512 + p[0] * 1024 / world)];
+      }, v.look);
+      if (cls !== v.lumCls) throw new Error(k + ': wrong grass class under the camera: ' + cls);
+      const lum = await page.evaluate(async function (b64) {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let sum = 0;
+        for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        return sum / (d.length / 4);
+      }, shot.toString('base64'));
+      (stats[k] ||= {}).lum = Math.round(lum * 10) / 10;
+    }
     if (process.env.SHOTS_ONLY === '1') continue;
     // renderer.info resets on every render call and the last one is the post pass (2 triangles): sum the whole frame instead
     Object.assign(stats[k] ||= {}, await page.evaluate(async function () {
@@ -238,7 +264,13 @@ const C = require('./common.js');
     const q = function (f) { return Math.round(times[Math.min(times.length - 1, Math.floor(times.length * f))]); };
     return { frames: times.length, median: q(0.5), p95: q(0.95), worst: Math.round(times[times.length - 1]) };
   }, { T: T, ux: ux, uz: uz });
-  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  // the deep rough must read darker than the rough (the lie shows in the grass): at least 8 % darker in the views from above
+  let deepVsRough = null;
+  if (stats.roughTop && stats.deepTop) {
+    deepVsRough = Math.round(stats.deepTop.lum / stats.roughTop.lum * 1000) / 1000;
+    if (deepVsRough > 0.92) { console.error('the deep rough is not darker than the rough: ' + deepVsRough); process.exitCode = 1; }
+  }
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, deepVsRough: deepVsRough, rough_move_ms: move, errors: B.errors.slice(0, 5) };
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
