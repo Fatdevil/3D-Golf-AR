@@ -558,62 +558,29 @@
         });
     }
 
-    const SHORE_STYLES = ['AUTO', 'SAND', 'MUD', 'STONE', 'OFF'];
-    window.currentShoreWidth = 'MEDIUM';
+    // THE SHORE (2026-12): the water's edge is the ground next to it, nothing painted round it. Rough runs into the water as rough, a bunker
+    // as sand, waste as waste, fescue as fescue; only the last few centimetres are a shade damper (the ground shader's AUTO branch, by the
+    // material there). The painted bands (sand, mud, stone, with a width) are gone: a sand beach by a pond is painted with sand like any other
+    // part of the course. Every course is drawn so, a saved one too, whatever style it was saved with (theme_data.shoreStyle is still
+    // written, always 'AUTO', for older readers).
+    window.currentShoreWidth = 'MEDIUM';   // no longer drawn; kept so a course saved with it loads and saves as before
 
-    // The shore band's colour from the biome, its width, and the grass's limit around the water. Called by setShoreStyle, setShoreWidth and
-    // applyWaterColor (a biome change). Sand is the biome's bunker sand toward its waste (a bank must not read as a bunker), mud a dark brown
-    // toward its rough, stone a grey toward its waste.
+    // the shore uniforms (also called by applyWaterColor on a biome change)
     window.applyShoreColor = function () {
         const u = window.terrainShaderUniforms;
-        if (!u || !u.uShoreWidth) return;
-        const cfg = window.CURRENT_BIOME_CONFIG || {};
-        const C = function (h, fb) { try { return new THREE.Color(h || fb); } catch (e) { return new THREE.Color(fb); } };
-        const style = window.currentShoreStyle;
-        let col;
-        if (style === 'AUTO') col = C(cfg.roughColor, '#4c7d32');
-        else if (style === 'MUD') col = C(cfg.roughColor, '#4c7d32').lerp(C('#5a4833'), 0.7).multiplyScalar(0.85);
-        else if (style === 'STONE') col = C(cfg.wasteColor, '#c2af7c').lerp(C('#8a8a85'), 0.6);
-        else col = C(cfg.bunkerColor, '#e0d8a4').lerp(C(cfg.wasteColor, '#c2af7c'), 0.45).multiplyScalar(0.94);
-        u.uShoreColor.value.copy(col);
-        u.uShoreAuto.value = style === 'AUTO' ? 1.0 : 0.0;
-        u.uShoreBlend.value = style === 'OFF' || style === 'AUTO' ? 0.0 : 1.0;
-        u.uShoreWidth.value = WaterCore.SHORE_WIDTHS[window.currentShoreWidth] || 1.0;
+        if (!u || !u.uShoreReach) return;
         u.uShoreReach.value = WaterCore.SHORE_REACH;
     };
 
-    // the water tool's "Strandkant": saved with the course (theme_data.shoreStyle, arcade-save.js); a course saved before has SAND
-    window.setShoreStyle = function(style, quiet) {
-        if (style === 'GRASS') style = 'AUTO'; // earlier grass-edge preview
-        if (SHORE_STYLES.indexOf(style) < 0) style = 'SAND';
-        const changed = window.currentShoreStyle !== style;
-        window.currentShoreStyle = style;
+    // kept for the callers that set a saved style (arcade-load.js, arcade-osm-import.js): any style is the ground's own edge now
+    window.setShoreStyle = function () {
+        const changed = window.currentShoreStyle !== 'AUTO';
+        window.currentShoreStyle = 'AUTO';
         if (changed && window.ShorePlants) window.ShorePlants.schedule();
-        const note = document.getElementById('water-shore-auto-note');
-        if (note) note.hidden = style !== 'AUTO';
-        const widths = document.getElementById('water-shore-width');
-        if (widths) widths.style.display = style === 'AUTO' || style === 'OFF' ? 'none' : '';
-        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
         window.applyShoreColor();
-        
-        ['water-shore-btn-', 'env-shore-btn-'].forEach(prefix => {
-            SHORE_STYLES.forEach(value => {
-                const key = value.toLowerCase();
-                window.segPress(document.getElementById(prefix + key), value === style);
-            });
-        });
     };
-
-    // the water tool's "Bredd" for the shore: NARROW 0.5 m, MEDIUM 1 m (the default), WIDE 2 m (WaterCore.SHORE_WIDTHS); saved with the course
-    // (theme_data.shoreWidth). Only the shader's limits move: the water picture stays.
-    window.setShoreWidth = function (w, quiet) {
-        if (!WaterCore.SHORE_WIDTHS[w]) w = 'MEDIUM';
-        window.currentShoreWidth = w;
-        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
-        window.applyShoreColor();
-        ['narrow', 'medium', 'wide'].forEach(function (k) {
-            window.segPress(document.getElementById('water-shorew-btn-' + k), k.toUpperCase() === w);
-        });
+    window.setShoreWidth = function (w) {
+        window.currentShoreWidth = WaterCore.SHORE_WIDTHS[w] ? w : 'MEDIUM';
     };
 
     // === GLOBAL WATER TABLE ===
@@ -644,12 +611,10 @@
         if (window.ShorePlants) window.ShorePlants.schedule();
     };
 
-    // Initialize default water quality and shoreline style
-    // (a course that loaded meanwhile has set its own shore style: it is kept)
+    // Initialize default water quality and the shore
     setTimeout(() => {
         applyWaterQuality();
-        window.setShoreStyle(window.currentShoreStyle || 'AUTO', true);
-        window.setShoreWidth(window.currentShoreWidth || 'MEDIUM', true);
+        window.setShoreStyle();
     }, 100);
 
     // Regenerate water alpha mask from heightmap data

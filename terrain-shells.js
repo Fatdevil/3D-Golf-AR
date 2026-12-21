@@ -38,32 +38,26 @@
         return window.grassUltraUniform || (window.grassUltraUniform = { value: 0 });
     }
 
-    // One world-space edge for the terrain, grass and flowers. Green stays the game's wet flag.
+    // One world-space edge for the terrain, grass and flowers (the shore is the ground's own edge, arcade-water.js THE SHORE): metres from
+    // the water's edge, from the water picture (green: wetness next to the water, red: the shore field further out). Green stays the game's
+    // wet flag.
     const SHORE_GLSL = `
-        float bankWidth(vec2 p, float width) {
-            float sweep = sin(dot(p, vec2(0.39, 0.53)) + 1.4 * sin(p.x * 0.64));
-            float chip = sin(p.x * 3.2 + p.y * 1.7) * sin(p.y * 4.1 - p.x);
-            return width * (0.95 + 0.49 * sweep + 0.16 * chip);
-        }
         float bankDistance(vec2 rg, float stepM, float reach) {
             return rg.y > 0.0 ? (0.5 - rg.y) * stepM : (1.0 - rg.x * 2.0) * reach;
         }
     `;
     window.SHORE_GLSL = SHORE_GLSL;
     const ROOT_GLSL = SHORE_GLSL + `
-        uniform float uShoreWidth, uShoreStep, uShoreReach, uShoreBlend, uShoreAuto;
+        uniform float uShoreStep, uShoreReach;
+        // how far a root is from the water (m); wet ground (green from one half) is below zero: no tuft or flower there
         float rootMargin(vec2 rg, vec2 p) {
             if (rg.x <= 0.0) return 10.0;
-            // Keep roots on dry terrain, including on the vertex-texture fallback path.
-            if (uShoreAuto > 0.5) return rg.y >= 0.5 ? -1.0 : bankDistance(rg, uShoreStep, uShoreReach);
-            float w = uShoreBlend > 0.01 ? bankWidth(p, uShoreWidth) : 0.45;
-            return bankDistance(rg, uShoreStep, uShoreReach) - w;
+            return rg.y >= 0.5 ? -1.0 : bankDistance(rg, uShoreStep, uShoreReach);
         }
     `;
     function bankUniforms() {
         const u = window.terrainShaderUniforms || {};
-        return { uShoreAuto: u.uShoreAuto || { value: 0 }, uShoreWidth: u.uShoreWidth || { value: 1 }, uShoreStep: u.uShoreStep || { value: 1 },
-            uShoreReach: u.uShoreReach || { value: 3.5 }, uShoreBlend: u.uShoreBlend || { value: 1 } };
+        return { uShoreStep: u.uShoreStep || { value: 1 }, uShoreReach: u.uShoreReach || { value: 3.5 } };
     }
 
     // CLOUD SHADOWS (2026-12): the soft shadows of passing clouds, shared by the ground (arcade.html's terrain shader) and the tufts
@@ -333,7 +327,7 @@
             wp.xz += clLean * t * t * h;
             #ifdef CARD_WATER_VERTEX
             // Bend only the tips towards wetter ground. Two extra reads only at the lip.
-            if (marginM < 0.35 && (uShoreAuto > 0.5 || uShoreBlend > 0.01)) {
+            if (marginM < 0.35) {
                 vec2 du = vec2(0.35 / uWorld, 0.0);
                 vec2 slope = vec2(texture2D(uWaterMap, vWaterUv + du).r, texture2D(uWaterMap, vWaterUv - du.yx).r) - bankRG.x;
                 float lip = (1.0 - smoothstep(0.0, 0.35, marginM)) * t * t * min(h, 0.5);

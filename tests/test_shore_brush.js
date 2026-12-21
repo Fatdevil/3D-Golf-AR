@@ -62,4 +62,39 @@ stroke.move({x:0,z:0});
 stroke.gap();
 stroke.move({x:0,z:20});
 assert.ok(gap.list.every(o=>o.z<4 || o.z>16));
-console.log('Shore brush placement, density, depth, protected areas, repeats and selective erasing passed.');
+
+// Painted reeds, cattails, bank grass and lily pads are no obstacle; the stones keep the rock's hitbox.
+const { propHitAt } = require('../prop-collision.js');
+const reg = {
+    toon_reed: { name: 'Vass', physics: { type: 'profile', trunk: { radius: 0.05, height: 0.65 } }, variants: ['x'] },
+    toon_lily: { name: 'Näckros', physics: { type: 'cylinder', radius: 0.4, height: 0.05 } },
+    toon_stone: { name: 'Sten', physics: { type: 'cylinder', radius: 0.5, height: 0.4, solid: true } },
+    toon_stone_b: { name: 'Sten B', physics: { type: 'cylinder', radius: 0.5, height: 0.4, solid: true } },
+    toon_stone_c: { name: 'Sten C', physics: { type: 'cylinder', radius: 0.5, height: 0.4, solid: true } }
+};
+B.register(reg);
+for (const t of ['bank_reed', 'bank_cattail', 'bank_grass', 'bank_lily']) {
+    assert.deepEqual(reg[t].physics, {}, t + ' has no hitbox');
+    assert.equal(propHitAt({ type: t, x: 0, z: 0, scale: 1 }, reg[t], 0, 0, 0.02), null, t + ' lets the ball through');
+}
+for (const t of Object.keys(reg).filter(t => t.startsWith('bank_stone'))) assert.ok(reg[t].physics.solid, t + ' stays solid');
+assert.ok(reg.toon_reed.physics.type === 'profile', 'the catalogue reed keeps its own hitbox');
+
+// At most MAX_OBJECTS brushed objects on a course: the stroke stops and says so; erasing makes room again.
+const big = make('mix', { radius: 8, density: 2 });
+const full = big.draw();
+for (let k = 0; k <= 400; k++) full.move({ x: 0, z: k * 2 });
+assert.equal(big.list.filter(o => B.owns(o.type)).length, B.MAX_OBJECTS);
+assert.ok(full.full);
+const more = big.draw();
+assert.equal(more.move({ x: 0, z: 900 }), false, 'a new stroke on a full course adds nothing');
+assert.ok(more.full);
+const rub = B.start(big.env, { ...big.settings, erase: true });
+rub.move({ x: 0, z: 10 });
+const room = rub.count;
+assert.ok(room > 0);
+const again = big.draw();
+for (let k = 0; k <= 60; k++) again.move({ x: 0, z: 1000 + k * 2 });
+assert.equal(big.list.filter(o => B.owns(o.type)).length, B.MAX_OBJECTS, 'the erased room is painted again, no further');
+assert.ok(!scene.draw().full, 'a course far under the cap is not full');
+console.log('Shore brush hitboxes, the per-course cap, placement, density, depth, protected areas, repeats and selective erasing passed.');

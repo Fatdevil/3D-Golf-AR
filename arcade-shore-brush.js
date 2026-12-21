@@ -16,7 +16,10 @@
             const def = Object.assign({}, reg[src], { name: names[i], variantOf: src, autoVeg: false });
             delete def.variants;
             if (src === 'toon_reed') def.bankSway = type === 'bank_grass' ? 0.09 : 0.24;
-            if (type === 'bank_grass') def.physics = {};
+            // Reeds, cattails, bank grass and lily pads are no obstacle, like the automatic shore plants (arcade-shore.js): the catalogue
+            // reed's hitbox (a hard 0.65 m stem) made a painted reed bed a wall that sent a ball rolling into the water back out. Only the
+            // stones keep their solid rock.
+            if (!type.startsWith('bank_stone')) def.physics = {};
             reg[type] = def;
         });
     }
@@ -74,8 +77,13 @@
     }
     // Jittered world grid, sampled once per cell per stroke. Holding still
     // or drawing the same path at a higher frame rate adds no extra plants.
+    // At most this many brushed objects on a course: one stroke round a 60 m pond at the largest, densest brush made 2 347, every one saved
+    // with the course, copied into each undo step and looked at by the ball's collision test.
+    const MAX_OBJECTS = 600;
     function start(env, opts) {
         const visited = new Set(), occupied = new Map(), changed = new Set();
+        let total = 0, full = false;
+        for (const o of env.list) if (owns(o.type)) total++;
         const pitch = [1.32, 0.89, 0.62][opts.density] * (opts.kind === 'stone' ? 0.8 : opts.kind === 'lily' ? 1.85 : 1);
         const key = (x, z) => x + ':' + z;
         function index(o) {
@@ -103,6 +111,7 @@
                     env.remove(i);
                     changed.add(o.type);
                     count++;
+                    total--;
                 }
                 return;
             }
@@ -117,6 +126,7 @@
                     const size = opts.size * (0.78 + 0.36 * hash(i,j,4)) * (0.9 + 0.2 * group);
                     const type = choose(opts.kind, x, z, hash(i,j,5), env, size);
                     if (!type || !owns(type)) continue;
+                    if (total >= MAX_OBJECTS) { full = true; return; }
                     const factor = type === 'bank_grass' ? 0.32 : type === 'bank_reed' ? 0.8 :
                         type.startsWith('bank_stone') ? 0.52 : type === 'bank_lily' ? 0.88 : 1;
                     const o = { type, x, z, scale: size * factor, rot: 2 * Math.PI * hash(i,j,6) };
@@ -124,11 +134,12 @@
                     index(o);
                     changed.add(type);
                     count++;
+                    total++;
                 }
             }
         }
         return {
-            changed, get count() { return count; },
+            changed, get count() { return count; }, get full() { return full; },
             gap() { last = null; },
             move(p) {
                 const n = count, a = last || p;
@@ -140,7 +151,7 @@
             }
         };
     }
-    const api = { start, choose, register, bladesOnly, owns, active:false, erase:false, radius:2.5 };
+    const api = { start, choose, register, bladesOnly, owns, MAX_OBJECTS, active:false, erase:false, radius:2.5 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) {
         root.ShoreBrush = api;

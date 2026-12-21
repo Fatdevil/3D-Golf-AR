@@ -1186,26 +1186,9 @@
             <!-- the water's quality (mirror) is a graphics setting of the device: Environment → grass & particles, under the automatic graphics -->
             <div data-i18n="tb_mirror_moved" style="margin-top:6px; padding-top:6px; border-top:1px solid #334155; color:#64748b; font-size:9px;">Spegel och glans på vattnet ställs in under Miljö → Gräs & Partiklar, med den övriga grafiken.</div>
 
-            <!-- Shoreline Bank Styling -->
+            <!-- The shore: the ground's own edge (arcade-water.js THE SHORE), no style to pick -->
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore">🏖️ Strandkant runt vatten</span></label>
-                </div>
-                <div class="seg" role="group" style="grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(46px,1fr))">
-                    <button type="button" id="water-shore-btn-auto" onclick="setShoreStyle('AUTO')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_shore_auto">Auto</span></button>
-                    <button type="button" id="water-shore-btn-sand" onclick="setShoreStyle('SAND')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_sand">🏖️ Sand</span></button>
-                    <button type="button" id="water-shore-btn-mud" onclick="setShoreStyle('MUD')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_mud">🍂 Lera</span></button>
-                    <button type="button" id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_stone">🪨 Sten</span></button>
-                    <button type="button" id="water-shore-btn-off" onclick="setShoreStyle('OFF')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_off_x">❌ Av</span></button>
-                </div>
-                <div id="water-shore-auto-note" style="color:#cbd5e1;font-size:11px;margin-top:5px" data-i18n="tb_shore_auto_note">Stranden följer marken du målar längs vattnet.</div>
-                <!-- the shore's width (arcade-water.js setShoreWidth, saved with the course) -->
-                <div id="water-shore-width" class="seg seg-labeled" role="group" style="margin-top:4px;display:none">
-                    <span style="color:#64748b; font-size:9px;" data-i18n="tb_shore_width">Bredd</span>
-                    <button type="button" id="water-shorew-btn-narrow" onclick="setShoreWidth('NARROW')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_width_narrow">Smal</span></button>
-                    <button type="button" id="water-shorew-btn-medium" onclick="setShoreWidth('MEDIUM')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_width_medium">Mellan</span></button>
-                    <button type="button" id="water-shorew-btn-wide" onclick="setShoreWidth('WIDE')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_width_wide">Bred</span></button>
-                </div>
+                <div id="water-shore-auto-note" style="color:#cbd5e1;font-size:11px" data-i18n="tb_shore_auto_note">Vattenkanten är marken närmast vattnet: rough, sand, waste eller fescue. Måla sand där du vill ha en strand.</div>
             </div>
 
             </div>
@@ -6952,10 +6935,6 @@
         uShowRings: { value: 0.0 },
         uTeePos: { value: new THREE.Vector2(0, 0) },
         uWaterMap: { value: waterTex },
-        uShoreColor: { value: new THREE.Color(0xc2b082) }, // Default: Sand #c2b082
-        uShoreAuto: { value: 1.0 },
-        uShoreBlend: { value: 0.0 },
-        uShoreWidth: { value: 1.0 },   // the shore band's width (m, the water tool's "Bredd", arcade-water.js setShoreWidth)
         uShoreReach: { value: 3.5 },   // the reach the shore field is encoded with in the water picture's red (WaterCore.SHORE_REACH)
         uShoreStep: { value: 1.0 },    // the terrain grid step (m): the wetness rises about one per step from the water's edge
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
@@ -7113,10 +7092,6 @@
         shader.uniforms.uShowRings = window.terrainShaderUniforms.uShowRings;
         shader.uniforms.uTeePos = window.terrainShaderUniforms.uTeePos;
         shader.uniforms.uWaterMap = window.terrainShaderUniforms.uWaterMap;
-        shader.uniforms.uShoreColor = window.terrainShaderUniforms.uShoreColor;
-        shader.uniforms.uShoreAuto = window.terrainShaderUniforms.uShoreAuto;
-        shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
-        shader.uniforms.uShoreWidth = window.terrainShaderUniforms.uShoreWidth;
         shader.uniforms.uShoreReach = window.terrainShaderUniforms.uShoreReach;
         shader.uniforms.uShoreStep = window.terrainShaderUniforms.uShoreStep;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
@@ -7153,10 +7128,6 @@
             uniform float uShowRings;
             uniform vec2 uTeePos;
             uniform sampler2D uWaterMap;
-            uniform vec3 uShoreColor;
-            uniform float uShoreAuto;
-            uniform float uShoreBlend;
-            uniform float uShoreWidth;
             uniform float uShoreReach;
             uniform float uShoreStep;
             ${window.SHORE_GLSL}
@@ -7729,7 +7700,7 @@
                     }
                 }
 
-                // --- THE SHORE (Sand / Mud / Stone): a painted bank of uShoreWidth m along the water, in the biome's colours ---
+                // --- THE SHORE: the ground's own edge, a damp lip and the outline (arcade-water.js THE SHORE) ---
                 // The water picture (rebuildWaterMask): green = wetness (the water from one half), red = the shore field (WaterCore.shoreField).
                 {
                     vec4 wPic = texture2D(uWaterMap, vUv);
@@ -7743,8 +7714,9 @@
                     float tInkDep = wPic.b * 5.0 - 2.0;
                     float tInkPx = max(length(fwidth(vTerrW.xz)), 1e-4);
                     float tInkM = abs(tInkDep) * tInkPx / max(fwidth(tInkDep), 1e-5);
-                    if (uShoreAuto > 0.5 && wPic.r > 0.0) {
-                        // Keep each pixel's finished material and relief. Only tint the damp lip.
+                    // THE SHORE (arcade-water.js): the ground runs into the water as itself; each pixel keeps its finished material and
+                    // relief, only the damp lip is tinted by that material (sand, waste, fescue, grass)
+                    if (wPic.r > 0.0) {
                         bool sandBank = bankMaterial == 4.0, wasteBank = bankMaterial == 5.0;
                         float reach = sandBank ? 0.15 : (wasteBank ? 0.13 : (bankMaterial == 6.0 ? 0.09 : 0.07));
                         vec3 dampTint = sandBank ? vec3(0.72, 0.68, 0.62) :
@@ -7752,22 +7724,12 @@
                             vec3(0.76, 0.77, 0.70) : vec3(0.72, 0.84, 0.81)));
                         float lip = 1.0 - smoothstep(0.02, reach + min(aa, 0.06), sd);
                         diffuseColor.rgb *= mix(vec3(1.0), dampTint, lip);
-                    } else if (uShoreBlend > 0.01 && wPic.g < 0.5) {
-                        float sw = bankWidth(vTerrW.xz, uShoreWidth);   // an uneven, painted outer edge
-                        float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
-                        vec3 sc = uShoreColor * (gdNoise(vTerrW.xz * 1.9) > 0.55 ? 1.06 : 0.97);   // two flat tones
-                        float damp = min(sw * 0.62, 0.10 + 0.25 * gdNoise(vTerrW.xz * 1.1));
-                        float wetLine = 1.0 - smoothstep(damp - aa, damp + aa, sd);               // damp, darker at the water
-                        sc = mix(sc, uShoreColor * vec3(0.51, 0.64, 0.72), wetLine);
-                        sc *= mix(vec3(1.0), vec3(0.61, 0.75, 0.77), smoothstep(sw - 0.25, sw - 0.04, sd));                   // a faint shade where it meets the grass
-                        diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
                     }
-                    // (after the shore band, which would paint over it)
+                    // (after the damp lip)
                     if (uInk > 0.5 && uToonWorld > 0.5 && wPic.r > 0.3 && tInkPx < 0.7) {
                         float tInkW = max(0.15, tInkPx * 2.5);
                         float tInk = 1.0 - smoothstep(tInkW - tInkPx * 0.5, tInkW + tInkPx * 0.5, tInkM);
-                        vec3 bankInk = uShoreAuto > 0.5 ? diffuseColor.rgb : uShoreColor;
-                        diffuseColor.rgb = mix(diffuseColor.rgb, bankInk * vec3(0.3, 0.3, 0.32), tInk);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.3, 0.3, 0.32), tInk);   // the bank's own colour, darkened
                     }
                 }
                 
@@ -13177,12 +13139,20 @@
         }, { kind:val('kind'), density:Number(val('density')), size:Number(val('size'))/100,
              radius:ShoreBrush.radius, erase:ShoreBrush.erase || invert });
     }
+    // the brush has reached its limit on this course (ShoreBrush.MAX_OBJECTS): say so; erasing makes room again
+    function bankFull() {
+        const en = window.getGolfLanguage && window.getGolfLanguage() === 'en';
+        document.getElementById('bank-feedback').textContent = en
+            ? 'The shore brush is full (' + ShoreBrush.MAX_OBJECTS + ' objects on this course). Erase some to paint more.'
+            : 'Strandpenseln är full (' + ShoreBrush.MAX_OBJECTS + ' objekt på banan). Sudda några för att måla fler.';
+    }
     function moveBankStroke(pt) {
         if (!pt) { bankStroke.gap(); return; }
-        if (!bankStroke.move(pt)) return;
+        if (!bankStroke.move(pt)) { if (bankStroke.full) bankFull(); return; }
         strokeHasModified = true;
         window._serverDirty = true;
         document.getElementById('bank-feedback').textContent = String(bankStroke.count);
+        if (bankStroke.full) bankFull();
         // Share one pool rebuild per changed type and frame. A final flush runs on release.
         if (!window._brushPlacedTypes) window._brushPlacedTypes = new Set();
         for (const type of bankStroke.changed) window._brushPlacedTypes.add(type);
@@ -14786,7 +14756,7 @@
         if (!isSculpting && !strokePendingUndo) return;
         
         const wasBankStroke = !!bankStroke;
-        if (wasBankStroke && !strokeHasModified) {
+        if (wasBankStroke && !strokeHasModified && !bankStroke.full) {
             document.getElementById('bank-feedback').textContent = window.getGolfLanguage && window.getGolfLanguage() === 'en'
                 ? 'No objects changed here.' : 'Inga objekt ändrades här.';
         }
