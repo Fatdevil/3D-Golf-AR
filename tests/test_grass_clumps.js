@@ -45,6 +45,12 @@ check('the shadow-edge softening leaves rough in full sun on the lit step', html
 // the near layer: short rough round the camera, faded out by TURF_RADIUS
 check('the near layer fades round the camera', vert.includes('if (iClass < -0.5) {') && vert.includes('float d = distance(cameraPosition, iBase);') &&
   s.includes('const x = cp.x + half') === false && s.includes('x = cp.x + half, z = cp.z + half;'));
+// the near zone: a denser mat out to 12 m (full height to 7 m), twice the tufts, still only from HIGH up (phones keep their grass)
+check('the near zone: 12 m, fading from 7 m, twice as dense, HIGH and above only',
+  vert.includes('h *= 1.0 - smoothstep(${TURF_FADE.toFixed(1)}, ${TURF_RADIUS.toFixed(1)}, d);') &&
+  s.includes('const TURF_RADIUS = 12;') && s.includes('const TURF_FADE = 7;') &&
+  s.includes('near ? Math.min(20, preset.density * 4 * r) * TURF_DENSITY :') && s.includes('const TURF_DENSITY = 2;') &&
+  s.includes('preset.density >= CARDS.HIGH.density'));
 // BALL COLLAR: a ring of short tufts round a ball at rest in the rough or semi-rough, on the card material, solid at the root
 check('the ball collar: its own height, the rough\'s colour, solid roots, only round a resting ball on rough or semi-rough',
   vert.includes('bool collar = iParam.w > 1.5;') && vert.includes('if (collar) h = iParam.x * (iClass < 0.5 ? uCardH.x : uCardH.z);') &&

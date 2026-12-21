@@ -126,7 +126,12 @@
     // The rough's look (2026-12): the comparisons A-H (?roughPaint=) are gone. What they settled is fixed here: soft cards and a calmer,
     // lighter ground (from B-D), the painted shading (E), broadened neighbouring tufts (F) and a short near layer of rough within walking
     // distance of the camera (D). G and H (the near layer grown round the ball) were left out: the ball has its own collar (BALL COLLAR).
-    const TURF_RADIUS = 7.5;
+    // The near zone (2026-12): a mat of short rough round the camera, out to 12 m, twice the tufts of the
+    // ordinary grid's density, full height to 7 m and shrinking to nothing at 12 m. Measured on reference hole 2 (HIGH):
+    // 7.5 m x1 1 746 tufts, 12 m x2 4 337, 12 m x3 6 498; +1.5 % triangles for x2. x3 was barely fuller and cost twice as much.
+    const TURF_RADIUS = 12;
+    const TURF_FADE = 7;
+    const TURF_DENSITY = 2;
     const TURF_TILE = 6;
     // BALL COLLAR: the tufts round a ball at rest in the rough (see _updateCollar)
     const COLLAR_N = 18;
@@ -273,7 +278,7 @@
             if (iClass < -0.5) {
                 float d = distance(cameraPosition, iBase);
                 if (d >= ${TURF_RADIUS.toFixed(1)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS.toFixed(1)}, d);
+                h *= 1.0 - smoothstep(${TURF_FADE.toFixed(1)}, ${TURF_RADIUS.toFixed(1)}, d);
                 width = 2.25 + 0.32 * nearView;
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
@@ -1182,7 +1187,7 @@
             };
             if (maxA <= 0) return { mesh: null, count: 0 };
             // Near tiles only sample ordinary rough. Bound the work even at 600% density.
-            const density = near ? Math.min(20, preset.density * 4 * r) : preset.density * maxA;
+            const density = near ? Math.min(20, preset.density * 4 * r) * TURF_DENSITY : preset.density * maxA;
             const tries = Math.round(density * size * size);
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
