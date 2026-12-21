@@ -150,6 +150,59 @@ const lifted = Object.assign(at('P', ox, oz, 1, 0), { yOffset: 2 });
 check('a prop standing 2 m up is hit 2 m higher (the model and the ball share one height)', !win.propHitAt(lifted, tx + 0.2, tz, 1.5) && !!win.propHitAt(lifted, tx + 0.2, tz, 3.5), '');
 check('an object without physics or of an unknown type is no obstacle', win.propHitAt(at('NOPE', 0, 0, 1), 0, 0, 1) === null);
 
+// ---- the tree as it is drawn: its own size and lean (arcade.html propShape, the builder's tilt) and its traced bole (tree-stems.js)
+(function () {
+  // an upright unit profile: trunk r 0.5 up to 4 m at the middle, crown r 3 from 4 to 10 m
+  const q = { type: 'profile', height: 10, reach: 3, crownY: 4, trunk: { r: 0.5, cx: 0, cz: 0, h: 4 }, slices: [{ y0: 4, y1: 10, r: 3, cx: 0, cz: 0 }] };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pts = [];
+  for (let x = -4; x <= 4; x += 0.37) for (let y = -0.5; y <= 11; y += 0.61) pts.push([x, 0.13, y]);
+  check('no variation given: the very same answers as before (w = h = 1, no lean, no stem)',
+    pts.every(a => same(HF.hit(q, 1.3, 0.7, 2, 3, 2 + a[0], 3 + a[1], a[2]), HF.hit(q, 1.3, 0.7, 2, 3, 2 + a[0], 3 + a[1], a[2], { w: 1, h: 1, tiltX: 0, rollZ: 0 }))));
+  check('a tree drawn 11 % taller is met at its new top, a shorter one not at its old',
+    !!HF.hit(q, 1, 0, 0, 0, 0.5, 0, 10.8, { h: 1.11 }) && !HF.hit(q, 1, 0, 0, 0, 0.5, 0, 10.8) && !HF.hit(q, 1, 0, 0, 0, 0.5, 0, 9.5, { h: 0.89 }));
+  check('a tree drawn 9 % wider is met at its new edge', !!HF.hit(q, 1, 0, 0, 0, 3.15, 0, 7, { w: 1.09 }) && !HF.hit(q, 1, 0, 0, 0, 3.15, 0, 7));
+  // leaning 0.3 rad toward +x around z (three.js rollZ turns +y toward -x, so a negative roll leans it toward +x)
+  const lean = { rollZ: -0.3 }, top = 3.5 * Math.sin(0.3), y35 = 3.5 * Math.cos(0.3);
+  const lt = HF.hit(q, 1, 0, 0, 0, top, 0, y35, lean);
+  check('a leaning tree: its trunk is met where it leans to, not where it would stand upright',
+    lt && lt.part === 'TRUNK' && !HF.hit(q, 1, 0, 0, 0, -0.2, 0, y35, lean), JSON.stringify(lt));
+  check('a leaning tree: the safe spot is on its trunk\'s surface, outside it, the normal level and outward',
+    lt && Math.abs(Math.hypot(lt.nx, lt.nz) - 1) < 1e-9 && !HF.hit(q, 1, 0, 0, 0, lt.sx, lt.sz, y35, lean), JSON.stringify(lt));
+  // a bent stem: straight up for 1 m, then off toward +z
+  const stem = [];
+  for (let k = 0; k < 32; k++) stem.push([0, k < 8 ? 0 : (k - 8) * 0.08, 0.2]);
+  const zs = (32 - 1 - 8) * 0.08;
+  const sh = HF.hit(q, 1, 0, 0, 0, 0, zs, 3.95, { stem: stem }), su = HF.hit(q, 1, 0, 0, 0, 0, 0, 3.95, { stem: stem });
+  check('a traced stem: the ball meets the bole where it bends to, and passes where the old upright trunk was', sh && sh.part === 'TRUNK' && su === null, JSON.stringify([sh, su]));
+  check('a traced stem: above its top the crown is canopy as before', (HF.hit(q, 1, 0, 0, 0, 0, 0, 5, { stem: stem }) || {}).part === 'CANOPY');
+  // through prop-collision.js: the painted tree's shape (propShape) and stems (TREE_STEMS) are used
+  const w2 = { ASSET_REGISTRY: { Q: { physics: q } }, HitboxFit: HF, TREE_STEMS: { Q: stem }, propShape: () => ({ w: 1, h: 1.1, tiltX: 0, rollZ: 0 }) };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8'), { window: w2 });
+  const tree = { type: 'Q', x: 5, z: 5, scale: 1, rot: 0 };
+  const r1 = w2.propHitAt(tree, 5, 5 + zs * 1.0, 4.3), r2 = w2.propHitAt(tree, 5, 5, 4.3);
+  check('prop-collision.js: a painted tree is met as drawn (its height from propShape, its bole from TREE_STEMS)',
+    r1 && r1.part === 'TRUNK' && r2 === null && w2.propHitAt(tree, 5.5, 5, 10.5) && w2.propHitAt(tree, 5.5, 5, 10.5).height === 11, JSON.stringify([r1, r2]));
+  const tilted = Object.assign({}, tree, { rollZ: -0.3 });
+  check('prop-collision.js: the builder\'s tilt counts too', !!w2.propHitAt(tilted, 5 + Math.sin(0.3) * 4.4, 5 + zs * 1.0, Math.cos(0.3) * 4.4));
+})();
+
+// ---- tree-stems.js: what the models give, and the boles it holds
+(function () {
+  const TS = require(path.join(root, 'tools', 'tree-stems.js'));
+  check('tree-stems.js is what the tree models give (else run node tools/tree-stems.js)', fs.readFileSync(path.join(root, 'tree-stems.js'), 'utf8') === TS.build());
+  const w = {};
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'tree-stems.js'), 'utf8'), { window: w });
+  const S = w.TREE_STEMS, trees = TS.trees();
+  check('every tree has a profile, and nearly all a traced bole', trees.length >= 20 && Object.keys(S).length >= trees.length - 2, Object.keys(S).length + ' / ' + trees.length);
+  check('no bole section is wider than its foot or thinner than a twig, none jumps sideways',
+    Object.keys(S).every(id => S[id].every((s, k) => s[2] <= S[id][0][2] * 1.15 + 1e-9 && s[2] >= 0.05 && (k === 0 || Math.hypot(s[0] - S[id][k - 1][0], s[1] - S[id][k - 1][1]) <= 0.125 * 0.85 + 1e-9))));
+  check('the palm\'s bole bends: its top is over a metre from its foot', S.toon_palm && Math.hypot(S.toon_palm[0][0] - S.toon_palm[S.toon_palm.length - 1][0], S.toon_palm[0][1] - S.toon_palm[S.toon_palm.length - 1][1]) > 1);
+  check('the spruces\' guessed 0.6-0.8 m poles become their real bole (under 0.45 m)', ['toon_spruce', 'toon_spruce_b', 'toon_spruce_c'].every(id => S[id] && S[id][0][2] < 0.45));
+  const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
+  check('arcade.html loads tree-stems.js before prop-collision.js and gives it propShape', html.indexOf('tree-stems.js') > 0 && html.indexOf('tree-stems.js') < html.indexOf('prop-collision.js') && /window\.propShape = propShape/.test(html));
+})();
+
 // ---- the wiring in arcade.html
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 check('arcade.html loads both scripts before the game code that uses them', html.indexOf('hitbox-fit.js') > 0 && html.indexOf('prop-collision.js') > html.indexOf('hitbox-fit.js') && html.indexOf('prop-collision.js') < html.indexOf('checkCollisionCallback'));
