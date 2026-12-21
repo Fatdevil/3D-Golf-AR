@@ -55,13 +55,19 @@
         if (!any) return [];
         // the distance in samples to the other side of the shore (land to water, water to land), up to 8
         const LIM = 8, dist = new Uint8Array(m * m).fill(255), queue = new Int32Array(m * m);
+        // Carry the dry bank along the existing distance flood. A water sample alone
+        // cannot tell whether the shore beside it is a bunker, fairway or rough.
+        const bank = o.autoShore && o.surfaceAt ? new Int32Array(m * m) : null;
         let qh = 0, qt = 0;
         for (let s = 0; s < m * m; s++) {
             const sx = s % m, sz = (s - sx) / m;
             for (let d = 0; d < 4; d++) {
                 const nx = sx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = sz + (d === 2 ? 1 : d === 3 ? -1 : 0);
                 if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
-                if (wet[nz * m + nx] !== wet[s]) { dist[s] = 1; queue[qt++] = s; break; }
+                if (wet[nz * m + nx] !== wet[s]) {
+                    if (bank) bank[s] = wet[s] ? nz * m + nx : s;
+                    dist[s] = 1; queue[qt++] = s; break;
+                }
             }
         }
         while (qh < qt) {
@@ -71,10 +77,19 @@
                 const nx = sx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = sz + (d === 2 ? 1 : d === 3 ? -1 : 0);
                 if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
                 const t = nz * m + nx;
-                if (wet[t] === wet[s] && dist[t] > d0 + 1) { dist[t] = d0 + 1; queue[qt++] = t; }
+                if (wet[t] === wet[s] && dist[t] > d0 + 1) {
+                    if (bank) bank[t] = bank[s];
+                    dist[t] = d0 + 1; queue[qt++] = t;
+                }
             }
         }
         // the ground's height at a point (bilinear between the vertices): a plant is moved off its sample, its foot goes where it stands
+        // Check the final jittered point, not just its coarse placement cell.
+        const waterAt = function (x, z) {
+            const ix = Math.max(0, Math.min(segs, Math.round((x + half) / step)));
+            const iz = Math.max(0, Math.min(segs, Math.round((z + half) / step)));
+            return o.water[iz * n1 + ix];
+        };
         const groundAt = function (x, z) {
             const fx = Math.max(0, Math.min(segs, (x + half) / step)), fz = Math.max(0, Math.min(segs, (z + half) / step));
             const ix = Math.min(segs - 1, Math.floor(fx)), iz = Math.min(segs - 1, Math.floor(fz)), tx = fx - ix, tz = fz - iz;
@@ -94,6 +109,15 @@
             }
             return true;
         };
+        function allowsDecor(s, x, z, stone) {
+            if (!bank) return true;
+            const i = bank[s];
+            const bx = (i % m) * sstep - half, bz = Math.floor(i / m) * sstep - half;
+            // A dry root uses its exact surface. Water plants follow the nearest bank.
+            const here = o.surfaceAt(x, z);
+            const t = here === 'WATER' ? o.surfaceAt(bx, bz) : here;
+            return !NO_GO[t] && t !== 'OB' && (stone || t !== 'WASTE');
+        }
         const out = [], count = { reed: 0, lily: 0, stone: 0, palm: 0 };
         const reedThr = lvl === 2 ? 0.34 : 0.48, reedP = lvl === 2 ? 0.95 : 0.8;
         const lilyThr = lvl === 2 ? 0.45 : 0.55, lilyP = lvl === 2 ? 0.3 : 0.18;
@@ -124,26 +148,38 @@
                         if (nx < 0 || nz < 0 || nx >= m || nz >= m) continue;
                         all++; w += wet[nz * m + nx];
                     }
-                    const p = w / all > 0.55 ? stoneP : stoneP * 0.12;
-                    if (hash(sx, sz, 13) < p && clear(x, z)) {
+                    const p = w / all > 0.55 ? stoneP : stoneP * (o.moon ? 0.12 : 0.28);
+                    if (hash(sx, sz, 13) < p && clear(x, z) && allowsDecor(s, x, z, true)) {
                         const v = hash(sx, sz, 14);
                         // the moon: its grey regolith stones and blocks round the ice (arcade-waste-decor.js's types)
                         const st = o.moon ? (v < 0.75 ? 'waste_moon_stone' : 'waste_moon_boulder') : (v < 0.5 ? 'shore_stone' : v < 0.8 ? 'shore_stone_b' : 'shore_stone_c');
                         out.push({ type: st, x: x, z: z, y: g,
                                    scale: 0.6 + 0.6 * hash(sx, sz, 15), rot: hash(sx, sz, 16) * 6.283 });
                         count.stone++;
+                        // Smaller companions along the bank, within the same decoration budget.
+                        const companions = o.moon ? 0 : 1 + Math.floor(hash(sx, sz, 27) * 2);
+                        for (let j = 0; j < companions && count.stone < MAX.stone; j++) {
+                            const angle = hash(sx, sz, 28) * 6.283 + j * 2.8;
+                            const px = x + 0.67 * Math.cos(angle), pz = z + 0.67 * Math.sin(angle);
+                            if (Math.abs(px) > half || Math.abs(pz) > half || !clear(px, pz) || !allowsDecor(s, px, pz, true)) continue;
+                            const py = groundAt(px, pz);
+                            if (waterAt(px, pz) - py > 0.12 || Math.abs(py - g) > 0.35) continue;
+                            out.push({ type: j ? 'shore_stone' : 'shore_stone_b', x: px, z: pz, y: py,
+                                scale: 0.51 + 0.16 * hash(sx, sz, 29 + j), rot: angle % 6.283 });
+                            count.stone++;
+                        }
                         continue;
                     }
                 }
                 if ((d === 1 || (lvl === 2 && wet[s] && d === 2)) && !o.ocean && !o.moon && count.reed < MAX.reed && noise(x, z, 14, 5) > reedThr && r < reedP) {
-                    if (clear(x, z)) {
+                    if (waterAt(x, z) - g <= 0.45 && clear(x, z) && allowsDecor(s, x, z, false)) {
                         out.push({ type: 'shore_reed', x: x, z: z, y: g, scale: 0.7 + 0.55 * hash(sx, sz, 4), rot: hash(sx, sz, 6) * 6.283 });
                         count.reed++;
                     }
                     continue;
                 }
                 if (wet[s] && !o.ocean && !o.moon && d >= 2 && d <= 6 && count.lily < MAX.lily && noise(x, z, 9, 7) > lilyThr && r < lilyP) {
-                    if (clear(x, z)) {
+                    if (clear(x, z) && allowsDecor(s, x, z, false)) {
                         out.push({ type: 'shore_lily', x: x, z: z, y: wl[s] + 0.01, scale: 1.0 + 0.7 * hash(sx, sz, 8), rot: hash(sx, sz, 9) * 6.283 });
                         count.lily++;
                     }
@@ -157,7 +193,7 @@
     const TYPES = ['shore_reed', 'shore_lily', 'shore_stone', 'shore_stone_b', 'shore_stone_c', 'shore_palm'];
 
     // ── the game: the course's water and ground, the setting, the props ──────────────────────────────────────────────────
-    let level = 'some', timer = null;
+    let level = 'off', timer = null;
     function holesClear() {
         const out = [];
         (root.courseHoles || []).forEach(function (h) {
@@ -176,6 +212,7 @@
         for (let i = 0; i < n; i++) ground[i] = pos[i * 3 + 2];
         const list = compute({
             segs: root.TERRAIN_SEGS, size: root.TERRAIN_SIZE || 600, ground: ground, water: root.waterData, level: level,
+            autoShore: root.currentShoreStyle === 'AUTO',
             ocean: root.currentWaterType === 'OCEAN', holes: holesClear(),
             moon: root.ACTIVE_BIOME === 'MOON',
             desert: /^DESERT/.test(root.ACTIVE_BIOME || ''),   // palms round the water   // the moon's water is ice: no reeds or lily pads, grey stones round it

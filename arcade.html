@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=93"></script>
+<script src="i18n.js?v=96"></script>
 <script src="physics.js?v=17"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -42,7 +42,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=93"></script>
+<script src="terrain-shells.js?v=95"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -55,7 +55,7 @@
 <script src="arcade-tracer-engine.js"></script>
 <script src="arcade-audio-engine.js"></script>
 <script src="arcade-particle-engine.js?v=4"></script>
-<script src="arcade-wind-sway.js?v=4"></script>
+<script src="arcade-wind-sway.js?v=5"></script>
 <script src="arcade-post.js?v=4"></script>
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
@@ -1134,6 +1134,37 @@
 
         <!-- Water Settings (visible when WATER tool active) -->
         <div id="water-settings-group" class="prop-panel" style="display:none;">
+            <div class="seg" role="group">
+                <button type="button" class="seg-btn is-active" aria-pressed="true" id="bank-water" data-i18n="bank_water" onclick="setBankMode(false)">Rita vatten</button>
+                <button type="button" class="seg-btn" aria-pressed="false" id="bank-paint" data-i18n="bank_paint" onclick="setBankMode(true)">Strandpensel</button>
+            </div>
+            <div id="bank-options" hidden style="font-size:12px;color:#cbd5e1">
+                <div class="seg" style="margin:6px 0">
+                    <button type="button" id="bank-add" class="seg-btn is-active" aria-pressed="true" data-i18n="bank_add" onclick="setBankErase(false)">Måla</button>
+                    <button type="button" id="bank-erase" class="seg-btn" aria-pressed="false" data-i18n="bank_erase" onclick="setBankErase(true)">Sudda</button>
+                </div>
+                <label for="bank-radius"><span data-i18n="bank_radius">Radie</span> <output id="bank-radius-val">2.5 m</output></label>
+                <input type="range" style="width:100%" min="0.5" max="8" step="0.5" value="2.5" id="bank-radius" oninput="ShoreBrush.radius=Number(this.value);document.getElementById('bank-radius-val').value=this.value+' m'">
+                <div id="bank-tools">
+                    <label for="bank-kind" data-i18n="bank_kind">Innehåll</label>
+                    <select id="bank-kind" style="width:100%;padding:7px;background:#1e293b;color:#fff;border-radius:6px;border:1px solid #475569">
+                        <option value="mix" data-i18n="bank_mix">Blandad strand</option>
+                        <option value="reed" data-i18n="bank_reed">Vass</option>
+                        <option value="cattail" data-i18n="bank_cattail">Kaveldun</option>
+                        <option value="grass" data-i18n="bank_grass">Strandgräs</option>
+                        <option value="lily" data-i18n="bank_lily">Näckrosor</option>
+                        <option value="stone" data-i18n="bank_stone">Småsten</option>
+                    </select>
+                    <label for="bank-density" data-i18n="bank_density">Täthet</label>
+                    <input type="range" style="width:100%" id="bank-density" min="0" max="2" step="1" value="1">
+                    <label for="bank-size"><span data-i18n="bank_size">Storlek</span> <output id="bank-size-val">100 %</output></label>
+                    <input type="range" style="width:100%" id="bank-size" min="60" max="150" step="5" value="100" oninput="document.getElementById('bank-size-val').value=this.value+' %'">
+                </div>
+                <div data-i18n="bank_hint" id="bank-hint">Dra längs stranden. Måla näckrosor på sjöytan.</div>
+                <div data-i18n="bank_erase_hint" id="bank-erase-hint" hidden>Tar bara bort strandpenselns objekt.</div>
+                <div id="bank-feedback" role="status" style="color:#a7f3d0"></div>
+            </div>
+            <div id="bank-water-settings">
             <div style="margin-bottom:6px;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte." data-i18n-title="tip_water_level">
                     <span data-i18n="tb_watertable">🌊 Vattennivå</span>
@@ -1155,34 +1186,20 @@
             <!-- the water's quality (mirror) is a graphics setting of the device: Environment → grass & particles, under the automatic graphics -->
             <div data-i18n="tb_mirror_moved" style="margin-top:6px; padding-top:6px; border-top:1px solid #334155; color:#64748b; font-size:9px;">Spegel och glans på vattnet ställs in under Miljö → Gräs & Partiklar, med den övriga grafiken.</div>
 
-            <!-- Shoreline Bank Styling -->
+            <!-- The shore: the ground's own edge (arcade-water.js THE SHORE), no style to pick -->
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore">🏖️ Strandkant runt vatten</span></label>
-                </div>
-                <div class="seg" role="group">
-                    <button type="button" id="water-shore-btn-sand" onclick="setShoreStyle('SAND')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_sand">🏖️ Sand</span></button>
-                    <button type="button" id="water-shore-btn-mud" onclick="setShoreStyle('MUD')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_mud">🍂 Lera</span></button>
-                    <button type="button" id="water-shore-btn-stone" onclick="setShoreStyle('STONE')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_stone">🪨 Sten</span></button>
-                    <button type="button" id="water-shore-btn-off" onclick="setShoreStyle('OFF')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_off_x">❌ Av</span></button>
-                </div>
-                <!-- the shore's width (arcade-water.js setShoreWidth, saved with the course) -->
-                <div class="seg seg-labeled" role="group" style="margin-top:4px;">
-                    <span style="color:#64748b; font-size:9px;" data-i18n="tb_shore_width">Bredd</span>
-                    <button type="button" id="water-shorew-btn-narrow" onclick="setShoreWidth('NARROW')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_width_narrow">Smal</span></button>
-                    <button type="button" id="water-shorew-btn-medium" onclick="setShoreWidth('MEDIUM')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_width_medium">Mellan</span></button>
-                    <button type="button" id="water-shorew-btn-wide" onclick="setShoreWidth('WIDE')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_width_wide">Bred</span></button>
-                </div>
+                <div id="water-shore-auto-note" style="color:#cbd5e1;font-size:11px" data-i18n="tb_shore_auto_note">Vattenkanten är marken närmast vattnet: rough, sand, waste eller fescue. Måla sand där du vill ha en strand.</div>
             </div>
 
+            </div>
             <!-- Shore plants: reeds, lily pads and stones along the shore, put there by the game (arcade-shore.js) -->
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore_plants">🌾 Kantväxter</span></label>
+                    <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_shore_plants">Automatiska kantväxter</span></label>
                 </div>
                 <div class="seg" role="group">
-                    <button type="button" id="water-plants-btn-off" onclick="ShorePlants.setLevel('off')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_off">Av</span></button>
-                    <button type="button" id="water-plants-btn-some" onclick="ShorePlants.setLevel('some')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_plants_some">Lite</span></button>
+                    <button type="button" id="water-plants-btn-off" onclick="ShorePlants.setLevel('off')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_off">Av</span></button>
+                    <button type="button" id="water-plants-btn-some" onclick="ShorePlants.setLevel('some')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_plants_some">Lite</span></button>
                     <button type="button" id="water-plants-btn-lots" onclick="ShorePlants.setLevel('lots')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_plants_lots">Mycket</span></button>
                 </div>
             </div>
@@ -6441,6 +6458,7 @@
             gltfLoader.load(url, function(gltf) {
             try {
                 let model = gltf.scene;
+                if (type === 'bank_reed' || type === 'bank_grass') window.ShoreBrush.bladesOnly(model);
                 window.useAuthoredColors(model);
                 let box = new THREE.Box3().setFromObject(model);
                 let center = box.getCenter(new THREE.Vector3());
@@ -6917,9 +6935,6 @@
         uShowRings: { value: 0.0 },
         uTeePos: { value: new THREE.Vector2(0, 0) },
         uWaterMap: { value: waterTex },
-        uShoreColor: { value: new THREE.Color(0xc2b082) }, // Default: Sand #c2b082
-        uShoreBlend: { value: 1.0 },
-        uShoreWidth: { value: 1.0 },   // the shore band's width (m, the water tool's "Bredd", arcade-water.js setShoreWidth)
         uShoreReach: { value: 3.5 },   // the reach the shore field is encoded with in the water picture's red (WaterCore.SHORE_REACH)
         uShoreStep: { value: 1.0 },    // the terrain grid step (m): the wetness rises about one per step from the water's edge
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
@@ -7077,9 +7092,6 @@
         shader.uniforms.uShowRings = window.terrainShaderUniforms.uShowRings;
         shader.uniforms.uTeePos = window.terrainShaderUniforms.uTeePos;
         shader.uniforms.uWaterMap = window.terrainShaderUniforms.uWaterMap;
-        shader.uniforms.uShoreColor = window.terrainShaderUniforms.uShoreColor;
-        shader.uniforms.uShoreBlend = window.terrainShaderUniforms.uShoreBlend;
-        shader.uniforms.uShoreWidth = window.terrainShaderUniforms.uShoreWidth;
         shader.uniforms.uShoreReach = window.terrainShaderUniforms.uShoreReach;
         shader.uniforms.uShoreStep = window.terrainShaderUniforms.uShoreStep;
         shader.uniforms.uDetail = window.terrainShaderUniforms.uDetail;
@@ -7116,11 +7128,9 @@
             uniform float uShowRings;
             uniform vec2 uTeePos;
             uniform sampler2D uWaterMap;
-            uniform vec3 uShoreColor;
-            uniform float uShoreBlend;
-            uniform float uShoreWidth;
             uniform float uShoreReach;
             uniform float uShoreStep;
+            ${window.SHORE_GLSL}
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
@@ -7240,6 +7250,7 @@
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <map_fragment>`,
             `
+            float bankMaterial = -1.0;
             float gMapEdge = 0.0;    // the minimap's outline round the fairway and the green (MAP MODE)
             vec2 gGrassEdge = vec2(0.0);
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
@@ -7278,6 +7289,7 @@
                     if (gd7 < 0.04 && gd7 < gBest && gd7 < gNo) { gBest = gd7; gType = 5.0; }   // waste: its own look (WASTE AREA below)
                     float gd8 = dot(gc - uGdCols[8], gc - uGdCols[8]);
                     if (gd8 < 0.0538 && gd8 < gBest && gd8 < gNo) { gBest = gd8; gType = 6.0; }   // the links fescue (LINKS FESCUE below)
+                    bankMaterial = gType;
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     float gFore = gType == 3.0 ? 1.0 : 0.0;
@@ -7688,13 +7700,13 @@
                     }
                 }
 
-                // --- THE SHORE (Sand / Mud / Stone): a painted bank of uShoreWidth m along the water, in the biome's colours ---
+                // --- THE SHORE: the ground's own edge, a damp lip and the outline (arcade-water.js THE SHORE) ---
                 // The water picture (rebuildWaterMask): green = wetness (the water from one half), red = the shore field (WaterCore.shoreField).
                 {
                     vec4 wPic = texture2D(uWaterMap, vUv);
                     // metres from the water's edge: in the cell next to the water from the wetness, further out from the shore field.
                     // Worked out (with its fwidth) for every pixel, outside any branch: a derivative taken inside one is undefined at its edge
-                    float sd = wPic.g > 0.0 ? (0.5 - wPic.g) * uShoreStep : (1.0 - wPic.r * 2.0) * uShoreReach;
+                    float sd = bankDistance(wPic.rg, uShoreStep, uShoreReach);
                     float aa = clamp(fwidth(sd), 0.02, 0.5);
                     // THE OUTLINE (window.setInk): a dark line where the bank comes out of the water. The picture's blue is the depth,
                     // the water's surface minus the ground (arcade-water.js rebuildWaterMask), below zero on the dry points next to the
@@ -7702,20 +7714,22 @@
                     float tInkDep = wPic.b * 5.0 - 2.0;
                     float tInkPx = max(length(fwidth(vTerrW.xz)), 1e-4);
                     float tInkM = abs(tInkDep) * tInkPx / max(fwidth(tInkDep), 1e-5);
-                    if (uShoreBlend > 0.01 && wPic.g < 0.5) {
-                        float sw = uShoreWidth * (0.85 + 0.3 * gdNoise(vTerrW.xz * 0.7));   // an uneven, painted outer edge
-                        float band = 1.0 - smoothstep(sw - aa, sw + aa, sd);
-                        vec3 sc = uShoreColor * (gdNoise(vTerrW.xz * 1.9) > 0.55 ? 1.06 : 0.97);   // two flat tones
-                        float wetLine = 1.0 - smoothstep(0.22 - aa, 0.22 + aa, sd);               // damp, darker at the water
-                        sc = mix(sc, uShoreColor * 0.66, wetLine);
-                        sc *= 1.0 - 0.12 * smoothstep(sw - 0.3, sw - 0.05, sd);                   // a faint shade where it meets the grass
-                        diffuseColor.rgb = mix(diffuseColor.rgb, sc, band * uShoreBlend);
+                    // THE SHORE (arcade-water.js): the ground runs into the water as itself; each pixel keeps its finished material and
+                    // relief, only the damp lip is tinted by that material (sand, waste, fescue, grass)
+                    if (wPic.r > 0.0) {
+                        bool sandBank = bankMaterial == 4.0, wasteBank = bankMaterial == 5.0;
+                        float reach = sandBank ? 0.15 : (wasteBank ? 0.13 : (bankMaterial == 6.0 ? 0.09 : 0.07));
+                        vec3 dampTint = sandBank ? vec3(0.72, 0.68, 0.62) :
+                            (wasteBank ? vec3(0.74, 0.72, 0.67) : (bankMaterial == 6.0 ?
+                            vec3(0.76, 0.77, 0.70) : vec3(0.72, 0.84, 0.81)));
+                        float lip = 1.0 - smoothstep(0.02, reach + min(aa, 0.06), sd);
+                        diffuseColor.rgb *= mix(vec3(1.0), dampTint, lip);
                     }
-                    // (after the shore band, which would paint over it)
+                    // (after the damp lip)
                     if (uInk > 0.5 && uToonWorld > 0.5 && wPic.r > 0.3 && tInkPx < 0.7) {
                         float tInkW = max(0.15, tInkPx * 2.5);
                         float tInk = 1.0 - smoothstep(tInkW - tInkPx * 0.5, tInkW + tInkPx * 0.5, tInkM);
-                        diffuseColor.rgb = mix(diffuseColor.rgb, uShoreColor * vec3(0.3, 0.3, 0.32), tInk);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.3, 0.3, 0.32), tInk);   // the bank's own colour, darkened
                     }
                 }
                 
@@ -8664,9 +8678,10 @@
     };
     
 </script>
-<script src="arcade-water.js?v=14"></script>
+<script src="arcade-water.js?v=17"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
-<script src="arcade-shore.js?v=7"></script>
+<script src="arcade-shore.js?v=10"></script>
+<script src="arcade-shore-brush.js?v=1"></script>
 <script>
     
     const gridMat = new THREE.MeshBasicMaterial({ 
@@ -10500,6 +10515,10 @@
     window.propFootY = function(type, x, z, groundY) {
         const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
         if (!def || !def.floatsOnWater || !window.waterData) return groundY;
+        if (type === 'bank_lily' && window.waterSampleAt) {
+            const s = window.waterSampleAt(x,z);
+            return s && s.wet >= 0.5 && s.level !== null && s.level > groundY ? s.level + 0.01 : groundY;
+        }
         const step = TERRAIN_SIZE / TERRAIN_SEGS;
         const gx = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((x + TERRAIN_SIZE / 2) / step)));
         const gz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((z + TERRAIN_SIZE / 2) / step)));
@@ -10510,9 +10529,13 @@
     function createTree(type, x, z, scale, rot, color, trunkColor, yOffset, brightness, deferRebuild = false, tilt = 0, roll = 0) {
         // Raycast for ground Y
         let groundY = 0;
-        let downRay = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
-        let hits = downRay.intersectObject(plane);
-        if(hits.length > 0) groundY = hits[0].point.y;
+        if (window.ShoreBrush && ShoreBrush.owns(type)) {
+            groundY = window.getTerrainSurfaceHeight(x, z);
+        } else {
+            const downRay = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+            const hits = downRay.intersectObject(plane);
+            if (hits.length > 0) groundY = hits[0].point.y;
+        }
         groundY = window.propFootY(type, x, z, groundY);   // a lily pad lies on the water, not on the lake bed
 
         // Lazy load Poly models on demand during level loading
@@ -13061,6 +13084,80 @@
     let isSculpting = false;
     let sculptDirection = 1;
     let activeSculptPointerId = null;
+    // A ground shader alone cannot show the brush over an opaque lake.
+    const bankRing = new THREE.Mesh(new THREE.RingGeometry(0.974, 1, 64),
+        new THREE.MeshBasicMaterial({ transparent:true, opacity:0.9, depthTest:false, depthWrite:false, side:THREE.DoubleSide }));
+    bankRing.rotation.x = -Math.PI / 2;
+    bankRing.renderOrder = 999;
+    bankRing.visible = false;
+    scene.add(bankRing);
+    let bankStroke = null;
+    function bankActive() { return currentTool === 'WATER' && window.ShoreBrush && ShoreBrush.active; }
+    window.setBankErase = function(erase) {
+        ShoreBrush.erase = erase;
+        window.segPress(document.getElementById('bank-add'), !erase);
+        window.segPress(document.getElementById('bank-erase'), erase);
+        document.getElementById('bank-tools').hidden = erase;
+        document.getElementById('bank-hint').hidden = erase;
+        document.getElementById('bank-erase-hint').hidden = !erase;
+        document.getElementById('bank-feedback').textContent = '';
+    };
+    window.setBankMode = function(active) {
+        finalizeSculptStroke({ save: true });
+        ShoreBrush.active = active;
+        window.setBankErase(false);
+        window.segPress(document.getElementById('bank-water'), !active);
+        window.segPress(document.getElementById('bank-paint'), active);
+        document.getElementById('bank-options').hidden = !active;
+        document.getElementById('bank-water-settings').hidden = active;
+        document.getElementById('sculpt-settings-group').style.display = active ? 'none' : 'flex';
+    };
+    function bankHit(rc, ground) {
+        if (!bankActive()) return ground;
+        const hit = rc.intersectObject(window.waterMesh).find(h => h.distance < ground.distance &&
+            window.localGetTerrainAt(h.point.x, -h.point.z).type === 'WATER');
+        return hit || ground;
+    }
+    function startBankStroke(invert) {
+        const val = id => document.getElementById('bank-' + id).value;
+        return ShoreBrush.start({
+            list: window.placedTrees, ocean: window.currentWaterType === 'OCEAN',
+            at(x,z) {
+                if (Math.max(Math.abs(x),Math.abs(z)) >= TERRAIN_SIZE / 2) return null;
+                const t = window.localGetTerrainAt(x, -z);
+                return { type:t.type, depth:t.type === 'WATER' ? t.z - window.getTerrainSurfaceHeight(x,z) : 0 };
+            },
+            add(o) {
+                const d = window.ASSET_REGISTRY[o.type];
+                createTree(o.type, o.x, o.z, o.scale, o.rot, '#ffffff', '#ffffff', d.yOffset, 1.0, true);
+            },
+            remove(i) {
+                if (window.selectedPropIndex === i) window.deselectProp();
+                else if (window.selectedPropIndex > i) window.selectedPropIndex--;
+                window.placedTrees.splice(i,1);
+            }
+        }, { kind:val('kind'), density:Number(val('density')), size:Number(val('size'))/100,
+             radius:ShoreBrush.radius, erase:ShoreBrush.erase || invert });
+    }
+    // the brush has reached its limit on this course (ShoreBrush.MAX_OBJECTS): say so; erasing makes room again
+    function bankFull() {
+        const en = window.getGolfLanguage && window.getGolfLanguage() === 'en';
+        document.getElementById('bank-feedback').textContent = en
+            ? 'The shore brush is full (' + ShoreBrush.MAX_OBJECTS + ' objects on this course). Erase some to paint more.'
+            : 'Strandpenseln är full (' + ShoreBrush.MAX_OBJECTS + ' objekt på banan). Sudda några för att måla fler.';
+    }
+    function moveBankStroke(pt) {
+        if (!pt) { bankStroke.gap(); return; }
+        if (!bankStroke.move(pt)) { if (bankStroke.full) bankFull(); return; }
+        strokeHasModified = true;
+        window._serverDirty = true;
+        document.getElementById('bank-feedback').textContent = String(bankStroke.count);
+        if (bankStroke.full) bankFull();
+        // Share one pool rebuild per changed type and frame. A final flush runs on release.
+        if (!window._brushPlacedTypes) window._brushPlacedTypes = new Set();
+        for (const type of bankStroke.changed) window._brushPlacedTypes.add(type);
+        bankStroke.changed.clear();
+    }
     let strokeHasModified = false;
     let strokePendingUndo = null;
     let _smoothBoxBuffer = null;
@@ -13225,6 +13322,7 @@
     }
     function brushColorHex(dir) {
         if (currentTool === 'PAINT') return (typeof currentBuildColor !== 'undefined') ? currentBuildColor : 0xffffff;
+        if (bankActive()) return ShoreBrush.erase || dir < 0 ? 0xf59e0b : 0x86efac;
         if (currentTool === 'WATER') return dir < 0 ? 0xf59e0b : 0x0ea5e9;
         if (currentTool === 'SMOOTH') return 0xe2e8f0;
         if (currentTool === 'FLATTEN') return 0xa78bfa;
@@ -13233,7 +13331,7 @@
     // the direction the next stroke takes: the running one, else Shift / right button / the panel's raise-lower switch
     function brushDir() {
         if (isSculpting) return sculptDirection;
-        let base = (window.ipadSculptDir === -1) ? -1 : 1;
+        let base = !bankActive() && window.ipadSculptDir === -1 ? -1 : 1;
         return window._shiftHeld ? -base : base;
     }
 
@@ -13306,13 +13404,19 @@
         let onGround = build && sculptBrushCursor.visible && shaderBrushTool();
         // the ring mesh stays the tool's "brush is here" flag; on the ground the shader draws it instead
         sculptBrushCursor.material.visible = !onGround;
-        U.uBrushOn.value = onGround ? 1.0 : 0.0;
+        bankRing.visible = !!(onGround && bankActive() && lastHitPoint);
+        if (bankRing.visible) {
+            bankRing.position.copy(lastHitPoint);
+            bankRing.scale.setScalar(ShoreBrush.radius);
+            bankRing.material.color.setHex(brushColorHex(brushDir()));
+        }
+        U.uBrushOn.value = onGround && !bankRing.visible ? 1.0 : 0.0;
         let sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en');
         if (onGround) {
             let dir = brushDir();
             U.uBrushPos.value.set(sculptBrushCursor.position.x, sculptBrushCursor.position.z);
-            U.uBrushR.value = currentBrushSize;
-            U.uBrushSquare.value = currentBrushShape === 'SQUARE' ? 1.0 : 0.0;
+            U.uBrushR.value = bankActive() ? ShoreBrush.radius : currentBrushSize;
+            U.uBrushSquare.value = !bankActive() && currentBrushShape === 'SQUARE' ? 1.0 : 0.0;
             let hard = window._sculptHardness, softOut = 0;
             if (currentTool === 'PAINT') {
                 // the paint stamp is opaque to the radius; below full edge hardness it blurs outward by radius·(1 − hardness)
@@ -13339,7 +13443,8 @@
         let hud = ensureBrushHud();
         let show = onGround && window._pointerOverCanvas && !(window.matchMedia && window.matchMedia('(hover: none)').matches && !isSculpting);
         if (!show) { if (hud.style.display !== 'none') hud.style.display = 'none'; return; }
-        let parts = [(currentBrushSize >= 10 ? Math.round(currentBrushSize) : fmtNum(currentBrushSize, 1, sv)) + ' m'];
+        const hudRadius = bankActive() ? ShoreBrush.radius : currentBrushSize;
+        let parts = [(hudRadius >= 10 ? Math.round(hudRadius) : fmtNum(hudRadius, 1, sv)) + ' m'];
         if (currentTool !== 'PAINT' && currentTool !== 'WATER') {
             let st = document.getElementById('strength-slider');
             parts.push((sv ? 'styrka ' : 'strength ') + (st ? st.value * 10 : 20) + ' %');
@@ -13366,7 +13471,11 @@
         if (!dirKey) return;
         if (!shaderBrushTool() && !sculptBrushCursor.visible) return;
         e.preventDefault();
-        if (e.shiftKey) {
+        if (bankActive()) {
+            const slider = document.getElementById('bank-radius');
+            slider.value = Number(slider.value) + dirKey * 0.5;
+            slider.dispatchEvent(new Event('input'));
+        } else if (e.shiftKey) {
             let st = document.getElementById('strength-slider');
             if (st) { st.value = Math.max(+st.min, Math.min(+st.max, +st.value + dirKey)); st.dispatchEvent(new Event('input', { bubbles: true })); }
         } else {
@@ -14001,8 +14110,8 @@
         raycaster.setFromCamera(mouse, camera);
         let planeHits = raycaster.intersectObject(plane);
         if (planeHits.length > 0) {
-            lastHitPoint = planeHits[0].point;
-        }
+            lastHitPoint = bankHit(raycaster, planeHits[0]).point;
+        } else if (bankActive()) return;
 
         // --- PROP SELECTION FOR INSPECT & PROPS ---
         if ((currentTool === 'INSPECT' || currentTool === 'PROPS') && e.button === 0) {
@@ -14568,7 +14677,7 @@
             
             isSculpting = true;
             controls.enabled = false; 
-            let baseDir = (window.ipadSculptDir === -1) ? -1 : 1;
+            let baseDir = !bankActive() && window.ipadSculptDir === -1 ? -1 : 1;
             let invert = (e.button === 2 || e.shiftKey);
             sculptDirection = invert ? -baseDir : baseDir;
             
@@ -14579,6 +14688,12 @@
             window._strokePreHeights = strokePendingUndo.heights; // the undo state is committed on the first mutation, keep the terrain-before copy
             strokeHasModified = false;
             
+            if (bankActive()) {
+                bankStroke = startBankStroke(invert);
+                document.getElementById('bank-feedback').textContent = '';
+                moveBankStroke(lastHitPoint);
+                return;
+            }
             if (currentTool === 'RAMP' && lastHitPoint) {
                 window.rampStartPt = lastHitPoint.clone();
                 window.rampSnapshotHeights = new Float32Array(planeGeo.attributes.position.array);
@@ -14640,6 +14755,12 @@
     function finalizeSculptStroke(options = { save: true }) {
         if (!isSculpting && !strokePendingUndo) return;
         
+        const wasBankStroke = !!bankStroke;
+        if (wasBankStroke && !strokeHasModified && !bankStroke.full) {
+            document.getElementById('bank-feedback').textContent = window.getGolfLanguage && window.getGolfLanguage() === 'en'
+                ? 'No objects changed here.' : 'Inga objekt ändrades här.';
+        }
+        bankStroke = null;
         isSculpting = false;
         controls.enabled = true;
         previousFrameHitPoint = null;
@@ -14700,7 +14821,7 @@
         window.rampSnapshotHeights = null;
         window.rampStartPt = null;
         
-        if (currentTool === 'COLORIZE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS'))) {
+        if (wasBankStroke || currentTool === 'COLORIZE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS'))) {
             if (options.save) debounceSaveCourse(1500);
         } else if (currentTool === 'PAINT') {
             if (typeof pCtx !== 'undefined') window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -15217,6 +15338,7 @@
         // Reset active sculpting state to prevent phantom painting/sculpting
         finalizeSculptStroke({ save: true });
         
+        if (bankActive() && toolName !== 'WATER') window.setBankMode(false);
         // Reset brush cursor size if leaving STAMP/MTN mode (stamp alters the base geometry)
         if (currentTool === 'MTN' && toolName !== 'MTN') {
             if (typeof window.updateBrushSize === 'function') window.updateBrushSize();
@@ -15374,6 +15496,7 @@
         safeSetDisplay('ramp-settings', (toolName === 'RAMP') ? 'flex' : 'none');
         safeSetDisplay('noise-pattern-group', (toolName === 'NOISE') ? 'flex' : 'none');
         safeSetDisplay('water-settings-group', (toolName === 'WATER') ? 'flex' : 'none');
+        if (bankActive()) safeSetDisplay('sculpt-settings-group', 'none');
         safeSetDisplay('sculpt-strength-container', (toolName === 'SCULPT' || toolName === 'SMOOTH' || toolName === 'FLATTEN' || toolName === 'RIDGE') ? 'flex' : 'none');
         safeSetDisplay('ipad-sculpt-btn', (toolName === 'SCULPT' || toolName === 'RIDGE') ? 'block' : 'none');
         if (typeof window.updateSculptDirBtn === 'function') window.updateSculptDirBtn();
@@ -15785,6 +15908,8 @@
             }
         }
         
+        if (window.setShoreStyle) window.setShoreStyle('AUTO', true);
+        if (window.ShorePlants) window.ShorePlants.setLevel('off', true);
         if (window.waterData) window.waterData.fill(-99);
         if (window.waterBaseZ) window.waterBaseZ.fill(-99);
         if (window.syncWaterVisual) window.syncWaterVisual();
@@ -16036,8 +16161,10 @@
             raycaster.setFromCamera(mouse, camera);
             let intersects = raycaster.intersectObject(plane);
             if(intersects.length > 0) {
+                if (bankActive()) intersects[0] = bankHit(raycaster, intersects[0]);
                 if (!propHovered) {
                     lastHitPoint = intersects[0].point;
+                    if (bankStroke) moveBankStroke(lastHitPoint);
                 }
                 if(typeof window.updateElevationHUD === 'function') window.updateElevationHUD(lastHitPoint);
                 if (currentTool === 'SMART_BUILDER' && window._smartBuilderType === 'GREEN' && window.GreenStudio) {
@@ -16950,6 +17077,15 @@
 
 
     function applySculpting(dt = 0.01667) {
+        if (bankStroke) {
+            if (!lastHitPoint) bankStroke.gap();
+            if (window._brushPlacedTypes && window._brushPlacedTypes.size) {
+                window._brushPlacedTypes.forEach(type => rebuildInstancePool(type));
+                window._brushPlacedTypes.clear();
+            }
+            return;
+        }
+        if (bankActive()) return;
         if (!isSculpting || !lastHitPoint) {
             previousFrameHitPoint = null;
             return;

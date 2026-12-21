@@ -208,9 +208,19 @@
                 float wEdge = max(smoothstep(0.02, 0.08, wNear1), 1.0 - smoothstep(0.42, 0.5, wDepth));
                 float wMid = max(smoothstep(0.02, 0.08, wNear2), 1.0 - smoothstep(1.3, 1.42, wDepth));
                 baseCol = mix(mix(deep, mid, wMid), shallow, wEdge);
-                // the water line: the last quarter metre or so before the edge (wetness 0.5 at the edge, rising about 1 per metre)
-                float wLine = 1.0 - smoothstep(0.7, 0.76, wWet);
-                baseCol = mix(baseCol, mix(baseCol, vec3(0.95, 0.98, 1.0), 0.7), wLine);
+                // Broken mint strokes on the wet side only. The contact shade and strokes
+                // use depth too, since the mesh can meet the bank inside the mask.
+                vec2 shoreP = vWaterWorldPos.xz;
+                float breeze = uTime * windFactor * 0.42;
+                float brush = sin(dot(shoreP, vec2(2.4, 1.7)) + breeze + 1.3 * sin(shoreP.y * 3.2))
+                            + 0.48 * sin(dot(shoreP, vec2(4.1, -3.4)) - breeze);
+                float edgeM = min(max(wWet - 0.5, 0.0), max(wDepth, 0.0) * 2.8);
+                float soft = clamp(fwidth(edgeM), 0.018, 0.16);
+                float contact = 1.0 - smoothstep(0.0, 0.10 + soft, edgeM);
+                baseCol *= mix(vec3(1.0), vec3(0.45, 0.68, 0.70), contact);
+                float stroke = 1.0 - smoothstep(0.04, 0.08 + soft, abs(edgeM - 0.16 - 0.034 * brush));
+                float fade = 1.0 - smoothstep(30.0, 95.0, distance(cameraPosition, vWaterWorldPos));
+                baseCol = mix(baseCol, vec3(0.76, 0.94, 0.88), 0.68 * stroke * smoothstep(0.02, 0.41, brush) * fade);
                 // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the bank comes out of the water (the
                 // depth crosses zero there), about 15 cm wide close up and never thinner than two and a half pixels; the depth's slope over
                 // the ground turns it into metres from the bank. Not on the moon's ice.
@@ -481,7 +491,7 @@
     const WATER_QUALITIES = ['OFF', 'MED', 'HIGH'];
     window.waterQuality = (function () { let q = null; try { q = localStorage.getItem('golf_water_q'); } catch (e) { /* storage blocked */ } return WATER_QUALITIES.indexOf(q) >= 0 ? q : 'MED'; })();
     window._waterAutoCap = window._waterAutoCap || null;   // the automatic level may have set it before this file loaded
-    window.currentShoreStyle = 'SAND'; // Default: Sand #c2b082
+    window.currentShoreStyle = 'AUTO';
 
     // the quality drawn: the player's, at most the automatic level's cap
     // ULTRA (arcade-auto-quality.js, a computer only): the true mirror, at twice the size (1024), unless the player chose the water
@@ -548,55 +558,29 @@
         });
     }
 
-    const SHORE_STYLES = ['SAND', 'MUD', 'STONE', 'OFF'];
-    window.currentShoreWidth = 'MEDIUM';
+    // THE SHORE (2026-12): the water's edge is the ground next to it, nothing painted round it. Rough runs into the water as rough, a bunker
+    // as sand, waste as waste, fescue as fescue; only the last few centimetres are a shade damper (the ground shader's AUTO branch, by the
+    // material there). The painted bands (sand, mud, stone, with a width) are gone: a sand beach by a pond is painted with sand like any other
+    // part of the course. Every course is drawn so, a saved one too, whatever style it was saved with (theme_data.shoreStyle is still
+    // written, always 'AUTO', for older readers).
+    window.currentShoreWidth = 'MEDIUM';   // no longer drawn; kept so a course saved with it loads and saves as before
 
-    // The shore band's colour from the biome, its width, and the grass's limit around the water. Called by setShoreStyle, setShoreWidth and
-    // applyWaterColor (a biome change). Sand is the biome's bunker sand toward its waste (a bank must not read as a bunker), mud a dark brown
-    // toward its rough, stone a grey toward its waste.
+    // the shore uniforms (also called by applyWaterColor on a biome change)
     window.applyShoreColor = function () {
         const u = window.terrainShaderUniforms;
-        if (!u || !u.uShoreWidth) return;
-        const cfg = window.CURRENT_BIOME_CONFIG || {};
-        const C = function (h, fb) { try { return new THREE.Color(h || fb); } catch (e) { return new THREE.Color(fb); } };
-        const style = window.currentShoreStyle;
-        let col;
-        if (style === 'MUD') col = C(cfg.roughColor, '#4c7d32').lerp(C('#5a4833'), 0.7).multiplyScalar(0.85);
-        else if (style === 'STONE') col = C(cfg.wasteColor, '#c2af7c').lerp(C('#8a8a85'), 0.6);
-        else col = C(cfg.bunkerColor, '#e0d8a4').lerp(C(cfg.wasteColor, '#c2af7c'), 0.45).multiplyScalar(0.94);
-        u.uShoreColor.value.copy(col);
-        u.uShoreBlend.value = style === 'OFF' ? 0.0 : 1.0;
-        u.uShoreWidth.value = WaterCore.SHORE_WIDTHS[window.currentShoreWidth] || 1.0;
+        if (!u || !u.uShoreReach) return;
         u.uShoreReach.value = WaterCore.SHORE_REACH;
-        // the tufts keep out of the band (with no band: the half metre by the water, as before)
-        const cut = window.shoreCutUniform || (window.shoreCutUniform = { value: 0 });
-        cut.value = WaterCore.shoreCut(style === 'OFF' ? 0.45 : u.uShoreWidth.value);
     };
 
-    // the water tool's "Strandkant": saved with the course (theme_data.shoreStyle, arcade-save.js); a course saved before has SAND
-    window.setShoreStyle = function(style, quiet) {
-        if (SHORE_STYLES.indexOf(style) < 0) style = 'SAND';
-        window.currentShoreStyle = style;
-        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
+    // kept for the callers that set a saved style (arcade-load.js, arcade-osm-import.js): any style is the ground's own edge now
+    window.setShoreStyle = function () {
+        const changed = window.currentShoreStyle !== 'AUTO';
+        window.currentShoreStyle = 'AUTO';
+        if (changed && window.ShorePlants) window.ShorePlants.schedule();
         window.applyShoreColor();
-        
-        ['water-shore-btn-', 'env-shore-btn-'].forEach(prefix => {
-            ['sand', 'mud', 'stone', 'off'].forEach(key => {
-                window.segPress(document.getElementById(prefix + key), key.toUpperCase() === style);
-            });
-        });
     };
-
-    // the water tool's "Bredd" for the shore: NARROW 0.5 m, MEDIUM 1 m (the default), WIDE 2 m (WaterCore.SHORE_WIDTHS); saved with the course
-    // (theme_data.shoreWidth). Only the shader's limits move: the water picture stays.
-    window.setShoreWidth = function (w, quiet) {
-        if (!WaterCore.SHORE_WIDTHS[w]) w = 'MEDIUM';
-        window.currentShoreWidth = w;
-        if (!quiet && window.debounceSaveCourse) window.debounceSaveCourse();
-        window.applyShoreColor();
-        ['narrow', 'medium', 'wide'].forEach(function (k) {
-            window.segPress(document.getElementById('water-shorew-btn-' + k), k.toUpperCase() === w);
-        });
+    window.setShoreWidth = function (w) {
+        window.currentShoreWidth = WaterCore.SHORE_WIDTHS[w] ? w : 'MEDIUM';
     };
 
     // === GLOBAL WATER TABLE ===
@@ -627,12 +611,10 @@
         if (window.ShorePlants) window.ShorePlants.schedule();
     };
 
-    // Initialize default water quality and shoreline style
-    // (a course that loaded meanwhile has set its own shore style: it is kept)
+    // Initialize default water quality and the shore
     setTimeout(() => {
         applyWaterQuality();
-        window.setShoreStyle(window.currentShoreStyle || 'SAND', true);
-        window.setShoreWidth(window.currentShoreWidth || 'MEDIUM', true);
+        window.setShoreStyle();
     }, 100);
 
     // Regenerate water alpha mask from heightmap data

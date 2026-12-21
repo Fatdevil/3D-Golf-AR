@@ -48,6 +48,14 @@ const lilies = lots.filter(function (o) { return o.type === 'shore_lily'; });
 check('the lily pads lie out on the water (2-13 m from the shore), on its surface', lilies.length > 0 && lilies.every(function (o) { const d = shore(o); return d < -1.5 && d > -13 && Math.abs(o.y - 0.01) < 1e-6; }), JSON.stringify(lilies.map(function (o) { return [shore(o).toFixed(1), o.y]; }).slice(0, 5)));
 const stones = lots.filter(function (o) { return /^shore_stone/.test(o.type); });
 check('the stones lie on the land\'s edge', stones.every(function (o) { const d = shore(o); return d > -1 && d < 3; }), JSON.stringify(stones.map(shore)));
+// A sharp 2 m drop used to hide entire clumps under the surface.
+const drop = ground.map(y => y < 0 ? -2 : y);
+for (const level of ['some', 'lots']) {
+  const edge = run({ level, ground: drop }).filter(o => o.type === 'shore_reed');
+  check(level + ' keeps reeds on the bank or in at most 45 cm of water', edge.length > 0 && edge.every(o => o.y >= -0.45), edge.length);
+}
+check('stone groups include smaller companions', stones.some(o => o.scale < 0.6 && stones.some(a =>
+  a !== o && Math.abs(Math.hypot(a.x - o.x, a.z - o.z) - 0.67) < 1e-5)));
 const bil = function (g, x, z) {   // the test ground's height between its vertices (1 m apart, from -100)
   const fx = x + 100, fz = z + 100, ix = Math.min(segs - 1, Math.floor(fx)), iz = Math.min(segs - 1, Math.floor(fz)), tx = fx - ix, tz = fz - iz, i = iz * n1 + ix;
   return (g[i] * (1 - tx) + g[i + 1] * tx) * (1 - tz) + (g[i + n1] * (1 - tx) + g[i + n1 + 1] * tx) * tz;
@@ -80,6 +88,25 @@ check('nothing on the fairway or in a bunker', fair.length > 0 && fair.every(fun
 ['GREEN', 'TEE', 'FOREGREEN'].forEach(function (t) {
   check('nothing on the ' + t.toLowerCase(), run({ level: 'lots', surfaceAt: function () { return t; } }).length === 0);
 });
+// In the game the wet side reports WATER regardless of what was painted.
+let paint = 'ROUGH';
+const repaint = () => run({ autoShore: true, level: 'lots',
+  surfaceAt: (x, z) => Math.hypot(x - 20, z) < 30 ? 'WATER' : paint });
+const roughBank = repaint();
+for (paint of ['FAIRWAY', 'SAND', 'GREEN', 'FOREGREEN', 'TEE']) {
+  check('automatic bank keeps water decor clear of ' + paint, repaint().length === 0);
+}
+paint = 'WASTE';
+const wasteBank = repaint();
+check('waste keeps stones without water plants', wasteBank.length > 0 && wasteBank.every(o => o.type.startsWith('shore_stone')));
+paint = 'FESCUE';
+check('fescue can have reeds', repaint().some(o => o.type === 'shore_reed'));
+paint = 'ROUGH';
+check('repainting rough restores the same decor', roughBank.length > 0 && JSON.stringify(roughBank) === JSON.stringify(repaint()));
+const split = run({ autoShore: true, level: 'lots', surfaceAt: (x, z) =>
+  Math.hypot(x - 20, z) < 30 ? 'WATER' : (z > 0 ? 'SAND' : 'ROUGH') });
+check('one pond supports a bare sand bank and a planted bank', split.some(o => o.type === 'shore_reed') &&
+  split.some(o => o.type === 'shore_lily') && split.every(o => o.z < 1));
 const sea = run({ level: 'lots', ocean: true });
 check('the sea: stones only (no reeds, no lily pads)', sea.every(function (o) { return /^shore_stone/.test(o.type); }));
 

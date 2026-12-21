@@ -93,9 +93,23 @@ console.log('4. I spelet');
   check('spegeln speglar i dammens nivå (WaterCore.levelNear över _waterLevels)', /window\._waterLevels = WaterCore\.levels\(/.test(water) && /waterY = WaterCore\.levelNear\(window\._waterLevels/.test(water));
   check('insjön får biomets waterColor, havet oceanColor; inget fast blått', /cfg\.oceanColor \|\| '#1e3a5f'\) : \(cfg\.waterColor \|\| '#38bdf8'\)/.test(water) && !/waterMat\.color\.setHex\(0x38bdf8\)/.test(water));
   check('biombyte behåller vattentypen (applyWaterColor i arcade.html och arcade-load.js)', /window\.applyWaterColor\(\)/.test(html) && /window\.applyWaterColor\(\)/.test(load) && !/waterMat\.color\.setHex\(parseInt\(window\.CURRENT_BIOME_CONFIG\.waterColor/.test(html + load));
-  check('strandkanten sparas med banan (båda sparningarna)', (save.match(/shoreStyle: window\.currentShoreStyle \|\| undefined/g) || []).length === 2);
-  check('strandkanten laddas (SAND för en äldre bana) och återställs inte vid start', /window\.setShoreStyle\(\(arr\.theme_data && arr\.theme_data\.shoreStyle\) \|\| 'SAND', true\)/.test(load) && /window\.setShoreStyle\(window\.currentShoreStyle \|\| 'SAND', true\)/.test(water) && !/window\.setShoreStyle\('SAND'\);/.test(water));
-  check('ett eget val av strandkant sparar banan, en laddning gör det inte', /if \(!quiet && window\.debounceSaveCourse\) window\.debounceSaveCourse\(\);/.test(water));
+  check('strandkanten sparas med banan (båda sparningarna), alltid AUTO', (save.match(/shoreStyle: window\.currentShoreStyle \|\| undefined/g) || []).length === 2);
+  check('varje bana, även en sparad, laddas med markens egen kant (det sparade valet läses inte)', /window\.setShoreStyle\(\);/.test(load) && !/arr\.theme_data\.shoreStyle/.test(load) && water.includes("window.currentShoreStyle = 'AUTO'"));
+  check('inga knappar för Sand, Lera, Sten, Av eller bredd finns kvar, och inga av deras texter',
+    !/water-shore-btn-|water-shorew-btn-|id="water-shore-width"/.test(html) && html.includes('id="water-shore-auto-note"') &&
+    ['tb_sand', 'tb_mud', 'tb_stone', 'tb_shore_auto"', 'tb_shore_width', 'tb_width_narrow'].every(k => !read('i18n.js').includes('"' + k.replace('"', '') + '"')) &&
+    (read('i18n.js').match(/"tb_shore_auto_note"/g) || []).length === 2);
+  // Exercise the real shore code without starting WebGL or touching a course.
+  const uniforms = { uShoreReach: { value: 0 } };
+  let schedules = 0;
+  const win = { terrainShaderUniforms: uniforms, currentShoreStyle: 'SAND', ShorePlants: { schedule() { schedules++; } } };
+  require('vm').runInNewContext(water.slice(water.indexOf('// THE SHORE (2026-12)'), water.indexOf('// === GLOBAL WATER TABLE ===')), { window: win, WaterCore: W });
+  for (const style of ['SAND', 'MUD', 'STONE', 'OFF', 'GRASS', undefined]) {
+    win.setShoreStyle(style, true);
+    check('sparat val ' + style + ' blir markens egen kant', win.currentShoreStyle === 'AUTO' && uniforms.uShoreReach.value === W.SHORE_REACH);
+  }
+  check('kantväxterna räknas om en gång, när kanten byts från ett gammalt band', schedules === 1);
+
   check('mobilsidan läser vattnet: WATER med samma regel, och bollen möter ytan', /<script src="water-core\.js/.test(mobile) && /WaterCore\.sample\(x, z, waterGrid\.segs/.test(mobile) && /return WaterCore\.isWaterAt\(s, window\.getTerrainHeight\(x, z\)\) \? s\.level : null;/.test(mobile) && /if \(waterGrid && window\._waterLevelAt\(x, -y\) !== null\) return 'WATER';/.test(mobile) && /if \(type === 'WATER'\) \{ const lv = window\._waterLevelAt\(x, -y\); if \(lv !== null\) ty = lv; \}/.test(mobile) && /alphaTest: 0\.5/.test(mobile));
   check('mobilsidan ritar vattnet', /function addWaterSurface\(water, segs, type\)/.test(mobile) && /addWaterSurface\(waterArr, wSegs, mapData\.waterType\)/.test(mobile));
   check('vattennivåns text säger vad reglaget gör, på båda språken', (i18n.match(/"tb_watertable_hint"/g) || []).length === 2 && !/water appears where terrain is below this height/.test(html));
@@ -128,17 +142,19 @@ console.log('5. Målat vatten och målad strandkant (steg 3)');
   }
   check('skuggaren läser tillbaka avståndet till kanten (inom 1 cm)', worst < 0.01, worst);
   check('under vattnet finns inget strandavstånd, i halvvåta kanten räknas det ur våtheten', W.shoreDistance(0.6, 1, 3.5, 1) === null && Math.abs(W.shoreDistance(0.25, 1, 3.5, 1.5) - 0.375) < 1e-9);
-  check('gräset håller sig utanför bandet: gränsen ligger på bandets bredd', ['NARROW', 'MEDIUM', 'WIDE'].every(k => Math.abs(W.shoreDistance(0, W.shoreCut(W.SHORE_WIDTHS[k]), 3.5, 1) - W.SHORE_WIDTHS[k]) < 1e-9));
+  check('inget band kvar: WaterCore har ingen shoreCut', W.shoreCut === undefined);
 
   const water = read('arcade-water.js'), html = read('arcade.html'), save = read('arcade-save.js'), load = read('arcade-load.js'),
         shells = read('terrain-shells.js'), i18n = read('i18n.js');
   check('vattenbilden: rött strandfält, grönt våt, blått djup', /WaterCore\.distanceToWet\(segs/.test(water) && /WaterCore\.shoreField\(/.test(water) && /wDepth = wPic\.b \* 5\.0 - 2\.0/.test(water));
   check('vattnet målas i band efter djup bara i den målade stilen', /bool wToon = uToonWorld > 0\.5/.test(water) && /shader\.uniforms\.uToonWorld = window\.toonWorldUniform/.test(water));
-  check('strandbandets bredd, räckvidd och steg går till markskuggaren', ['uShoreWidth', 'uShoreReach', 'uShoreStep'].every(u => html.includes('uniform float ' + u) && html.includes('shader.uniforms.' + u + ' = window.terrainShaderUniforms.' + u)) && /terrainShaderUniforms\.uShoreStep\.value = stepM/.test(water));
-  check('tuvorna läser bandets gräns i stället för ett fast 0,05', (shells.match(/\.r > uShoreCut/g) || []).length === 4 && !/\.r > 0\.05/.test(shells) && /cut\.value = WaterCore\.shoreCut\(/.test(water));
-  check('strandkantens färg kommer från biomet, inga fasta färger', /window\.applyShoreColor = function/.test(water) && !/0xd4c4a0|0x8b7355|0x7a7a7a/.test(water));
-  check('bredden sparas med banan (båda sparningarna) och laddas (MEDIUM för en äldre bana)', (save.match(/shoreWidth: window\.currentShoreWidth \|\| undefined/g) || []).length === 2 && /window\.setShoreWidth\(\(arr\.theme_data && arr\.theme_data\.shoreWidth\) \|\| 'MEDIUM', true\)/.test(load));
-  check('knapparna Smal/Mellan/Bred finns, på båda språken', ['NARROW', 'MEDIUM', 'WIDE'].every(k => html.includes("water-shorew-btn-" + k.toLowerCase() + '" onclick="setShoreWidth(\'' + k + '\')')) && ['tb_shore_width', 'tb_width_narrow', 'tb_width_medium', 'tb_width_wide'].every(k => (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2));
+  check('inget målat band i markskuggaren: inga uniforms för färg, bredd, blandning eller auto', ['uShoreColor', 'uShoreWidth', 'uShoreBlend', 'uShoreAuto'].every(u => !html.includes(u) && !shells.includes(u)) && !shells.includes('bankWidth'));
+  check('strandens räckvidd och steg går till markskuggaren', ['uShoreReach', 'uShoreStep'].every(u => html.includes('uniform float ' + u) && html.includes('shader.uniforms.' + u + ' = window.terrainShaderUniforms.' + u)) && /terrainShaderUniforms\.uShoreStep\.value = stepM/.test(water));
+  check('gräs och blommor följer samma strandkurva som marken även utan vertextexturer',
+    (shells.match(/marginM < -0\.07/g) || []).length === 2 && (shells.match(/if \(rootMargin\(texture2D/g) || []).length === 2);
+  check('marken går fram till vattnet som sig själv: bara den fuktiga läppen tonas, efter materialet', /if \(wPic\.r > 0\.0\) \{\s*bool sandBank = bankMaterial == 4\.0/.test(html));
+  check('ingen fast strandfärg (sand, lera, sten) finns kvar', /window\.applyShoreColor = function/.test(water) && !/0xd4c4a0|0x8b7355|0x7a7a7a|SHORE_STYLES/.test(water));
+  check('en sparad bredd laddas utan att ritas (MEDIUM för en äldre bana)', /window\.setShoreWidth\(\(arr\.theme_data && arr\.theme_data\.shoreWidth\) \|\| 'MEDIUM', true\)/.test(load));
 }
 
 console.log('6. Inställningar och minne (steg 4)');
