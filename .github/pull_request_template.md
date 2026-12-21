@@ -8,7 +8,7 @@
 -
 
 ## Jämförelse
-<!-- För visuella ändringar: vilka URL-varianter som jämförs (t.ex. `?roughPaint=f` mot `?roughPaint=g`), vilken som är förval och hur man återgår till det gamla. -->
+<!-- För visuella ändringar: vilka URL-varianter som jämförs (t.ex. `?x=a` mot `?x=b`), vilken som är förval och hur man återgår till det gamla. -->
 
 ## Påverkan
 <!-- Kryssa det som ändras, och förklara under. -->

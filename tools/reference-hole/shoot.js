@@ -146,12 +146,10 @@ const C = require('./common.js');
       const lie = at(85, 29);
       const tall = { cam: [lie[0] - ux * 2.2, 1.05, lie[1] - uz * 2.2], look: lie, ball: lie, useGameBall: true };
       V.deepBall = { ...tall, surface: 2 };
-      // The grass round the ball (roughPaint=g) where the camera is not beside the ball: 12 m back and 3 m up (the ball in view over the grass), from the side (the patch's
-      // edge, 3.5 - 7.5 m round the ball, in view), and a ball just come to rest (its patch a third grown, __turfGrowAt)
+      // the deep-rough ball 12 m back and 3 m up (the ball in view over the grass) and from the side
       const far = { cam: [lie[0] - ux * 12, 3.0, lie[1] - uz * 12], look: lie, ball: lie, useGameBall: true };
       V.deepFar = { ...far, surface: 2 };
       V.deepSide = { cam: [lie[0] - uz * 9, 1.3, lie[1] + ux * 9], look: lie, ball: lie, useGameBall: true, surface: 2 };
-      V.deepLand = { ...tall, surface: 2, growAt: 0.35 };
       // (before the links views: their patch is painted over this deep rough) the deep rough against the rough: each looked at from 2 m above (a little back, so the orbit camera is not straight overhead),
       // no ball, the same light; the mean brightness of the picture is measured (lum) and AG's deep rough must stay darker (deepVsRough)
       const roughLie = at(85, edge + 2.5);
@@ -253,7 +251,6 @@ const C = require('./common.js');
         const idx = Math.floor(512 + z * 1024 / world) * 1024 + Math.floor(512 + x * 1024 / world);
         if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
         window.__grassSecond = v.second || 0;
-        if (typeof v.growAt === 'number') window.__turfGrowAt = v.growAt; else delete window.__turfGrowAt;
         // LIE_MARKER=1: the sign over the ball in the tall lies (arcade-lie-marker.js), as in a round
         window.__lieMarkerShots = v.lieMarker === true;
         if (v.lieMarker) window.currentBallSurface = v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH';
@@ -365,9 +362,7 @@ const C = require('./common.js');
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
   if (process.env.POND && B.errors.length) process.exitCode = 1;
-  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdefgh]/.test(extra)) {
-    if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[defgh]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
-  }
+  if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && !(stats.roughBall.nearTufts > 0)) throw new Error('No near grass at the ball');
   if (process.env.ROUGH_VIEWS === '1' && (B.errors.length || !Object.keys(stats).length ||
       Object.values(stats).some(s => !s.chunks || !s.atlas || s.level !== (process.env.ROUGH_LEVEL || 'HIGH')))) process.exitCode = 1;
 })();

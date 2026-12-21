@@ -123,28 +123,17 @@
     // makeCardAtlas paints a stand-in at start-up until it has loaded). The colour comes from the biome in the shader, so the cards
     // always match the ground (autumn, winter, desert). Placed from the grass class map, only near the camera, in chunks
     // that are built as the camera moves and dropped behind it. They bend with the wind.
-    // Reference comparisons only, never persisted. A = original, B = soft cards, C = cards + calmer ground.
-    const roughPaint = window.location ? new URLSearchParams(window.location.search).get('roughPaint') : null;
-    // D adds a lighter base and a short underlayer within walking distance. C remains the control.
-    const softTurf = !['a', 'b', 'c'].includes(roughPaint);
-    // E reuses the same instance buffers as D. The extra shading is restricted to the painted world.
-    const meadow = softTurf && roughPaint !== 'd';
-    // F broadens neighbouring tufts without adding instances. E stays available as the control.
-    const fullerGrass = meadow && roughPaint !== 'e';
-    // G (a comparison, F is its control): the near layer grows round the ball, not the camera, while the ball lies still, and it
-    // fills deep rough and the links fescue there too, not only the rough. In flight (or with no ball) it follows the camera, as F.
-    const ballTurf = fullerGrass && (roughPaint === 'g' || roughPaint === 'h');
-    // H (G made stronger, a comparison): the patch's deep rough and fescue grow thick and tall close round the ball, as the ball may
-    // hide now (it sinks in, the lie marker shows where it is): more of them are built, and the shader keeps G's share of them from
-    // 3 m out but all of them within 1.2 m, at the class's own height there (G's lower fill further out)
-    const strongTurf = ballTurf && roughPaint === 'h';
+    // The rough's look (2026-12): the comparisons A-H (?roughPaint=) are gone. What they settled is fixed here: soft cards and a calmer,
+    // lighter ground (from B-D), the painted shading (E), broadened neighbouring tufts (F) and a short near layer of rough within walking
+    // distance of the camera (D). G and H (the near layer grown round the ball) were left out: the ball has its own collar (BALL COLLAR).
     const TURF_RADIUS = 7.5;
-    const TURF_TALL_SHARE = strongTurf ? 0.8 : 0.35;   // G: of the near layer's tries on deep rough or fescue, the share that grows a tuft there
-    const TURF_TALL_KEEP = 0.35 / 0.8;                 // H: the share of those kept away from the ball (G's 0.35 of all tries)
-    const TURF_TALL_NEAR = 0.95;                       // H: their height close to the ball, against a tuft of the class
-    const TURF_TALL_SCALE = 0.55;   // and its height against a tuft of the class (a lower fill under the class's own tufts)
-    const TURF_GROW_S = 0.6;        // G: the patch grows in over this many seconds when the ball comes to rest somewhere new
     const TURF_TILE = 6;
+    // BALL COLLAR: the tufts round a ball at rest in the rough (see _updateCollar)
+    const COLLAR_N = 18;
+    const COLLAR_R = [0.04, 0.14];          // their roots from the ball's centre (m): just outside the drawn ball (4.27 cm)
+    const COLLAR_ROUGH_H = [0.07, 0.11];     // their height in the rough (m), times the course's rough height
+    const COLLAR_SEMI_H = [0.045, 0.07];     // and in the semi-rough
+    const COLLAR_CELLS = [0, 2, 0, 2, 2];   // the rough tuft and the low broad blades
     // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison in #292): the links fescue's straw in broad colour patches of 3-8 m,
     // grey-green, straw gold and pale yellow (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
     // tussock is, so this has no tussock layer of its own), and a soft seam on the ground where deep rough meets fescue, near the camera
@@ -191,10 +180,7 @@
         }
     `;
     const PAINTED_FIELD_GLSL = `
-        const bool fullerGrass = ${fullerGrass};
-        const vec3 roughLift = ${softTurf ? 'vec3(1.17, 1.18, 1.24)' : 'vec3(1.0)'};
-        const bool softCards = ${roughPaint !== 'a'};
-        const bool softGround = ${roughPaint !== 'a' && roughPaint !== 'b'};
+        const vec3 roughLift = vec3(1.17, 1.18, 1.24);   // the rough's ground and soft cards a little lighter than the class colour
         // Both shaders use world XZ in metres. Only the broad colour fields follow the card roots.
         float paintedField(vec2 gp) {
             vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
@@ -223,7 +209,6 @@
         uniform vec4 uFesLinks;   // LINKS FESCUE: the straw colour (rgb) and how dry the world's fescue is (w, 0 = as before)
         uniform float uToonWorld;
         uniform vec3 uBallT;      // the ball (x, z, 1 when it is on the ground): the rough's tufts stay low round it, so the shot camera sees it
-        uniform vec4 uTurfC;      // G: the near layer's centre (x, z), 1 when it is the ball (else the camera), and how far it has grown (0..1)
         #ifdef CARD_WATER_VERTEX
         uniform sampler2D uWaterMap;
         ${ROOT_GLSL}
@@ -248,7 +233,6 @@
         }
         ${PAINTED_FIELD_GLSL}
         void main() {
-            vSoft = softCards && iClass < 0.5 ? 1.0 : 0.0;
             vWaterUv = vec2(iBase.x / uWorld + 0.5, 0.5 - iBase.z / uWorld);
             #ifdef CARD_WATER_VERTEX
             // no tuft in water: the test is at the root, the same for every pixel of the card, so it is made once per corner here and a
@@ -270,38 +254,32 @@
             vec2 clTo = clC - iBase.xz;
             float clR = sqrt(clD);
             float clEdge = smoothstep(0.4, 1.8, clR);                               // 0 at the clump's heart, 1 at its rim
+            bool collar = iParam.w > 1.5;   // BALL COLLAR: a tuft round the resting ball (its shade + 2)
+            vSoft = iClass < 0.5 ? (collar ? 2.0 : 1.0) : 0.0;   // 2: the ball's collar, soft as the rough but its roots solid in front of the ball
             float h = iParam.x * (iClass < 0.5 ? uCardH.x : (iClass < 1.5 ? uCardH.y : (iClass > 3.5 ? uCardH.w : uCardH.z))) * mix(0.72, 1.3, clId) * mix(1.12, 0.85, clEdge), t = position.y;   // t: 0 at the root, 1 at the top of the card
-            if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only
+            if (collar) h = iParam.x * (iClass < 0.5 ? uCardH.x : uCardH.z);   // no clump scaling: the collar keeps its own height
+            else if (iClass < 0.5 && uBallT.z > 0.5) h *= mix(0.7, 1.0, smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy)));   // the rough only (the shot camera sees the ball)
+
             // The near layer is rooted in world space. Shrink the same tuft as it leaves
             // the inner circle, before its tile is recycled. Keep the shot line open.
-            bool painted = ${meadow} && uToonWorld > 0.5;
+            bool painted = uToonWorld > 0.5;
             bool deep = painted && iClass == 1.0;
             bool links = painted && iClass == 4.0;
             vMeadow = vec4(deep ? 2.0 : links ? 3.0 : (painted && iClass < 0.5 ? 1.0 : 0.0), 1.0, 0.0, 0.0);
             // Broaden existing clumps close up. At distance keep the original pixel footprint.
             float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
-            // G: the deep rough and fescue of the patch round the ball carry their shade + 2 (the near layer's own tufts, iClass -1)
-            bool turfPatch = iParam.w > 1.5;
-            if (iClass < -0.5 || turfPatch) {
-                float d = uTurfC.z > 0.5 ? distance(iBase.xz, uTurfC.xy) : distance(cameraPosition, iBase);
-                if (d >= ${TURF_RADIUS}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-                h *= (1.0 - smoothstep(3.5, ${TURF_RADIUS}, d)) * (uTurfC.z > 0.5 ? uTurfC.w : 1.0);
-                if (iClass < -0.5) width = 2.25 + 0.32 * nearView;
-                // the patch's deep rough and fescue grow right up to the ball (it sinks into them, the lie marker shows it): none rooted
-                // inside the ball itself, full height from 0.35 m
-                if (turfPatch && uBallT.z > 0.5) h *= smoothstep(${strongTurf ? '0.06, 0.28' : '0.08, 0.35'}, distance(iBase.xz, uBallT.xy));
-                if (${strongTurf} && turfPatch) {
-                    // H: thick and tall close round the resting ball, G's share and height further out (and with no ball at rest)
-                    float close = uTurfC.z > 0.5 ? 1.0 - smoothstep(1.2, 3.0, d) : 0.0;
-                    if (fract(iParam.y * 13.7) > mix(${TURF_TALL_KEEP.toFixed(4)}, 1.0, close)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-                    h *= mix(1.0, ${(TURF_TALL_NEAR / TURF_TALL_SCALE).toFixed(4)}, close);
-                }
+            // the near layer (iClass -1): short rough within TURF_RADIUS of the camera, shrinking as it leaves the circle
+            if (iClass < -0.5) {
+                float d = distance(cameraPosition, iBase);
+                if (d >= ${TURF_RADIUS.toFixed(1)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                h *= 1.0 - smoothstep(3.5, ${TURF_RADIUS.toFixed(1)}, d);
+                width = 2.25 + 0.32 * nearView;
             }
             // Interlock the lower blades while retaining loose tips. Ease back to the
             // original silhouette beside the ball and beyond the near layer. The links fescue has its own sight-line fade; the rough has
             // none, so its widening fades over the same 0.9 - 1.7 m as its height clearance round the ball (above).
-            if (fullerGrass && painted && (links || iClass < 0.5)) {
+            if (painted && (links || iClass < 0.5)) {
                 float fill = nearView * (uBallT.z > 0.5 ? (links ? smoothstep(0.35, 1.15, distance(iBase.xz, uBallT.xy))
                                                                  : smoothstep(0.9, 1.7, distance(iBase.xz, uBallT.xy))) : 1.0);
                 float spread = links ? mix(0.38, 0.16, t) : mix(0.32, 0.11, t);
@@ -365,7 +343,7 @@
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
-            vCol = base * (turfPatch ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
+            vCol = base * (collar ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
@@ -443,10 +421,11 @@
                 // PAINTED: the foot of the tuft is the ground's own colour, lit as the ground is (the same light steps, the same cool
                 // shade, the same slope light, the trees' shadows), so where a tuft starts cannot be seen; up the blades the painted tone
                 // steps, a little lighter, come in, and the ink and the straw only on the upper part: mainly the tips read
-                float up = smoothstep(0.04, mix(0.5, 0.6, vSoft), vT);
+                float soft = min(vSoft, 1.0);   // (vSoft 2: the ball's collar)
+                float up = smoothstep(0.04, mix(0.5, 0.6, soft), vT);
                 // Keep the clump tint but pull individual tips toward their own patch of ground.
-                vec3 blade = mix(vCol, vGround, 0.6 * vSoft);
-                vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), vSoft);
+                vec3 blade = mix(vCol, vGround, 0.6 * soft);
+                vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), soft);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
@@ -455,7 +434,7 @@
                 float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
-                float inkW = a.b * mix(0.75, 0.15, vSoft) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                float inkW = a.b * mix(0.75, 0.15, soft) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
                 // Darker, cooler overlapping blades in deep grass. Keep links seed heads
                 // distinct and let the biome supply the straw colour, including in winter.
                 if (vMeadow.x > 1.5) {
@@ -466,7 +445,7 @@
                     else tip *= mix(vec3(0.72, 0.79, 0.86), vec3(1.04, 1.06, 1.02), smoothstep(0.12, 0.86, vT));
                 }
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
-                tip *= 1.0 + vGust * mix(0.24, 0.08, vSoft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
+                tip *= 1.0 + vGust * mix(0.24, 0.08, soft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
                 tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
@@ -481,7 +460,7 @@
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
-                float coverage = mix(1.0, smoothstep(0.0, 0.72, vT), vSoft);
+                float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, 0.72, vT), soft);
                 if (vMeadow.x > 1.5) {
                     coverage = smoothstep(0.0, 0.48, vT);
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
@@ -588,7 +567,6 @@
     const LIP_CELLS = [2];        // the low broad blades
     // G: the patch round the ball takes its class's tufts without the seed heads (3 stalks, 5 fescue gone to seed): a round head beside
     // the ball read as a second ball or a speck
-    const TURF_TALL_CELLS = CARD_CLASS_CELLS.map(function (cells) { return cells.filter(function (c) { return c !== 3 && c !== 5; }); });
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
@@ -1040,6 +1018,7 @@
         }
 
         _clearCards() {
+            if (this._collar) this._updateCollar(false);
             for (const c of this.cards.values()) this._dropCardChunk(c);
             this.cards.clear();
             this._clearFlowers();   // they are placed from the same class map and ground: whatever rebuilds the cards rebuilds them
@@ -1115,6 +1094,63 @@
             if (this.cards) this._clearCards();   // the flowers with them
         }
 
+        _ensureCardTpl() {
+            if (this._cardTpl) return;
+            // two crossed quads (x = across -0.5..0.5, y = 0 root .. 1 top), uv over one atlas cell
+            const pos = new Float32Array([-0.5,0,0, 0.5,0,0, -0.5,1,0, 0.5,1,0,  0,0,-0.5, 0,0,0.5, 0,1,-0.5, 0,1,0.5]);
+            const uv = new Float32Array([0,0, 1,0, 0,1, 1,1,  0,0, 1,0, 0,1, 1,1]);
+            this._cardTpl = { pos: new THREE.BufferAttribute(pos, 3), uv: new THREE.BufferAttribute(uv, 2), idx: [0,1,2, 1,3,2, 4,5,6, 5,7,6] };
+        }
+
+        // BALL COLLAR (2026-12): a ball at rest in the rough or the semi-rough lies IN the grass: a ring of short tufts round it, close
+        // enough that the ones in front of it cover its lower part. Before, the rough's tufts were held low round the ball (uBallT, so the
+        // shot camera sees it) and the ball was sunk into a flat ground, so it read as a half ball on a mat. The ball now sinks less (its
+        // picture's lift, arcade.html BALL_LIFT) and the collar holds it. COLLAR_N tufts on the card material (iParam.w + 2 marks them: no
+        // clump scaling, no clearance round the ball); placed afresh when the ball comes to rest somewhere new, hidden in flight.
+        _updateCollar(on, bm, cls) {
+            if (!this._collar) {
+                if (!on) return;
+                this._ensureCardTpl();
+                const geo = new THREE.InstancedBufferGeometry();
+                geo.setAttribute('position', this._cardTpl.pos);
+                geo.setAttribute('uv', this._cardTpl.uv);
+                geo.setIndex(this._cardTpl.idx);
+                const a = function (n) { return new THREE.InstancedBufferAttribute(new Float32Array(COLLAR_N * n), n).setUsage(THREE.DynamicDrawUsage); };
+                geo.setAttribute('iBase', a(3)); geo.setAttribute('iParam', a(4)); geo.setAttribute('iClass', a(1)); geo.setAttribute('iNorm', a(2));
+                geo.instanceCount = 0;
+                geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+                this._collar = new THREE.Mesh(geo, this._cardMat);
+                this._collar.frustumCulled = true;
+                this._collar.renderOrder = 121;
+                this.scene.add(this._collar);
+                this._collarAt = null;
+            }
+            const geo = this._collar.geometry;
+            if (!on) { geo.instanceCount = 0; this._collarAt = null; return; }
+            const x = bm.position.x, z = bm.position.z;
+            if (this._collarAt && this._collarAt.x === x && this._collarAt.z === z && this._collarAt.cls === cls) { geo.instanceCount = COLLAR_N; return; }
+            this._collarAt = { x: x, z: z, cls: cls };
+            const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
+            const semi = cls === 3, H = semi ? COLLAR_SEMI_H : COLLAR_ROUGH_H;
+            const b = geo.attributes.iBase.array, p = geo.attributes.iParam.array, k = geo.attributes.iClass.array, nr = geo.attributes.iNorm.array;
+            const seed = Math.floor(x * 97.13) * 31 + Math.floor(z * 53.71);
+            const rnd = function (i) { let h = Math.imul(seed + 11, 374761393) ^ Math.imul(i + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+            for (let i = 0; i < COLLAR_N; i++) {
+                const ang = (i + 0.5 * rnd(i * 5)) / COLLAR_N * Math.PI * 2, r = COLLAR_R[0] + (COLLAR_R[1] - COLLAR_R[0]) * rnd(i * 5 + 1);
+                const wx = x + Math.cos(ang) * r, wz = z + Math.sin(ang) * r, y = gh ? gh(wx, wz) : bm.position.y;
+                b[i * 3] = wx; b[i * 3 + 1] = y; b[i * 3 + 2] = wz;
+                p[i * 4] = H[0] + (H[1] - H[0]) * rnd(i * 5 + 2);
+                p[i * 4 + 1] = rnd(i * 5 + 3) * Math.PI;
+                p[i * 4 + 2] = COLLAR_CELLS[Math.floor(rnd(i * 5 + 4) * COLLAR_CELLS.length)];
+                p[i * 4 + 3] = 2 + 0.85 + 0.2 * rnd(i * 5 + 4);   // the shade, + 2: a collar tuft
+                k[i] = semi ? 2 : 0;
+                nr[i * 2] = gh ? (gh(wx + 0.5, wz) - y) * 2 : 0; nr[i * 2 + 1] = gh ? (gh(wx, wz + 0.5) - y) * 2 : 0;
+            }
+            for (const n of ['iBase', 'iParam', 'iClass', 'iNorm']) geo.attributes[n].needsUpdate = true;
+            geo.boundingSphere.center.set(x, bm.position.y, z);
+            geo.instanceCount = COLLAR_N;
+        }
+
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
         _buildCardChunk(ix, iz, preset, near = false) {
             const size = near ? TURF_TILE : CARD_CHUNK;
@@ -1161,9 +1197,7 @@
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
                 const c = cls[cz * n + cx];
-                // G: the patch round the ball also thickens the deep rough and the fescue, with fewer and lower tufts of their own class
-                const patchTall = near && ballTurf && (c === 2 || c === 5) && amt[c] > 0;   // (none on a class whose amount is 0)
-                if (near ? (c !== 1 && !patchTall) || (patchTall && rnd(k * 7 + 6) >= TURF_TALL_SHARE) : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                if (near ? c !== 1 : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
                 let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
@@ -1180,24 +1214,19 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const scale = patchTall ? TURF_TALL_SCALE : near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const scale = near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
                 const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                const cells = patchTall ? TURF_TALL_CELLS[c] : sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
-                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25 + (patchTall ? 2 : 0));
-                klass.push(near && !patchTall ? -1 : c - 1);
+                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
+                param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
+                klass.push(near ? -1 : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
             if (!count) return { mesh: null, count: 0 };
-            if (!this._cardTpl) {
-                // two crossed quads (x = across -0.5..0.5, y = 0 root .. 1 top), uv over one atlas cell
-                const pos = new Float32Array([-0.5,0,0, 0.5,0,0, -0.5,1,0, 0.5,1,0,  0,0,-0.5, 0,0,0.5, 0,1,-0.5, 0,1,0.5]);
-                const uv = new Float32Array([0,0, 1,0, 0,1, 1,1,  0,0, 1,0, 0,1, 1,1]);
-                this._cardTpl = { pos: new THREE.BufferAttribute(pos, 3), uv: new THREE.BufferAttribute(uv, 2), idx: [0,1,2, 1,3,2, 4,5,6, 5,7,6] };
-            }
+            this._ensureCardTpl();
             const geo = new THREE.InstancedBufferGeometry();
             geo.setAttribute('position', this._cardTpl.pos);
             geo.setAttribute('uv', this._cardTpl.uv);
@@ -1218,7 +1247,7 @@
         // the chunks within reach of the camera exist (at most two new ones per frame, so moving never stalls a frame); the rest are dropped
         _updateCards(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB) {
             const preset = this._cardPreset();
-            if (!this.cardsOn || !preset || !this._cls || !camera) { if (this.cards.size) this._clearCards(); return; }
+            if (!this.cardsOn || !preset || !this._cls || !camera) { if (this.cards.size) this._clearCards(); if (this._collar) this._updateCollar(false); return; }
             if (!this._cardMat) {
                 this._cardAtlas = makeCardAtlas();
                 if (typeof Image !== 'undefined' && !this._tuftLoading) {
@@ -1241,14 +1270,14 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uTurfC: { value: new THREE.Vector4(0, 0, 0, 1) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
                     vertexShader: CARD_VERT, fragmentShader: CARD_FRAG, side: THREE.DoubleSide,
                     // Still in the depth-writing opaque pass (order 121, after the ground). Source-over alpha
                     // keeps the canvas opaque over terrain even when the colour at a root is nearly transparent.
-                    blending: roughPaint === 'a' ? THREE.NoBlending : THREE.CustomBlending,
+                    blending: THREE.CustomBlending,
                     blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
                     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
                     defines: window._vertexTextures === true ? { CARD_WATER_VERTEX: '' } : {}
@@ -1261,14 +1290,6 @@
             u.uMaxDist.value = preset.radius;
             const bm = window.ballMesh;   // the rough's tufts held low round the ball (uBallT)
             if (bm && bm.visible) u.uBallT.value.set(bm.position.x, bm.position.z, 1); else u.uBallT.value.z = 0;
-            // G: the near layer's centre is the ball while it lies still; it grows in when the ball has come to rest somewhere new
-            const atBall = ballTurf && !!bm && bm.visible && !(typeof window.isBallFlying === 'function' && window.isBallFlying());
-            const nowS = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-            if (atBall && (!this._turfRest || Math.hypot(bm.position.x - this._turfRest.x, bm.position.z - this._turfRest.z) > 0.5)) this._turfRest = { x: bm.position.x, z: bm.position.z, t: nowS };
-            if (!atBall) this._turfRest = null;
-            let grow = this._turfRest ? Math.min(1, (nowS - this._turfRest.t) / TURF_GROW_S) : 1;
-            if (typeof window.__turfGrowAt === 'number') grow = window.__turfGrowAt;   // the reference shots: a growth caught mid-way
-            u.uTurfC.value.set(atBall ? bm.position.x : 0, atBall ? bm.position.z : 0, atBall ? 1 : 0, grow * grow * (3 - 2 * grow));
             u.uCardH.value.set(this.cardTune.rough.height, this.cardTune.deep.height, this.cardTune.rough.height, this.cardTune.links.height);
             u.uLightDir.value.set(lx, ly, lz); u.uDirColor.value.set(dirR, dirG, dirB); u.uAmbColor.value.set(ambR, ambG, ambB);
             u.uRoughCol.value.copy(this._roughCol); u.uDeepCol.value.copy(this._deepCol); u.uSemiCol.value.copy(this._semiCol);
@@ -1294,11 +1315,10 @@
             // Negative keys keep the two grids independent while sharing disposal, rock
             // exclusion, height sampling and the material. No new tiles on LOW or MED.
             const near = [];
-            if (softTurf && !ROUGH_FORCE && this.roughStyle === 'sward' && this.cardTune.rough.amount > 0 &&
+            if (!ROUGH_FORCE && this.roughStyle === 'sward' && this.cardTune.rough.amount > 0 &&
                 this._cardMat.uniforms.uToonWorld.value > 0.5 && preset.density >= CARDS.HIGH.density &&
                 !/MOON/.test(String(window.ACTIVE_BIOME || ''))) {
-                const tc = u.uTurfC.value.z > 0.5 ? { x: u.uTurfC.value.x, z: u.uTurfC.value.y } : cp;   // G: round the ball
-                const n = Math.ceil(world / TURF_TILE), x = tc.x + half, z = tc.z + half;
+                const n = Math.ceil(world / TURF_TILE), x = cp.x + half, z = cp.z + half;
                 const reachNear = TURF_RADIUS + TURF_TILE * Math.SQRT1_2;
                 for (let i = Math.max(0, Math.floor((x - reachNear) / TURF_TILE)); i < n && i * TURF_TILE <= x + reachNear; i++) {
                     for (let j = Math.max(0, Math.floor((z - reachNear) / TURF_TILE)); j < n && j * TURF_TILE <= z + reachNear; j++) {
@@ -1310,6 +1330,15 @@
                     }
                 }
             }
+            // BALL COLLAR: a ball at rest (not in flight) on rough (1) or semi-rough (3), in the painted world
+            let collarCls = 0;
+            if (bm && bm.visible && u.uToonWorld.value > 0.5 && !(typeof window.isBallFlying === 'function' && window.isBallFlying())) {
+                const ci = Math.floor((bm.position.x + half) / world * 1024), cj = Math.floor((bm.position.z + half) / world * 1024);
+                if (ci >= 0 && cj >= 0 && ci < 1024 && cj < 1024) collarCls = this._cls[cj * 1024 + ci];
+            }
+            // only where the course grows that grass: no collar on rough set to bare, nor on semi-rough without its tufts
+            const collarOn = this.cardTune.rough.amount > 0 && (collarCls === 1 || (collarCls === 3 && this.cardSemi));
+            this._updateCollar(collarOn, bm, collarCls);
             near.sort((a, b) => a.d - b.d);
             for (const tile of near.slice(0, 2)) this.cards.set(tile.key, this._buildCardChunk(tile.i, tile.j, preset, true));
             for (const [key, c] of this.cards) if (!keep.has(key)) { this._dropCardChunk(c); this.cards.delete(key); }
