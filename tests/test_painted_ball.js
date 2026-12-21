@@ -66,8 +66,9 @@ check('the module is loaded', /<script src="arcade-painted-ball\.js\?v=\d+"><\/s
 check('it is attached once the lights exist', html.indexOf('PaintedBall.attach(window.ballMesh, dirLight, ambientLight)') > html.indexOf('scene.add(dirLight);'));
 check('the ball rests on the ground: only its picture is lifted (a vertex uniform), the position the shot starts from is not',
     /window\.BALL_LIFT = 0\.0214;/.test(html) && /transformed\.y \+= uBallLift;/.test(html) && !/ballGeo\.translate/.test(html));
-check('the lift is off for a ball resting in the rough, deep rough or fescue (as deep in the grass as before)',
-    /const SUNK_LIES = \{ 'ROUGH': 1, 'SEMI-ROUGH': 1, 'DEEP ROUGH': 1, 'FESCUE': 1 \};/.test(html) && /if \(t && SUNK_LIES\[t\.type\]\) lift = 0;/.test(html));
+check('the lift: off in the deep rough and fescue, the rough and semi-rough a little sunk in their collar, resting on the ground elsewhere',
+    /const RESTING_CENTRE = \{ 'ROUGH': 0\.030, 'SEMI-ROUGH': 0\.036 \};/.test(html) && /const TALL_LIES = \{ 'DEEP ROUGH': 1, 'FESCUE': 1 \};/.test(html) &&
+    /if \(TALL_LIES\[ty\]\) lift = 0;/.test(html) && /else if \(RESTING_CENTRE\[ty\]\) lift = RESTING_CENTRE\[ty\] - over;/.test(html));
 check('the sink in the lie code is unchanged', html.includes('window.getTerrainHeight(p.lie.x, p.lie.z) + 0.0213 - tallSink;') && html.includes('ground + ballRadius - ballRadius * sinkFactor;'));
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\nAll painted ball checks passed');

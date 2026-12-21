@@ -4745,15 +4745,23 @@
     };
     window.ballMesh = new THREE.Mesh(ballGeo, ballMat);
     window.ballMesh.castShadow = true;
-    // the lift, each frame: off for a ball resting in the rough, deep rough or fescue (the sink in the lie code puts it down in the grass
-    // as deep as before), on everywhere else, in flight too. Wherever the ball was put (a lie, a tee, a drop, a penalty), it follows.
-    const SUNK_LIES = { 'ROUGH': 1, 'SEMI-ROUGH': 1, 'DEEP ROUGH': 1, 'FESCUE': 1 };
+    // the lift, each frame, for a ball resting on the ground (within 3 cm of it): in the deep rough and the fescue off (the sink in the lie
+    // code puts it down in the tall grass; the lie marker shows where it is); in the rough and the semi-rough the picture's centre is put
+    // at RESTING_CENTRE over the ground, a little sunk, with the collar of short tufts round it (terrain-shells.js BALL COLLAR) holding it
+    // in the grass (before: sunk 40 % of its drawn height into a flat ground, it read as a half ball); everywhere else, in flight too,
+    // BALL_LIFT, resting on the ground. Wherever the ball was put (a lie, a tee, a drop, a penalty), it follows. Only the picture moves.
+    const RESTING_CENTRE = { 'ROUGH': 0.030, 'SEMI-ROUGH': 0.036 };   // m over the ground (the drawn radius is 0.0427)
+    const TALL_LIES = { 'DEEP ROUGH': 1, 'FESCUE': 1 };
     window.ballMesh.onBeforeRender = function () {
         const b = window.ballMesh.position;
         let lift = window.BALL_LIFT;
-        if (typeof window.getTerrainHeight === 'function' && typeof window.localGetTerrainAt === 'function' && b.y - window.getTerrainHeight(b.x, b.z) < 0.03) {
-            const t = window.localGetTerrainAt(b.x, -b.z);
-            if (t && SUNK_LIES[t.type]) lift = 0;
+        if (typeof window.getTerrainHeight === 'function' && typeof window.localGetTerrainAt === 'function') {
+            const over = b.y - window.getTerrainHeight(b.x, b.z);
+            if (over < 0.03) {
+                const t = window.localGetTerrainAt(b.x, -b.z), ty = t ? t.type : '';
+                if (TALL_LIES[ty]) lift = 0;
+                else if (RESTING_CENTRE[ty]) lift = RESTING_CENTRE[ty] - over;
+            }
         }
         window.ballLift.value = lift;
     };
@@ -7359,7 +7367,7 @@
                     float dab = gdNoise(gp * 1.4 + 11.0);
                     float dabs = (smoothstep(0.64, 0.7, dab) * 0.045 - smoothstep(0.32, 0.26, dab) * 0.04) * (gRough + gSemi * 0.5) * microFade;
                     // Keep the cool edge, the large fields and the average root shade. Only soften small marks.
-                    float markStrength = softGround && gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5 ? 0.5 : 1.0;
+                    float markStrength = gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5 ? 0.5 : 1.0;
                     dabs *= markStrength;
                     // the rough as a sward (uRoughSward, terrain-shells.js ROUGH_STYLES): its tufts are gone, so the ground itself reads as
                     // longer grass: a fine stipple of dark and light flecks in two flat steps (painted, not photographic), finest near the
@@ -7372,7 +7380,7 @@
                         float st = (smoothstep(0.57, 0.61, sf) * 0.07 - smoothstep(0.43, 0.39, sf) * 0.09) * fineF
                                  + (smoothstep(0.58, 0.63, sc) * 0.022 - smoothstep(0.42, 0.37, sc) * 0.028) * coarseF * (1.0 - fineF * 0.7);
                         // Reuse the grass marks in the penumbra. Both frequencies fade with distance.
-                        if (fullerGrass) gGrassEdge = vec2(gRough * (1.0 - uMapMode) * (1.0 - uMoonGround) * coarseF,
+                        gGrassEdge = vec2(gRough * (1.0 - uMapMode) * (1.0 - uMoonGround) * coarseF,
                             (sf - 0.5) * fineF + (sc - 0.5) * 0.35);
                         dabs += (st * markStrength - 0.03) * gR;
                         // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
