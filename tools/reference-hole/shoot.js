@@ -128,6 +128,8 @@ const C = require('./common.js');
       // Zero weather still has a breeze. Sample every card at the same time for each comparison.
       const draw = sh._updateCards;
       sh._updateCards = function (camera, time, ...light) {
+        // the ground's wind waves (terrain-shells.js grassWindUniform, set in update() just before) on the same clock as the tufts
+        if (window.grassWindUniform) window.grassWindUniform.value.w = window.__grassSecond || 0;
         return draw.call(this, camera, window.__grassSecond || 0, ...light);
       };
       sh.setCardCap(null);
