@@ -828,6 +828,10 @@ window.GolfPhysics = (function() {
                     baseCor = 0.86; cFriction = 0.10; // asphalt: the ball bounces high off it
                 } else if (impactTerrainType === 'PATH') {
                     baseCor = 0.55; cFriction = 0.28; // packed gravel: firm, grabs a little
+                } else if (impactTerrainType === 'OB') {
+                    // Out of bounds is decided where the ball comes to rest (Rule 18.2a): a ball that lands out of bounds and bounces or rolls
+                    // back in is in play. The ground beyond the line plays like rough (metrics.finalTerrainType is set from the rest, below).
+                    baseCor = 0.43; cFriction = 0.25; cRollingDecel = ROLL_DECEL['ROUGH'];
                 }
                 
                 // Studsens elasticitet (COR) ur farten rakt in i marken, Penners modell för en green (Penner 2002, "The run of a golf ball"):
@@ -855,12 +859,9 @@ window.GolfPhysics = (function() {
                     } else {
                         state.phase = "stopped";
                         metrics.finalTerrainType = 'WATER';
+                        metrics.inWater = true;
                         continue; // Plask!
                     }
-                } else if (impactTerrainType === 'OB') {
-                    state.phase = "stopped";
-                    metrics.finalTerrainType = 'OB';
-                    continue; // Död (Utanför banan)!
                 }
                 
                 state.rollingDecel = cRollingDecel;
@@ -1045,6 +1046,7 @@ window.GolfPhysics = (function() {
                         state.phase = "stopped";
                         state.vel = [0, 0, 0];
                         metrics.finalTerrainType = 'WATER';
+                        metrics.inWater = true;
                         console.log(`💦 WATER HAZARD! Ball rolled into water at [${state.pos[0].toFixed(1)}, ${state.pos[1].toFixed(1)}]`);
                         continue;
                     }
@@ -1221,6 +1223,17 @@ window.GolfPhysics = (function() {
         }
 
         
+        // Water and out of bounds are where the ball ends up, not where it last touched down: a ball that skimmed the water and came out
+        // on the far bank is dry, a ball that bounced beyond the boundary and back in is in play, one that rolled out of bounds is out.
+        if (!metrics.holed && envCtx && envCtx.getTerrainAt) {
+            const rest = envCtx.getTerrainAt(state.pos[0], state.pos[1], state.pos[2]);
+            const restType = rest && rest.type ? rest.type : null;
+            metrics.restTerrainType = restType;
+            if (restType === 'OB' || restType === 'WATER') metrics.finalTerrainType = restType;
+            else if (restType && ((metrics.finalTerrainType === 'WATER' && !metrics.inWater) || metrics.finalTerrainType === 'OB')) metrics.finalTerrainType = restType;
+        }
+        if (metrics.inWater) metrics.finalTerrainType = 'WATER';
+
         metrics.totalMeters = Math.sqrt((state.pos[0]-startPosXZY[0])*(state.pos[0]-startPosXZY[0]) + (state.pos[1]-startPosXZY[1])*(state.pos[1]-startPosXZY[1]));
         metrics.totalTime = t;
 

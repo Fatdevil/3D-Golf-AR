@@ -2824,16 +2824,60 @@ function serve() {
         A.holedOut = false; A.strokes = 3; A.penaltyStrokes = 0; A.prevStrokes = 2; A.prevPenalty = 0; A.prevPos = here; A.penaltyResolved = false;
         const B = { name: 'Bo', strokes: 2, penaltyStrokes: 0, holedOut: false, scores: [], scoreVsPar: [], lie: { x: here.x + 3, y: here.y, z: here.z - 20 }, teePosition: A.teePosition };
         window.players = [A, B]; window.lastShotPlayerIndex = 0; window.activePlayerIndex = 1; window.ballLocked = false; playState = 'ROUND_IDLE';
-        window.takePenaltyDrop();
+        window.takePenaltyDrop();   // the unplayable choice: no penalty until an option is picked
+        const choice = { boPen: B.penaltyStrokes, open: getComputedStyle(document.getElementById('penalty-decision-modal')).display !== 'none' };
+        document.getElementById('relief-opt-lateral').click();
         setTimeout(function () {
           const during = { boPen: B.penaltyStrokes, confirm: !!document.getElementById('btn-confirm-drop'), rehit: document.getElementById('btn-rehit').style.display };
           window.takeMulligan();
-          res({ during: during, after: { boPen: B.penaltyStrokes, anna: A.strokes + A.penaltyStrokes, active: window.activePlayerIndex, confirm: !!document.getElementById('btn-confirm-drop'), circle: !!window._dropZoneCircle, pending: !!window._pendingDrop, cam: window.camFollowMode } });
+          res({ choice: choice, during: during, after: { boPen: B.penaltyStrokes, anna: A.strokes + A.penaltyStrokes, active: window.activePlayerIndex, confirm: !!document.getElementById('btn-confirm-drop'), circle: !!window._dropZoneCircle, pending: !!window._pendingDrop, cam: window.camFollowMode } });
         }, 700);
       });
     });
     checks.push({ name: 'course: a mulligan while a drop is being placed calls the drop off (no circle, no confirm button, the camera back to AUTO) and gives the dropping player his penalty back; no Rehit during the drop',
-      ok: mullDrop.during.boPen === 1 && mullDrop.during.confirm && mullDrop.during.rehit === 'none' && mullDrop.after.boPen === 0 && mullDrop.after.anna === 2 && mullDrop.after.active === 0 && !mullDrop.after.confirm && !mullDrop.after.circle && !mullDrop.after.pending && mullDrop.after.cam === 'AUTO', detail: JSON.stringify(mullDrop) });
+      ok: mullDrop.choice.boPen === 0 && mullDrop.choice.open && mullDrop.during.boPen === 1 && mullDrop.during.confirm && mullDrop.during.rehit === 'none' && mullDrop.after.boPen === 0 && mullDrop.after.anna === 2 && mullDrop.after.active === 0 && !mullDrop.after.confirm && !mullDrop.after.circle && !mullDrop.after.pending && mullDrop.after.cam === 'AUTO', detail: JSON.stringify(mullDrop) });
+    // The unplayable choice can be called off for nothing; a confirmed drop keeps prevPos, so a mulligan after it replays the shot from where it
+    // was hit (it used to replay it from the drop, the shot and the penalty wiped); a water drop that is cancelled goes back to the water choice
+    const reliefFlow = await cp.evaluate(function () {
+      const modalOpen = function () { return getComputedStyle(document.getElementById('penalty-decision-modal')).display !== 'none'; };
+      const here = { x: window.ballMesh.position.x, y: window.ballMesh.position.y, z: window.ballMesh.position.z };
+      const A = window.players[0];
+      window.players = [A];
+      appMode = 'PLAY'; window.matchSettings = Object.assign({}, window.matchSettings || {}, { mulligans: true, autoConcede: 99 });
+      A.holedOut = false; A.strokes = 3; A.penaltyStrokes = 0; A.prevStrokes = 2; A.prevPenalty = 0; A.penaltyResolved = false;
+      A.prevPos = { x: here.x + 5, y: here.y, z: here.z + 5 }; A.lie = { x: here.x, y: here.y, z: here.z };
+      window.lastShotPlayerIndex = 0; window.activePlayerIndex = 0; window.ballLocked = false; playState = 'ROUND_IDLE';
+      window.takePenaltyDrop();
+      const chooser = modalOpen() && !!document.getElementById('relief-opt-stroke') && !!document.getElementById('relief-opt-line');
+      document.getElementById('relief-opt-cancel').click();
+      const cancelled = { pen: A.penaltyStrokes, open: modalOpen(), pending: !!window._pendingDrop };
+      window.takePenaltyDrop();
+      document.getElementById('relief-opt-lateral').click();
+      controls.target.set(here.x, here.y, here.z);   // the drop where the ball lies: inside the circle, not nearer the hole
+      document.getElementById('btn-confirm-drop').click();
+      const dropped = { pen: A.penaltyStrokes, prevX: A.prevPos ? +(A.prevPos.x - here.x).toFixed(2) : null, pending: !!window._pendingDrop };
+      if (window.nextTurnTimeout) clearTimeout(window.nextTurnTimeout);
+      playState = 'ROUND_IDLE';
+      window.takeMulligan();
+      const mull = { total: A.strokes + A.penaltyStrokes, dx: +(window.ballMesh.position.x - here.x).toFixed(2), dz: +(window.ballMesh.position.z - here.z).toFixed(2), locked: !!window.ballLocked };
+      // water: back on the line, then cancel: the water choice again, the +1 kept
+      A.strokes = 3; A.penaltyStrokes = 1; A.prevPos = { x: here.x, y: here.y, z: here.z }; A.penaltyResolved = false;
+      window._penaltyType = 'WATER'; window._penaltyPlayer = A; window._penaltyEntryPoint = { x: here.x, y: here.y, z: here.z }; window._penaltyPrevLie = A.prevPos;
+      window.showPenaltyDecision('WATER');
+      const waterButtons = ['penalty-btn-rehit', 'penalty-btn-drop', 'penalty-btn-line'].every(function (id) { return !!document.getElementById(id); });
+      document.getElementById('penalty-btn-line').click();
+      const lineDrop = { pending: !!window._pendingDrop, cancelBtn: !!document.getElementById('btn-cancel-drop') };
+      document.getElementById('btn-cancel-drop').click();
+      const back = { open: modalOpen(), pen: A.penaltyStrokes, pending: !!window._pendingDrop };
+      window.hideReliefChoice();
+      return { chooser: chooser, cancelled: cancelled, dropped: dropped, mull: mull, waterButtons: waterButtons, lineDrop: lineDrop, back: back };
+    });
+    checks.push({ name: 'course: the unplayable choice (Replay, 2 club lengths, Back on line, Cancel) costs nothing when cancelled; a mulligan after a confirmed drop replays the shot from where it was hit; a water drop back on the line can be cancelled back to the choice',
+      ok: reliefFlow.chooser && reliefFlow.cancelled.pen === 0 && !reliefFlow.cancelled.open && !reliefFlow.cancelled.pending &&
+          reliefFlow.dropped.pen === 1 && reliefFlow.dropped.prevX === 5 && !reliefFlow.dropped.pending &&
+          reliefFlow.mull.total === 2 && reliefFlow.mull.dx === 5 && reliefFlow.mull.dz === 5 && !reliefFlow.mull.locked &&
+          reliefFlow.waterButtons && reliefFlow.lineDrop.pending && reliefFlow.lineDrop.cancelBtn && reliefFlow.back.open && reliefFlow.back.pen === 1 && !reliefFlow.back.pending,
+      detail: JSON.stringify(reliefFlow) });
     // The round's configuration (arcade-round-config.js): the popup builds it at the start, a tournament gets its limits from the data
     // (a mulligan ticked behind the locked box is still off), a collection round keeps it, and the next plate starts with the same
     // settings and no popup; an old or broken stored configuration falls back to the popup
