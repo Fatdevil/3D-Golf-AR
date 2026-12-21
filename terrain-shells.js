@@ -126,9 +126,12 @@
     // The rough's look (2026-12): the comparisons A-H (?roughPaint=) are gone. What they settled is fixed here: soft cards and a calmer,
     // lighter ground (from B-D), the painted shading (E), broadened neighbouring tufts (F) and a short near layer of rough within walking
     // distance of the camera (D). G and H (the near layer grown round the ball) were left out: the ball has its own collar (BALL COLLAR).
-    const TURF_RADIUS = 7.5;
-    const TURF_FADE = 3.5;
-    const TURF_DENSITY = 1;
+    // The near zone (2026-12): a mat of short rough round the camera, out to 12 m, twice the tufts of the
+    // ordinary grid's density, full height to 7 m and shrinking to nothing at 12 m. Measured on reference hole 2 (HIGH):
+    // 7.5 m x1 1 746 tufts, 12 m x2 4 337, 12 m x3 6 498; +1.5 % triangles for x2. x3 was barely fuller and cost twice as much.
+    const TURF_RADIUS = 12;
+    const TURF_FADE = 7;
+    const TURF_DENSITY = 2;
     const TURF_TILE = 6;
     // BALL COLLAR: the tufts round a ball at rest in the rough (see _updateCollar)
     const COLLAR_N = 18;
