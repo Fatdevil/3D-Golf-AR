@@ -42,7 +42,7 @@
 <script src="terrain-auto-paint.js?v=9"></script>
 <script src="terrain-chunks.js?v=8"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=97"></script>
+<script src="terrain-shells.js?v=98"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -7141,6 +7141,7 @@
         shader.uniforms.uMtnRock = window.terrainShaderUniforms.uMtnRock;
         shader.uniforms.uMtnSnow = window.terrainShaderUniforms.uMtnSnow;
         shader.uniforms.uCloudSh = window.terrainShaderUniforms.uCloudSh;
+        shader.uniforms.uGrassWind = window.grassWindUniform;   // WIND WAVES on the ground (terrain-shells.js)
         shader.uniforms.uMapMode = window.terrainShaderUniforms.uMapMode;
         shader.uniforms.uContactMap = window.contactShadowUniforms.uContactMap;
         shader.uniforms.uContactOn = window.contactShadowUniforms.uContactOn;
@@ -7174,6 +7175,7 @@
             uniform vec3 uMtnRock;     // the biome's rock colour
             uniform float uMtnSnow;    // 1 in a winter world: snow on the rock's ledges and tops
             ${window.CLOUD_SHADOW_GLSL}   // CLOUD SHADOWS (terrain-shells.js): uCloudSh, cloudShade(xz), CLOUD_SHADE_TINT
+            ${window.GROUND_WAVE_GLSL}   // WIND WAVES (terrain-shells.js): uGrassWind, groundWave(xz)
             ${window.CONTACT_GLSL}   // CONTACT SHADOWS (terrain-shells.js, arcade-contact-shadows.js): uContactMap, contactShade(uv, cavity)
             uniform vec4 uBallC;       // the ball's contact spot: x, z, its height off the ground, on
             uniform float uMapMode;    // the minimap (MAP MODE): calm ground, clean colours, outlines round the fairway and the green
@@ -7289,6 +7291,7 @@
             vec2 gGrassEdge = vec2(0.0);
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
             float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
+            float gWaveOn = 0.0;     // WIND WAVES below: rough, deep rough and fescue 1, semi-rough 0.6, cut grass and sand 0
             #ifdef USE_MAP
                 vec4 rawColor = texture2D( map, vUv );
                 if (uPlayMode > 0.5) {
@@ -7326,6 +7329,7 @@
                     bankMaterial = gType;
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
+                    gWaveOn = gRough + 0.6 * gSemi;
                     float gFore = gType == 3.0 ? 1.0 : 0.0;
                     float gSand = gType == 4.0 ? 1.0 : 0.0;
                     float gWaste = gType == 5.0 ? 1.0 : 0.0;
@@ -7772,6 +7776,14 @@
                 // shared with the tufts and the surroundings so a shadow runs on over them. None on the moon, with the clouds off
                 // (?clouds=0) or when the sun is low (strength 0).
                 diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vTerrW.xz) * (1.0 - uMapMode));
+                // --- WIND WAVES (2026-12): the gusts that light the tufts' tips roll over the ground under them too, a paler, warmer
+                // sweep across the rough along the wind (the tufts' own field, terrain-shells.js GROUND_WAVE_GLSL). Long grass only;
+                // none on the moon, in the minimap or with the grass off.
+                {
+                    float gWv = groundWave(vTerrW.xz) * gWaveOn * (1.0 - uMapMode) * (1.0 - uMoonGround);
+                    diffuseColor.rgb *= 1.0 + gWv * 0.3;
+                    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, 1.05, 0.9), gWv * 0.5);
+                }
                 // --- CONTACT SHADOWS (2026-12, arcade-contact-shadows.js): a soft cool shade where things meet the ground: round the
                 // foot of every placed object (and faintly under a tree's crown), at the foot of a slope (the cavity: not in a bunker
                 // or on a green, whose hollows are their shape), and a small spot under the ball that fades as it lifts off. Not in the minimap.
@@ -8168,6 +8180,7 @@
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
         shader.uniforms.uCloudSh = window.cloudShadowUniform;   // the cloud shadows drift on over the surroundings (terrain-shells.js)
+        shader.uniforms.uGrassWind = window.grassWindUniform;   // and the wind waves roll on over its grass
         
         shader.vertexShader = `
             varying vec3 vSurroundWorldPos;
@@ -8204,6 +8217,7 @@
                 return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), u.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
             ${window.CLOUD_SHADOW_GLSL}
+            ${window.GROUND_WAVE_GLSL}
             float sOceanW;
         ` + shader.fragmentShader;
         
@@ -8300,6 +8314,11 @@
                  diffuseColor.rgb = mix(diffuseColor.rgb, gc, sGard);
              }
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
+             {   // WIND WAVES on over the plate's edge, on the surroundings' rough (the plate's own: GROUND WAVES in the ground shader)
+                 float sWv = groundWave(vSurroundWorldPos.xz) * clamp(sGrass, 0.0, 1.0);
+                 diffuseColor.rgb *= 1.0 + sWv * 0.3;
+                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, 1.05, 0.9), sWv * 0.5);
+             }
             `
         );
         shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);   // the plate's painted light

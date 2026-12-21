@@ -32,16 +32,19 @@ const C = require('./common.js');
   const page = B.page;
   if (process.env.POND || process.env.ROUGH_VIEWS === '1') page.on('console', m => { if (m.type() === 'error' && /shader error|VALIDATE_STATUS|shader failed/i.test(m.text())) B.errors.push(m.text().slice(0, 800)); });
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
+  // WIND_MPH=20: the wind for the shots (default calm); the grass's gusts and the ground's wind waves follow it
+  if (process.env.GRASS_SECOND) await B.ctx.addInitScript(function (t) { window.__GRASS_SECOND = t; }, Number(process.env.GRASS_SECOND));
+  if (process.env.WIND_MPH) await B.ctx.addInitScript(function (m) { window.__WIND_MPH = m; }, Number(process.env.WIND_MPH));
   await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: process.env.POND ? 'commit' : 'load', timeout: 60000 });
   await page.waitForFunction(() => typeof courseHoles !== 'undefined' && courseHoles[0] && courseHoles[0].flag &&
     window.placedTrees && window.placedTrees.some(t => t.type === 'toon_oak'), null, { timeout: 150000 });
   await page.waitForTimeout(9000);
-  // locked: noon, clear, no wind, builder overlays off, the play look of the ground (uPlayMode), the UI hidden
+  // locked: noon, clear, no wind (WIND_MPH sets one), builder overlays off, the play look of the ground (uPlayMode), the UI hidden
   const setup = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     if (window.setTimeOfDay) window.setTimeOfDay(12);
     if (window.ParticleEngine && window.ParticleEngine.setWeather) window.ParticleEngine.setWeather('CLEAR');
-    window.currentWindMph = 0;
+    window.currentWindMph = window.__WIND_MPH || 0;
     if (window.terrainShaderUniforms) { window.terrainShaderUniforms.uPlayMode.value = 1; window.terrainShaderUniforms.uGridMode.value = 0; window.terrainShaderUniforms.uShowRings.value = 0; window.terrainShaderUniforms.uBrushOn.value = 0; }
     scene.traverse(function (o) { if (o.name === 'holeLabel' || o.name === 'aimPointMarker') o.visible = false; });
     const css = document.createElement('style');
@@ -250,7 +253,7 @@ const C = require('./common.js');
         }
         const idx = Math.floor(512 + z * 1024 / world) * 1024 + Math.floor(512 + x * 1024 / world);
         if (sh._cls[idx] !== v.surface) throw new Error('Wrong grass class at reference ball: ' + sh._cls[idx]);
-        window.__grassSecond = v.second || 0;
+        window.__grassSecond = v.second !== undefined ? v.second : (window.__GRASS_SECOND || 0);   // GRASS_SECOND=4: the grass's time for views without their own
         // LIE_MARKER=1: the sign over the ball in the tall lies (arcade-lie-marker.js), as in a round
         window.__lieMarkerShots = v.lieMarker === true;
         if (v.lieMarker) window.currentBallSurface = v.surface === 5 ? 'FESCUE' : 'DEEP ROUGH';
