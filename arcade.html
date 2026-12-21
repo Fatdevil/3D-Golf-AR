@@ -23,8 +23,9 @@
 <!-- Hämta vår grymma Fysikmotor! -->
 <script src="i18n.js?v=93"></script>
 <script src="physics.js?v=16"></script>
-<script src="hitbox-fit.js?v=1"></script>
-<script src="prop-collision.js?v=3"></script>
+<script src="hitbox-fit.js?v=2"></script>
+<script src="tree-stems.js?v=1"></script>
+<script src="prop-collision.js?v=4"></script>
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
 <script src="arcade-feature-flags.js"></script>
@@ -9855,17 +9856,24 @@
 
     // A painted tree's own small variation, the same every time for the same spot: a little taller or shorter, wider or narrower, a lean of
     // 1-3 degrees, and a tone a few percent lighter or darker, toward olive or toward blue-green. Only trees whose registry entry has
-    // style: 'toon'; only how they look (their place, their physics and the lie are untouched).
+    // style: 'toon'. Its place and the lie are untouched; its shape (propShape: size and lean) is also what the ball meets
+    // (prop-collision.js), its tone only how it looks.
     const PROP_VAR_NONE = { w: 1, h: 1, tiltX: 0, rollZ: 0, tone: null };
-    function propVariation(t) {
+    const propVarHash = (t, k) => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
+    function propShape(t) {
         const r = window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
         if (!r || r.style !== 'toon' || window.propVariationOff) return PROP_VAR_NONE;
-        const hv = k => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
-        const h = 1 + (hv(1) - 0.5) * 0.22, w = 1 + (hv(2) - 0.5) * 0.18;
-        const lean = (0.017 + hv(3) * 0.035) * (hv(4) < 0.5 ? -1 : 1), dir = hv(5) * Math.PI * 2;
-        const L = 0.93 + hv(6) * 0.10, shift = hv(7) - 0.5;   // lightness 0.93-1.03; shift <0 toward blue-green, >0 toward olive
-        const tone = new THREE.Color(L * (1 + shift * 0.08), L, L * (1 - shift * 0.10));
-        return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: tone };
+        const h = 1 + (propVarHash(t, 1) - 0.5) * 0.22, w = 1 + (propVarHash(t, 2) - 0.5) * 0.18;
+        const lean = (0.017 + propVarHash(t, 3) * 0.035) * (propVarHash(t, 4) < 0.5 ? -1 : 1), dir = propVarHash(t, 5) * Math.PI * 2;
+        return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: null };
+    }
+    window.propShape = propShape;   // prop-collision.js: the ball meets the tree as it is drawn (no THREE objects, called in the physics step)
+    function propVariation(t) {
+        const pv = propShape(t);
+        if (pv === PROP_VAR_NONE) return pv;
+        const L = 0.93 + propVarHash(t, 6) * 0.10, shift = propVarHash(t, 7) - 0.5;   // lightness 0.93-1.03; shift <0 toward blue-green, >0 toward olive
+        pv.tone = new THREE.Color(L * (1 + shift * 0.08), L, L * (1 - shift * 0.10));
+        return pv;
     }
 
     // A prop's canopy and trunk colour (its own, else the biome's; times its brightness). A palette of the season's leaf colours

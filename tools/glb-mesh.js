@@ -37,16 +37,17 @@ function readAccessor(json, bin, ai) {
     return out;
 }
 
-// returns { positions, indices, bbox } (bbox: the box three.js makes from the geometry boxes, which is what the game normalises with)
+// returns { positions, indices, woodIndices, trunkIndices, bbox } (trunkIndices: the triangles of the mesh named "trunk", without its ink; bbox: the box three.js makes from the geometry boxes, which is what the game normalises with)
 function glbMesh(buffer) {
     const { json, bin } = GlbCheck.parseGlb(buffer);
     if (!bin) throw new Error('GLB utan binärdel.');
-    const positions = [], indices = [], wood = [], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const positions = [], indices = [], wood = [], trunk = [], min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
     const scene = (json.scenes || [])[json.scene || 0];
     if (!scene) throw new Error('GLB utan standardscen.');
     function visit(ni, parent) {
         const n = json.nodes[ni], m = mul(parent, local(n));
         if (n.mesh !== undefined) {
+            const isTrunk = json.meshes[n.mesh].name === 'trunk';   // a tree's bole and branches (build_toon_tree.py, build_hybrid_tree.py)
             json.meshes[n.mesh].primitives.forEach(function (p) {
                 if (p.mode !== undefined && p.mode !== 4) return;
                 if (p.extensions && p.extensions.KHR_draco_mesh_compression) throw new Error('Draco-komprimerad modell: hörnen går inte att läsa här.');
@@ -71,6 +72,7 @@ function glbMesh(buffer) {
                 else for (let i = 0; i < pa.count; i++) indices.push(base + i);
                 // wood: the triangles of an opaque material (bark), as against alpha-masked leaf cards (hitbox-fit.js, opts.wood)
                 if (!mat || !mat.alphaMode || mat.alphaMode === 'OPAQUE') for (let i = start; i < indices.length; i++) wood.push(indices[i]);
+                if (isTrunk) for (let i = start; i < indices.length; i++) trunk.push(indices[i]);
             });
         }
         (n.children || []).forEach(function (c) { visit(c, m); });
@@ -79,7 +81,7 @@ function glbMesh(buffer) {
     scene.nodes.forEach(function (n) { visit(n, I); });
     // woodIndices: only for a model that has leaf cards (some alpha-masked material) as well as wood; otherwise empty
     const hasLeaves = (json.materials || []).some(function (m) { return m.alphaMode === 'MASK' || m.alphaMode === 'BLEND'; });
-    return { positions: positions, indices: indices, woodIndices: hasLeaves ? wood : [], bbox: isFinite(min[0]) ? { min: min, max: max } : null };
+    return { positions: positions, indices: indices, woodIndices: hasLeaves ? wood : [], trunkIndices: trunk, bbox: isFinite(min[0]) ? { min: min, max: max } : null };
 }
 
 module.exports = { glbMesh };
