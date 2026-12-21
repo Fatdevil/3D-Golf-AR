@@ -57,6 +57,7 @@
         uniform float uWindDirX;
         uniform float uWindDirZ;
         uniform float uSwayEnabled;
+        uniform float uMaxSway;
     `;
 
     // GLSL code injected INTO the vertex shader (after position is computed)
@@ -88,7 +89,7 @@
             
             // Target: max 1.5 meters world-space sway at peak wind.
             // Convert to model-space by dividing by scale.
-            float maxSwayWorld = 3.0;
+            float maxSwayWorld = uMaxSway;
             float swayModelSpace = oscillation * maxSwayWorld / max(modelScaleY, 0.1);
             
             // The wind blows in the world: its direction is taken into the tree's own frame (the instance matrix turns the model after
@@ -144,16 +145,17 @@
             let isVegetation = reg && (reg.subcat === 'TREES' || reg.subcat === 'BUSHES' || reg.subcat === 'PLANTS');
             if (!isVegetation && type !== 'TREE' && type !== 'PINE' && type !== 'BUSH') continue;
 
+            if (reg && reg.floatsOnWater) continue;
             let pool = window.instancePools[type];
             if (!pool || !pool.meshes) continue;
 
             pool.meshes.forEach((iMesh, idx) => {
-                _patchMaterial(iMesh.material, true);
+                _patchMaterial(iMesh.material, true, reg && reg.bankSway);
             });
         }
     }
 
-    function _patchMaterial(material, isInstanced) {
+    function _patchMaterial(material, isInstanced, maxSway) {
         if (!material || _patchedMaterials.has(material.uuid)) return;
 
         let originalOnBeforeCompile = material.onBeforeCompile;
@@ -168,6 +170,7 @@
             shader.uniforms.uWindDirX = WIND_UNIFORMS.uWindDirX;
             shader.uniforms.uWindDirZ = WIND_UNIFORMS.uWindDirZ;
             shader.uniforms.uSwayEnabled = WIND_UNIFORMS.uSwayEnabled;
+            shader.uniforms.uMaxSway = { value: maxSway == null ? 3.0 : maxSway };
 
             // Inject uniform declarations
             shader.vertexShader = shader.vertexShader.replace(

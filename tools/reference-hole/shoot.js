@@ -8,6 +8,8 @@
 //   puttgame  the game's putting camera (2.5 m behind the ball, 0.4 m up) for the same 6 m putt
 //   puttcross, puttcross_grid  a 6 m putt across the green's slope from the putting camera's spot raised to 1.2 m, without and with the
 //             slope grid (cycleGreenSlopeMode GRID)
+// POND=BRUSH checks manual shore strokes, erasing and undo/redo on a clean pond.
+// POND=1 (auto), POND=MIXED (paint test) or POND=MUD adds a temporary pond to REFHOLE in memory. Use LOCK_SKY=1 SHOTS_ONLY=1 and &ink=0.
 // LOCK_SKY=1 freezes cloud drift and the ground shadow offset. SHOTS_ONLY=1 skips the frame benchmarks.
 // SUN=flip: the sun from the opposite side (the light's direction mirrored), to check the ground's relief from the other way
 // For each view: triangles, draw calls, painted tufts and flowers; then the frame time while the camera moves along the rough
@@ -28,9 +30,9 @@ const C = require('./common.js');
   const base = 'http://127.0.0.1:' + srv.address().port;
   const B = await C.browserPage({ width: 1280, height: 720 });
   const page = B.page;
-  if (process.env.ROUGH_VIEWS === '1') page.on('console', m => { if (m.type() === 'error' && /shader error|VALIDATE_STATUS|shader failed/i.test(m.text())) B.errors.push(m.text().slice(0, 800)); });
+  if (process.env.POND || process.env.ROUGH_VIEWS === '1') page.on('console', m => { if (m.type() === 'error' && /shader error|VALIDATE_STATUS|shader failed/i.test(m.text())) B.errors.push(m.text().slice(0, 800)); });
   if (process.env.SUN === 'flip') await B.ctx.addInitScript(function () { window.__SUN_FLIP = true; });
-  await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: 'load', timeout: 60000 });
+  await page.goto(base + '/arcade.html?autorun=edit_build&edit=' + (process.env.REF || 'REFHOLE') + extra, { waitUntil: process.env.POND ? 'commit' : 'load', timeout: 60000 });
   await page.waitForFunction(() => typeof courseHoles !== 'undefined' && courseHoles[0] && courseHoles[0].flag &&
     window.placedTrees && window.placedTrees.some(t => t.type === 'toon_oak'), null, { timeout: 150000 });
   await page.waitForTimeout(9000);
@@ -142,12 +144,75 @@ const C = require('./common.js');
     }
   }
   if (process.env.LIE_MARKER === '1') Object.keys(V).forEach(function (k) { if (V[k] && V[k].surface) V[k].lieMarker = true; });
-  if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   const stats = {};
+  if (process.env.POND) {
+    // Change only this browser's in-memory terrain. Leave the saved reference hole alone.
+    await page.evaluate(() => {
+      const p = planeGeo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) - 8, z = -p.getY(i) - 110;
+        const d = Math.hypot(x, z * 0.72) - 15 + 1.4 * Math.sin(z * 0.39) + Math.sin(x * 0.45);
+        if (d > 14) continue;
+        if (d < 3) p.setZ(i, Math.max(-2.4, Math.min(p.getZ(i), -0.55 + d * 0.32)));
+        window.waterBaseZ[i] = window.waterData[i] = -0.55;
+      }
+      p.needsUpdate = true;
+      planeGeo.computeVertexNormals();
+      if (window._terrainChunks) window._terrainChunks.syncAll();
+      window.setShoreStyle('AUTO', true);
+      window.setShoreWidth('MEDIUM', true);
+      rebuildWaterMask(false);
+    });
+    if (process.env.POND === 'BRUSH') {
+      await page.evaluate(() => { window.ShorePlants.setLevel('off', true); window.ShorePlants.rebuild(); });
+    } else await page.waitForFunction(() => window.shoreDecor && window.shoreDecor.some(o => o.type === 'shore_reed') &&
+      window.shoreDecor.every(o => !o.type.startsWith('shore_') || (window.customModels[o.type] && window.customModels[o.type] !== 'LOADING')), null, { timeout: 120000 });
+    if (process.env.POND === 'MUD') await page.evaluate(() => window.setShoreStyle('MUD', true));
+    Object.keys(V).forEach(k => delete V[k]);
+    if (process.env.POND === 'BRUSH') {
+      const along = { cam: [24, 3.2, 128], look: [21, 108], lookY: 1.0 };
+      V.bare = along;
+      V.brushed = { ...along, brushTest: true };
+      V.top = { cam: [36, 16, 114], look: [21, 110], lookY: 0.6 };
+    } else if (process.env.POND === 'MIXED') {
+      const bank = { cam: [38, 16, 113], look: [21, 110], lookY: 0.6 };
+      V.original = bank;
+      V.mixed = { ...bank, paintBank: true };
+      V.along = { cam: [20, 3.5, 130], look: [21, 110], lookY: 0.9 };
+    } else {
+      V.close = { cam: [26, 1.45, 111], look: [21, 106], lookY: 0.5 };
+      V.side = { cam: [20, 2.1, 129], look: [21, 110], lookY: 0.9 };
+      V.high = { cam: [42, 28, 139], look: [8, 110], lookY: 2 };
+      V.low = { cam: [6, 0.65, 134], look: [10, 124], lookY: 1.55 };
+    }
+  }
+  if (process.env.VIEWS) Object.keys(V).forEach(function (k) { if (process.env.VIEWS.split(',').indexOf(k) < 0) delete V[k]; });
   for (const k of Object.keys(V)) {
     const v = V[k]; if (!v) continue;
+    if (v.brushTest) stats.brush = await require('./shore-stroke.js')(page);
     await page.evaluate(function (v) {
       const gh = window.getTerrainHeight, ctl = window.controls, cam = ctl.object;
+      if (v.paintBank) {
+        // Repaint the same bank in memory, without moving the water or resculpting the ground.
+        const ctx = window.pCtx, n = ctx.canvas.width, cfg = window.CURRENT_BIOME_CONFIG;
+        ctx.save();
+        ctx.resetTransform();
+        ctx.translate(n / 2, n / 2);
+        ctx.scale(n / window.TERRAIN_SIZE, n / window.TERRAIN_SIZE);
+        for (const [key, x, z, rx, rz] of [['bunkerColor', 22, 100, 6, 5],
+              ['wasteColor', 22, 110, 7, 5.5], ['linksColor', 20, 120, 6, 5.5]]) {
+          ctx.fillStyle = cfg[key];
+          ctx.beginPath();
+          ctx.ellipse(x, z, rx, rz, 0.15, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+        ctx.restore();
+        window.terrainBiomeData = ctx.getImageData(0, 0, n, n).data;
+        window.mapTex.needsUpdate = true;
+        window.rebuildRoughMask();
+        const types = [[25, 100], [26, 110], [23, 120]].map(([x, z]) => window.localGetTerrainAt(x, -z).type);
+        if (types.join() !== 'SAND,WASTE,FESCUE') throw new Error('Unexpected bank surfaces ' + types.join());
+      }
       if (v.surface) {
         const [x, z] = v.ball, world = window.TERRAIN_SIZE || 600, sh = window._terrainShells;
         if (v.surface === 5 && !window.__linksPatch) {
@@ -270,10 +335,11 @@ const C = require('./common.js');
     deepVsRough = Math.round(stats.deepTop.lum / stats.roughTop.lum * 1000) / 1000;
     if (deepVsRough > 0.92) { console.error('the deep rough is not darker than the rough: ' + deepVsRough); process.exitCode = 1; }
   }
-  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: '1280x720', toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, deepVsRough: deepVsRough, rough_move_ms: move, errors: B.errors.slice(0, 5) };
+  const result = { label: label, hole: process.env.REF || 'REFHOLE', query: extra, view: page.viewportSize().width + 'x' + page.viewportSize().height, toon: setup.toon, lockedSky: process.env.LOCK_SKY === '1', depth: await page.evaluate(() => window.PaintedDepth.on()), stats: stats, deepVsRough: deepVsRough, rough_move_ms: move, errors: B.errors.slice(0, 5) };
   fs.writeFileSync(path.join(out, label + '_stats.json'), JSON.stringify(result, null, 1));
   console.log(JSON.stringify(result));
   await B.browser.close(); srv.close();
+  if (process.env.POND && B.errors.length) process.exitCode = 1;
   if (process.env.ROUGH_VIEWS === '1' && stats.roughBall && /roughPaint=[cdefgh]/.test(extra)) {
     if ((stats.roughBall.nearTufts > 0) !== /roughPaint=[defgh]/.test(extra)) throw new Error('Unexpected near grass count at the ball');
   }
