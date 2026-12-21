@@ -900,7 +900,7 @@
             lx /= len; ly /= len; lz /= len;
 
             this.updateWind();
-            grassWindUniform().value.set(this._windDir.x, this._windDir.y, this._windStr, time);   // WIND WAVES on the ground
+            grassWindUniform().value.set(this._windDir.x, this._windDir.y, this.cardsOn ? this._windStr : 0, time);   // WIND WAVES on the ground (not with the tufts off, flowers or not)
             this._updateCards(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
             this._updateFlowers(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
         }

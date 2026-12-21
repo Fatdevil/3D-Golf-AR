@@ -22,7 +22,7 @@ check('none without wind or with the grass off', /if \(uGrassWind\.z <= 0\.0\) r
   /update\(time, camera\) \{\s*grassWindUniform\(\)\.value\.z = 0;/.test(shells));
 check('one shared uniform, set every frame from the grass\'s own wind and time',
   /window\.grassWindUniform \|\| \(window\.grassWindUniform =/.test(shells) &&
-  /grassWindUniform\(\)\.value\.set\(this\._windDir\.x, this\._windDir\.y, this\._windStr, time\);/.test(shells) &&
+  /grassWindUniform\(\)\.value\.set\(this\._windDir\.x, this\._windDir\.y, this\.cardsOn \? this\._windStr : 0, time\);/.test(shells) &&
   /window\.GROUND_WAVE_GLSL = GROUND_WAVE_GLSL/.test(shells));
 check('the ground: long grass only (rough, deep, fescue; semi-rough 0.6), not in the minimap or on the moon',
   /gWaveOn = gRough \+ 0\.6 \* gSemi;/.test(html) &&
