@@ -152,6 +152,11 @@
     const TURF_RADIUS = 12;
     const TURF_FADE = 7;
     const TURF_DENSITY = 2;
+    // The inner ring (2026-12): within TURF_INNER of the camera the near layer stands TURF_INNER_DENSITY times as thick, where the
+    // camera looks down on the most ground and the ground's soft patches showed between the tufts. Each near tile carries the extra
+    // tufts (iClass -2); the shader drops them past the ring, so they cost little beyond it.
+    const TURF_INNER = 3;
+    const TURF_INNER_DENSITY = 3;
     const TURF_TILE = 6;
     // BALL COLLAR: the tufts round a ball at rest in the rough (see _updateCollar)
     const COLLAR_N = 18;
@@ -219,7 +224,7 @@
     const CARD_VERT = WIND_GLSL + `
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
-        attribute float iClass;   // -1 short near rough, 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
+        attribute float iClass;   // -1 short near rough (-2 its inner ring's extra tufts), 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
         attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
         uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
@@ -297,7 +302,8 @@
             // the near layer (iClass -1): short rough within TURF_RADIUS of the camera, shrinking as it leaves the circle
             if (iClass < -0.5) {
                 float d = distance(cameraPosition, iBase);
-                if (d >= ${TURF_RADIUS.toFixed(1)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                if (d >= ${TURF_RADIUS.toFixed(1)} || (iClass < -1.5 && d >= ${(TURF_INNER + 0.5).toFixed(1)})) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+                if (iClass < -1.5) h *= 1.0 - smoothstep(${(TURF_INNER - 0.5).toFixed(1)}, ${(TURF_INNER + 0.5).toFixed(1)}, d);   // the inner ring's extra tufts
                 h *= 1.0 - smoothstep(${TURF_FADE.toFixed(1)}, ${TURF_RADIUS.toFixed(1)}, d);
                 width = 2.25 + 0.32 * nearView;
             }
@@ -1210,7 +1216,8 @@
             if (maxA <= 0) return { mesh: null, count: 0 };
             // Near tiles only sample ordinary rough. Bound the work even at 600% density.
             const density = near ? Math.min(20, preset.density * 4 * r) * TURF_DENSITY : preset.density * maxA;
-            const tries = Math.round(density * size * size);
+            const baseTries = Math.round(density * size * size);
+            const tries = near ? Math.round(baseTries * TURF_INNER_DENSITY) : baseTries;   // past baseTries: the inner ring's extra tufts
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -1248,7 +1255,7 @@
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
                 const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
-                klass.push(near ? -1 : c - 1);
+                klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
