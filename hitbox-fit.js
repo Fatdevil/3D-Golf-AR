@@ -252,7 +252,8 @@
     if (!p) return null;
     v = v || {};
     var w = s * (v.w || 1), hh = s * (v.h || 1), tx = v.tiltX || 0, rz = v.rollZ || 0, lean = Math.abs(tx) + Math.abs(rz);
-    if (zb < 0 || zb > p.height * hh) return null;
+    // a leaning crown reaches above the upright top by up to its radius times the lean (Codex review on PR #295)
+    if (zb < 0 || zb > p.height * hh + p.reach * w * Math.sin(Math.min(lean, Math.PI / 2))) return null;
     var dx = bx - ox, dz = bz - oz, reach = p.reach * w + 0.05 + p.height * hh * lean;
     if (dx * dx + dz * dz > reach * reach) return null;
     // into the tree's own frame: R = Ry(rot) Rx(tiltX) Rz(rollZ), back with Rz(-rollZ) Rx(-tiltX) Ry(-rot), then the tree's own size
@@ -276,8 +277,16 @@
       if (d < tc[2]) {
         var nlx = d > 1e-9 ? ax / d : 1, nlz = d > 1e-9 ? az / d : 0;          // exactly on the axis: any outward direction will do
         var nw = toWorld(nlx, 0, nlz), nl = Math.hypot(nw[0], nw[2]) || 1, nx = nw[0] / nl, nz = nw[2] / nl;
-        var sp = toWorld((tc[0] + nlx * tc[2]) * w, ly * hh, (tc[1] + nlz * tc[2]) * w);   // the trunk's surface there
-        return { part: 'TRUNK', nx: nx, nz: nz, sx: ox + sp[0] + nx * 0.05, sz: oz + sp[2] + nz * 0.05 };
+        // the safe spot: out from the ball along the normal, level (physics.js keeps the ball's height), to where it leaves the trunk.
+        // A leaning trunk's surface point at this section is at another height, and the ball put there level could still be inside it
+        // (Codex review on PR #295). Moving the ball by t along the world's (nx, 0, nz) moves it in the trunk's frame by t * (ux, uy, uz):
+        // solve |(ax, az) + t (ux, uz) / w| = r (the section's circle; over the few centimetres the section stays the same).
+        var u1x = nx * cr - nz * sr, u1z = nx * sr + nz * cr;                         // Ry(-rot)
+        var u2y = u1z * st, u2z = u1z * ct;                                            // Rx(-tiltX), the level vector has y = 0
+        var ux = (u1x * cl + u2y * sl0) / w, uz = u2z / w;                             // Rz(-rollZ), its x; z is unchanged
+        var qa = ux * ux + uz * uz, qb = 2 * (ax * ux + az * uz), qc = d * d - tc[2] * tc[2];
+        var t = qa > 1e-12 ? (-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa) : (tc[2] - d) * w;
+        return { part: 'TRUNK', nx: nx, nz: nz, sx: bx + nx * (t + 0.05), sz: bz + nz * (t + 0.05) };
       }
     }
     if (ly >= p.crownY) {

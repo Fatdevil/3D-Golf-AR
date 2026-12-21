@@ -169,6 +169,16 @@ check('an object without physics or of an unknown type is no obstacle', win.prop
     lt && lt.part === 'TRUNK' && !HF.hit(q, 1, 0, 0, 0, -0.2, 0, y35, lean), JSON.stringify(lt));
   check('a leaning tree: the safe spot is on its trunk\'s surface, outside it, the normal level and outward',
     lt && Math.abs(Math.hypot(lt.nx, lt.nz) - 1) < 1e-9 && !HF.hit(q, 1, 0, 0, 0, lt.sx, lt.sz, y35, lean), JSON.stringify(lt));
+  // Codex review on PR #295: a trunk rolled 45 degrees, the ball on its axis 2 m up it: the safe spot (level, at the ball's height) is out of it
+  (function () {
+    const a = -Math.PI / 4, bx = -2 * Math.sin(a), by = 2 * Math.cos(a);   // three.js Rz: +y turns toward -x for a positive roll
+    const h45 = HF.hit(q, 1, 0.4, 0, 0, bx * Math.cos(0.4), -bx * Math.sin(0.4), by, { rollZ: a });
+    check('a steeply leaning trunk: the safe spot at the ball\'s own height is outside it (no second hit)',
+      h45 && h45.part === 'TRUNK' && !HF.hit(q, 1, 0.4, 0, 0, h45.sx, h45.sz, by, { rollZ: a }), JSON.stringify(h45));
+    // ... and a crown leaning so its edge rises above the upright top is still met there
+    const r3 = -0.3, lx = -2, ly = 9.9, wx = lx * Math.cos(r3) - ly * Math.sin(r3), wy = lx * Math.sin(r3) + ly * Math.cos(r3);
+    check('a leaning crown is met where it reaches above the upright top', wy > 10 && (HF.hit(q, 1, 0, 0, 0, wx, 0, wy, { rollZ: r3 }) || {}).part === 'CANOPY', wy);
+  })();
   // a bent stem: straight up for 1 m, then off toward +z
   const stem = [];
   for (let k = 0; k < 32; k++) stem.push([0, k < 8 ? 0 : (k - 8) * 0.08, 0.2]);

@@ -68,7 +68,7 @@
       // (tiltX, rollZ): the ball meets it there. Its bole, where traced (tree-stems.js), is followed section by section in place of the
       // profile's one upright trunk.
       const model = root.customModels && root.customModels[obj.type], baked = (model && model.userData && model.userData.bakedYOffset) || 0;
-      const s = obj.scale, dx = threeX - obj.x, dz = threeZ - obj.z, far = phys.reach * s * 1.1 + phys.height * s * 1.12 * (Math.abs(obj.tiltX || 0) + Math.abs(obj.rollZ || 0) + 0.06) + 0.1;
+      const s = obj.scale, dx = threeX - obj.x, dz = threeZ - obj.z, far = phys.reach * s * 1.1 + phys.height * s * 1.12 * (Math.abs(obj.tiltX || 0) + Math.abs(obj.rollZ || 0) + 0.08) + 0.1;
       if (dx * dx + dz * dz > far * far) return null;   // nowhere near: no need to work out its shape
       const pv = root.propShape ? root.propShape(obj) : null, ph = pv ? pv.h : 1;
       const v = { w: pv ? pv.w : 1, h: ph, tiltX: (obj.tiltX || 0) + (pv ? pv.tiltX : 0), rollZ: (obj.rollZ || 0) + (pv ? pv.rollZ : 0),
