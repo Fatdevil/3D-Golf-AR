@@ -24,7 +24,7 @@ check('it fades with a low sun', /sunUp/.test(sync));
 
 console.log('The painted rough');
 const r = html.slice(html.indexOf('// PAINTED ROUGH (2026-12)'), html.indexOf('// PAINTED SAND (2026-12)'));
-check('a rough block before the sand', r.length > 300 && r.length < 6000, String(r.length));
+check('a rough block before the sand', r.length > 300 && r.length < 8000, String(r.length));   // with the near blades (test_near_blades.js)
 check('only rough and deep rough (semi half), never fescue', /gType == 0\.0 \|\| gType == 1\.0/.test(r) && /gSemi \* 0\.5/.test(r));
 check('dry and lush patches in flat steps', /rDry = smoothstep/.test(r) && /rLush = smoothstep/.test(r));
 check('brush strokes fade out with distance', /sFade = 1\.0 - smoothstep\(0\.15, 0\.6, pxm\)/.test(r));

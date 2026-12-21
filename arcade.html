@@ -7202,6 +7202,26 @@
                 vec2 u = f * f * (3.0 - 2.0 * f);
                 return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
+            // NEAR BLADES (the painted rough below): rows of pointed blades (cells 4 x 20 cm, the blade 2-3 cm at its root and
+            // 11-19 cm long) along p's y, about 6 places in 10 with one, bent a little, two layers
+            // offset so they overlap; x the light ones' cover, y the dark ones'. aa: a pixel in the blade's width.
+            vec2 nearBlades(vec2 p, float aa) {
+                float bLit = 0.0, bDark = 0.0;
+                for (int k = 0; k < 2; k++) {
+                    float fk = float(k);
+                    vec2 c = vec2(p.x / 0.04, p.y / 0.2) + fk * vec2(0.5, 0.37);
+                    c.y += gdHash(vec2(floor(c.x), 3.0 + fk)) * 7.0;   // each row's blades start at their own place
+                    vec2 ci = floor(c), cf = fract(c);
+                    float h1 = gdHash(ci + 5.0 + fk), h2 = gdHash(ci + 23.0 + fk * 7.0), h3 = gdHash(ci + 41.0 + fk * 3.0);
+                    if (h3 > 0.6) continue;                                   // not every place has a blade
+                    float t = cf.y / (0.55 + 0.4 * h1);                       // 0 at the root, 1 at the tip
+                    float x = cf.x - 0.5 - (h2 - 0.5) * 0.3 - t * t * (h1 - 0.5) * 0.9;   // set off a little, and bending
+                    float w = (0.22 + 0.16 * h3) * (1.0 - t);                 // narrower or wider, tapering to a point
+                    float m = step(t, 1.0) * (1.0 - smoothstep(w - aa, w, abs(x))) * (k == 0 ? 1.0 : 0.75);
+                    if (h2 < 0.5) bLit = max(bLit, m); else bDark = max(bDark, m);
+                }
+                return vec2(bLit, bDark);
+            }
             
             ${window.PAINTED_FIELD_GLSL}
             ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField, grassSeam
@@ -7440,6 +7460,28 @@
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
                         float sFade = 1.0 - smoothstep(0.15, 0.6, pxm);
                         tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * markStrength * sFade * rAmt * (1.0 - uMoonGround);
+                        // NEAR BLADES (2026-12): right under the camera (where a pixel covers under about 2 cm, the first few metres) the
+                        // dabs above are far too big and the ground read as soft blobs. There it gets painted blades: narrow pointed
+                        // strokes 2-3 cm across and 11-19 cm long, in rows (nearBlades), lying one of two ways in patches of a few
+                        // metres, each a light, warm one or a dark, cool one, two layers offset so they overlap. The painted world only.
+                        // (Bigger ones, 7 x 30 cm, read as planks from the shot camera's low view.)
+                        float bFade = (1.0 - smoothstep(0.006, 0.02, pxm)) * rAmt * (1.0 - uMoonGround) * step(0.5, uToonWorld);
+                        float bAA = pxm / 0.04 + 0.04;   // a pixel, in the blade's width
+                        if (bFade > 0.0) {
+                            // two fixed directions (a turning direction would swirl the far-off world coordinates), patch by patch
+                            vec2 bL1 = nearBlades(mat2(0.88, 0.48, -0.48, 0.88) * gp, bAA);
+                            vec2 bL2 = nearBlades(mat2(-0.32, 0.95, -0.95, -0.32) * gp + 31.0, bAA);
+                            // a blade pointing at the camera foreshortens into a wide wedge (a parquet of blocks): each way is kept
+                            // only where its blades lie across the view (their direction: the rotations' second rows)
+                            vec2 bView = normalize(gp - cameraPosition.xz + vec2(0.0001));
+                            float bX1 = abs(0.48 * bView.y - 0.88 * bView.x), bX2 = abs(0.95 * bView.y + 0.32 * bView.x);
+                            bL1 *= smoothstep(0.35, 0.8, bX1);
+                            bL2 *= smoothstep(0.35, 0.8, bX2);
+                            vec2 bL = mix(bL1, bL2, smoothstep(0.42, 0.58, gdNoise(gp * 0.27 + 13.0)));
+                            float bLit = bL.x, bDark = bL.y;
+                            tc = mix(tc, tc * vec3(1.1, 1.12, 1.0), bLit * bFade * 0.6);
+                            tc = mix(tc, tc * vec3(0.87, 0.9, 0.94), bDark * bFade * 0.6);
+                        }
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
