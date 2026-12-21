@@ -89,6 +89,26 @@
     }
     if (typeof window !== 'undefined') window.CLOUD_SHADOW_GLSL = CLOUD_SHADOW_GLSL;
 
+    // ─── Wind waves on the ground (2026-12) ───
+    // The gusts that lean the tufts and light their tips (windGust above) also roll over the ground under them, so a wave reads as
+    // one sweep across the rough and not only on the scattered tufts. Same field, same time: x, y the downwind direction, z the
+    // wind's strength (0 with the grass off), w the grass's time. groundWave(xz) is 0..1, weighted by the wind (full from 0.33).
+    const GROUND_WAVE_GLSL = `
+        uniform vec4 uGrassWind;
+        float groundWave(vec2 xz) {
+            if (uGrassWind.z <= 0.0) return 0.0;
+            vec2 wd = uGrassWind.xy;
+            float along = dot(xz, wd), across = dot(xz, vec2(-wd.y, wd.x));
+            float g = sin(along * 0.18 - uGrassWind.w * 2.2) * 0.6 + sin(along * 0.07 + across * 0.05 - uGrassWind.w * 1.3) * 0.4;
+            return smoothstep(0.25, 0.95, g) * min(1.0, uGrassWind.z * 3.0);
+        }
+    `;
+    function grassWindUniform() {
+        if (typeof window === 'undefined') return { value: { x: 0, y: -1, z: 0, w: 0 } };
+        return window.grassWindUniform || (window.grassWindUniform = { value: new THREE.Vector4(0, -1, 0, 0) });
+    }
+    if (typeof window !== 'undefined') { window.GROUND_WAVE_GLSL = GROUND_WAVE_GLSL; grassWindUniform(); }
+
     // ─── Contact shadows (2026-12, arcade-contact-shadows.js): the dark patch where things meet the ground ───
     // uContactMap: a picture over the plate (the terrain's uv), luminance the objects' patches, alpha the ground's cavity (a slope's
     // foot); uContactOn.x the objects' strength, .y the cavity's (0: off). contactShade(uv, cavityScale) gives 0..1; CONTACT_TINT
@@ -852,6 +872,7 @@
         setQuality(q) { /* the 3D grass is gone: nothing to set (the 2D grass has its own level, setCardQuality) */ }
 
         update(time, camera) {
+            grassWindUniform().value.z = 0;   // WIND WAVES: none on the ground unless the grass below sets its wind
             // follow the biome's colours (autumn, winter, a colour picked in the menu); the fescue's straw also for the ground shader
             let cfg = window.CURRENT_BIOME_CONFIG || {};
             const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, cfg.linksColor, window.ACTIVE_BIOME].join();
@@ -879,6 +900,7 @@
             lx /= len; ly /= len; lz /= len;
 
             this.updateWind();
+            grassWindUniform().value.set(this._windDir.x, this._windDir.y, this.cardsOn ? this._windStr : 0, time);   // WIND WAVES on the ground (not with the tufts off, flowers or not)
             this._updateCards(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
             this._updateFlowers(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB);
         }
