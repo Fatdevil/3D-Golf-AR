@@ -2878,8 +2878,8 @@ function serve() {
           reliefFlow.mull.total === 2 && reliefFlow.mull.dx === 5 && reliefFlow.mull.dz === 5 && !reliefFlow.mull.locked &&
           reliefFlow.waterButtons && reliefFlow.lineDrop.pending && reliefFlow.lineDrop.cancelBtn && reliefFlow.back.open && reliefFlow.back.pen === 1 && !reliefFlow.back.pending,
       detail: JSON.stringify(reliefFlow) });
-    // The round's configuration (arcade-round-config.js): the popup builds it at the start, a tournament gets its limits from the data
-    // (a mulligan ticked behind the locked box is still off), a collection round keeps it, and the next plate starts with the same
+    // The round's configuration (arcade-round-config.js): the dialog builds it at the start, a tournament gets its limits from the data
+    // (a mulligan set behind the locked choice is still off), a collection round keeps it, and the next plate starts with the same
     // settings and no popup; an old or broken stored configuration falls back to the popup
     const roundCfg = await cp.evaluate(async function () {
       const modal = function () { return getComputedStyle(document.getElementById('settings-modal')).display; };
@@ -2889,14 +2889,14 @@ function serve() {
       window._pendingRoundConfig = null;
       window.startRound();
       const first = modal();
-      document.getElementById('set-tournament-mode').checked = true; window.toggleTournamentMode(true);
-      document.getElementById('set-mulligans').checked = true;   // behind the locked box: the data says no
-      document.getElementById('set-green-stimp').value = 12.5; document.getElementById('set-putt-assist').value = 'SLOPE'; document.getElementById('set-wind').value = '2';
-      window.commitSettingsAndStart();
+      const choose = function (id, v) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+      document.querySelector('#setup-style [data-v="tournament"]').click();
+      choose('set-mulligans', 'true');   // behind the locked choice: the data says no
+      choose('set-green-stimp', '11.5'); choose('set-putt-assist', 'SLOPE'); document.querySelector('#setup-wind [data-v="2"]').click();
+      document.getElementById('setup-tee-off').click();
       const ms1 = Object.assign({}, window.matchSettings), saved = window.RoundConfig.load(sessionStorage, KEY);
-      // the next plate: the page starts over (the popup's defaults), with the stored configuration
-      document.getElementById('set-tournament-mode').checked = false; window.toggleTournamentMode(false);
-      document.getElementById('set-green-stimp').value = 10; document.getElementById('set-putt-assist').value = 'FULL'; document.getElementById('set-wind').value = '0';
+      // the next plate: the page starts over (the dialog's defaults), with the stored configuration
+      window.fillSetupForm(window.RoundSetup.firstTime());
       Object.assign(window.matchSettings, { tournamentMode: false, greenStimp: 10, puttAssist: 'FULL', windStrength: 0, mulligans: true });
       window._pendingRoundConfig = window.RoundConfig.load(sessionStorage, KEY);
       window.startRound();
@@ -2914,10 +2914,10 @@ function serve() {
                old: old };
     });
     checks.push({ name: 'round configuration: built at the start (tournament limits from the data), kept for a collection round, the next plate starts with the same settings and no popup; another version falls back to the popup',
-      ok: roundCfg.first === 'flex' && roundCfg.ms1.t === true && roundCfg.ms1.g <= 12 && roundCfg.ms1.m === false && roundCfg.ms1.s === 12.5 && roundCfg.ms1.p === 'SLOPE' && roundCfg.ms1.w === 2 &&
+      ok: roundCfg.first === 'flex' && roundCfg.ms1.t === true && roundCfg.ms1.g <= 12 && roundCfg.ms1.m === false && roundCfg.ms1.s === 11.5 && roundCfg.ms1.p === 'SLOPE' && roundCfg.ms1.w === 2 &&
           !!roundCfg.saved && roundCfg.saved.ruleset === 'tournament' && roundCfg.saved.rules.mulligans === false && roundCfg.saved.col && roundCfg.saved.col.id === 'zzcol' &&
           JSON.stringify(roundCfg.saved.col.plates) === JSON.stringify([{ code: 'ZZA', version: 3 }, { code: 'ZZB', version: 1 }]) &&
-          roundCfg.second.modal === 'none' && roundCfg.second.t === true && roundCfg.second.m === false && roundCfg.second.s === 12.5 && roundCfg.second.p === 'SLOPE' && roundCfg.second.w === 2 && roundCfg.second.stimp === 12.5 && roundCfg.second.pending === null &&
+          roundCfg.second.modal === 'none' && roundCfg.second.t === true && roundCfg.second.m === false && roundCfg.second.s === 11.5 && roundCfg.second.p === 'SLOPE' && roundCfg.second.w === 2 && roundCfg.second.stimp === 11.5 && roundCfg.second.pending === null &&
           roundCfg.old.pending === null && roundCfg.old.modal === 'flex',
       detail: JSON.stringify(roundCfg) });
     await cp.close();

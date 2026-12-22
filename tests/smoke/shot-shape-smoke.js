@@ -74,7 +74,8 @@ function serve() {
       const p = decodeURIComponent(req.url.split('?')[0]);
       if (p === '/api/courses') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify([
         { share_code: 'TESTCOURSE', name: 'Test <b id="xss">Course</b>', author: 'Anna', hole_count: 2, total_par: 7 },
-        { share_code: 'PUTTCOURSE', name: 'Putt Green', author: null, hole_count: 1, total_par: 3 }
+        { share_code: 'PUTTCOURSE', name: 'Putt Green', author: null, hole_count: 1, total_par: 3 },
+        { share_code: 'REALCOURSE', name: 'Real hole', author: 'Lisa', hole_count: 1, total_par: 4, real_course: true, tees: ['yellow'] }
       ])); }
       if (p === '/api/collections') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify([COLLECTION])); }
       if (/^\/api\/collections\/colfail$/i.test(p)) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":"Server error"}'); }
@@ -1186,17 +1187,17 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       return { names: Array.from(document.querySelectorAll('.course-name')).map(function (n) { return n.textContent; }), meta: document.querySelector('.course-card').innerText.replace(/\s+/g, ' '),
                injected: !!document.getElementById('xss'), mock: document.body.innerText.indexOf('Pine Valley') >= 0 };
     });
-    check('the course list comes from the server (GET /api/courses), not from a made-up list (and the collection after the courses)', list.names.length === 3 && list.names[1] === 'Putt Green' && !list.mock, JSON.stringify(list.names));
+    check('the course list comes from the server (GET /api/courses), not from a made-up list (and the collection after the courses)', list.names.length === 4 && list.names[1] === 'Putt Green' && !list.mock, JSON.stringify(list.names));
     check('a course name with HTML in it is shown as text, not run', list.names[0] === 'Test <b id="xss">Course</b>' && !list.injected, JSON.stringify(list.names[0]));
-    check('a card shows holes, par and the author', /2 Holes/.test(list.meta) && /Par 7/.test(list.meta) && /Anna/.test(list.meta), list.meta);
+    check('a card shows holes, par and the author', /2 hål/.test(list.meta) && /Par 7/.test(list.meta) && /Anna/.test(list.meta), list.meta);
     const nextDisabled = await page.evaluate(function () { return document.getElementById('main-action-btn').disabled; });
     await page.click('.course-card:nth-child(2)');
     const picked = await page.evaluate(function () { return { code: matchState.courseCode, selected: document.querySelectorAll('.course-card.selected').length, disabled: document.getElementById('main-action-btn').disabled }; });
-    check('picking a course selects it by its share code and enables Continue', nextDisabled === true && picked.code === 'PUTTCOURSE' && picked.selected === 1 && picked.disabled === false, JSON.stringify(picked));
+    check('picking a course selects it by its share code and enables the next step', nextDisabled === true && picked.code === 'PUTTCOURSE' && picked.selected === 1 && picked.disabled === false, JSON.stringify(picked));
     // the collection card: text, plates, and Continue opens the first plate with the collection in the link
-    const colCard = await page.evaluate(function () { const c = Array.from(document.querySelectorAll('.course-card'))[2]; return { text: c.innerText.replace(/\s+/g, ' '), injected: !!document.getElementById('xss2') }; });
-    check('a collection is listed after the courses: name as text, holes and plates', /Mixed <i id="xss2">six<\/i>/.test(colCard.text) && /6 Holes/.test(colCard.text) && /2 plates/.test(colCard.text) && !colCard.injected, JSON.stringify(colCard));
-    await page.click('.course-card:nth-child(3)');
+    const colCard = await page.evaluate(function () { const c = Array.from(document.querySelectorAll('.course-card'))[3]; return { text: c.innerText.replace(/\s+/g, ' '), injected: !!document.getElementById('xss2') }; });
+    check('a collection is listed after the courses: name as text, its holes and not how it is stored (plates)', /Mixed <i id="xss2">six<\/i>/.test(colCard.text) && /6 hål/.test(colCard.text) && !/plat/i.test(colCard.text) && !colCard.injected, JSON.stringify(colCard));
+    await page.click('.course-card:nth-child(4)');
     const pickedCol = await page.evaluate(function () { return { code: matchState.courseCode, col: matchState.collectionId, selected: document.querySelectorAll('.course-card.selected').length }; });
     check('picking a collection selects its first plate and the collection (only that card is highlighted)', pickedCol.code === 'PUTTCOURSE' && pickedCol.col === 'COL1' && pickedCol.selected === 1, JSON.stringify(pickedCol));
     await page.click('.course-card:nth-child(1)');
@@ -1210,32 +1211,39 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const page = o.page;
     await page.route('**/api/courses', function (r) { r.fulfill({ status: 500, body: '{}' }); });
     await page.evaluate(function () { navTo('view-courses'); });
-    await page.waitForFunction(function () { return /Could not load/.test(document.getElementById('course-list-container').innerText); }, null, { timeout: 10000 });
+    await page.waitForFunction(function () { return /gick inte att hämta/.test(document.getElementById('course-list-container').innerText); }, null, { timeout: 10000 });
     const msg = await page.evaluate(function () { return document.getElementById('course-list-container').innerText.replace(/\s+/g, ' '); });
     const retryVisible = await page.evaluate(function () { const b = document.querySelector('#course-list-container .retry-btn'); if (!b) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-    check('the server is down: a message and a visible way to try again (no made-up courses)', /Could not load the courses/.test(msg) && /Try again/.test(msg) && retryVisible, msg);
+    check('the server is down: a message and a visible way to try again (no made-up courses)', /Banorna gick inte att hämta/.test(msg) && /Försök igen/.test(msg) && retryVisible, msg);
     await o.ctx.close();
   }
 
-  // the match setup: one to four players with their own names, saved for the game
+  // the start dialog on the phone (round-setup.js): the players, how to play, and only what the phone's own player has
   {
     const o = await open('/arcade_mobile_hub.html', { width: 390, height: 844 });
     const page = o.page;
-    await page.evaluate(function () { navTo('view-settings'); });
-    check('one player to begin with: one name field (Player 1, You), no pass-the-phone note', await page.evaluate(function () { return document.querySelectorAll('#players-list input').length === 1 && document.querySelector('#players-list input').value === 'Player 1' && document.getElementById('players-note').style.display === 'none'; }));
-    await page.click('#players-ctrl [data-count="3"]');
-    await page.fill('#players-list .setting-row:nth-child(2) input', 'Bo');
-    await page.fill('#players-list .setting-row:nth-child(1) input', '   ');
-    const m = await page.evaluate(function () { return { inputs: document.querySelectorAll('#players-list input').length, note: document.getElementById('players-note').style.display, active: document.querySelector('#players-ctrl .active').dataset.count, players: matchState.players.map(function (p) { return p.name + p.color; }), tags: Array.prototype.map.call(document.querySelectorAll('#players-list .setting-row span'), function (x) { return x.textContent; }).join() }; });
-    check('three players: three fields with distinct colours, names kept (blank becomes Player 1), Player 1 is You and the others Guests, the note is shown',
-      m.inputs === 3 && m.note === 'block' && m.active === '3' && m.players.join() === 'Player 1#ef4444,Bo#3b82f6,Player 3#10b981' && m.tags === 'You,Guest,Guest', JSON.stringify(m));
-    await page.click('#players-ctrl [data-count="2"]');
-    const kept = await page.evaluate(function () { return matchState.players.map(function (p) { return p.name; }).join(); });
-    check('going down to two players keeps the names that are left', kept === 'Player 1,Bo', kept);
-    await page.evaluate(function () { matchState.courseCode = 'TESTCOURSE'; });
-    await page.evaluate(function () { setTimeout = function () {}; launchGame(); });
-    const saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('golf_os_mobile_match')).players.map(function (p) { return p.name; }).join(); });
-    check('Tee Off saves the players for the game page', saved === 'Player 1,Bo', saved);
+    const names = function () { return page.evaluate(function () { return Array.from(document.querySelectorAll('#roster-list [data-p="name"]')).map(function (e) { return e.value; }).join(); }); };
+    await page.evaluate(function () { navTo('view-courses'); });
+    await page.click('.course-card:nth-child(1)', { timeout: 10000 });
+    await page.click('#main-action-btn');
+    const one = await page.evaluate(function () { const shown = function (id) { const e = document.getElementById(id); return !!e && e.offsetParent !== null; };
+      return { note: shown('setup-pass'), wind: shown('setup-wind'), tee: shown('setup-tee-0'), hcp: shown('setup-hcp-0'), course: document.getElementById('setup-course-info').textContent, sum: document.getElementById('setup-summary').textContent }; });
+    check('one player to begin with (Spelare 1), no pass-the-phone note, and no wind, tee or handicap: the phone\'s own player has none', await names() === 'Spelare 1' && !one.note && !one.wind && !one.tee && !one.hcp && /Course.*2 hål, par 7/.test(one.course) && one.sum === '1 spelare, avslappnat', JSON.stringify(one));
+    await page.click('#setup-count [data-v="3"]');
+    await page.fill('#setup-name-1', 'Bo');
+    await page.fill('#setup-name-0', '   ');
+    await page.locator('#setup-name-0').blur();
+    check('three players: three names, a blank one is Spelare 1 again, the note is shown', await names() === 'Spelare 1,Bo,Spelare 3' && await page.isVisible('#setup-pass'), await names());
+    await page.click('[data-remove="2"]');
+    await page.click('#setup-style [data-v="quick"]');
+    // back to the courses and here again: nothing that was chosen is lost
+    await page.click('#back-btn');
+    await page.click('#main-action-btn');
+    check('back to the courses and here again: the players and the style are still there', await names() === 'Spelare 1,Bo' && await page.textContent('#setup-summary') === '2 spelare, snabbt', await names());
+    await page.evaluate(function () { setTimeout = function () {}; });
+    await page.click('#main-action-btn');
+    const saved = await page.evaluate(function () { const m = JSON.parse(localStorage.getItem('golf_os_mobile_match')); return { p: m.players.map(function (p) { return p.name + p.color; }).join(), code: m.courseCode, s: m.settings, last: RoundConfig.last().players.map(function (p) { return p.name; }).join() }; });
+    check('Starta rundan saves the players (each with a colour) and the rules for the game page, and for the next round', saved.p === 'Spelare 1#ef4444,Bo#3b82f6' && saved.code === 'TESTCOURSE' && saved.s.autoPutt === 'TOUR_PRO' && saved.s.gimmeDist === 10 && saved.last === 'Player 1,Bo', JSON.stringify(saved));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }
@@ -1244,83 +1252,111 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
   console.log('\nround setup');
   const inRound = function () { return typeof playState !== 'undefined' && playState === 'ROUND_IDLE' && window.players && window.players.length > 0; };
   {
-    // four players and a 20 ft gimme chosen on the phone, a course that arcade.html plays: the round starts there with them, no second popup
+    // four players, a 20 ft gimme, the wind and a handicap chosen on the phone, for a course that arcade.html plays: the round starts there with
+    // all of it, and no second dialog
     const o = await open('/arcade_mobile_hub.html', { width: 390, height: 844 }, { init: function () { try { localStorage.setItem('golf_os_display_name', 'Kim Bana'); } catch (e) { /* storage blocked */ } } });
     const page = o.page;
-    check('the hub starts with the name of the account for player 1', await page.evaluate(function () { return matchState.players[0].name; }) === 'Kim Bana');
-    await page.evaluate(function () { navTo('view-settings'); matchState.courseCode = 'REALCOURSE'; });
-    await page.click('#players-ctrl [data-count="4"]');
-    await page.fill('#players-list .setting-row:nth-child(1) input', 'Anna');
-    await page.fill('#players-list .setting-row:nth-child(3) input', 'Bo "B"');
-    await page.click('#gimme-ctrl :text("20 ft")');
+    await page.evaluate(function () { navTo('view-courses'); });
+    await page.click('.course-card:nth-child(3)', { timeout: 10000 });
+    await page.click('#main-action-btn');
+    check('player 1 starts with the name of the account, and a real course asks for the tee it has', await page.inputValue('#setup-name-0') === 'Kim Bana' && await page.evaluate(function () { return Array.from(document.querySelectorAll('#setup-tee-0 option')).map(function (e) { return e.value; }).join(); }) === 'yellow');
+    await page.click('#setup-count [data-v="4"]');
+    await page.fill('#setup-name-0', 'Anna');
+    await page.fill('#setup-name-2', 'Bo "B"');
+    await page.fill('#setup-hcp-2', '18,4');
+    await page.click('#setup-wind [data-v="1"]');
+    await page.click('#setup-more summary');
+    await page.selectOption('#set-gimme-dist', '20');
+    await page.selectOption('#set-time', '17');
     await page.click('#main-action-btn');
     await page.waitForURL(/arcade\.html/, { timeout: 60000 });
     await page.waitForFunction(inRound, null, { timeout: 60000 });
-    const r = await page.evaluate(function () { return { popup: getComputedStyle(document.getElementById('settings-modal')).display, players: players.map(function (p) { return p.name; }).join(), gimme: matchSettings.gimmeDist, url: /setup=phone/.test(location.search) }; });
-    check('a course from OpenStreetMap starts with the players and the gimme chosen on the phone, without a second popup', r.popup === 'none' && r.players === 'Anna,Player 2,Bo "B",Player 4' && r.gimme === 20 && r.url, JSON.stringify(r));
+    const r = await page.evaluate(function () { return { popup: getComputedStyle(document.getElementById('settings-modal')).display, players: players.map(function (p) { return p.name + '/' + (p.hcp === null ? '' : p.hcp); }).join(), gimme: matchSettings.gimmeDist, putt: matchSettings.autoPutt, wind: matchSettings.windStrength, time: currentTimeOfDay, url: /setup=phone/.test(location.search) }; });
+    check('a course from OpenStreetMap starts with everything chosen on the phone, without a second dialog', r.popup === 'none' && r.players === 'Anna/,Spelare 2/,Bo "B"/18.4,Spelare 4/' && r.gimme === 20 && r.putt === 'OFF' && r.wind === 1 && r.time === 17 && r.url, JSON.stringify(r));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }
   {
-    // a link opened straight on the phone's page: nothing was chosen for this course (an old match is another course's), so the popup asks
+    // a link opened straight on the phone's page: nothing was chosen for this course (an old match is another course's), so the dialog asks
     const o = await open('/arcade_mobile.html?course=REALCOURSE', { width: 390, height: 844 }, { init: function () { try { localStorage.setItem('golf_os_mobile_match', JSON.stringify({ courseCode: 'OTHER', settings: { gimmeDist: 20 }, players: [{ name: 'Old' }] })); } catch (e) { /* storage blocked */ } } });
     const page = o.page;
     await page.waitForURL(/arcade\.html/, { timeout: 60000 });
     const popupOpen = function () { const m = document.getElementById('settings-modal'); return !!m && getComputedStyle(m).display !== 'none'; };
     await page.waitForFunction(popupOpen, null, { timeout: 60000 });
-    const first = await page.evaluate(function () { return { players: setupPlayers.map(function (p) { return p.name; }).join(), gimme: document.getElementById('set-gimme-dist').value, setup: /setup=phone/.test(location.search), focus: document.activeElement.id, keys: swingKeysAllowed() }; });
-    check('a link opened straight on the phone gets the popup with its defaults, not the choices of an old match, and the keyboard is in it (not in the game behind it)', first.players === 'Player 1' && first.gimme === '10' && !first.setup && first.focus === 'setup-box' && first.keys === false, JSON.stringify(first));
+    const first = await page.evaluate(function () { return { players: Array.from(document.querySelectorAll('#roster-list [data-p="name"]')).map(function (e) { return e.value; }).join(), gimme: document.getElementById('set-gimme-dist').value, setup: /setup=phone/.test(location.search), focus: document.activeElement.id, keys: swingKeysAllowed() }; });
+    check('a link opened straight on the phone gets the dialog with its defaults, not the choices of an old match, and the keyboard is in it (not in the game behind it)', first.players === 'Spelare 1' && first.gimme === '10' && !first.setup && first.focus === 'setup-box' && first.keys === false, JSON.stringify(first));
 
-    // four players on narrow and low screens: TEE OFF, the names and Add player can be reached, and nothing lies on top of anything else
-    await page.evaluate(function () { addPlayerToRoster(); addPlayerToRoster(); addPlayerToRoster(); });
+    // four players and every setting on narrow and low screens: the start button and all the choices can be reached and read, and nothing lies
+    // on top of anything else
+    await page.click('#setup-count [data-v="4"]');
+    await page.evaluate(function () { document.getElementById('setup-more').open = true; });
     for (const vp of [[320, 568], [390, 844], [844, 390], [820, 1180], [1280, 800]]) {
       await page.setViewportSize({ width: vp[0], height: vp[1] });
       await page.waitForTimeout(500);
       const m = await page.evaluate(function () {
-        const box = document.getElementById('setup-box').getBoundingClientRect(), body = document.querySelector('.setup-body');
+        const box = document.getElementById('setup-box').getBoundingClientRect(), body = document.querySelector('.rs-scroll');
         const reach = function (el) { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= innerWidth + 1 && (hit === el || el.contains(hit)); };
-        const parts = Array.from(document.querySelectorAll('.setup-players > h3, #roster-list > div, .setup-add, .setup-rules, .setup-env')).map(function (e) { return e.getBoundingClientRect(); });
+        const all = Array.from(document.querySelectorAll('#settings-modal button, #settings-modal a, #settings-modal input, #settings-modal select, #settings-modal summary')).filter(function (e) { return e.offsetParent !== null; });
+        const rects = all.map(function (e) { return e.getBoundingClientRect(); });
         let overlap = 0;
-        parts.forEach(function (a, i) { parts.slice(i + 1).forEach(function (b) { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlap++; }); });
+        const inForm = all.map(function (e) { return body.contains(e); });
+        rects.forEach(function (a, i) { rects.slice(i + 1).forEach(function (b, k) { if (inForm[i] === inForm[i + 1 + k] && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlap++; }); });
         const tee = reach(document.getElementById('setup-tee-off'));   // before anything is scrolled
-        const rest = Array.from(document.querySelectorAll('#roster-list input, #roster-list button, .setup-add')).every(function (e) { e.scrollIntoView({ block: 'center' }); return reach(e); });
+        const far = all.filter(function (e) { if (body.contains(e)) e.scrollIntoView({ block: 'center' }); return !reach(e); }).map(function (e) { return e.id || e.textContent; });
+        const low = rects.filter(function (r) { return r.height < 43.5; }).length;
+        const small = Array.from(document.querySelectorAll('#settings-modal *')).filter(function (e) { return e.offsetParent !== null && Array.from(e.childNodes).some(function (n) { return n.nodeType === 3 && n.textContent.trim(); }) && parseFloat(getComputedStyle(e).fontSize) < 14; }).length;
         body.scrollTop = 0;
-        return { tee: tee, rest: rest, overlap: overlap, sideways: body.scrollWidth - body.clientWidth };
+        return { tee: tee, n: all.length, far: far, overlap: overlap, low: low, small: small, sideways: body.scrollWidth - body.clientWidth };
       });
-      check('the popup at ' + vp.join(' x ') + ': TEE OFF in view, four players and Add player within reach, nothing overlaps, no sideways scroll', m.tee && m.rest && m.overlap === 0 && m.sideways <= 0, JSON.stringify(m));
+      check('the dialog at ' + vp.join(' x ') + ': the start button in view, every choice within reach, 44 px high and in at least 14 px text, nothing overlaps, no sideways scroll', m.tee && m.n > 35 && !m.far.length && m.overlap === 0 && m.low === 0 && m.small === 0 && m.sideways <= 0, JSON.stringify(m));
     }
 
-    // the keyboard stays in the popup, and the page behind it does not move
+    // the keyboard stays in the dialog, and the page behind it does not move
     await page.focus('#setup-tee-off');
     await page.keyboard.press('Tab');
     const wrapped = await page.evaluate(function () { return !!document.activeElement.closest('#settings-modal') && document.activeElement.id !== 'setup-tee-off'; });
     await page.keyboard.press('Shift+Tab');
     const back = await page.evaluate(function () { return { id: document.activeElement.id, left: document.documentElement.scrollLeft }; });
-    check('Tab goes round in the popup, both ways, and the page behind it stays where it is', wrapped && back.id === 'setup-tee-off' && back.left === 0, JSON.stringify(back));
+    check('Tab goes round in the dialog, both ways, and the page behind it stays where it is', wrapped && back.id === 'setup-tee-off' && back.left === 0, JSON.stringify(back));
 
-    // tournament mode: the label is the slider's own value, and the choices from before come back
+    // the players: one leaves, the others keep what they have
+    await page.fill('#setup-name-1', 'Bo'); await page.fill('#setup-hcp-1', '99');
+    await page.fill('#setup-name-2', 'Cilla'); await page.fill('#setup-hcp-2', '7,5');
+    await page.click('[data-remove="1"]');
+    const left = await page.evaluate(function () { return { p: roundSetup().read().players.map(function (p) { return p.name + '/' + p.hcp; }).join(), focus: document.activeElement.id, count: document.querySelector('#setup-count [aria-pressed="true"]').dataset.v }; });
+    await page.click('#setup-count [data-v="4"]');
+    const again = await page.inputValue('#setup-name-3') + '/' + await page.inputValue('#setup-hcp-3');
+    check('a player who leaves takes nobody along (names and handicaps move up, the count follows), and is the first to come back; a handicap over 54 is 54', left.p === 'Spelare 1/null,Cilla/7.5,Spelare 3/null' && left.count === '3' && left.focus === 'setup-name-1' && again === 'Bo/54', JSON.stringify([left, again]));
+
+    // the styles: each says what it means, a tournament has its limits, and the rules come back as they were left
     const tour = await page.evaluate(function () {
-      const g = document.getElementById('set-gimme-dist'), m = document.getElementById('set-mulligans'), t = document.getElementById('set-tournament-mode'), out = [];
-      const now = function () { out.push([g.value, document.getElementById('gimme-val').innerText, matchSettings.gimmeDist, m.checked].join('/')); };
-      g.value = 18; g.dispatchEvent(new Event('input')); now();
-      t.click(); now(); t.click(); now();
-      t.click(); g.value = 8; g.dispatchEvent(new Event('input')); t.click(); now();
-      return out.join(' ');
+      const style = function (k) { document.querySelector('#setup-style [data-v="' + k + '"]').click(); }, choose = function (id, v) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+      const now = function () { const r = roundSetup().read(); return [r.ruleset, r.rules.gimmeDist, r.rules.autoPutt, r.rules.mulligans].join('/'); };
+      const most = function () { return Math.max.apply(null, Array.from(document.querySelectorAll('#set-gimme-dist option')).filter(function (o) { return !o.disabled; }).map(function (o) { return Number(o.value); })); };
+      choose('set-gimme-dist', '15');
+      const out = [now(), document.getElementById('setup-style-text').textContent];
+      style('tournament'); out.push(now(), most(), document.getElementById('set-mulligans').disabled, document.getElementById('setup-style-text').textContent);
+      style('quick'); out.push(now(), document.querySelector('#set-putt-assist').offsetParent !== null);
+      style('relaxed'); out.push(now(), most());
+      return out;
     });
-    check('tournament mode shows the gimme it allows (12 ft) and gives the choices back when it is turned off', tour === '18/18 ft/18/true 12/12 ft/12/false 18/18 ft/18/true 8/8 ft/8/true', tour);
+    check('the three styles say what they mean, a tournament allows 12 ft at most and no mulligans, and relaxed comes back as it was left', tour[0] === 'standard/15/OFF/true' && /15 fot/.test(tour[1]) && tour[2] === 'tournament/4/OFF/false' && tour[3] === 12 && tour[4] === true && /4 fot/.test(tour[5]) && /Inga omslag/.test(tour[5]) &&
+      tour[6] === 'standard/10/TOUR_PRO/true' && tour[7] === false && tour[8] === 'standard/15/OFF/true' && tour[9] === 20, JSON.stringify(tour));
 
     // the in-round settings show what the round was started with
-    await page.evaluate(function () {
-      const set = function (id, v) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); };
-      set('set-temperature', 32); set('set-time', 17); document.getElementById('set-wind').value = '2';
-      while (setupPlayers.length > 1) removePlayerFromRoster(1);
-    });
-    await page.fill('#roster-list input[type="text"]', '  ');
-    await page.fill('#roster-list input[type="number"]', '99');
+    await page.click('#setup-count [data-v="1"]');
+    await page.click('#setup-wind [data-v="2"]');
+    await page.selectOption('#set-temperature', '30');
+    await page.selectOption('#set-time', '17');
+    await page.selectOption('#set-fog', 'HAZE');
+    await page.fill('#setup-name-0', '  ');
+    await page.fill('#setup-hcp-0', '99');
+    const folded = await page.evaluate(function () { return document.getElementById('setup-more-text').textContent + ' | ' + document.getElementById('setup-summary').textContent; });
+    check('the heading of More settings names what is not ordinary, and the line at the start button sums the round up', folded === '30 °C, kvällssol, lätt dis | 1 spelare, avslappnat, måttlig vind', folded);
     await page.click('#setup-tee-off');
     await page.waitForFunction(inRound, null, { timeout: 30000 });
     const keysOn = await page.waitForFunction(function () { return swingKeysAllowed(); }, null, { timeout: 30000 }).then(function () { return true; }, function () { return false; });
-    check('once the round is on, the closed popup no longer holds the game\'s keys (Space starts the swing)', keysOn);
+    check('once the round is on, the closed dialog no longer holds the game\'s keys (Space starts the swing)', keysOn);
     const ir = await page.evaluate(function () {
       openMatchSettings();
       const v = function (id) { return document.getElementById(id).value; };
@@ -1328,14 +1364,24 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       document.getElementById('inround-settings-modal').style.display = 'none';
       return out;
     });
-    check('the in-round settings show the wind, the temperature and the time of day of the round', ir.wind === '2' && ir.temp === '32' && ir.label === '32°C' && ir.time === '17', JSON.stringify(ir));
-    check('a blank name becomes Player 1 and a handicap over 54 becomes 54 in the round', ir.name === 'Player 1' && ir.hcp === 54, JSON.stringify(ir));
+    check('the in-round settings show the wind, the temperature and the time of day of the round', ir.wind === '2' && ir.temp === '30' && ir.label === '30°C' && ir.time === '17', JSON.stringify(ir));
+    check('a blank name becomes Spelare 1 and a handicap over 54 becomes 54 in the round', ir.name === 'Spelare 1' && ir.hcp === 54, JSON.stringify(ir));
 
     // the leaderboard gets the name that was typed; the name of the account only when none was
     const n = POSTED.length;
     await page.evaluate(async function () { players[0].name = 'Anna'; players[0].scores[0] = 4; await submitRoundResult({ silent: true }); });
-    check('the round is saved under the name in the popup', POSTED.length === n + 1 && POSTED[n].body.player_name === 'Anna', JSON.stringify(POSTED.slice(n).map(function (x) { return x.body.player_name; })));
+    check('the round is saved under the name in the dialog', POSTED.length === n + 1 && POSTED[n].body.player_name === 'Anna', JSON.stringify(POSTED.slice(n).map(function (x) { return x.body.player_name; })));
+
+    // played again: the same players, and the wind as it was changed under way
+    const replay = await page.evaluate(function () { matchSettings.windStrength = 4; playRoundAgain(); return { popup: getComputedStyle(document.getElementById('settings-modal')).display, wind: matchSettings.windStrength, time: currentTimeOfDay, score: players[0].scores.filter(function (s) { return s; }).length, hcp: players[0].hcp }; });
+    check('Play Again starts the same round over at once, with what was changed under way', replay.popup === 'none' && replay.wind === 4 && replay.time === 17 && replay.score === 0 && replay.hcp === 54, JSON.stringify(replay));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
+
+    // the next round on this device starts from the last one
+    await page.goto(base + '/arcade.html?course=PUTTCOURSE&autorun=setup', { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(popupOpen, null, { timeout: 60000 });
+    const next = await page.evaluate(function () { return { sum: document.getElementById('setup-summary').textContent, more: document.getElementById('setup-more-text').textContent, gimme: document.getElementById('set-gimme-dist').value, hcp: document.getElementById('setup-hcp-0').value }; });
+    check('the next course starts with the last round\'s choices', next.sum === '1 spelare, avslappnat, storm' && next.more === '30 °C, kvällssol, lätt dis' && next.gimme === '15' && next.hcp === '54', JSON.stringify(next));
     await o.ctx.close();
   }
 

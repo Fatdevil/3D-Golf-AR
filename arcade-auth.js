@@ -105,12 +105,12 @@ window.GolfAuth = {
 
     /**
      * The name a player's result is saved under: what was typed in the round's setup. Player 1 (seat 0) owns the account, so an untouched
-     * "Player 1" becomes the account's name, and so does a longer account name that the phone's page cut to its 16 characters.
+     * "Player 1" ("Spelare 1" in Swedish) becomes the account's name, and so does a longer account name that the phone's page cut to its 16 characters.
      */
     resultName(typed, seat) {
         typed = String(typed || '').trim();
         const account = (this.user && this.user.display_name) || '';
-        const untouched = !typed || typed === 'Player ' + (seat + 1);
+        const untouched = !typed || typed === 'Player ' + (seat + 1) || typed === 'Spelare ' + (seat + 1);
         if (seat === 0 && account && (untouched || typed === account.slice(0, 16))) return account;
         return typed || 'Player ' + (seat + 1);
     },
