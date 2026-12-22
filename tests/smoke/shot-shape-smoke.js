@@ -1221,6 +1221,14 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.click('#course-list-container .retry-btn');
     await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 4; }, null, { timeout: 10000 });
     check('6 holes: only that course, and the one that was chosen is let go; 9 holes: none, with a way back to all of them', /six/.test(six.name) && six.code === null && six.disabled === true, JSON.stringify(six));
+    // a whole course is let go too, also when its first plate is in the list as a course of its own (PUTTCOURSE)
+    await page.click('[data-collection="COL1"]');
+    await page.click('[data-holes="1-3"]');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 3; }, null, { timeout: 10000 });
+    const gone = await page.evaluate(function () { return { plate: !!document.querySelector('[data-course="PUTTCOURSE"]'), marked: document.querySelectorAll('.course-card.selected').length, code: matchState.courseCode, col: matchState.collectionId, disabled: document.getElementById('main-action-btn').disabled }; });
+    check('1-3 holes: a whole course that was chosen is let go, although its first plate is in the list', gone.plate && gone.marked === 0 && gone.code === null && gone.col === null && gone.disabled === true, JSON.stringify(gone));
+    await page.click('[data-holes=""]');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 4; }, null, { timeout: 10000 });
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }

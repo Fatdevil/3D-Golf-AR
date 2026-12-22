@@ -531,6 +531,7 @@
         let setupView = null;
         function chosenCourse() {
             const col = matchState.collectionId && collectionList.find(x => x.id === matchState.collectionId);
+            if (matchState.collectionId && !col) return null;   // not its first plate, which can be in the list as a course of its own
             if (col) return { name: col.name, holes: col.type, par: col.total_par, real: Number(col.plate_holes) === 1, tees: col.tees, lengths: col.tee_lengths };
             const c = (courseList || []).find(x => x.share_code === matchState.courseCode);
             return c ? { name: c.name, holes: c.hole_count, par: c.total_par, real: c.real_course === true, tees: c.tees, lengths: c.tee_lengths } : null;
