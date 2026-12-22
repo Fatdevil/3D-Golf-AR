@@ -463,6 +463,19 @@ async function sent(browser, base, errors) {
     await T.wait(3000);
   });
 
+  // the save status once no save is under way: a slow machine is still at it after any fixed wait
+  const settled = async function () {
+    await page.evaluate(function () {
+      T.settled = async function () {
+        const el = document.getElementById('save-status-indicator');
+        await T.wait(1500);
+        for (let i = 0; i < 300 && (window._saveDebounceTimer || el.dataset.state === 'saving'); i++) await T.wait(100);
+        return el.dataset.state;
+      };
+    });
+  };
+  await settled();
+
   // 20. (first: nothing has been moved yet) the built hole is as long as its plan
   const len = await page.evaluate(function () {
     const h = courseHoles[0], t = h.teeBoxes[0].points, tee = { x: 0, z: 0 };
@@ -479,9 +492,10 @@ async function sent(browser, base, errors) {
       await T.wait(800);
       T.shape('BUNKER', T.round(a.x, a.z, 8));
       const built = courseHoles[0].bunkers.length - n;
-      await p; await T.wait(2500);
+      await p;
+      const state = await T.settled();
       const q = await ArcadeStorage.loadFullDraft('quick_draft');
-      return { built: built, dirty: !!window._serverDirty, state: document.getElementById('save-status-indicator').dataset.state, note: !!document.getElementById('publish-changed-note'), here: courseHoles[0].bunkers.length, copy: q.holes[0].bunkers.length, copyDirty: q.server_dirty };
+      return { built: built, dirty: !!window._serverDirty, state: state, note: !!document.getElementById('publish-changed-note'), here: courseHoles[0].bunkers.length, copy: q.holes[0].bunkers.length, copyDirty: q.server_dirty };
     }, { draft: draft, x: x, z: z });
     r.sent = inPost(posts[posts.length - 1]);
     return r;
@@ -497,14 +511,15 @@ async function sent(browser, base, errors) {
   const back = await page.evaluate(function () { window._bypassCapture = true; return courseHoles[0].bunkers.length; });
   check('17. opened from the server after that: it asks first, and the bunker is still there', asked && back === d2.here, JSON.stringify([asked, back, d2.here]));
   slow = 0;
+  await settled();
   const soon = await page.evaluate(async function () {
     T.shape('BUNKER', T.round(-230, -150, 8));
     debounceSaveCourse(12000);
     await publishCourse({ isDraft: false });
     const at = !!window._serverDirty, waiting = !!window._saveDebounceTimer;   // the autosave must still be to come, or this proves nothing
     for (let i = 0; i < 200 && window._saveDebounceTimer; i++) await T.wait(100);
-    await T.wait(1500);
-    return { waiting: waiting, at: at, later: !!window._serverDirty, state: document.getElementById('save-status-indicator').dataset.state, note: !!document.getElementById('publish-changed-note') };
+    const state = await T.settled();
+    return { waiting: waiting, at: at, later: !!window._serverDirty, state: state, note: !!document.getElementById('publish-changed-note') };
   });
   check('17. published right after a change: still published when the autosave has run', soon.waiting && !soon.at && !soon.later && soon.state === 'published' && !soon.note, JSON.stringify(soon));
 
@@ -538,6 +553,12 @@ async function sent(browser, base, errors) {
   }
   const own = await page.evaluate(function () { return { green: !!courseHoles[0].greenData, bunkers: courseHoles[0].bunkers.length, hash: location.hash }; });
   check('18. a share link over work the server does not have asks first; going on opens that work', asked1 && own.green && own.bunkers === n0 && !own.hash, JSON.stringify([asked1, own]));
+  await goto('v=4#' + hash.slice(0, Math.floor(hash.length * 0.6)));   // cut off on the way
+  const askedCut = await guard();
+  if (askedCut) await page.click('#draft-guard-drop');
+  await loaded(page);
+  const cut = await page.evaluate(async function () { const q = await ArcadeStorage.loadFullDraft('quick_draft'); const n = function (h) { return ((h && h[0] && h[0].bunkers) || []).length; }; return { copy: n(q && q.holes), here: n(courseHoles) }; });
+  check('18. a share link that was cut off asks nothing, and the work on this device is still there', !askedCut && cut.copy === n0 && cut.here === n0, JSON.stringify([askedCut, cut, n0]));
   await goto('v=2#' + hash);
   if (await guard()) await page.click('#draft-guard-drop');
   await loaded(page);

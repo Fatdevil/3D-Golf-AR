@@ -157,15 +157,18 @@
         return ask(d);
     }
 
-    // Called by arcade-load.js before the course in a share link is read: resolves when it may be. A copy thrown away here is deleted,
-    // so a reload of the link does not ask about it again
+    // Called by arcade-load.js before the course in a share link is put on the plate: resolves when it may be, true when it takes the
+    // place of work the user chose to throw away. That work is still there: dropCopy() deletes it, once the shared course is in
     async function allowShared() {
         let d = null;
         try { d = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { d = null; }
-        if (!atRisk(d)) return true;
+        if (!atRisk(d)) return false;
         await ask(d, 'shared');
-        try { await root.ArcadeStorage.deleteFullDraft('quick_draft'); } catch (e) { /* the shared course replaces it later */ }
         return true;
+    }
+    // so a reload of the link does not ask about it again
+    async function dropCopy() {
+        try { await root.ArcadeStorage.deleteFullDraft('quick_draft'); } catch (e) { /* the shared course replaces it later */ }
     }
 
     // Called by arcade-load.js when a course opens from the server for editing: true when its copy may replace the working copy
@@ -205,5 +208,5 @@
         if (first) first.focus();
     }
 
-    root.DraftGuard = { showLoadError: showLoadError, atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, allowShared: allowShared, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
+    root.DraftGuard = { showLoadError: showLoadError, atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, allowShared: allowShared, dropCopy: dropCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
 })(typeof window !== 'undefined' ? window : globalThis);

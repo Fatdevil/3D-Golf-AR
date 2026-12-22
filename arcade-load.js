@@ -34,7 +34,8 @@ window.plateStartKey = function (biome, mood) {
         return result;
     };
 
-    function importCourseHash() {
+    // What a share link holds, or null when there is none or it cannot be read (cut off on the way, say). Changes nothing
+    function decodeCourseHash() {
         try {
             let hash = window.location.hash;
             if (!hash || !hash.startsWith('#share=')) return null;
@@ -51,8 +52,21 @@ window.plateStartKey = function (biome, mood) {
             let json = pako.inflate(bytes, { to: 'string' });
             let data = JSON.parse(json);
             
+            if (!data || !Array.isArray(data.h)) throw new Error('no course in the link');
             if (data.v !== 1) { console.warn('Unknown share format version:', data.v); }
-            
+            return data;
+        } catch(e) {
+            console.error('Share link error:', e);
+            return null;
+        }
+    }
+
+    // Puts the course in the share link (or data, already read from it) on the plate
+    function importCourseHash(data) {
+        try {
+            data = data || decodeCourseHash();
+            if (!data) return null;
+
             // Convert compact format back to loadLevel format
             let result = {
                 targets: data.t || [],
@@ -985,9 +999,12 @@ window.plateStartKey = function (biome, mood) {
         // Check for offline shared course in URL hash
         if (window.location.hash && window.location.hash.startsWith('#share=')) {
             // the first change to the shared course takes the working copy's place on this device: ask when that holds work (draft-guard.js)
-            if (window.DraftGuard) await window.DraftGuard.allowShared();
-            let imported = importCourseHash();
+            // A link that cannot be read asks nothing and touches nothing, and the working copy goes only when the shared course is in
+            const shared = decodeCourseHash();
+            const replaces = shared && window.DraftGuard ? await window.DraftGuard.allowShared() : false;
+            let imported = shared ? importCourseHash(shared) : null;
             if (imported) {
+                if (replaces) await window.DraftGuard.dropCopy();
                 savedStr = imported;
                 isCloud = false;
                 console.log('Loaded shared course from URL hash!');
