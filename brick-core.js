@@ -3,7 +3,8 @@
 //
 //  A building is a list of bricks on a grid, never a model: { x, y, z, w, d, h, shape, color }. x, z, w and d are counted in studs (STUD
 //  metres), y and h in layers (LAYER metres); x is along the building's front, z goes into it from the front, y up from the ground. So a
-//  building made by a player later on is the same kind of list. The figures so far: house() and tree().
+//  building made by a player later on is the same kind of list. The figures so far: house(), tree() and car(),
+//  and street(), which is all three in one list.
 //
 //  What a ball does to it: a shot's whole flight is worked out before the ball moves (physics.js), so the flight asks here at every step
 //  whether the ball ran into a brick still standing (flight().step). A hit knocks loose the bricks round it (blast: how far and how fast
@@ -22,7 +23,8 @@
     const LOAD_MARGIN = 1.35;  // a layer gives way when each stud left in it has to carry this many times what the hardest loaded one did from the start
 
     const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35',
-        trunk: '#8b5a34', trunk2: '#7a4d2b', leaf: ['#4caf3f', '#3f9c38', '#5fbf49', '#378f35'], apple: '#e03127' };
+        trunk: '#8b5a34', trunk2: '#7a4d2b', leaf: ['#4caf3f', '#3f9c38', '#5fbf49', '#378f35'], apple: '#e03127',
+        paint: '#2f7de1', paint2: '#2870cd', tyre: '#2a2e35', under: '#4b5563', chrome: '#c9d1db', lamp: '#ffe27a', tail: '#e5383b' };
 
     // the cuts of a wall from a to b (studs): bricks of four, their joints at phase (mod 4), so that two layers never share a joint
     function cuts(a, b, phase) {
@@ -107,7 +109,38 @@
         // look: where the game's camera looks, share of the height (0.33)
         return { id: 'tree', w: 2 * N, d: 2 * N, topples: 1, lean: 2.5, margin: 3, brake: 10, look: 0.56, bricks: bricks };
     }
-    const FIGURES = { house: house, tree: tree }, FIGURE_KEYS = ['house', 'tree'];
+    // The car: 14 x 6 studs (5.6 x 2.4 m), seen from its side. It stands on its four wheels, which are round and roll away. Light: its bricks fly
+    // further than others (kick), and it stays up on three wheels (margin, lean)
+    function car() {
+        const bricks = [], C1 = COLORS;
+        const add = function (x, y, z, w, d, color, shape, h) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: h || 1, shape: shape || 'brick', color: color }); };
+        [2, 9].forEach(function (x) { [0, 5].forEach(function (z) { add(x, 0, z, 3, 1, C1.tyre, 'wheel', 2); }); });
+        // under the body, hanging in it: the floor, the sills and the bumpers
+        [1, 3].forEach(function (z, k) { cuts(1, 13, k ? 1 : 3).forEach(function (c) { add(c[0], 1, z, c[1] - c[0], 2, C1.under); }); });
+        [0, 5].forEach(function (z) { add(5, 1, z, 4, 1, C1.under); });
+        [0, 13].forEach(function (x) { add(x, 1, 0, 1, 6, C1.chrome); });
+        // the body: along in one layer, across in the next
+        [0, 2, 4].forEach(function (z, k) { cuts(0, 14, k % 2 ? 0 : 2).forEach(function (c) { add(c[0], 2, z, c[1] - c[0], 2, C1.paint2); }); });
+        for (let k = 0; k < 6; k++) cuts(0, 6, k % 2 ? 0 : 2).forEach(function (c) { add(1 + 2 * k, 3, c[0], 2, c[1] - c[0], C1.paint); });
+        [[0, C1.lamp, C1.chrome], [13, C1.tail, C1.paint2]].forEach(function (q) { add(q[0], 3, 0, 1, 1, q[1]); add(q[0], 3, 1, 1, 4, q[2]); add(q[0], 3, 5, 1, 1, q[1]); });
+        // the cabin: posts and panes, and a roof
+        [0, 5].forEach(function (z) { [4, 7, 10].forEach(function (x) { add(x, 4, z, 1, 1, C1.paint, 'brick', 2); }); [5, 8].forEach(function (x) { add(x, 4, z, 2, 1, C1.glass, 'pane', 2); }); });
+        [4, 10].forEach(function (x) { add(x, 4, 1, 1, 4, C1.glass, 'pane', 2); });
+        [0, 2, 4].forEach(function (z, k) { cuts(4, 11, k % 2 ? 0 : 3).forEach(function (c) { add(c[0], 6, z, c[1] - c[0], 2, C1.paint); }); });
+        return { id: 'car', w: 14, d: 6, margin: 4, lean: 1, kick: 1.3, look: 0.5, bricks: bricks };
+    }
+
+    // The street: several figures in one list, each on its place in the grid, so that a brick of one can knock into the next. Each is a group with its own
+    // measures (margin, lean, brake ...). The car is in the middle, in front of the gap between the house and the tree: a straight low shot meets it
+    function street() {
+        const bricks = [], groups = [], put = function (m, x, z) {
+            groups.push(Object.assign({}, m, { bricks: null }));
+            m.bricks.forEach(function (b) { bricks.push(Object.assign({}, b, { x: b.x + x, z: b.z + z, group: groups.length - 1 })); });
+        };
+        put(house(), 0, 10); put(tree(), 28, 7); put(car(), 18, 0);
+        return { id: 'street', w: 50, d: 26, groups: groups, bricks: bricks };
+    }
+    const FIGURES = { house: house, tree: tree, car: car, street: street }, FIGURE_KEYS = ['house', 'tree', 'car', 'street'];
 
     // a brick's middle and half size, local metres
     function box(model, b) {
@@ -138,13 +171,18 @@
             on.forEach(function (c, j) { links[i].push(j); links[j].push(i); joints.push({ lo: i, hi: j, y: b.y + b.h, cells: c }); });
         });
         const layers = model.bricks.reduce(function (m, b) { return Math.max(m, b.y + b.h); }, 0);
-        const s = { model: model, n: n, boxes: boxes, size: size, links: links, joints: joints, layers: layers, load: Infinity };
+        const s = { model: model, n: n, boxes: boxes, size: size, links: links, joints: joints, layers: layers };
         s.min = ['x', 'y', 'z'].map(function (a) { return Math.min.apply(null, boxes.map(function (q) { return q['c' + a] - q['h' + a]; })); });
         s.max = ['x', 'y', 'z'].map(function (a) { return Math.max.apply(null, boxes.map(function (q) { return q['c' + a] + q['h' + a]; })); });
+        // the figures it is made of, usually one: { id, n, load, cx, cz, top, half, and the figure's own measures }; of: which one each brick belongs to
+        s.of = model.bricks.map(function (b) { return b.group || 0; });
+        s.groups = (model.groups || [model]).map(function (m, k) {
+            const q = boxes.filter(function (b, i) { return s.of[i] === k; }), lo = function (a) { return Math.min.apply(null, q.map(function (b) { return b['c' + a] - b['h' + a]; })); }, hi = function (a) { return Math.max.apply(null, q.map(function (b) { return b['c' + a] + b['h' + a]; })); };
+            return { id: m.id, n: q.length, load: 0, cx: (lo('x') + hi('x')) / 2, cz: (lo('z') + hi('z')) / 2, top: hi('y'), margin: m.margin || LOAD_MARGIN, lean: m.lean || 0, brake: m.brake || 0, topples: m.topples || 0, kick: m.kick || 1, look: m.look || 0.33 };
+        });
         const all = new Array(n).fill(true);
-        let worst = 0;
-        for (let y = 1; y < layers; y++) above(s, all, y).forEach(function (p) { if (p.studs) worst = Math.max(worst, p.weight / p.studs); });
-        s.load = worst * (model.margin || LOAD_MARGIN);
+        for (let y = 1; y < layers; y++) above(s, all, y).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.studs) g.load = Math.max(g.load, p.weight / p.studs); });
+        s.groups.forEach(function (g) { g.load *= g.margin; });
         return s;
     }
 
@@ -201,12 +239,13 @@
                 above(s, up, y).forEach(function (p) {
                     // (a part held from the side only, such as a brick hanging down from one above, has nothing under it at this layer: the way to the ground above decides)
                     if (!p.studs) return;
+                    const g = s.groups[s.of[p.bricks[0]]];
                     let mx = 0, mz = 0;
                     p.corners.forEach(function (c) { mx += c[0] / p.corners.length; mz += c[1] / p.corners.length; });
-                    // (model.lean: so many studs further out than its support a tough figure may lean before it goes over)
-                    const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - (s.model.lean || 0) / len) : 0;
+                    // (lean: so many studs further out than its support a tough figure may lean before it goes over)
+                    const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - g.lean / len) : 0;
                     const topples = !inHull(p.corners, mx + dx * in1, mz + dz * in1);
-                    if (!topples && p.weight / p.studs <= s.load) return;
+                    if (!topples && p.weight / p.studs <= g.load) return;
                     drop(p.bricks, len > 0.5 ? dx / len : 0, len > 0.5 ? dz / len : 0);
                     again = true;
                 });
@@ -259,7 +298,7 @@
             // onward with the ball, out from the hit and up; the nearest fastest, a big brick slower than a small one. Of a ball's way down only a
             // little: a pitch that comes down on the roof throws the tiles up in the air, it does not press them into the house
             const ox = q.cx - hit.at.x, oy = q.cy - hit.at.y, oz = q.cz - hit.at.z, ol = Math.hypot(ox, oy, oz) || 1;
-            const speed = (3.5 + p * 0.38) * (1 - 0.65 * Math.min(1, dist / R)) * (0.7 + 0.6 * random()) / Math.pow(s.size[i] / 8, 0.25);
+            const speed = s.groups[s.of[i]].kick * (3.5 + p * 0.38) * (1 - 0.65 * Math.min(1, dist / R)) * (0.7 + 0.6 * random()) / Math.pow(s.size[i] / 8, 0.25);
             out.push({ i: i, v: { x: speed * (0.75 * dir.x + 0.75 * ox / ol + 0.3 * (random() - 0.5)), y: speed * ((dir.y < 0 ? 0.1 : 0.5) * dir.y + 0.45 * oy / ol + (dir.y < -0.35 ? 0.75 : 0.4)), z: speed * (0.75 * dir.z + 0.75 * oz / ol + 0.3 * (random() - 0.5)) } });
         }
         return out;
@@ -281,13 +320,14 @@
                 const pos = { x: hit.at.x + n.x * 0.02, y: hit.at.y + n.y * 0.02, z: hit.at.z + n.z * 0.02 };
                 if (into <= 0) return null;                                           // on its way out already
                 const back = function (e, keep) { return { x: (v.x + (1 + e) * into * n.x) * keep, y: (v.y + (1 + e) * into * n.y) * keep, z: (v.z + (1 + e) * into * n.z) * keep }; };
-                if (speed < (hits.length && s.model.brake ? 12 : 4)) return { pos: pos, vel: back(0.3, 0.7) };   // rolling into a wall, or caught by the leaves: it only stops
+                const brake = s.groups[s.of[hit.i]].brake;
+                if (speed < (hits.length && brake ? 12 : 4)) return { pos: pos, vel: back(0.3, 0.7) };   // rolling into a wall, or caught by the leaves: it only stops
                 const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }, p = power(speed, launch), loose = blast(s, up, hit, dir, p, rnd);
                 loose.forEach(function (q) { up[q.i] = false; });
                 hits.push({ step: steps, i: hit.i, at: hit.at, dir: dir, power: p, loose: loose });
                 // a hard ball goes on through the hole it made, slower; a soft one falls back
                 if (speed < 13) return { pos: pos, vel: back(0.25, 0.6) };
-                const keep = Math.max(0.1, speed - (s.model.brake || 6)) * 0.75 / speed;   // (model.brake: m/s lost on the way in, more in a crown of leaves than in a wall)
+                const keep = Math.max(0.1, speed - (brake || 6)) * 0.75 / speed;   // (brake: m/s lost on the way in, more in a crown of leaves than in a wall)
                 return { pos: pos, vel: { x: v.x * keep, y: v.y * keep, z: v.z * keep } };
             }
         };
@@ -296,14 +336,19 @@
     // where the figure can stand, metres down the range to its middle (clear of the ready range's greens at 60, 100 and 140 m)
     const LEVELS = { near: 25, middle: 42, far: 79, full: 120 }, LEVEL_KEYS = ['near', 'middle', 'far', 'full'];
     // the figure is down when no more than this share of its bricks still stands
-    const DOWN = 0.15;
-    function score(standing) {
+    const DOWN = 0.2;
+    // (s, the structure: a street is down when each of its figures is)
+    function score(standing, s) {
         const n = standing.length, up = standing.filter(Boolean).length;
-        return { total: n, broken: n - up, share: (n - up) / n, down: up <= n * DOWN };
+        return { total: n, broken: n - up, share: (n - up) / n, down: s && s.groups.length > 1 ? scores(s, standing).every(function (g) { return g.down; }) : up <= n * DOWN };
+    }
+    // the same for each figure in it: [{ id, total, broken, share, down }]
+    function scores(s, standing) {
+        return s.groups.map(function (g, k) { return Object.assign({ id: g.id }, score(standing.filter(function (v, i) { return s.of[i] === k; }))); });
     }
 
-    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, box: box, structure: structure, falling: falling,
-        sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score };
+    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, box: box, structure: structure, falling: falling,
+        sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score, scores: scores };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

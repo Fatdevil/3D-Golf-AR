@@ -1,5 +1,5 @@
 // ================================================================
-//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house or a tree of bricks to hit at, again and again.
+//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house, a tree, a car or a street with all three to hit at, again and again.
 //
 //  Opened from the hub's Games card: arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=bricks. The cards, the
 //  bar, the words and the hand-over of each shot are minigame-shell.js; the house and what a ball does to it brick-core.js; the loose bricks'
@@ -18,8 +18,10 @@
     const TXT = {
         sv: { title: 'Klosskrossen', dist: 'Avstånd', pick: 'Vad vill du krossa?',
               figure: {
-                  house: { pick: '🏠 Hus', name: 'Huset', intro: 'Slå sönder huset. Ju hårdare du slår, desto mer flyger. Träffar du lågt på en vägg kan allt rasa.', down: 'Huset är nere på {n} slag! 🎉', down1: 'Huset är nere på ett slag! 🤯', fall: 'Det rasar!' },
-                  tree: { pick: '🌳 Träd', name: 'Trädet', intro: 'Fäll äppelträdet. Träffar du kronan flyger löven. Träffar du stammen välter hela trädet.', down: 'Trädet är nere på {n} slag! 🎉', down1: 'Trädet är nere på ett slag! 🤯', fall: 'Trädet faller!' }
+                  house: { pick: '🏠 Hus', name: 'Huset', intro: 'Slå sönder huset. Ju hårdare du slår, desto mer flyger. Träffar du lågt på en vägg kan allt rasa.', down: 'Huset är nere på {n} slag! 🎉', down1: 'Huset är nere på ett slag! 🤯', fall: 'Det rasar!', gone: 'Huset är nere!' },
+                  tree: { pick: '🌳 Träd', name: 'Trädet', intro: 'Fäll äppelträdet. Träffar du kronan flyger löven. Träffar du stammen välter hela trädet.', down: 'Trädet är nere på {n} slag! 🎉', down1: 'Trädet är nere på ett slag! 🤯', fall: 'Trädet faller!', gone: 'Trädet är fällt!' },
+                  car: { pick: '🚗 Bil', name: 'Bilen', intro: 'Skrota bilen. Den är liten men lätt: träffar du flyger delarna långt, och hjulen rullar iväg.', down: 'Bilen är skrot på {n} slag! 🎉', down1: 'Bilen är skrot på ett slag! 🤯', fall: 'Bilen faller isär!', gone: 'Bilen är skrot!' },
+                  street: { pick: '🏘️ Gatan', name: 'Gatan', intro: 'Hus, träd och bil på samma gata. Träffa bilen lågt och hårt, så flyger den in i det som står bakom.', down: 'Hela gatan är nere på {n} slag! 🎉', down1: 'Hela gatan är nere på ett slag! 🤯' }
               },
               level: { near: 'Nära', middle: 'Mellan', far: 'Långt', full: 'Full sving' }, shot: 'slag {n}', chip: '{n} av {m}', hit: 'KRASCH!', big: 'KABOOM!',
               gain: '{n} klossar!', none: 'Inga nya klossar',
@@ -27,8 +29,10 @@
               rebuild: '🧱 Bygg upp igen', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
         en: { title: 'Brick Smash', dist: 'Distance', pick: 'What do you want to smash?',
               figure: {
-                  house: { pick: '🏠 House', name: 'The house', intro: 'Knock the house down. The harder you hit, the more flies. Hit a wall low and all of it may fall.', down: 'The house is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'It\'s coming down!' },
-                  tree: { pick: '🌳 Tree', name: 'The tree', intro: 'Fell the apple tree. Hit the crown and the leaves fly. Hit the trunk and the whole tree goes over.', down: 'The tree is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'Timber!' }
+                  house: { pick: '🏠 House', name: 'The house', intro: 'Knock the house down. The harder you hit, the more flies. Hit a wall low and all of it may fall.', down: 'The house is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'It\'s coming down!', gone: 'The house is down!' },
+                  tree: { pick: '🌳 Tree', name: 'The tree', intro: 'Fell the apple tree. Hit the crown and the leaves fly. Hit the trunk and the whole tree goes over.', down: 'The tree is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'Timber!', gone: 'The tree is down!' },
+                  car: { pick: '🚗 Car', name: 'The car', intro: 'Scrap the car. It is small but light: hit it and the parts fly far, and the wheels roll away.', down: 'The car is scrap in {n} shots! 🎉', down1: 'Scrap in one shot! 🤯', fall: 'It\'s falling apart!', gone: 'The car is scrap!' },
+                  street: { pick: '🏘️ Street', name: 'The street', intro: 'A house, a tree and a car on one street. Hit the car low and hard, and it flies into what stands behind it.', down: 'The whole street is down in {n} shots! 🎉', down1: 'The whole street in one shot! 🤯' }
               },
               level: { near: 'Near', middle: 'Middle', far: 'Far', full: 'Full swing' }, shot: 'shot {n}', chip: '{n} of {m}', hit: 'CRASH!', big: 'KABOOM!',
               gain: '{n} bricks!', none: 'No new bricks',
@@ -36,6 +40,8 @@
               rebuild: '🧱 Build it up again', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
     };
     const RAPIER_URL = './vendor/rapier/rapier3d-compat-0.19.3.mjs';
+    const ICON = { house: '🏠', tree: '🌳', car: '🚗' };
+    const STEP_MS = 9;                         // no more of a picture's time than this for the bricks' flight (brick-sim.js budget)
     const YAW = 0.42;                          // the house stands a little turned: a side of it shows from the tee, and the sun reaches its front
     const SLOW = 0.22, SLOW_HOLD = 0.4, SLOW_EASE = 0.7;   // slow motion at a hit: how slow, how long, and the way back to full speed (seconds)
     const FLY_IN = 1.6;                        // the camera starts towards the house this long before the hit, seconds
@@ -60,7 +66,7 @@
     api.active = function () { return !!(api.on() && state && sim); };
     api.token = function () { return api.active() ? state.id + ':' + state.turn : null; };
     api.ready = function () { return S.ready(); };
-    api.state = function () { return state ? Object.assign({ id: state.id, shots: state.shots, level: state.level, figure: house.id, moving: sim ? sim.moving() : 0, camera: !!cam, rising: !!rising }, sim ? C.score(sim.standing()) : {}) : null; };
+    api.state = function () { return state ? Object.assign({ id: state.id, shots: state.shots, level: state.level, figure: house.id, moving: sim ? sim.moving() : 0, camera: !!cam, rising: !!rising }, sim ? C.score(sim.standing(), structure) : {}, sim ? { figures: C.scores(structure, sim.standing()) } : {}) : null; };
 
     function load() {
         if (RAPIER) return Promise.resolve(RAPIER);
@@ -78,7 +84,7 @@
     // One shape's geometry, round its own middle: flat faces with a bevel, and low six-sided knobs on its flat top. Every face is turned
     // outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
     function geometry(b) {
-        const THREE = root.THREE, hx = b.w * C.STUD / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.STUD / 2 - 0.006, pos = [], nor = [];
+        const THREE = root.THREE, hx = b.w * C.STUD / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.STUD / 2 - 0.006, pos = [], nor = [], col = [];
         const face = function (pts, o) {
             const u = [0, 1, 2].map(function (k) { return pts[1][k] - pts[0][k]; }), v = [0, 1, 2].map(function (k) { return pts[2][k] - pts[0][k]; });
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -89,7 +95,18 @@
             for (let i = 1; i < p.length - 1; i++) [p[0], p[i], p[i + 1]].forEach(function (q) { pos.push(q[0], q[1], q[2]); nor.push(n[0], n[1], n[2]); });
         };
         const O = [0, 0, 0], profile = { slopeF: [[-1, -1], [-1, -0.7], [0, 1], [1, 1], [1, -1]], slopeB: [[1, -1], [1, -0.7], [0, 1], [-1, 1], [-1, -1]], ridge: [[-1, -1], [-1, -0.7], [0, 1], [1, -0.7], [1, -1]] }[b.shape];
-        if (profile) {
+        if (b.shape === 'wheel') {   // round, its axle along z: the tyre, and a hub on both sides in a lighter shade (col)
+            const N = 14, r = Math.min(hx, hy), at = function (q, z) { const p = []; for (let j = 0; j < N; j++) p.push([Math.cos((j + 0.5) / N * Math.PI * 2) * q, Math.sin((j + 0.5) / N * Math.PI * 2) * q, z]); return p; };
+            const tyre = [[r - 0.05, -hz], [r, -hz + 0.05], [r, hz - 0.05], [r - 0.05, hz]].map(function (q) { return at(q[0], q[1]); });
+            for (let k = 0; k < 3; k++) for (let j = 0; j < N; j++) face([tyre[k][j], tyre[k][(j + 1) % N], tyre[k + 1][(j + 1) % N], tyre[k + 1][j]], O);
+            face(tyre[0], O); face(tyre[3], O);
+            const dark = pos.length / 3;
+            [-1, 1].forEach(function (s) {
+                const lo = at(r * 0.56, s * hz), hi = at(r * 0.46, s * (hz + 0.05));
+                face(hi, O); for (let j = 0; j < N; j++) face([lo[j], lo[(j + 1) % N], hi[(j + 1) % N], hi[j]], [0, 0, 0]);
+            });
+            for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col.push(i < dark ? 1 : 16);
+        } else if (profile) {
             const side = function (x) { return profile.map(function (p) { return [x, p[1] * hy, p[0] * hz]; }); };
             face(side(-hx), O); face(side(hx), O);
             profile.forEach(function (p, i) { const q = profile[(i + 1) % profile.length]; face([[-hx, p[1] * hy, p[0] * hz], [hx, p[1] * hy, p[0] * hz], [hx, q[1] * hy, q[0] * hz], [-hx, q[1] * hy, q[0] * hz]], O); });
@@ -105,8 +122,8 @@
             }); });
             sg.forEach(function (x) { sg.forEach(function (y) { sg.forEach(function (z) { face([[x * h[0], y * (h[1] - c), z * (h[2] - c)], [x * (h[0] - c), y * h[1], z * (h[2] - c)], [x * (h[0] - c), y * (h[1] - c), z * h[2]]], O); }); }); });
         }
-        // the knobs: on a slope only on its flat half, none on a ridge or a pane
-        if (b.shape !== 'ridge' && b.shape !== 'pane') for (let i = 0; i < b.w; i++) for (let k = 0; k < b.d; k++) {
+        // the knobs: on a slope only on its flat half, none on a ridge, a pane or a wheel
+        if (['ridge', 'pane', 'wheel'].indexOf(b.shape) < 0) for (let i = 0; i < b.w; i++) for (let k = 0; k < b.d; k++) {
             if ((b.shape === 'slopeF' && k < b.d / 2) || (b.shape === 'slopeB' && k >= b.d / 2)) continue;
             const x = (i + 0.5 - b.w / 2) * C.STUD, z = (k + 0.5 - b.d / 2) * C.STUD, r = 0.125, y0 = hy, y1 = hy + 0.075, o = [x, (y0 + y1) / 2, z];
             const ring = function (y, q) { return [0, 1, 2, 3, 4, 5].map(function (j) { const a = j / 6 * Math.PI * 2 + 0.26; return [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; }); };
@@ -117,6 +134,7 @@
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        if (col.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         return geo;
     }
     // one draw call for each shape and size of brick, whatever the number of bricks
@@ -129,7 +147,7 @@
         slots = [];
         kinds.forEach(function (list) {
             const b = house.bricks[list[0]], pane = b.shape === 'pane';
-            const mesh = new THREE.InstancedMesh(geometry(b), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: pane ? 0.18 : 0.42, metalness: 0 }), list.length);
+            const mesh = new THREE.InstancedMesh(geometry(b), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: pane ? 0.18 : 0.42, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
             // the side away from the sun keeps some of its own colour (the range's shade is dark, and that is the side the player sees)
             mesh.material.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.26;'); };
             mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;   // (its bricks are anywhere; three.js would only look round the first place)
@@ -194,10 +212,11 @@
     api.wall = function (launch) {
         if (!api.active()) return null;
         if (rising) finishRising();
-        if (state.down || C.score(sim.standing()).down) rebuild(true, true);
+        if (sim.moving() < 5) sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
+        if (state.down || C.score(sim.standing(), structure).down) rebuild(true, true);
         leave(); settle = null; clearTimeout(state.timer);
         const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704);
-        shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing()).broken, fell: 0, said: false };
+        shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing(), structure).broken, fell: 0, said: false };
         return function (p0, p1, v) {   // physics.js: [x, forward, up]; the scene: x, up, -forward
             const r = f.step(toLocal(p0[0], p0[2], -p0[1]), toLocal(p1[0], p1[2], -p1[1]), dirLocal(v[0], v[2], -v[1]));
             if (!r) return null;
@@ -230,19 +249,21 @@
         if (!hit && out && isFinite(out.landX) && isFinite(out.landZ)) S.word(missed(out), '#e2e8f0', 1800);
         if (hit && !settle) settle = { t: 0, first: shot };
         S.aimAt(tee, C.LEVELS[state.level], 0);
-        return { shots: state.shots, hit: hit, broken: C.score(sim.standing()).broken };
+        return { shots: state.shots, hit: hit, broken: C.score(sim.standing(), structure).broken };
     };
     // which way a miss went, and how far from the house's walls the ball came down
     function missed(out) {
-        const t = L().miss, f = S.frame(tee, out.landX, out.landZ), da = f.along - C.LEVELS[state.level], dc = f.across, half = (structure.max[0] - structure.min[0]) / 2;
-        const pa = Math.max(0, Math.abs(da) - half), pc = Math.max(0, Math.abs(dc) - half);
+        const t = L().miss, f = S.frame(tee, out.landX, out.landZ), da = f.along - C.LEVELS[state.level], dc = f.across, half = function (a) { return (structure.max[a] - structure.min[a]) / 2; };
+        const pa = Math.max(0, Math.abs(da) - half(2)), pc = Math.max(0, Math.abs(dc) - half(0));
         if (Math.max(pa, pc) < 1) return t.near;
         return pa >= pc ? fill(da < 0 ? t.short : t.long, { d: S.dist(pa) }) : fill(dc < 0 ? t.left : t.right, { d: S.dist(pc) });
     }
     // The bricks have come to rest (or long enough has gone): what the shot did, and a house that is down is built up again by itself
     // (a player with a launch monitor stands far from the screen)
     function settled(q) {
-        const s = C.score(sim.standing()), n = s.broken - q.broken;
+        sim.settle();
+        const s = C.score(sim.standing(), structure), n = s.broken - q.broken, gone = C.scores(structure, sim.standing()).filter(function (g) { return g.down && !state.gone[g.id]; });
+        gone.forEach(function (g) { state.gone[g.id] = true; });
         bar();
         if (s.down && !state.down) {
             state.down = true;
@@ -251,7 +272,8 @@
             S.cheer();
             const id = state.id;
             state.timer = setTimeout(function () { if (state && state.id === id && state.down) rebuild(); }, 5000);
-        } else if (!state.down) S.word(n > 0 ? fill(L().gain, { n: n }) : L().none, '#ffffff', 1500);
+        } else if (!state.down && gone.length) S.word(gone.map(function (g) { return L().figure[g.id].gone; }).join(' '), '#ffffff', 2200);
+        else if (!state.down) S.word(n > 0 ? fill(L().gain, { n: n }) : L().none, '#ffffff', 1500);
     }
 
     // ---- building it up again -----------------------------------------------------------------------------------------------------------
@@ -263,7 +285,7 @@
         const from = structure.boxes.map(function (b, i) { const o = sim.pose(i); return { p: { x: o.p.x, y: o.p.y, z: o.p.z }, q: { x: o.q.x, y: o.q.y, z: o.q.z, w: o.q.w } }; });
         sim.rebuild();
         if (!shot) { state.id = S.newId('kk'); state.turn = 0; }
-        state.shots = 0; state.down = false; settle = null;
+        state.shots = 0; state.gone = {}; state.down = false; settle = null;
         leave(); bar();
         if (now || calm) { placeAll(); return; }
         const top = structure.max[1];
@@ -305,8 +327,9 @@
             renderer.shadowMap.needsUpdate = true;
             if (o.hits && now - lastClack > 45) { lastClack = now; sound('playClack', Math.min(1, o.hard / 25)); }
             if (o.fell) {
-                puff({ x: 0, y: 0.8, z: 0 }, Math.min(22, Math.round(o.fell / 5)), 4, 5);
-                if (shot) { shot.fell += o.fell; if (shot.fell >= 40 && !shot.said) { shot.said = true; S.word(F().fall, COLOR, 1400); } }
+                const g = structure.groups[o.group];
+                puff({ x: g.cx, y: 0.8, z: g.cz }, Math.min(22, Math.round(o.fell / 5)), 4, 5);
+                if (shot) { shot.fell += o.fell; if (shot.fell >= Math.min(40, g.n * 0.3) && !shot.said) { shot.said = true; S.word(L().figure[g.id].fall, COLOR, 1400); } }
             }
             if (o.hits || o.fell) bar();
             if (sim.asleep()) { still = true; placeAll(); }
@@ -326,19 +349,26 @@
             if (!flying || !shot.hits.length || shot.left || shot.tick === undefined) return;
             const hit = shot.hits[0].step * 0.005, t = shot.tick * 0.005;
             if (t < hit - FLY_IN) return;
-            cam = { t: t, hit: Math.max(hit, t + 0.05), turn: 0, at: now };
+            cam = Object.assign({ t: t, hit: Math.max(hit, t + 0.05), turn: 0, at: now }, scene());
         }
         const THREE = root.THREE, t = Math.min(cam.hit, shot.tick === Infinity ? cam.hit : shot.tick * 0.005), u = shot.next > 0 ? 1 : (t - cam.t) / (cam.hit - cam.t), k = u * u * u * (u * (u * 6 - 15) + 10);
         if (shot.next > 0) cam.turn += dt * 0.07;
-        // in front of the house towards the tee and a little to the side, farther away on a tall narrow screen so that all of it is seen
-        const back = Math.atan2(tee.x - at.x, tee.z - at.z) + 0.5 + cam.turn, d = 17.5 * Math.min(1.9, Math.max(1, 1.25 / camera.aspect)), x = at.x + Math.sin(back) * d, z = at.z + Math.cos(back) * d;
-        const y = Math.max(S.groundY(x, z, at.y) + 1.5, at.y + 4.6 + d * 0.08), look = new THREE.Vector3(at.x, at.y + structure.max[1] * (house.look || 0.33), at.z);
+        // in front of what is hit, towards the tee and a little to the side, farther away on a tall narrow screen so that all of it is seen
+        const back = Math.atan2(tee.x - cam.x, tee.z - cam.z) + 0.5 + cam.turn, d = cam.d * Math.min(1.9, Math.max(1, 1.25 / camera.aspect)), x = cam.x + Math.sin(back) * d, z = cam.z + Math.cos(back) * d;
+        const y = Math.max(S.groundY(x, z, at.y) + 1.5, at.y + 4.6 + d * 0.08), look = new THREE.Vector3(cam.x, at.y + cam.y, cam.z);
         const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
         const was = camera.position.clone().addScaledVector(dir, camera.position.distanceTo(look));
         camera.position.lerp(new THREE.Vector3(x, y, z), k);
         camera.lookAt(was.lerp(look, k));
         const fov = root._flightBaseFov || camera.fov;
         if (camera.fov !== fov) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
+    }
+    // what the camera shows of this shot: the middle of the figures it hits, how high to look and from how far (scene x and z)
+    function scene() {
+        const hit = structure.groups.filter(function (g, k) { return shot.hits.some(function (h) { return h.loose.some(function (q) { return structure.of[q.i] === k; }); }); }), n = hit.length;
+        const m = hit.reduce(function (a, g) { return { x: a.x + g.cx / n, z: a.z + g.cz / n, y: a.y + g.top * g.look / n }; }, { x: 0, y: 0, z: 0 }), p = toScene({ x: m.x, y: 0, z: m.z });
+        const wide = hit.reduce(function (a, g) { return Math.max(a, Math.hypot(g.cx - m.x, g.cz - m.z)); }, 0);
+        return { x: p.x, z: p.z, y: m.y, d: structure.groups.length > 1 ? 21 + wide * 0.6 : hit[0].id === 'car' ? 13 : 17.5 };   // (a street: its neighbours in the picture too)
     }
     // the camera goes home: the range's own takes over from where it is
     function leave() { if (cam) leftAt = performance.now(); cam = null; if (shot) shot.left = true; }
@@ -360,11 +390,12 @@
     }
     function bar() {
         if (!api.active()) { S.hideBar(); S.aimButton(null); return; }
-        const s = C.score(sim.standing()), key = [state.shots, s.broken, S.lang(), S.lmUp(), S.inputMode()].join();
+        const s = C.score(sim.standing(), structure), each = C.scores(structure, sim.standing()), key = [state.shots, s.broken, Object.keys(state.gone).length, S.lang(), S.lmUp(), S.inputMode()].join();
         if (state.bar === key) return;
         state.bar = key;
         S.aimButton(L().rebuild, function () { if (!(root.isBallFlying && root.isBallFlying())) rebuild(); });
-        S.bar({ turn: '🧱 ' + F().name, shot: fill(L().shot, { n: state.shots + 1 }), color: COLOR, quitText: L().confirmQuit, chips: [{ text: '💥 ' + fill(L().chip, { n: s.broken, m: s.total }), color: COLOR }], onQuit: quit });
+        S.bar({ turn: F().pick.split(' ')[0] + ' ' + F().name, shot: fill(L().shot, { n: state.shots + 1 }), color: COLOR, quitText: L().confirmQuit, chips:
+            each.length > 1 ? each.map(function (g) { return { text: ICON[g.id] + ' ' + (state.gone[g.id] ? '✅' : Math.round(g.share * 100) + ' %'), color: COLOR }; }) : [{ text: '💥 ' + fill(L().chip, { n: s.broken, m: s.total }), color: COLOR }], onQuit: quit });
     }
     function clear() {
         if (state) clearTimeout(state.timer);
@@ -382,8 +413,8 @@
             at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + YAW };
             if (!house || house.id !== figure) { house = C.FIGURES[figure](); structure = C.structure(house); }
             try { localStorage.setItem('golf_brick_figure_v1', figure); } catch (e) { /* not kept */ }
-            sim = Sim.create(RAPIER, structure, { ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
-            state = { id: S.newId('kk'), shots: 0, turn: 0, level: setup.levels[0], down: false, timer: 0, bar: '' };
+            sim = Sim.create(RAPIER, structure, { budget: STEP_MS, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
+            state = { id: S.newId('kk'), shots: 0, turn: 0, gone: {}, level: setup.levels[0], down: false, timer: 0, bar: '' };
             still = true;
             S.saveSetup('bricks', setup);
             S.hideCard();

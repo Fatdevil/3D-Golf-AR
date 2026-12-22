@@ -1,5 +1,5 @@
 /*
- * Klosskrossen (brick-core.js, brick-sim.js): the house and the tree as lists of bricks, what a ball knocks loose and how it flies on, what falls when it has
+ * Klosskrossen (brick-core.js, brick-sim.js): the house, the tree, the car and the street as lists of bricks, what a ball knocks loose and how it flies on, what falls when it has
  * lost its hold, and the loose bricks in Rapier (vendor/rapier, the file the page loads). Run: node tests/test_brick_game.js
  */
 const path = require('path');
@@ -52,7 +52,7 @@ check('bara bakväggen kvar: taket kommer ner, och svaret är detsamma varje gå
 up = all(); up[model.bricks.findIndex(b => b.y === 4 && b.z === 0)] = false;
 check('en enda kloss borta: huset står kvar', C.falling(s, up).length === 0);
 const after = all(); f3.forEach(q => { after[q.i] = false; });
-check('ett hus som är nere: högst 15 % kvar', C.score(new Array(100).fill(true).map((v, i) => i < 15)).down && !C.score(new Array(100).fill(true).map((v, i) => i < 16)).down && !C.score(all()).down);
+check('ett hus som är nere: högst 20 % kvar', C.score(new Array(100).fill(true).map((v, i) => i < 20)).down && !C.score(new Array(100).fill(true).map((v, i) => i < 21)).down && !C.score(all()).down);
 
 console.log('\n4. De lösa klossarna (Rapier)');
 (async function () {
@@ -67,12 +67,16 @@ console.log('\n4. De lösa klossarna (Rapier)');
   const shot = fly(sim.standing(), 40, 60, 1.5, 1, 0, 3);
   const n = shot.hits.reduce((a, h) => a + sim.hit(h), 0);
   check('klossarna i träffen lossnar, var och en bara en gång', n > 0 && n === shot.loose && sim.hit(shot.hits[0]) === 0 && sim.moving() > 0, { n: n, loose: shot.loose });
-  const o = run(14), broken = C.score(sim.standing()).broken;
+  const o = run(14), broken = C.score(sim.standing()).broken, loose = sim.standing().slice();
   check('ett hårt slag lågt på väggen: mer rasar än det bollen träffade', o.fell > 0 && broken > n + 20 && o.hits > 0, { fell: o.fell, broken: broken, n: n });
   let bad = 0, spread = 0;
   for (let i = 0; i < s.n; i++) { const p = sim.pose(i).p; if (!isFinite(p.x + p.y + p.z) || p.y < ground(p.x, p.z) - 0.15 || Math.abs(p.x) > 71 || Math.abs(p.z) > 71) bad++; if (!sim.standing()[i]) spread = Math.max(spread, Math.hypot(p.x, p.z)); }
   check('allt har lagt sig, ovanpå marken, och klossarna har flugit', bad === 0 && sim.asleep() && spread > 10, { bad: bad, asleep: sim.asleep(), spread: spread });
   check('det som står håller', C.falling(s, sim.standing()).length === 0);
+  // a loose brick that still sits in its place when all is still stands after all, and the next ball meets it
+  const near = (i) => { const p = sim.pose(i).p, b = s.boxes[i]; return Math.hypot(p.x - b.cx, p.y - b.cy, p.z - b.cz); };
+  const back = sim.settle(), now = sim.standing();
+  check('en mur som stod emot raset står, och är i vägen för nästa boll', back > 0 && C.score(now).broken === broken - back && now.every((up, i) => loose[i] ? up : !up || near(i) < 0.25) && sim.settle() === 0, { back: back, broken: broken });
   sim.rebuild();
   check('uppbyggt igen: varje kloss är på sin plats', sim.standing().every(Boolean) && s.boxes.every((b, i) => { const p = sim.pose(i).p; return Math.hypot(p.x - b.cx, p.y - b.cy, p.z - b.cz) < 1e-5; }));
   sim.free();
@@ -95,6 +99,29 @@ console.log('\n4. De lösa klossarna (Rapier)');
   const pitch = shoot(13, 18, 0, 8, 1), iron = shoot(25, 50, 2.6, 8, 0.8), trunk = shoot(30, 40, 0, 2, 0);
   check('ett löst slag i kronan tar en bit, ett järnslag mer, och trädet står kvar', pitch.share > 0.05 && pitch.share < 0.3 && iron.share > pitch.share && iron.share < 0.7, { pitch: pitch, iron: iron });
   check('en träff i stammen fäller hela trädet, bort från den som slog', trunk.down && trunk.fell > 150 && trunk.z > 1.5 && trunk.high < 4, trunk);
+
+  console.log('\n6. Bilen och gatan');
+  const car = C.car(), cs = C.structure(car), street = C.street(), ss = C.structure(street);
+  check('bilen står på fyra hjul, håller ihop, och klarar sig på tre', car.bricks.filter(b => b.shape === 'wheel').length === 4 && C.falling(cs, new Array(cs.n).fill(true)).length === 0 && C.falling(cs, car.bricks.map((b, i) => i !== 0)).length === 0);
+  check('utan hjulen på ena sidan går den omkull', C.falling(cs, car.bricks.map(b => !(b.shape === 'wheel' && b.z === 0))).length > 40);
+  check('gatan är de tre i en lista, med var sina mått, och inget faller av sig självt', ss.n === s.n + ts.n + cs.n && ss.groups.map(g => g.id).join() === 'house,tree,car' && ss.groups[1].brake === 10 && ss.groups[0].brake === 0
+    && Math.abs(ss.groups[0].load - s.groups[0].load) < 1e-9 && Math.abs(ss.groups[1].load - ts.groups[0].load) < 1e-9 && C.falling(ss, new Array(ss.n).fill(true)).length === 0);
+  const noTree = street.bricks.map(b => b.group !== 1), noCar = street.bricks.map(b => b.group === 2);
+  check('gatan är nere först när alla tre är det', !C.score(noTree, ss).down && !C.score(noCar, ss).down && C.scores(ss, noTree)[1].down && !C.scores(ss, noTree)[0].down && C.score(new Array(ss.n).fill(false), ss).down);
+  // a low hard shot at the car: its bricks fly into what stands behind it
+  const all3 = Sim.create(R, ss, { random: random(9) }), sf = fly(all3.standing(), 45, 60, ss.groups[2].cx - 1, 1.3, 0, 9, ss);
+  const first = sf.hits[0].loose.filter(q => ss.of[q.i] === 2).length; let most = 0;
+  sf.hits.forEach(h => all3.hit(h));
+  for (let k = 0; k < 420; k++) { const t0 = performance.now(); all3.step(1 / 60); most += performance.now() - t0; }
+  const parts = C.scores(ss, all3.standing());
+  check('bilen träffas först och är skrot, och slaget når det som står bakom', first > 10 && parts[2].down && parts[0].broken + parts[1].broken > 10, parts);
+  check('en bild räknas på några ms i snitt, även när hela gatan rör sig', most / 420 < 20, +(most / 420).toFixed(1));
+  all3.free();
+  const slow = Sim.create(R, cs, { budget: 0.0001, random: random(3) });
+  fly(slow.standing(), 30, 40, 0, 1.5, 0, 3, cs).hits.forEach(h => slow.hit(h));
+  const y0 = slow.pose(0).p; for (let k = 0; k < 30; k++) slow.step(1 / 20);
+  check('en långsam telefon räknar högst det den hinner per bild, men raset går framåt', isFinite(y0.x) && slow.moving() > 0);
+  slow.free();
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();
