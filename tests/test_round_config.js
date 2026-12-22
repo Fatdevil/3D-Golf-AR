@@ -59,6 +59,17 @@ check('nothing stored: null', RC.load(ss, 'nothing') === null);
 const throwing = { getItem: function () { throw new Error('blocked'); }, setItem: function () { throw new Error('blocked'); } };
 check('blocked storage: load gives null, save gives false', RC.load(throwing, key) === null && RC.save(throwing, key, cfg) === false);
 
+// 4b. chosen on the page before (the course list, the phone's page), for one course and no other
+{
+  const tab = {}, st = { getItem: function (k) { return k in tab ? tab[k] : null; }, setItem: function (k, v) { tab[k] = String(v); } };
+  const q = function (s) { return new URLSearchParams(s); };
+  check('handed over for a course: it is there for that course, whatever case the link has', RC.handOver(st, cfg, 'real1') === true && RC.takeOver(st, q('course=Real1&setup=chosen')).players[0].name === 'Anna' &&
+    RC.takeOver(st, q('course=REAL1&setup=phone')) !== null && RC.takeOver(st, q('edit=real1&setup=chosen')) !== null);
+  check('not for another course, not for a link without setup (or with something else there), not without a course', RC.takeOver(st, q('course=OTHER&setup=chosen')) === null && RC.takeOver(st, q('course=REAL1')) === null &&
+    RC.takeOver(st, q('course=REAL1&setup=1')) === null && RC.takeOver(st, q('setup=chosen')) === null);
+  check('a configuration without a course is not handed over, nor in a browser that keeps nothing', RC.handOver(st, cfg, '') === false && RC.handOver(st, null, 'REAL1') === false && RC.handOver(throwing, cfg, 'REAL1') === false);
+}
+
 // 5. the light and the fog, and the last round on the device
 const sky = RC.normalize({ v: 1, conditions: { timeOfDay: '17.2', fog: 'DENSE' } }).conditions, oddSky = RC.normalize({ v: 1, conditions: { timeOfDay: 99, fog: 'SMOKE' } }).conditions;
 check('time of day 0-24 in half hours, fog from its list', sky.timeOfDay === 17 && sky.fog === 'DENSE' && oddSky.timeOfDay === 24 && oddSky.fog === 'COURSE' && empty.conditions.timeOfDay === 12 && empty.conditions.fog === 'COURSE', [sky, oddSky]);

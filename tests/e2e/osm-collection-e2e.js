@@ -185,6 +185,24 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     });
     const after4 = await plateCount(colId);
     check('plates 3 and 4 were built and published into places 3 and 4 without a click', after4 === 4, String(after4));
+    // their pictures: the course from the studio angle, not the black of an emptied canvas (plates 1 and 2 were published without one), and the
+    // whole course in the list has the first of them
+    {
+      const three = codes((await pool.query('SELECT plates FROM course_collections WHERE id = $1', [colId])).rows[0])[2];
+      const row = (await (await fetch(BASE + '/api/collections')).json()).find(function (c) { return c.id === colId; }) || {};
+      const res = await fetch(BASE + '/api/courses/' + three + '/cover'), type = res.headers.get('content-type');
+      const eye = await browser.newPage();
+      const seen = res.ok ? await eye.evaluate(async function (src) {
+        const i = new Image(); i.src = src; await i.decode();
+        const c = document.createElement('canvas'); c.width = 32; c.height = 18;
+        const x = c.getContext('2d'); x.drawImage(i, 0, 0, 32, 18);
+        const d = x.getImageData(0, 0, 32, 18).data, colours = new Set(); let sum = 0;
+        for (let k = 0; k < d.length; k += 4) { sum += d[k] + d[k + 1] + d[k + 2]; colours.add([d[k] >> 4, d[k + 1] >> 4, d[k + 2] >> 4].join()); }
+        return { light: Math.round(sum / (32 * 18 * 3)), colours: colours.size };
+      }, 'data:' + type + ';base64,' + Buffer.from(await res.arrayBuffer()).toString('base64')) : { status: res.status };
+      await eye.close();
+      check('a plate published in the run has a picture with something to see, and the whole course shows it in the list', seen.light > 25 && seen.colours > 8 && String(row.cover).indexOf('/api/courses/' + three + '/cover') === 0, JSON.stringify([seen, row.cover, type]));
+    }
     await page.waitForSelector('#osm-batch-stop', { timeout: 420000 });
     // pressed as soon as the page can take it (a real click waits for two still frames, and this page draws a frame a second here)
     await page.evaluate(function () { document.getElementById('osm-batch-stop').click(); });

@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=99"></script>
+<script src="i18n.js?v=100"></script>
 <script src="physics.js?v=17"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -11118,13 +11118,13 @@
     }
 </script>
 <script src="draft-guard.js?v=4"></script>
-<script src="arcade-save.js?v=28"></script>
+<script src="arcade-save.js?v=29"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
-<script src="arcade-round-config.js?v=3"></script>
-<script src="round-setup.js?v=1"></script>   <!-- the start dialog's form, the same on the phone's own page -->
+<script src="arcade-round-config.js?v=4"></script>
+<script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=2"></script>
 <script src="arcade-load.js?v=52"></script>
 <script>
@@ -11366,12 +11366,12 @@
             return;
         }
         
-        // The phone's own page has asked already (arcade_mobile.html hands a real course over, &setup=phone): its players and rules, no second dialog
-        const urlParams = new URLSearchParams(window.location.search);
-        if (!window._pendingRoundConfig && !window._phoneSetupUsed && urlParams.get('setup') === 'phone') {
-            const cfg = window.RoundConfig.load(sessionStorage, window.RoundConfig.HANDOVER_KEY);
-            if (cfg && cfg.course.code === String(urlParams.get('course')).toUpperCase()) {
-                window._phoneSetupUsed = true;
+        // The page before this one has asked already (the course list with &setup=chosen, the phone's own page with &setup=phone): its players and
+        // rules, no second dialog. Once: the next round on this page asks as usual
+        if (!window._pendingRoundConfig && !window._handoverUsed) {
+            const cfg = window.RoundConfig.takeOver(sessionStorage, new URLSearchParams(window.location.search));
+            if (cfg) {
+                window._handoverUsed = true;
                 window._pendingRoundConfig = cfg;
                 window.setupPlayers = cfg.players.map(function (p) { return { name: p.name, tee: p.tee, hcp: p.hcp }; });
             }
@@ -11412,7 +11412,10 @@
         const checked = window.RoundConfig.normalize(cfg);
         if (!checked) return false;
         const view = window.roundSetup();
-        view.configure({ tees: playableTees() });
+        // a tee chosen for the whole course stays, also when this plate has none (a hole without it is played from another one, teleportToHole):
+        // else it would be yellow from here to the last plate
+        const here = playableTees();
+        view.configure({ tees: window.RoundSetup.TEE_ORDER.filter(function (t) { return here.indexOf(t) >= 0 || window.setupPlayers.some(function (p) { return p.tee === t; }); }) });
         return view.fill(Object.assign(checked, { players: window.setupPlayers }));
     };
 
@@ -20401,7 +20404,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=10"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
+<script src="osm-batch.js?v=3"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=5"></script>
 <script src="blueprint.js?v=37"></script>
 <script src="backdrop.js?v=21"></script>
