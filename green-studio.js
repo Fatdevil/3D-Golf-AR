@@ -991,6 +991,7 @@
                         hole.greenData.origHeights = snap.origHeights;
                         hole.greenData.origCanvasPixels = snap.origCanvasPixels;
 
+                        window.keepFlagOnGreen(hole);
                         window.applyGreenPipeline(hole, false, true);
                         this.rebuildHandles(hole);
                         if (this.activeTab === 'lutning' || window._globalGreenGridEnabled) {
@@ -1270,6 +1271,7 @@
                     hole.greenData.origHeights = snap.origHeights;
                     hole.greenData.origCanvasPixels = snap.origCanvasPixels;
 
+                    window.keepFlagOnGreen(hole);
                     window.applyGreenPipeline(hole, false, true);
                     this.rebuildHandles(hole);
                     this.updateSlopeArrow(hole);
@@ -1315,6 +1317,7 @@
             hole.greenData.origHeights = snap.origHeights;
             hole.greenData.origCanvasPixels = snap.origCanvasPixels;
 
+            window.keepFlagOnGreen(hole);
             window.applyGreenPipeline(hole, false, true);
             this.rebuildHandles(hole);
             if (this.activeTab === 'lutning' || window._globalGreenGridEnabled) {

@@ -1222,6 +1222,9 @@
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
         S = null;
         root._pause3D = false;
+        // while it fades out its buttons are still there, with no map behind them
+        el.style.pointerEvents = 'none';
+        el.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); }, true);
         if (fade) { el.style.opacity = '0'; el.style.transform = 'scale(1.06)'; setTimeout(function () { el.remove(); }, 380); }
         else el.remove();
     }
@@ -1462,7 +1465,12 @@
         env.others = Array.isArray(env.others) ? { points: env.others, polygons: [] } : (env.others || { points: [], polygons: [] });
         S.baseEnv = env;
         S.terrain = renderTerrain(half);
-        S.keyHandler = function (e) { if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') close(true, true); e.stopImmediatePropagation(); };
+        S.keyHandler = function (e) {
+            // undo / redo work on the course behind the map, which would then show holes that are gone
+            if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+            if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') close(true, true);
+            e.stopImmediatePropagation();
+        };
         window.addEventListener('keydown', S.keyHandler, true);
         canvas.addEventListener('pointerdown', onDown);
         canvas.addEventListener('pointermove', onMove);

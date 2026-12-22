@@ -162,5 +162,34 @@
         return ask(d, true);
     }
 
-    root.DraftGuard = { atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
+    // A link whose course does not exist (missing) or could not be fetched: says so. Opened for editing, this device's own copy of that
+    // very course can be gone on with. Nothing resolves it but a button, each of which leaves the page.
+    async function showLoadError(code, missing, editing) {
+        let local = null;
+        if (editing) { try { local = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { local = null; } }
+        if (!local || !local._fullSave || String(local.edit_code || '').toUpperCase() !== String(code).toUpperCase()) local = null;
+        const doc = root.document, box = doc.createElement('div');
+        box.id = 'course-load-error';
+        box.setAttribute('role', 'alertdialog');
+        box.style.cssText = 'position:fixed; inset:0; z-index:1000000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#0f172a; color:#e2e8f0; font-family:Inter,sans-serif; text-align:center; padding:24px;';
+        const add = function (tag, text, css) { const el = doc.createElement(tag); el.textContent = text; el.style.cssText = css; box.appendChild(el); return el; };
+        const button = function (id, text, first, go) {
+            const b = add('button', text, 'min-height:44px; min-width:260px; padding:0 20px; border-radius:10px; font-weight:800; font-size:15px; cursor:pointer; ' + (first ? 'border:none; background:#0ea5e9; color:#0f172a;' : 'border:1px solid #334155; background:transparent; color:#e2e8f0;'));
+            b.type = 'button'; b.id = id; b.onclick = go;
+            if (first) b.dataset.first = '1';
+        };
+        add('h2', missing ? tr('dg_missing_title', sv() ? 'Banan finns inte' : 'There is no such course') : tr('dg_failed_title', sv() ? 'Banan kunde inte laddas' : 'The course could not be loaded'), 'margin:0; font-size:24px;');
+        add('p', (missing ? tr('dg_missing_text', sv() ? 'Ingen bana har koden {code}. Den kan ha tagits bort, eller så är länken fel.' : 'No course has the code {code}. It may have been deleted, or the link is wrong.')
+            : tr('dg_failed_text', sv() ? 'Banan {code} gick inte att hämta. Kontrollera anslutningen och försök igen.' : 'The course {code} could not be fetched. Check your connection and try again.')).replace('{code}', code), 'margin:0 0 8px; max-width:420px; font-size:15px; line-height:1.5; color:#94a3b8;');
+        if (!missing) button('course-load-retry', tr('dg_retry', sv() ? 'Försök igen' : 'Try again'), true, function () { root.location.reload(); });
+        if (local) button('course-load-local', tr('dg_open_local', sv() ? 'Öppna kopian på den här enheten' : 'Open the copy on this device'), missing, function () { root.location.replace(resumeUrl(local.edit_code)); });
+        button('course-load-back', tr('dg_to_courses', sv() ? 'Till banorna' : 'To the courses'), missing && !local, function () { root.location.href = editing ? 'build.html' : 'courses.html'; });
+        doc.body.appendChild(box);
+        const loader = doc.getElementById('global-loader');
+        if (loader) loader.classList.add('hidden');
+        const first = box.querySelector('[data-first]');
+        if (first) first.focus();
+    }
+
+    root.DraftGuard = { showLoadError: showLoadError, atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
 })(typeof window !== 'undefined' ? window : globalThis);

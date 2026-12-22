@@ -1085,7 +1085,7 @@ function restoreSurfaceFootprint(obj, hole, fallbackPoly, snapCanvasKey) {
         ctx.drawImage(window[snapCanvasKey], obj.bbox.pxMinX, obj.bbox.pxMinY);
         exact = true;
     } else {
-        ctx.fillStyle = getBaseGroundColor(hole);
+        ctx.fillStyle = getBaseGroundColor(hole, region);
         ctx.fill();
     }
     ctx.restore();
@@ -1182,16 +1182,13 @@ function sbHexToRgb(h) {
     return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-function getBaseGroundColor(hole) {
-    if (window._arcadePCtx) {
-        try {
-            let pix = window._arcadePCtx.getImageData(10, 10, 1, 1).data;
-            if (pix[3] === 255) {
-                return '#' + ((1 << 24) + (pix[0] << 16) + (pix[1] << 8) + pix[2]).toString(16).slice(1);
-            }
-        } catch(e) {}
-    }
+// The plain ground to paint where a shape is taken away and no picture of the ground under it is left (a loaded course).
+// poly: the outline that will be filled. The colour is the ground most common just outside it (rough, deep rough, links fescue, waste);
+// where only fairway lies round it (a hand-painted one), the fairway. Without poly: the ground most common on the plate.
+function getBaseGroundColor(hole, poly) {
     let cfg = window.CURRENT_BIOME_CONFIG || {};
+    let found = window._arcadePCtx && window.SurfaceClassifier ? groundAround(poly, cfg) : null;
+    if (found) return found;
     let curHole = hole || (window.courseHoles && window.courseHoles[window.currentHoleIndex]);
     let surr = (curHole && curHole.surroundConfig) || window.surroundConfig;
     if (surr && (surr.N || surr.E || surr.S || surr.W)) {
@@ -1201,6 +1198,35 @@ function getBaseGroundColor(hole) {
     return cfg.fescueColor || cfg.roughColor || '#4c7d32';
 }
 window.getBaseGroundColor = getBaseGroundColor;
+function groundAround(poly, cfg) {
+    const S = window.TERRAIN_SIZE, toPx = function(v) { return Math.floor((v + S / 2) / S * 4096); };
+    let at = [];
+    if (poly && poly.length >= 3) {
+        [1.5, 3, 5].forEach(function(d) {
+            offsetPolygon(poly, d).forEach(function(p) { if (!pointInPolygon(p.x, p.z, poly)) at.push([toPx(p.x), toPx(p.z)]); });
+        });
+    } else {
+        for (let y = 32; y < 4096; y += 64) for (let x = 32; x < 4096; x += 64) at.push([x, y]);
+    }
+    at = at.filter(function(p) { return p[0] >= 0 && p[1] >= 0 && p[0] < 4096 && p[1] < 4096; });
+    if (!at.length) return null;
+    let x0 = 4096, y0 = 4096, x1 = 0, y1 = 0;
+    at.forEach(function(p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    let w = x1 - x0 + 1, d;
+    try { d = window._arcadePCtx.getImageData(x0, y0, w, y1 - y0 + 1).data; } catch (e) { return null; }
+    let n = {};
+    at.forEach(function(p) {
+        let i = ((p[1] - y0) * w + p[0] - x0) * 4, k = window.SurfaceClassifier.classify(d[i], d[i + 1], d[i + 2], cfg);
+        n[k] = (n[k] || 0) + 1;
+    });
+    const most = function(kinds) {
+        let best = null;
+        Object.keys(kinds).forEach(function(k) { if (n[k] && cfg[kinds[k]] && (!best || n[k] > n[best])) best = k; });
+        return best && cfg[kinds[best]];
+    };
+    return most({ 'ROUGH': 'roughColor', 'DEEP ROUGH': 'fescueColor', 'FESCUE': 'linksColor', 'WASTE': 'wasteColor' }) ||
+        most({ 'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'semiColor' });
+}
 
 
 // 1.5. Cleanly erase a bunker's footprint from 2D canvas texture
@@ -1211,7 +1237,7 @@ window.eraseBunkerTexture = function(bd, hole) {
     let densePts = (typeof getDenseBunkerPoints === 'function') ? getDenseBunkerPoints(bd.points) : bd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -2324,7 +2350,7 @@ window.eraseFairwayTexture = function(fd, hole) {
     let densePts = (typeof getDenseFairwayPoints === 'function') ? getDenseFairwayPoints(fd.points) : fd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let semiRoughWidth = fd.semiRoughWidth !== undefined ? fd.semiRoughWidth : 2.0;
     let roughWidth = (fd.roughEnabled !== false) ? (fd.roughWidth !== undefined ? fd.roughWidth : 5.0) : 0;
     let eraseMargin = semiRoughWidth + roughWidth + 0.3;
@@ -2386,7 +2412,7 @@ window.restoreFairwayFootprint = function(fd, hole) {
         fd._footprintRestored = true;
     } else {
         // No snapshot (course reloaded from file): best effort - flat base colour
-        ctx.fillStyle = getBaseGroundColor(hole);
+        ctx.fillStyle = getBaseGroundColor(hole, region);
         ctx.fill();
     }
     ctx.restore();
@@ -3814,7 +3840,7 @@ window.eraseTeeTexture = function(tb, hole) {
     let densePts = teeDensePts(tb);
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -3838,7 +3864,7 @@ function healTeeSurroundings(hole, tb, densePts) {
     if (!tb || !tb.bbox || !window._arcadePCtx) return;
     let cfg = window.CURRENT_BIOME_CONFIG || {};
     let teeHex = cfg.teeColor || '#7cb54c';
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
 
     let [tR, tG, tB] = sbHexToRgb(teeHex);
     let [bR, bG, bB] = sbHexToRgb(baseGroundColor);
@@ -4943,7 +4969,7 @@ window.eraseGreenTexture = function(gd, hole) {
     let densePts = (typeof getDenseGreenPoints === 'function') ? getDenseGreenPoints(gd.points, tension) : gd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -5612,6 +5638,24 @@ window.redrawSmartGreen = function(holeIndex) {
 };
 
 // Scale entire green up or down symmetrically around its centroid
+// The green got a new outline: a flag or pin left outside it is moved straight towards the middle, to a metre and a half inside the edge
+window.keepFlagOnGreen = function(hole) {
+    let gd = hole && hole.greenData;
+    if (!gd || !gd.points || gd.points.length < 3) return;
+    let poly = getDenseGreenPoints(gd.points, gd.tension !== undefined ? gd.tension : 0.5);
+    let c = { x: 0, z: 0 };
+    gd.points.forEach(function(p) { c.x += p.x / gd.points.length; c.z += p.z / gd.points.length; });
+    let inside = function(x, z) { return pointInPolygon(x, z, poly) && distToPolygon(x, z, poly) >= 1.5; };
+    [hole.flag].concat(Object.values(hole.pins || {})).forEach(function(p) {
+        if (!p || p.x === undefined || pointInPolygon(p.x, p.z, poly)) return;
+        for (let t = 0.95; t >= 0; t -= 0.05) {
+            let x = c.x + (p.x - c.x) * t, z = c.z + (p.z - c.z) * t;
+            if (inside(x, z)) { p.x = x; p.z = z; return; }
+        }
+    });
+    if (hole.flagMesh && hole.flag) { hole.flagMesh.position.x = hole.flag.x; hole.flagMesh.position.z = hole.flag.z; }
+};
+
 window.scaleSmartGreen = function(holeIndex, factor) {
     if (holeIndex === undefined) holeIndex = window.currentHoleIndex;
     let hole = window.courseHoles && window.courseHoles[holeIndex];
@@ -5671,6 +5715,7 @@ window.scaleSmartGreen = function(holeIndex, factor) {
     gd.origCanvasPixels = snap.origCanvasPixels;
 
     // 4. Re-apply pipeline with exact same height, slope, contour, mow pattern
+    window.keepFlagOnGreen(hole);
     window.applyGreenPipeline(hole, false, true);
 
     if (window.GreenStudio) window.GreenStudio.sync();

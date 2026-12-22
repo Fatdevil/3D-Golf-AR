@@ -832,7 +832,7 @@ window.plateStartKey = function (biome, mood) {
         try {
             await loadLevelBody();
         } finally {
-            window._courseLoading = false;
+            window._courseLoading = window._courseLoadFailed === true;
         }
         // the course as the server has it (opened with ?edit= / ?course=): nothing to lose by leaving it yet (collection-build.js asks
         // before switching plate only when _serverDirty); a new course or a working copy continued from the device is not on the server
@@ -993,6 +993,7 @@ window.plateStartKey = function (biome, mood) {
         }
 
         let targetCode = courseCode || editCode;
+        let courseMissing = null;   // 'missing': no such course; 'failed': it could not be fetched
 
         if (targetCode) {
             try {
@@ -1147,8 +1148,15 @@ window.plateStartKey = function (biome, mood) {
                     window._loadedPlayCopyOf = (savedStr.theme_data && savedStr.theme_data._playCopy && savedStr.theme_data._playCopyOf) || null;
                 } else {
                     console.error("Course not found!");
+                    courseMissing = data.error === 'Course not found' ? 'missing' : 'failed';
                 }
-            } catch(e) { console.error("Cloud fetch fail:", e); }
+            } catch(e) { console.error("Cloud fetch fail:", e); if (!savedStr) courseMissing = 'failed'; }
+            // never this device's own course in its place: whoever followed the link would play or edit another course without knowing
+            if (courseMissing && window.DraftGuard) {
+                window._courseLoadFailed = true;   // nothing is loaded, so nothing may be saved either
+                await window.DraftGuard.showLoadError(targetCode, courseMissing === 'missing', !!editCode && (autoRun === 'edit_build' || autoRun === 'build'));
+                return;
+            }
         }
         // === LOCAL BRIDGE: Builder saved full course to localStorage ===
         let localSource = params.get('source');
@@ -1261,12 +1269,10 @@ window.plateStartKey = function (biome, mood) {
                         const pal = Object.assign({}, (window.BUILTIN_BIOMES && window.BUILTIN_BIOMES[bid]) || {}, (window.CLOUD_BIOMES && window.CLOUD_BIOMES[bid]) || {});
                         Object.keys(pal).forEach(function (k) { if (/Color$/.test(k) && !td.config[k]) td.config[k] = pal[k]; });
                         if(td.biomeId) {
-                            window.ACTIVE_BIOME = td.biomeId;
-                            if (typeof window.refreshSunLight === 'function') window.refreshSunLight();
+                            // the season's trees, leaves, particles and mountains (the colours are the course's own, below)
+                            window.applyBiomeLook(td.biomeId);
                             let select = document.getElementById('biome-select');
                             if(select) select.value = td.biomeId;
-                            // the season buttons follow the restored world (changeBiome isn't called on this path)
-                            if (typeof window.renderSeasonButtons === 'function') window.renderSeasonButtons();
                         }
                         
                         if (td.enableOrganicNoise !== undefined) {
@@ -1310,9 +1316,9 @@ window.plateStartKey = function (biome, mood) {
                         }
                         
                         // Uppdatera även 4-riktningars horisontfärger så de matchar nya biomet
-                        if (window.updateSurroundColors) {
-                            window.updateSurroundColors();
-                        }
+                        // (colours only: updateSurroundColors would write the page's start setting on the holes, which an older course without a
+                        // surroundConfig of its own then kept instead of its surrounding.preset; restoreSurrounding sets the sides below)
+                        if (window.applySurroundColors) window.applySurroundColors();
                     }
                 }
 
@@ -1324,8 +1330,9 @@ window.plateStartKey = function (biome, mood) {
                     if (typeof arr.theme_data.particleSize === 'number') {
                         window.ParticleEngine.setSize(arr.theme_data.particleSize);
                     }
+                    // drawn again with that intensity and size (the autumn has its leaves instead, see applyBiomeLook)
                     if (arr.theme_data.biomeId) {
-                        window.ParticleEngine.activateBiome(arr.theme_data.biomeId);
+                        window.ParticleEngine.activateBiome(arr.theme_data.biomeId === 'AUTUMN' ? 'DEFAULT' : arr.theme_data.biomeId);
                     }
                     if (arr.theme_data.weatherMode) {
                         window.ParticleEngine.setWeather(arr.theme_data.weatherMode);
@@ -1357,8 +1364,8 @@ window.plateStartKey = function (biome, mood) {
                         let h = courseHoles[i];
                         h.par = hSync.par || 4;
                         if(hSync.panorama) h.panorama = hSync.panorama;
-                        if(hSync.surrounding) h.surrounding = hSync.surrounding;
-                        if(hSync.surroundConfig) h.surroundConfig = hSync.surroundConfig;
+                        h.surrounding = hSync.surrounding || null;
+                        h.surroundConfig = hSync.surroundConfig || null;
                         if(hSync.surroundVeg) h.surroundVeg = hSync.surroundVeg;   // the vegetation in the surroundings (arcade-surround-veg.js)   // the four edges of the plate (restoreSurrounding reads them from the holes)
                         if(hSync.tee) { h.tees.yellow = {x: hSync.tee.x, y: hSync.tee.y, z: hSync.tee.z}; }
                         if(hSync.tees) {

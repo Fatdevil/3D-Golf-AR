@@ -6,6 +6,9 @@
 //   7. the same for overlapping fairways, their paint and their waves, and for a lower one narrowed with the slider
 //   5. the blueprint map keeps clear of the built hole the builder stands on
 //   6. the green's tilt direction and curve survive a reload
+//   8. undo / redo of the ground round the plate      9. Ctrl+Z with the map open      10. the map's buttons while it fades out
+//   11. a hole with only an aim point   12. the flag on a green made smaller   13. autumn after a reload
+//   14. deleting a shape after a reload   15. an older course's sea   16. an unknown course code
 //   npm run smoke:builder-keep
 const http = require('http');
 const fs = require('fs');
@@ -292,6 +295,145 @@ async function keep(browser, base, errors) {
   }
 }
 
+// 8-16: a third course
+async function rest(browser, base, errors) {
+  const c = await openContext(browser, errors), page = c.page;
+  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+  await loaded(page);
+
+  // 8. undo / redo of the ground round the plate; a bunker built before it is left alone by that undo
+  const s = await page.evaluate(async function () {
+    const o = {}, look = function () {
+      return { live: surroundConfig.N, menu: document.getElementById('surr-N').value, hole: (courseHoles[0].surroundConfig || {}).N, sea: surroundMat.userData.oceanSides.value.w, bunkers: courseHoles[0].bunkers.length };
+    };
+    changeHoleTo(0);
+    T.shape('BUNKER', T.round(-150, -200, 8));
+    o.before = look();
+    const el = document.getElementById('surr-N');
+    el.value = 'oceanColor'; el.dispatchEvent(new Event('change'));
+    o.sea = look();
+    performUndo(); o.undone = look();
+    updateSurroundColors(); o.later = look();
+    performRedo(); o.redone = look();
+    performUndo(); performUndo(); o.first = look();
+    performRedo();
+    return o;
+  });
+  const isSea = function (l) { return l.live === 'oceanColor' && l.menu === 'oceanColor' && l.hole === 'oceanColor' && l.sea === 1; };
+  const isLand = function (l) { return l.live === s.before.live && l.menu === s.before.live && l.live !== 'oceanColor' && l.sea === 0; };
+  check('8. the sea chosen in the surroundings panel is one undo step: the scene, the menu and the holes go back together, and stay so', isSea(s.sea) && isLand(s.undone) && s.undone.bunkers === 1 && isLand(s.later) && s.later.hole === s.before.live, JSON.stringify(s));
+  check('8. redone, the sea is back; undone past it, the bunker goes too', isSea(s.redone) && isLand(s.first) && s.first.bunkers === 0, JSON.stringify([s.redone, s.first]));
+
+  // 9. Ctrl+Z / Ctrl+Y with the map open; 10. a button pressed while the map fades out; 11. a hole with only an aim point
+  const b = await page.evaluate(async function () {
+    const o = {}, key = function (code, init) { document.body.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ code: code, key: code.slice(-1).toLowerCase(), bubbles: true, cancelable: true }, init))); };
+    const n = courseHoles[0].bunkers.length;
+    changeHoleTo(1);
+    courseHoles[1].aimPoint = { x: 0, y: 0, z: 0 };
+    courseHoles[1].aimMesh = createAimPointMarker(0, 0, 0, 2);
+    HoleBlueprint.open();
+    const S = HoleBlueprint.state();
+    o.planned = S.holes.slice();
+    for (let i = 0; i < 400 && (S.busy || S.autoFill); i++) await T.wait(100);
+    key('KeyZ', { ctrlKey: true }); key('KeyY', { ctrlKey: true }); key('KeyZ', { metaKey: true });
+    o.kept = courseHoles[0].bunkers.length === n && n === 1;
+    const buttons = Array.from(S.dom.overlay.querySelectorAll('button')), bad = [], onErr = function (e) { bad.push(e.message); };
+    window.addEventListener('error', onErr);
+    key('Escape', { key: 'Escape' });
+    o.closed = !HoleBlueprint.state();
+    buttons.forEach(function (x) { x.click(); });
+    await T.wait(500);
+    window.removeEventListener('error', onErr);
+    o.buttons = buttons.length; o.bad = bad; o.stillClosed = !HoleBlueprint.state();
+    key('KeyZ', { ctrlKey: true });
+    o.undoAfter = courseHoles[0].bunkers.length;
+    performRedo();
+    // the hole is built, and the old aim point is not left standing
+    const old = courseHoles[1].aimMesh;
+    HoleGenerator.generate({ par: 3, seed: 7 });
+    o.built = !!courseHoles[1].greenData; o.oldAim = !!(old && old.parent) || (courseHoles[1].aimPoint && courseHoles[1].aimPoint.x === 0 && courseHoles[1].aimPoint.z === 0);
+    return o;
+  });
+  check('9. Ctrl+Z / Ctrl+Y with the map open leave the course behind it alone, and Ctrl+Z works again after', b.kept && b.undoAfter === 0, JSON.stringify([b.kept, b.undoAfter]));
+  check('10. the buttons do nothing while the map fades out (no error, no new map)', b.closed && b.buttons > 10 && b.bad.length === 0 && b.stillClosed, JSON.stringify([b.buttons, b.bad]));
+  check('11. a hole with only an aim point can be planned and built, and that aim point goes', b.planned.indexOf(1) >= 0 && b.built && !b.oldAim, JSON.stringify([b.planned, b.built, b.oldAim]));
+
+  // 12. the green shrunk with the flag near its edge
+  const g = await page.evaluate(async function () {
+    const h = courseHoles[1], cen = { x: 0, z: 0 }, on = function (p) { const t = T.type(p.x, p.z); return t === 'GREEN' || t === 'FOREGREEN'; };
+    h.greenData.points.forEach(function (p) { cen.x += p.x / h.greenData.points.length; cen.z += p.z / h.greenData.points.length; });
+    const p = h.greenData.points[0];
+    [h.flag, h.pins.easy].forEach(function (f) { f.x = cen.x + (p.x - cen.x) * 0.8; f.z = cen.z + (p.z - cen.z) * 0.8; });
+    const o = { before: on(h.flag) };
+    scaleSmartGreen(1, 0.7); await T.wait(200);
+    o.after = on(h.flag); o.pin = on(h.pins.easy); o.mesh = Math.hypot(h.flagMesh.position.x - h.flag.x, h.flagMesh.position.z - h.flag.z) < 0.01;
+    return o;
+  });
+  check('12. a green made smaller keeps its flag and pins on it', g.before && g.after && g.pin && g.mesh, JSON.stringify(g));
+
+  // 13. autumn, and fairway paint in the plate's corner; saved and opened again
+  await page.evaluate(async function () {
+    changeHoleTo(0);
+    setSeason('AUTUMN');
+    _arcadePCtx.fillStyle = CURRENT_BIOME_CONFIG.fairwayColor; _arcadePCtx.fillRect(0, 0, 60, 60);
+    _biomeDirty = true; invalidateBiomeData(true);
+    await saveLevel();
+  });
+  const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint === BIOME_TREE_TINTS.AUTUMN, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
+  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: 120000 });
+  await loaded(page);
+  const a = await look();
+  check('13. an autumn course opened again has its tree colours and leaves (without the server\'s palettes)', a.biome === 'AUTUMN' && a.tint && a.leaves === true, JSON.stringify(a));
+
+  // 14. deleting after a reload: the ground from beside the shape, not from the plate's corner
+  const d = await page.evaluate(async function () {
+    const o = { corner: T.type(-297, -297), pixels: !!courseHoles[0].bunkers[0].origCanvasPixels, around: T.type(-130, -200), built: T.type(-150, -200) };
+    deleteSmartBunker(0, 0); await T.wait(200);
+    o.after = T.type(-150, -200);
+    return o;
+  });
+  check('14. a bunker deleted after a reload leaves the ground beside it', !d.pixels && d.corner === 'FAIRWAY' && d.built === 'SAND' && d.around === 'ROUGH' && d.after === 'ROUGH', JSON.stringify(d));
+
+  // 15. an older course: the surroundings as a preset, no setting per side
+  await page.evaluate(async function () {
+    const q = await ArcadeStorage.loadFullDraft('quick_draft');
+    q.holes.forEach(function (h) { h.surroundConfig = null; h.surrounding = { preset: 'OCEAN' }; });
+    window._courseLoading = true;   // no save of this page over it
+    await ArcadeStorage.saveFullDraft('quick_draft', q);
+  });
+  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: 120000 });
+  await loaded(page);
+  const l = await page.evaluate(function () { return [surroundConfig.N, surroundConfig.S, document.getElementById('surr-N').value, courseHoles[0].surroundConfig && courseHoles[0].surroundConfig.N]; });
+  check('15. an older course saved with the sea round it opens with the sea', l.every(function (k) { return k === 'oceanColor'; }), JSON.stringify(l));
+
+  // 16. a code the server does not know, and a server that cannot answer: said so, and this device's course is neither shown nor touched
+  let answer = { status: 404, contentType: 'application/json', body: '{"error":"Course not found"}' };
+  await c.ctx.route(/\/api\/courses\/NOPE01$/, function (r) { r.fulfill(answer); });
+  const open = async function (q) {
+    await page.goto(base + '/arcade.html?' + q, { waitUntil: 'load', timeout: 120000 });
+    await page.waitForFunction(function () { return !!document.getElementById('course-load-error') || window._courseLoading === false; }, null);
+    await page.waitForTimeout(1000);
+    return page.evaluate(async function () {
+      const has = function (id) { return !!document.getElementById(id); }, q = await ArcadeStorage.loadFullDraft('quick_draft');
+      const saved = await saveLevel();
+      return { told: (document.querySelector('#course-load-error h2') || {}).textContent || null, retry: has('course-load-retry'), local: has('course-load-local'), shown: courseHoles.some(function (h) { return !!h.greenData; }), saved: !!saved, kept: q.holes.some(function (h) { return !!h.greenData; }) };
+    });
+  };
+  const u = [await open('course=NOPE01'), await open('autorun=edit_build&edit=NOPE01')];
+  answer = { status: 500, contentType: 'application/json', body: '{"error":"Internal Server Error"}' };
+  await page.evaluate(async function () { const q = await ArcadeStorage.loadFullDraft('quick_draft'); q.edit_code = 'NOPE01'; await ArcadeStorage.saveFullDraft('quick_draft', q); });
+  u.push(await open('autorun=edit_build&edit=NOPE01'));
+  const quiet = function (x) { return !x.shown && !x.saved && x.kept; };
+  check('16. an unknown course code says so, and the course on this device is not opened in its place', u[0].told === 'Banan finns inte' && quiet(u[0]) && u[1].told === 'Banan finns inte' && !u[1].local && quiet(u[1]), JSON.stringify(u.slice(0, 2)));
+  check('16. a course that cannot be fetched: try again, or go on with this device\'s copy of that course', u[2].told === 'Banan kunde inte laddas' && u[2].retry && u[2].local && quiet(u[2]), JSON.stringify(u[2]));
+  if (u[2].local) {
+    await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 120000 }), page.click('#course-load-local')]);
+    await loaded(page);
+    const r = await page.evaluate(function () { return { green: !!courseHoles[1].greenData, code: currentEditCode }; });
+    check('16. that copy opens, still for the same course', r.green && r.code === 'NOPE01', JSON.stringify(r));
+  }
+}
+
 (async function () {
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port, errors = [];
@@ -299,8 +441,8 @@ async function keep(browser, base, errors) {
   try {
     browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--ignore-gpu-blocklist'].concat(process.platform === 'linux' ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []) });
   } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  // side by side: two courses in two profiles
-  (await Promise.allSettled([seasons(browser, base, errors), keep(browser, base, errors)])).forEach(function (r) {
+  // side by side: three courses in three profiles
+  (await Promise.allSettled([seasons(browser, base, errors), keep(browser, base, errors), rest(browser, base, errors)])).forEach(function (r) {
     if (r.status === 'rejected') check('the test ran to its end', false, String(r.reason && r.reason.message).slice(0, 400));
   });
   check('no page errors', errors.length === 0, errors.join(' | '));
