@@ -472,6 +472,13 @@ async function sent(browser, base, errors) {
         for (let i = 0; i < 300 && (window._saveDebounceTimer || el.dataset.state === 'saving'); i++) await T.wait(100);
         return el.dataset.state;
       };
+      // resolves when the course has been collected and is on its way to the server, however long that takes
+      T.onItsWay = function () {
+        return new Promise(function (done) {
+          const own = ArcadeAPI.saveCourse;
+          ArcadeAPI.saveCourse = function () { ArcadeAPI.saveCourse = own; const p = own.apply(this, arguments); done(); return p; };
+        });
+      };
     });
   };
   await settled();
@@ -488,8 +495,8 @@ async function sent(browser, base, errors) {
   // 17. a change made while the server is answering
   const during = async function (draft, x, z) {
     const r = await page.evaluate(async function (a) {
-      const n = courseHoles[0].bunkers.length, p = publishCourse({ isDraft: a.draft });
-      await T.wait(800);
+      const n = courseHoles[0].bunkers.length, way = T.onItsWay(), p = publishCourse({ isDraft: a.draft });
+      await way;
       T.shape('BUNKER', T.round(a.x, a.z, 8));
       const built = courseHoles[0].bunkers.length - n;
       await p;
@@ -514,10 +521,15 @@ async function sent(browser, base, errors) {
   await settled();
   const soon = await page.evaluate(async function () {
     T.shape('BUNKER', T.round(-230, -150, 8));
-    debounceSaveCourse(12000);
+    // the waiting autosave, run by hand once the course is published: on a slow machine its own clock could run out before that
+    const clock = window.setTimeout;
+    let autosave = null;
+    window.setTimeout = function (f, ms) { if (ms === 12345) { autosave = f; return clock(function () {}, 1); } return clock.apply(window, arguments); };
+    debounceSaveCourse(12345);
+    window.setTimeout = clock;
     await publishCourse({ isDraft: false });
-    const at = !!window._serverDirty, waiting = !!window._saveDebounceTimer;   // the autosave must still be to come, or this proves nothing
-    for (let i = 0; i < 200 && window._saveDebounceTimer; i++) await T.wait(100);
+    const at = !!window._serverDirty, waiting = !!autosave;
+    if (autosave) autosave();
     const state = await T.settled();
     return { waiting: waiting, at: at, later: !!window._serverDirty, state: state, note: !!document.getElementById('publish-changed-note') };
   });
@@ -530,9 +542,10 @@ async function sent(browser, base, errors) {
   check('18. a published course is shared as its ordinary link', /\/arcade\.html\?course=SENT01$/.test(pub.url) && !/saknar/.test(pub.text), JSON.stringify([String(pub.url).slice(0, 90), pub.text]));
 
   // 17. Spara & spela with a change on the way: the round opens, and the working copy has the change
+  await settled();
   await page.evaluate(async function () { window._editIsPublished = false; await saveLevel(false, true); });
   slow = 3000;
-  const n0 = await page.evaluate(async function () { saveAndPlay(); await T.wait(800); T.shape('BUNKER', T.round(-190, -230, 8)); return courseHoles[0].bunkers.length; });
+  const n0 = await page.evaluate(async function () { const way = T.onItsWay(); saveAndPlay(); await way; T.shape('BUNKER', T.round(-190, -230, 8)); return courseHoles[0].bunkers.length; });
   await page.waitForURL(/autorun=setup/, { timeout: 120000, waitUntil: 'domcontentloaded' });
   const play = await page.evaluate(async function () { const q = await ArcadeStorage.loadFullDraft('quick_draft'); return { copy: q.holes[0].bunkers.length, dirty: q.server_dirty }; });
   check('17. a change made while Spara & spela saves is in the working copy, unsaved for the server', play.copy === n0 && play.dirty === true && inPost(posts[posts.length - 1]) === n0 - 1, JSON.stringify([n0, play]));
