@@ -984,6 +984,8 @@ window.plateStartKey = function (biome, mood) {
 
         // Check for offline shared course in URL hash
         if (window.location.hash && window.location.hash.startsWith('#share=')) {
+            // the first change to the shared course takes the working copy's place on this device: ask when that holds work (draft-guard.js)
+            if (window.DraftGuard) await window.DraftGuard.allowShared();
             let imported = importCourseHash();
             if (imported) {
                 savedStr = imported;

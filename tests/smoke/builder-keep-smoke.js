@@ -9,8 +9,9 @@
 //   8. undo / redo of the ground round the plate      9. Ctrl+Z with the map open      10. the map's buttons while it fades out
 //   11. a hole with only an aim point   12. the flag on a green made smaller   13. autumn after a reload
 //   14. deleting a shape after a reload   15. an older course's sea   16. an unknown course code
-//   npm run smoke:builder-keep              all, three courses side by side
-//   KEEP_PART=1|2|3 (CI: one course on each runner, whose software renderer is slow): 1 = sections 1, 2, 6; 2 = 3, 4, 5, 7; 3 = 8-16
+//   17. a change made while the course is sent   18. share links   19. trees on the zoomed map   20. a dogleg's length
+//   npm run smoke:builder-keep              all, four courses side by side
+//   KEEP_PART=1|2|3 (CI: one course on each runner, whose software renderer is slow): 1 = sections 1, 2, 6; 2 = 3, 4, 5, 7; 3 = 8-16; 4 = 17-20
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -435,6 +436,131 @@ async function rest(browser, base, errors) {
   }
 }
 
+// 17-20: a fourth course, published, shared and planned
+async function sent(browser, base, errors) {
+  const c = await openContext(browser, errors), page = c.page;
+  const posts = [];
+  let slow = 0;
+  await c.ctx.route(/\/api\/courses$/, async function (r) {
+    if (r.request().method() !== 'POST') { r.fulfill({ contentType: 'application/json', body: '[]' }); return; }
+    posts.push(r.request().postDataJSON());
+    await new Promise(function (done) { setTimeout(done, slow); });
+    await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, share_code: 'SENT01', version: posts.length }) }).catch(function () {});
+  });
+  await c.ctx.route(/\/api\/courses\/SENT01$/, function (r) {
+    const p = posts[posts.length - 1];
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify(Object.assign({}, p, { share_code: 'SENT01', holes: p.builder_holes || p.holes, can_edit: true, is_draft: !!p.is_draft })) });
+  });
+  const guard = function () { return page.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null).then(function () { return page.evaluate(function () { return !!document.getElementById('draft-guard'); }); }); };
+  const goto = function (q) { return page.goto(base + '/arcade.html?' + q, { waitUntil: 'domcontentloaded', timeout: 120000 }); };
+  const inPost = function (p) { return (p.builder_holes || p.holes)[0].bunkers.length; };
+  await goto('autorun=new_build&template=blank');
+  await loaded(page);
+  await page.evaluate(async function () {
+    HoleGenerator.generate({ par: 4, seed: 1 });
+    document.getElementById('course-name-input').value = 'Skickad';
+    window._bypassCapture = true;
+    await T.wait(3000);
+  });
+
+  // 20. (first: nothing has been moved yet) the built hole is as long as its plan
+  const len = await page.evaluate(function () {
+    const h = courseHoles[0], t = h.teeBoxes[0].points, tee = { x: 0, z: 0 };
+    t.forEach(function (p) { tee.x += p.x / t.length; tee.z += p.z / t.length; });
+    const g = HoleGenerator.generatePlan({ par: 4, seed: 1 });
+    return { plan: Math.round((g.plan || g).length), shown: CourseMap.holeSummary(0).length, straight: Math.round(Math.hypot(h.flag.x - tee.x, h.flag.z - tee.z)) };
+  });
+  check('20. a built dogleg is as long as its plan said (measured by way of the aim point, not straight)', len.straight < len.plan - 5 && Math.abs(len.shown - len.plan) <= 3, JSON.stringify(len));
+
+  // 17. a change made while the server is answering
+  const during = async function (draft, x, z) {
+    const r = await page.evaluate(async function (a) {
+      const n = courseHoles[0].bunkers.length, p = publishCourse({ isDraft: a.draft });
+      await T.wait(800);
+      T.shape('BUNKER', T.round(a.x, a.z, 8));
+      const built = courseHoles[0].bunkers.length - n;
+      await p; await T.wait(2500);
+      const q = await ArcadeStorage.loadFullDraft('quick_draft');
+      return { built: built, dirty: !!window._serverDirty, state: document.getElementById('save-status-indicator').dataset.state, note: !!document.getElementById('publish-changed-note'), here: courseHoles[0].bunkers.length, copy: q.holes[0].bunkers.length, copyDirty: q.server_dirty };
+    }, { draft: draft, x: x, z: z });
+    r.sent = inPost(posts[posts.length - 1]);
+    return r;
+  };
+  const unsaved = function (r) { return r.built === 1 && r.dirty && r.state === 'local' && r.note && r.copy === r.here && r.copyDirty === true && r.sent === r.here - 1; };
+  slow = 3000;
+  const d1 = await during(true, -230, -230), d2 = await during(false, -230, -190);
+  check('17. a bunker built while the draft is being saved, or the course published, stays unsaved, and it says so', unsaved(d1) && unsaved(d2), JSON.stringify([d1, d2]));
+  await goto('autorun=edit_build&edit=SENT01');
+  const asked = await guard();
+  if (asked) { await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.click('#draft-guard-keep')]); }
+  await loaded(page);
+  const back = await page.evaluate(function () { window._bypassCapture = true; return courseHoles[0].bunkers.length; });
+  check('17. opened from the server after that: it asks first, and the bunker is still there', asked && back === d2.here, JSON.stringify([asked, back, d2.here]));
+  slow = 0;
+  const soon = await page.evaluate(async function () {
+    T.shape('BUNKER', T.round(-230, -150, 8));
+    debounceSaveCourse(12000);
+    await publishCourse({ isDraft: false });
+    const at = !!window._serverDirty, waiting = !!window._saveDebounceTimer;   // the autosave must still be to come, or this proves nothing
+    for (let i = 0; i < 200 && window._saveDebounceTimer; i++) await T.wait(100);
+    await T.wait(1500);
+    return { waiting: waiting, at: at, later: !!window._serverDirty, state: document.getElementById('save-status-indicator').dataset.state, note: !!document.getElementById('publish-changed-note') };
+  });
+  check('17. published right after a change: still published when the autosave has run', soon.waiting && !soon.at && !soon.later && soon.state === 'published' && !soon.note, JSON.stringify(soon));
+
+  // 18. the share link: a published course's ordinary link
+  await page.evaluate(function () { T.copied = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async function (u) { T.copied = u; } } }); });
+  const share = function () { return page.evaluate(async function () { exportCourseURL(); await T.wait(500); return { url: T.copied, text: document.getElementById('share-link-status').textContent }; }); };
+  const pub = await share();
+  check('18. a published course is shared as its ordinary link', /\/arcade\.html\?course=SENT01$/.test(pub.url) && !/saknar/.test(pub.text), JSON.stringify([String(pub.url).slice(0, 90), pub.text]));
+
+  // 17. Spara & spela with a change on the way: the round opens, and the working copy has the change
+  await page.evaluate(async function () { window._editIsPublished = false; await saveLevel(false, true); });
+  slow = 3000;
+  const n0 = await page.evaluate(async function () { saveAndPlay(); await T.wait(800); T.shape('BUNKER', T.round(-190, -230, 8)); return courseHoles[0].bunkers.length; });
+  await page.waitForURL(/autorun=setup/, { timeout: 120000, waitUntil: 'domcontentloaded' });
+  const play = await page.evaluate(async function () { const q = await ArcadeStorage.loadFullDraft('quick_draft'); return { copy: q.holes[0].bunkers.length, dirty: q.server_dirty }; });
+  check('17. a change made while Spara & spela saves is in the working copy, unsaved for the server', play.copy === n0 && play.dirty === true && inPost(posts[posts.length - 1]) === n0 - 1, JSON.stringify([n0, play]));
+  slow = 0;
+
+  // 18. a course that is not published: the link that holds it says what it leaves out; opened over work on this device it asks
+  await goto('autorun=edit_build');
+  await loaded(page);
+  await page.evaluate(function () { T.copied = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async function (u) { T.copied = u; } } }); });
+  const off = await share();
+  check('18. the link of an unpublished course says what it leaves out', /#share=/.test(off.url) && /saknar målad mark/.test(off.text), off.text);
+  const hash = String(off.url).split('#')[1];
+  await goto('v=1#' + hash);
+  const asked1 = await guard();
+  if (asked1) {
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.click('#draft-guard-keep')]);
+    await loaded(page);
+  }
+  const own = await page.evaluate(function () { return { green: !!courseHoles[0].greenData, bunkers: courseHoles[0].bunkers.length, hash: location.hash }; });
+  check('18. a share link over work the server does not have asks first; going on opens that work', asked1 && own.green && own.bunkers === n0 && !own.hash, JSON.stringify([asked1, own]));
+  await goto('v=2#' + hash);
+  if (await guard()) await page.click('#draft-guard-drop');
+  await loaded(page);
+  const theirs = await page.evaluate(function () { return { flag: !!courseHoles[0].flag, green: !!courseHoles[0].greenData }; });
+  await goto('v=3#' + hash);
+  const asked2 = await guard();
+  check('18. thrown away: the shared course opens, and is not asked about again', theirs.flag && !theirs.green && !asked2, JSON.stringify([theirs, asked2]));
+  await loaded(page);
+
+  // 19. a tree on the blueprint map grows with the map
+  const tree = await page.evaluate(async function () {
+    changeHoleTo(1);
+    HoleBlueprint.open();
+    const S = HoleBlueprint.state(), ctx = S.canvas.getContext('2d'), arc = ctx.arc;
+    for (let i = 0; i < 400 && (S.busy || S.autoFill); i++) await T.wait(100);
+    S.baseEnv.objects = [{ x: 0, z: 0, r: 6 }];
+    const first = function (f) { let r = null; ctx.arc = function (x, y, q) { if (r === null && Math.abs(x - S.zoom.px(0)) < 0.01 && Math.abs(y - S.zoom.pz(0)) < 0.01) r = q; return arc.apply(this, arguments); }; f(); ctx.arc = arc; return r; };
+    const one = first(function () { S.zoom.zoomBy(1); }), four = first(function () { S.zoom.zoomBy(4); });
+    return { one: one, four: four, metres: 6 * S.zoom.m() };
+  });
+  check('19. a tree on the blueprint map keeps its size in metres when the map is zoomed', tree.one > 0 && Math.abs(tree.four - tree.one * 4) < 0.1 && Math.abs(tree.four - tree.metres) < 0.1, JSON.stringify(tree));
+}
+
 (async function () {
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port, errors = [];
@@ -442,9 +568,9 @@ async function rest(browser, base, errors) {
   try {
     browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--ignore-gpu-blocklist'].concat(process.platform === 'linux' ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []) });
   } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  // three courses in three profiles, side by side; a finished one is closed, so it does not go on drawing while the others work
-  const parts = [seasons, keep, rest].filter(function (p, i) { return !process.env.KEEP_PART || +process.env.KEEP_PART === i + 1; });
-  if (!parts.length) { console.error('KEEP_PART is 1, 2 or 3'); process.exit(2); }
+  // four courses in four profiles, side by side; a finished one is closed, so it does not go on drawing while the others work
+  const parts = [seasons, keep, rest, sent].filter(function (p, i) { return !process.env.KEEP_PART || +process.env.KEEP_PART === i + 1; });
+  if (!parts.length) { console.error('KEEP_PART is 1, 2, 3 or 4'); process.exit(2); }
   await Promise.all(parts.map(async function (part) {
     const own = [], mine = { newContext: async function (o) { const c = await browser.newContext(o); own.push(c); return c; } };
     try { await part(mine, base, errors); } catch (e) { check('the test ran to its end', false, String(e && e.message).slice(0, 400)); }

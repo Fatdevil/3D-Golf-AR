@@ -120,7 +120,7 @@
         }
         const now = state();
         if (stopped || !now) {   // stopped during the publish: this plate is in, the rest waits
-            root.hasUnsavedChanges = false; root._serverDirty = false;
+            root.hasUnsavedChanges = false;   // _serverDirty is publishCourse's to say: something may have been changed while it was sending
             return show('Stoppat. ' + label[0].toUpperCase() + label.slice(1) + ' publicerades och ligger på sin plats i banan. Fortsätt med resten från sidan Riktiga banor.', true);
         }
         if (failed.length) { now.warnings = (now.warnings || []).concat(['hål ' + (slot + 1) + ': ' + failed.join(', ')]); save(now); }
