@@ -9,7 +9,8 @@
 //   8. undo / redo of the ground round the plate      9. Ctrl+Z with the map open      10. the map's buttons while it fades out
 //   11. a hole with only an aim point   12. the flag on a green made smaller   13. autumn after a reload
 //   14. deleting a shape after a reload   15. an older course's sea   16. an unknown course code
-//   npm run smoke:builder-keep
+//   npm run smoke:builder-keep              all, three courses side by side
+//   KEEP_PART=1|2|3 (CI: one course on each runner, whose software renderer is slow): 1 = sections 1, 2, 6; 2 = 3, 4, 5, 7; 3 = 8-16
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -104,7 +105,7 @@ async function loaded(page) {
 // 1, 2, 5, 6: one course
 async function seasons(browser, base, errors) {
   const page = (await openContext(browser, errors)).page;
-  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   // 2. shapes built in autumn, deleted in summer (first, while the plate is empty)
   const d = await page.evaluate(async function () {
@@ -186,7 +187,7 @@ async function seasons(browser, base, errors) {
     await saveLevel();
   });
   const before = await page.evaluate(angle);
-  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const after = await page.evaluate(angle);
   check('6. the green tilts the same way after a reload (compass, not the flag), with the same curve', before.source === 'compass' && JSON.stringify(before) === JSON.stringify(after), JSON.stringify(before) + ' -> ' + JSON.stringify(after));
@@ -195,7 +196,7 @@ async function seasons(browser, base, errors) {
 // 3, 4: another course
 async function keep(browser, base, errors) {
   const c = await openContext(browser, errors), page = c.page;
-  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const o = await page.evaluate(async function () {
     const r = {}, two = async function (x, z) {
@@ -272,21 +273,21 @@ async function keep(browser, base, errors) {
   const url = base + '/arcade.html?autorun=edit_build&edit=KEEP01';
   const guard = function () { return page.waitForFunction(function () { return !!document.getElementById('draft-guard') || window._courseLoading === false; }, null).then(function () { return page.evaluate(function () { return !!document.getElementById('draft-guard'); }); }); };
   const state = function () { return page.evaluate(function () { return { bunkers: courseHoles[0].bunkers.length, code: currentEditCode, dirty: !!window._serverDirty, published: !!window._editIsPublished }; }); };
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
   const asked0 = await guard();
   await loaded(page);
   await page.evaluate(async function () { await saveLevel(false, true); });
   check('3. a course without changes on this device opens without a question', !asked0, JSON.stringify(await state()));
   await page.evaluate(async function () { changeHoleTo(0); T.shape('BUNKER', T.round(150, 200, 8)); await saveLevel(); });
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
   const asked = await guard();
   check('3. opened again over changes the server does not have: it asks first', asked);
   if (asked) {
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 120000 }), page.click('#draft-guard-keep')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.click('#draft-guard-keep')]);
     await loaded(page);
     let s = await state();
     check('3. going on: the changes are there, still for the same published course, not on the server yet', s.bunkers === 2 && s.code === 'KEEP01' && s.dirty && s.published, JSON.stringify(s));
-    await page.goto(url, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await guard();
     await page.click('#draft-guard-drop');
     await loaded(page);
@@ -298,7 +299,7 @@ async function keep(browser, base, errors) {
 // 8-16: a third course
 async function rest(browser, base, errors) {
   const c = await openContext(browser, errors), page = c.page;
-  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
 
   // 8. undo / redo of the ground round the plate; a bunker built before it is left alone by that undo
@@ -380,7 +381,7 @@ async function rest(browser, base, errors) {
     await saveLevel();
   });
   const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint === BIOME_TREE_TINTS.AUTUMN, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
-  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const a = await look();
   check('13. an autumn course opened again has its tree colours and leaves (without the server\'s palettes)', a.biome === 'AUTUMN' && a.tint && a.leaves === true, JSON.stringify(a));
@@ -401,7 +402,7 @@ async function rest(browser, base, errors) {
     window._courseLoading = true;   // no save of this page over it
     await ArcadeStorage.saveFullDraft('quick_draft', q);
   });
-  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: 120000 });
+  await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const l = await page.evaluate(function () { return [surroundConfig.N, surroundConfig.S, document.getElementById('surr-N').value, courseHoles[0].surroundConfig && courseHoles[0].surroundConfig.N]; });
   check('15. an older course saved with the sea round it opens with the sea', l.every(function (k) { return k === 'oceanColor'; }), JSON.stringify(l));
@@ -410,7 +411,7 @@ async function rest(browser, base, errors) {
   let answer = { status: 404, contentType: 'application/json', body: '{"error":"Course not found"}' };
   await c.ctx.route(/\/api\/courses\/NOPE01$/, function (r) { r.fulfill(answer); });
   const open = async function (q) {
-    await page.goto(base + '/arcade.html?' + q, { waitUntil: 'load', timeout: 120000 });
+    await page.goto(base + '/arcade.html?' + q, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(function () { return !!document.getElementById('course-load-error') || window._courseLoading === false; }, null);
     await page.waitForTimeout(1000);
     return page.evaluate(async function () {
@@ -427,7 +428,7 @@ async function rest(browser, base, errors) {
   check('16. an unknown course code says so, and the course on this device is not opened in its place', u[0].told === 'Banan finns inte' && quiet(u[0]) && u[1].told === 'Banan finns inte' && !u[1].local && quiet(u[1]), JSON.stringify(u.slice(0, 2)));
   check('16. a course that cannot be fetched: try again, or go on with this device\'s copy of that course', u[2].told === 'Banan kunde inte laddas' && u[2].retry && u[2].local && quiet(u[2]), JSON.stringify(u[2]));
   if (u[2].local) {
-    await Promise.all([page.waitForNavigation({ waitUntil: 'load', timeout: 120000 }), page.click('#course-load-local')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.click('#course-load-local')]);
     await loaded(page);
     const r = await page.evaluate(function () { return { green: !!courseHoles[1].greenData, code: currentEditCode }; });
     check('16. that copy opens, still for the same course', r.green && r.code === 'NOPE01', JSON.stringify(r));
@@ -441,10 +442,14 @@ async function rest(browser, base, errors) {
   try {
     browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--ignore-gpu-blocklist'].concat(process.platform === 'linux' ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] : []) });
   } catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  // side by side: three courses in three profiles
-  (await Promise.allSettled([seasons(browser, base, errors), keep(browser, base, errors), rest(browser, base, errors)])).forEach(function (r) {
-    if (r.status === 'rejected') check('the test ran to its end', false, String(r.reason && r.reason.message).slice(0, 400));
-  });
+  // three courses in three profiles, side by side; a finished one is closed, so it does not go on drawing while the others work
+  const parts = [seasons, keep, rest].filter(function (p, i) { return !process.env.KEEP_PART || +process.env.KEEP_PART === i + 1; });
+  if (!parts.length) { console.error('KEEP_PART is 1, 2 or 3'); process.exit(2); }
+  await Promise.all(parts.map(async function (part) {
+    const own = [], mine = { newContext: async function (o) { const c = await browser.newContext(o); own.push(c); return c; } };
+    try { await part(mine, base, errors); } catch (e) { check('the test ran to its end', false, String(e && e.message).slice(0, 400)); }
+    for (const c of own) await c.close();
+  }));
   check('no page errors', errors.length === 0, errors.join(' | '));
   await browser.close();
   srv.close();
