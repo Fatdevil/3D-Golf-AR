@@ -826,7 +826,7 @@
                     if (insertIdx !== -1) {
                         if (window.insertWouldCross(pts, insertIdx, lastHitPoint.x, lastHitPoint.z)) { window.warnSelfCrossing(); return true; }
                         window.saveUndoState();
-                        window.restoreBunkerBase(hole, true, activeBd);
+                        window.relayBunkers(hole, window.liftBunkers(hole, activeBd));
 
                         let newPt = { x: lastHitPoint.x, y: lastHitPoint.y || 0, z: lastHitPoint.z };
                         pts.splice(insertIdx, 0, newPt);
@@ -1050,7 +1050,7 @@
 
                     // Restore base and re-capture snapshot using original pre-drag points
                     let oldBd = { ...activeBd, points: (this.dragStartPoints || activeBd.points) };
-                    window.restoreBunkerBase(hole, true, oldBd);
+                    window.relayBunkers(hole, window.liftBunkers(hole, activeBd, oldBd));
                     this.dragStartPoints = null;
 
                     let snap = window.captureBunkerSnapshot(hole, activeBd.points, 15);
@@ -1138,7 +1138,7 @@
                 return false;
             }
             window.saveUndoState();
-            window.restoreBunkerBase(hole, true, activeBd);
+            window.relayBunkers(hole, window.liftBunkers(hole, activeBd));
             activeBd.points.splice(handleIdx, 1);
             let snap = window.captureBunkerSnapshot(hole, activeBd.points, 15);
             activeBd.bbox = snap.bbox;
