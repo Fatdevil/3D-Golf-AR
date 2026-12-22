@@ -1,7 +1,8 @@
 /*
- * A thing that falls to pieces (breakable.js) with the aeroplane from Blender (breakables/toon-plane.glb): the pieces fill the whole plane,
+ * A thing that falls to pieces (breakable.js) with the toys from Blender (breakables/toon-*.glb): the pieces fill the whole plane,
  * a wing that is hit comes off and the rest falls and goes to pieces on the ground, a hit in the body breaks everything, a harder hit throws
- * farther, every piece comes to rest on the ground, and the plane can be made whole again. Run: node tests/test_breakable.js
+ * farther, every piece comes to rest on the ground, and the plane can be made
+ * whole again; the helicopter loses its rotor or its tail, the airship its basket. Run: node tests/test_breakable.js
  */
 const fs = require('fs');
 const path = require('path');
@@ -20,7 +21,7 @@ const file = path.join(__dirname, '..', 'breakables', 'toon-plane.glb'), buf = f
 B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => {
   const parts = {};
   model.pieces.forEach(p => { parts[p.part] = (parts[p.part] || 0) + 1; });
-  check('filen: hela planet, propellern och 45 bitar i 12 delar, under 0,5 MB', !!model.whole && !!model.prop && model.pieces.length === 45 && Object.keys(parts).length === 12 && buf.length < 500000, parts);
+  check('filen: hela planet, propellern och 45 bitar i 12 delar, under 0,5 MB', !!model.whole && model.spins.length === 1 && model.spins[0].part === 'prop' && model.spins[0].axis === 'x' && model.pieces.length === 45 && Object.keys(parts).length === 12 && buf.length < 500000, parts);
   const box = new THREE.Box3(), v = V(0, 0, 0);
   model.pieces.forEach(p => { if (p.part !== 'prop') p.pts.forEach(q => box.expandByPoint(v.copy(q).add(p.at))); });
   model.whole.computeBoundingBox();
@@ -33,7 +34,7 @@ B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => 
 
   let b = make(5);
   b.update(0.1);
-  check('orört: bara det hela planet ritas, och propellern snurrar', b.state === 'whole' && b.whole.visible && b.prop.rotation.x > 1 && b.pieces.every(p => !p.mesh.visible));
+  check('orört: bara det hela planet ritas, och propellern snurrar', b.state === 'whole' && b.whole.visible && b.spins[0].mesh.rotation.x > 1 && b.pieces.every(p => !p.mesh.visible));
   let r = b.hit(at(b, 'wingL'), V(0, 10, -40));
   check('träff i vingen: bara vingens sex bitar lossnar, resten är ett vrak i luften', r.part === 'wingL' && !r.all && r.pieces === 6 && b.state === 'falling' && b.pieces.filter(p => p.loose).every(p => p.def.part === 'wingL') && b.pieces.every(p => p.mesh.visible) && !b.whole.visible, r);
   let hitGround = null;
@@ -45,7 +46,7 @@ B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => 
   check('bitarna stannar i närheten (inom 40 m)', far < 40, far);
   check('en träff till efteråt gör inget', b.hit(V(0, 0, 0), V(0, 0, -40)) === null);
   b.reset();
-  check('nytt plan: helt igen', b.state === 'whole' && b.whole.visible && b.prop.visible && b.pieces.every(p => !p.loose && !p.mesh.visible && p.mesh.parent === b.body && p.mesh.position.distanceTo(p.def.at) < 1e-9));
+  check('nytt plan: helt igen', b.state === 'whole' && b.whole.visible && b.spins[0].mesh.visible && b.pieces.every(p => !p.loose && !p.mesh.visible && p.mesh.parent === b.body && p.mesh.position.distanceTo(p.def.at) < 1e-9));
 
   b = make(6); r = b.hit(at(b, 'cowl'), V(0, 0, -40));
   check('träff i kåpan: propellern följer med, motorn sitter kvar i vraket', r.part === 'cowl' && r.pieces === 10 && b.pieces.filter(p => p.def.part === 'engine').every(p => !p.loose), r);
@@ -61,6 +62,26 @@ B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => 
   for (let k = 1; k <= 12; k++) { const c = make(100 + k), names = Object.keys(parts); c.hit(at(c, names[k % names.length]), V(k - 6, 5, -20 - 5 * k)); run(c, 25); if (c.resting && c.pieces.every(p => isFinite(p.mesh.position.x) && Math.abs(low(p)) < 0.03)) still++; }
   check('tolv olika träffar: alla bitar kommer till ro på marken varje gång', still === 12, still);
 
+  // the other toys: the helicopter and the airship
+  const other = (name, done) => { const f = fs.readFileSync(path.join(__dirname, '..', 'breakables', name + '.glb')); B.parse(f.buffer.slice(f.byteOffset, f.byteOffset + f.length), m => done(m, f.length), e => { check(name + ' går att läsa', false, e && e.message); end(); }); };
+  const fit = m => { const a = new THREE.Box3(), spin = m.spins.map(q => q.part); m.pieces.forEach(p => { if (spin.indexOf(p.part) < 0) p.pts.forEach(q => a.expandByPoint(v.copy(q).add(p.at))); }); m.whole.computeBoundingBox(); return a.min.distanceTo(m.whole.boundingBox.min) < 0.01 && a.max.distanceTo(m.whole.boundingBox.max) < 0.01; };
+  const hits = (m, part, seed) => { const c = new B.Copy(m, { random: seeded(seed) }); c.place(V(0, 12, 0)); c.update(0.07); const l = m.pieces.filter(p => p.part === part), q = c.hit(l[l.length - 1].at.clone().add(c.body.position), V(0, 4, -30)), lost = c.pieces.filter(p => p.loose).map(p => p.def.part), wreck = c.state, w = c.w.clone(); run(c, 30); return { q: q, lost: Array.from(new Set(lost)).sort().join(), wreck: wreck, w: w, rest: c.resting && c.pieces.every(p => Math.abs(low(p)) < 0.03) }; };
+  other('toon-helicopter', (m, size) => {
+    const by = {}; m.spins.forEach(q => { by[q.part] = q.axis; });
+    check('helikoptern: 34 bitar där de hör hemma, rotorn snurrar kring y och stjärtrotorn kring z, under 0,5 MB', m.pieces.length === 34 && fit(m) && by.rotor === 'y' && by.tailrotor === 'z' && size < 500000, { n: m.pieces.length, by: by, size: size });
+    const a = hits(m, 'rotor', 3), c = hits(m, 'boom', 4), d = hits(m, 'body', 5);
+    check('träff i rotorn: bara den flyger av, resten störtar och slås sönder', a.lost === 'rotor' && a.q.pieces === 9 && a.wreck === 'falling' && a.rest, a);
+    check('träff i stjärtbommen: allt på den följer med, och vraket snurrar', c.lost === 'boom,fin,tailL,tailR,tailrotor' && Math.abs(c.w.y) > 5 && c.rest, c);
+    check('träff i kabinen: allt går i bitar', d.q.all && d.wreck === 'broken' && d.rest, d);
+    other('toon-airship', (n, bytes) => {
+      check('luftskeppet: 28 bitar där de hör hemma, under 0,5 MB', n.pieces.length === 28 && fit(n) && n.spins.length === 1 && bytes < 500000, { n: n.pieces.length, size: bytes });
+      const e = hits(n, 'gondola', 6), g = hits(n, 'body', 7);
+      check('träff i korgen: den och propellern lossnar; i skrovet: allt', e.lost === 'gondola,prop' && e.wreck === 'falling' && e.rest && g.q.all && g.rest, { e: e, g: g });
+      end();
+    });
+  });
+}, e => { console.log('❌ FAIL  the file could not be read: ' + (e && e.message)); process.exit(1); });
+function end() {
   console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
   process.exit(failed ? 1 : 0);
-}, e => { console.log('❌ FAIL  the file could not be read: ' + (e && e.message)); process.exit(1); });
+}

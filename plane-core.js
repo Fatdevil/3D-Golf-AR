@@ -1,43 +1,65 @@
 // ================================================================
 //  FLYGJAKTEN / PLANE HUNT (window.PlaneCore) — the rules of the fourth kids' party game, no page needed.
 //
-//  A toy aeroplane hangs in the air over the range. Hit it with the ball while the ball flies and it goes to pieces (breakable.js): 3 points
-//  in the body (the body, the engine, the canopy, the propeller), 2 in a wing, the tail or a wheel, 1 for a ball that goes close by. Five
-//  shots each, taking turns; most points wins. Each player has their own planes at their own level: one that was hit is followed by the next
-//  of the level's five, one that was missed stays, so that the next shot can be corrected. Alone: for up to three stars.
+//  Three toys hang in the air over the range at the same time, and go to pieces when the ball hits them (breakable.js): an airship, near and
+//  large (1 point), an aeroplane (2, and 3 in the body: the body, the engine, the canopy, the propeller), and a helicopter, farthest away
+//  and smallest to the eye (4, and 5 in the rotor). The player picks a safe shot or a hard one. Five shots each, taking turns; most points
+//  wins. The players at one level share its three toys, so a helicopter that is taken is gone for the others; a toy that was hit is followed
+//  by the next of its kind, one that was missed stays. Each level has its own three. Alone: for up to three stars.
 //
-//  The planes hang where the game's own shots pass (measured on the range: the swing meter's plan for `aim` metres is `up` metres high after
-//  `dist` metres), so that the club and the power it suggests go through them, and at heights that a launch monitor player reaches with one
-//  club or another. They are larger the farther away they are.
+//  The toys hang where the game's own shots pass (measured on the range: the swing meter's plan for `aim` metres is `up` metres high after
+//  `dist` metres), so that the club and the power it suggests go through them, and in three directions, a kind in each (the round's id says
+//  which), so that none hangs in the way of another.
 //
-//  What a shot did is worked out before the ball flies, from its whole path (plane-play.js); here it is only { part, d } or a miss. Turns
-//  and tokens as in Ballongjakt (balloon-core.js): exactly one result per finished shot, by the shot's token. Tested in tests/test_plane_game.js.
+//  What a shot did is worked out before the ball flies, from its whole path (plane-play.js); here it is only { target, part }, or a miss.
+//  Turns and tokens as in Ballongjakt (balloon-core.js): exactly one result per finished shot, by the shot's token. Tested in
+//  tests/test_plane_game.js.
 // ================================================================
 (function (root) {
     'use strict';
 
-    // dist: metres from the tee along the ground, side: degrees to the right, up: metres over the tee, aim: where the shot through it comes down
+    const KINDS = ['ship', 'plane', 'heli'];
+    // points for the parts named in best, and for any other part
+    const TOYS = {
+        ship:  { file: 'toon-airship', points: 1, bestPoints: 1, best: [] },
+        plane: { file: 'toon-plane', points: 2, bestPoints: 3, best: ['body', 'cowl', 'canopy', 'prop', 'engine'] },
+        heli:  { file: 'toon-helicopter', points: 4, bestPoints: 5, best: ['rotor'] }
+    };
+    // scale: of the model (they are 11, 9 and 8 m across as they are made); spots: [dist, up, aim]: metres from the tee along the ground, metres
+    // over the tee, and where the shot through it comes down. Each kind has three places, taken in turn
     const LEVELS = {
-        near:   { scale: 1.2, spots: [{ dist: 15, side: 0, up: 4.5, aim: 25 }, { dist: 20, side: -10, up: 4.8, aim: 30 }, { dist: 28, side: 9, up: 7.8, aim: 40 }, { dist: 24, side: -5, up: 3.8, aim: 30 }, { dist: 32, side: 6, up: 6.2, aim: 40 }] },
-        middle: { scale: 1.9, spots: [{ dist: 35, side: 0, up: 10.7, aim: 50 }, { dist: 40, side: 9, up: 8.6, aim: 50 }, { dist: 48, side: -8, up: 11.7, aim: 60 }, { dist: 54, side: 5, up: 7.5, aim: 60 }, { dist: 60, side: -5, up: 13.1, aim: 75 }] },
-        far:    { scale: 2.8, spots: [{ dist: 72, side: 0, up: 18.6, aim: 90 }, { dist: 81, side: -7, up: 11.7, aim: 90 }, { dist: 88, side: 7, up: 19.3, aim: 110 }, { dist: 99, side: -4, up: 12, aim: 110 }, { dist: 117, side: 5, up: 10.3, aim: 130 }] }
+        near:   { scale: { ship: 0.7, plane: 0.75, heli: 0.6 }, spots: { ship: [[18, 4.1, 25], [15, 4.5, 25], [21, 4.8, 30]], plane: [[24, 8.6, 40], [28, 7.8, 40], [25, 11.4, 50]], heli: [[35, 10.7, 50], [32, 6.2, 40], [40, 8.6, 50]] } },
+        middle: { scale: { ship: 1.3, plane: 1.25, heli: 1.1 }, spots: { ship: [[40, 8.6, 50], [35, 10.7, 50], [42, 14.2, 60]], plane: [[48, 11.7, 60], [54, 7.5, 60], [53, 16.1, 75]], heli: [[60, 13.1, 75], [72, 18.6, 90], [68, 8, 75]] } },
+        far:    { scale: { ship: 2.4, plane: 2.2, heli: 1.85 }, spots: { ship: [[72, 18.6, 90], [81, 11.7, 90], [77, 23, 110]], plane: [[88, 19.3, 110], [99, 12, 110], [91, 20, 130]], heli: [[104, 16.9, 130], [117, 10.3, 130], [110, 14, 130]] } }
     };
     const LEVEL_KEYS = ['near', 'middle', 'far'];
     const SHOTS_PER_PLAYER = 5, MAX_PLAYERS = 4;
-    const BODY = ['body', 'cowl', 'canopy', 'prop', 'engine'], POINTS = { body: 3, other: 2, close: 1 };
-    // how near a piece the middle of the ball has to come, in metres of a plane at scale 1: to hit it, and to have gone close by
-    const HIT = 0.5, CLOSE = 2.2;
-    const STAR_POINTS = { near: [4, 7, 11], middle: [3, 7, 10], far: [3, 6, 9] };   // alone: one, two, three stars, of 15
+    const SIDE = 16, SHIFT = [0, -1.5, 1.5];   // degrees between the three directions, and how a place differs from the one before
+    // how near a piece the middle of the ball has to come, in metres of a toy at scale 1: to hit it, and to have gone close by
+    const HIT = 0.75, CLOSE = 2.6;
+    const STAR_POINTS = { near: [2, 6, 11], middle: [2, 6, 11], far: [2, 6, 10] };   // alone: one, two, three stars, of 25
 
-    // a level's plane number k (they start over after the fifth): where it hangs, in the range frame, and the ground point to aim at
-    function spot(level, k) {
-        const L = LEVELS[level], s = L.spots[k % L.spots.length], a = s.side * Math.PI / 180;
-        return { along: s.dist * Math.cos(a), across: s.dist * Math.sin(a), up: s.up, dist: s.dist, scale: L.scale, aimAlong: s.aim * Math.cos(a), aimAcross: s.aim * Math.sin(a) };
+    // which way each kind hangs at a level in this round: -1, 0 and 1 (left, middle, right), a kind in each
+    function sides(id, level) {
+        let h = 2166136261;
+        (id + level).split('').forEach(function (c) { h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; });
+        h = (h ^ (h >>> 13)) >>> 0;
+        const free = [-1, 0, 1], out = {};
+        KINDS.forEach(function (k) { out[k] = free.splice(h % free.length, 1)[0]; h = Math.floor(h / 7); });
+        return out;
     }
-    // the part that a shot reached, from how near it came to it: 'hit', 'close' or null
+    // where a kind's toy number n hangs (they start over after the third), in the range frame, and the ground point to aim at
+    function place(level, kind, n, side) {
+        const L = LEVELS[level], q = L.spots[kind][n % L.spots[kind].length], a = (side * SIDE + SHIFT[n % 3]) * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+        return { kind: kind, along: q[0] * c, across: q[0] * s, up: q[1], dist: q[0], scale: L.scale[kind], aimAlong: q[2] * c, aimAcross: q[2] * s };
+    }
+    // the toy of that kind that is up now at a level
+    function spot(state, level, kind) { return place(level, kind, state.air[level][kind], sides(state.id, level)[kind]); }
+    // what a shot did, from how near it came to a toy: 'hit', 'close' or null
     function reach(d, scale) { return typeof d === 'number' && d <= HIT * scale ? 'hit' : typeof d === 'number' && d <= CLOSE * scale ? 'close' : null; }
+    function pointsFor(kind, part) { const t = TOYS[kind]; return !t ? 0 : t.best.indexOf(part) >= 0 ? t.bestPoints : t.points; }
 
-    // Which way a ball missed, from where it was (range frame a, and metres over the tee) when it had come as far out as the plane s (spot)
+    // Which way a ball missed, from where it was (range frame a, and metres over the tee) when it had come as far out as the toy s (spot)
     function wrong(a, up, s) {
         const turn = Math.atan2(a.across, a.along) - Math.atan2(s.across, s.along), side = Math.sin(turn) * s.dist, high = up - s.up;
         return Math.abs(high) >= Math.abs(side) ? (high > 0 ? 'high' : 'low') : (side > 0 ? 'right' : 'left');
@@ -46,31 +68,39 @@
     // A new round: 1-4 players, each { level }. first: the slot that hits first (a rematch lets the next player begin)
     function newRound(players, id, first) {
         const list = (Array.isArray(players) ? players : []).slice(0, MAX_PLAYERS).map(function (p, i) {
-            return { slot: i, level: p && LEVELS[p.level] ? p.level : 'near', plane: 0, points: 0, hits: 0, shots: [] };
+            return { slot: i, level: p && LEVELS[p.level] ? p.level : 'near', points: 0, hits: 0, shots: [] };
         });
         if (!list.length) return null;
-        return { id: String(id || ('f' + Date.now().toString(36))), players: list, shotsPerPlayer: SHOTS_PER_PLAYER, first: Math.max(0, Math.floor(first) || 0) % list.length, taken: 0, done: false };
+        const air = {};   // how many of each kind have been shot down, at each level
+        LEVEL_KEYS.forEach(function (l) { air[l] = { ship: 0, plane: 0, heli: 0 }; });
+        return { id: String(id || ('f' + Date.now().toString(36))), players: list, air: air, shotsPerPlayer: SHOTS_PER_PLAYER, first: Math.max(0, Math.floor(first) || 0) % list.length, taken: 0, done: false };
     }
     function turn(state) { return !state || state.done ? null : (state.taken + state.first) % state.players.length; }
     function token(state) { return !state || state.done ? null : state.id + ':' + state.taken; }
 
-    // The finished shot started with `tok` did `what`: { kind: 'hit', part }, { kind: 'close' } or anything else for a miss. Gives
+    // The finished shot started with `tok` did `what`: { kind: 'hit', target, part }, { kind: 'close', target } or anything else
+    // for a miss (a ball close by gives no points, but is told). Gives
     // { state, result } with the new state, or null (another turn's shot, or after the round: no result, the turn stays)
     function applyShot(state, tok, what) {
         if (!state || state.done || !tok || tok !== token(state)) return null;
-        const pi = turn(state), hit = !!(what && what.kind === 'hit' && what.part), close = !!(what && what.kind === 'close');
-        const points = hit ? (BODY.indexOf(what.part) >= 0 ? POINTS.body : POINTS.other) : close ? POINTS.close : 0;
+        const pi = turn(state), of = what && TOYS[what.target] ? what.target : null, hit = !!(of && what.kind === 'hit' && what.part), close = !!(of && what.kind === 'close');
+        const points = hit ? pointsFor(of, what.part) : 0, kind = hit ? 'hit' : close ? 'close' : 'miss';
         const s = Object.assign({}, state, { players: state.players.map(function (p) { return Object.assign({}, p, { shots: p.shots.slice() }); }) }), p = s.players[pi];
-        p.shots.push({ plane: p.plane, kind: hit ? 'hit' : close ? 'close' : 'miss', part: hit ? what.part : null, points: points });
+        p.shots.push({ kind: kind, target: hit || close ? of : null, part: hit ? what.part : null, points: points });
         p.points += points;
-        if (hit) { p.hits++; p.plane++; }
+        if (hit) {
+            p.hits++;
+            s.air = Object.assign({}, state.air);
+            s.air[p.level] = Object.assign({}, state.air[p.level]);
+            s.air[p.level][of]++;
+        }
         s.taken++;
         if (s.taken >= s.players.length * s.shotsPerPlayer) s.done = true;
-        return { state: s, result: { player: pi, shot: p.shots.length, kind: hit ? 'hit' : close ? 'close' : 'miss', part: hit ? what.part : null, points: points, next: turn(s), done: s.done } };
+        return { state: s, result: { player: pi, shot: p.shots.length, kind: kind, target: hit || close ? of : null, part: hit ? what.part : null, points: points, next: turn(s), done: s.done } };
     }
     function stars(points, level) { return (STAR_POINTS[level] || STAR_POINTS.near).filter(function (p) { return points >= p; }).length; }
 
-    // The standings: by points, then by planes shot down; the winner (null for a draw or alone), and the stars alone
+    // The standings: by points, then by toys shot down; the winner (null for a draw or alone), and the stars alone
     function standings(state) {
         const P = state.players, cmp = function (a, b) { return P[b].points - P[a].points || P[b].hits - P[a].hits; };
         const order = P.map(function (p) { return p.slot; }).sort(function (a, b) { return cmp(a, b) || a - b; });
@@ -102,8 +132,8 @@
         return out;
     }
 
-    const api = { LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, SHOTS_PER_PLAYER: SHOTS_PER_PLAYER, MAX_PLAYERS: MAX_PLAYERS, BODY: BODY, POINTS: POINTS, HIT: HIT, CLOSE: CLOSE, STAR_POINTS: STAR_POINTS,
-                  spot: spot, reach: reach, wrong: wrong, newRound: newRound, turn: turn, token: token, applyShot: applyShot, stars: stars, standings: standings, glance: glance };
+    const api = { LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, SHOTS_PER_PLAYER: SHOTS_PER_PLAYER, MAX_PLAYERS: MAX_PLAYERS, KINDS: KINDS, TOYS: TOYS, HIT: HIT, CLOSE: CLOSE, STAR_POINTS: STAR_POINTS,
+                  sides: sides, place: place, spot: spot, pointsFor: pointsFor, reach: reach, wrong: wrong, newRound: newRound, turn: turn, token: token, applyShot: applyShot, stars: stars, standings: standings, glance: glance };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.PlaneCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

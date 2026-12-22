@@ -1,7 +1,7 @@
 // ================================================================
-//  THINGS THAT FALL TO PIECES (window.Breakable) — a model from tools/breakables/ (breakables/toon-plane.glb), hit by a ball.
+//  THINGS THAT FALL TO PIECES (window.Breakable) — a toy from tools/breakables/ (breakables/toon-*.glb), hit by a ball.
 //
-//  The model holds the whole thing in one mesh, and its pieces lying where they belong in it (the script's header has the details). Until it
+//  The model holds the whole thing in one mesh, and its pieces lying where they belong in it (tools/breakables/kit.py has the details). Until it
 //  is hit only the whole one is drawn. hit(point, velocity) breaks the part that was hit into its pieces, thrown from the point along the
 //  ball's way, harder the faster the ball. The rest is a wreck that falls, rolling towards the wing it lost, and goes to pieces where it
 //  meets the ground. A hit in the body breaks everything at once. The pieces bounce, tip over on to a side and come to rest.
@@ -19,21 +19,23 @@
     'use strict';
     const G = 9.81, STEP = 1 / 120, MOST = 8;   // the pieces move in even steps, at most so many a picture (a slow computer runs slower instead)
     const BOUNCE = 0.28, GRIP = 0.55, REST_V = 0.35, REST_W = 0.9, REST_T = 0.35;
-    // what goes with a part that breaks: the propeller sits on the cowl, and nothing holds together without the body
-    const WITH = { cowl: ['prop'], body: 'all' };
+    // what goes with a part that breaks: the propeller sits on the plane's cowl and the airship's basket, a helicopter's rotor on its mast and the
+    // rest of its tail on the boom; and nothing holds together without the body
+    const WITH = { cowl: ['prop'], gondola: ['prop'], mast: ['rotor'], boom: ['fin', 'tailL', 'tailR', 'tailrotor'], body: 'all' };
+    const SPINS = ['boom', 'tailrotor'];   // a wreck that has lost one of these spins round (a helicopter)
 
     function T() { return root.THREE; }
 
-    // the file's nodes as { whole, prop, pieces: [{ geo, at, part, mass, r, pts }], mat }
+    // the file's nodes as { whole, spins: [{ part, geo, at, axis, speed }], pieces: [{ geo, at, part, mass, r, pts }], mat }
     function read(gltf) {
-        const THREE = T(), m = { whole: null, prop: null, propAt: new THREE.Vector3(), pieces: [], mat: new THREE.MeshLambertMaterial({ vertexColors: true }) };
+        const THREE = T(), m = { whole: null, spins: [], pieces: [], mat: new THREE.MeshLambertMaterial({ vertexColors: true }) };
         gltf.scene.updateMatrixWorld(true);
         gltf.scene.traverse(function (o) {
             if (!o.isMesh) return;
             const geo = o.geometry;
             written(geo);
             if (o.name === 'whole') m.whole = geo;
-            else if (o.name === 'prop') { m.prop = geo; m.propAt.copy(o.position); }
+            else if (o.name.indexOf('spin_') === 0) m.spins.push({ part: o.name.slice(5), geo: geo, at: o.position.clone(), axis: o.userData.axis, speed: o.userData.speed });
             else if (o.name.indexOf('piece_') === 0) {
                 geo.computeBoundingSphere();
                 m.pieces.push({ geo: geo, at: o.position.clone(), part: o.userData.part, mass: Math.max(0.004, o.userData.mass || 0), r: geo.boundingSphere.radius, pts: corners(geo) });
@@ -68,7 +70,7 @@
     // the same model s times as large (its own geometry; the masses stay, so it breaks as readily)
     function scaled(m, s) {
         const big = function (g) { const c = g.clone().scale(s, s, s); c.computeBoundingSphere(); return c; };
-        return { whole: big(m.whole), prop: m.prop && big(m.prop), propAt: m.propAt.clone().multiplyScalar(s), mat: m.mat, scale: s, pieces: m.pieces.map(function (p) {
+        return { whole: big(m.whole), mat: m.mat, scale: s, spins: m.spins.map(function (p) { return { part: p.part, geo: big(p.geo), at: p.at.clone().multiplyScalar(s), axis: p.axis, speed: p.speed }; }), pieces: m.pieces.map(function (p) {
             return { geo: big(p.geo), at: p.at.clone().multiplyScalar(s), part: p.part, mass: p.mass, r: p.r * s, pts: p.pts.map(function (q) { return q.clone().multiplyScalar(s); }) };
         }) };
     }
@@ -85,7 +87,11 @@
         this.group.add(this.body);
         this.whole = new THREE.Mesh(model.whole, model.mat);
         this.body.add(this.whole);
-        if (model.prop) { this.prop = new THREE.Mesh(model.prop, model.mat); this.prop.position.copy(model.propAt); this.body.add(this.prop); }
+        this.spins = model.spins.map(function (p) {   // what turns: a propeller, rotors
+            const mesh = new THREE.Mesh(p.geo, model.mat);
+            mesh.position.copy(p.at); me.body.add(mesh);
+            return { def: p, mesh: mesh };
+        });
         this.pieces = model.pieces.map(function (p) {
             const mesh = new THREE.Mesh(p.geo, model.mat);
             mesh.visible = false;
@@ -102,7 +108,7 @@
         this.v.set(0, 0, 0); this.w.set(0, 0, 0);
         this.body.position.set(0, 0, 0); this.body.quaternion.set(0, 0, 0, 1);
         this.whole.visible = true;
-        if (this.prop) { this.prop.visible = true; this.prop.rotation.set(0, 0, 0); }
+        this.spins.forEach(function (s) { s.mesh.visible = true; s.mesh.rotation.set(0, 0, 0); });
         this.pieces.forEach(function (p) {
             p.loose = p.still = false; p.t = 0;
             p.v.set(0, 0, 0); p.w.set(0, 0, 0);
@@ -170,7 +176,9 @@
             this.v.addScaledVector(vel, 0.02 / Math.max(0.4, Math.sqrt(m)));
             const c = new (T().Vector3)();
             took.forEach(function (p) { c.addScaledVector(p.def.at, 1 / took.length); });
-            this.w.set(c.z * 0.75 + (this.random() - 0.5) * 0.6, (this.random() - 0.5) * 0.8, -0.35 - this.random() * 0.4).applyQuaternion(this.body.quaternion);
+            this.w.set(c.z * 0.75 + (this.random() - 0.5) * 0.6, (this.random() - 0.5) * 0.8, -0.35 - this.random() * 0.4);
+            if (SPINS.some(function (k) { return off[k]; })) this.w.y = 7;
+            this.w.applyQuaternion(this.body.quaternion);
             this.state = 'falling';
         } else this.state = 'broken';
         return { part: part, all: all, pieces: took.length };
@@ -179,12 +187,13 @@
     Copy.prototype.crack = function () {
         if (!this.whole.visible) return;
         this.whole.visible = false;
-        const turn = this.prop ? this.prop.rotation.x : 0, THREE = T(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn), hub = this.model.propAt;
-        if (this.prop) this.prop.visible = false;
+        const spun = {};
+        this.spins.forEach(function (s) { s.mesh.visible = false; spun[s.def.part] = s; });
         this.left = this.pieces.length;
         this.pieces.forEach(function (p) {
             p.mesh.visible = true;
-            if (p.def.part === 'prop') { p.mesh.position.copy(p.def.at).sub(hub).applyQuaternion(q).add(hub); p.mesh.quaternion.copy(q); }   // as far round as it had turned
+            const s = spun[p.def.part];   // as far round as it had turned
+            if (s) { p.mesh.position.copy(p.def.at).sub(s.def.at).applyQuaternion(s.mesh.quaternion).add(s.def.at); p.mesh.quaternion.copy(s.mesh.quaternion); }
         });
     };
     // pieces let go, thrown from a point: along vel, and outwards; the nearest and the lightest the most
@@ -209,7 +218,7 @@
     };
 
     Copy.prototype.update = function (dt) {
-        if (this.state === 'whole') { if (this.prop) this.prop.rotation.x = (this.prop.rotation.x + dt * 34) % (Math.PI * 2); return; }
+        if (this.state === 'whole') { this.spins.forEach(function (s) { const a = s.def.axis; s.mesh.rotation[a] = (s.mesh.rotation[a] + dt * s.def.speed) % (Math.PI * 2); }); return; }
         this.over = Math.min((this.over || 0) + dt, STEP * MOST);
         while (this.over >= STEP) { this.over -= STEP; this.step(STEP); }
     };
@@ -278,7 +287,7 @@
         if (p.t > REST_T) { p.still = true; p.v.set(0, 0, 0); p.w.set(0, 0, 0); }
     }
 
-    // Smoke and chips of wood round it, in a group: puff(point, metres, ms, colour, velocity), chips(point, velocity, n, size), update(seconds)
+    // Smoke and chips of wood round it, in a group: puff(point, metres, ms, colour, velocity), chips(point, velocity, n, size, colours), update(seconds)
     function Fx(group) {
         const THREE = T(), N = 90, geo = new THREE.IcosahedronGeometry(1, 1);
         this.puffs = [];
@@ -303,10 +312,11 @@
         if (v) q.v.copy(v); else q.v.set(0, 0.8, 0);
         q.m.position.copy(at); q.m.material.color.set(color); q.m.visible = true;
     };
-    Fx.prototype.chips = function (at, v, n, size) {
+    Fx.prototype.chips = function (at, v, n, size, colors) {   // colors: THREE.Colors, in turn
         const speed = v.length(), R = Math.random;
         for (let i = 0; i < n; i++) {
-            const c = this.bits[this.nb++ % this.bits.length];
+            const j = this.nb++ % this.bits.length, c = this.bits[j];
+            if (colors) { this.mesh.setColorAt(j, colors[i % colors.length]); this.mesh.instanceColor.needsUpdate = true; }
             c.p.copy(at); c.v.set(R() - 0.5, R() - 0.2, R() - 0.5).multiplyScalar(5 + speed * 0.13).addScaledVector(v, 0.09);
             c.a = R() * 6; c.b = R() * 6; c.s = size || 1; c.t = 0;
         }

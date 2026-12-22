@@ -1,6 +1,6 @@
 // Browser smoke test for Flygjakten (plane-core.js, plane-play.js, breakable.js) on the ready practice range: the game starts from the hub's
-// link, the plane from breakables/toon-plane.glb hangs where the rules say, a real launch monitor shot through it breaks it and is not booked
-// in the session, one past it does not and says why, a skipped flight still counts, one result per shot, the result card and the rematch.
+// link, the airship, the plane and the helicopter (breakables/*.glb) hang where the rules say, the button and a tap aim at them, a real launch
+// monitor shot through the helicopter breaks it and is not booked in the session, one past them does not and says why, a skipped flight still counts, one result per shot, the result card and the rematch.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
 //   node tests/smoke/plane-smoke.js
 const http = require('http');
@@ -88,62 +88,77 @@ function serve() {
     await tap(page, '#mg-card button[data-act="start"]');   // fetches the plane first
     await page.waitForFunction(function () { return window.PlanePlay.info(); }, null, { timeout: 30000, polling: 100 });
     const placed = await page.evaluate(function () {
-      const i = window.PlanePlay.info(), S = window.MiniGameShell, tee = S.tee(), a = S.frame(tee, i.at.x, i.at.z), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z);
-      return { state: i.state, marks: i.marks, off: Math.hypot(a.along - i.spot.along, a.across - i.spot.across), up: i.at.y - tee.y - i.spot.up, aim: Math.hypot(t.along - i.spot.aimAlong, t.across - i.spot.aimAcross), bar: document.getElementById('mg-bar').textContent };
+      const i = window.PlanePlay.info(), S = window.MiniGameShell, tee = S.tee(), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z), a = i.toys[i.aimed].spot;
+      return { aimed: i.aimed, toys: Object.keys(i.toys).map(function (k) { const o = i.toys[k], f = S.frame(tee, o.at.x, o.at.z); return [k, o.state, o.marks && o.sign, Math.hypot(f.along - o.spot.along, f.across - o.spot.across) + Math.abs(o.at.y - tee.y - o.spot.up)]; }),
+               aim: Math.hypot(t.along - a.aimAlong, t.across - a.aimAcross), bar: document.getElementById('mg-bar').textContent };
     });
-    check('planet hänger helt där reglerna säger, med skylt, och siktet är där slaget genom det landar', placed.state === 'whole' && placed.marks && placed.off < 0.01 && Math.abs(placed.up) < 0.01 && placed.aim < 0.05 && /slag 1\/5/.test(placed.bar), placed);
+    check('luftskeppet, planet och helikoptern hänger hela där reglerna säger, med skyltar, och siktet är på luftskeppet', placed.toys.length === 3 && placed.toys.every(function (o) { return o[1] === 'whole' && o[2] && o[3] < 0.02; }) && placed.aimed === 'ship' && placed.aim < 0.05 && /slag 1\/5/.test(placed.bar), placed);
+    const next = await page.evaluate(function () {
+      const P = window.PlanePlay, S = window.MiniGameShell, tee = S.tee(), out = [], b = document.getElementById('mg-next');
+      for (let k = 0; k < 3; k++) { b.click(); const i = P.info(), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z), a = i.toys[i.aimed].spot; out.push([i.aimed, Math.hypot(t.along - a.aimAlong, t.across - a.aimAcross) < 0.05]); }
+      const rc = new THREE.Raycaster(), eye = new THREE.Vector3(tee.x, tee.y + 2, tee.z), o = P.info().toys.heli.at;   // a tap on the helicopter, seen from the tee
+      rc.set(eye, o.clone().sub(eye).normalize()); rc.camera = window.G.controls.object;
+      const got = P.pick(rc);
+      rc.set(eye, new THREE.Vector3(0, 1, 0));
+      return { out: out, got: got, aimed: P.info().aimed, sky: P.pick(rc) };
+    });
+    check('Byt går igenom alla tre, och ett tryck på helikoptern siktar på den', next.out.map(function (o) { return o[0]; }).join() === 'plane,heli,ship' && next.out.every(function (o) { return o[1]; }) && next.got && next.aimed === 'heli' && !next.sky, next);
 
-    // a shot from the launch monitor; skip: tapped away after 0.7 s. Gives what was seen on the way and what came out of it
-    const shoot = function (shot, skip) {
+    // a shot from the launch monitor at one of them; skip: tapped away after 0.7 s. Gives what was seen on the way and what came out of it
+    const shoot = function (kind, shot, skip) {
       return page.evaluate(function (a) {
         return new Promise(function (res) {
-          const P = window.PlanePlay, sess = window.RangeSession.shots().length, was = P.state().taken, seen = { broken: false, word: '', early: false, ball: null };
+          const P = window.PlanePlay, sess = window.RangeSession.shots().length, was = P.state().taken, seen = { broke: '', words: [], ball: null };
+          P.aim(a.kind);
           window.triggerRealShot(a.shot);
           if (a.skip) setTimeout(function () { window.skipFlight(); }, 700);
           const t0 = Date.now(), iv = setInterval(function () {
             const i = P.info(), w = document.getElementById('mg-word').textContent, b = window.ballMesh.position;
-            if (window.isBallFlying() && i) {
-              if (i.state !== 'whole') { if (!seen.broken) seen.ball = b.distanceTo(i.at); seen.broken = true; }
-              if (/\+|För/.test(w)) seen.word = w;
-            }
-            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 45000) return;
+            if (window.isBallFlying() && i) Object.keys(i.toys).forEach(function (k) {
+              if (i.toys[k].state !== 'whole' && !seen.broke) { seen.broke = k; seen.ball = b.distanceTo(i.toys[k].at); }
+            });
+            if (seen.words[seen.words.length - 1] !== w) seen.words.push(w);
+            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 120000) return;   // (a flight takes most of a minute on a loaded machine: software rendering)
             clearInterval(iv);
-            const s = P.state(), p = s.players[was % 2];
-            res({ taken: s.taken, was: was, shot: p.shots[p.shots.length - 1], points: p.points, plane: p.plane, seen: seen, info: P.info(), word: w, booked: window.RangeSession.shots().length - sess });
+            const s = P.state(), p = s.players[was % 2], n = P.info();
+            res({ taken: s.taken, shot: p.shots[p.shots.length - 1], points: p.points, air: s.air.near, seen: seen, whole: Object.keys(n.toys).map(function (k) { return n.toys[k].state; }).join(), aimed: n.aimed, wreck: n.wreck, word: w, booked: window.RangeSession.shots().length - sess });
           }, 20);
         });
-      }, { shot: shot, skip: skip });
+      }, { kind: kind, shot: shot, skip: skip });
     };
+    // the shot the swing meter suggests for where the kind's first and second toys come down
     const lm = function (mph, launch, spin, azim) { return { ballSpeedMph: mph, launchAngleDeg: launch, totalSpinRpm: spin, spinAxisDeg: 0, azimDeg: azim || 0, isLiveData: true }; };
-    const s1 = await shoot(lm(39, 33, 6000));
-    check('slaget genom planet: det går i bitar när bollen är där, 3 poäng, ett resultat, inte bokfört i passet', s1.taken === 1 && s1.shot.kind === 'hit' && s1.points === 3 && s1.seen.broken && s1.seen.ball < 6 && /Mitt i! \+3/.test(s1.seen.word) && s1.booked === 0, s1);
-    check('nästa spelares plan hänger helt med en gång, vraket ligger kvar', s1.info.state === 'whole' && s1.info.marks && s1.info.wreck === 'broken' && s1.plane === 1, s1.info);
-    const s2 = await shoot(lm(39, 33, 6000, 40), true);
-    check('ett slag 40 grader åt höger, överhoppat: miss som säger varför, ett resultat', s2.taken === 2 && s2.shot.kind === 'miss' && s2.points === 0 && s2.plane === 0 && /För långt åt höger/.test(s2.seen.word + s2.word), s2);
-    const again = await page.evaluate(function () {   // the aim now goes to the second plane; a hit that is skipped still counts, and so does a second landing of the same shot not
-      const S = window.MiniGameShell, i = window.PlanePlay.info(), tok = S.token();
-      return { spot: i.spot.dist, turn: window.PlaneCore.turn(window.PlanePlay.state()), none: S.landed(tok, {}), taken: window.PlanePlay.state().taken };
+    const s1 = await shoot('heli', lm(59, 34, 7800));
+    check('slaget genom helikoptern: den går i bitar när bollen är där, minst 4 poäng, ett resultat, inte bokfört i passet', s1.taken === 1 && s1.shot.kind === 'hit' && s1.shot.target === 'heli' && s1.points >= 4 && s1.seen.broke === 'heli' && s1.seen.ball < 6 && /(Helikoptern|Rotorn)! \+[45]/.test(s1.seen.words.join()) && s1.booked === 0, s1);
+    check('en ny helikopter hänger där med en gång bredvid de andra två, vraket ligger kvar', s1.whole === 'whole,whole,whole' && s1.air.heli === 1 && s1.air.plane === 0 && s1.wreck && s1.wreck.kind === 'heli' && s1.wreck.state === 'broken', s1);
+    const right = await page.evaluate(function () { const t = window.PlanePlay.info().toys; return Object.keys(t).sort(function (a, b) { return t[b].spot.across / t[b].spot.along - t[a].spot.across / t[a].spot.along; })[0]; });
+    const s2 = await shoot(right, lm(39, 33, 6000, 40), true);
+    check('ett slag 40 grader till höger om målet längst åt höger, överhoppat: miss som säger varför, ett resultat, inget mål byts', s2.taken === 2 && s2.shot.kind === 'miss' && s2.points === 0 && s2.air.heli === 1 && s2.air.plane === 0 && s2.air.ship === 0 && /För långt åt höger/.test(s2.seen.words.join() + s2.word), s2);
+    const again = await page.evaluate(function () {
+      const S = window.MiniGameShell, P = window.PlanePlay;
+      return { aimed: P.info().aimed, turn: window.PlaneCore.turn(P.state()), none: S.landed(S.token(), {}), taken: P.state().taken };
     });
-    check('första spelaren har fått sitt andra plan; ett slag som aldrig flugit ger inget resultat', again.spot === 20 && again.turn === 0 && !again.none && again.taken === 2, again);
-    const s3 = await shoot(lm(43, 33, 6300), true);
-    check('en överhoppad träff räknas', s3.taken === 3 && s3.shot.kind === 'hit' && s3.points >= 5 && s3.info.state === 'whole', s3);
-    const all = await page.evaluate(function () {   // the rest of the round through the same hand-over as arcade.html's, straight at the plane or far over it
-      const S = window.MiniGameShell, P = window.PlanePlay, kinds = [];
+    check('första spelaren siktar på samma sort som sist; ett slag som aldrig flugit ger inget resultat', again.aimed === 'heli' && again.turn === 0 && !again.none && again.taken === 2, again);
+    const s3 = await shoot('ship', lm(39, 33, 6000), true);
+    check('en överhoppad träff räknas, och bara det senaste vraket ligger kvar', s3.taken === 3 && s3.shot.kind === 'hit' && s3.shot.target === 'ship' && s3.shot.points === 1 && s3.whole === 'whole,whole,whole' && s3.wreck.kind === 'ship', s3);
+    const all = await page.evaluate(function () {   // the rest of the round through the same hand-over as arcade.html's, straight at one of them or far over it
+      const S = window.MiniGameShell, P = window.PlanePlay, kinds = [], names = ['ship', 'plane', 'heli'];
       while (P.token()) {
-        const tok = S.token(), at = P.info().at, miss = kinds.length % 2, path = [];
+        const tok = S.token(), miss = kinds.length % 2, at = P.info().toys[names[kinds.length % 3]].at, path = [];
         for (let k = 0; k <= 40; k++) path.push({ x: at.x * k / 40, y: -at.z * k / 40, z: at.y + (miss ? 30 : 0), vx: 0, vy: 20, vz: 0, time: k * 0.05, phase: k < 40 || !miss ? 'flight' : 'bounce' });
         const out = { path: path, metrics: {} };
         S.flight(tok, out); S.moving(tok, 41);
-        kinds.push([S.landed(tok, {}).kind, out.path === path, S.landed(tok, {})]);
+        const r = S.landed(tok, {});
+        kinds.push([r.kind, out.path === path, S.landed(tok, {}), miss || r.target === names[kinds.length % 3]]);
       }
       return kinds;
     });
-    check('resten av rundan: träffarna får en ny bana ner till marken, missarna sin egen, aldrig två resultat', all.length === 7 && all.every(function (k, i) { return k[0] === (i % 2 ? 'miss' : 'hit') && k[1] === !!(i % 2) && k[2] === null; }), all);
+    check('resten av rundan: träffarna får en ny bana ner till marken, missarna sin egen, aldrig två resultat', all.length === 7 && all.every(function (k, i) { return k[0] === (i % 2 ? 'miss' : 'hit') && k[1] === !!(i % 2) && k[2] === null && k[3]; }), all);
     await cardUp(page, '#mg-card .mg-res');
     const end = await page.evaluate(function () { return { done: window.PlanePlay.state().done, rows: document.querySelectorAll('#mg-card .mg-res').length, title: document.querySelector('#mg-card h2').textContent }; });
     check('resultatkortet med båda och vem som vann', end.done && end.rows === 2 && /vinner|Oavgjort/.test(end.title), end);
     await tap(page, '#mg-card [data-act="again"]');
-    check('Spela igen: nästa spelare börjar, nytt helt plan', await page.evaluate(function () { return window.PlaneCore.turn(window.PlanePlay.state()) === 1 && window.PlanePlay.info().state === 'whole' && window.PlanePlay.info().wreck === null; }));
+    check('Spela igen: nästa spelare börjar, tre nya hela mål', await page.evaluate(function () { const i = window.PlanePlay.info(); return window.PlaneCore.turn(window.PlanePlay.state()) === 1 && Object.keys(i.toys).every(function (k) { return i.toys[k].state === 'whole' && i.toys[k].n === 0; }) && i.wreck === null; }));
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();
