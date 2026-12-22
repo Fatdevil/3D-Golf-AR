@@ -474,7 +474,8 @@
     let saveTimer = 0;
     function persist() {
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(function () { if (typeof root.saveLevel === 'function') root.saveLevel(); refreshFog(); }, 400);
+        root._editRev = (root._editRev || 0) + 1;   // the change counts now, not when it is saved: a publish may come between
+        saveTimer = setTimeout(function () { if (typeof root.saveLevel === 'function') root.saveLevel(false, true); refreshFog(); }, 400);
     }
     function groundAt(x, z) {
         const half = plateHalf();

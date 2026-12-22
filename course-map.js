@@ -293,12 +293,13 @@
         }
         return best;
     }
-    // { par, length (m, back tee to flag; 0 when unknown), number } of a built hole
+    // { par, length (m, back tee to flag by way of the aim point, as the plan and the hole bar measure a dogleg; 0 when unknown), number }
+    // of a built hole
     function holeSummary(i) {
         const h = (root.courseHoles || [])[i];
         if (!h) return null;
-        const e = holeEnds(h);
-        return { par: h.par || 4, length: e.tee && e.green ? Math.round(Math.hypot(e.green.x - e.tee.x, e.green.z - e.tee.z)) : 0,
+        const e = holeEnds(h), a = h.aimPoint, d = function (p, q) { return Math.hypot(p.x - q.x, p.z - q.z); };
+        return { par: h.par || 4, length: !e.tee || !e.green ? 0 : Math.round(a && typeof a.x === 'number' ? d(e.tee, a) + d(a, e.green) : d(e.tee, e.green)),
             number: typeof root.holeNumber === 'function' ? root.holeNumber(i) : i + 1, tee: e.tee, green: e.green };
     }
 
