@@ -86,6 +86,8 @@ function combineHoles(holesByPlate, per) {
   return out;
 }
 
+const TEES = ['red', 'yellow', 'white', 'black'];
+
 // ---- the scorecard of a whole collection -----------------------------------------------------------------------------------------
 // The world a plate was built in, from its theme (the builder saves the biome as theme_data.biomeId, older rows as .biome):
 // 'desert' | 'moon' | 'grass'. Plates of different worlds side by side make one course look like several.
@@ -105,15 +107,39 @@ function holeCard(h) {
   const ok = tee && flag && typeof tee.x === 'number' && typeof flag.x === 'number';
   return { par: (h && h.par) || 4, length: ok ? Math.round(Math.hypot(flag.x - tee.x, flag.z - tee.z)) : 0 };
 }
+// the tees a player can choose: every one that some playable hole has (a hole without it is played from another of its tees)
+function teesOf(holes) {
+  const has = {};
+  (Array.isArray(holes) ? holes : []).forEach(function (h) { if (h && h.flag && h.tees) TEES.forEach(function (t) { if (h.tees[t]) has[t] = true; }); });
+  return TEES.filter(function (t) { return has[t]; });
+}
+// How long the course is from each of its tees: { yellow: 912, red: 804 }, metres over all the holes that are played (tee to flag, as holeCard).
+// A hole without that tee counts from the one the game takes instead (arcade.html startHole: yellow, white, red, black).
+// {} when a hole that is played has no positions: a sum that leaves a hole out would be wrong.
+function teeLengths(holes) {
+  const played = (Array.isArray(holes) ? holes : []).filter(function (h) { return h && h.flag && h.tees && TEES.some(function (t) { return h.tees[t]; }); });
+  const at = function (p) { return p && typeof p.x === 'number' && typeof p.z === 'number'; };
+  const out = {};
+  for (const t of teesOf(played)) {
+    let sum = 0;
+    for (const h of played) {
+      const tee = h.tees[t] || h.tees.yellow || h.tees.white || h.tees.red || h.tees.black;
+      if (!at(tee) || !at(h.flag)) return {};
+      sum += Math.round(Math.hypot(h.flag.x - tee.x, h.flag.z - tee.z));
+    }
+    out[t] = sum;
+  }
+  return out;
+}
 // The scorecard of a collection of `type` holes from its plates in order, each { plate_code, name, holes, theme_data }:
 // { type, plateHoles (holes a plate has: 3, or 1 for a real course; per), room (plates it has room for), filled (plates it has), holes: [{ no, par, length, plate }], plates: [{ code, name, world }],
 //   front / back (holes 1-9 / 10-18 of an 18 hole course, else null) and total: { par, length, holes } over the holes there are,
-//   worlds: the different worlds of its plates }
+//   worlds: the different worlds of its plates, tees: the tees its holes have, lengths: the metres from each of them (teeLengths) }
 function courseCard(type, plateRows, per) {
   const n = perPlate(per);
   const room = roomFor(type, n);
   const rows = (plateRows || []).slice(0, room);
-  const holes = [], plates = [], worlds = [];
+  const holes = [], plates = [], worlds = [], played = [];
   rows.forEach(function (r, k) {
     let arr = r && r.holes;
     if (typeof arr === 'string') { try { arr = JSON.parse(arr); } catch (e) { arr = []; } }
@@ -122,6 +148,7 @@ function courseCard(type, plateRows, per) {
     if (worlds.indexOf(w) < 0) worlds.push(w);
     plates.push({ code: plateCode(r && (r.plate_code || r.share_code)), name: (r && r.name) || '', world: w });
     for (let i = 0; i < n; i++) {
+      played.push(arr[i]);
       const c = holeCard(arr[i]);
       holes.push({ no: k * n + i + 1, par: c.par, length: c.length, plate: k });
     }
@@ -132,7 +159,7 @@ function courseCard(type, plateRows, per) {
   };
   const eighteen = parseInt(type, 10) === 18;
   return {
-    type: String(type), plateHoles: n, room: room, filled: rows.length, holes: holes, plates: plates, worlds: worlds,
+    type: String(type), plateHoles: n, room: room, filled: rows.length, holes: holes, plates: plates, worlds: worlds, tees: teesOf(played), lengths: teeLengths(played),
     front: eighteen ? sum(1, 9) : null, back: eighteen ? sum(10, 18) : null, total: sum(1, 1e9)
   };
 }
@@ -142,4 +169,4 @@ function parTargets(n) {
   return { 3: short, 4: Math.max(0, n - short - long), 5: long };
 }
 
-module.exports = { HOLES_PER_PLATE, PLATE_HOLES, TYPES, perPlate, roomFor, plateCode, samePlateCodes, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, courseCard, parTargets };
+module.exports = { HOLES_PER_PLATE, PLATE_HOLES, TYPES, perPlate, roomFor, plateCode, samePlateCodes, checkPlateList, checkPlatesExist, combineHoles, worldOf, holeCard, teesOf, teeLengths, courseCard, parTargets };

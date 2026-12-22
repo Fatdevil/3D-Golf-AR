@@ -67,6 +67,16 @@ async function pixelAt(page, x, y) {
   return colorType === 6 || colorType === 2 ? [raw[1], raw[2], raw[3]] : [raw[1], raw[1], raw[1]];
 }
 function colorDist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+// The light on the ground stands still: the cloud shadows and the wind's waves over the rough (up to 30 % lighter) roll on between two pictures, so
+// two pixels read one after the other would be compared in different light
+function stillLight(page) {
+  return page.evaluate(function () {
+    const clouds = window.cloudShadowUniform, wind = window.grassWindUniform;
+    if (clouds) { clouds.value.z = 0; window.syncCloudShadows = function () {}; }
+    if (wind) { wind.value.z = 0; wind.value.set = function (x, y, z, w) { this.x = x; this.y = y; this.z = 0; this.w = w; return this; }; }
+    return !!clouds && !!wind;
+  });
+}
 
 // DOCK_PART=1|2|3 runs one part of the test (CI runs the three side by side, each on its own runner); unset runs all.
 // The sections each open their own browser context, so any part runs alone: 1 = desktop + hole-builder accordion,
@@ -1050,6 +1060,7 @@ async function setupContext(browser, viewport, extraOpts) {
   // 5. Ctrl+Z takes the second fairway away from the 3D course and from the step list at once; changing hole shows that hole
   const fw2 = [1050, 450], rough = [1180, 450];
   await apage.evaluate(function () { setTool('INSPECT'); });   // no Studio handles or outlines over the pixels compared
+  await stillLight(apage);
   await apage.mouse.move(5, 790);
   await apage.waitForTimeout(400);
   const beforeUndo = { fw: await pixelAt(apage, fw2[0], fw2[1]), rough: await pixelAt(apage, rough[0], rough[1]) };
@@ -1063,8 +1074,14 @@ async function setupContext(browser, viewport, extraOpts) {
   });
   await apage.evaluate(function () { setTool('INSPECT'); });
   await apage.mouse.move(5, 790);
-  await apage.waitForTimeout(600);
-  const afterUndo = { fw: await pixelAt(apage, fw2[0], fw2[1]), rough: await pixelAt(apage, rough[0], rough[1]) };
+  // the grass classes are made again 0.4 s after the change (debounceRebuildRoughMask) and drawn in the frame after that, which can take seconds here:
+  // the picture is read until it shows the fairway gone, for 20 s at most (then the check below fails)
+  let afterUndo;
+  for (const until = Date.now() + 20000; ;) {
+    await apage.waitForTimeout(600);
+    afterUndo = { fw: await pixelAt(apage, fw2[0], fw2[1]), rough: await pixelAt(apage, rough[0], rough[1]) };
+    if (colorDist(afterUndo.fw, afterUndo.rough) < colorDist(beforeUndo.fw, beforeUndo.rough) / 2 || Date.now() > until) break;
+  }
   await apage.evaluate(function () { window.changeHoleTo(1); });
   const otherHole = await accState();
   await apage.evaluate(function () { window.changeHoleTo(0); });

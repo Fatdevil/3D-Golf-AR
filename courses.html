@@ -11,10 +11,11 @@
 <meta name="apple-mobile-web-app-title" content="Golf OS">
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
-<title>Golf OS — Courses</title>
+<title>Välj bana – Golf OS</title>
     <meta name="description" content="Utforska golfbanor, utmana leaderboards och spela banor skapade av communityn i Golf OS.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="round-setup.css?v=1">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -88,9 +89,7 @@
         }
 
         /* Main Heading */
-        .main-title-block {
-            margin-bottom: 40px;
-        }
+        .main-title-block { margin-bottom: 24px; }
 
         .main-title-block h1 {
             font-size: clamp(32px, 5vw, 52px);
@@ -101,8 +100,8 @@
         }
 
         .main-title-block p {
-            color: #64748b;
-            font-size: clamp(14px, 1.8vw, 16px);
+            color: #a9b6cb;
+            font-size: 16px;
             margin-top: 8px;
             max-width: 600px;
         }
@@ -113,37 +112,26 @@
             position: relative;
         }
 
-        .category-title {
-            font-size: clamp(18px, 2.5vw, 22px);
-            font-weight: 700;
-            color: #f8fafc;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
+        .category-title { font-size: clamp(18px, 2.5vw, 22px); font-weight: 700; color: #f8fafc; margin-bottom: 8px; }
+        .category-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 8px; }
+        .category-head .category-title { margin: 0 auto 0 0; }
+        .list-sort { display: flex; align-items: center; gap: 10px; }
+        .category-head label { font-size: 14px; color: #a9b6cb; }
+        [hidden] { display: none !important; }
 
-        .category-title span {
-            font-size: 14px;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-weight: 900;
-        }
-
-        .cat-badge-community { color: #10b981; background: rgba(16, 185, 129, 0.1); }
-        .cat-badge-draft { color: #94a3b8; background: rgba(148, 163, 184, 0.1); }
-
-        /* the community list: search, order, and more of it */
-        .list-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: -4px 0 6px; }
-        .list-tools input, .list-tools select { height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.7); color: #e2e8f0; font: inherit; font-size: 14px; padding: 0 12px; }
-        .list-tools input { flex: 1 1 220px; min-width: 0; }
-        .list-tools input:focus-visible, .list-tools select:focus-visible, .more-btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+        /* the search and the number of holes: for every list on the page */
+        .list-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 36px; }
         .list-tools label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-        .more-btn { flex: 0 0 auto; align-self: center; height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(16,185,129,0.4); background: rgba(16,185,129,0.12); color: #6ee7b7; font-weight: 800; cursor: pointer; white-space: nowrap; }
-        .more-btn:hover { background: rgba(16,185,129,0.22); }
-        .card-rating { font-size: 12px; color: #cbd5e1; margin-top: 6px; }
-        .modal-rating { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06); }
-        .modal-rating-title { font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+        .list-tools input, .category-head select, .hole-filter button { min-height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid #5a6f98; background: #1a2740; color: #eef3fb; font: 600 16px/1.2 'Inter', sans-serif; }
+        .list-tools input { flex: 1 1 260px; min-width: 0; font-weight: 400; }
+        .list-tools input::placeholder { color: #a9b6cb; opacity: 1; }
+        .hole-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+        .hole-filter button, .category-head select { cursor: pointer; }
+        .hole-filter button[aria-pressed="true"] { background: #8fe0b9; border-color: #8fe0b9; color: #08261a; }
+        .more-btn { flex: 0 0 auto; align-self: center; min-height: 46px; padding: 0 18px; border-radius: 10px; border: 1px solid #5a6f98; background: #1a2740; color: #eef3fb; font: 600 16px/1.2 'Inter', sans-serif; cursor: pointer; }
+        @media (hover: hover) { .hole-filter button:hover, .category-head select:hover, .more-btn:hover { border-color: #8fa3cc; } }
+        a:focus-visible, .list-tools :focus-visible, .category-row :focus-visible, .more-btn:focus-visible, .course-dialog :focus-visible { outline: 3px solid #8fd8ff; outline-offset: 2px; }
+        .modal-heading { font-size: 14px; font-weight: 600; color: #a9b6cb; margin-bottom: 8px; }
 
         /* Scroll container with snap */
         .course-carousel {
@@ -151,14 +139,13 @@
             gap: 20px;
             overflow-x: auto;
             scroll-snap-type: x mandatory;
-            padding: 10px 0 25px;
+            margin: 0 -4px;          /* room for a card's focus ring, and the first card still under its heading */
+            padding: 10px 4px 18px;
+            scroll-padding: 0 4px;
             scroll-behavior: smooth;
-            scrollbar-width: none;
+            scrollbar-width: thin;   /* a mouse without a sideways wheel has nothing else to scroll with */
+            scrollbar-color: #334766 transparent;
             -webkit-overflow-scrolling: touch;
-        }
-
-        .course-carousel::-webkit-scrollbar {
-            display: none;
         }
 
         /* Course Card */
@@ -171,10 +158,13 @@
             overflow: hidden;
             cursor: pointer;
             transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-            backdrop-filter: blur(12px);
             display: flex;
             flex-direction: column;
             position: relative;
+            padding: 0;
+            color: inherit;
+            font: inherit;
+            text-align: left;
         }
 
         @media (max-width: 480px) {
@@ -190,6 +180,9 @@
 
         /* Card Image section */
         .card-image-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
             position: relative;
             width: 100%;
             height: 160px;
@@ -198,6 +191,8 @@
         }
 
         .card-img {
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -206,22 +201,6 @@
 
         .course-card:hover .card-img {
             transform: scale(1.08);
-        }
-
-        /* Fallback graphic */
-        .card-fallback {
-            width: 100%; height: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-        }
-
-        .course-icon-overlay {
-            position: absolute;
-            width: 80px;
-            height: 80px;
-            opacity: 0.25;
         }
 
         .course-letters {
@@ -241,39 +220,7 @@
             gap: 6px;
         }
 
-        .badge {
-            font-size: 10px;
-            font-weight: 800;
-            padding: 3px 8px;
-            border-radius: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .badge-championship { background: #ef4444; color: #fff; }
-        .badge-pro { background: #f97316; color: #fff; }
-        .badge-casual { background: #10b981; color: #fff; }
-
-        .badge-biome {
-            background: rgba(15, 23, 42, 0.75);
-            color: #cbd5e1;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(4px);
-        }
-
-        .badge-holes {
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            font-size: 10px;
-            font-weight: 800;
-            padding: 3px 8px;
-            border-radius: 4px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            background: rgba(56, 189, 248, 0.8);
-            color: #fff;
-        }
+        .badge { font-size: 14px; font-weight: 600; padding: 4px 10px; border-radius: 6px; background: rgba(8, 14, 28, 0.86); color: #eef3fb; }
 
         /* Card Content */
         .card-info {
@@ -293,28 +240,9 @@
             text-overflow: ellipsis;
         }
 
-        .card-author {
-            font-size: 12px;
-            color: #64748b;
-            margin-top: 3px;
-        }
-
-        .card-stats {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-top: auto;
-            padding-top: 14px;
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
-            font-size: 12px;
-            color: #94a3b8;
-        }
-
-        .stat-item {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
+        .card-author { font-size: 14px; color: #a9b6cb; margin-top: 3px; }
+        .card-facts { font-size: 15px; color: #dbe3f0; margin-top: 10px; }
+        .card-rating { font-size: 14px; color: #cbd5e1; margin-top: 6px; }
 
         /* Empty State */
         .empty-state {
@@ -323,65 +251,37 @@
             background: rgba(15, 23, 42, 0.3);
             border: 1px dashed rgba(255, 255, 255, 0.08);
             border-radius: 16px;
-            color: #64748b;
-            font-size: 14px;
+            color: #a9b6cb;
+            font-size: 16px;
             width: 100%;
         }
+        .empty-state p { margin-bottom: 14px; }
 
         /* ═══════════════════════════════════ */
         /*  Details Modal                       */
         /* ═══════════════════════════════════ */
-        .modal-overlay {
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(7, 10, 18, 0.85);
-            z-index: 1000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            backdrop-filter: blur(20px);
-            padding: 20px;
-        }
-
-        .modal-overlay.active {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        .modal-container {
-            background: #0d1324;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            width: 100%;
-            max-width: 800px;
-            border-radius: 24px;
-            overflow: hidden;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
-            transform: scale(0.9);
-            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-            max-height: 90vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .modal-overlay.active .modal-container {
-            transform: scale(1);
-        }
+        .course-dialog { width: min(800px, calc(100vw - 32px)); max-width: none; max-height: none; margin: auto; padding: 0; border: none; background: none; color: inherit; overflow: visible; }
+        .course-dialog::backdrop { background: rgba(4, 9, 20, 0.82); }
+        .modal-container { position: relative; display: flex; flex-direction: column; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden;
+            background: #101a2e; border: 1px solid #2c3d5e; border-radius: 18px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); }
+        /* the start dialog's frame is round-setup.css; here it is a <dialog> of its own, on top of the card */
+        dialog.rs-modal { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; padding: 0; border: none; }
+        dialog.rs-modal[open] { display: flex; }
+        dialog.rs-modal::backdrop { background: none; }
 
         /* Modal Hero */
         .modal-hero {
             position: relative;
-            height: 300px;
-            background: #070a12;
+            flex: none;
+            height: 220px;
             overflow: hidden;
         }
 
         @media (max-width: 600px) {
-            .modal-hero { height: 180px; }
+            .modal-hero { height: 140px; }
         }
 
+        @media (max-height: 500px) { .modal-hero { height: 64px; } }
         .modal-hero-img {
             width: 100%;
             height: 100%;
@@ -391,33 +291,15 @@
         .modal-hero-overlay {
             position: absolute;
             top: 0; left: 0; right: 0; bottom: 0;
-            background: linear-gradient(to bottom, transparent 30%, #0d1324 100%);
+            background: linear-gradient(to bottom, transparent 45%, #101a2e 100%);
         }
 
-        .modal-close {
-            position: absolute;
-            top: 20px; right: 20px;
-            background: rgba(15, 23, 42, 0.8);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #fff;
-            width: 38px; height: 38px;
-            border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 18px; font-weight: 700;
-            cursor: pointer;
-            transition: all 0.2s;
-            z-index: 10;
-        }
-
-        .modal-close:hover {
-            transform: scale(1.1);
-            background: #10b981;
-            border-color: #10b981;
-        }
+        .modal-close { position: absolute; top: 14px; right: 14px; z-index: 10; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #5a6f98; background: rgba(8, 14, 28, 0.86);
+            color: #fff; font: 400 26px/1 'Inter', sans-serif; cursor: pointer; }
 
         /* Modal Body */
         .modal-body {
-            padding: 30px 40px;
+            padding: 22px 32px 30px;
             overflow-y: auto;
             flex-grow: 1;
         }
@@ -450,45 +332,22 @@
             letter-spacing: -0.5px;
         }
 
-        .modal-author-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 14px;
-            color: #94a3b8;
-        }
-
-        .modal-author-row strong { color: #fff; }
-
-        .modal-desc {
-            font-size: 14px;
-            line-height: 1.6;
-            color: #94a3b8;
-            margin-top: 10px;
-        }
-
-        .metadata-tags-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 8px;
-        }
-
-        .meta-tag {
-            font-size: 11px;
-            font-weight: 600;
-            background: rgba(30, 41, 59, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            color: #cbd5e1;
-            padding: 4px 10px;
-            border-radius: 6px;
-        }
+        .modal-facts { font-size: 16px; color: #dbe3f0; margin-top: 6px; }
+        .modal-author-row { font-size: 15px; color: #a9b6cb; margin-top: 2px; }
+        .modal-note { font-size: 15px; line-height: 1.5; color: #dbe3f0; }
+        .tee-lengths { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 24px; min-height: 26px; font-size: 16px; }
+        .tee-lengths > div { display: flex; justify-content: space-between; }
+        .tee-lengths dt { display: flex; align-items: center; gap: 8px; color: #dbe3f0; }
+        .tee-lengths dd { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+        .tee-wait { color: #a9b6cb; }
+        .tee-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #a9b6cb; }
+        .tee-red { background: #dc2626; } .tee-yellow { background: #facc15; } .tee-white { background: #fff; } .tee-black { background: #05070c; }
 
         /* Action Buttons */
         .modal-actions {
             display: flex;
             gap: 12px;
-            margin-top: 24px;
+            margin: 4px 0 8px;
         }
 
         @media (max-width: 480px) {
@@ -500,24 +359,19 @@
             align-items: center;
             justify-content: center;
             gap: 8px;
-            background: #10b981;
-            color: #fff;
+            background: #8fe0b9;
+            color: #08261a;
             border: none;
-            padding: 14px 28px;
+            min-height: 54px;
+            padding: 0 26px;
             border-radius: 12px;
-            font-size: 15px;
-            font-weight: 800;
+            font: 700 18px/1.2 'Inter', sans-serif;
             cursor: pointer;
             transition: all 0.2s;
-            text-decoration: none;
-            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
         }
+        .btn-primary:disabled { background: #2a3753; color: #c3cee0; cursor: default; }
 
-        .btn-primary:hover {
-            background: #34d399;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
-        }
+        @media (hover: hover) { .btn-primary:not(:disabled):hover { background: #a9ebca; } }
 
         .btn-secondary {
             display: flex;
@@ -527,9 +381,10 @@
             background: rgba(30, 41, 59, 0.8);
             border: 1px solid rgba(255, 255, 255, 0.1);
             color: #cbd5e1;
-            padding: 14px 24px;
+            min-height: 54px;
+            padding: 0 22px;
             border-radius: 12px;
-            font-size: 15px;
+            font-size: 16px;
             font-weight: 700;
             cursor: pointer;
             transition: all 0.2s;
@@ -553,167 +408,141 @@
             gap: 14px;
         }
 
-        .leaderboard-title {
-            font-size: 15px;
-            font-weight: 800;
-            color: #fff;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            padding-bottom: 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .leaderboard-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 13px;
-        }
-
-        .leaderboard-table th {
-            text-align: left;
-            color: #64748b;
-            font-weight: 600;
-            padding-bottom: 8px;
-            font-size: 11px;
-            text-transform: uppercase;
-        }
-
-        .leaderboard-table td {
-            padding: 8px 0;
-            color: #cbd5e1;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-        }
-
-        .leaderboard-table tr:last-child td { border-bottom: none; }
-
-        .rank-num { font-weight: 900; color: #94a3b8; width: 28px; }
-        .rank-1 { color: #f59e0b; }
-        .rank-2 { color: #cbd5e1; }
-        .rank-3 { color: #b45309; }
-
-        .player-name { font-weight: 600; color: #f1f5f9; }
-        .player-detail { font-size: 10px; color: #64748b; display: block; }
-
-        .player-score {
-            font-family: monospace;
-            text-align: right;
-            font-weight: 700;
-            color: #10b981;
-        }
-
-        .no-records {
-            text-align: center;
-            color: #64748b;
-            padding: 20px 0;
-            font-size: 13px;
-        }
+        .leaderboard-title { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 10px; border-bottom: 1px solid #22304b; font-size: 16px; font-weight: 600; color: #fff; }
+        .leaderboard-top { font-size: 14px; font-weight: 400; color: #a9b6cb; }
+        .leaderboard-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+        .leaderboard-table th { padding-bottom: 6px; font-size: 14px; font-weight: 400; text-align: left; color: #a9b6cb; }
+        .leaderboard-table td { padding: 8px 0; color: #dbe3f0; border-top: 1px solid #1c2942; }
+        .leaderboard-table .player-name { overflow-wrap: anywhere; padding-right: 10px; }
+        .leaderboard-table .player-score { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .rank-num { width: 28px; }
+        .no-records { padding: 14px 0; font-size: 15px; line-height: 1.5; color: #a9b6cb; }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <!-- Header -->
     <header class="nav-header">
         <a href="arcade_hub.html" class="back-btn">← Hub</a>
         <div class="logo-text">Golf OS</div>
     </header>
 
-    <!-- Main Title -->
     <div class="main-title-block">
-        <h1>Välj bana</h1>
-        <p>Bläddra bland communityns banor och dina egna sparade utkast.</p>
+        <h1 data-i18n="mh_courses">Välj bana</h1>
+        <p data-i18n="cl_sub">Hela banor, korta banor och dina egna utkast.</p>
     </div>
 
-    <!-- Category 1.5: Collections (Multi-plate courses) -->
-    <section class="category-row" id="collections-section" style="display: none;">
-        <h2 class="category-title">Multi-Plate Banor <span style="font-size:14px; padding:2px 8px; border-radius:4px; font-weight:900; color:#a5b4fc; background:rgba(99,102,241,0.15);">COLLECTION</span></h2>
-        <div class="course-carousel" id="collections-carousel">
-            <div class="empty-state">Laddar collections...</div>
-        </div>
+    <!-- The search and the number of holes are for every list on the page -->
+    <div class="list-tools">
+        <label for="list-search" data-i18n="cl_search">Sök bana</label>
+        <input type="search" id="list-search" data-i18n-placeholder="cl_search_ph" placeholder="Namn, skapare eller kod" autocomplete="off">
+        <div class="hole-filter" id="hole-filter" role="group" data-i18n-aria="cl_holes" aria-label="Antal hål"></div>
+    </div>
+
+    <!-- Whole courses: 6, 9 or 18 holes made of several parts (collections) -->
+    <section class="category-row" id="collections-section" hidden>
+        <h2 class="category-title" data-i18n="cl_full">Hela banor</h2>
+        <div class="course-carousel" id="collections-carousel"></div>
     </section>
 
-    <!-- Category 2: Community -->
-    <section class="category-row">
-        <h2 class="category-title">Community-banor <span class="cat-badge-community">COMMUNITY</span></h2>
-        <div class="list-tools">
-            <label for="community-search">Sök bana</label>
-            <input type="search" id="community-search" placeholder="Sök på namn, skapare eller kod" autocomplete="off">
-            <label for="community-sort">Ordning</label>
+    <!-- Short courses: what the players have published, up to three holes -->
+    <section class="category-row" id="community-section">
+        <div class="category-head">
+            <h2 class="category-title" data-i18n="cl_short">Korta banor</h2>
+            <div class="list-sort"><label for="community-sort" data-i18n="cl_sort">Ordning</label>
             <select id="community-sort">
-                <option value="new">Nyast</option>
-                <option value="top">Bäst betyg</option>
-                <option value="popular">Mest spelade</option>
-            </select>
+                <option value="new" data-i18n="cl_sort_new">Nyast</option>
+                <option value="top" data-i18n="cl_sort_top">Bäst betyg</option>
+                <option value="popular" data-i18n="cl_sort_popular">Mest spelade</option>
+            </select></div>
         </div>
-        <div class="course-carousel" id="community-carousel">
-            <div class="empty-state">Laddar banor från servern...</div>
+        <div class="course-carousel" id="community-carousel" aria-live="polite">
+            <div class="empty-state" data-i18n="mh_loading">Hämtar banorna…</div>
         </div>
     </section>
 
-    <!-- Category 3: Drafts -->
-    <section class="category-row" id="drafts-section" style="display: none;">
-        <h2 class="category-title">Mina Utkast <span class="cat-badge-draft">DRAFT</span></h2>
+    <section class="category-row" id="drafts-section" hidden>
+        <h2 class="category-title" data-i18n="cl_drafts">Mina utkast</h2>
         <div class="course-carousel" id="drafts-carousel"></div>
     </section>
+
+    <!-- nothing at all under the filter -->
+    <div class="empty-state" id="list-empty" hidden>
+        <p data-i18n="cl_no_match">Ingen bana matchar.</p>
+        <button type="button" class="more-btn" id="list-show-all" data-i18n="cl_show_all">Visa alla</button>
+    </div>
 </div>
 
-<!-- Details Modal -->
-<div class="modal-overlay" id="course-modal" onclick="closeModal(event)">
-    <div class="modal-container" onclick="event.stopPropagation()">
-        <div class="modal-hero">
-            <button class="modal-close" onclick="closeModal()">&times;</button>
-            <div class="modal-hero-overlay" id="modal-hero-gradient"></div>
-            <img class="modal-hero-img" id="modal-hero-img" src="" alt="Course screenshot">
+<!-- The course's card -->
+<dialog class="course-dialog" id="course-modal" aria-labelledby="modal-title">
+    <div class="modal-container">
+        <div class="modal-hero" id="modal-hero">
+            <img class="modal-hero-img" id="modal-hero-img" alt="">
+            <div class="modal-hero-overlay"></div>
         </div>
+        <button type="button" class="modal-close" id="modal-close" data-i18n-aria="cl_close" aria-label="Stäng">&times;</button>
         <div class="modal-body">
             <div class="modal-grid">
-                <!-- Left: Info -->
                 <div class="modal-info-col">
                     <div class="modal-title-block">
-                        <h2 id="modal-title">Pine Valley Reserve</h2>
-                        <div class="modal-author-row">Skapad av: <strong id="modal-author">Golf OS Team</strong></div>
+                        <h2 id="modal-title"></h2>
+                        <p class="modal-facts" id="modal-facts"></p>
+                        <p class="modal-author-row" id="modal-author"></p>
                     </div>
-                    <div class="metadata-tags-row" id="modal-tags">
-                        <!-- Badges -->
-                    </div>
-                    <div class="modal-desc" id="modal-description">
-                        En fantastisk linksbana med dramatisk terräng och utmanande greener.
-                    </div>
+                    <p class="modal-note" id="modal-note" hidden></p>
                     <div class="modal-actions">
-                        <a href="#" class="btn-primary" id="modal-play-btn">🏌️ Spela banan</a>
-                        <a href="#" class="btn-secondary" id="modal-edit-btn" style="display: none;">✏️ Redigera bana</a>
+                        <button type="button" class="btn-primary" id="modal-play-btn" data-i18n="cl_play">Spela banan</button>
+                        <a href="#" class="btn-secondary" id="modal-edit-btn" hidden></a>
                     </div>
-                    <div class="modal-rating" id="modal-rating" style="display: none;">
-                        <div class="modal-rating-title">Betyg</div>
+                    <div id="modal-lengths" hidden>
+                        <h3 class="modal-heading" data-i18n="cl_lengths">Längd från varje tee</h3>
+                        <dl class="tee-lengths" id="modal-lengths-list"></dl>
+                    </div>
+                    <div id="modal-rating" hidden>
+                        <h3 class="modal-heading" data-i18n="cl_rating">Betyg</h3>
                         <div id="modal-rating-widget"></div>
                     </div>
                 </div>
-
-                <!-- Right: Leaderboard -->
                 <div class="modal-leaderboard-col">
-                    <div class="leaderboard-title">
-                        <span>🏆 Leaderboard</span>
-                        <span style="font-size: 11px; color: #10b981; font-weight: 800;">TOPP 5</span>
-                    </div>
-                    <div id="modal-leaderboard-content">
-                        <!-- Table rendered via JS -->
-                    </div>
+                    <h3 class="leaderboard-title"><span data-i18n="cl_board">Topplista</span> <span class="leaderboard-top" data-i18n="cl_board_top">Topp 5</span></h3>
+                    <div id="modal-leaderboard-content"></div>
                 </div>
             </div>
         </div>
     </div>
-</div>
+</dialog>
 
-<!-- Auth Service -->
+<!-- The start dialog, before the course is loaded: the same form as in arcade.html (round-setup.js), which then starts without asking again -->
+<dialog class="rs-modal" id="setup-modal" aria-labelledby="setup-title">
+    <div class="rs-box" id="setup-box" tabindex="-1">
+        <div class="rs-head">
+            <div>
+                <h2 id="setup-title" data-i18n="rs_title">Din runda</h2>
+                <p id="setup-course-info"></p>
+            </div>
+            <div class="rs-head-side"><button type="button" id="setup-back" data-i18n="mh_back">Tillbaka</button></div>
+        </div>
+        <div class="rs-scroll"><div id="setup-form"></div></div>
+        <div class="rs-foot">
+            <p id="setup-summary" aria-live="polite"></p>
+            <button type="button" id="setup-start" data-i18n="rs_start">Starta rundan</button>
+        </div>
+    </div>
+</dialog>
+
 <script src="device-token.js"></script>
 <script src="arcade-auth.js"></script>
+<script src="i18n.js?v=100"></script>
 <script src="ratings.js"></script>
+<script src="arcade-round-config.js?v=4"></script>
+<script src="round-setup.js?v=2"></script>
+<script src="course-list.js?v=1"></script>
 
 <script>
     const API_BASE = 'https://3d-golf-ar-production.up.railway.app';
+    const $ = id => document.getElementById(id);
+    const CL = window.CourseList;
     window.GolfRatings.base = API_BASE;
     // a rating given in the details shows on its card too
     window.GolfRatings.onChange = function (code, r) {
@@ -723,382 +552,285 @@
     function escHtml(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
     }
+    function say(key, vars) { let s = t(key); for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k])); return s; }
+    function deviceId() { try { return localStorage.getItem('golf_os_device_id') || ''; } catch (e) { return ''; } }
+    function api(path) { return fetch(API_BASE + path, { headers: { 'x-user-id': deviceId() } }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
 
-    // ═══════════════════════════════════════════════════════════
-    //  Helpers
-    // ═══════════════════════════════════════════════════════════
-    function getFallbackGradient(code) {
+    // ---- the cards ----
+    // every course that is on the page, by its key: what a card opens
+    const shown = new Map();
+
+    // a course without a picture: a colour of its own
+    function fallbackGradient(code) {
         let hash = 0;
-        let str = code || 'default';
-        for (let i = 0; i < str.length; i++) {
-            hash = str.charCodeAt(i) + ((hash << 5) - hash);
-        }
-        let hue1 = Math.abs(hash % 360);
-        let hue2 = (hue1 + 120) % 360;
-        return `linear-gradient(135deg, hsl(${hue1}, 70%, 18%) 0%, hsl(${hue2}, 60%, 8%) 100%)`;
+        for (const ch of String(code || 'default')) hash = ch.charCodeAt(0) + ((hash << 5) - hash);
+        const hue = Math.abs(hash % 360);
+        return `linear-gradient(135deg, hsl(${hue}, 70%, 18%) 0%, hsl(${(hue + 120) % 360}, 60%, 8%) 100%)`;
     }
+    function coverSrc(cover) { return cover && cover.charAt(0) === '/' ? API_BASE + cover : (cover || ''); }
 
-    function getDifficultyClass(diff) {
-        if (!diff) return 'badge-casual';
-        let d = diff.toLowerCase();
-        if (d === 'championship' || d === 'svår' || d === 'hard') return 'badge-championship';
-        if (d === 'pro' || d === 'medel' || d === 'medium') return 'badge-pro';
-        return 'badge-casual';
-    }
-
-    function getDifficultyLabel(course) {
-        if (course.difficulty) return course.difficulty;
-        let hc = course.hole_count || 18;
-        let par = course.total_par || (hc * 4);
-        let avgPar = par / hc;
-        if (avgPar > 4.2) return 'Championship';
-        if (avgPar > 3.8) return 'Pro';
-        return 'Casual';
-    }
-
-    function getBiomeLabel(course) {
-        if (course.biome) return course.biome;
-        return 'Global';
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    //  Card Rendering
-    // ═══════════════════════════════════════════════════════════
-    function createCardHtml(course) {
-        let diff = getDifficultyLabel(course);
-        let diffClass = getDifficultyClass(diff);
-        let biome = getBiomeLabel(course);
-        let holeCount = course.hole_count || 3;
-        let totalPar = course.total_par || (holeCount * 4);
-
-        // Image or fallback
-        let imageHtml = '';
-        if (course.cover_image) {
-            let src = course.cover_image.startsWith('data:') ? course.cover_image : course.cover_image;
-            imageHtml = `<img class="card-img" src="${escHtml(src)}" alt="${escHtml(course.name)}">`;
-        } else {
-            let grad = getFallbackGradient(course.share_code);
-            imageHtml = `<div class="card-fallback" style="background: ${grad}">
-                <svg class="course-icon-overlay" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="70" cy="30" r="3" fill="rgba(255,255,255,0.4)"/>
-                    <line x1="70" y1="33" x2="70" y2="60" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
-                    <path d="M70,33 L78,37 L70,41" fill="rgba(239,68,68,0.4)"/>
-                    <ellipse cx="50" cy="75" rx="35" ry="8" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-                </svg>
-                <span class="course-letters">${escHtml(String(course.name || '').substring(0, 2).toUpperCase())}</span>
-            </div>`;
-        }
-
-        let dataPayload = encodeURIComponent(JSON.stringify(course));
-
+    // Whole buttons, so the keyboard reaches them. The colour lies under the picture: it is what is seen while the picture loads, or when it cannot be
+    function cardHtml(c) {
+        shown.set(c.share_code, c);
+        const marks = [c.real_course ? t('cl_real') : '', c.is_draft ? t('cl_draft') : '', c._isCollection && !c._isComplete ? t('cl_not_ready') : ''].filter(Boolean);
         return `
-            <div class="course-card" onclick="openCourseDetails('${dataPayload}')">
-                <div class="card-image-wrapper">
-                    ${imageHtml}
-                    <div class="card-badges">
-                        <span class="badge ${diffClass}">${diff}</span>
-                        <span class="badge badge-biome">${biome}</span>
-                    </div>
-                    <span class="badge-holes">⛳ ${holeCount}</span>
-                </div>
-                <div class="card-info">
-                    <div class="card-title">${escHtml(course.name)}</div>
-                    <div class="card-author">av ${escHtml(course.author)}</div>
-                    <div class="card-stats">
-                        <span class="stat-item">⛳ ${holeCount} hål</span>
-                        <span class="stat-item">📏 P${totalPar}</span>
-                        ${course.rating_count === undefined ? `<span class="stat-item">👍 ${course.likes || 0}</span>` : ''}
-                    </div>
-                    ${course.rating_count === undefined ? '' : `<div class="card-rating" data-rating-code="${escHtml(course.share_code)}">${window.GolfRatings.summary(course)}</div>`}
-                </div>
-            </div>
-        `;
+            <button type="button" class="course-card" data-key="${escHtml(c.share_code)}">
+                <span class="card-image-wrapper" style="background: ${fallbackGradient(c.share_code)}">
+                    <span class="course-letters" aria-hidden="true">${escHtml(String(c.name || '').substring(0, 2).toUpperCase())}</span>
+                    ${c.cover ? `<img class="card-img" src="${escHtml(coverSrc(c.cover))}" alt="" loading="lazy" decoding="async">` : ''}
+                    ${marks.length ? `<span class="card-badges">${marks.map(m => `<span class="badge">${escHtml(m)}</span>`).join('')}</span>` : ''}
+                </span>
+                <span class="card-info">
+                    <span class="card-title">${escHtml(c.name)}</span>
+                    ${c.author ? `<span class="card-author">${escHtml(say('mh_by', { name: c.author }))}</span>` : ''}
+                    <span class="card-facts">${escHtml(CL.factsText(c))}</span>
+                    ${c.rating_count === undefined ? '' : `<span class="card-rating" data-rating-code="${escHtml(c.share_code)}">${window.GolfRatings.summary(c)}</span>`}
+                </span>
+            </button>`;
     }
+    // a picture that is not there (or cannot be read) goes away, and the colour under it is what is left
+    document.addEventListener('error', e => { if (e.target.classList && e.target.classList.contains('card-img')) e.target.remove(); }, true);
+    document.addEventListener('click', e => {
+        const card = e.target.closest('.course-card');
+        if (card) openCourseDetails(shown.get(card.dataset.key));
+    });
 
-    // ═══════════════════════════════════════════════════════════
-    //  Render Carousels
-    // ═══════════════════════════════════════════════════════════
-
-    function renderDrafts() {
-        let drafts = JSON.parse(localStorage.getItem('golf_os_my_drafts') || '[]');
-        let section = document.getElementById('drafts-section');
-        let carousel = document.getElementById('drafts-carousel');
-
-        if (drafts.length > 0) {
-            section.style.display = 'block';
-            carousel.innerHTML = drafts.map(d => {
-                let course = {
-                    share_code: d.code,
-                    name: d.name || 'Namnlöst utkast',
-                    author: 'Mig (Utkast)',
-                    likes: 0,
-                    play_count: 0,
-                    hole_count: 0,
-                    total_par: 0,
-                    difficulty: 'Casual',
-                    biome: 'Draft',
-                    is_draft: true
-                };
-                return createCardHtml(course);
-            }).join('');
-        } else {
-            section.style.display = 'none';
-        }
-    }
-
-    // Every published course can be picked: searched by name or creator, ordered (newest, best rated, most played), 50 at a time ("Visa fler")
+    // ---- the lists: one search and one number of holes for all of them ----
     const PAGE = 50;
-    let communityShown = 0, communityToken = 0;
-    function communityCard(c) {
-        window.GolfRatings.seed(c);
-        return createCardHtml({
-            share_code: c.share_code, name: c.name, author: c.author, cover_image: c.cover_image || null, likes: c.likes || 0,
-            play_count: c.play_count || 0, hole_count: c.hole_count || 3, total_par: c.total_par || 12, is_mine: c.is_mine === true, biome: 'Community',
-            rating_avg: c.rating_avg, rating_count: c.rating_count || 0, my_rating: c.my_rating || null
-        });
+    const filter = { q: '', holes: '' };
+    let collections = [], communityShown = 0, communityToken = 0, communityEmpty = false;
+
+    function drawHoleFilter() {
+        $('hole-filter').innerHTML = CL.HOLES.map(([v, word]) => `<button type="button" data-holes="${v}" aria-pressed="${v === filter.holes}">${escHtml(CL.filterText(v, word))}</button>`).join('');
     }
+    function drawDrafts() {
+        let drafts = [];
+        try { drafts = JSON.parse(localStorage.getItem('golf_os_my_drafts') || '[]'); } catch (e) { /* none */ }
+        // how many holes a draft has is not known here: it is in the list as long as no number is asked for
+        drafts = filter.holes ? [] : drafts.map(d => ({ share_code: d.code, name: d.name || t('cl_draft_name'), is_draft: true })).filter(d => CL.matches({ name: d.name, id: d.share_code }, filter.q));
+        $('drafts-section').hidden = drafts.length === 0;
+        $('drafts-carousel').innerHTML = drafts.map(cardHtml).join('');
+        return drafts.length;
+    }
+    function drawCollections() {
+        const rows = collections.filter(c => CL.fits(c.hole_count, filter.holes) && CL.matches({ name: c.name, author: c.author, id: c._collectionId }, filter.q));
+        $('collections-section').hidden = rows.length === 0;
+        $('collections-carousel').innerHTML = rows.map(cardHtml).join('');
+        return rows.length;
+    }
+    // Every published course can be picked: searched by name, creator or code, ordered, 50 at a time
     async function loadCommunityCourses(more) {
-        let carousel = document.getElementById('community-carousel');
-        const q = document.getElementById('community-search').value.trim(), sort = document.getElementById('community-sort').value;
+        const carousel = $('community-carousel'), sort = $('community-sort').value;
         const token = ++communityToken, offset = more ? communityShown : 0;
-        if (!more) communityShown = 0;
         try {
-            let url = API_BASE + '/api/courses?sort=' + encodeURIComponent(sort) + '&offset=' + offset + (q ? '&q=' + encodeURIComponent(q) : '');
-            let res = await fetch(url, { headers: { 'x-user-id': localStorage.getItem('golf_os_device_id') || '' } });
-            let courses = await res.json();
+            const courses = await api(CL.listPath({ q: filter.q, holes: filter.holes, sort: sort, offset: offset }));
             if (token !== communityToken) return;   // a newer search is on its way
             if (!Array.isArray(courses)) throw new Error('not a list');
             const old = carousel.querySelector('.more-btn');
             if (old) old.remove();
             if (!more) carousel.innerHTML = '';
-            if (!more && courses.length === 0) {
-                carousel.innerHTML = q ? '<div class="empty-state">Ingen bana matchar sökningen.</div>' : '<div class="empty-state">Inga publicerade banor hittades. Bli först med att bygga en!</div>';
-                return;
-            }
-            carousel.insertAdjacentHTML('beforeend', courses.map(communityCard).join(''));
-            communityShown += courses.length;
-            if (courses.length === PAGE) carousel.insertAdjacentHTML('beforeend', '<button type="button" class="more-btn" onclick="loadCommunityCourses(true)">Visa fler →</button>');
+            carousel.insertAdjacentHTML('beforeend', courses.map(c => { window.GolfRatings.seed(c); return cardHtml(c); }).join(''));
+            communityShown = offset + courses.length;
+            if (courses.length === PAGE) carousel.insertAdjacentHTML('beforeend', `<button type="button" class="more-btn" data-more>${escHtml(t('cl_more'))}</button>`);
+            communityEmpty = communityShown === 0;
         } catch (e) {
             console.error('Failed to load courses:', e);
-            if (!more) carousel.innerHTML = '<div class="empty-state" style="color: #ef4444">Kunde inte ansluta till databasen.</div>';
+            if (token !== communityToken || more) return;
+            communityEmpty = false;
+            carousel.innerHTML = `<div class="empty-state"><p>${escHtml(t('mh_load_error'))}</p><button type="button" class="more-btn" data-retry>${escHtml(t('mh_retry'))}</button></div>`;
         }
+        drawEmpty();
     }
-    (function () {
-        let timer = null;
-        document.getElementById('community-search').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { loadCommunityCourses(false); }, 300); });
-        document.getElementById('community-sort').addEventListener('change', function () { loadCommunityCourses(false); });
-    })();
+    // a list without a course under the filter is not shown; without any at all the page says so
+    function drawEmpty() {
+        const asked = !!(filter.q || filter.holes);
+        $('community-section').hidden = communityEmpty && asked;
+        if (communityEmpty && !asked) $('community-carousel').innerHTML = `<div class="empty-state">${escHtml(t('mh_none'))}</div>`;
+        $('list-empty').hidden = !(communityEmpty && asked && $('collections-section').hidden && $('drafts-section').hidden);
+    }
+    function drawLists() {
+        drawHoleFilter();
+        drawCollections();
+        drawDrafts();
+        loadCommunityCourses(false);
+    }
+    async function loadCollections() {
+        try {
+            const rows = await api('/api/collections');
+            collections = (Array.isArray(rows) ? rows : []).map(col => {
+                let plates = col.plates || [];
+                if (typeof plates === 'string') plates = JSON.parse(plates);
+                const slots = parseInt(col.type, 10) / (parseInt(col.plate_holes, 10) === 1 ? 1 : 3);   // a real course: one hole a plate
+                return {
+                    share_code: 'col_' + col.id, name: col.name, author: col.author, hole_count: parseInt(col.type, 10), total_par: plates.length >= slots ? col.total_par : null,
+                    cover: col.cover_image || col.cover, is_mine: col.is_mine === true, real_course: parseInt(col.plate_holes, 10) === 1,
+                    _isCollection: true, _collectionId: col.id, _plates: plates, _slots: slots, _isComplete: plates.length >= slots
+                };
+            }).filter(c => c._isComplete || c.is_mine);   // a course that cannot be played yet is only for the one who builds it
+        } catch (e) {
+            console.warn('Collections load failed:', e);
+            collections = [];
+        }
+        drawCollections();
+        drawEmpty();
+    }
+    let searchTimer = null;
+    $('list-search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { filter.q = $('list-search').value.trim(); drawLists(); }, 300); });
+    $('community-sort').addEventListener('change', () => loadCommunityCourses(false));
+    $('hole-filter').addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        filter.holes = b.dataset.holes;
+        drawLists();
+        $('hole-filter').querySelector('[aria-pressed="true"]').focus();
+    });
+    $('list-show-all').addEventListener('click', () => { filter.q = filter.holes = ''; $('list-search').value = ''; drawLists(); $('list-search').focus(); });
+    $('community-carousel').addEventListener('click', e => {
+        if (e.target.closest('[data-more]')) loadCommunityCourses(true);
+        else if (e.target.closest('[data-retry]')) loadCommunityCourses(false);
+    });
 
-    // ═══════════════════════════════════════════════════════════
-    //  Modal Control
-    // ═══════════════════════════════════════════════════════════
-    function openCourseDetails(encodedCourse) {
-        let course = JSON.parse(decodeURIComponent(encodedCourse));
-        let modal = document.getElementById('course-modal');
+    // ---- the course's card ----
+    let course = null;   // the one that is open
+    function openCourseDetails(c) {
+        if (!c) return;
+        course = c;
+        $('modal-title').textContent = c.name;
+        $('modal-facts').textContent = [c.real_course ? t('cl_real') : '', c.hole_count ? CL.holesText(c.hole_count) : '', c.total_par ? 'par ' + c.total_par : ''].filter(Boolean).join(', ');
+        $('modal-author').textContent = c.author ? say('mh_by', { name: c.author }) : '';
+        const img = $('modal-hero-img');
+        $('modal-hero').style.background = fallbackGradient(c.share_code);
+        img.hidden = !c.cover;
+        img.onerror = () => { img.hidden = true; };
+        if (c.cover) img.src = coverSrc(c.cover); else img.removeAttribute('src');
 
-        // Populate
-        document.getElementById('modal-title').textContent = course.name;
-        document.getElementById('modal-author').textContent = course.author;
-        document.getElementById('modal-description').textContent = course.desc || 
-            `En spännande golfbana med ${course.hole_count || 3} hål och par ${course.total_par || 12}. Tema: ${course.biome || 'Global'}.`;
+        // a course with parts missing cannot be played: the button says so, and its builder gets the way on
+        const ready = !c._isCollection || c._isComplete, play = $('modal-play-btn'), edit = $('modal-edit-btn');
+        play.disabled = !ready;
+        play.textContent = t(ready ? 'cl_play' : 'cl_not_ready');
+        const note = !ready ? say('cl_not_ready_text', { n: c._plates.length, m: c._slots }) : (c.is_draft ? t('cl_draft_note') : '');
+        $('modal-note').textContent = note;
+        $('modal-note').hidden = !note;
+        edit.hidden = !(c.is_draft || (c._isCollection ? !ready && c.is_mine : c.is_mine === true));
+        edit.textContent = t(c._isCollection ? 'cl_build_on' : 'cl_edit');
+        edit.href = c._isCollection ? 'build.html' : `arcade.html?v=${Date.now()}&autorun=edit_build&edit=${encodeURIComponent(c.share_code)}`;
 
-        // Hero image
-        let heroImg = document.getElementById('modal-hero-img');
-        let heroGrad = document.getElementById('modal-hero-gradient');
-
-        if (course.cover_image) {
-            heroImg.src = course.cover_image;
-            heroImg.style.display = 'block';
-            heroGrad.style.background = 'linear-gradient(to bottom, transparent 30%, #0d1324 100%)';
-        } else {
-            heroImg.style.display = 'none';
-            heroGrad.style.background = getFallbackGradient(course.share_code) + ', linear-gradient(to bottom, transparent 30%, #0d1324 100%)';
+        drawLengths();
+        // the lengths and the tees of a whole course are on its scorecard, which is only read when they are asked for
+        if (c._isCollection && ready && !c.tee_lengths) {
+            api('/api/collections/' + encodeURIComponent(c._collectionId) + '/card').then(card => {
+                c.tees = Array.isArray(card.tees) ? card.tees : null;
+                c.tee_lengths = card.lengths || {};
+                if (course !== c) return;
+                drawLengths();
+                if (setupView && $('setup-modal').open && !$('setup-form').contains(document.activeElement)) setupView.configure(choices(c));
+            }).catch(() => { if (course === c) $('modal-lengths').hidden = true; });
         }
 
-        // Tags
-        let diff = getDifficultyLabel(course);
-        let tags = document.getElementById('modal-tags');
-        tags.innerHTML = `
-            <span class="meta-tag" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.2);">${diff.toUpperCase()}</span>
-            <span class="meta-tag">⛳ ${course.hole_count || 3} HÅL</span>
-            <span class="meta-tag">📏 PAR ${course.total_par || 12}</span>
-            <span class="meta-tag">🌍 ${(course.biome || 'Global').toUpperCase()}</span>
-        `;
-
-        // Buttons
-        let playBtn = document.getElementById('modal-play-btn');
-        let editBtn = document.getElementById('modal-edit-btn');
-
-        if (course._isCollection) {
-            // Collection: play first plate with collection context
-            let plates = course._plates || [];
-            if (plates.length > 0 && course._isComplete) {
-                let firstPlate = plates[0];
-                let firstCode = typeof firstPlate === 'string' ? firstPlate : firstPlate.plate_code;
-                playBtn.href = `arcade.html?v=${Date.now()}&course=${firstCode}&collection=${course._collectionId}&plate=0&autorun=setup`;
-                playBtn.innerHTML = '🏌️ Spela ' + course.hole_count + ' hål';
-            } else {
-                playBtn.href = '#';
-                playBtn.innerHTML = '⚠️ Ofullständig (' + plates.length + '/' + (course._slots || parseInt(course.hole_count) / 3) + ' plattor)';
-            }
-            editBtn.style.display = 'none';
-        } else if (course.is_draft) {
-            playBtn.href = `arcade.html?v=${Date.now()}&autorun=setup&edit=${course.share_code}`;
-            editBtn.href = `arcade.html?v=${Date.now()}&autorun=edit_build&edit=${course.share_code}`;
-            editBtn.style.display = 'flex';
-        } else {
-            playBtn.href = `arcade.html?v=${Date.now()}&course=${course.share_code}&autorun=setup`;
-            if (course.is_mine === true) {
-                editBtn.href = `arcade.html?v=${Date.now()}&autorun=edit_build&edit=${course.share_code}`;
-                editBtn.style.display = 'flex';
-            } else {
-                editBtn.style.display = 'none';
-            }
+        // Rating: a published course (one's own shows its stars, without rating them)
+        const rated = !c._isCollection && !c.is_draft;
+        $('modal-rating').hidden = !rated;
+        if (rated) {
+            if (c.rating_count !== undefined && !window.GolfRatings.cache[c.share_code]) window.GolfRatings.seed(c);   // a card may be older than a rating just given
+            $('modal-rating-widget').innerHTML = window.GolfRatings.widget(c.share_code);
+            window.GolfRatings.load(c.share_code);
         }
+        loadLeaderboard(c);
+        if (!$('course-modal').open) $('course-modal').showModal();
+        document.querySelector('.modal-body').scrollTop = 0;
+    }
+    function drawLengths() {
+        const waiting = course._isCollection && course._isComplete && !course.tee_lengths, list = CL.byLength(course.tee_lengths);
+        $('modal-lengths').hidden = !waiting && list.length === 0;
+        $('modal-lengths-list').innerHTML = waiting ? `<div class="tee-wait">${escHtml(t('cl_wait'))}</div>`
+            : list.map(([tee, m]) => `<div><dt><i class="tee-dot tee-${tee}"></i>${escHtml(t('rs_tee_' + tee))}</dt><dd>${escHtml(CL.lengthText(m))}</dd></div>`).join('');
+    }
 
-        // Rating: a published course from the community (one's own shows its stars, without rating them)
-        let ratingBox = document.getElementById('modal-rating');
-        if (!course._isCollection && !course.is_draft && course.share_code) {
-            ratingBox.style.display = 'block';
-            if (course.rating_count !== undefined && !window.GolfRatings.cache[course.share_code]) window.GolfRatings.seed(course);   // a card may be older than a rating just given
-            document.getElementById('modal-rating-widget').innerHTML = window.GolfRatings.widget(course.share_code);
-            window.GolfRatings.load(course.share_code);
-        } else ratingBox.style.display = 'none';
-
-        // Leaderboard
-        let lbContent = document.getElementById('modal-leaderboard-content');
-        lbContent.innerHTML = '<div style="color: #64748b; font-size:12px; text-align:center; padding: 20px;">Hämtar resultat...</div>';
-
+    function loadLeaderboard(course) {
+        const box = $('modal-leaderboard-content');
+        box.innerHTML = `<p class="no-records">${escHtml(t('cl_wait'))}</p>`;
         // a collection has its own leaderboard (a player's rounds on all its plates added together)
-        let lbUrl = course._isCollection
+        const lbUrl = course._isCollection
             ? `${API_BASE}/api/collections/${encodeURIComponent(course._collectionId)}/leaderboard`
             : `${API_BASE}/api/courses/${encodeURIComponent(course.share_code)}/leaderboard`;
+        const esc = escHtml;
         fetch(lbUrl)
             .then(res => res.json())
             .then(data => {
+                if (window.openCourse() !== course) return;   // another card is open by now
                 // the server answers { leaderboard: [...] }
-                let records = Array.isArray(data) ? data : ((data && data.leaderboard) || []);
-                if (records.length > 0) {
-                    let esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-                    let formatted = records.slice(0, 5).map(r => ({
-                        name: esc(r.player_name || 'Okänd spelare'),
-                        detail: (course.hole_count || r.hole_count || 18) + ' hål',
-                        score: r.total_score ? formatScore(r.total_score, r.score_vs_par !== undefined && r.score_vs_par !== null ? r.total_score - r.score_vs_par : r.total_par) : '—'
-                    }));
-                    renderLeaderboardTable(formatted);
-                } else {
-                    lbContent.innerHTML = '<div class="no-records">Inga resultat registrerade ännu.<br>Bli först med att spela!</div>';
-                }
+                const records = Array.isArray(data) ? data : ((data && data.leaderboard) || []);
+                if (records.length === 0) { box.innerHTML = `<p class="no-records">${esc(t('cl_board_none'))}</p>`; return; }
+                renderLeaderboardTable(records.slice(0, 5).map(r => ({
+                    name: esc(r.player_name || t('cl_unknown_player')),
+                    score: r.total_score ? formatScore(r.total_score, r.score_vs_par !== undefined && r.score_vs_par !== null ? r.total_score - r.score_vs_par : r.total_par) : '–'
+                })));
             })
             .catch(err => {
                 console.error('Failed to fetch leaderboard:', err);
-                lbContent.innerHTML = '<div class="no-records">Kunde inte hämta resultat från servern.</div>';
+                if (window.openCourse() === course) box.innerHTML = `<p class="no-records">${esc(t('cl_board_error'))}</p>`;
             });
-
-        modal.classList.add('active');
     }
+    window.openCourse = () => course;
 
     function formatScore(totalStrokes, par) {
         if (!par) return totalStrokes + '';
-        let diff = totalStrokes - par;
-        if (diff === 0) return 'E (' + totalStrokes + ')';
-        if (diff > 0) return '+' + diff + ' (' + totalStrokes + ')';
-        return diff + ' (' + totalStrokes + ')';
+        const diff = totalStrokes - par;
+        return (diff === 0 ? 'E' : (diff > 0 ? '+' : '') + diff) + ' (' + totalStrokes + ')';
     }
-
     function renderLeaderboardTable(records) {
-        let lbContent = document.getElementById('modal-leaderboard-content');
-
-        let html = `<table class="leaderboard-table">
-            <thead>
-                <tr>
-                    <th style="width: 10%">#</th>
-                    <th style="width: 55%">Spelare</th>
-                    <th style="width: 35%; text-align: right">Score</th>
-                </tr>
-            </thead>
-            <tbody>`;
-
-        records.forEach((r, idx) => {
-            let rank = idx + 1;
-            let rankClass = 'rank-num';
-            if (rank <= 3) rankClass += ' rank-' + rank;
-
-            html += `
-                <tr>
-                    <td class="${rankClass}">${rank}</td>
-                    <td>
-                        <span class="player-name">${r.name}</span>
-                        <span class="player-detail">${r.detail || ''}</span>
-                    </td>
-                    <td class="player-score">${r.score}</td>
-                </tr>
-            `;
-        });
-
-        html += `</tbody></table>`;
-        lbContent.innerHTML = html;
+        $('modal-leaderboard-content').innerHTML = `<table class="leaderboard-table">
+            <thead><tr><th>#</th><th>${escHtml(t('cl_player'))}</th><th class="player-score">${escHtml(t('cl_score'))}</th></tr></thead>
+            <tbody>${records.map((r, i) => `<tr><td class="rank-num rank-${i + 1}">${i + 1}</td><td class="player-name">${r.name}</td><td class="player-score">${r.score}</td></tr>`).join('')}</tbody></table>`;
     }
 
-    function closeModal(event) {
-        let modal = document.getElementById('course-modal');
-        modal.classList.remove('active');
+    // ---- the start dialog ----
+    let setupView = null, starting = false;
+    // the course's tees and how long it is from each. A draft, or a scorecard that did not come: all four, the game takes another tee where one is missing
+    function choices(c) { return { tees: c.tees && c.tees.length ? c.tees : RoundSetup.TEE_ORDER, teeNote: CL.teesText(c.tee_lengths) }; }
+    function showSummary() { $('setup-summary').textContent = setupView.summary(); }
+    function openSetup() {
+        if (!setupView) {
+            // the first time: the last round on this device (its players and choices), as in arcade.html
+            setupView = RoundSetup.create($('setup-form'), { full: true, ...choices(course), ownName: () => window.GolfAuth.ownName(), onChange: showSummary });
+            const last = RoundConfig.last();
+            if (last) setupView.fill(last);
+            if (deviceId()) api('/api/users/' + encodeURIComponent(deviceId()) + '/handicap').then(d => {
+                if (d && d.handicap_index !== null && d.handicap_index !== undefined) setupView.setAccountHcp(parseFloat(d.handicap_index));
+            }).catch(() => { /* no handicap yet */ });
+        } else setupView.configure(choices(course));   // what was chosen stays, also for another course
+        $('setup-course-info').textContent = [course.name, course.hole_count ? CL.holesText(course.hole_count) : '', course.total_par ? 'par ' + course.total_par : ''].filter(Boolean).join(', ');
+        showSummary();
+        readyToStart();
+        $('setup-modal').showModal();
+        document.querySelector('#setup-modal .rs-scroll').scrollTop = 0;
+        $('setup-box').focus({ preventScroll: true });
     }
+    function readyToStart() { starting = false; $('setup-start').disabled = false; $('setup-start').textContent = t('rs_start'); }
 
-    // ═══════════════════════════════════════════════════════════
-    //  Startup
-    // ═══════════════════════════════════════════════════════════
-    window.addEventListener('DOMContentLoaded', () => {
-        renderDrafts();
-        loadCommunityCourses();
-        loadCollections();
-    });
-
-    // ═══════════════════════════════════════════════════════════
-    //  Collections (Multi-plate courses)
-    // ═══════════════════════════════════════════════════════════
-    async function loadCollections() {
-        let section = document.getElementById('collections-section');
-        let carousel = document.getElementById('collections-carousel');
-        try {
-            let res = await fetch(API_BASE + '/api/collections');
-            let collections = await res.json();
-            if (collections && collections.length > 0) {
-                section.style.display = 'block';
-                carousel.innerHTML = collections.map(col => {
-                    let plates = col.plates || [];
-                    if (typeof plates === 'string') plates = JSON.parse(plates);
-                    let totalSlots = parseInt(col.type) / (parseInt(col.plate_holes, 10) === 1 ? 1 : 3);   // a real course: one hole a plate
-                    let isComplete = plates.length >= totalSlots;
-                    let holeCount = parseInt(col.type);
-                    let totalPar = col.total_par || (holeCount * 4);
-                    
-                    let course = {
-                        share_code: 'col_' + col.id,
-                        name: col.name,
-                        author: col.author || 'Anonymous',
-                        hole_count: holeCount,
-                        total_par: totalPar,
-                        cover_image: col.cover_image,
-                        likes: 0,
-                        difficulty: holeCount >= 18 ? 'Championship' : 'Pro',
-                        biome: plates.length + '/' + totalSlots + ' plattor',
-                        _isCollection: true,
-                        _collectionId: col.id,
-                        _plates: plates,
-                        _isComplete: isComplete,
-                        _slots: totalSlots
-                    };
-                    return createCardHtml(course);
-                }).join('');
-            } else {
-                section.style.display = 'none';
-            }
-        } catch(e) {
-            console.warn('Collections load failed:', e);
-            section.style.display = 'none';
-        }
+    // The course is loaded now, with the round already chosen (setup=chosen: arcade.html starts without its own dialog). Without session storage
+    // the choices cannot come along, and arcade.html asks, from the last round it can read
+    function startRound() {
+        if (starting) return;
+        starting = true;
+        $('setup-start').disabled = true;
+        $('setup-start').textContent = t('mh_starting');
+        const c = course, cfg = setupView.toRemember();   // the account's own name and handicap are the account's there too
+        RoundConfig.remember(cfg);
+        const first = c._isCollection ? c._plates[0] : null, code = first ? (typeof first === 'string' ? first : first.plate_code) : c.share_code;
+        const chosen = RoundConfig.handOver(sessionStorage, cfg, code);
+        window.location.href = `arcade.html?v=${Date.now()}&${c.is_draft ? 'edit' : 'course'}=${encodeURIComponent(code)}` +
+            (c._isCollection ? `&collection=${encodeURIComponent(c._collectionId)}&plate=0` : '') + '&autorun=setup' + (chosen ? '&setup=chosen' : '');
     }
+    $('modal-play-btn').addEventListener('click', openSetup);
+    $('setup-start').addEventListener('click', startRound);
+    $('setup-back').addEventListener('click', () => $('setup-modal').close());
+    $('modal-close').addEventListener('click', () => $('course-modal').close());
+    $('course-modal').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });   // beside the card (the start dialog stays: names are typed there)
+    window.addEventListener('pageshow', e => { if (e.persisted) readyToStart(); });   // back from the round
+
+    drawLists();
+    loadCollections();
 </script>
 </body>
 </html>
