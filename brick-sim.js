@@ -1,0 +1,137 @@
+// ================================================================
+//  KLOSSKROSSEN: THE LOOSE BRICKS (window.BrickSim) — how bricks that have come loose fly, tumble, knock others loose and pile up.
+//
+//  Rapier (vendor/rapier, Apache 2.0, WebAssembly) does the rigid bodies. A brick that still stands is a fixed body, which costs next to
+//  nothing; it becomes a moving one the moment the rules (brick-core.js) let go of it, so only what has been hit is worked out. A loose brick that
+//  strikes a standing one hard knocks it out too, and after each change the rules are asked what no longer holds.
+//
+//  Everything is in the building's own local metres (brick-core.js box()), y up. No page and no three.js here: the same file runs in
+//  tests/test_brick_game.js. create(RAPIER, structure, { ground }) with RAPIER after its init(); ground(x, z) is the ground's height there.
+// ================================================================
+(function (root) {
+    'use strict';
+    const C = typeof module !== 'undefined' && module.exports ? require('./brick-core.js') : root.BrickCore;
+
+    const DT = 1 / 60, MAX_STEPS = 3;       // a slow machine shows the fall slower, never in ever longer frames
+    const GAP = 0.006;                      // the bodies are this much smaller than the bricks, so that neighbours do not start inside each other
+    const KNOCK = 9;                        // a strike this hard (the speed it takes from a 2 x 4 brick, m/s) knocks a standing brick out
+    const FAR = 70, CELL = 2;               // the ground: a grid of this half size and cell, metres
+    const FALL_WAIT = 0.12;                 // what loses its hold hangs a moment before it goes, seconds
+
+    function create(R, s, opts) {
+        const ground = (opts && opts.ground) || function () { return 0; }, rnd = (opts && opts.random) || Math.random;
+        const cells = Math.round(FAR * 2 / CELL), row = cells + 1, H = new Float32Array(row * row);
+        for (let a = 0; a < row; a++) for (let b = 0; b < row; b++) H[a * row + b] = ground(-FAR + a * CELL, -FAR + b * CELL);
+        // the ground's height from the grid (the same surface the bodies meet, near enough)
+        const groundAt = function (x, z) {
+            const u = Math.min(cells - 1e-3, Math.max(0, (x + FAR) / CELL)), v = Math.min(cells - 1e-3, Math.max(0, (z + FAR) / CELL)), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
+            return (H[a * row + b] * (1 - q) + H[a * row + b + 1] * q) * (1 - p) + (H[(a + 1) * row + b] * (1 - q) + H[(a + 1) * row + b + 1] * q) * p;
+        };
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0;
+        const api = {};
+
+        function shape(b, q) {
+            const hx = q.hx - GAP, hy = q.hy - GAP, hz = q.hz - GAP;
+            let pts = null;
+            if (b.shape === 'slopeF') pts = [[-1, -1], [-1, -0.7], [0, 1], [1, 1], [1, -1]];          // [z, y]: the slope at the front, flat behind it
+            else if (b.shape === 'slopeB') pts = [[1, -1], [1, -0.7], [0, 1], [-1, 1], [-1, -1]];
+            else if (b.shape === 'ridge') pts = [[-1, -1], [-1, -0.7], [0, 1], [1, -0.7], [1, -1]];
+            if (!pts) return R.ColliderDesc.cuboid(hx, hy, hz);
+            const v = [];
+            pts.forEach(function (p) { v.push(-hx, p[1] * hy, p[0] * hz, hx, p[1] * hy, p[0] * hz); });
+            return R.ColliderDesc.convexHull(new Float32Array(v));
+        }
+        function build() {
+            if (world) world.free();
+            if (events) events.free();
+            world = new R.World({ x: 0, y: -9.81, z: 0 });
+            world.timestep = DT;
+            events = new R.EventQueue(true);
+            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0;
+            const vs = new Float32Array(row * row * 3), ix = [];
+            for (let a = 0; a < row; a++) for (let b = 0; b < row; b++) vs.set([-FAR + a * CELL, H[a * row + b], -FAR + b * CELL], (a * row + b) * 3);
+            for (let a = 0; a < cells; a++) for (let b = 0; b < cells; b++) { const k = a * row + b; ix.push(k, k + 1, k + row, k + row, k + 1, k + row + 1); }
+            world.createCollider(R.ColliderDesc.trimesh(vs, new Uint32Array(ix)).setFriction(0.9).setRestitution(0.15));
+            standing = new Array(s.n).fill(true);
+            bodies = s.model.bricks.map(function (b, i) {
+                const q = s.boxes[i], body = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(q.cx, q.cy, q.cz).setLinearDamping(0.05).setAngularDamping(0.35));
+                // a brick's mass is its studs; a light material, so the forces below are in studs x m/s per step
+                const col = world.createCollider(shape(b, q).setMass(s.size[i]).setFriction(0.55).setRestitution(0.25).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(8 * KNOCK * 0.35 / DT), body);
+                byCollider.set(col.handle, i);
+                return body;
+            });
+        }
+        // one brick lets go, with a speed and a tumble
+        function release(i, v, spin) {
+            if (!standing[i]) return false;
+            standing[i] = false;
+            const b = bodies[i];
+            b.setBodyType(R.RigidBodyType.Dynamic, true);
+            b.setLinvel(v, true);
+            b.setAngvel({ x: (rnd() - 0.5) * spin, y: (rnd() - 0.5) * spin, z: (rnd() - 0.5) * spin }, true);
+            checkAt = Math.min(checkAt, time + FALL_WAIT);
+            return true;
+        }
+        // the ball's hit, as BrickCore.flight() gave it: what it knocked loose goes (a brick already gone stays where it lies). How many went
+        api.hit = function (h) {
+            let n = 0;
+            h.loose.forEach(function (q) { const sp = Math.hypot(q.v.x, q.v.y, q.v.z); if (release(q.i, q.v, Math.min(24, 4 + sp))) n++; });
+            return n;
+        };
+        function tick() {
+            world.step(events);
+            time += DT;
+            const out = { hits: 0, hard: 0, fell: 0 };
+            events.drainContactForceEvents(function (e) {
+                const f = e.maxForceMagnitude() * DT / 8, a = byCollider.get(e.collider1()), b = byCollider.get(e.collider2());   // f: m/s taken from a 2 x 4 brick
+                out.hits++; out.hard = Math.max(out.hard, f);
+                if (f < KNOCK) return;
+                [[a, b], [b, a]].forEach(function (q) {
+                    if (q[0] === undefined || q[1] === undefined || !standing[q[0]] || standing[q[1]]) return;
+                    const v = bodies[q[1]].linvel();
+                    release(q[0], { x: v.x * 0.4, y: v.y * 0.4 + 0.5, z: v.z * 0.4 }, 5);
+                });
+            });
+            if (time >= checkAt) {
+                checkAt = Infinity;
+                C.falling(s, standing).forEach(function (q) {
+                    // down, and a little out from the middle of the house and the way it topples, so that a wall comes apart as it goes
+                    const p = s.boxes[q.i], r = Math.hypot(p.cx, p.cz) || 1, up = p.cy / (s.max[1] || 1);
+                    out.fell++;
+                    release(q.i, { x: p.cx / r * 0.8 + q.tx * 2.5 * up + (rnd() - 0.5) * 1.6, y: -0.5, z: p.cz / r * 0.8 + q.tz * 2.5 * up + (rnd() - 0.5) * 1.6 }, 2.5);
+                });
+            }
+            moved = 0;
+            for (let i = 0; i < s.n; i++) {
+                if (standing[i] || bodies[i].isSleeping()) continue;
+                const p = bodies[i].translation(), v = bodies[i].linvel();
+                if (v.x * v.x + v.y * v.y + v.z * v.z > 0.25) moved++;
+                // through the ground (a fast brick between two steps) or off the ground's edge
+                if (Math.abs(p.x) > FAR - 1 || Math.abs(p.z) > FAR - 1) { bodies[i].setTranslation({ x: p.x, y: groundAt(p.x, p.z) + 0.2, z: p.z }, false); bodies[i].setBodyType(R.RigidBodyType.Fixed, false); continue; }
+                const g = groundAt(p.x, p.z);
+                if (p.y < g - 0.05) { bodies[i].setTranslation({ x: p.x, y: g + 0.3, z: p.z }, true); bodies[i].setLinvel({ x: v.x * 0.5, y: Math.abs(v.y) * 0.2, z: v.z * 0.5 }, true); }
+            }
+            return out;
+        }
+        // Moves everything dt seconds on. What happened: { hits, hard, fell } (bricks striking something, the hardest strike in m/s, how many lost their hold)
+        api.step = function (dt) {
+            const sum = { hits: 0, hard: 0, fell: 0 };
+            acc = Math.min(acc + dt, MAX_STEPS * DT);
+            while (acc >= DT) { acc -= DT; const o = tick(); sum.hits += o.hits; sum.hard = Math.max(sum.hard, o.hard); sum.fell += o.fell; }
+            return sum;
+        };
+        api.standing = function () { return standing; };
+        api.moving = function () { return checkAt < Infinity ? Math.max(1, moved) : moved; };       // how many bricks are on their way somewhere
+        api.asleep = function () { return checkAt === Infinity && bodies.every(function (b, i) { return standing[i] || b.isSleeping() || b.isFixed(); }); };
+        api.pose = function (i) { return { p: bodies[i].translation(), q: bodies[i].rotation() }; };
+        api.awake = function (i) { return !standing[i] && !bodies[i].isSleeping(); };
+        api.rebuild = build;
+        api.free = function () { if (world) world.free(); if (events) events.free(); world = events = null; bodies = []; };
+        build();
+        return api;
+    }
+
+    const api = { create: create };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    root.BrickSim = api;
+})(typeof window !== 'undefined' ? window : globalThis);

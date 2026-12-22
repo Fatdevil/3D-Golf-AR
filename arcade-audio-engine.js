@@ -227,6 +227,29 @@
     }
 
     // POP — a balloon bursting (Ballongjakt): a short bright noise burst over a quick falling tone
+    function playBricks(power) {   // a hit in a house of bricks (Klosskrossen): a thump and a clatter of hard plastic, more of both the harder (0..1)
+        if (!_ensureCtx()) return;
+        let p = Math.max(0, Math.min(1, power)), now = _ctx.currentTime;
+        let osc = _ctx.createOscillator(), og = _ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(130, now); osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+        og.gain.setValueAtTime(0.25 + 0.4 * p, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(og); og.connect(_masterGain); osc.start(now); osc.stop(now + 0.32);
+        let n = Math.round(8 + 26 * p);
+        for (let i = 0; i < n; i++) _clack(now + 0.01 + Math.pow(Math.random(), 1.6) * (0.35 + 0.9 * p), (0.1 + 0.16 * p) * (0.4 + 0.6 * Math.random()));
+    }
+    function playClack(level) {   // one brick striking something (0..1)
+        if (_ensureCtx()) _clack(_ctx.currentTime, 0.04 + 0.16 * Math.max(0, Math.min(1, level)));
+    }
+    function _clack(at, gain) {
+        let src = _ctx.createBufferSource(), bp = _ctx.createBiquadFilter(), g = _ctx.createGain();
+        src.buffer = _noiseBuffer(0.05);
+        bp.type = 'bandpass'; bp.frequency.value = 1300 + Math.random() * 2600; bp.Q.value = 5;
+        g.gain.setValueAtTime(gain * 2.2, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.045);
+        src.connect(bp); bp.connect(g); g.connect(_masterGain);
+        src.start(at); src.stop(at + 0.05);
+    }
+
     function playPop() {
         if (!_ensureCtx()) return;
         let now = _ctx.currentTime;
@@ -576,6 +599,8 @@
         playApplause,
         playClick,
         playPop,
+        playBricks,
+        playClack,
         startAmbient,
         stopAmbient,
         updateAmbientForBiome
