@@ -17,6 +17,7 @@
     "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "smoke:backdrop": "node tests/smoke/backdrop-range-smoke.js",
     "smoke:trust": "node tests/smoke/builder-trust-smoke.js",
+    "smoke:builder-keep": "node tests/smoke/builder-keep-smoke.js",
     "smoke:osm": "node tests/smoke/osm-import-smoke.js",
     "osm:import": "node tools/osm-course/import.js",
     "e2e": "node tests/e2e/courses-e2e.js",

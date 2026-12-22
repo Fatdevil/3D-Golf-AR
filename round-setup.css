@@ -1,0 +1,93 @@
+/* The start dialog (round-setup.js): the form is the same on a computer (arcade.html #settings-modal) and on a phone (arcade_mobile_hub.html).
+   Text at least 14 px, everything that can be pressed at least 46 px high. --rs-accent is the page's own colour for what is chosen. */
+.rs-form, .rs-box { --rs-accent: #8fe0b9; --rs-line: #22304b; --rs-muted: #a9b6cb; --rs-text: #eef3fb; --rs-field: #1a2740; --rs-edge: #5a6f98; }
+.rs-form { color: var(--rs-text); font: 500 16px/1.45 'Inter', sans-serif; }
+.rs-form *, .rs-box * { box-sizing: border-box; }
+.rs-form section { padding: 16px 24px; border-top: 1px solid var(--rs-line); }
+.rs-form section:first-child { border-top: none; }
+.rs-form h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.rs-form h4 { margin: 4px 0 8px; font-size: 14px; font-weight: 600; color: var(--rs-muted); }
+.rs-form button, .rs-form input, .rs-form select { min-height: 46px; margin: 0; padding: 0 12px; font: 600 16px/1.2 'Inter', sans-serif; color: var(--rs-text);
+  background: var(--rs-field); border: 1px solid var(--rs-edge); border-radius: 10px; }
+.rs-form button, .rs-form select { cursor: pointer; }
+.rs-form input { user-select: text; -webkit-user-select: text; }
+.rs-form input::placeholder { color: var(--rs-muted); font-weight: 500; opacity: 1; }
+.rs-form select:disabled { opacity: 0.6; cursor: default; }
+.rs-form :focus-visible, .rs-box :focus-visible { outline: 3px solid #8fd8ff; outline-offset: 2px; }
+.rs-form [hidden] { display: none; }
+
+.rs-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.rs-seg button { padding: 0 4px; }
+.rs-seg button[aria-pressed="true"] { background: var(--rs-accent); border-color: var(--rs-accent); color: #08261a; }
+.rs-hint { margin: 10px 0 0; font-size: 15px; font-weight: 400; color: #c3cee0; }
+.rs-hint-style { min-height: 44px; }   /* two lines: the page below stays where it is when another style is chosen */
+
+/* a player: the name, the tee, the handicap, and the way out */
+.rs-row { display: grid; grid-template-columns: minmax(0, 1fr) 118px 84px 46px; gap: 8px; margin-top: 8px; align-items: center; }
+.rs-names-only .rs-row { grid-template-columns: minmax(0, 1fr) 46px; }
+.rs-row input, .rs-row select { width: 100%; min-width: 0; }
+.rs-cols { margin: 14px 0 -2px; font-size: 14px; color: var(--rs-muted); }
+.rs-you { font-size: 14px; color: var(--rs-muted); text-align: center; }
+.rs-form .rs-remove { padding: 0; background: transparent; border-color: transparent; color: var(--rs-muted); }
+@media (hover: hover) {
+  .rs-form button:hover, .rs-form select:not(:disabled):hover { border-color: #8fa3cc; }
+  .rs-form .rs-remove:hover { color: var(--rs-text); }
+}
+
+.rs-form details { border-top: 1px solid var(--rs-line); padding: 0 24px; }
+.rs-form details[open] { padding-bottom: 20px; }
+.rs-form summary { display: flex; align-items: baseline; gap: 12px; padding: 16px 0; cursor: pointer; list-style: none; }
+.rs-form summary::-webkit-details-marker { display: none; }
+.rs-form summary::before { content: '\203A'; flex: none; width: 10px; font-size: 20px; line-height: 1; color: var(--rs-muted); }
+.rs-form details[open] summary::before { transform: rotate(90deg) translateX(2px); }
+.rs-form summary b { flex: none; font-weight: 600; }
+.rs-form summary span { min-width: 0; font-size: 14px; color: var(--rs-muted); }
+.rs-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.rs-field { display: block; font-size: 14px; color: var(--rs-muted); }
+.rs-field span { display: block; margin-bottom: 5px; }
+.rs-field select { width: 100%; }
+.rs-form .rs-reset { background: transparent; }
+
+/* arcade.html: the dialog around the form. The form scrolls, the start button is always in view */
+.rs-modal { position: fixed; inset: 0; z-index: 9999; align-items: center; justify-content: center; background: rgba(4, 9, 20, 0.72); pointer-events: auto; font-family: 'Inter', sans-serif; }
+.rs-box { display: flex; flex-direction: column; width: calc(100vw - 32px); max-width: 720px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: hidden; outline: none;
+  background: #101a2e; color: var(--rs-text); border: 1px solid #2c3d5e; border-radius: 18px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); text-align: left; }
+.rs-box:focus-visible { outline: none; }
+.rs-head { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 18px 24px 14px; border-bottom: 1px solid var(--rs-line); }
+.rs-head > div:first-child { flex: 1 1 150px; min-width: 0; }
+.rs-head h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.rs-head p { margin: 4px 0 0; font-size: 15px; font-weight: 400; color: var(--rs-muted); }
+.rs-head-side { flex: none; display: flex; gap: 8px; }
+.rs-head-side button, .rs-head-side a { display: inline-flex; align-items: center; min-height: 46px; padding: 0 14px; border: 1px solid var(--rs-edge); border-radius: 10px; background: transparent;
+  color: var(--rs-text); font: 600 15px/1.2 'Inter', sans-serif; text-decoration: none; cursor: pointer; }
+.rs-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scroll-padding: 16px 0; }
+.rs-foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px)); background: #0b1323; border-top: 1px solid var(--rs-line); }
+.rs-foot p { margin: 0; font-size: 15px; font-weight: 400; color: #c3cee0; }
+.rs-foot button { flex: none; min-height: 54px; padding: 0 26px; border: none; border-radius: 12px; background: var(--rs-accent); color: #08261a; font: 700 18px/1.2 'Inter', sans-serif; cursor: pointer; }
+
+@media (max-width: 600px) {
+  .rs-form section { padding: 14px 16px; }
+  .rs-form details { padding: 0 16px; }
+  .rs-row { grid-template-columns: minmax(0, 1fr) 92px 62px 46px; gap: 6px; }
+  .rs-form input, .rs-form select { padding: 0 8px; }
+  .rs-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rs-field[for="set-autoputt-mode"] { grid-column: 1 / -1; }   /* its answers are the longest */
+  .rs-modal .rs-box { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: none; border-radius: 0; }
+  .rs-head { padding: 12px 16px; flex-wrap: wrap; }
+  .rs-foot { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .rs-foot p { text-align: center; }
+}
+@media (max-width: 359px) {
+  .rs-row { grid-template-columns: minmax(0, 1fr) 76px 60px 40px; }
+  .rs-seg button { font-size: 14px; }
+  .rs-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 500px) {   /* a phone on its side: the height goes to the form */
+  .rs-modal .rs-box { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: none; border-radius: 0; }
+  .rs-head { padding: 8px 20px; }
+  .rs-head h2 { font-size: 20px; }
+  .rs-head p { margin-top: 0; }
+  .rs-foot { flex-direction: row; align-items: center; padding: 6px 20px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .rs-foot p { text-align: left; }
+  .rs-foot button { min-height: 46px; }
+}

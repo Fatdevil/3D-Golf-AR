@@ -1054,6 +1054,10 @@ function softEdgeMargin(sharpness) {
 
 // obj: bunker / tee box (uses obj._paint = { poly, margin } = what was last painted).
 // Puts the original pixels back under the whole painted footprint. Returns true when exact.
+// The kept picture of the ground under a shape, in the colours of the season it is now (arcade.html groundNow)
+function groundUnder(o) {
+    return window.groundNow ? window.groundNow(o.origCanvasPixels, o.bbox.pxMinX, o.bbox.pxMinY) : o.origCanvasPixels;
+}
 function restoreSurfaceFootprint(obj, hole, fallbackPoly, snapCanvasKey) {
     if (!obj || !window._arcadePCtx) return false;
     let fp = (obj._paint && obj._paint.poly && obj._paint.poly.length >= 3)
@@ -1076,12 +1080,12 @@ function restoreSurfaceFootprint(obj, hole, fallbackPoly, snapCanvasKey) {
         if (!window[snapCanvasKey]) window[snapCanvasKey] = document.createElement('canvas');
         window[snapCanvasKey].width = obj.bbox.pw;
         window[snapCanvasKey].height = obj.bbox.ph;
-        window[snapCanvasKey].getContext('2d').putImageData(obj.origCanvasPixels, 0, 0);
+        window[snapCanvasKey].getContext('2d').putImageData(groundUnder(obj), 0, 0);
         ctx.clip();
         ctx.drawImage(window[snapCanvasKey], obj.bbox.pxMinX, obj.bbox.pxMinY);
         exact = true;
     } else {
-        ctx.fillStyle = getBaseGroundColor(hole);
+        ctx.fillStyle = getBaseGroundColor(hole, region);
         ctx.fill();
     }
     ctx.restore();
@@ -1145,6 +1149,7 @@ window.captureBunkerSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -1177,16 +1182,13 @@ function sbHexToRgb(h) {
     return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
-function getBaseGroundColor(hole) {
-    if (window._arcadePCtx) {
-        try {
-            let pix = window._arcadePCtx.getImageData(10, 10, 1, 1).data;
-            if (pix[3] === 255) {
-                return '#' + ((1 << 24) + (pix[0] << 16) + (pix[1] << 8) + pix[2]).toString(16).slice(1);
-            }
-        } catch(e) {}
-    }
+// The plain ground to paint where a shape is taken away and no picture of the ground under it is left (a loaded course).
+// poly: the outline that will be filled. The colour is the ground most common just outside it (rough, deep rough, links fescue, waste);
+// where only fairway lies round it (a hand-painted one), the fairway. Without poly: the ground most common on the plate.
+function getBaseGroundColor(hole, poly) {
     let cfg = window.CURRENT_BIOME_CONFIG || {};
+    let found = window._arcadePCtx && window.SurfaceClassifier ? groundAround(poly, cfg) : null;
+    if (found) return found;
     let curHole = hole || (window.courseHoles && window.courseHoles[window.currentHoleIndex]);
     let surr = (curHole && curHole.surroundConfig) || window.surroundConfig;
     if (surr && (surr.N || surr.E || surr.S || surr.W)) {
@@ -1196,6 +1198,35 @@ function getBaseGroundColor(hole) {
     return cfg.fescueColor || cfg.roughColor || '#4c7d32';
 }
 window.getBaseGroundColor = getBaseGroundColor;
+function groundAround(poly, cfg) {
+    const S = window.TERRAIN_SIZE, toPx = function(v) { return Math.floor((v + S / 2) / S * 4096); };
+    let at = [];
+    if (poly && poly.length >= 3) {
+        [1.5, 3, 5].forEach(function(d) {
+            offsetPolygon(poly, d).forEach(function(p) { if (!pointInPolygon(p.x, p.z, poly)) at.push([toPx(p.x), toPx(p.z)]); });
+        });
+    } else {
+        for (let y = 32; y < 4096; y += 64) for (let x = 32; x < 4096; x += 64) at.push([x, y]);
+    }
+    at = at.filter(function(p) { return p[0] >= 0 && p[1] >= 0 && p[0] < 4096 && p[1] < 4096; });
+    if (!at.length) return null;
+    let x0 = 4096, y0 = 4096, x1 = 0, y1 = 0;
+    at.forEach(function(p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
+    let w = x1 - x0 + 1, d;
+    try { d = window._arcadePCtx.getImageData(x0, y0, w, y1 - y0 + 1).data; } catch (e) { return null; }
+    let n = {};
+    at.forEach(function(p) {
+        let i = ((p[1] - y0) * w + p[0] - x0) * 4, k = window.SurfaceClassifier.classify(d[i], d[i + 1], d[i + 2], cfg);
+        n[k] = (n[k] || 0) + 1;
+    });
+    const most = function(kinds) {
+        let best = null;
+        Object.keys(kinds).forEach(function(k) { if (n[k] && cfg[kinds[k]] && (!best || n[k] > n[best])) best = k; });
+        return best && cfg[kinds[best]];
+    };
+    return most({ 'ROUGH': 'roughColor', 'DEEP ROUGH': 'fescueColor', 'FESCUE': 'linksColor', 'WASTE': 'wasteColor' }) ||
+        most({ 'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'semiColor' });
+}
 
 
 // 1.5. Cleanly erase a bunker's footprint from 2D canvas texture
@@ -1206,7 +1237,7 @@ window.eraseBunkerTexture = function(bd, hole) {
     let densePts = (typeof getDenseBunkerPoints === 'function') ? getDenseBunkerPoints(bd.points) : bd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -1231,7 +1262,7 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
     if (restoreTexture === undefined) restoreTexture = false;
     if (!hole) return;
     ensureHoleBunkers(hole);
-    let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? hole.bunkers : (hole.bunkerData ? [hole.bunkerData] : []));
+    let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? bunkerLayers(hole).reverse() : (hole.bunkerData ? [hole.bunkerData] : []));   // the top layer first
     if (bds.length === 0) return;
 
     bds.forEach(bd => {
@@ -1267,6 +1298,61 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
     });
 };
 
+// === OVERLAPPING BUNKERS ===
+// The ground a bunker keeps (heights and picture) was taken with the bunkers built before it already dug, so they are layers. Taking
+// one out from under another left a pit and sand behind: every edit of a bunker lifts the bunkers that touch it off first, newest first,
+// and digs the others again on the clean ground (relayBunkers).
+// The hole's bunkers from the bottom layer up: when their ground was captured (studio-reanchor.js), then the time in the id, then the order
+function bunkerLayers(hole) {
+    let layer = function(bd) { return (window.groundLayerOf && bd.origHeights) ? window.groundLayerOf(bd.origHeights) : 0; };
+    let born = function(bd) { let m = /^bk_(\d+)_/.exec(bd.id || ''); return m ? +m[1] : 0; };
+    return (hole.bunkers || []).map(function(bd, i) { return { bd: bd, k: [bd ? layer(bd) : 0, bd ? born(bd) : 0, i] }; })
+        .sort(function(a, b) { return (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]); })
+        .map(function(o) { return o.bd; });
+}
+// The bunkers that touch target (or touch one that does), bottom layer first, target included.
+// asBuilt: target as it stands in the ground now, when its points have already been changed
+function touchingBunkers(hole, target, asBuilt) {
+    const NEAR = 10;   // a bunker's dig is restored 4.5 m out from its outline
+    let poly = function(bd) { return getDenseBunkerPoints((bd === target && asBuilt ? asBuilt : bd).points); };
+    let near = function(a, b) {
+        return a.some(function(p) { return b.some(function(q) { return Math.hypot(p.x - q.x, p.z - q.z) < NEAR; }) || pointInPolygon(p.x, p.z, b); }) ||
+            b.some(function(p) { return pointInPolygon(p.x, p.z, a); });
+    };
+    let rest = bunkerLayers(hole).filter(function(bd) { return bd && bd !== target && bd.bbox && bd.origHeights && bd.points && bd.points.length >= 3; });
+    let polys = new Map(rest.concat([target]).map(function(bd) { return [bd, poly(bd)]; }));
+    let found = new Set([target]), grew = true;
+    while (grew) {
+        grew = false;
+        rest.forEach(function(bd) {
+            if (!found.has(bd) && Array.from(found).some(function(f) { return near(polys.get(bd), polys.get(f)); })) { found.add(bd); grew = true; }
+        });
+    }
+    return bunkerLayers(hole).filter(function(bd) { return found.has(bd); });
+}
+// Takes target and the bunkers touching it off the ground (heights and paint). Returns the others, for relayBunkers.
+window.liftBunkers = function(hole, target, asBuilt) {
+    let stack = touchingBunkers(hole, target, asBuilt);
+    stack.slice().reverse().forEach(function(bd) {
+        window.restoreBunkerBase(hole, true, (bd === target && asBuilt) ? asBuilt : bd);
+        if (bd !== target) bd._footprintRestored = false;
+    });
+    return stack.filter(function(bd) { return bd !== target; });
+};
+// Digs the lifted ones again, each on fresh ground. The caller repaints (repaintAllTextures, or a pipeline that does).
+window.relayBunkers = function(hole, others) {
+    // every picture is taken before any of them is dug or painted: none keeps another's sand
+    let pics = others.map(function(bd) { return window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15).origCanvasPixels; });
+    others.forEach(function(bd, i) {
+        let snap = window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15);
+        bd.bbox = snap.bbox;
+        bd.origHeights = snap.origHeights;
+        bd.baseElevation = snap.baseElevation;
+        bd.origCanvasPixels = pics[i];
+        window.applyBunkerPipeline(hole, false, false, bd);
+    });
+};
+
 // 3. Apply full bunker pipeline (Painting + Sculpting + Smoothing)
 window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunker) {
     if (!hole) return;
@@ -1274,7 +1360,7 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
     window._isApplyingBunkerPipeline = true;
     try {
         ensureHoleBunkers(hole);
-        let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? hole.bunkers : (hole.bunkerData ? [hole.bunkerData] : []));
+        let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? bunkerLayers(hole) : (hole.bunkerData ? [hole.bunkerData] : []));
         if (bds.length === 0) return;
         if (updateTexture === undefined) updateTexture = true;
 
@@ -1613,12 +1699,13 @@ window.deleteSmartBunker = function(holeIndex, bunkerIndex) {
     window.saveUndoState();
 
     let targetBd = hole.bunkers[bunkerIndex];
-    window.restoreBunkerBase(hole, true, targetBd);
+    let others = window.liftBunkers(hole, targetBd);
     if (typeof window.eraseBunkerTexture === 'function') {
         window.eraseBunkerTexture(targetBd);
     }
 
     hole.bunkers.splice(bunkerIndex, 1);
+    window.relayBunkers(hole, others);
     if (hole.bunkers.length > 0) {
         hole.activeBunkerIndex = Math.max(0, Math.min(bunkerIndex, hole.bunkers.length - 1));
         hole.bunkerData = hole.bunkers[0];
@@ -1680,7 +1767,8 @@ window.deleteAllSmartBunkers = function(holeIndex) {
 
     window.saveUndoState();
 
-    hole.bunkers.forEach(bd => {
+    // the top layer first: a later bunker's kept ground has the earlier ones in it
+    bunkerLayers(hole).reverse().forEach(bd => {
         window.restoreBunkerBase(hole, true, bd);
         if (typeof window.eraseBunkerTexture === 'function') {
             window.eraseBunkerTexture(bd);
@@ -1737,7 +1825,7 @@ window.redrawSmartBunker = function(holeIndex, bunkerIndex) {
     let targetBd = hole.bunkers[bunkerIndex];
     let savedPoints = targetBd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 
-    window.restoreBunkerBase(hole, true, targetBd);
+    let others = window.liftBunkers(hole, targetBd);
     if (typeof window.eraseBunkerTexture === 'function') {
         window.eraseBunkerTexture(targetBd);
     }
@@ -1760,6 +1848,7 @@ window.redrawSmartBunker = function(holeIndex, bunkerIndex) {
     if (window._terrainChunks) window._terrainChunks.syncAll();
 
     hole.bunkers.splice(bunkerIndex, 1);
+    window.relayBunkers(hole, others);
     if (hole.bunkers.length > 0) {
         hole.bunkerData = hole.bunkers[0];
     } else {
@@ -1824,7 +1913,8 @@ window.scaleSmartBunker = function(holeIndex, factor, bunkerIndex) {
     }
 
     // 1. Restore pristine ground before modifying points
-    window.restoreBunkerBase(hole, true, bd);
+    let others = window.liftBunkers(hole, bd);
+    window.relayBunkers(hole, others);
     if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;
     if (window._arcadePlaneGeo) {
         window._arcadePlaneGeo.attributes.position.needsUpdate = true;
@@ -1891,7 +1981,8 @@ window.moveSmartBunker = function(holeIndex, newCenterX, newCenterZ, bunkerIndex
     let dz = newCenterZ - oldCz;
 
     // Restore old ground 100% clean
-    window.restoreBunkerBase(hole, true, bd);
+    let others = window.liftBunkers(hole, bd);
+    window.relayBunkers(hole, others);
 
     // Shift all points
     for(let pt of bd.points) {
@@ -2225,6 +2316,7 @@ window.captureFairwaySnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -2258,7 +2350,7 @@ window.eraseFairwayTexture = function(fd, hole) {
     let densePts = (typeof getDenseFairwayPoints === 'function') ? getDenseFairwayPoints(fd.points) : fd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let semiRoughWidth = fd.semiRoughWidth !== undefined ? fd.semiRoughWidth : 2.0;
     let roughWidth = (fd.roughEnabled !== false) ? (fd.roughWidth !== undefined ? fd.roughWidth : 5.0) : 0;
     let eraseMargin = semiRoughWidth + roughWidth + 0.3;
@@ -2314,13 +2406,13 @@ window.restoreFairwayFootprint = function(fd, hole) {
         if (!window._fairwaySnapCanvas) window._fairwaySnapCanvas = document.createElement('canvas');
         window._fairwaySnapCanvas.width = fd.bbox.pw;
         window._fairwaySnapCanvas.height = fd.bbox.ph;
-        window._fairwaySnapCanvas.getContext('2d').putImageData(fd.origCanvasPixels, 0, 0);
+        window._fairwaySnapCanvas.getContext('2d').putImageData(groundUnder(fd), 0, 0);
         ctx.clip();
         ctx.drawImage(window._fairwaySnapCanvas, fd.bbox.pxMinX, fd.bbox.pxMinY);
         fd._footprintRestored = true;
     } else {
         // No snapshot (course reloaded from file): best effort - flat base colour
-        ctx.fillStyle = getBaseGroundColor(hole);
+        ctx.fillStyle = getBaseGroundColor(hole, region);
         ctx.fill();
     }
     ctx.restore();
@@ -2529,7 +2621,7 @@ window.restoreFairwayBase = function(hole, restoreTexture, targetFairway) {
     if (restoreTexture === undefined) restoreTexture = false;
     if (!hole) return;
     ensureHoleFairways(hole);
-    let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? hole.fairways : (hole.fairwayData ? [hole.fairwayData] : []));
+    let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? fairwayLayers(hole).reverse() : (hole.fairwayData ? [hole.fairwayData] : []));   // the top layer first
     if (fds.length === 0) return;
 
     // Green protection: gather green points if hole has a green
@@ -2591,6 +2683,88 @@ window.restoreFairwayBase = function(hole, restoreTexture, targetFairway) {
     });
 };
 
+
+// === OVERLAPPING FAIRWAYS ===
+// Layers like the bunkers (see OVERLAPPING BUNKERS): the ground a fairway keeps has the fairways built before it in it, paint and waves.
+// The hole's fairways from the bottom layer up: when their ground was captured (studio-reanchor.js), then the time in the id, then the order
+function fairwayLayers(hole) {
+    let layer = function(fd) { return (window.groundLayerOf && fd.origHeights) ? window.groundLayerOf(fd.origHeights) : 0; };
+    let born = function(fd) { let m = /^fw_(\d+)_/.exec(fd.id || ''); return m ? +m[1] : 0; };
+    return (hole.fairways || []).map(function(fd, i) { return { fd: fd, k: [fd ? layer(fd) : 0, fd ? born(fd) : 0, i] }; })
+        .sort(function(a, b) { return (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]); })
+        .map(function(o) { return o.fd; });
+}
+// The fairways that touch target (or touch one that does), bottom layer first, target included.
+// asBuilt: target as it stands in the ground now, when its points have already been changed
+function touchingFairways(hole, target, asBuilt) {
+    // how far from its outline a fairway's ground is put back (restoreFairwayBase), as set now or as last painted
+    let reach = function(fd) {
+        let set = (fd.semiRoughWidth !== undefined ? fd.semiRoughWidth : 2.0) + (fd.roughEnabled !== false ? (fd.roughWidth !== undefined ? fd.roughWidth : 5.0) : 0);
+        return Math.max(set, fd._paint ? fd._paint.ring : 0) + 12;
+    };
+    let box = function(fd) {
+        let o = (fd === target && asBuilt) ? asBuilt : fd, poly = getDenseFairwayPoints(o.points);
+        let xs = poly.map(function(p) { return p.x; }), zs = poly.map(function(p) { return p.z; });
+        return { poly: poly, reach: reach(o), x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), z0: Math.min.apply(null, zs), z1: Math.max.apply(null, zs) };
+    };
+    let near = function(a, b) {
+        let d = a.reach + b.reach;
+        if (a.x0 - d > b.x1 || b.x0 - d > a.x1 || a.z0 - d > b.z1 || b.z0 - d > a.z1) return false;
+        let hits = function(p, q) { return p.poly.some(function(v) { return pointInPolygon(v.x, v.z, q.poly) || distToPolygon(v.x, v.z, q.poly) < d; }); };
+        return hits(a, b) || hits(b, a);
+    };
+    let all = fairwayLayers(hole).filter(function(fd) { return fd === target || (fd && fd.points && fd.points.length >= 3); });
+    if (all.length < 2) return all;
+    let boxes = new Map(all.map(function(fd) { return [fd, box(fd)]; }));
+    let found = new Set([target]), grew = true;
+    while (grew) {
+        grew = false;
+        all.forEach(function(fd) {
+            if (!found.has(fd) && Array.from(found).some(function(f) { return near(boxes.get(fd), boxes.get(f)); })) { found.add(fd); grew = true; }
+        });
+    }
+    return all.filter(function(fd) { return found.has(fd); });
+}
+// Takes target and the fairways touching it off the ground (heights and paint), newest first. Returns the others, for relayFairways.
+window.liftFairways = function(hole, target, asBuilt) {
+    ensureHoleFairways(hole);
+    let stack = touchingFairways(hole, target, asBuilt);
+    stack.slice().reverse().forEach(function(fd) {
+        let o = (fd === target && asBuilt) ? asBuilt : fd;
+        if (o.bbox) window.restoreFairwayBase(hole, true, o); else if (fd !== target) window.restoreFairwayFootprint(o, hole);
+        if (fd !== target) fd._footprintRestored = false;
+    });
+    return stack.filter(function(fd) { return fd !== target; });
+};
+// Lays the lifted ones again, each on fresh ground. The caller repaints (applyFairwayPipeline with updateTexture).
+window.relayFairways = function(hole, others) {
+    if (!others.length) return;
+    // none of them may take the tee boxes' and bunkers' height edits for its own ground
+    let layers = window.beginUpperLayerEdit(hole, true);
+    try {
+        others.forEach(function(fd) {
+            let snap = window.captureFairwaySnapshot(hole, fd.points, fd.bbox ? fd.bbox.margin : 35);
+            fd.bbox = snap.bbox;
+            fd.origHeights = snap.origHeights;
+            fd.baseElevation = snap.baseElevation;
+            fd.origCanvasPixels = snap.origCanvasPixels;   // no paint yet: the caller paints them all when every picture is taken
+            if (window.fairwayEditsHeights(fd)) window.applyFairwayPipeline(hole, false, false, fd);
+        });
+    } finally { window.endUpperLayerEdit(hole, layers); }
+};
+// Before a fairway is edited where it stands: made the top layer, if another that touches it lies above it (that one's kept ground has
+// this one as it was). Returns true when fairways were lifted, and so must be painted again.
+function raiseFairway(hole, fd) {
+    if (!hole.fairways || hole.fairways.length < 2 || hole.fairways.indexOf(fd) < 0 || !fd.points || fd.points.length < 3) return false;
+    let stack = touchingFairways(hole, fd);
+    if (stack[stack.length - 1] === fd) return false;
+    let layers = window.beginUpperLayerEdit(hole, true);
+    try {
+        window.relayFairways(hole, window.liftFairways(hole, fd).concat([fd]));
+        fd._footprintRestored = false;
+    } finally { window.endUpperLayerEdit(hole, layers); }
+    return true;
+}
 
 // Paint one fairway (rough ring, semi-rough ring, fill, mowing pattern) and remember its footprint
 function paintFairwayTexture(fd) {
@@ -2685,7 +2859,7 @@ window.detachUpperLayers = function(hole) {
     ensureHoleBunkers(hole);
     ensureHoleTeeBoxes(hole);
     // Reverse of apply order: bunkers first, then tee boxes
-    (hole.bunkers || []).forEach(function(bd) {
+    bunkerLayers(hole).reverse().forEach(function(bd) {
         if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd);
     });
     (hole.teeBoxes || []).forEach(function(tb) {
@@ -2708,7 +2882,7 @@ window.attachUpperLayers = function(hole) {
             tb.baseElevation = snap.baseElevation;
             window.applyTeePipeline(hole, false, false, tb, true);
         });
-        (hole.bunkers || []).forEach(function(bd) {
+        bunkerLayers(hole).forEach(function(bd) {
             if (!bd || !bd.bbox || !bd.points || bd.points.length < 3) return;
             let snap = window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15);
             bd.bbox = snap.bbox;
@@ -2772,11 +2946,12 @@ window.releaseUpperLayersForGreen = function(hole) {
 window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFairway) {
     if (!hole) return;
     if (window._isApplyingFairwayPipeline) return;
+    if (targetFairway && raiseFairway(hole, targetFairway)) updateTexture = true;
     window._isApplyingFairwayPipeline = true;
     let _layersDetached = false;
     try {
         ensureHoleFairways(hole);
-        let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? hole.fairways : (hole.fairwayData ? [hole.fairwayData] : []));
+        let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? fairwayLayers(hole) : (hole.fairwayData ? [hole.fairwayData] : []));
         if (fds.length === 0) return;
         if (updateTexture === undefined) updateTexture = true;
 
@@ -2795,8 +2970,8 @@ window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFai
     // 1) put the original pixels back under each targeted fairway's previous footprint
     // 2) paint all fairways of the hole in index order (stable stacking where they overlap)
     if (updateTexture && window._arcadePCtx) {
-        fds.forEach(fd => { if (fd && fd.points && fd.points.length >= 3) window.restoreFairwayFootprint(fd, hole); });
-        let allFds = (hole.fairways && targetFairway && hole.fairways.indexOf(targetFairway) >= 0) ? hole.fairways : fds;
+        fds.slice().reverse().forEach(fd => { if (fd && fd.points && fd.points.length >= 3) window.restoreFairwayFootprint(fd, hole); });   // the top layer first
+        let allFds = (hole.fairways && hole.fairways.length > 0 && (!targetFairway || hole.fairways.indexOf(targetFairway) >= 0)) ? hole.fairways : fds;
         allFds.forEach(fd => paintFairwayTexture(fd));
     }
 
@@ -3035,13 +3210,14 @@ window.deleteSmartFairway = function(holeIndex, fairwayIndex) {
 
     let targetFd = hole.fairways[fairwayIndex];
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, targetFd);
+    let others = window.liftFairways(hole, targetFd);
     if (typeof window.eraseFairwayTexture === 'function') {
         window.eraseFairwayTexture(targetFd);
     }
 
     // Remove from fairways array
     hole.fairways.splice(fairwayIndex, 1);
+    window.relayFairways(hole, others);
     if (hole.fairways.length > 0) {
         hole.activeFairwayIndex = Math.max(0, Math.min(fairwayIndex, hole.fairways.length - 1));
         hole.fairwayData = hole.fairways[0];
@@ -3104,7 +3280,8 @@ window.deleteAllSmartFairways = function(holeIndex) {
 
     // 1. Restore heights and erase texture for all fairways
     let _layers = window.beginUpperLayerEdit(hole);
-    hole.fairways.forEach(fd => {
+    // the top layer first: a later fairway's kept ground has the earlier ones in it
+    fairwayLayers(hole).reverse().forEach(fd => {
         window.restoreFairwayBase(hole, true, fd);
         if (typeof window.eraseFairwayTexture === 'function') {
             window.eraseFairwayTexture(fd);
@@ -3268,7 +3445,7 @@ window.redrawSmartFairway = function(holeIndex, fairwayIndex) {
     let savedPoints = targetFd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, targetFd);
+    let others = window.liftFairways(hole, targetFd);
     if (typeof window.eraseFairwayTexture === 'function') {
         window.eraseFairwayTexture(targetFd);
     }
@@ -3290,6 +3467,7 @@ window.redrawSmartFairway = function(holeIndex, fairwayIndex) {
 
     // Remove from array and enter drawing mode with its points
     hole.fairways.splice(fairwayIndex, 1);
+    window.relayFairways(hole, others);
     if (hole.fairways.length > 0) {
         hole.fairwayData = hole.fairways[0];
     } else {
@@ -3351,7 +3529,8 @@ window.scaleSmartFairway = function(holeIndex, factor, fairwayIndex) {
 
     // 1. Restore pristine ground before modifying points
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, fd);
+    let others = window.liftFairways(hole, fd);
+    window.relayFairways(hole, others);
     if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;
     if (window._arcadePlaneGeo) {
         window._arcadePlaneGeo.attributes.position.needsUpdate = true;
@@ -3423,7 +3602,8 @@ window.moveSmartFairway = function(holeIndex, newCenterX, newCenterZ, fairwayInd
 
     // Restore old ground 100% clean
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, fd);
+    let others = window.liftFairways(hole, fd);
+    window.relayFairways(hole, others);
 
     // Shift all points
     for(let pt of fd.points) {
@@ -3628,6 +3808,7 @@ window.captureTeeSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -3659,7 +3840,7 @@ window.eraseTeeTexture = function(tb, hole) {
     let densePts = teeDensePts(tb);
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -3683,7 +3864,7 @@ function healTeeSurroundings(hole, tb, densePts) {
     if (!tb || !tb.bbox || !window._arcadePCtx) return;
     let cfg = window.CURRENT_BIOME_CONFIG || {};
     let teeHex = cfg.teeColor || '#7cb54c';
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
 
     let [tR, tG, tB] = sbHexToRgb(teeHex);
     let [bR, bG, bB] = sbHexToRgb(baseGroundColor);
@@ -4682,6 +4863,7 @@ window.captureGreenSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -4787,7 +4969,7 @@ window.eraseGreenTexture = function(gd, hole) {
     let densePts = (typeof getDenseGreenPoints === 'function') ? getDenseGreenPoints(gd.points, tension) : gd.points;
     if (!densePts || densePts.length < 3) return;
 
-    let baseGroundColor = getBaseGroundColor(hole);
+    let baseGroundColor = getBaseGroundColor(hole, densePts);
     let ctx = window._arcadePCtx;
     ctx.save();
     ctx.filter = 'none';
@@ -4868,7 +5050,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
             window._greenSnapCanvas.width = gd.bbox.pw;
             window._greenSnapCanvas.height = gd.bbox.ph;
             let sCtx = window._greenSnapCanvas.getContext('2d');
-            sCtx.putImageData(gd.origCanvasPixels, 0, 0);
+            sCtx.putImageData(groundUnder(gd), 0, 0);
 
             ctx.save();
             ctx.beginPath();
@@ -4896,7 +5078,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
                 // inside the green's hold (holdUpperLayersForGreen) the bunkers are dug again when it is released: lift them off once
                 // more (heights only, the sand painted above stays), or that re-capture takes the dug ground as their baseline and digs twice
                 if (window._greenLayerHold === hole && typeof window.restoreBunkerBase === 'function') {
-                    hole.bunkers.forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
+                    bunkerLayers(hole).reverse().forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
                 }
             }
         }
@@ -5456,6 +5638,24 @@ window.redrawSmartGreen = function(holeIndex) {
 };
 
 // Scale entire green up or down symmetrically around its centroid
+// The green got a new outline: a flag or pin left outside it is moved straight towards the middle, to a metre and a half inside the edge
+window.keepFlagOnGreen = function(hole) {
+    let gd = hole && hole.greenData;
+    if (!gd || !gd.points || gd.points.length < 3) return;
+    let poly = getDenseGreenPoints(gd.points, gd.tension !== undefined ? gd.tension : 0.5);
+    let c = { x: 0, z: 0 };
+    gd.points.forEach(function(p) { c.x += p.x / gd.points.length; c.z += p.z / gd.points.length; });
+    let inside = function(x, z) { return pointInPolygon(x, z, poly) && distToPolygon(x, z, poly) >= 1.5; };
+    [hole.flag].concat(Object.values(hole.pins || {})).forEach(function(p) {
+        if (!p || p.x === undefined || pointInPolygon(p.x, p.z, poly)) return;
+        for (let t = 0.95; t >= 0; t -= 0.05) {
+            let x = c.x + (p.x - c.x) * t, z = c.z + (p.z - c.z) * t;
+            if (inside(x, z)) { p.x = x; p.z = z; return; }
+        }
+    });
+    if (hole.flagMesh && hole.flag) { hole.flagMesh.position.x = hole.flag.x; hole.flagMesh.position.z = hole.flag.z; }
+};
+
 window.scaleSmartGreen = function(holeIndex, factor) {
     if (holeIndex === undefined) holeIndex = window.currentHoleIndex;
     let hole = window.courseHoles && window.courseHoles[holeIndex];
@@ -5515,6 +5715,7 @@ window.scaleSmartGreen = function(holeIndex, factor) {
     gd.origCanvasPixels = snap.origCanvasPixels;
 
     // 4. Re-apply pipeline with exact same height, slope, contour, mow pattern
+    window.keepFlagOnGreen(hole);
     window.applyGreenPipeline(hole, false, true);
 
     if (window.GreenStudio) window.GreenStudio.sync();

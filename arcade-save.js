@@ -41,6 +41,11 @@
                 blendDistance: h.greenData.blendDistance,
                 tiltPct: h.greenData.tiltPct,
                 tiltAim: h.greenData.tiltAim,
+                tiltToFlag: h.greenData.tiltToFlag,   // with tiltAngle: where the green tilts (smart-builder.js greenTiltAngle)
+                tiltAngle: h.greenData.tiltAngle,
+                tension: h.greenData.tension,   // the outline's curve: a rebuild after loading must draw the same shape
+                stimp: h.greenData.stimp,
+                firmness: h.greenData.firmness,
                 mowPattern: h.greenData.mowPattern,
                 foregreenWidth: h.greenData.foregreenWidth,
                 edgeSharpness: h.greenData.edgeSharpness,
@@ -898,7 +903,8 @@
         
         // === COVER ===
         // Own photos are optional (📸 in the dialog). Without them the cover is the whole plate from the studio angle, taken now
-        // (rendered and read in one go, so it is never a blank canvas). Batch publishing and tests that set _bypassCapture keep the view.
+        // (rendered and read in one go, so it is never a blank canvas). A draft has none, and neither have tests that set _bypassCapture:
+        // the canvas as it is cannot be read here, it is emptied when a frame has been shown, and would be saved as a black picture.
         let studioCover = null;
         if (!options.isDraft && !window._savingPlayCopy && !(window.capturedPhotos && window.capturedPhotos.length) && !window._bypassCapture && window.takeStudioScreenshot) {
             try { studioCover = await window.takeStudioScreenshot(); } catch (e) { studioCover = null; }
@@ -949,9 +955,7 @@
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 
-                    : studioCover ? studioCover : ((typeof renderer !== 'undefined' && renderer && renderer.domElement) ? (() => {
-                        try { return renderer.domElement.toDataURL('image/jpeg', 0.8); } catch(e) { return null; }
-                      })() : null)
+                    : studioCover
             };
             
             if (options.overwrite && currentEditCode) {
