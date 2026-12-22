@@ -46,7 +46,7 @@ check('mobilsidans spelare 1 börjar med kontots namn', /ownName: \(\) => \{ try
 
 console.log('\n3. Överlämningen från mobilsidan');
 const RC = require('../arcade-round-config.js');
-check('en nyckel för båda sidorna', typeof RC.HANDOVER_KEY === 'string' && /RoundConfig\.save\(sessionStorage, window\.RoundConfig\.HANDOVER_KEY, cfg\)/.test(mobile) && /RoundConfig\.load\(sessionStorage, window\.RoundConfig\.HANDOVER_KEY\)/.test(arcade));
+check('en nyckel för båda sidorna', typeof RC.HANDOVER_KEY === 'string' && /RoundConfig\.save\(sessionStorage, window\.RoundConfig\.HANDOVER_KEY, cfg\)/.test(mobile) && /RoundConfig\.takeOver\(sessionStorage, new URLSearchParams\(window\.location\.search\)\)/.test(arcade));
 check('mobilsidan laddar rundkonfigurationen före sitt skript', mobile.indexOf('arcade-round-config.js') > 0 && mobile.indexOf('arcade-round-config.js') < mobile.indexOf('async function initMobileArcade'));
 const cfg = RC.fromMatchSettings({ gimmeDist: 20, autoPutt: 'OFF', autoConcede: 99 }, [{ name: 'Anna', color: '#ef4444' }, { name: 'Bo', color: '#3b82f6' }], { code: 'abc' });
 check('mobilens val blir en konfiguration: spelare, gimme och auto-putt; resten är förval', cfg && cfg.course.code === 'ABC' && cfg.players.map(function (p) { return p.name; }).join() === 'Anna,Bo' && cfg.rules.gimmeDist === 20 &&

@@ -15,9 +15,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="round-setup.css?v=1">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="i18n.js?v=99"></script>
-    <script src="arcade-round-config.js?v=3"></script>
-    <script src="round-setup.js?v=1"></script>   <!-- the start dialog's form, the same as in arcade.html -->
+    <script src="i18n.js?v=100"></script>
+    <script src="arcade-round-config.js?v=4"></script>
+    <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same as in arcade.html -->
+    <script src="course-list.js?v=1"></script>   <!-- the filter, the lengths and the search, as in courses.html -->
     <style>
         :root {
             --bg-dark: #0f172a;
@@ -154,26 +155,38 @@
             border: 1px solid var(--border-glass);
             border-radius: 16px;
             padding: 12px;
-            gap: 16px;
-            transition: all 0.2s;
+            gap: 14px;
+            width: 100%;
+            color: inherit;
+            font: inherit;
+            text-align: left;
+            transition: border-color 0.2s, background 0.2s;
         }
         .course-card.selected {
             border-color: var(--primary);
             background: rgba(16, 185, 129, 0.05);
             box-shadow: 0 0 20px rgba(16, 185, 129, 0.1);
         }
-        .course-img {
-            width: 70px; height: 70px;
-            border-radius: 12px;
-            background: #1e293b;
-            object-fit: cover;
-        }
-        .course-info { flex: 1; }
-        .course-name { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
-        .course-meta { font-size: 12px; color: var(--text-muted); display: flex; gap: 12px; }
-        .course-meta span { display: flex; align-items: center; gap: 4px; }
+        .course-img { position: relative; flex: none; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; background: linear-gradient(135deg, #14532d, #0f2a3a); }
+        .course-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .course-info { flex: 1; min-width: 0; }
+        .course-name { font-weight: 600; font-size: 16px; margin-bottom: 4px; overflow-wrap: anywhere; }
+        .course-meta { font-size: 14px; line-height: 1.4; color: var(--text-muted); }
+        .course-stars { color: #facc15; }
+        .course-check { flex: none; color: var(--primary); visibility: hidden; }
+        .course-card.selected .course-check { visibility: visible; }
 
-        /* --- THE START DIALOG'S FORM (round-setup.css) in this page's frame --- */
+        /* the search and the number of holes */
+        .list-tools { display: flex; flex-direction: column; gap: 12px; }
+        .list-tools input { width: 100%; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid #5a6f98; background: rgba(255, 255, 255, 0.05); color: var(--text-main); font: 400 16px/1.2 'Inter', sans-serif;
+            user-select: text; -webkit-user-select: text; }
+        .list-tools input::placeholder { color: var(--text-muted); opacity: 1; }
+        .hole-filter span { display: block; margin-bottom: 6px; font-size: 14px; color: var(--text-muted); }
+        .hole-filter div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+        .hole-filter button { min-height: 46px; padding: 0 2px; border-radius: 12px; border: 1px solid #5a6f98; background: rgba(255, 255, 255, 0.05); color: var(--text-main); font: 600 15px/1.2 'Inter', sans-serif; }
+        .hole-filter button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #08261a; }
+        .list-tools :focus-visible, .course-card:focus-visible, .retry-btn:focus-visible { outline: 3px solid #8fd8ff; outline-offset: 2px; }
+
         #setup-form { --rs-accent: var(--primary); --rs-line: rgba(255, 255, 255, 0.1); margin: -8px -20px 0; }
         #setup-form section, #setup-form details { padding-left: 20px; padding-right: 20px; }
         #setup-form section:first-child { padding-top: 0; }
@@ -288,6 +301,11 @@
                 <h1 data-i18n="mh_courses">Välj bana</h1>
             </div>
 
+            <div class="list-tools">
+                <input type="search" id="list-search" data-i18n-placeholder="cl_search_ph" data-i18n-aria="cl_search" placeholder="Namn, skapare eller kod" aria-label="Sök bana" autocomplete="off">
+                <div class="hole-filter"><span id="hole-filter-label" data-i18n="cl_holes">Antal hål</span><div id="hole-filter" role="group" aria-labelledby="hole-filter-label"></div></div>
+            </div>
+
             <div class="course-list" id="course-list-container">
                 <!-- Injected via JS -->
             </div>
@@ -371,10 +389,13 @@
             }
         }
 
-        // Course Selection: the published courses from the server (GET /api/courses)
+        // Course Selection: the published courses from the server (GET /api/courses), searched and by the number of holes, 50 at a time
+        const PAGE = 50;
         let courseList = null;   // null = not loaded, [] = none, or the rows
-        let courseListError = false;
-        let collectionList = [];   // the complete multi-plate collections (a 6, 9 or 18 hole course of 3-hole plates)
+        let courseListError = false, courseListMore = false, listToken = 0;
+        let allCollections = [];
+        let collectionList = [];   // the complete multi-plate collections (a 6, 9 or 18 hole course of 3-hole plates) under the filter
+        const listFilter = { q: '', holes: '' };
 
         function esc(s) {
             return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -382,96 +403,103 @@
 
         // a text with {name} filled in, and "1 hål" / "9 hål"
         function say(key, vars) { let s = t(key); for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k])); return s; }
-        function holesText(n) { return Number(n) === 1 ? t('rs_hole') : say('rs_holes', { n: n || '?' }); }
+        const holesText = n => CourseList.holesText(n || '?');
 
-        async function fetchCourses() {
+        async function fetchCourses(more) {
+            const token = ++listToken;
             courseListError = false;
+            let rows = [];
             try {
-                const res = await fetch('/api/courses');
+                const res = await fetch(CourseList.listPath({ q: listFilter.q, holes: listFilter.holes, offset: more ? courseList.length : 0 }));
                 if (!res.ok) throw new Error('HTTP ' + res.status);
-                const rows = await res.json();
-                courseList = Array.isArray(rows) ? rows : [];
+                rows = await res.json();
+                if (!Array.isArray(rows)) rows = [];
             } catch (e) {
-                courseList = [];
-                courseListError = true;
+                if (token === listToken) courseListError = true;
             }
-            // the collections are a bonus: without them the courses are listed all the same
-            try {
-                const cr = await fetch('/api/collections');
-                const cols = cr.ok ? await cr.json() : [];
-                collectionList = (Array.isArray(cols) ? cols : []).filter(c => {
-                    const plates = Array.isArray(c.plates) ? c.plates : [];
-                    return ['6', '9', '18'].indexOf(String(c.type)) >= 0 && plates.length === plateSlots(c) && plates.every(p => p && (typeof p === 'string' || p.plate_code));
-                });
-            } catch (e) { collectionList = []; }
+            if (token !== listToken) return;   // another search is on its way
+            courseList = more ? courseList.concat(rows) : rows;
+            courseListMore = rows.length === PAGE;
+            // the collections are a bonus: without them the courses are listed all the same. They come all at once, and are searched here
+            if (!allCollections.length) {
+                try {
+                    const cr = await fetch('/api/collections');
+                    const cols = cr.ok ? await cr.json() : [];
+                    allCollections = (Array.isArray(cols) ? cols : []).filter(c => {
+                        const plates = Array.isArray(c.plates) ? c.plates : [];
+                        return ['6', '9', '18'].indexOf(String(c.type)) >= 0 && plates.length === plateSlots(c) && plates.every(p => p && (typeof p === 'string' || p.plate_code));
+                    });
+                } catch (e) { allCollections = []; }
+                if (token !== listToken) return;
+            }
+            collectionList = allCollections.filter(c => CourseList.fits(c.type, listFilter.holes) && CourseList.matches(c, listFilter.q));
+            // what was chosen and is not in the list any more is not chosen: the way on would lead to a course that is not seen
+            if (matchState.courseCode && !chosenCourse()) { matchState.courseCode = null; matchState.collectionId = null; }
             loadCourses();
         }
 
+        function factsOf(c) { return c.type ? { hole_count: Number(c.type), total_par: c.total_par, tee_lengths: c.tee_lengths } : c; }
+        function cardHtml(c, kind, id) {
+            return `<button type="button" class="course-card" data-${kind}="${esc(id)}">
+                    <span class="course-img">${c.cover ? `<img src="${esc(c.cover)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</span>
+                    <span class="course-info">
+                        <span class="course-name" style="display:block">${esc(c.name)}</span>
+                        <span class="course-meta" style="display:block">${esc(CourseList.factsText(factsOf(c)))}</span>
+                        ${c.author ? `<span class="course-meta" style="display:block">${esc(say('mh_by', { name: c.author }))}</span>` : ''}
+                        ${c.rating_count ? `<span class="course-meta" style="display:block"><span class="course-stars">★ ${esc((Math.round(c.rating_avg * 10) / 10).toFixed(1))}</span> (${esc(c.rating_count)})</span>` : ''}
+                    </span>
+                    <i class="course-check" data-lucide="check-circle-2"></i>
+                </button>`;
+        }
         function loadCourses() {
             const container = document.getElementById('course-list-container');
-            container.innerHTML = '';
-
+            drawHoleFilter();
             if (courseList === null) {
                 container.innerHTML = '<p class="subtitle">' + esc(t('mh_loading')) + '</p>';
                 fetchCourses();
-                updateBottomBar();
                 return;
             }
-            if (courseList.length === 0) {
-                container.innerHTML = courseListError
-                    ? '<p class="subtitle">' + esc(t('mh_load_error')) + '</p><button class="retry-btn" onclick="courseList = null; loadCourses();">' + esc(t('mh_retry')) + '</button>'
-                    : '<p class="subtitle">' + esc(t('mh_none')) + '</p>';
-                updateBottomBar();
-                return;
-            }
-
-            courseList.forEach(c => {
-                const isSelected = matchState.courseCode === c.share_code && !matchState.collectionId;
-                const card = document.createElement('div');
-                card.className = `course-card ${isSelected ? 'selected' : ''}`;
-                card.onclick = () => selectCourse(c.share_code);
-                card.innerHTML = `
-                    <div class="course-img"></div>
-                    <div class="course-info">
-                        <div class="course-name">${esc(c.name)}</div>
-                        <div class="course-meta">
-                            <span><i data-lucide="map" size="14"></i> ${esc(holesText(c.hole_count))}</span>
-                            <span><i data-lucide="target" size="14"></i> Par ${esc(c.total_par || '?')}</span>
-                            ${c.rating_count ? `<span style="color:#facc15">★ ${esc((Math.round(c.rating_avg * 10) / 10).toFixed(1))} <span style="color:inherit; opacity:.7">(${esc(c.rating_count)})</span></span>` : ''}
-                        </div>
-                        ${c.author ? `<div class="course-meta"><span>${esc(say('mh_by', { name: c.author }))}</span></div>` : ''}
-                    </div>
-                    ${isSelected ? '<i data-lucide="check-circle-2" style="color:var(--primary)"></i>' : ''}
-                `;
-                container.appendChild(card);
-            });
-            collectionList.forEach(c => {
-                const isSelected = matchState.collectionId === c.id;
-                const card = document.createElement('div');
-                card.className = `course-card ${isSelected ? 'selected' : ''}`;
-                card.onclick = () => selectCollection(c.id);
-                card.innerHTML = `
-                    <div class="course-img"></div>
-                    <div class="course-info">
-                        <div class="course-name">${esc(c.name)}</div>
-                        <div class="course-meta">
-                            <span><i data-lucide="map" size="14"></i> ${esc(holesText(c.type))}</span>
-                            <span><i data-lucide="target" size="14"></i> Par ${esc(c.total_par || '?')}</span>
-                        </div>
-                        ${c.author ? `<div class="course-meta"><span>${esc(say('mh_by', { name: c.author }))}</span></div>` : ''}
-                    </div>
-                    ${isSelected ? '<i data-lucide="check-circle-2" style="color:var(--primary)"></i>' : ''}
-                `;
-                container.appendChild(card);
-            });
-            lucide.createIcons();
-            updateBottomBar();
+            const again = (text, button, action) => '<p class="subtitle">' + esc(t(text)) + '</p>' + (button ? '<button type="button" class="retry-btn" onclick="' + action + '">' + esc(t(button)) + '</button>' : '');
+            const cards = courseList.map(c => cardHtml(c, 'course', c.share_code)).concat(collectionList.map(c => cardHtml(c, 'collection', c.id)));
+            if (courseListError) cards.push(again('mh_load_error', 'mh_retry', 'courseList = null; loadCourses();'));
+            else if (cards.length === 0) cards.push(listFilter.q || listFilter.holes ? again('cl_no_match', 'cl_show_all', 'showAll()') : again('mh_none'));
+            else if (courseListMore) cards.push('<button type="button" class="retry-btn" onclick="this.disabled = true; fetchCourses(true)">' + esc(t('cl_more')) + '</button>');
+            container.innerHTML = cards.join('');
+            showChosen();
         }
+        // which card is chosen: only the cards' marks, so the pictures stay
+        function showChosen() {
+            document.querySelectorAll('#course-list-container .course-card').forEach(e => {
+                const on = matchState.collectionId ? e.dataset.collection === String(matchState.collectionId) : !!matchState.courseCode && e.dataset.course === matchState.courseCode;
+                e.classList.toggle('selected', on);
+                e.setAttribute('aria-pressed', String(on));
+            });
+            updateBottomBar();   // draws the icons too
+        }
+        document.getElementById('course-list-container').addEventListener('click', e => {
+            const card = e.target.closest('.course-card');
+            if (!card) return;
+            if (card.dataset.collection) selectCollection(card.dataset.collection); else selectCourse(card.dataset.course);
+        });
+        function drawHoleFilter() {
+            document.getElementById('hole-filter').innerHTML = CourseList.HOLES.map(([v, word]) => `<button type="button" data-holes="${v}" aria-pressed="${v === listFilter.holes}">${esc(v ? v.replace('-', '–') : t(word))}</button>`).join('');
+        }
+        function showAll() { listFilter.q = listFilter.holes = ''; document.getElementById('list-search').value = ''; drawHoleFilter(); fetchCourses(); }
+        document.getElementById('hole-filter').addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            listFilter.holes = b.dataset.holes;
+            drawHoleFilter();
+            document.querySelector('#hole-filter [aria-pressed="true"]').focus();   // the buttons are new: the keyboard stays where it was
+            fetchCourses();
+        });
+        let searchTimer = null;
+        document.getElementById('list-search').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { listFilter.q = e.target.value.trim(); fetchCourses(); }, 300); });
 
         function selectCourse(id) {
             matchState.courseCode = id;
             matchState.collectionId = null;
-            loadCourses(); // re-render
+            showChosen();
         }
 
         // a collection starts on its first plate; the game page takes the rest from the collection
@@ -481,13 +509,16 @@
             const first = c.plates[0];
             matchState.courseCode = typeof first === 'string' ? first : first.plate_code;
             matchState.collectionId = id;
-            loadCourses(); // re-render
-            // the tees of a real course are chosen before the round: its scorecard has them, by the time the player goes on
-            if (Number(c.plate_holes) === 1 && !c.tees) {
+            showChosen();
+            // the tees of a real course are chosen before the round, and how long a whole course is: its scorecard has them, by the time the player goes on
+            if (!c.tee_lengths) {
                 fetch('/api/collections/' + encodeURIComponent(id) + '/card').then(r => r.ok ? r.json() : null).then(card => {
                     if (!card || !Array.isArray(card.tees) || !card.tees.length) return;
                     c.tees = card.tees;
-                    if (currentView === 'view-settings' && setupView && matchState.collectionId === id && !document.getElementById('setup-form').contains(document.activeElement)) setupView.configure({ tees: c.tees });
+                    c.tee_lengths = card.lengths || {};
+                    const facts = document.querySelector('.course-card[data-collection="' + CSS.escape(id) + '"] .course-meta');
+                    if (facts) facts.textContent = CourseList.factsText(factsOf(c));
+                    if (currentView === 'view-settings' && setupView && matchState.collectionId === id && !document.getElementById('setup-form').contains(document.activeElement)) setupView.configure({ tees: c.tees, teeNote: CourseList.teesText(c.tee_lengths) });
                 }).catch(() => { /* all four are offered; a hole without the one that is chosen is played from another */ });
             }
         }
@@ -500,21 +531,22 @@
         let setupView = null;
         function chosenCourse() {
             const col = matchState.collectionId && collectionList.find(x => x.id === matchState.collectionId);
-            if (col) return { name: col.name, holes: col.type, par: col.total_par, real: Number(col.plate_holes) === 1, tees: col.tees };
+            if (matchState.collectionId && !col) return null;   // not its first plate, which can be in the list as a course of its own
+            if (col) return { name: col.name, holes: col.type, par: col.total_par, real: Number(col.plate_holes) === 1, tees: col.tees, lengths: col.tee_lengths };
             const c = (courseList || []).find(x => x.share_code === matchState.courseCode);
-            return c ? { name: c.name, holes: c.hole_count, par: c.total_par, real: c.real_course === true, tees: c.tees } : null;
+            return c ? { name: c.name, holes: c.hole_count, par: c.total_par, real: c.real_course === true, tees: c.tees, lengths: c.tee_lengths } : null;
         }
         function openSetup() {
-            const c = chosenCourse(), full = !!(c && c.real), tees = c && c.tees && c.tees.length ? c.tees : RoundSetup.TEE_ORDER;
+            const c = chosenCourse(), full = !!(c && c.real), tees = c && c.tees && c.tees.length ? c.tees : RoundSetup.TEE_ORDER, teeNote = c ? CourseList.teesText(c.lengths) : '';
             if (!setupView) {
                 setupView = RoundSetup.create(document.getElementById('setup-form'), {
-                    full: full, tees: tees, passNote: true,
+                    full: full, tees: tees, teeNote: teeNote, passNote: true,
                     ownName: () => { try { const n = localStorage.getItem('golf_os_display_name'); return n && n !== 'Golfer' ? n : ''; } catch (e) { return ''; } },   // the account's (as arcade-auth.js ownName)
                     onChange: updateBottomBar
                 });
                 const last = RoundConfig.last();
                 if (last) setupView.fill(last);
-            } else setupView.configure({ full: full, tees: tees });
+            } else setupView.configure({ full: full, tees: tees, teeNote: teeNote });
             document.getElementById('setup-course-info').textContent = c ? [c.name, holesText(c.holes), c.par ? 'par ' + c.par : ''].filter(Boolean).join(', ') : '';
             document.querySelector('.view-container').scrollTop = 0;
             updateBottomBar();

@@ -143,8 +143,19 @@
     // the key a collection round keeps its configuration under (the same key style as its players and scores)
     function collectionKey(id) { return 'collection_config_' + String(id).toUpperCase(); }
 
-    // what the phone's own setup page chose, for a course that arcade.html plays (arcade_mobile.html -> arcade.html?setup=phone)
+    // What was chosen before the course was loaded, for the page that plays it (arcade.html): setup=phone from the phone's own page
+    // (arcade_mobile.html), setup=chosen from the course list (courses.html). It counts for the course it was chosen for, and no other.
     const HANDOVER_KEY = 'golf_os_setup_handover';
+    const HANDOVERS = ['phone', 'chosen'];
+    function handOver(storage, cfg, code) {
+        const c = cfg && normalize(Object.assign({}, cfg, { course: { code: code } }));
+        return !!c && !!c.course.code && save(storage, HANDOVER_KEY, c);
+    }
+    function takeOver(storage, params) {
+        if (HANDOVERS.indexOf(params.get('setup')) < 0) return null;
+        const cfg = load(storage, HANDOVER_KEY), code = params.get('course') || params.get('edit');
+        return cfg && code && cfg.course.code === String(code).toUpperCase() ? cfg : null;
+    }
 
     // the last round started on this device (localStorage): its players and choices, not its course
     const LAST_KEY = 'golf_os_last_round';
@@ -160,7 +171,7 @@
         DEFAULT_RULES: DEFAULT_RULES, DEFAULT_CONDITIONS: DEFAULT_CONDITIONS,
         TOURNAMENT_GIMME_MAX: TOURNAMENT_GIMME_MAX, MAX_PLAYERS: MAX_PLAYERS,
         normalize: normalize, fromMatchSettings: fromMatchSettings, toMatchSettings: toMatchSettings,
-        save: save, load: load, collectionKey: collectionKey, HANDOVER_KEY: HANDOVER_KEY, LAST_KEY: LAST_KEY, remember: remember, last: last
+        save: save, load: load, collectionKey: collectionKey, HANDOVER_KEY: HANDOVER_KEY, handOver: handOver, takeOver: takeOver, LAST_KEY: LAST_KEY, remember: remember, last: last
     };
     root.RoundConfig = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
