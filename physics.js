@@ -624,7 +624,10 @@ window.GolfPhysics = (function() {
                         }
                     } else if (terrain.part === 'CANOPY') {   // any tree-like prop, not only the built-in 'TREE' (custom assets report their own id)
                         let treeHeight = terrain.height || 15.0;
-                        if (state.pos[2] < treeHeight && state.pos[2] > 0.1) {
+                        // treeHeight is counted from the ground, so the ball's height is too. With the height above z = 0 a crown on ground at
+                        // +10 m caught nothing, and one on ground below 0 let the ball through its lower part.
+                        const heightAboveGround = state.pos[2] - (state.groundZ || 0);
+                        if (heightAboveGround < treeHeight && heightAboveGround > 0.1) {
                             let speed = vecMag(state.vel);
                             let distTraveled = speed * dt;
                             
@@ -635,7 +638,7 @@ window.GolfPhysics = (function() {
                             _dbgTreeHitCount++;
                             let distFromStart = Math.sqrt((state.pos[0]-startPosXZY[0])**2 + (state.pos[1]-startPosXZY[1])**2);
                             if (_dbgTreeHitCount <= 5) {
-                                console.log(`🌲 CANOPY CHECK #${_dbgTreeHitCount}: dist=${distFromStart.toFixed(1)}m, ballZ=${state.pos[2].toFixed(1)}m, treeH=${treeHeight.toFixed(1)}m, risk=${currentTickRisk.toFixed(4)}, speed=${speed.toFixed(1)}m/s`);
+                                console.log(`🌲 CANOPY CHECK #${_dbgTreeHitCount}: dist=${distFromStart.toFixed(1)}m, ballH=${heightAboveGround.toFixed(1)}m, treeH=${treeHeight.toFixed(1)}m, risk=${currentTickRisk.toFixed(4)}, speed=${speed.toFixed(1)}m/s`);
                             }
                             
                             if (Math.random() < currentTickRisk) {
@@ -674,9 +677,15 @@ window.GolfPhysics = (function() {
                 }
             }
             
-            // Mark-spinn decay (spin dör ut under Skid/Roll fas tills den matchar rörelsen)
+            // En rullande boll har alltid spinnet som hör till farten (kontaktpunkten står still): spinn = N x v / R. Förut låg spinnet från
+            // rullningens början kvar och dog ut långsamt: en boll som vände på en brant green räknades då som backspinnande, bromsades extra
+            // och hängde kvar i vändpunkten i flera sekunder.
+            if (state.phase === "roll") {
+                 state.spin = vecScale(vecCross(state.terrainNormal || [0, 0, 1], state.vel), 1 / RADIUS);
+            }
+            // Mark-spinn decay under glidfasen (skid)
             // Speed-dependent: fast ball sheds spin quickly, slow ball retains spin for braking
-            if (state.phase === "skid" || state.phase === "roll") {
+            if (state.phase === "skid") {
                  let rollSpeed = vecMag(state.vel);
                  let decayFactor = 0.3 + Math.min(rollSpeed / 10.0, 1.0) * 0.9; // 0.3 at rest, 1.2 at 10+ m/s
                  let spinDecay = 1.0 - (dt * decayFactor);
@@ -722,7 +731,12 @@ window.GolfPhysics = (function() {
 
             // Markkontakt och Fysik-övergång via 3D Slopes (Bypass om vi är över koppen!)
             // Only trigger collision physics if we are falling/bouncing. If already skidding/rolling, we hug the ground naturally.
-            if (state.pos[2] <= tInfo.z && (state.phase === "flight" || state.phase === "bounce") && !overCup) {
+            // Bara en boll på väg IN i marken studsar. I en brant uppförsbacke kan bollen ligga någon millimeter under ytan ticken efter en studs,
+            // på väg ut: den speglades då tillbaka ner i marken och hoppet försvann. Vatten har vattenytans höjd men bottnens lutning (arcade.html
+            // physicsTerrainAt), så där avgör den lodräta farten.
+            const intoGround = tInfo.type === 'WATER' ? state.vel[2] < 0
+                : state.vel[0] * tInfo.normal[0] + state.vel[1] * tInfo.normal[1] + state.vel[2] * tInfo.normal[2] < 0;
+            if (state.pos[2] <= tInfo.z && intoGround && (state.phase === "flight" || state.phase === "bounce") && !overCup) {
                 
                 // === FORENSICS: Log first ground collision ===
                 if (!_dbgFirstGroundHit && state.phase === 'flight') {
@@ -744,7 +758,7 @@ window.GolfPhysics = (function() {
                 
                 // 1. Beräkna den exakta tidpunkten då bollen dök igenom z-kartan
                 let travelZ = prevPos[2] - state.pos[2];
-                let f = travelZ > 0.0001 ? (prevPos[2] - tInfo.z) / travelZ : 0; 
+                let f = travelZ > 0.0001 ? Math.max(0, Math.min(1, (prevPos[2] - tInfo.z) / travelZ)) : 0;   // inom ticken: aldrig bakåt förbi prevPos
                 
                 // 2. Interpolera en exakt nerslagspunkt
                 let impactPos = [
@@ -941,12 +955,15 @@ window.GolfPhysics = (function() {
                     }
                     // Kontaktpunktens glidfart mot ytan i 3D: v_kontakt = vTan - R * (spin x N). Spinn runt vilken axel som helst ger
                     // alltså glid, och på lutande green lutar normalen så att även sidospinn (lodrät axel) får ett tangentiellt bidrag.
-                    // På plan mark (N = [0,0,1]) blir detta exakt samma som tidigare: (Vx - R*spinY, Vy + R*spinX).
+                    // På plan mark (N = [0,0,1]): (Vx - R*spinY, Vy + R*spinX).
+                    // Glidet räknas på farten som är kvar efter e_t (den fart bollen faktiskt studsar vidare med). Förut räknades det på hela
+                    // vTan: farten längs marken bromsades två gånger, friktionen drog förbi rent rull och vände glidet. Ett fullt 7-järn hoppade
+                    // då bakåt i första studsen (14,6 -> -0,25 m/s), med överspinn som sköt det framåt i nästa (+1,4 m/s).
                     const sp = state.spin;
                     let vContact = [
-                        vTan[0] - RADIUS * (sp[1] * N[2] - sp[2] * N[1]),
-                        vTan[1] - RADIUS * (sp[2] * N[0] - sp[0] * N[2]),
-                        vTan[2] - RADIUS * (sp[0] * N[1] - sp[1] * N[0])
+                        e_t * vTan[0] - RADIUS * (sp[1] * N[2] - sp[2] * N[1]),
+                        e_t * vTan[1] - RADIUS * (sp[2] * N[0] - sp[0] * N[2]),
+                        e_t * vTan[2] - RADIUS * (sp[0] * N[1] - sp[1] * N[0])
                     ];
 
                     // Energi överförs mellan translation (spinoff) och rotation (bite)
