@@ -253,7 +253,7 @@
         }
         // trees, rocks and buildings on the plate (holes keep clear of them): a canopy or a stone with its shadow
         (S.baseEnv.objects || []).forEach(function (o) {
-            const big = o.r >= 4, rr = Math.max(2, o.r / S.size * C), x = cx(o.x), y = cz(o.z);
+            const big = o.r >= 4, rr = Math.max(2, o.r * pxPerM()), x = cx(o.x), y = cz(o.z);
             ctx.beginPath(); ctx.ellipse(x + rr * 0.35, y + rr * 0.45, rr, rr * 0.85, 0, 0, 7); ctx.fillStyle = 'rgba(15,23,42,0.28)'; ctx.fill();
             ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fillStyle = big ? '#8a837c' : '#2f6b3a'; ctx.fill();
             ctx.beginPath(); ctx.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.45, 0, 7); ctx.fillStyle = big ? 'rgba(255,255,255,0.18)' : 'rgba(163,230,53,0.25)'; ctx.fill();

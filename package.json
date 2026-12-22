@@ -13,6 +13,7 @@
     "smoke:dock": "node tests/smoke/builder-ui-smoke.js",
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
     "smoke:paint": "node tests/smoke/paint-smoke.js",
+    "smoke:pin": "node tests/smoke/pin-smoke.js",
     "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "smoke:backdrop": "node tests/smoke/backdrop-range-smoke.js",
     "smoke:trust": "node tests/smoke/builder-trust-smoke.js",

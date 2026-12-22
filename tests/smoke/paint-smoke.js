@@ -121,6 +121,13 @@ function serve() {
     }, p1);
     check('spelare 1:s slag landar på planen och målar rutor i blått där det landade; ett resultat, spelare 2:s tur, inte bokfört',
       s1.after.taken === 1 && p1.gained > 40 && cells(s1.after, 0) === p1.gained && pix.inside && pix.px[2] > 200 && pix.px[0] < 120 && /:1$/.test(pix.turn) && s1.booked === 0, { p1: p1, pix: pix, booked: s1.booked });
+    // the aim has moved to where the most is left to paint; the same shot at the same spot needs the first aim
+    const aims = await page.evaluate(function () {
+      const tee = window.MiniGameShell.tee(), a = window.RangeSession.rangeFrame(tee, window.aimTarget.x, window.aimTarget.z), b = window.PaintCore.bestSpot(window.PaintPlay.state());
+      window.MiniGameShell.aimAt(tee, 20, 0);
+      return { off: Math.hypot(a.along - b.along, a.across - b.across), fromMiddle: Math.hypot(a.along - 20, a.across) };
+    });
+    check('nästa slags sikte står där det finns mest kvar att måla, inte på den nya klicken', aims.off < 0.01 && aims.fromMiddle > 5, aims);
     const s2 = await shoot(SHOT);
     const p2 = s2.after.players[1].shots[0];
     check('spelare 2 slår samma slag: landar på samma ställe och tar alla spelare 1:s rutor', p2.stolen === p1.gained && cells(s2.after, 0) === 0 && cells(s2.after, 1) === p1.gained, { p1: p1, p2: p2 });
@@ -144,7 +151,7 @@ function serve() {
     for (let i = 0; i < 5; i++) await shoot({ ballSpeedMph: 34 + i * 3, launchAngleDeg: 22, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: (i % 3) * 8 - 8, isLiveData: false });
     await cardUp(page, '#mg-card .mg-res');
     const one = await page.evaluate(function () { const p = document.querySelector('#mg-card p'); return { sub: p ? p.textContent : null, done: window.PaintPlay.state().done }; });
-    check('ensam: fem slag, resultatkortet visar stjärnor', alone.players === 1 && one.done && /^[⭐☆]{3}$/.test(one.sub || ''), one);
+    check('ensam: fem slag, resultatkortet visar stjärnor', alone.players === 1 && one.done && /^(⭐|☆){3} · /.test(one.sub || '') && /Rekord/.test(one.sub), one);
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) {
     failed = true;

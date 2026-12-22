@@ -374,6 +374,7 @@
         if (window._practiceOnly) return null;  // the ready practice range played from the hub: the player's own draft stays as it was
         if (!isAuto && !noEdit) window._editRev = (window._editRev || 0) + 1; // the next-step guide: a direct save (panorama, quick save) means the course changed
         if (window.refreshSaveStatus) window.refreshSaveStatus('saving');
+        window._copyRev = window._editRev || 0;   // the changes this save holds
 
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         let dumpHoles = window.serializeHolesFull();
@@ -487,7 +488,7 @@
         if (window._saveDebounceTimer) clearTimeout(window._saveDebounceTimer);
         window._saveDebounceTimer = setTimeout(() => {
             window._saveDebounceTimer = null;
-            saveLevel();
+            saveLevel(false, true);   // the change was counted above: counted again here, a course published meanwhile looked changed
         }, delay);
     };
     
@@ -793,6 +794,8 @@
             showBuildToast(tr('sp_failed', 'Det gick inte att spara banan. Försök igen.'), '#ef4444');
             return;
         }
+        // what was built while the course was being sent is not in the round, but it is in the working copy before the page is left
+        for (let i = 0; i < 5 && window._copyRev !== (window._editRev || 0); i++) { try { await window.saveQuickDraft(true); } catch (e) { break; } }
         window.hasUnsavedChanges = false;
         // where the builder is goes with it: back from the round, the builder opens at the same hole, tool and camera
         // (a published course comes back to itself, not to the copy it was played from)
@@ -831,6 +834,7 @@
         let name = document.getElementById('course-name-input').value;
         let author = document.getElementById('author-name-input').value;
         let stat = document.getElementById('publish-status');
+        const tx = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
         stat.innerText = "Processing...";
 
         function showError(msg) {
@@ -910,6 +914,9 @@
             try { studioCover = await window.takeStudioScreenshot(); } catch (e) { studioCover = null; }
         }
 
+        // from here to the request nothing waits: what is sent is the course as it is at this count. A change made while the server is
+        // answering is counted after it, and stays unsaved
+        const sentRev = window._editRev || 0;
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         // a draft is opened in the builder again, so it keeps every editable definition; a published course only needs what is played
         let dumpHoles = options.isDraft ? window.serializeHolesFull() : courseHoles.map((h, hi) => ({
@@ -967,7 +974,8 @@
                 currentEditCode = data.share_code;
                 window._editIsPublished = !options.isDraft;
                 window.hasUnsavedChanges = false;
-                if (!window._savingPlayCopy) window._serverDirty = false;   // the course itself is on the server now (a play copy is not)
+                const changedSince = (window._editRev || 0) > sentRev;
+                if (!window._savingPlayCopy) window._serverDirty = changedSince;   // the course itself is on the server now (a play copy is not)
                 
                 // "My drafts" holds drafts only: a published course leaves the list, a draft joins it
                 if (options.isDraft && window._savingPlayCopy) {
@@ -1000,6 +1008,13 @@
                 }
                 stat.style.color = '#4ade80';
                 stat.innerHTML = "Saved! Your link:<br><a href='"+href+"' style='color:#38bdf8; word-break: break-all;'>" + href + "</a>";
+                if (changedSince && !window._savingPlayCopy) {
+                    const note = document.createElement('div');
+                    note.id = 'publish-changed-note';
+                    note.style.cssText = 'color:#fbbf24; font-size:12px; margin-top:6px;';
+                    note.textContent = tx('pub_changed_since', 'Det du ändrade under tiden är inte med. Spara eller publicera igen för att få med det.');
+                    stat.appendChild(note);
+                }
                 return true;
             } else {
                 if (data.code === 'already_published') {
@@ -1018,8 +1033,38 @@
     // ============================================================
     // COURSE SHARING VIA URL (Offline — no server needed)
     // ============================================================
+    // A published course is shared as its ordinary link, which has everything. A course that is not on the server gets a link that
+    // holds it: tees, flags, heights, water and objects only (no picture of the ground, no shapes, season or surroundings), and says so.
     window.exportCourseURL = function() {
         let statusEl = document.getElementById('share-link-status');
+        const tx = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
+        const copy = function (url, note) {
+            const say = function (ok) {
+                if (!statusEl) return;
+                statusEl.style.color = ok ? '#4ade80' : '#fbbf24';
+                statusEl.textContent = ok ? tx('share_copied', '✅ Länken är kopierad') : tx('share_copy_self', '📋 Kopiera länken:');
+                if (!ok) {
+                    const inp = document.createElement('input');
+                    inp.type = 'text'; inp.readOnly = true; inp.value = url;
+                    inp.style.cssText = 'width:100%;padding:4px;background:#0f172a;color:#fff;border:1px solid #475569;border-radius:4px;font-size:10px;';
+                    inp.onclick = function () { inp.select(); };
+                    statusEl.appendChild(inp);
+                }
+                if (note) {
+                    const n = document.createElement('div');
+                    n.style.cssText = 'color:#fbbf24; margin-top:4px;';
+                    n.textContent = note;
+                    statusEl.appendChild(n);
+                }
+            };
+            Promise.resolve().then(function () { return navigator.clipboard.writeText(url); }).then(function () { say(true); }, function () { say(false); });
+        };
+        if (typeof currentEditCode !== 'undefined' && currentEditCode && window._editIsPublished) {
+            const range = (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode;
+            copy(window.location.origin + window.location.pathname + '?course=' + currentEditCode + (range ? '&mode=range' : ''),
+                window._serverDirty ? tx('share_unpublished', 'Ändringarna du inte har publicerat är inte med.') : '');
+            return;
+        }
         try {
             // Gather course data (same format as saveLevel)
             let dumpTargets = targets.map(t => ({x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor}));
@@ -1069,19 +1114,8 @@
             
             let url = window.location.origin + window.location.pathname + '#share=' + base64;
             
-            // Copy to clipboard
-            navigator.clipboard.writeText(url).then(() => {
-                if (statusEl) {
-                    statusEl.style.color = '#4ade80';
-                    statusEl.innerHTML = '✅ Link copied! (' + Math.round(base64.length/1024) + 'KB)<br><span style="color:#64748b;font-size:10px;word-break:break-all;">' + url.substring(0, 80) + '...</span>';
-                }
-            }).catch(() => {
-                // Fallback: show URL for manual copy
-                if (statusEl) {
-                    statusEl.style.color = '#fbbf24';
-                    statusEl.innerHTML = '📋 Copy this URL:<br><input type="text" value="' + url + '" style="width:100%;padding:4px;background:#0f172a;color:#fff;border:1px solid #475569;border-radius:4px;font-size:10px;" onclick="this.select();" readonly>';
-                }
-            });
+            copy(url, tx('share_partial', 'Länken saknar målad mark, greener, bunkrar, säsong och omgivning. Publicera banan för att dela allt.') +
+                (url.length > 100000 ? ' ' + tx('share_long', 'Den är också så lång ({kb} kB) att en del appar inte klarar den.').replace('{kb}', Math.round(url.length / 1000)) : ''));
 
             console.log('Share URL generated: ' + Math.round(json.length/1024) + 'KB JSON → ' + Math.round(base64.length/1024) + 'KB compressed');
             

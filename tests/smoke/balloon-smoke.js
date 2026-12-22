@@ -232,6 +232,58 @@ function serve() {
     });
     check('turbytet sker direkt: spelare 2:s ballonger, sikte och rad är uppe i samma ögonblick som spelare 1:s slag bedömts', sync.hit === 0 && /:1$/.test(sync.token) && sync.balloonsFar && sync.aimFar && /2/.test(sync.turn), sync);
 
+    // the screen of a mini game: what belongs to a golf hole is away, and the aim's sign stands below the aim point (it covered the balloon)
+    await page.waitForFunction(function () { return playState === 'ROUND_IDLE' && document.getElementById('aim-billboard').style.display === 'block'; }, null, { timeout: 20000, polling: 100 });
+    const hud = await page.evaluate(function () {
+      const off = ['swing-info', 'minimap-container', 'lie-conditions-hud', 'aim-btn-flag'].filter(function (id) { const e = document.getElementById(id); return e && getComputedStyle(e).display !== 'none'; });
+      const bb = document.getElementById('aim-billboard');
+      return { shown: off, aimY: parseFloat(bb.style.top) + 30, signTop: bb.getBoundingClientRect().top };
+    });
+    check('flaggans avstånd, kartan, läget och Flag-knappen är undanlagda, och siktets skylt står under siktpunkten', hud.shown.length === 0 && hud.signTop > hud.aimY, hud);
+    // a tap on a balloon aims at it, and so does the button for the next one
+    const pick = await page.evaluate(function () {
+      window.BalloonPlay.start([{ level: 'near' }]);
+      const tee = window.MiniGameShell.tee(), ts = window.BalloonCore.targets('near'), b = window.BalloonPlay.balloonsAt()[2];
+      const at = function () { const a = window.RangeSession.rangeFrame(tee, window.aimTarget.x, window.aimTarget.z); return ts.findIndex(function (t) { return Math.hypot(t.along - a.along, t.across - a.across) < 0.05; }); };
+      const first = at(), eye = new THREE.Vector3(tee.x, tee.y + 3, tee.z), size = 0.9 + ts[2].along * 0.035;
+      scene.updateMatrixWorld();
+      const took = window.MiniGameShell.pick(new THREE.Raycaster(eye, new THREE.Vector3(b.x, tee.y + 2.5 + size * 2.2, b.z).sub(eye).normalize())), tapped = at();
+      const sky = window.MiniGameShell.pick(new THREE.Raycaster(eye, new THREE.Vector3(0, 1, 0)));
+      document.getElementById('mg-next').click();
+      return { first: first, took: took, tapped: tapped, sky: sky, next: at() };
+    });
+    check('ett tryck på den blå ballongen siktar på den, ett tryck i himlen gör inget, och Byt-knappen går vidare till nästa', pick.first === 0 && pick.took && pick.tapped === 2 && !pick.sky && pick.next === 0, pick);
+    // the pop is shown when the ball comes down, not when it has stopped rolling; the turn moves on when it has stopped, once
+    const touch = await page.evaluate(function () {
+      window.BalloonPlay.start([{ level: 'near' }]);
+      const tee = window.MiniGameShell.tee(), t = window.BalloonCore.targets('near')[0], w = window.MiniGameShell.world(tee, t.along, t.across), out = { landX: w.x, landZ: w.z }, tok = window.BalloonPlay.token();
+      window.MiniGameShell.touched('other:0', out);
+      const other = window.BalloonPlay.balloonsAt()[0].visible;
+      window.MiniGameShell.touched(tok, out);
+      const at = { taken: window.BalloonPlay.state().taken, visible: window.BalloonPlay.balloonsAt()[0].visible, word: document.getElementById('mg-word').textContent };
+      const r = window.MiniGameShell.landed(tok, out);
+      return { other: other, at: at, hit: r && r.hit, taken: window.BalloonPlay.state().taken };
+    });
+    check('ballongen poppar när bollen landar (rätt slag), och turen går vidare när bollen stannat, en gång', touch.other && touch.at.taken === 0 && !touch.at.visible && /POP/.test(touch.at.word) && touch.hit === 0 && touch.taken === 1, touch);
+    const flown = await page.evaluate(function () {
+      return new Promise(function (res) {
+        window.BalloonPlay.start([{ level: 'near' }]);
+        const seen = [], real = window.MiniGameShell.touched;
+        window.MiniGameShell.touched = function (tok, out) { seen.push({ x: out.landX, z: out.landZ, tok: tok, now: window.BalloonPlay.token() }); return real(tok, out); };
+        window.triggerRealShot({ ballSpeedMph: 40, launchAngleDeg: 25, totalSpinRpm: 6000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
+        setTimeout(function () { window.skipFlight(); }, 700);
+        const iv = setInterval(function () {
+          if (window.isBallFlying() || playState !== 'ROUND_IDLE') return;
+          clearInterval(iv); window.MiniGameShell.touched = real;
+          const s = window.BalloonPlay.state().players[0].shots, tee = window.MiniGameShell.tee(), a = seen[0] && window.RangeSession.rangeFrame(tee, seen[0].x, seen[0].z);
+          res({ n: seen.length, sameTok: !!seen[0] && seen[0].tok === seen[0].now, shots: s.length, apart: a ? Math.hypot(a.along - s[0].along, a.across - s[0].across) : null });
+        }, 50);
+      });
+    });
+    check('ett riktigt slag: landningen anmäls en gång, för slagets tur, på samma punkt som bedöms', flown.n === 1 && flown.sameTok && flown.shots === 1 && flown.apart !== null && flown.apart < 0.11, flown);
+    const menu = await page.evaluate(function () { window.BalloonPlay.openEditor(); document.querySelector('#be-overlay [data-be="close"]').click(); return !!document.querySelector('#mg-card [data-act="hub"]'); });
+    check('startkortet har en väg tillbaka till menyn', menu);
+
     // ---- the map editor: the kid's own balloons -----------------------------------------------------------------------------
     // the first page is done: left open it would go on drawing the whole range under every page loaded from here on, and on a slow runner the last of
     // them did not load within its 120 s

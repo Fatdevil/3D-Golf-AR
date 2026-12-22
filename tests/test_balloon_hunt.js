@@ -74,7 +74,7 @@ check('tio slag (fem var) avslutar rundan', r.state.done && r.state.players.ever
 let st = B.standings(r.state);
 check('flest stjärnor vinner', st.winner === 0 && st.order.join() === '0,1');
 check('lika: ingen vinnare', B.standings(Object.assign({}, r.state, { players: [Object.assign({}, r.state.players[0], { stars: 2, pops: 1 }), Object.assign({}, r.state.players[1], { stars: 2, pops: 1 })] })).winner === null);
-check('högst två spelare, okänd nivå blir nära', (() => { const x = B.newRound([{ level: 'x' }, {}, {}], 'r4'); return x.players.length === 2 && x.players[0].level === 'near'; })());
+check('högst fyra spelare, okänd nivå blir nära', (() => { const x = B.newRound([{ level: 'x' }, {}, {}, {}, {}], 'r4'); return x.players.length === 4 && x.players[0].level === 'near'; })());
 check('ingen spelare: ingen runda', B.newRound([], 'r5') === null);
 
 console.log('\n6. En egen arena (karteditorn)');
@@ -98,6 +98,10 @@ check('ett slag i den egna mittballongen poppar den: 2 stjärnor', r.result.hit 
 own.targets[1].along = 25;
 check('rundans ballonger står kvar om arenan ändras under rundan', r.state.players[0].targets[0].along === 20);
 check('en ogiltig egen arena blir nära', B.newRound([{ level: 'custom', arena: { targets: [] } }], 'r7').players[0].level === 'near');
+
+const re = B.newRound([{ level: 'near' }, { level: 'far' }], 'r8', 1), re1 = B.applyShot(re, B.token(re), { along: 60, across: -14 });
+check('returmatch: spelare 2 börjar mot sina egna ballonger, sedan spelare 1', B.turn(re) === 1 && re1.result.player === 1 && re1.result.hit === 0 && re1.result.next === 0, re1);
+check('ensam börjar alltid spelare 1', B.turn(B.newRound([{ level: 'near' }], 'r9', 1)) === 0);
 
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
