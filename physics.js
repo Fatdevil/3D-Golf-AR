@@ -369,6 +369,55 @@ window.GolfPhysics = (function() {
         state.spin = vecScale(state.spin, Math.exp(-decayRate * dt)); 
     }
 
+    // Hålet för en boll i luften (inspel, chip, studs). Ticken delas i steg om högst 3 mm, så att en snabb boll inte hinner passera koppen eller
+    // dess botten mellan två tick. pos är bollens underkant, så mittpunkten ligger RADIUS högre.
+    //   mittpunkten under markytan inne i koppen -> bollen är fångad (väggarna och botten tar resten, se hålet i simulateFlight)
+    //   mittpunkten över ytan men kanten närmare än bollens radie -> bollen studsar mot kanten, som ur geometrin: bort från kanten
+    // Ändrar state bara när bollen träffar kanten eller fångas. ground: marken vid koppen { z, normal }.
+    // Svar: null (rörde inte koppen), 'ground' (tar mark före koppen: vanlig markstuds), 'rim' eller 'captured'.
+    const CUP_RADIUS = 0.054;
+    function airborneCupContact(state, prevPos, prevVel, cup, ground, dt) {
+        const N = ground.normal || [0, 0, 1];
+        const step = vecSub(state.pos, prevPos), len = vecMag(step);
+        // snabb avvisning: för högt upp, eller linjen går inte över koppen
+        if (Math.min(prevPos[2], state.pos[2]) > ground.z + 0.05) return null;
+        const l2 = step[0] * step[0] + step[1] * step[1];
+        const u = l2 > 0 ? Math.max(0, Math.min(1, ((cup[0] - prevPos[0]) * step[0] + (cup[1] - prevPos[1]) * step[1]) / l2)) : 0;
+        if (Math.hypot(prevPos[0] + u * step[0] - cup[0], prevPos[1] + u * step[1] - cup[1]) >= CUP_RADIUS) return null;
+
+        const n = Math.max(1, Math.ceil(len / 0.003)), h = dt / n;
+        const acc = vecScale(vecSub(state.vel, prevVel), 1 / dt);
+        let p = [...prevPos], v = [...prevVel], rim = false;
+        for (let i = 0; i < n; i++) {
+            p = vecAdd(p, vecAdd(vecScale(v, h), vecScale(acc, 0.5 * h * h)));
+            v = vecAdd(v, vecScale(acc, h));
+            const dx = p[0] - cup[0], dy = p[1] - cup[1], d = Math.hypot(dx, dy);
+            const groundZ = ground.z - (N[0] * dx + N[1] * dy) / N[2];   // markens plan genom koppens mitt
+            if (d >= CUP_RADIUS) {
+                if (!rim && p[2] <= groundZ && v[0] * N[0] + v[1] * N[1] + v[2] * N[2] < 0) return 'ground';
+                continue;
+            }
+            const hc = p[2] + RADIUS - groundZ;   // mittpunktens höjd över markytan
+            if (hc <= 0) {
+                state.pos = p; state.vel = v;
+                return 'captured';
+            }
+            const gap = CUP_RADIUS - d, dist = Math.hypot(gap, hc);
+            if (dist >= RADIUS) continue;
+            // normalen från kanten mot bollens mittpunkt: in mot koppens mitt och uppåt
+            const nr = d > 1e-6 ? [-dx / d * gap / dist, -dy / d * gap / dist, hc / dist] : [0, 0, 1];
+            const vn = v[0] * nr[0] + v[1] * nr[1] + v[2] * nr[2];
+            if (vn >= 0) continue;
+            const e = pennerCor(-vn), vt = vecSub(v, vecScale(nr, vn)), vtMag = vecMag(vt);
+            const keep = vtMag > 0 ? Math.max(0, 1 - BITE_FRICTION_MU * (1 + e) * -vn / vtMag) : 0;
+            v = vecAdd(vecScale(vt, keep), vecScale(nr, -e * vn));
+            rim = true;
+        }
+        if (!rim) return null;
+        state.pos = p; state.vel = v; state.spin = [0, 0, 0];
+        return 'rim';
+    }
+
     /**
      * Konverterar mänsklig input (Simulatordata) till matematisk 3D flight path
      * @param {Object} input - { ballSpeedMph, launchAngleDeg, totalSpinRpm, spinAxisDeg, azimDeg }
@@ -728,6 +777,33 @@ window.GolfPhysics = (function() {
                 let dY = state.pos[1] - envCtx.cupPositionLocal[1];
                 if (dX*dX + dY*dY < 0.054*0.054) overCup = true;
             }
+            // En boll i luften mot koppen (en boll som rullat i är redan fångad, se hålet nedan)
+            if (envCtx && envCtx.cupPositionLocal && !state.inCup && (state.phase === "flight" || state.phase === "bounce")) {
+                const cup = envCtx.cupPositionLocal;
+                const cupGround = envCtx.getTerrainAt ? envCtx.getTerrainAt(cup[0], cup[1]) : tInfo;
+                const contact = airborneCupContact(state, prevPos, prevVel, cup, cupGround, dt);
+                if (contact === 'ground') {
+                    overCup = false;   // bollen tar mark före koppen: vanlig markstuds, även om ticken slutar över hålet
+                } else if (contact) {
+                    if (state.phase === "flight") {   // det första nedslaget är i hålet: här slutar carryn
+                        metrics.carryMeters = Math.hypot(state.pos[0] - startPosXZY[0], state.pos[1] - startPosXZY[1]);
+                        metrics.flightTime = t;
+                    }
+                    metrics.finalTerrainType = state.terrainType = cupGround.type || 'GREEN';
+                    state.rollingDecel = ROLL_DECEL[state.terrainType];
+                    overCup = true;            // koppen har tagit hand om kontakten den här ticken
+                    if (contact === 'captured') {
+                        state.inCup = true;
+                        state.phase = "flight";
+                    } else {
+                        state.phase = "bounce";
+                        metrics.bounceCount++;
+                    }
+                }
+            }
+
+            // En fångad boll är under markytan inne i koppen: ingen markstuds, även om ticken har fört den förbi koppens vägg
+            if (state.inCup && state.pos[2] < tInfo.z) overCup = true;
 
             // Markkontakt och Fysik-övergång via 3D Slopes (Bypass om vi är över koppen!)
             // Only trigger collision physics if we are falling/bouncing. If already skidding/rolling, we hug the ground naturally.
@@ -776,6 +852,7 @@ window.GolfPhysics = (function() {
 
                 state.pos = [...impactPos];
                 state.vel = [...impactVel];
+                state.inCup = false;
                 
                 if (metrics.bounceCount === 0 && state.phase === 'flight') {
                     metrics.carryMeters = Math.sqrt((state.pos[0]-startPosXZY[0])*(state.pos[0]-startPosXZY[0]) + (state.pos[1]-startPosXZY[1])*(state.pos[1]-startPosXZY[1]));
@@ -1137,7 +1214,6 @@ window.GolfPhysics = (function() {
                 // Hålets golv ligger vanligtvis ca 10.8 cm (0.108m) under ytan
                 let cupBottomZ = tInfo.z - 0.108;
                 let isBelowGround = state.pos[2] < tInfo.z;
-                let isInsideCupVolume = state.pos[2] >= cupBottomZ;
 
                 let dX = state.pos[0] - envCtx.cupPositionLocal[0];
                 let dY = state.pos[1] - envCtx.cupPositionLocal[1];
@@ -1145,10 +1221,11 @@ window.GolfPhysics = (function() {
 
                 // Bollen ska bara bedömas en gång per inträde i koppens radie: en boll som passerar mitten för snabbt för att fångas och sedan
                 // saktar in får inte fångas på utgångskanten (den lämnar koppen vågrätt, fångas om och fastnar). Flaggan nollas när den lämnat radien.
-                if (distToCenter >= 0.054) state.cupEntryJudged = false;
+                if (distToCenter >= 0.054 && !(state.inCup && isBelowGround)) { state.cupEntryJudged = false; state.inCup = false; }
 
-                // Är vi i närheten av koppen ovanifrån (margin of error för hopp)
-                if (state.pos[2] <= (tInfo.z + 0.08) && !isBelowGround && distToCenter < 0.054 && !state.cupEntryJudged) {
+                // En rullande boll som når koppen (en boll i luften: airborneCupContact ovan). Den bedöms på farten i alla lutningar: i utförslut ligger
+                // den alltid lägre än marken en tick tidigare (tInfo), räknades förut som redan nere i hålet och gick i hur fort den än rullade.
+                if (state.phase !== 'flight' && distToCenter < 0.054 && !state.cupEntryJudged) {
                     state.cupEntryJudged = true;
                     let speedXY = vecMag([state.vel[0], state.vel[1], 0]);
                     // Hur nära mitten bollen går avgörs av färdlinjens avstånd till hålets mitt, inte av avståndet just när bollen upptäcks:
@@ -1159,9 +1236,10 @@ window.GolfPhysics = (function() {
                     
                     let captureThreshold = 1.63 - (offsetFactor * 0.7); 
                     
-                    if (speedXY <= captureThreshold || (state.phase !== 'roll' && state.phase !== 'skid' && state.vel[2] < 0)) {
+                    if (speedXY <= captureThreshold) {
                         // Vi ramlar i hålet! Tillåt gravitation att verka
                         state.phase = "flight"; 
+                        state.inCup = true;
                         // Tryck bollen nedåt direkt för att undvika konstig lip-hanging
                         if (state.vel[2] >= 0) state.vel[2] = -0.5;
                     } else if (speedXY > captureThreshold && speedXY <= 2.2 && offsetFactor > 0.3) {
@@ -1193,8 +1271,8 @@ window.GolfPhysics = (function() {
                         }
                     }
                 } 
-                // Om vi redan ÄR nere i hålet (under markytan Z)
-                else if (isBelowGround && isInsideCupVolume && distToCenter < 0.055) {
+                // Om vi redan ÄR nere i hålet (under markytan Z). En fångad boll tas om hand även när ticken har fört den förbi väggen eller botten.
+                else if (isBelowGround && state.inCup) {
                     let dX = state.pos[0] - envCtx.cupPositionLocal[0];
                     let dY = state.pos[1] - envCtx.cupPositionLocal[1];
                     let distToCenter = Math.sqrt(dX*dX + dY*dY);
