@@ -212,6 +212,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     r = await rows();
     const orig = r.find(function (x) { return x.share_code === code; }), copy = r.find(function (x) { return x.share_code !== code; });
     check('Save & play: the published course is untouched, the play copy is marked', orig && orig.is_draft === false && orig.version === 3 && copy && copy.copy === 'true', JSON.stringify(r));
+    // Save & play leaves for the round by itself, after the copy is stored: on a slow runner that is about now, and a goto sent while the
+    // page is on its way elsewhere is lost and never answered. So the round's page comes first
+    await page.waitForURL(/autorun=setup/, { waitUntil: 'commit', timeout: 120000 });
     await listPage();
     const drafts3 = await cards('#drafts-carousel');
     check('list: the play copy is not shown among My drafts', drafts3.filter(function (n) { return n !== 'Snabbutkast'; }).length === 0, JSON.stringify(drafts3));
