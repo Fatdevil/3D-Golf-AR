@@ -99,5 +99,9 @@ own.targets[1].along = 25;
 check('rundans ballonger står kvar om arenan ändras under rundan', r.state.players[0].targets[0].along === 20);
 check('en ogiltig egen arena blir nära', B.newRound([{ level: 'custom', arena: { targets: [] } }], 'r7').players[0].level === 'near');
 
+const re = B.newRound([{ level: 'near' }, { level: 'far' }], 'r8', 1), re1 = B.applyShot(re, B.token(re), { along: 60, across: -14 });
+check('returmatch: spelare 2 börjar mot sina egna ballonger, sedan spelare 1', B.turn(re) === 1 && re1.result.player === 1 && re1.result.hit === 0 && re1.result.next === 0, re1);
+check('ensam börjar alltid spelare 1', B.turn(B.newRound([{ level: 'near' }], 'r9', 1)) === 0);
+
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

@@ -56,12 +56,12 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `training-stats.js` | Training Lab: statistiken per klubba ur slagbanken (carry, spridning, felträffar, bollfart, spinn, perioder, pass, trend), räknad på servern |
 | `combine-core.js` | Golf Combine 9: nivåer, mål, poäng, regler för officiellt och omslag, historik (delas av server och sida) |
 | `combine-play.js` | Golf Combine 9 på rangen: nivåval, mål för mål, omslag, resultatkortet |
-| `minigame-shell.js` | Det minispelen delar (`?game=...`): startkort, turrad, ord efter slaget, resultatkort, väntan på rangen, lämningen av varje range-slag till spelet (`window.MiniGameShell`) |
+| `minigame-shell.js` | Det minispelen delar (`?game=...`): startkort, turrad, ord efter slaget, resultatkort, senaste val och rekord på enheten, former som följer marken, väntan på rangen. Lämnar varje range-slag till spelet: `touched` när bollen landar (effekterna), `landed` när den stannat (turen), `pick` när spelaren trycker på bilden (`window.MiniGameShell`) |
 | `balloon-core.js` | Ballongjakt: arenan (tre nivåer), träffregeln, turer och stjärnor (ren, `window.BalloonCore`) |
 | `balloon-play.js` | Ballongjakt på övningsrangen (`?game=balloons`): startkort, ballonger i 3D, turrad, resultatkort, mätlogg för LM-slag (`window.BalloonPlay`) |
 | `balloon-editor.js` | Ballongjakt: karteditorn, där barnet flyttar de tre ballongerna på en karta ovanifrån (`window.BalloonEditor`) |
 | `balloon-validate.js` | Ballongjakt: hur ofta spelet skulle poppa fel ballong jämfört med launch monitorns egen landning; mätloggen som CSV (ren, `window.BalloonValidate`) |
-| `paint-core.js` | Färgkriget: planerna (tre nivåer), klickarna i rutor om 1 m, turer, täckning och stjärnor (ren, `window.PaintCore`) |
+| `paint-core.js` | Färgkriget: planerna (tre nivåer), klickarna i rutor om 1 m, turer, täckning, stjärngränser per plan och var nästa klick ger mest (`bestSpot`, siktet) (ren, `window.PaintCore`) |
 | `paint-play.js` | Färgkriget på övningsrangen (`?game=paint`): planen på marken som en bild av rutorna, klickringen, resultatkort (`window.PaintPlay`) |
 | `server-physics.js` | Bollflykten på servern (physics.js i en sandlåda): var ett slag landar i standardförhållanden, för Combine-poängen |
 | `shot-reference.js` | Referensvärden: launch monitorns egen carry, total och sidled, med slaget från bryggan eller importerade ur en CSV från launch monitorns app, och säker matchning mot slagbanken |

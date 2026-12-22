@@ -186,6 +186,8 @@ body {
 .practice-card-title { font-size: 18px; font-weight: 900; color: #fde68a; }
 .practice-card-sub { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
 .practice-card-go { flex: none; height: 40px; padding: 0 18px; border-radius: 10px; background: #facc15; color: #0f172a; font-weight: 900; display: flex; align-items: center; }
+/* a phone: the button under the text (beside it, the text was left a column one word wide) */
+@media (max-width: 520px) { .practice-card { flex-wrap: wrap; gap: 12px; padding: 14px; } .practice-card-text { flex: 1 1 0; } .practice-card-go { flex: 1 0 100%; height: 44px; justify-content: center; box-sizing: border-box; } }
 @media (prefers-reduced-motion: reduce) { .practice-card { transition: none; } .practice-card:hover { transform: none; } }
 .list-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .list-tools input, .list-tools select { height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: #0f172a; color: #e2e8f0; font: inherit; font-size: 14px; padding: 0 12px; }
@@ -366,7 +368,6 @@ body {
    </div>
 </div>
 
-<!-- MODAL: RANGES -->
 <!-- MODAL: GAMES (mini games for kids; Ballongjakt is played on the ready practice range, nothing saved on this device) -->
 <div id="modal-games" class="tm-modal" onclick="if(event.target===this) closeModal('modal-games')">
    <div class="tm-modal-content">
@@ -379,7 +380,7 @@ body {
             <div class="practice-card-title" data-i18n="hub_balloons_title">Balloon Hunt</div>
             <div class="practice-card-sub" data-i18n="hub_balloons_desc">Land the ball in a balloon's ring and pop it. Near, middle or far, five shots each.</div>
          </div>
-         <div class="practice-card-go">Play ▶</div>
+         <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
       </div>
       <div class="practice-card" role="button" tabindex="0" onclick="playPaintWar()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();playPaintWar();}">
          <div class="practice-card-icon" aria-hidden="true">🎨</div>
@@ -387,11 +388,21 @@ body {
             <div class="practice-card-title" data-i18n="hub_paint_title">Paint War</div>
             <div class="practice-card-sub" data-i18n="hub_paint_desc">Paint the field in your colour and take squares from the other player. Most squares wins.</div>
          </div>
-         <div class="practice-card-go">Play ▶</div>
+         <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
+      </div>
+      <!-- the map editor: the Build card goes to build.html, so this is the way to it from the hub -->
+      <div class="practice-card" role="button" tabindex="0" onclick="buildBalloonHunt()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();buildBalloonHunt();}">
+         <div class="practice-card-icon" aria-hidden="true">🛠️</div>
+         <div class="practice-card-text">
+            <div class="practice-card-title" data-i18n="hub_balloons_build_title">Build your own Balloon Hunt</div>
+            <div class="practice-card-sub" data-i18n="hub_balloons_build_desc">Place the three balloons on a map of the range, then play it.</div>
+         </div>
+         <div class="practice-card-go" data-i18n="hub_go_build">Build ▶</div>
       </div>
    </div>
 </div>
 
+<!-- MODAL: RANGES -->
 <div id="modal-ranges" class="tm-modal" onclick="if(event.target===this) closeModal('modal-ranges')">
    <div class="tm-modal-content wide">
       <button class="tm-close" onclick="closeModal('modal-ranges')">&times;</button>
@@ -462,12 +473,12 @@ function playBalloonHunt() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons";
 }
 
-// Färgkriget: the ready practice range with the game on top (paint-play.js); nothing is saved on this device
 // Ballongjakt's map editor from Build: the practice range with the game on top, the editor open at once (balloon-play.js, build=1)
 function buildBalloonHunt() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons&build=1";
 }
 
+// Färgkriget: the ready practice range with the game on top (paint-play.js); nothing is saved on this device
 function playPaintWar() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=paint";
 }

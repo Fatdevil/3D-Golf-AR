@@ -103,20 +103,20 @@
 
     // A new round: 1-2 players, each with a level, or 'custom' with an arena of one's own ({ level: 'custom', arena }). Each player keeps the
     // balloons of the round (targets), so a later change to the arena never moves them mid-round. id: the round's own id (so that a shot
-    // from an earlier round never counts in this one)
-    function newRound(players, id) {
+    // from an earlier round never counts in this one). first: the slot that hits first (a rematch lets the other player begin)
+    function newRound(players, id, first) {
         const list = (Array.isArray(players) ? players : []).slice(0, MAX_PLAYERS).map(function (p, i) {
             const own = p && p.level === 'custom' ? arenaTargets(p.arena) : null;
             const level = own ? 'custom' : (p && LEVELS[p.level] ? p.level : 'near');
             return { slot: i, level: level, targets: own || targets(level), stars: 0, pops: 0, popped: [false, false, false], wave: 1, shots: [] };
         });
         if (!list.length) return null;
-        return { id: String(id || ('b' + Date.now().toString(36))), players: list, shotsPerPlayer: SHOTS_PER_PLAYER, taken: 0, done: false };
+        return { id: String(id || ('b' + Date.now().toString(36))), players: list, shotsPerPlayer: SHOTS_PER_PLAYER, first: first === 1 && list.length > 1 ? 1 : 0, taken: 0, done: false };
     }
     // whose turn it is (the players take one shot each in turn), or null when the round is over
     function turn(state) {
         if (!state || state.done) return null;
-        return state.taken % state.players.length;
+        return (state.taken + (state.first || 0)) % state.players.length;
     }
     // the shot number of the turn now: a shot started now carries it, and only that shot's landing counts
     function token(state) {

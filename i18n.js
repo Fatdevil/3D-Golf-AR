@@ -47,6 +47,10 @@
             "hub_balloons_desc": "Land the ball in a balloon's ring and pop it. Near, middle or far, five shots each.",
             "hub_paint_title": "Paint War",
             "hub_paint_desc": "Paint the field in your colour and take squares from the other player. Most squares wins.",
+            "hub_balloons_build_title": "Build your own Balloon Hunt",
+            "hub_balloons_build_desc": "Place the three balloons on a map of the range, then play it.",
+            "hub_go_play": "Play ▶",
+            "hub_go_build": "Build ▶",
             
             // Build Page (build.html)
             "build_title": "Course Creator",
@@ -1042,6 +1046,10 @@
             "hub_balloons_desc": "Landa bollen i ballongens ring och poppa den. Nära, mellan eller långt, fem slag var.",
             "hub_paint_title": "Färgkriget",
             "hub_paint_desc": "Måla planen i din färg och ta rutor från den andra. Flest rutor vinner.",
+            "hub_balloons_build_title": "Bygg en egen Ballongjakt",
+            "hub_balloons_build_desc": "Placera de tre ballongerna på en karta över rangen och spela sedan.",
+            "hub_go_play": "Spela ▶",
+            "hub_go_build": "Bygg ▶",
             
             // Build Page (build.html)
             "build_title": "Bygg bana",

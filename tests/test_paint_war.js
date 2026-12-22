@@ -42,8 +42,20 @@ s = shot(s, { along: 10, across: -6 }).state;
 r = shot(s, { along: 30, across: 6 });
 check('femte slaget avslutar rundan', r.result.done && r.state.done && P.token(r.state) === null);
 const st1 = P.standings(r.state);
-check('ensam: ingen vinnare, stjärnor efter täckning', st1.winner === null && st1.stars === P.stars(st1.coverage[0].pct) && st1.stars >= 1, st1);
-check('stjärnor: 15, 28 och 40 %', P.stars(14) === 0 && P.stars(15) === 1 && P.stars(28) === 2 && P.stars(40) === 3 && P.stars(90) === 3);
+check('ensam: ingen vinnare, stjärnor efter täckning', st1.winner === null && st1.stars === P.stars(st1.coverage[0].pct, 'near') && st1.stars >= 1, st1);
+check('stjärnor nära: 15, 28 och 40 %', P.stars(14, 'near') === 0 && P.stars(15, 'near') === 1 && P.stars(28, 'near') === 2 && P.stars(40, 'near') === 3 && P.stars(90, 'near') === 3);
+check('stjärnorna är lika svåra på varje plan: gränserna är samma andel av fem hela klickar (28, 52 och 74 %, högst 3 ifrån)', P.LEVEL_KEYS.every(l => {
+  const f = P.field(l), most = 100 * 5 * Math.PI * f.r * f.r / (f.nA * f.nC);
+  return P.STAR_PCT[l].every((p, i) => Math.abs(100 * p / most - [28, 52, 74][i]) <= 3);
+}), P.STAR_PCT);
+check('siktet: första slaget mitt på planen, sedan där det finns mest kvar; fem raka slag på siktet ger tre stjärnor på varje plan', P.LEVEL_KEYS.every(l => {
+  const f = P.field(l);
+  let x = P.newRound(l, 1, 'b');
+  const first = P.bestSpot(x);
+  if (first.along !== (f.along0 + f.along1) / 2 || first.across !== 0) return false;
+  while (!x.done) { const b = P.bestSpot(x), y = shot(x, b); if (y.result.gained < 0.7 * Math.PI * f.r * f.r) return false; x = y.state; }
+  return P.standings(x).stars === 3 && P.bestSpot(x) === null;
+}));
 
 console.log('\n4. Två spelare: ta rutor från varandra');
 s = P.newRound('near', 2, 'p2');
@@ -59,6 +71,12 @@ check('tio slag (fem var) avslutar rundan', s.done && s.players.every(p => p.sho
 const st2 = P.standings(s);
 check('flest rutor vinner', st2.winner === st2.order[0] && st2.coverage[st2.order[0]].cells > st2.coverage[st2.order[1]].cells, st2);
 check('lika många rutor: oavgjort', (() => { const x = P.newRound('near', 2, 'p3'); return P.standings(x).winner === null; })());
+
+s = P.newRound('near', 2, 'p7', 1);
+r = shot(s, { along: 20, across: 0 });
+check('returmatch: spelare 2 börjar, sedan spelare 1, och båda får fem slag', P.turn(s) === 1 && r.result.player === 1 && r.result.next === 0 && (() => {
+  let x = r.state; while (!x.done) x = shot(x, { along: 20, across: 0 }).state; return x.players.every(p => p.shots.length === 5) && P.standings(x).winner === 0; })());
+check('ensam börjar alltid spelare 1', P.turn(P.newRound('near', 1, 'p8', 1)) === 0);
 
 console.log('\n5. Exakt ett resultat per slag');
 s = P.newRound('near', 1, 'p4');
