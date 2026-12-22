@@ -50,8 +50,10 @@ function serve() {
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
   catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
-  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) { /* blocked */ } });
+  // small and coarse: a whole flight is about 100 pictures, over a second each on CI's software renderer at 1000 x 700, and none of the checks
+  // looks at the picture
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 520 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.25'); } catch (e) { /* blocked */ } });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
     const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
     if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
@@ -119,7 +121,7 @@ function serve() {
               if (i.toys[k].state !== 'whole' && !seen.broke) { seen.broke = k; seen.ball = b.distanceTo(i.toys[k].at); }
             });
             if (seen.words[seen.words.length - 1] !== w) seen.words.push(w);
-            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 120000) return;   // (a flight takes most of a minute on a loaded machine: software rendering)
+            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 240000) return;   // (half a minute here, several times that on a loaded machine)
             clearInterval(iv);
             const s = P.state(), p = s.players[was % 2], n = P.info();
             res({ taken: s.taken, shot: p.shots[p.shots.length - 1], points: p.points, air: s.air.near, road: s.road.near, seen: seen, whole: Object.keys(n.toys).map(function (k) { return n.toys[k].state; }).join(), aimed: n.aimed, wrecks: n.wrecks, word: w, booked: window.RangeSession.shots().length - sess });
