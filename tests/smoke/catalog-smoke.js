@@ -106,6 +106,9 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     });
 
     const page = await ctx.newPage();
+    // a click waits for two drawn frames, and without a graphics card one takes 10-20 s on CI's machines once the trees are loaded. On a
+    // machine half as fast "Försök igen" waited out Playwright's 30 s, so every click and field gets the 60 s of the first click below.
+    page.setDefaultTimeout(60000);
     page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
@@ -206,7 +209,7 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     // the rest of this test counts the mocked library: the built-in models are taken out
     await page.evaluate(function () { Object.keys(window.ASSET_REGISTRY).filter(function (k) { return /^(hybrid|toon|moon)_/.test(k); }).forEach(function (k) { delete window.ASSET_REGISTRY[k]; }); window.currentNatureType = null; window.selectedNatureTypes = []; });
     await page.click('#nature-assets-grid .nature-empty-btn');
-    await page.waitForFunction(function () { return window._cloudAssetsState === 'ready'; }, null, { timeout: 20000 });
+    await page.waitForFunction(function () { return window._cloudAssetsState === 'ready'; }, null, { timeout: 60000 });
 
     // 2. the cards
     s = await state();

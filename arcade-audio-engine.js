@@ -273,6 +273,36 @@
         osc.start(now); osc.stop(now + 0.11);
     }
 
+    // CRASH — a wooden toy going to pieces (Flygjakten): a dull thump, then its pieces clattering, fainter and fainter
+    function playCrash() {
+        if (!_ensureCtx()) return;
+        let now = _ctx.currentTime;
+        for (let i = 0; i < 9; i++) {
+            let t = now + (i ? 0.03 + i * 0.05 + Math.random() * 0.04 : 0), len = i ? 0.05 : 0.22;
+            let src = _ctx.createBufferSource(), bp = _ctx.createBiquadFilter(), g = _ctx.createGain();
+            src.buffer = _noiseBuffer(len);
+            bp.type = 'bandpass'; bp.frequency.value = i ? 700 + Math.random() * 1600 : 260; bp.Q.value = i ? 5 : 0.8;
+            g.gain.setValueAtTime(i ? 0.55 * Math.pow(0.8, i) : 0.5, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + len);
+            src.connect(bp); bp.connect(g); g.connect(_masterGain);
+            src.start(t); src.stop(t + len);
+        }
+    }
+
+    // CLINK — a ball that only just bumps into something: two short high tones
+    function playClink() {
+        if (!_ensureCtx()) return;
+        let now = _ctx.currentTime;
+        [1870, 2790].forEach(function (f) {
+            let osc = _ctx.createOscillator(), g = _ctx.createGain();
+            osc.type = 'sine'; osc.frequency.value = f;
+            g.gain.setValueAtTime(0.12, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.connect(g); g.connect(_masterGain);
+            osc.start(now); osc.stop(now + 0.36);
+        });
+    }
+
     // ---------------------------------------------------------------
     // HOLED — Celebratory sound! Ascending arpeggio + shimmer
     // scoreText hints: 'HOLE IN ONE', 'EAGLE', 'BIRDIE', etc.
@@ -599,6 +629,8 @@
         playApplause,
         playClick,
         playPop,
+        playCrash,
+        playClink,
         playBricks,
         playClack,
         startAmbient,

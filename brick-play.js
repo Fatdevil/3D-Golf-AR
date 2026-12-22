@@ -432,6 +432,6 @@
     api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;
-    S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, flew: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing,
+    S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing,
         refresh: function () { if (api.active()) bar(); } });
 })(typeof window !== 'undefined' ? window : globalThis);

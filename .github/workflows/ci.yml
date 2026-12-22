@@ -112,6 +112,8 @@ jobs:
             command: node tests/smoke/paint-smoke.js
           - name: pin
             command: node tests/smoke/pin-smoke.js
+          - name: plane
+            command: node tests/smoke/plane-smoke.js
           - name: bricks
             command: node tests/smoke/brick-smoke.js
           - name: catalog

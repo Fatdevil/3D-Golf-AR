@@ -10,7 +10,7 @@
 //  decide what the shot did. The moment the ball first comes down it calls touched(token, result), so that the pop or the splash is seen
 //  there and then, while the camera is at the landing (the turn itself moves on when the ball has stopped). A tap on the picture is offered
 //  to the game first (pick(raycaster)): a tap on a balloon aims at it. The games: Ballongjakt (balloon-play.js), Färgkriget (paint-play.js), Närmast
-//  flaggan (pin-play.js), Klosskrossen (brick-play.js), which also stands in the ball's way (wall, flew) and has its own camera (picture).
+//  flaggan (pin-play.js), Flygjakten (plane-play.js), Klosskrossen (brick-play.js), which also stands in the ball's way (wall) and has its own camera (picture).
 // ================================================================
 (function (root) {
     'use strict';
@@ -157,6 +157,7 @@
             'body.minigame #aim-billboard > div:last-child { bottom: auto !important; top: -6px !important; border-top: none !important; border-bottom: 6px solid rgba(40,40,40,0.9) !important; }',   // its arrow points up
             'body.minigame #aim-bb-dist::after { content: " yd"; font-size: 14px; } body.minigame.mg-metres #aim-bb-dist::after { content: " m"; }',
             'body.minigame #aim-bb-plan { margin-top: 0 !important; padding-top: 0 !important; border-top: none !important; }',
+            'body.minigame.mg-air #aim-bb-dist { display: none !important; } body.minigame.mg-air.input-lm #aim-billboard { display: none !important; }',   // the target hangs in the air: the aim point's distance is only where the ball would come down
             'body.minigame.game-bricks.phase-flight #aim-billboard { display: none !important; }',
             'body.minigame.input-lm #aim-bb-plan { display: none !important; }',   // a launch monitor player picks their own club
             '#mg-bar { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100040; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);',
@@ -359,7 +360,7 @@
 
     // ---- the games -------------------------------------------------------------------------------------
     // register(id, game): game = { icon, start(), token(), landed(token, out, input), and if it wants them touched(token, out),
-    // pick(raycaster) and refresh() (the unit or the language changed) }. Only the game named in the address is on;
+    // flight(token, result), moving(token, tick), pick(raycaster) and refresh() (the unit or the language changed) }. Only the game named in the address is on;
     // its start() is called once the practice range is ready to hit from (it shows its start card).
     S.register = function (id, game) {
         games[id] = game;
@@ -378,13 +379,19 @@
     };
     // arcade.html: the ball of a shot has just come down for the first time (out: { landX, landZ }, the point landed() gets later)
     S.touched = function (tok, out) { if (current && ready && tok && current.touched) current.touched(tok, out); };
+    // arcade.html: a shot has been worked out and is about to fly (result: the physics' { path, metrics }); a game with things in the air sees
+    // here what the ball will meet, and may give the path another end (and room: how many metres across the camera
+    // keeps in the picture round it). moving: the ball is now at that point of the path (every picture)
+    S.flight = function (tok, result) { if (current && ready && tok && current.flight) current.flight(tok, result); };
+    S.moving = function (tok, tick) { if (current && ready && tok && current.moving) current.moving(tok, tick); };
+    // arcade.html: what the ball of the game's shot comes down on at a point of the scene, when the game has laid something there ('ROAD'), or null.
+    // Only the shot itself asks: the swing meter's plan (how hard for the distance) is worked out for the range as it is
+    S.surface = function (x, z) { return current && ready && current.surface ? current.surface(x, z) : null; };
     // arcade.html: a tap on the picture while a shot waits; true when the game took it (it has set the aim itself)
     S.pick = function (raycaster) { return !!(current && ready && current.pick && current.pick(raycaster)); };
     // A game with something for the ball to hit (Klosskrossen's house):
     // wall(data): a shot is about to be worked out; the game gives physics.js its checkWallCollision for this one flight (or null)
     S.wall = function (data) { return current && ready && current.wall ? current.wall(data) : null; };
-    // flew(token, tick): the ball has got to this step of its flight (the picture's, not the calculation's)
-    S.flew = function (tok, tick) { if (current && ready && tok && current.flew) current.flew(tok, tick); };
     // how fast the flight is shown (1: as it is; slow motion at a hit)
     S.flightSpeed = function () { return current && ready && current.flightSpeed ? current.flightSpeed() : 1; };
     // picture(camera, renderer, dt): just before each picture, after the range's own cameras; the game may move the camera
