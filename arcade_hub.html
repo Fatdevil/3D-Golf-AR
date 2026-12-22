@@ -398,6 +398,14 @@ body {
          </div>
          <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
       </div>
+      <div class="practice-card" role="button" tabindex="0" onclick="playPlaneHunt()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();playPlaneHunt();}">
+         <div class="practice-card-icon" aria-hidden="true">🛩️</div>
+         <div class="practice-card-text">
+            <div class="practice-card-title" data-i18n="hub_plane_title">Plane Hunt</div>
+            <div class="practice-card-sub" data-i18n="hub_plane_desc">Shoot down the airship, the plane or the helicopter, or bounce the ball into the cars on the road, and watch it fall to pieces. Five shots each.</div>
+         </div>
+         <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
+      </div>
       <!-- the map editor: the Build card goes to build.html, so this is the way to it from the hub -->
       <div class="practice-card" role="button" tabindex="0" onclick="buildBalloonHunt()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();buildBalloonHunt();}">
          <div class="practice-card-icon" aria-hidden="true">🛠️</div>
@@ -484,6 +492,11 @@ function playBalloonHunt() {
 // Ballongjakt's map editor from Build: the practice range with the game on top, the editor open at once (balloon-play.js, build=1)
 function buildBalloonHunt() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons&build=1";
+}
+
+// Flygjakten: the ready practice range with the game on top (plane-play.js); nothing is saved on this device
+function playPlaneHunt() {
+    window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=plane";
 }
 
 // Närmast flaggan: the ready practice range with the game on top (pin-play.js); nothing is saved on this device

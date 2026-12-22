@@ -242,5 +242,25 @@ check('obstacle heights use the drawn height (targetHeight), not only the physic
 check('the footprint of an obstacle comes from the loaded model\'s own size when there is one (a default physics sphere can be tiny)', /new THREE\.Box3\(\)\.setFromObject\(mdl\)/.test(html) && /r = Math\.max\(r, 0\.5 \* Math\.max\(ms\.x, ms\.z\) \* sc\)/.test(html) && /else if \(th > 0\) r = Math\.max\(r, 0\.25 \* th\)/.test(html));
 check('the height of a tree for the camera includes the baked model offset', /top: \(o\.y \|\| 0\) \+ h \+ baked \* sc \+ \(o\.yOffset \|\| 0\)/.test(html));
 
+// a ball that meets a mini game's aeroplane (opts.room): the whole of it stays in the picture, on a wide screen and on a phone
+[[1.6, 'dator'], [0.46, 'telefon']].forEach(function (a) {
+    const path = [], room = 20;
+    for (let i = 0; i <= 700; i++) {   // up and out to 40 m, then straight down
+        const t = i * 0.005, u = Math.min(1, t / 1.8);
+        path.push({ x: 0, y: 40 * u, z: t < 1.8 ? 26 * u - 14 * u * u : Math.max(0, 12 - 4.9 * (t - 1.8) * (t - 1.8)), time: t, phase: t < 3.36 ? 'flight' : 'roll' });
+    }
+    const start = { x: 0, y: 2.2, z: 6 }, rig = FC.create(path, start, { fov: 60, aspect: a[0], room: room });
+    let least = 1e9, far = -1e9, last = null, jump = 0;
+    for (let k = 0; k < 420; k++) {
+        const t = k / 120, q = path[Math.min(700, Math.round(t / 0.005))], ball = { x: q.x, y: q.z, z: -q.y }, st = FC.step(rig, 1 / 120, t, ball);
+        const d = Math.hypot(st.pos.x - ball.x, st.pos.y - ball.y, st.pos.z - ball.z);
+        if (t > 1.8) { least = Math.min(least, 2 * d * Math.tan(st.fov * Math.PI / 360) * a[0]); far = Math.max(far, st.pos.z); }
+        if (last) jump = Math.max(jump, Math.hypot(st.pos.x - last.x, st.pos.y - last.y, st.pos.z - last.z));
+        last = st.pos;
+    }
+    check('plats runt bollen (' + a[1] + '): minst 19 av 20 m ryms i bild efter träffen, kameran backar inte bakom sin plats och hoppar inte, ingen slow motion',
+        least > 19 && far <= start.z + 0.01 && jump < 0.8 && FC.speedAt(rig.plan, rig.plan.an.tLand) === 1, { least: least, far: far, jump: jump });
+});
+
 console.log(failed ? '\n' + failed + ' failed' : '\nall flight-camera checks passed');
 process.exit(failed ? 1 : 0);
