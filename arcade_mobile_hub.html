@@ -589,6 +589,8 @@
             });
             document.getElementById('players-note').style.display = matchState.players.length > 1 ? 'block' : 'none';
         }
+        // player 1 is the owner of the phone: the name of the account to begin with, once one is chosen (arcade-auth.js keeps it there)
+        try { const own = localStorage.getItem('golf_os_display_name'); if (own && own !== 'Golfer') matchState.players[0].name = own.slice(0, 16); } catch (e) { /* no storage */ }
         renderPlayers();
 
         // Settings Toggles

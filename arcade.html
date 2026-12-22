@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=69">
+<link rel="stylesheet" href="arcade.css?v=70">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -3807,12 +3807,13 @@
 
         <!-- GOLF OS ROUND SETTINGS -->
     <div id="settings-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); backdrop-filter:blur(6px); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; font-family:'Inter', sans-serif;">
-        <div style="background:linear-gradient(145deg, #0f172a 0%, #131c2e 100%); padding:0; border-radius:16px; border:1px solid rgba(56,189,248,0.3); width:95vw; max-width:1100px; box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(56,189,248,0.1); overflow:hidden;">
+        <!-- the layout is in arcade.css (ROUND SETUP): three columns, or one that scrolls on a narrow screen -->
+        <div id="setup-box" class="setup-box" role="dialog" aria-modal="true" aria-labelledby="setup-title" tabindex="-1">
 
             <!-- HEADER -->
-            <div style="padding:20px 28px; border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; align-items:center;">
+            <div class="setup-head">
                 <div>
-                    <h2 style="color:#fff; margin:0; font-weight:800; font-size:22px; letter-spacing:0.5px;">⛳ <span style="color:#38bdf8;">ROUND SETUP</span></h2>
+                    <h2 id="setup-title" style="color:#fff; margin:0; font-weight:800; font-size:22px; letter-spacing:0.5px;">⛳ <span style="color:#38bdf8;">ROUND SETUP</span></h2>
                     <div id="setup-course-info" style="color:#64748b; font-size:12px; margin-top:4px; font-weight:500;"></div>
                 </div>
                 <div style="display:flex; gap:8px; align-items:center;">
@@ -3822,10 +3823,10 @@
             </div>
 
             <!-- 3-COLUMN BODY -->
-            <div style="display:flex; gap:0; padding:0;">
+            <div class="setup-body">
 
                 <!-- COL 1: PUTTING & RULES -->
-                <div style="flex:0 0 280px; padding:20px 24px; border-right:1px solid #1e293b;">
+                <div class="setup-rules">
                     <h3 style="color:#fbbf24; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Putting & Rules</h3>
                     <div style="margin-bottom:14px;">
                         <label style="color:#94a3b8; font-size:11px; font-weight:600; display:flex; justify-content:space-between; margin-bottom:6px;"><span>GIMME DISTANCE</span><span id="gimme-val" style="color:#fbbf24;">10 ft</span></label>
@@ -3869,7 +3870,7 @@
                 </div>
 
                 <!-- COL 2: ENVIRONMENT -->
-                <div style="flex:1; padding:20px 24px; border-right:1px solid #1e293b; max-height:calc(85vh - 80px); overflow-y:auto;">
+                <div class="setup-env">
                     <h3 style="color:#4ade80; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Environment</h3>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px 16px;">
                         <!-- Wind -->
@@ -3924,7 +3925,7 @@
                     <div style="margin-top:14px; padding-top:14px; border-top:1px solid #1e293b;">
                         <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">☀️ TIME OF DAY</label>
                         <input type="range" id="set-time" min="0" max="24" step="0.5" value="12" oninput="if(window.setTimeOfDay) window.setTimeOfDay(parseFloat(this.value));" style="width:100%; accent-color:#fbbf24;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+                        <div class="setup-time-row">
                             <span id="time-label" style="color:#fff; font-size:11px; font-weight:600;">12:00 — Midday</span>
                             <div style="display:flex; gap:4px;">
                                 <button onclick="if(window.setTimeOfDay) window.setTimeOfDay(5);" style="background:#e94560; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:9px; font-weight:700;">🌅 Dawn</button>
@@ -3965,14 +3966,14 @@
                 </div>
 
                 <!-- COL 3: PLAYERS & ACTION -->
-                <div style="flex:0 0 260px; padding:20px 24px; display:flex; flex-direction:column;">
+                <div class="setup-players">
                     <h3 style="color:#38bdf8; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Players</h3>
-                    <div id="roster-list" style="display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; overflow-y:auto;">
+                    <div id="roster-list">
                         <!-- Rows generated here -->
                     </div>
-                    <button onclick="addPlayerToRoster()" style="background:transparent; color:#4ade80; border:1px dashed #4ade80; padding:8px; border-radius:8px; font-weight:700; cursor:pointer; font-size:11px; margin-top:10px; transition:all 0.2s; letter-spacing:0.5px;" onmouseover="this.style.background='rgba(74,222,128,0.1)'" onmouseout="this.style.background='transparent'">+ ADD PLAYER</button>
-                    <div style="margin-top:auto; padding-top:20px;">
-                        <button onclick="commitSettingsAndStart()" style="background:linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%); color:#0f172a; border:none; padding:14px; border-radius:12px; font-weight:900; font-size:16px; cursor:pointer; width:100%; box-shadow:0 4px 20px rgba(56,189,248,0.35); letter-spacing:1px; transition:all 0.2s;" onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 25px rgba(56,189,248,0.5)'" onmouseout="this.style.transform='none';this.style.boxShadow='0 4px 20px rgba(56,189,248,0.35)'">⛳ TEE OFF</button>
+                    <button class="setup-add" onclick="addPlayerToRoster()" style="background:transparent; color:#4ade80; border:1px dashed #4ade80; padding:8px; border-radius:8px; font-weight:700; cursor:pointer; font-size:11px; margin-top:10px; transition:all 0.2s; letter-spacing:0.5px;" onmouseover="this.style.background='rgba(74,222,128,0.1)'" onmouseout="this.style.background='transparent'">+ ADD PLAYER</button>
+                    <div class="setup-go">
+                        <button id="setup-tee-off" onclick="commitSettingsAndStart()" style="background:linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%); color:#0f172a; border:none; padding:14px; border-radius:12px; font-weight:900; font-size:16px; cursor:pointer; width:100%; box-shadow:0 4px 20px rgba(56,189,248,0.35); letter-spacing:1px; transition:all 0.2s;" onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 25px rgba(56,189,248,0.5)'" onmouseout="this.style.transform='none';this.style.boxShadow='0 4px 20px rgba(56,189,248,0.35)'">⛳ TEE OFF</button>
                     </div>
                 </div>
             </div>
@@ -4411,14 +4412,39 @@
                     if (irFirm) irFirm.value = window.matchSettings.greenFirmness || 'NORMAL';
                     let irAssist = document.getElementById('ir-putt-assist');
                     if (irAssist) irAssist.value = window.matchSettings.puttAssist || 'FULL';
+                    let irTemp = document.getElementById('ir-temperature');
+                    if (irTemp && Number.isFinite(window.matchSettings.temperatureC)) { irTemp.value = window.matchSettings.temperatureC; document.getElementById('ir-temp-val').innerText = irTemp.value + '°C'; }
                 }
+                // the sound, the particles, the weather and the wind sway keep their own fields in step
+                let irTime = document.getElementById('ir-time');
+                if (irTime && Number.isFinite(window.currentTimeOfDay)) irTime.value = window.currentTimeOfDay;
                 modal.style.display = 'flex';
             }
         } else {
             // PRE-MATCH or POST-MATCH: Show full setup modal
-            document.getElementById('settings-modal').style.display = 'flex';
+            window.showRoundSetup();
         }
     };
+
+    // The setup popup: the keyboard goes into it when it opens and stays there. Without that Tab walked through the buttons behind it, and
+    // the browser scrolled the whole page sideways to one that lies outside the screen.
+    window.showRoundSetup = function() {
+        document.getElementById('settings-modal').style.display = 'flex';
+        document.getElementById('setup-box').focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Tab') return;
+        let modal = document.getElementById('settings-modal');
+        if (!modal || modal.style.display === 'none') return;
+        let stops = Array.from(modal.querySelectorAll('button, input, select')).filter(el => !el.disabled && el.offsetParent !== null);
+        if (stops.length === 0) return;
+        let first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+        let inside = modal.contains(at) && at.id !== 'setup-box';
+        if (!inside || (e.shiftKey ? at === first : at === last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+        }
+    }, true);
     
     // phone layout: the shot tiles are one short row (carry, total); a tap on it shows all of them, another hides them again
     document.addEventListener('DOMContentLoaded', function () {
@@ -11189,7 +11215,7 @@
 
 </script>
 <script src="collection-round.js?v=1"></script>
-<script src="arcade-round-config.js?v=1"></script>
+<script src="arcade-round-config.js?v=2"></script>
 <script src="arcade-plates.js?v=2"></script>
 <script src="arcade-load.js?v=50"></script>
 <script>
@@ -11290,26 +11316,33 @@
     }
     setInterval(updateWindEngine, 500);
 
+    // Tournament mode locks two of the popup's choices: a gimme of at most 12 ft and no mulligans. Turned off again, the choices that were
+    // there before come back (a gimme the player has moved since stays where it is).
+    let beforeTournament = null;
     window.toggleTournamentMode = function(isActive) {
         window.matchSettings.tournamentMode = isActive;
         let gimmeInp = document.getElementById('set-gimme-dist');
         let mulliganInp = document.getElementById('set-mulligans');
+        let row = document.getElementById('set-tournament-mode').parentElement;
         if(isActive) {
-            gimmeInp.max = 12;
-            if(parseInt(gimmeInp.value) > 12) {
-                gimmeInp.value = 12;
-                document.getElementById('gimme-val').innerText = '12 ft (Max)';
-            }
+            if (!beforeTournament) beforeTournament = { gimme: parseInt(gimmeInp.value), mulligans: mulliganInp.checked };
+            gimmeInp.max = 12;   // the browser moves the slider down to the new limit by itself
             mulliganInp.checked = false;
             mulliganInp.disabled = true;
-            document.getElementById('set-tournament-mode').parentElement.style.background = '#ef4444';
-            document.getElementById('set-tournament-mode').parentElement.style.color = '#fff';
+            row.style.background = '#ef4444';
+            row.style.color = '#fff';
         } else {
             gimmeInp.max = 20;
             mulliganInp.disabled = false;
-            document.getElementById('set-tournament-mode').parentElement.style.background = 'transparent';
-            document.getElementById('set-tournament-mode').parentElement.style.color = '#ef4444';
+            if (beforeTournament) {
+                if (beforeTournament.gimme > 12 && parseInt(gimmeInp.value) === 12) gimmeInp.value = beforeTournament.gimme;
+                mulliganInp.checked = beforeTournament.mulligans;
+                beforeTournament = null;
+            }
+            row.style.background = 'transparent';
+            row.style.color = '#ef4444';
         }
+        gimmeInp.dispatchEvent(new Event('input'));   // its own handler: the label, the setting and the circle on the green
     };
 
     window.setupPlayers = [{ name: 'Player 1', tee: 'yellow', hcp: null }];
@@ -11351,13 +11384,14 @@
             row.style.cssText = 'display:flex; gap:10px; align-items:center; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #475569;';
             
             row.innerHTML = `
-                <input type="text" value="${p.name}" onchange="window.setupPlayers[${idx}].name=this.value" placeholder="Name" style="flex:1; min-width:0; padding:6px 8px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; font-weight:600; font-size:12px;">
+                <input type="text" maxlength="40" onchange="window.setupPlayers[${idx}].name=this.value" placeholder="Name" style="flex:1; min-width:0; padding:6px 8px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; font-weight:600; font-size:12px;">
                 <input type="number" value="${p.hcp !== null ? p.hcp : ''}" onchange="window.setupPlayers[${idx}].hcp=this.value?parseFloat(this.value):null" placeholder="HCP" min="0" max="54" step="0.1" style="width:52px; padding:6px 4px; background:#1e293b; color:#fbbf24; border:1px solid #334155; border-radius:6px; font-weight:700; font-size:11px; text-align:center;" title="Handicap (0-54)">
                 <select onchange="window.setupPlayers[${idx}].tee=this.value" style="padding:8px; background:#1e293b; color:#fff; border:1px solid #475569; border-radius:6px; font-weight:bold;">
                     ${tOpts.join('')}
                 </select>
                 <button onclick="window.removePlayerFromRoster(${idx})" style="background:transparent; color:#ef4444; border:none; font-weight:bold; cursor:pointer; font-size:16px;" title="Remove Player">✖</button>
             `;
+            row.querySelector('input[type="text"]').value = p.name;
             const sel = row.querySelector('select');
             if (sel) sel.value = p.tee;
             list.appendChild(row);
@@ -11412,6 +11446,8 @@
             if (cfg) {
                 Object.assign(window.matchSettings, window.RoundConfig.toMatchSettings(cfg));
                 window._roundConfig = cfg;
+                // the checked names and handicaps go into the round too (an empty name, a handicap over 54)
+                cfg.players.forEach(function (p, i) { if (window.setupPlayers[i]) { window.setupPlayers[i].name = p.name; window.setupPlayers[i].hcp = p.hcp; } });
                 if (col && col.id !== undefined) window.RoundConfig.save(sessionStorage, window.RoundConfig.collectionKey(col.id), cfg);
             }
         }
@@ -11443,6 +11479,19 @@
             return;
         }
         
+        // The phone's own page has asked already (arcade_mobile.html hands a real course over, &setup=phone): its players and rules, no second popup
+        const urlParams = new URLSearchParams(window.location.search);
+        if (!window._pendingRoundConfig && !window._phoneSetupUsed && window.RoundConfig && urlParams.get('setup') === 'phone') {
+            const cfg = window.RoundConfig.load(sessionStorage, window.RoundConfig.HANDOVER_KEY);
+            if (cfg && cfg.course.code === String(urlParams.get('course')).toUpperCase()) {
+                window._phoneSetupUsed = true;
+                window._pendingRoundConfig = cfg;
+                window.setupPlayers = cfg.players.map(function (p) { return { name: p.name, tee: p.tee, hcp: p.hcp }; });
+            }
+        }
+        // player 1 is the owner of the account: their name to begin with (it can be changed, and the result is saved under what stands there)
+        if (window.GolfAuth && window.setupPlayers[0] && window.setupPlayers[0].name === 'Player 1' && window.GolfAuth.ownName()) window.setupPlayers[0].name = window.GolfAuth.ownName();
+
         let holeStart = courseHoles[firstPlayableHole];
         let firstAvailableTee = holeStart.tees.yellow ? 'yellow' : (holeStart.tees.white ? 'white' : (holeStart.tees.red ? 'red' : 'black'));
         window.setupPlayers.forEach(p => {
@@ -11459,6 +11508,8 @@
                         if (window.setupPlayers[0] && window.setupPlayers[0].hcp === null) {
                             window.setupPlayers[0].hcp = parseFloat(data.handicap_index);
                             window.renderPlayerRoster(); // Re-render to show fetched HCP
+                            // a round started without the popup is already on its way
+                            if (window.players && window.players[0] && window.players[0].hcp === null) window.players[0].hcp = window.setupPlayers[0].hcp;
                             console.log('🏌️ System HCP loaded:', window.setupPlayers[0].hcp);
                         }
                     }
@@ -11486,7 +11537,7 @@
             window.commitSettingsAndStart();
             return;
         }
-        document.getElementById('settings-modal').style.display = 'flex';
+        window.showRoundSetup();
     };
 
     // The setup popup's fields from a configuration (arcade-round-config.js), so that starting from it goes the same way as a start
@@ -12285,7 +12336,7 @@
 
 </script>
 <script src="arcade-handicap.js?v=1"></script>
-<script src="arcade-round-result.js?v=2"></script>
+<script src="arcade-round-result.js?v=3"></script>
 <script>
     
     window.updateTerrainResolution = function(newSegs) {

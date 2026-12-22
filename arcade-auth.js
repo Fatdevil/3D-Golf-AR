@@ -95,6 +95,27 @@ window.GolfAuth = {
     },
 
     /**
+     * The name the player has chosen for the account, '' while it is still the default one
+     */
+    ownName() {
+        let name = this.user && this.user.display_name;
+        if (!name) { try { name = localStorage.getItem('golf_os_display_name'); } catch (e) { /* no storage */ } }
+        return name && name !== 'Golfer' ? name : '';
+    },
+
+    /**
+     * The name a player's result is saved under: what was typed in the round's setup. Player 1 (seat 0) owns the account, so an untouched
+     * "Player 1" becomes the account's name, and so does a longer account name that the phone's page cut to its 16 characters.
+     */
+    resultName(typed, seat) {
+        typed = String(typed || '').trim();
+        const account = (this.user && this.user.display_name) || '';
+        const untouched = !typed || typed === 'Player ' + (seat + 1);
+        if (seat === 0 && account && (untouched || typed === account.slice(0, 16))) return account;
+        return typed || 'Player ' + (seat + 1);
+    },
+
+    /**
      * Get auth headers for API calls
      */
     getHeaders() {

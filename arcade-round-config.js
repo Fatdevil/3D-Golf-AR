@@ -137,11 +137,14 @@
     // the key a collection round keeps its configuration under (the same key style as its players and scores)
     function collectionKey(id) { return 'collection_config_' + String(id).toUpperCase(); }
 
+    // what the phone's own setup page chose, for a course that arcade.html plays (arcade_mobile.html -> arcade.html?setup=phone)
+    const HANDOVER_KEY = 'golf_os_setup_handover';
+
     const api = {
         VERSION: VERSION, TEES: TEES, AUTO_PUTT: AUTO_PUTT, PUTT_ASSIST: PUTT_ASSIST, CONCEDE: CONCEDE, FIRMNESS: FIRMNESS,
         TOURNAMENT_GIMME_MAX: TOURNAMENT_GIMME_MAX, MAX_PLAYERS: MAX_PLAYERS,
         normalize: normalize, fromMatchSettings: fromMatchSettings, toMatchSettings: toMatchSettings,
-        save: save, load: load, collectionKey: collectionKey
+        save: save, load: load, collectionKey: collectionKey, HANDOVER_KEY: HANDOVER_KEY
     };
     root.RoundConfig = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

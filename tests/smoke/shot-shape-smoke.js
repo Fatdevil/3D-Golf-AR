@@ -55,7 +55,9 @@ const COURSES = {
   // sloped ground (2 %): EASTSLOPE falls toward the east, NORTHSLOPE falls toward the north; the hole is far away, the ball starts at the origin
   EASTSLOPE: { share_code: 'EASTSLOPE', terrain_heightmap: JSON.stringify({ segs: 400, ground: Array.from({ length: 401 * 401 }, (_, i) => -0.02 * ((i % 401) * 1.5 - 300)) }), holes: [{ par: 4, tees: { yellow: { x: 0, y: 0, z: 0 } }, flag: { x: 0, y: 0, z: -80 } }] },
   NORTHSLOPE: { share_code: 'NORTHSLOPE', terrain_heightmap: JSON.stringify({ segs: 400, ground: Array.from({ length: 401 * 401 }, (_, i) => 0.02 * (Math.floor(i / 401) * 1.5 - 300)) }), holes: [{ par: 4, tees: { yellow: { x: 0, y: 0, z: 0 } }, flag: { x: 0, y: 0, z: -80 } }] },
-  PUTTCOURSE: { share_code: 'PUTTCOURSE', holes: [{ par: 3, tees: { yellow: { x: 0, y: 0, z: 3 } }, flag: { x: 0, y: 0, z: 0 } }] }
+  PUTTCOURSE: { share_code: 'PUTTCOURSE', holes: [{ par: 3, tees: { yellow: { x: 0, y: 0, z: 3 } }, flag: { x: 0, y: 0, z: 0 } }] },
+  // a course from OpenStreetMap: the phone's page hands it over to arcade.html
+  REALCOURSE: { share_code: 'REALCOURSE', name: 'Real hole', theme_data: JSON.stringify({ mapSource: { name: 'OpenStreetMap' } }), holes: [{ par: 4, tees: { yellow: { x: 0, y: 0, z: 150 } }, flag: { x: 0, y: 0, z: -150 } }] }
 };
 
 // a collection of two plates (a 6 hole course): the mock holds them in the order they have now; a test can swap them
@@ -1234,6 +1236,103 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { setTimeout = function () {}; launchGame(); });
     const saved = await page.evaluate(function () { return JSON.parse(localStorage.getItem('golf_os_mobile_match')).players.map(function (p) { return p.name; }).join(); });
     check('Tee Off saves the players for the game page', saved === 'Player 1,Bo', saved);
+    check('no page errors', o.errors.length === 0, o.errors.join(' | '));
+    await o.ctx.close();
+  }
+
+  // ---- the round setup (arcade.html #settings-modal): what the phone's page chose comes along, the popup fits a narrow screen ----
+  console.log('\nround setup');
+  const inRound = function () { return typeof playState !== 'undefined' && playState === 'ROUND_IDLE' && window.players && window.players.length > 0; };
+  {
+    // four players and a 20 ft gimme chosen on the phone, a course that arcade.html plays: the round starts there with them, no second popup
+    const o = await open('/arcade_mobile_hub.html', { width: 390, height: 844 }, { init: function () { try { localStorage.setItem('golf_os_display_name', 'Kim Bana'); } catch (e) { /* storage blocked */ } } });
+    const page = o.page;
+    check('the hub starts with the name of the account for player 1', await page.evaluate(function () { return matchState.players[0].name; }) === 'Kim Bana');
+    await page.evaluate(function () { navTo('view-settings'); matchState.courseCode = 'REALCOURSE'; });
+    await page.click('#players-ctrl [data-count="4"]');
+    await page.fill('#players-list .setting-row:nth-child(1) input', 'Anna');
+    await page.fill('#players-list .setting-row:nth-child(3) input', 'Bo "B"');
+    await page.click('#gimme-ctrl :text("20 ft")');
+    await page.click('#main-action-btn');
+    await page.waitForURL(/arcade\.html/, { timeout: 60000 });
+    await page.waitForFunction(inRound, null, { timeout: 60000 });
+    const r = await page.evaluate(function () { return { popup: getComputedStyle(document.getElementById('settings-modal')).display, players: players.map(function (p) { return p.name; }).join(), gimme: matchSettings.gimmeDist, url: /setup=phone/.test(location.search) }; });
+    check('a course from OpenStreetMap starts with the players and the gimme chosen on the phone, without a second popup', r.popup === 'none' && r.players === 'Anna,Player 2,Bo "B",Player 4' && r.gimme === 20 && r.url, JSON.stringify(r));
+    check('no page errors', o.errors.length === 0, o.errors.join(' | '));
+    await o.ctx.close();
+  }
+  {
+    // a link opened straight on the phone's page: nothing was chosen for this course (an old match is another course's), so the popup asks
+    const o = await open('/arcade_mobile.html?course=REALCOURSE', { width: 390, height: 844 }, { init: function () { try { localStorage.setItem('golf_os_mobile_match', JSON.stringify({ courseCode: 'OTHER', settings: { gimmeDist: 20 }, players: [{ name: 'Old' }] })); } catch (e) { /* storage blocked */ } } });
+    const page = o.page;
+    await page.waitForURL(/arcade\.html/, { timeout: 60000 });
+    const popupOpen = function () { const m = document.getElementById('settings-modal'); return !!m && getComputedStyle(m).display !== 'none'; };
+    await page.waitForFunction(popupOpen, null, { timeout: 60000 });
+    const first = await page.evaluate(function () { return { players: setupPlayers.map(function (p) { return p.name; }).join(), gimme: document.getElementById('set-gimme-dist').value, setup: /setup=phone/.test(location.search), focus: document.activeElement.id }; });
+    check('a link opened straight on the phone gets the popup with its defaults, not the choices of an old match, and the keyboard is in it', first.players === 'Player 1' && first.gimme === '10' && !first.setup && first.focus === 'setup-box', JSON.stringify(first));
+
+    // four players on narrow and low screens: TEE OFF, the names and Add player can be reached, and nothing lies on top of anything else
+    await page.evaluate(function () { addPlayerToRoster(); addPlayerToRoster(); addPlayerToRoster(); });
+    for (const vp of [[320, 568], [390, 844], [844, 390], [820, 1180], [1280, 800]]) {
+      await page.setViewportSize({ width: vp[0], height: vp[1] });
+      await page.waitForTimeout(500);
+      const m = await page.evaluate(function () {
+        const box = document.getElementById('setup-box').getBoundingClientRect(), body = document.querySelector('.setup-body');
+        const reach = function (el) { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= innerWidth + 1 && (hit === el || el.contains(hit)); };
+        const parts = Array.from(document.querySelectorAll('.setup-players > h3, #roster-list > div, .setup-add, .setup-rules, .setup-env')).map(function (e) { return e.getBoundingClientRect(); });
+        let overlap = 0;
+        parts.forEach(function (a, i) { parts.slice(i + 1).forEach(function (b) { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlap++; }); });
+        const tee = reach(document.getElementById('setup-tee-off'));   // before anything is scrolled
+        const rest = Array.from(document.querySelectorAll('#roster-list input, #roster-list button, .setup-add')).every(function (e) { e.scrollIntoView({ block: 'center' }); return reach(e); });
+        body.scrollTop = 0;
+        return { tee: tee, rest: rest, overlap: overlap, sideways: body.scrollWidth - body.clientWidth };
+      });
+      check('the popup at ' + vp.join(' x ') + ': TEE OFF in view, four players and Add player within reach, nothing overlaps, no sideways scroll', m.tee && m.rest && m.overlap === 0 && m.sideways <= 0, JSON.stringify(m));
+    }
+
+    // the keyboard stays in the popup, and the page behind it does not move
+    await page.focus('#setup-tee-off');
+    await page.keyboard.press('Tab');
+    const wrapped = await page.evaluate(function () { return !!document.activeElement.closest('#settings-modal') && document.activeElement.id !== 'setup-tee-off'; });
+    await page.keyboard.press('Shift+Tab');
+    const back = await page.evaluate(function () { return { id: document.activeElement.id, left: document.documentElement.scrollLeft }; });
+    check('Tab goes round in the popup, both ways, and the page behind it stays where it is', wrapped && back.id === 'setup-tee-off' && back.left === 0, JSON.stringify(back));
+
+    // tournament mode: the label is the slider's own value, and the choices from before come back
+    const tour = await page.evaluate(function () {
+      const g = document.getElementById('set-gimme-dist'), m = document.getElementById('set-mulligans'), t = document.getElementById('set-tournament-mode'), out = [];
+      const now = function () { out.push([g.value, document.getElementById('gimme-val').innerText, matchSettings.gimmeDist, m.checked].join('/')); };
+      g.value = 18; g.dispatchEvent(new Event('input')); now();
+      t.click(); now(); t.click(); now();
+      t.click(); g.value = 8; g.dispatchEvent(new Event('input')); t.click(); now();
+      return out.join(' ');
+    });
+    check('tournament mode shows the gimme it allows (12 ft) and gives the choices back when it is turned off', tour === '18/18 ft/18/true 12/12 ft/12/false 18/18 ft/18/true 8/8 ft/8/true', tour);
+
+    // the in-round settings show what the round was started with
+    await page.evaluate(function () {
+      const set = function (id, v) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); };
+      set('set-temperature', 32); set('set-time', 17); document.getElementById('set-wind').value = '2';
+      while (setupPlayers.length > 1) removePlayerFromRoster(1);
+    });
+    await page.fill('#roster-list input[type="text"]', '  ');
+    await page.fill('#roster-list input[type="number"]', '99');
+    await page.click('#setup-tee-off');
+    await page.waitForFunction(inRound, null, { timeout: 30000 });
+    const ir = await page.evaluate(function () {
+      openMatchSettings();
+      const v = function (id) { return document.getElementById(id).value; };
+      const out = { wind: v('ir-wind'), temp: v('ir-temperature'), label: document.getElementById('ir-temp-val').innerText, time: v('ir-time'), name: players[0].name, hcp: players[0].hcp };
+      document.getElementById('inround-settings-modal').style.display = 'none';
+      return out;
+    });
+    check('the in-round settings show the wind, the temperature and the time of day of the round', ir.wind === '2' && ir.temp === '32' && ir.label === '32°C' && ir.time === '17', JSON.stringify(ir));
+    check('a blank name becomes Player 1 and a handicap over 54 becomes 54 in the round', ir.name === 'Player 1' && ir.hcp === 54, JSON.stringify(ir));
+
+    // the leaderboard gets the name that was typed; the name of the account only when none was
+    const n = POSTED.length;
+    await page.evaluate(async function () { players[0].name = 'Anna'; players[0].scores[0] = 4; await submitRoundResult({ silent: true }); });
+    check('the round is saved under the name in the popup', POSTED.length === n + 1 && POSTED[n].body.player_name === 'Anna', JSON.stringify(POSTED.slice(n).map(function (x) { return x.body.player_name; })));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }

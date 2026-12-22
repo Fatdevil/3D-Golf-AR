@@ -1985,6 +1985,44 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #range-practice .rp-bag b { color: #fff; font-weight: 900; }
   @media (max-width: 1100px) { #range-practice { max-width: calc(100vw - 32px); top: 76px; } }
 
+/* ROUND SETUP (#settings-modal, arcade.html): three columns side by side. Below 900 px, or on a low screen (a phone on its side), one column
+   that scrolls: the players first, then the rules and the environment, and TEE OFF always in view at the bottom edge. */
+.setup-box { display: flex; flex-direction: column; width: 95vw; max-width: 1100px; max-height: calc(100vh - 16px); overflow: hidden; outline: none;
+  background: linear-gradient(145deg, #0f172a 0%, #131c2e 100%); border: 1px solid rgba(56,189,248,0.3); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(56,189,248,0.1); }
+.setup-head { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 20px 28px; border-bottom: 1px solid #1e293b; }
+.setup-body { display: flex; min-height: 0; }
+.setup-rules { flex: 0 0 280px; padding: 20px 24px; border-right: 1px solid #1e293b; }
+.setup-env { flex: 1; padding: 20px 24px; border-right: 1px solid #1e293b; max-height: calc(85vh - 80px); overflow-y: auto; }
+.setup-players { flex: 0 0 260px; padding: 20px 24px; display: flex; flex-direction: column; }
+#roster-list { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+.setup-go { margin-top: auto; padding-top: 20px; }
+.setup-time-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+#settings-modal :is(button, input, select):focus-visible { outline: 2px solid #7dd3fc !important; outline-offset: 2px; }
+
+@media (max-width: 899px), (max-height: 560px) {
+  .setup-box { max-width: 640px; }
+  .setup-head { padding: 12px 20px; gap: 10px; flex-wrap: wrap; }
+  .setup-body { flex-direction: column; overflow-y: auto; scroll-padding-bottom: 90px; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .setup-body > *, .setup-players > * { flex: none; }
+  /* the third column's parts are laid out on their own: the players first, TEE OFF last and stuck to the bottom */
+  .setup-players { display: contents; }
+  .setup-players > h3 { order: -3; margin: 16px 20px 10px !important; }
+  #roster-list { flex: none; order: -2; margin: 0 20px; overflow: visible; }
+  .setup-add { order: -1; margin: 10px 20px 18px !important; }
+  .setup-rules, .setup-env { padding: 16px 20px; border-right: none; border-top: 1px solid #1e293b; max-height: none; overflow: visible; }
+  .setup-go { order: 9; position: sticky; bottom: 0; z-index: 1; margin: 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); background: #0f172a; border-top: 1px solid #334155; }
+  .setup-time-row { flex-wrap: wrap; gap: 8px; }
+  /* big enough for a finger */
+  .setup-body button, .setup-body select, #set-altitude { min-height: 40px; }
+  .setup-body button { min-width: 40px; }
+  #roster-list input { min-height: 26px; }   /* 40 px with its own padding */
+  .setup-rules button, .setup-env button { font-size: 12px !important; }
+  .setup-body input[type="range"] { min-height: 32px; }
+}
+@media (max-width: 600px) {
+  .setup-box { width: 100vw; height: 100vh; height: 100dvh; max-height: none; border: none; border-radius: 0; }
+}
+
   /* =====================================================================================================================
      PHONE PLAY LAYOUT (a round on a course or the range, screens up to 520 px wide, and a phone on its side: up to 500 px high in
      landscape, which then takes the PHONE LANDSCAPE block below; body.play-ui is set by setMode, body.range-ui on the range)
