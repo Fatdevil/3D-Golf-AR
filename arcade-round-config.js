@@ -1,7 +1,8 @@
 /**
- * The round configuration (window.RoundConfig): one object that says how a round is played. The setup popup builds it when a round starts
- * (commitSettingsAndStart in arcade.html), and a collection round carries it from plate to plate, so the settings are chosen once for the
- * whole course. Later the setup page and the server (tournaments, online play) are to build and read the same object.
+ * The round configuration (window.RoundConfig): one object that says how a round is played. The start dialog (round-setup.js, the same on a
+ * computer and on a phone) builds it, a collection round carries it from plate to plate, so the settings are chosen once for the whole course,
+ * and the last one is kept on the device, so the next round starts with the same players and choices. Later the server (tournaments, online
+ * play) is to build and read the same object.
  *
  *   {
  *     v: 1,                                  version: an object of another version is not read (the popup is shown as before)
@@ -10,7 +11,7 @@
  *     course: { code, collection: { id, plates: [{ code, version }] } | null },
  *     players: [{ name, tee, hcp, slot }],   1 to 4; tee red / yellow / white / black; hcp 0-54 or null
  *     rules: { gimmeDist, autoPutt, puttAssist, mulligans, autoConcede },
- *     conditions: { windStrength, greenStimp, greenFirmness, altitude, temperatureC }
+ *     conditions: { windStrength, greenStimp, greenFirmness, altitude, temperatureC, timeOfDay, fog }
  *   }
  *
  * normalize() is the only way in: an unknown key is dropped, a number is clamped to its range, a value not in its list falls back to the
@@ -26,11 +27,12 @@
     const PUTT_ASSIST = ['FULL', 'SLOPE', 'OFF'];
     const CONCEDE = [99, 2, 3];            // 99: off; else par + n (the popup's choices)
     const FIRMNESS = ['SOFT', 'NORMAL', 'FIRM'];
+    const FOG = ['COURSE', 'HAZE', 'DENSE'];   // COURSE: as the course was built
     const TOURNAMENT_GIMME_MAX = 12;
     const MAX_PLAYERS = 4;
 
     const DEFAULT_RULES = { gimmeDist: 10, autoPutt: 'TOUR_PRO', puttAssist: 'FULL', mulligans: true, autoConcede: 99 };
-    const DEFAULT_CONDITIONS = { windStrength: 0, greenStimp: 10, greenFirmness: 'NORMAL', altitude: 0, temperatureC: 15 };
+    const DEFAULT_CONDITIONS = { windStrength: 0, greenStimp: 10, greenFirmness: 'NORMAL', altitude: 0, temperatureC: 15, timeOfDay: 12, fog: 'COURSE' };
 
     function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
     function num(v, lo, hi, def, step) {
@@ -92,7 +94,9 @@
                 greenStimp: num(c.greenStimp, 6, 14, DEFAULT_CONDITIONS.greenStimp, 0.5),
                 greenFirmness: oneOf(c.greenFirmness, FIRMNESS, DEFAULT_CONDITIONS.greenFirmness),
                 altitude: num(c.altitude, -500, 5000, DEFAULT_CONDITIONS.altitude, 1),
-                temperatureC: num(c.temperatureC, -5, 40, DEFAULT_CONDITIONS.temperatureC, 1)
+                temperatureC: num(c.temperatureC, -5, 40, DEFAULT_CONDITIONS.temperatureC, 1),
+                timeOfDay: num(c.timeOfDay, 0, 24, DEFAULT_CONDITIONS.timeOfDay, 0.5),
+                fog: oneOf(c.fog, FOG, DEFAULT_CONDITIONS.fog)
             }
         };
         // the tournament's limits come last: no setting above can lift them
@@ -112,7 +116,8 @@
             course: course,
             players: players,
             rules: { gimmeDist: ms.gimmeDist, autoPutt: ms.autoPutt, puttAssist: ms.puttAssist, mulligans: ms.mulligans, autoConcede: ms.autoConcede },
-            conditions: { windStrength: ms.windStrength, greenStimp: ms.greenStimp, greenFirmness: ms.greenFirmness, altitude: ms.altitude, temperatureC: ms.temperatureC }
+            conditions: { windStrength: ms.windStrength, greenStimp: ms.greenStimp, greenFirmness: ms.greenFirmness, altitude: ms.altitude, temperatureC: ms.temperatureC,
+                          timeOfDay: ms.timeOfDay, fog: ms.fog }
         });
     }
 
@@ -122,7 +127,8 @@
         return {
             tournamentMode: cfg.ruleset === 'tournament',
             gimmeDist: r.gimmeDist, autoPutt: r.autoPutt, puttAssist: r.puttAssist, mulligans: r.mulligans, autoConcede: r.autoConcede,
-            windStrength: c.windStrength, greenStimp: c.greenStimp, greenFirmness: c.greenFirmness, altitude: c.altitude, temperatureC: c.temperatureC
+            windStrength: c.windStrength, greenStimp: c.greenStimp, greenFirmness: c.greenFirmness, altitude: c.altitude, temperatureC: c.temperatureC,
+            timeOfDay: c.timeOfDay, fog: c.fog
         };
     }
 
@@ -137,11 +143,24 @@
     // the key a collection round keeps its configuration under (the same key style as its players and scores)
     function collectionKey(id) { return 'collection_config_' + String(id).toUpperCase(); }
 
+    // what the phone's own setup page chose, for a course that arcade.html plays (arcade_mobile.html -> arcade.html?setup=phone)
+    const HANDOVER_KEY = 'golf_os_setup_handover';
+
+    // the last round started on this device (localStorage): its players and choices, not its course
+    const LAST_KEY = 'golf_os_last_round';
+    function remember(cfg) {
+        const c = cfg && normalize(Object.assign({}, cfg, { course: null }));
+        if (!c) return false;
+        try { return save(root.localStorage, LAST_KEY, c); } catch (e) { return false; }
+    }
+    function last() { try { return load(root.localStorage, LAST_KEY); } catch (e) { return null; } }
+
     const api = {
-        VERSION: VERSION, TEES: TEES, AUTO_PUTT: AUTO_PUTT, PUTT_ASSIST: PUTT_ASSIST, CONCEDE: CONCEDE, FIRMNESS: FIRMNESS,
+        VERSION: VERSION, TEES: TEES, AUTO_PUTT: AUTO_PUTT, PUTT_ASSIST: PUTT_ASSIST, CONCEDE: CONCEDE, FIRMNESS: FIRMNESS, FOG: FOG,
+        DEFAULT_RULES: DEFAULT_RULES, DEFAULT_CONDITIONS: DEFAULT_CONDITIONS,
         TOURNAMENT_GIMME_MAX: TOURNAMENT_GIMME_MAX, MAX_PLAYERS: MAX_PLAYERS,
         normalize: normalize, fromMatchSettings: fromMatchSettings, toMatchSettings: toMatchSettings,
-        save: save, load: load, collectionKey: collectionKey
+        save: save, load: load, collectionKey: collectionKey, HANDOVER_KEY: HANDOVER_KEY, LAST_KEY: LAST_KEY, remember: remember, last: last
     };
     root.RoundConfig = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

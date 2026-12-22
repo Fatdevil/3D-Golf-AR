@@ -62,12 +62,13 @@ check('okänd nivå blir Full', win.matchSettings.puttAssist === 'FULL');
 
 // ---- arcade.html ----
 const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
-const sel = html.match(/<select id="set-putt-assist"[\s\S]*?<\/select>/);
-check('rundinställningarna har valet med tre nivåer', sel && ['FULL', 'SLOPE', 'OFF'].every(function (v) { return sel[0].indexOf('value="' + v + '"') >= 0; }));
-check('Full är förvald', sel && /value="FULL" selected/.test(sel[0]));
+// startdialogen (round-setup.js): valet finns med alla nivåer, Full är förvalt när man puttar själv, och runden får det via konfigurationen
+const setup = fs.readFileSync(path.join(__dirname, '..', 'round-setup.js'), 'utf8'), RC = require('../arcade-round-config.js');
+check('startdialogen har valet med tre nivåer', /field\('set-putt-assist', T\('rs_assist'\), RC\.PUTT_ASSIST\.map/.test(setup) && RC.PUTT_ASSIST.join() === 'FULL,SLOPE,OFF');
+check('Full är förvald', /relaxed:[^\n]*puttAssist: 'FULL'/.test(setup) && RC.DEFAULT_RULES.puttAssist === 'FULL');
 check('rundmenyn har valet', /<select id="ir-putt-assist"[^>]*setPuttAssist\(this\.value\)/.test(html));
 check('matchSettings har Full som standard', /puttAssist: 'FULL'/.test(html));
-check('start av runden läser valet', /matchSettings\.puttAssist = document\.getElementById\('set-putt-assist'\)\.value/.test(html));
+check('start av runden läser valet', RC.toMatchSettings(RC.normalize({ v: 1, rules: { puttAssist: 'SLOPE' } })).puttAssist === 'SLOPE' && /RoundConfig\.toMatchSettings\(/.test(html));
 check('lutningsknappen respekterar Ingen', /cycleGreenSlopeMode = function\(targetMode\) \{\s*if \(window\.getPuttAssist && window\.getPuttAssist\(\) === 'OFF'\) targetMode = 'OFF'/.test(html));
 check('sikteslinjen ritas bara på Full', /window\.isPuttingMode && window\.ballMesh && controls && playState === 'ROUND_IDLE' && window\.getPuttAssist\(\) === 'FULL'/.test(html));
 
