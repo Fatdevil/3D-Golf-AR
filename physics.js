@@ -870,7 +870,10 @@ window.GolfPhysics = (function() {
                     // BUG-03 FIX: Pass actual impact height (was hardcoded 0) so
                     // cylinder/sphere/tree physics use correct height for collision.
                     let impactRes = envCtx.checkCollisionCallback(impactPos[0], impactPos[1], impactPos[2]);
-                    if (impactRes && impactRes.type) impactTerrainType = impactRes.type;
+                    // Bara ett underlag får ersätta marken. Ett föremåls typ (en låg trädkrona, en buske) är inget underlag: förut studsade bollen
+                    // under en låg krona på green som på ett okänt underlag och rullade 6 m i stället för att stanna.
+                    const hitType = impactRes ? impactRes.type : null;
+                    if (hitType && (ROLL_DECEL[hitType] !== undefined || hitType === 'WATER' || hitType === 'OB')) impactTerrainType = hitType;
                 }
                 
                 // Beräkna infallsvinkel mot markytan (0° = längs marken, 90° = lodrätt ner)

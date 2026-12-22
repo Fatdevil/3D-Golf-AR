@@ -34,5 +34,19 @@ check('custom asset (OAK_2) canopy catches the ball the same way', custom < free
   const c = carry('OAK_2', z0);
   check('ground at ' + z0 + ' m: the canopy catches the ball as on ground at 0 m', Math.abs(c - custom) < 1, c.toFixed(1) + ' m');
 });
+// a crown that hangs down to the ground is no ground: the ball lands on the green under it as on the open green
+{
+  const land = function (hit) {
+    const env = { getTerrainAt: () => ({ z: 0, normal: [0, 0, 1], type: 'GREEN' }), checkCollisionCallback: (x, y, z) => (y > 100 && z <= 0.01 ? hit : null), wind: [0, 0, 0], temperatureC: 15 };
+    const log = console.log; console.log = function () {};
+    try {
+      const r = G.simulateFlight({ ballSpeedMph: 104, launchAngleDeg: 23.7, totalSpinRpm: 9316, spinAxisDeg: 0, azimDeg: 0, startPos: [0, 0, 0.022], isTeeShot: true }, env);
+      return { roll: r.metrics.totalMeters - r.metrics.carryMeters, type: r.metrics.finalTerrainType };
+    } finally { console.log = log; }
+  };
+  const open = land(null), under = land({ type: 'hybrid_oak', height: 10, part: 'CANOPY' }), sand = land({ type: 'SAND' });
+  check('landing under a low crown on the green: the green decides', under.type === 'GREEN' && Math.abs(under.roll - open.roll) < 0.01, under.roll.toFixed(2) + ' m, open green ' + open.roll.toFixed(2) + ' m');
+  check('a ground type from the callback still counts', sand.type === 'SAND', sand.type);
+}
 if (failed) { console.log('\n' + failed + ' check(s) failed'); process.exit(1); }
 console.log('\nAll canopy checks passed');
