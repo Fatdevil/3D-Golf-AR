@@ -102,41 +102,61 @@ window.ArcadeStorage = {
         });
     },
 
-    async saveFullDraft(key = 'quick_draft', data) {
+    // One write at a time for each key, and only the newest of those waiting: building a hole saves the whole course several times within a
+    // second, and each write takes a second or more on a slow device. Queued one by one, the last (e.g. "it is on the server now", after a
+    // publish) was lost when the page was left before its turn, and an old copy stayed. Every caller's promise waits for what is written.
+    _writes: {},
+    saveFullDraft(key = 'quick_draft', data) {
+        const q = this._writes[key] || (this._writes[key] = { running: null, next: null });
+        const payload = data ? Object.assign({}, data, { _fullSave: true, savedAt: Date.now() }) : null;   // null: the copy is deleted
+        if (!q.running && !q.next) return this._startWrite(q, key, payload);
+        if (q.next) { q.next.payload = payload; return q.next.promise; }
+        const next = q.next = { payload: payload, promise: null };
+        const go = () => { q.next = null; return this._startWrite(q, key, next.payload); };
+        next.promise = q.running.then(go, go);
+        return next.promise;
+    },
+    _startWrite(q, key, payload) {
+        const p = q.running = this._writeFullDraft(key, payload), done = () => { if (q.running === p) q.running = null; };
+        p.then(done, done);
+        return p;
+    },
+    async _writeFullDraft(key, payload) {
+        let db;
         try {
-            const db = await this._openDB();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction('course_drafts', 'readwrite');
-                const store = tx.objectStore('course_drafts');
-                const payload = Object.assign({}, data, {
-                    _fullSave: true,
-                    savedAt: Date.now()
-                });
-                const req = store.put(payload, key);
-                req.onsuccess = () => {
-                    // Also save light metadata snapshot to localStorage for synchronous checks
-                    try {
-                        const meta = {
-                            hasFullDraft: true,
-                            savedAt: payload.savedAt,
-                            name: data.name || 'Quick Draft',
-                            holeCount: (data.holes && data.holes.length) || 1,
-                            totalPar: data.total_par || 4
-                        };
-                        localStorage.setItem(this.KEYS.CUSTOM_LEVEL, JSON.stringify(meta));
-                    } catch(err) {}
-                    resolve(true);
-                };
-                req.onerror = (e) => reject(e.target.error);
-            });
+            db = await this._openDB();
         } catch(e) {
             console.warn('[STORAGE] IndexedDB save fallback:', e);
-            this.saveCustomLevel(data);
+            if (payload) this.saveCustomLevel(payload); else this.removeCustomLevel();
             return false;
         }
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('course_drafts', 'readwrite');
+            const store = tx.objectStore('course_drafts');
+            if (payload) store.put(payload, key); else store.delete(key);
+            // done when the transaction is: a page left between the request's success and that loses the write
+            tx.oncomplete = () => {
+                if (!payload) { this.removeCustomLevel(); resolve(true); return; }
+                // Also save light metadata snapshot to localStorage for synchronous checks
+                try {
+                    const meta = {
+                        hasFullDraft: true,
+                        savedAt: payload.savedAt,
+                        name: payload.name || 'Quick Draft',
+                        holeCount: (payload.holes && payload.holes.length) || 1,
+                        totalPar: payload.total_par || 4
+                    };
+                    localStorage.setItem(this.KEYS.CUSTOM_LEVEL, JSON.stringify(meta));
+                } catch(err) {}
+                resolve(true);
+            };
+            tx.onabort = () => reject(tx.error || new Error('IndexedDB write aborted'));
+        });
     },
 
     async loadFullDraft(key = 'quick_draft') {
+        // what this page is still writing is read too
+        for (let q = this._writes[key]; q && (q.next || q.running);) { try { await (q.next ? q.next.promise : q.running); } catch (e) { /* the stored copy is read */ } }
         try {
             const db = await this._openDB();
             return new Promise((resolve, reject) => {
@@ -152,22 +172,5 @@ window.ArcadeStorage = {
         }
     },
 
-    async deleteFullDraft(key = 'quick_draft') {
-        try {
-            const db = await this._openDB();
-            return new Promise((resolve, reject) => {
-                const tx = db.transaction('course_drafts', 'readwrite');
-                const store = tx.objectStore('course_drafts');
-                const req = store.delete(key);
-                req.onsuccess = () => {
-                    this.removeCustomLevel();
-                    resolve(true);
-                };
-                req.onerror = (e) => reject(e.target.error);
-            });
-        } catch(e) {
-            this.removeCustomLevel();
-            return false;
-        }
-    }
+    deleteFullDraft(key = 'quick_draft') { return this.saveFullDraft(key, null); }
 };
