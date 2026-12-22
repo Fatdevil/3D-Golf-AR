@@ -1,5 +1,5 @@
 /*
- * Klosskrossen (brick-core.js, brick-sim.js): the house as a list of bricks, what a ball knocks loose and how it flies on, what falls when it has
+ * Klosskrossen (brick-core.js, brick-sim.js): the house and the tree as lists of bricks, what a ball knocks loose and how it flies on, what falls when it has
  * lost its hold, and the loose bricks in Rapier (vendor/rapier, the file the page loads). Run: node tests/test_brick_game.js
  */
 const path = require('path');
@@ -13,8 +13,8 @@ function random(seed) { let a = seed; return function () { a = (a * 1664525 + 10
 
 const model = C.house(), s = C.structure(model), all = () => new Array(s.n).fill(true);
 // a ball flown at the house: from 8 m in front of it at height y, speed m/s, dy: how much it falls per metre forward
-function fly(standing, speed, launch, x, y, dy, seed) {
-  const f = C.flight(s, standing, launch, random(seed || 1)), l = Math.hypot(1, dy);
+function fly(standing, speed, launch, x, y, dy, seed, of) {
+  const f = C.flight(of || s, standing, launch, random(seed || 1)), l = Math.hypot(1, dy);
   let p = { x: x, y: y + 5 * dy, z: -8 }, v = { x: 0, y: -speed * dy / l, z: speed / l };
   for (let i = 0; i < 2000 && p.y > 0 && Math.abs(p.z) < 30; i++) {
     const q = { x: p.x + v.x * 0.005, y: p.y + v.y * 0.005, z: p.z + v.z * 0.005 }, h = f.step(p, q, v);
@@ -52,7 +52,7 @@ check('bara bakväggen kvar: taket kommer ner, och svaret är detsamma varje gå
 up = all(); up[model.bricks.findIndex(b => b.y === 4 && b.z === 0)] = false;
 check('en enda kloss borta: huset står kvar', C.falling(s, up).length === 0);
 const after = all(); f3.forEach(q => { after[q.i] = false; });
-check('ett hus som är nere: högst 12 % kvar', C.score(new Array(100).fill(true).map((v, i) => i < 12)).down && !C.score(new Array(100).fill(true).map((v, i) => i < 13)).down && !C.score(all()).down);
+check('ett hus som är nere: högst 15 % kvar', C.score(new Array(100).fill(true).map((v, i) => i < 15)).down && !C.score(new Array(100).fill(true).map((v, i) => i < 16)).down && !C.score(all()).down);
 
 console.log('\n4. De lösa klossarna (Rapier)');
 (async function () {
@@ -76,6 +76,25 @@ console.log('\n4. De lösa klossarna (Rapier)');
   sim.rebuild();
   check('uppbyggt igen: varje kloss är på sin plats', sim.standing().every(Boolean) && s.boxes.every((b, i) => { const p = sim.pose(i).p; return Math.hypot(p.x - b.cx, p.y - b.cy, p.z - b.cz) < 1e-5; }));
   sim.free();
+
+  console.log('\n5. Trädet');
+  const tree = C.tree(), ts = C.structure(tree), whole = () => new Array(ts.n).fill(true);
+  check('en egen klosslista med samma regler: allt håller ihop ner till marken', ts.n > 200 && ts.n < 350 && C.falling(ts, whole()).length === 0 && ts.max[1] > 8 && ts.max[1] < 10, ts.n);
+  check('en enda kloss borta fäller aldrig trädet', tree.bricks.every((b, i) => { const u = whole(); u[i] = false; return C.falling(ts, u).length < 6; }));
+  // one shot at a whole tree, five seconds of it: how much of the tree came down, and which way it went
+  const shoot = (speed, launch, x, y, dy) => {
+    const t = Sim.create(R, ts, { random: random(5) }), f = fly(t.standing(), speed, launch, x, y, dy, 5, ts), fell0 = f.hits.reduce((n, h) => n + t.hit(h), 0);
+    let fell = 0;
+    for (let k = 0; k < 300; k++) fell += t.step(1 / 60).fell;
+    let z = 0, high = 0;
+    for (let i = 0; i < ts.n; i++) { const p = t.pose(i).p; z += p.z / ts.n; high = Math.max(high, p.y); }
+    const o = { share: C.score(t.standing()).share, down: C.score(t.standing()).down, hit: fell0, fell: fell, z: z, high: high };
+    t.free();
+    return o;
+  };
+  const pitch = shoot(13, 18, 0, 8, 1), iron = shoot(25, 50, 2.6, 8, 0.8), trunk = shoot(30, 40, 0, 2, 0);
+  check('ett löst slag i kronan tar en bit, ett järnslag mer, och trädet står kvar', pitch.share > 0.05 && pitch.share < 0.3 && iron.share > pitch.share && iron.share < 0.7, { pitch: pitch, iron: iron });
+  check('en träff i stammen fäller hela trädet, bort från den som slog', trunk.down && trunk.fell > 150 && trunk.z > 1.5 && trunk.high < 4, trunk);
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();

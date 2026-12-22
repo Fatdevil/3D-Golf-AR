@@ -27,7 +27,7 @@
             const u = Math.min(cells - 1e-3, Math.max(0, (x + FAR) / CELL)), v = Math.min(cells - 1e-3, Math.max(0, (z + FAR) / CELL)), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
             return (H[a * row + b] * (1 - q) + H[a * row + b + 1] * q) * (1 - p) + (H[(a + 1) * row + b] * (1 - q) + H[(a + 1) * row + b + 1] * q) * p;
         };
-        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0;
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 };   // push: the way the last hit went
         const api = {};
 
         function shape(b, q) {
@@ -61,20 +61,23 @@
                 return body;
             });
         }
-        // one brick lets go, with a speed and a tumble
-        function release(i, v, spin) {
+        // one brick lets go, with a speed and a tumble (turn: the turning it shares with the others, when all of a figure tips over)
+        function release(i, v, spin, turn) {
             if (!standing[i]) return false;
             standing[i] = false;
             const b = bodies[i];
             b.setBodyType(R.RigidBodyType.Dynamic, true);
             b.setLinvel(v, true);
-            b.setAngvel({ x: (rnd() - 0.5) * spin, y: (rnd() - 0.5) * spin, z: (rnd() - 0.5) * spin }, true);
+            b.setAngvel({ x: (rnd() - 0.5) * spin + (turn ? turn.x : 0), y: (rnd() - 0.5) * spin, z: (rnd() - 0.5) * spin + (turn ? turn.z : 0) }, true);
             checkAt = Math.min(checkAt, time + FALL_WAIT);
             return true;
         }
         // the ball's hit, as BrickCore.flight() gave it: what it knocked loose goes (a brick already gone stays where it lies). How many went
         api.hit = function (h) {
-            let n = 0;
+            let n = 0, x = 0, z = 0;
+            h.loose.forEach(function (q) { x += q.v.x; z += q.v.z; });
+            const len = Math.hypot(x, z) || 1;
+            push = { x: x / len, z: z / len };
             h.loose.forEach(function (q) { const sp = Math.hypot(q.v.x, q.v.y, q.v.z); if (release(q.i, q.v, Math.min(24, 4 + sp))) n++; });
             return n;
         };
@@ -98,6 +101,11 @@
                     // down, and a little out from the middle of the house and the way it topples, so that a wall comes apart as it goes
                     const p = s.boxes[q.i], r = Math.hypot(p.cx, p.cz) || 1, up = p.cy / (s.max[1] || 1);
                     out.fell++;
+                    if (s.model.topples) {   // a tree: all of it over the same way, as one piece until it lands
+                        const w = s.model.topples, d = q.tx || q.tz ? { x: q.tx, z: q.tz } : push;
+                        release(q.i, { x: d.x * w * p.cy + (rnd() - 0.5) * 0.3, y: 0, z: d.z * w * p.cy + (rnd() - 0.5) * 0.3 }, 0.4, { x: d.z * w, z: -d.x * w });
+                        return;
+                    }
                     release(q.i, { x: p.cx / r * 0.8 + q.tx * 2.5 * up + (rnd() - 0.5) * 1.6, y: -0.5, z: p.cz / r * 0.8 + q.tz * 2.5 * up + (rnd() - 0.5) * 1.6 }, 2.5);
                 });
             }

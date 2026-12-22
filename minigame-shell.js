@@ -226,10 +226,10 @@
         el.innerHTML = '<div class="mg-box">' + html + '</div>';
         el.style.display = 'flex';
         const h = el.querySelector('h2'); if (h) el.setAttribute('aria-label', h.textContent);
-        el.querySelectorAll('[data-n], [data-level], [data-input]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('sel') ? 'true' : 'false'); });
+        el.querySelectorAll('[data-n], [data-level], [data-input], [data-pick]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('sel') ? 'true' : 'false'); });
         const body = el.querySelector('.mg-body'); if (body) body.scrollTop = top;
         const same = at && Array.prototype.filter.call(el.querySelectorAll('button, input'), function (b) {
-            return ['n', 'p', 'level', 'input', 'act', 'name'].every(function (k) { return b.dataset[k] === at[k]; });
+            return ['n', 'p', 'level', 'input', 'act', 'name', 'pick'].every(function (k) { return b.dataset[k] === at[k]; });
         })[0];
         const first = same || el.querySelector('button.go') || el.querySelector('button');
         if (first) try { first.focus({ preventScroll: true }); } catch (err) { /* old browser */ }
@@ -247,6 +247,10 @@
         if (o.solo) setup.count = 1;   // a game for one: no players to choose
         else h += '<div class="mg-lbl">' + e(t.players) + '</div><div class="mg-row">' +
              PCOL.map(function (c, i) { return '<button data-n="' + (i + 1) + '" class="' + (setup.count === i + 1 ? 'sel' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
+        // something of the game's own to choose (o.pick: { label, items: [{ key, label }], on: key, set(key) }): what stands on the range in Klosskrossen
+        const pick = typeof o.pick === 'function' ? o.pick() : null;
+        if (pick) h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row">' +
+             pick.items.map(function (x) { return '<button data-pick="' + x.key + '" class="' + (pick.on === x.key ? 'sel' : '') + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
         const field = function (i) {
             return '<input type="text" data-name="' + i + '" maxlength="' + NAME_MAX + '" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" style="border-color:' + PCOL[i] + '" aria-label="' + e(S.fill(t.name, { n: i + 1 })) +
                 '" placeholder="' + e(S.fill(t.player, { n: i + 1 })) + '" value="' + e(name(i)) + '">';
@@ -275,6 +279,7 @@
         S.card(h, function (d) {
             if (d.n) { setup.count = Number(d.n); S.setupCard(o); }
             else if (d.level) { setup.levels[Number(d.p)] = d.level; S.setupCard(o); }
+            else if (d.pick) { pick.set(d.pick); S.setupCard(o); }
             else if (d.input) { if (root.SwingEngine && root.SwingEngine.setInputMode) root.SwingEngine.setInputMode(d.input); S.setupCard(o); }
             else if (d.act === 'start') o.onStart();
             else if (d.act === 'hub') toHub();

@@ -3,7 +3,7 @@
 //
 //  A building is a list of bricks on a grid, never a model: { x, y, z, w, d, h, shape, color }. x, z, w and d are counted in studs (STUD
 //  metres), y and h in layers (LAYER metres); x is along the building's front, z goes into it from the front, y up from the ground. So a
-//  building made by a player later on is the same kind of list. house() is the prototype's one building.
+//  building made by a player later on is the same kind of list. The figures so far: house() and tree().
 //
 //  What a ball does to it: a shot's whole flight is worked out before the ball moves (physics.js), so the flight asks here at every step
 //  whether the ball ran into a brick still standing (flight().step). A hit knocks loose the bricks round it (blast: how far and how fast
@@ -21,7 +21,8 @@
     const BALL_R = 0.12;      // the ball is given a little size: a graze counts as a hit
     const LOAD_MARGIN = 1.35;  // a layer gives way when each stud left in it has to carry this many times what the hardest loaded one did from the start
 
-    const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35' };
+    const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35',
+        trunk: '#8b5a34', trunk2: '#7a4d2b', leaf: ['#4caf3f', '#3f9c38', '#5fbf49', '#378f35'], apple: '#e03127' };
 
     // the cuts of a wall from a to b (studs): bricks of four, their joints at phase (mod 4), so that two layers never share a joint
     function cuts(a, b, phase) {
@@ -78,6 +79,36 @@
         return { id: 'house', w: W, d: D, bricks: bricks };
     }
 
+    // The apple tree: a trunk of two bricks in each layer, crossed, and a solid round crown of leaves with apples round its outside. All of the
+    // crown rests on the trunk, so a hit there brings the whole tree down
+    function tree() {
+        const N = 10, TRUNK = 9, CROWN = [2.2, 3.5, 4.3, 4.7, 4.7, 4.5, 4.1, 3.5, 2.7, 1.7], bricks = [], C2 = N / 2;   // N: cells of 2 x 2 studs, CROWN: each layer's radius in cells
+        const add = function (x, y, z, w, d, color) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: 1, shape: 'brick', color: color }); };
+        for (let y = 0; y < TRUNK; y++) [0, 1].forEach(function (k) {
+            const c = (y + k) % 3 ? COLORS.trunk : COLORS.trunk2, a = N - 2;
+            if (y % 2) add(a + 2 * k, y, a, 2, 4, c); else add(a, y, a + 2 * k, 4, 2, c);
+        });
+        CROWN.forEach(function (r, n) {
+            const y = TRUNK + n, along = n % 2 === 0;       // the rows go across in one layer and inwards in the next, and the joints move over every other layer: the crown locks together
+            const inside = function (i, k) { return Math.hypot(i + 0.5 - C2, k + 0.5 - C2) <= r; };
+            for (let row = 0; row < N; row++) {
+                let a = -1, b = -1;
+                for (let i = 0; i < N; i++) if (inside(i, row)) { if (a < 0) a = i; b = i + 1; }
+                if (a < 0) continue;
+                (b - a === 2 ? [[2 * a, 2 * b]] : cuts(2 * a, 2 * b, (row + (n >> 1)) % 2 ? 0 : 2)).forEach(function (c, m) {
+                    const edge = c[0] === 2 * a || c[1] === 2 * b, apple = edge && c[1] - c[0] === 2 && (n * 3 + row * 5 + m) % 4 === 0;
+                    const color = apple ? COLORS.apple : COLORS.leaf[(n * 5 + row * 3 + m * 7) % 4];
+                    if (along) add(c[0], y, 2 * row, c[1] - c[0], 2, color); else add(2 * row, y, c[0], 2, c[1] - c[0], color);
+                });
+            }
+        });
+        // tougher than a house: margin (instead of LOAD_MARGIN), lean (studs its crown may hang outside the trunk), brake (m/s the ball loses in the
+        // leaves; it is caught in them instead of digging its way down to the trunk). topples: all that falls tips over, away from the hit (radians/s).
+        // look: where the game's camera looks, share of the height (0.33)
+        return { id: 'tree', w: 2 * N, d: 2 * N, topples: 1, lean: 2.5, margin: 3, brake: 10, look: 0.56, bricks: bricks };
+    }
+    const FIGURES = { house: house, tree: tree }, FIGURE_KEYS = ['house', 'tree'];
+
     // a brick's middle and half size, local metres
     function box(model, b) {
         return { cx: (b.x + b.w / 2 - model.w / 2) * STUD, cy: (b.y + b.h / 2) * LAYER, cz: (b.z + b.d / 2 - model.d / 2) * STUD, hx: b.w * STUD / 2, hy: b.h * LAYER / 2, hz: b.d * STUD / 2 };
@@ -113,7 +144,7 @@
         const all = new Array(n).fill(true);
         let worst = 0;
         for (let y = 1; y < layers; y++) above(s, all, y).forEach(function (p) { if (p.studs) worst = Math.max(worst, p.weight / p.studs); });
-        s.load = worst * LOAD_MARGIN;
+        s.load = worst * (model.margin || LOAD_MARGIN);
         return s;
     }
 
@@ -170,11 +201,12 @@
                 above(s, up, y).forEach(function (p) {
                     // (a part held from the side only, such as a brick hanging down from one above, has nothing under it at this layer: the way to the ground above decides)
                     if (!p.studs) return;
-                    const topples = !inHull(p.corners, p.x, p.z);
-                    if (!topples && p.weight / p.studs <= s.load) return;
                     let mx = 0, mz = 0;
                     p.corners.forEach(function (c) { mx += c[0] / p.corners.length; mz += c[1] / p.corners.length; });
-                    const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz);
+                    // (model.lean: so many studs further out than its support a tough figure may lean before it goes over)
+                    const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - (s.model.lean || 0) / len) : 0;
+                    const topples = !inHull(p.corners, mx + dx * in1, mz + dz * in1);
+                    if (!topples && p.weight / p.studs <= s.load) return;
                     drop(p.bricks, len > 0.5 ? dx / len : 0, len > 0.5 ? dz / len : 0);
                     again = true;
                 });
@@ -249,28 +281,28 @@
                 const pos = { x: hit.at.x + n.x * 0.02, y: hit.at.y + n.y * 0.02, z: hit.at.z + n.z * 0.02 };
                 if (into <= 0) return null;                                           // on its way out already
                 const back = function (e, keep) { return { x: (v.x + (1 + e) * into * n.x) * keep, y: (v.y + (1 + e) * into * n.y) * keep, z: (v.z + (1 + e) * into * n.z) * keep }; };
-                if (speed < 4) return { pos: pos, vel: back(0.3, 0.7) };               // rolling into a wall: it only stops
+                if (speed < (hits.length && s.model.brake ? 12 : 4)) return { pos: pos, vel: back(0.3, 0.7) };   // rolling into a wall, or caught by the leaves: it only stops
                 const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }, p = power(speed, launch), loose = blast(s, up, hit, dir, p, rnd);
                 loose.forEach(function (q) { up[q.i] = false; });
                 hits.push({ step: steps, i: hit.i, at: hit.at, dir: dir, power: p, loose: loose });
                 // a hard ball goes on through the hole it made, slower; a soft one falls back
                 if (speed < 13) return { pos: pos, vel: back(0.25, 0.6) };
-                const keep = (speed - 6) * 0.75 / speed;
+                const keep = Math.max(0.1, speed - (s.model.brake || 6)) * 0.75 / speed;   // (model.brake: m/s lost on the way in, more in a crown of leaves than in a wall)
                 return { pos: pos, vel: { x: v.x * keep, y: v.y * keep, z: v.z * keep } };
             }
         };
     }
 
-    // where the house can stand, metres down the range to its middle (clear of the ready range's greens at 60, 100 and 140 m)
+    // where the figure can stand, metres down the range to its middle (clear of the ready range's greens at 60, 100 and 140 m)
     const LEVELS = { near: 25, middle: 42, far: 79, full: 120 }, LEVEL_KEYS = ['near', 'middle', 'far', 'full'];
-    // the house is down when no more than this share of its bricks still stands
-    const DOWN = 0.12;
+    // the figure is down when no more than this share of its bricks still stands
+    const DOWN = 0.15;
     function score(standing) {
         const n = standing.length, up = standing.filter(Boolean).length;
         return { total: n, broken: n - up, share: (n - up) / n, down: up <= n * DOWN };
     }
 
-    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, house: house, box: box, structure: structure, falling: falling,
+    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, box: box, structure: structure, falling: falling,
         sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;

@@ -82,6 +82,9 @@ function serve() {
       let own = false, t = 0, q = [];
       const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
       performance.now = function () { return own ? t : real(); };
+      // and dice of its own from then on: how the bricks fly is a matter of chance, and one shot in some brings all of the house down
+      const dice = Math.random; let a = 11;
+      Math.random = function () { if (!own) return dice(); a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
       window.requestAnimationFrame = function (f) { if (own) return q.push(f); return raf(function (x) { if (own) q.push(f); else f(x); }); };
       window.__own = function () { t = real(); own = true; };
       window.__adv = function (n) {
@@ -94,6 +97,12 @@ function serve() {
     await page.waitForFunction(function () { return window.BrickPlay && window.BrickPlay.ready(); }, null, { timeout: 120000, polling: 500 });
     const card = await page.evaluate(function () { return { n: document.querySelectorAll('#mg-card [data-n]').length, levels: document.querySelectorAll('#mg-card [data-level]').length, title: document.querySelector('#mg-card h2').textContent }; });
     check('startkortet: fyra avstånd och inget val av antal spelare', card.n === 0 && card.levels === 4 && /Klosskrossen/.test(card.title), card);
+    const picks = await page.evaluate(function () {
+      const read = function () { return { on: document.querySelector('#mg-card [data-pick].sel').dataset.pick, intro: document.querySelector('#mg-card p').textContent }; };
+      const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
+      return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
+    });
+    check('startkortet: hus eller träd, och texten följer valet', picks.n === 2 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
     await tap(page, '#mg-card [data-level="middle"]');
     await tap(page, '#mg-card [data-act="start"]');
     await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
@@ -145,11 +154,11 @@ function serve() {
     // shot after shot until it is down: it says so, and stands again by itself
     let down = null;
     for (let k = 0; k < 9 && !down; k++) {
-      await fire({ ballSpeedMph: 140, launchAngleDeg: 2.5 + (k % 3) * 1.6, azimDeg: ((k * 2) % 5 - 2) * 3 });
+      await fire({ ballSpeedMph: 140, launchAngleDeg: 2.5, azimDeg: [0, -5, 5, -2.5, 2.5, -7, 7, 0, -4][k] });   // low, and along the whole of the front
       const l = await until(function (q) { return !q.fly && !q.s.camera && q.s.moving < 5; }, 8);
       if (l.s.down) down = l;
     }
-    check('huset är nere: ordet säger på hur många slag', !!down && /nere på/.test(down.word) && down.s.share >= 0.88, down);
+    check('huset är nere: ordet säger på hur många slag', !!down && /nere på/.test(down.word) && down.s.share >= 0.85, down);
     await page.waitForTimeout(5300);
     const again = await page.evaluate(function () { window.__adv(70); return window.BrickPlay.state(); });
     check('och byggs upp igen av sig självt', again.broken === 0 && again.shots === 0 && !again.down, again);
@@ -160,6 +169,19 @@ function serve() {
       return { active: window.BrickPlay.active(), card: getComputedStyle(document.getElementById('mg-card')).display, bar: getComputedStyle(document.getElementById('mg-bar')).display, left: !!scene.getObjectByName('brick-game'), again: !!document.getElementById('mg-next') };
     });
     check('✕ tar bort huset och visar startkortet', !quit.active && quit.card === 'flex' && quit.bar === 'none' && !quit.left && !quit.again, quit);
+
+    // the tree, chosen on the card that is up: another list of bricks, the same game; a hit on the trunk brings it down
+    await page.evaluate(function () { document.querySelector('#mg-card [data-pick="tree"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3); });
+    const tree = await page.evaluate(function () { return { s: window.BrickPlay.state(), bricks: window.BrickPlay.info().bricks, bar: document.getElementById('mg-bar').textContent }; });
+    check('trädet står på rangen i stället för huset', tree.s.figure === 'tree' && tree.s.broken === 0 && tree.bricks !== placed.i.bricks && /Trädet/.test(tree.bar), tree);
+    await fire({ ballSpeedMph: 100, launchAngleDeg: 2.5 });
+    const felled = await until(function (l) { return !l.fly && !l.s.camera && l.s.down; }, 8);
+    check('en träff i stammen: trädet är nere på ett slag', felled.s.down && felled.s.shots === 1 && /Trädet är nere/.test(felled.word), felled);
+    // a launch monitor shot before the tree has been built up again: it stands for that shot, which counts and hits it like any other
+    const soon = await page.evaluate(function () { return window.BrickPlay.state(); });
+    await fire({ ballSpeedMph: 62, launchAngleDeg: 30, totalSpinRpm: 6000 });
+    const next = await until(function (l) { return !l.fly; }, 6);
+    check('ett slag direkt efter att allt rasat: nybyggt, räknat och träffar', soon.down && !next.s.down && next.s.shots === 1 && next.hits.length > 0 && next.s.broken >= next.hits[0].loose, next);
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();
