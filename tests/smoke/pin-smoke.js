@@ -129,12 +129,17 @@ function serve() {
       return { at: at, r: r, again: S.landed(tok, out), taken: window.PinPlay.state().taken, marks: window.PinPlay.flagInfo().marks };
     });
     check('Lukas slag mitt i: visas när bollen landar (Närmast! +3), ett märke och ett resultat', hit.at.taken === 1 && /Närmast! 0,0 m \+3|Närmast! 0 ft \+3/.test(hit.at.word) && hit.at.marks === 2 && hit.r.points === 3 && hit.again === null && hit.taken === 2 && hit.marks === 2, hit);
+    // every word from here on: this one gives way to the next player's turn after a moment, and a slow machine looks for it too late
+    await page.evaluate(function () {
+      const w = document.getElementById('mg-word'); window._words = [];
+      new MutationObserver(function () { window._words.push(w.textContent); }).observe(w, { childList: true, characterData: true, subtree: true });
+    });
     const s3 = await shoot({ ballSpeedMph: 110, launchAngleDeg: 16, totalSpinRpm: 5000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true });
     const pts = s3.after.players.map(function (p) { return p.points; });
     check('alla har slagit: Lukas får 2 till, nästa flagga står uppe utan märken, siktet följer med, och nästa spelare börjar', pts[1] === 5 && pts[2] === 0 && s3.after.players[1].nearest === 1 && s3.info.marks === 0 && s3.info.flag.along === s3.after.flags[1].along &&
       await page.evaluate(function () { const i = window.PinPlay.flagInfo(); return window.PinCore.turn(window.PinPlay.state()) === 1 && Math.hypot(window.aimTarget.x - i.at.x, window.aimTarget.z - i.at.z) < 0.05; }), { pts: pts, info: s3.info });
-    const word = await page.waitForFunction(function () { const w = document.getElementById('mg-word').textContent; return /Lukas närmast! \+2/.test(w) ? w : null; }, null, { timeout: 10000, polling: 50 }).then(function (h) { return h.jsonValue(); }, function () { return null; });
-    check('ordet efteråt: Lukas närmast! +2', !!word, word);
+    const word = await page.waitForFunction(function () { return window._words.find(function (w) { return /Lukas närmast! \+2/.test(w); }) || null; }, null, { timeout: 10000, polling: 50 }).then(function (h) { return h.jsonValue(); }, function () { return null; });
+    check('ordet efteråt: Lukas närmast! +2', !!word, word || await page.evaluate(function () { return window._words; }));
     await page.evaluate(function () {
       const S = window.MiniGameShell;
       for (let k = 0; k < 12; k++) { const i = window.PinPlay.flagInfo(); S.landed(S.token(), { landX: i.at.x + (k % 3) * 2, landZ: i.at.z }); }
