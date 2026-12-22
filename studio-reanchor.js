@@ -20,6 +20,7 @@
     // bunker is the moment its baseline was captured (a moved / reshaped bunker is re-captured and so becomes the top layer again), so
     // every capture is stamped on the baseline array itself; a baked copy of the array keeps its stamp.
     var layerSeq = 0, layerOf = new WeakMap();
+    window.bunkerLayerOf = function (heights) { return layerOf.get(heights) || 0; };   // smart-builder.js bunkerLayers
     (function () {
         var orig = window.captureBunkerSnapshot;
         if (typeof orig !== 'function' || orig._layerStamped) return;

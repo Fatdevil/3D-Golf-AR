@@ -1457,6 +1457,8 @@
             drag: null, busy: false, snapToken: 0, findToken: 0, raf: 0, note: null, noteBad: false, handles: null
         };
         const env = HG.siteEnv(root._hgParts || null, { allowShaping: true });
+        // siteEnv leaves out the hole the builder stands on (the one being built); here that hole may be a built one, and is in the way too
+        env.others = HG.otherHoles(root.courseHoles, -1);
         env.others = Array.isArray(env.others) ? { points: env.others, polygons: [] } : (env.others || { points: [], polygons: [] });
         S.baseEnv = env;
         S.terrain = renderTerrain(half);

@@ -11,6 +11,9 @@
  * at risk too (bp_plan.touched): it lives only on this device. A fresh template nobody touched, or a
  * course saved as a draft or published since its last change, is not at risk.
  *
+ * The same when a course is opened from the server (?edit=CODE) and this device has newer changes to that course: the server's copy
+ * would replace them (allowServerCopy).
+ *
  * atRisk / summary are pure (tests/test_draft_guard.js); ask draws the dialog.
  */
 (function (root) {
@@ -34,7 +37,11 @@
         // (blueprint.js savePlanSoon) and does not count as a change to the course (it never bumps the edit counter)
         const bp = d.bp_plan;
         if (bp && bp.touched && Array.isArray(bp.sketches) && bp.sketches.length) return true;
-        if (d.server_dirty === false) return false;
+        return courseAtRisk(d);
+    }
+    // the course itself (not its plan) was changed since it was last on the server
+    function courseAtRisk(d) {
+        if (!d || !d._fullSave || d.server_dirty === false) return false;
         return d.edited === undefined ? hasWork(d) : !!d.edited;
     }
     function summary(d) {
@@ -48,9 +55,19 @@
     function tr(key, fb) { return (root.t && root.t(key) !== key) ? root.t(key) : fb; }
     function continueUrl(s) { return 'arcade.html?v=' + Date.now() + '&autorun=edit_build' + (s.range ? '&mode=range' : ''); }
 
+    // the same address with the working copy instead of the server's (what else it says, as the way back from a round, stays)
+    function resumeUrl(code) {
+        const u = new URL(root.location.href);
+        u.searchParams.delete('edit');
+        u.searchParams.set('resume', code);
+        u.searchParams.set('v', Date.now());
+        return u.toString();
+    }
+
     // Resolves true when the new course may start; when the builder goes on with the draft the page moves there instead and the
     // promise never resolves, so nothing after it (the clear, the first save) can touch the draft.
-    function ask(d) {
+    // reopen: the course was opened from the server; dropping the changes opens the server's copy, going on opens the working copy
+    function ask(d, reopen) {
         const s = summary(d), doc = root.document;
         return new Promise(function (resolve) {
             const back = doc.createElement('div');
@@ -82,7 +99,8 @@
             const p2 = doc.createElement('p');
             p2.id = 'draft-guard-text';
             p2.style.cssText = 'margin:0 0 20px; font-size:14px; line-height:1.5; color:#94a3b8;';
-            p2.textContent = s.published ? tr('dg_text_published', sv() ? 'Ändringarna är inte publicerade och finns bara på den här enheten. Börjar du en ny bana försvinner de.' : 'The changes are not published and exist only on this device. Starting a new course throws them away.')
+            p2.textContent = reopen ? tr('dg_text_reopen', sv() ? 'Den här enheten har ändringar i banan som inte finns på servern. Öppnar du serverns version försvinner de.' : 'This device has changes to the course that the server does not have. Opening the server\'s version throws them away.')
+                : s.published ? tr('dg_text_published', sv() ? 'Ändringarna är inte publicerade och finns bara på den här enheten. Börjar du en ny bana försvinner de.' : 'The changes are not published and exist only on this device. Starting a new course throws them away.')
                 : s.onServer ? tr('dg_text_server', sv() ? 'De senaste ändringarna finns bara på den här enheten. Börjar du en ny bana försvinner de.' : 'The latest changes exist only on this device. Starting a new course throws them away.')
                 : tr('dg_text', sv() ? 'Det finns bara på den här enheten. Börjar du en ny bana försvinner det.' : 'It exists only on this device. Starting a new course throws it away.');
             const row = doc.createElement('div');
@@ -96,7 +114,8 @@
             drop.type = 'button';
             drop.id = 'draft-guard-drop';
             drop.style.cssText = 'min-height:44px; border:1px solid #7f1d1d; border-radius:10px; background:transparent; color:#fca5a5; font-weight:700; font-size:14px; cursor:pointer;';
-            drop.textContent = s.onServer ? tr('dg_drop_changes', sv() ? 'Släng ändringarna och börja nytt' : 'Throw the changes away and start anew')
+            drop.textContent = reopen ? tr('dg_drop_reopen', sv() ? 'Släng ändringarna och öppna serverns version' : 'Throw the changes away and open the server\'s version')
+                : s.onServer ? tr('dg_drop_changes', sv() ? 'Släng ändringarna och börja nytt' : 'Throw the changes away and start anew')
                 : tr('dg_drop', sv() ? 'Släng utkastet och börja nytt' : 'Throw the draft away and start anew');
             row.appendChild(keep); row.appendChild(drop);
             [h, p1, p2, row].forEach(function (el) { box.appendChild(el); });
@@ -105,7 +124,7 @@
             const goOn = function () {
                 doc.removeEventListener('keydown', onKey, true);
                 keep.disabled = drop.disabled = true;
-                root.location.replace(continueUrl(s));
+                root.location.replace(reopen ? resumeUrl(d.edit_code) : continueUrl(s));
             };
             const startNew = function () {
                 doc.removeEventListener('keydown', onKey, true);
@@ -135,5 +154,13 @@
         return ask(d);
     }
 
-    root.DraftGuard = { atRisk: atRisk, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
+    // Called by arcade-load.js when a course opens from the server for editing: true when its copy may replace the working copy
+    async function allowServerCopy(code) {
+        let d = null;
+        try { d = root.ArcadeStorage && root.ArcadeStorage.loadFullDraft ? await root.ArcadeStorage.loadFullDraft('quick_draft') : null; } catch (e) { d = null; }
+        if (!d || !code || d.edit_code !== code || !courseAtRisk(d)) return true;
+        return ask(d, true);
+    }
+
+    root.DraftGuard = { atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
 })(typeof window !== 'undefined' ? window : globalThis);

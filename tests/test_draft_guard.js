@@ -22,6 +22,10 @@ const plan = function (touched) { return { sketches: [{ par: 4 }, { par: 3 }], h
 check('a Blueprint plan the player changed is at risk, though it never counts as an edit of the course (only on this device)',
   G.atRisk(Object.assign({}, base, { server_dirty: true, edited: false, bp_plan: plan(true) })) && G.atRisk(Object.assign({}, base, { server_dirty: false, edited: false, bp_plan: plan(true) })));
 check('the map\'s own suggestions, nobody changed them, are not at risk', !G.atRisk(Object.assign({}, base, { server_dirty: true, edited: false, bp_plan: plan(false) })));
+// a course opened from the server (?edit=CODE) over this device's newer changes to it: only changes to the course itself count, its plan comes along anyway
+check('opened from the server: changes the server does not have are at risk, saved ones and a plan alone are not',
+  G.courseAtRisk(Object.assign({}, base, { server_dirty: true, edited: true })) && !G.courseAtRisk(Object.assign({}, base, { server_dirty: false, edited: true })) &&
+  !G.courseAtRisk(Object.assign({}, base, { server_dirty: false, edited: false, bp_plan: plan(true) })) && !G.courseAtRisk(null));
 const s = G.summary(Object.assign({}, base, { name: 'Skogen', holes: [hole, hole, empty], savedAt: 5, edit_code: 'ABC123', edit_is_published: true }));
 check('summary: name, playable holes, time, on the server and published', s.name === 'Skogen' && s.holes === 2 && s.savedAt === 5 && s.onServer && s.published && !s.range, JSON.stringify(s));
 check('summary: the placeholder names are no names', G.summary(base).name === '' && G.summary(Object.assign({}, base, { name: 'Draft' })).name === '');

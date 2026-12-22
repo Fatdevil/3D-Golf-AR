@@ -1054,6 +1054,10 @@ function softEdgeMargin(sharpness) {
 
 // obj: bunker / tee box (uses obj._paint = { poly, margin } = what was last painted).
 // Puts the original pixels back under the whole painted footprint. Returns true when exact.
+// The kept picture of the ground under a shape, in the colours of the season it is now (arcade.html groundNow)
+function groundUnder(o) {
+    return window.groundNow ? window.groundNow(o.origCanvasPixels, o.bbox.pxMinX, o.bbox.pxMinY) : o.origCanvasPixels;
+}
 function restoreSurfaceFootprint(obj, hole, fallbackPoly, snapCanvasKey) {
     if (!obj || !window._arcadePCtx) return false;
     let fp = (obj._paint && obj._paint.poly && obj._paint.poly.length >= 3)
@@ -1076,7 +1080,7 @@ function restoreSurfaceFootprint(obj, hole, fallbackPoly, snapCanvasKey) {
         if (!window[snapCanvasKey]) window[snapCanvasKey] = document.createElement('canvas');
         window[snapCanvasKey].width = obj.bbox.pw;
         window[snapCanvasKey].height = obj.bbox.ph;
-        window[snapCanvasKey].getContext('2d').putImageData(obj.origCanvasPixels, 0, 0);
+        window[snapCanvasKey].getContext('2d').putImageData(groundUnder(obj), 0, 0);
         ctx.clip();
         ctx.drawImage(window[snapCanvasKey], obj.bbox.pxMinX, obj.bbox.pxMinY);
         exact = true;
@@ -1145,6 +1149,7 @@ window.captureBunkerSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -1231,7 +1236,7 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
     if (restoreTexture === undefined) restoreTexture = false;
     if (!hole) return;
     ensureHoleBunkers(hole);
-    let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? hole.bunkers : (hole.bunkerData ? [hole.bunkerData] : []));
+    let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? bunkerLayers(hole).reverse() : (hole.bunkerData ? [hole.bunkerData] : []));   // the top layer first
     if (bds.length === 0) return;
 
     bds.forEach(bd => {
@@ -1267,6 +1272,61 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
     });
 };
 
+// === OVERLAPPING BUNKERS ===
+// The ground a bunker keeps (heights and picture) was taken with the bunkers built before it already dug, so they are layers. Taking
+// one out from under another left a pit and sand behind: every edit of a bunker lifts the bunkers that touch it off first, newest first,
+// and digs the others again on the clean ground (relayBunkers).
+// The hole's bunkers from the bottom layer up: when their ground was captured (studio-reanchor.js), then the time in the id, then the order
+function bunkerLayers(hole) {
+    let layer = function(bd) { return (window.bunkerLayerOf && bd.origHeights) ? window.bunkerLayerOf(bd.origHeights) : 0; };
+    let born = function(bd) { let m = /^bk_(\d+)_/.exec(bd.id || ''); return m ? +m[1] : 0; };
+    return (hole.bunkers || []).map(function(bd, i) { return { bd: bd, k: [bd ? layer(bd) : 0, bd ? born(bd) : 0, i] }; })
+        .sort(function(a, b) { return (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]); })
+        .map(function(o) { return o.bd; });
+}
+// The bunkers that touch target (or touch one that does), bottom layer first, target included.
+// asBuilt: target as it stands in the ground now, when its points have already been changed
+function touchingBunkers(hole, target, asBuilt) {
+    const NEAR = 10;   // a bunker's dig is restored 4.5 m out from its outline
+    let poly = function(bd) { return getDenseBunkerPoints((bd === target && asBuilt ? asBuilt : bd).points); };
+    let near = function(a, b) {
+        return a.some(function(p) { return b.some(function(q) { return Math.hypot(p.x - q.x, p.z - q.z) < NEAR; }) || pointInPolygon(p.x, p.z, b); }) ||
+            b.some(function(p) { return pointInPolygon(p.x, p.z, a); });
+    };
+    let rest = bunkerLayers(hole).filter(function(bd) { return bd && bd !== target && bd.bbox && bd.origHeights && bd.points && bd.points.length >= 3; });
+    let polys = new Map(rest.concat([target]).map(function(bd) { return [bd, poly(bd)]; }));
+    let found = new Set([target]), grew = true;
+    while (grew) {
+        grew = false;
+        rest.forEach(function(bd) {
+            if (!found.has(bd) && Array.from(found).some(function(f) { return near(polys.get(bd), polys.get(f)); })) { found.add(bd); grew = true; }
+        });
+    }
+    return bunkerLayers(hole).filter(function(bd) { return found.has(bd); });
+}
+// Takes target and the bunkers touching it off the ground (heights and paint). Returns the others, for relayBunkers.
+window.liftBunkers = function(hole, target, asBuilt) {
+    let stack = touchingBunkers(hole, target, asBuilt);
+    stack.slice().reverse().forEach(function(bd) {
+        window.restoreBunkerBase(hole, true, (bd === target && asBuilt) ? asBuilt : bd);
+        if (bd !== target) bd._footprintRestored = false;
+    });
+    return stack.filter(function(bd) { return bd !== target; });
+};
+// Digs the lifted ones again, each on fresh ground. The caller repaints (repaintAllTextures, or a pipeline that does).
+window.relayBunkers = function(hole, others) {
+    // every picture is taken before any of them is dug or painted: none keeps another's sand
+    let pics = others.map(function(bd) { return window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15).origCanvasPixels; });
+    others.forEach(function(bd, i) {
+        let snap = window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15);
+        bd.bbox = snap.bbox;
+        bd.origHeights = snap.origHeights;
+        bd.baseElevation = snap.baseElevation;
+        bd.origCanvasPixels = pics[i];
+        window.applyBunkerPipeline(hole, false, false, bd);
+    });
+};
+
 // 3. Apply full bunker pipeline (Painting + Sculpting + Smoothing)
 window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunker) {
     if (!hole) return;
@@ -1274,7 +1334,7 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
     window._isApplyingBunkerPipeline = true;
     try {
         ensureHoleBunkers(hole);
-        let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? hole.bunkers : (hole.bunkerData ? [hole.bunkerData] : []));
+        let bds = targetBunker ? [targetBunker] : (hole.bunkers && hole.bunkers.length > 0 ? bunkerLayers(hole) : (hole.bunkerData ? [hole.bunkerData] : []));
         if (bds.length === 0) return;
         if (updateTexture === undefined) updateTexture = true;
 
@@ -1613,12 +1673,13 @@ window.deleteSmartBunker = function(holeIndex, bunkerIndex) {
     window.saveUndoState();
 
     let targetBd = hole.bunkers[bunkerIndex];
-    window.restoreBunkerBase(hole, true, targetBd);
+    let others = window.liftBunkers(hole, targetBd);
     if (typeof window.eraseBunkerTexture === 'function') {
         window.eraseBunkerTexture(targetBd);
     }
 
     hole.bunkers.splice(bunkerIndex, 1);
+    window.relayBunkers(hole, others);
     if (hole.bunkers.length > 0) {
         hole.activeBunkerIndex = Math.max(0, Math.min(bunkerIndex, hole.bunkers.length - 1));
         hole.bunkerData = hole.bunkers[0];
@@ -1680,7 +1741,8 @@ window.deleteAllSmartBunkers = function(holeIndex) {
 
     window.saveUndoState();
 
-    hole.bunkers.forEach(bd => {
+    // the top layer first: a later bunker's kept ground has the earlier ones in it
+    bunkerLayers(hole).reverse().forEach(bd => {
         window.restoreBunkerBase(hole, true, bd);
         if (typeof window.eraseBunkerTexture === 'function') {
             window.eraseBunkerTexture(bd);
@@ -1737,7 +1799,7 @@ window.redrawSmartBunker = function(holeIndex, bunkerIndex) {
     let targetBd = hole.bunkers[bunkerIndex];
     let savedPoints = targetBd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 
-    window.restoreBunkerBase(hole, true, targetBd);
+    let others = window.liftBunkers(hole, targetBd);
     if (typeof window.eraseBunkerTexture === 'function') {
         window.eraseBunkerTexture(targetBd);
     }
@@ -1760,6 +1822,7 @@ window.redrawSmartBunker = function(holeIndex, bunkerIndex) {
     if (window._terrainChunks) window._terrainChunks.syncAll();
 
     hole.bunkers.splice(bunkerIndex, 1);
+    window.relayBunkers(hole, others);
     if (hole.bunkers.length > 0) {
         hole.bunkerData = hole.bunkers[0];
     } else {
@@ -1824,7 +1887,8 @@ window.scaleSmartBunker = function(holeIndex, factor, bunkerIndex) {
     }
 
     // 1. Restore pristine ground before modifying points
-    window.restoreBunkerBase(hole, true, bd);
+    let others = window.liftBunkers(hole, bd);
+    window.relayBunkers(hole, others);
     if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;
     if (window._arcadePlaneGeo) {
         window._arcadePlaneGeo.attributes.position.needsUpdate = true;
@@ -1891,7 +1955,8 @@ window.moveSmartBunker = function(holeIndex, newCenterX, newCenterZ, bunkerIndex
     let dz = newCenterZ - oldCz;
 
     // Restore old ground 100% clean
-    window.restoreBunkerBase(hole, true, bd);
+    let others = window.liftBunkers(hole, bd);
+    window.relayBunkers(hole, others);
 
     // Shift all points
     for(let pt of bd.points) {
@@ -2225,6 +2290,7 @@ window.captureFairwaySnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -2314,7 +2380,7 @@ window.restoreFairwayFootprint = function(fd, hole) {
         if (!window._fairwaySnapCanvas) window._fairwaySnapCanvas = document.createElement('canvas');
         window._fairwaySnapCanvas.width = fd.bbox.pw;
         window._fairwaySnapCanvas.height = fd.bbox.ph;
-        window._fairwaySnapCanvas.getContext('2d').putImageData(fd.origCanvasPixels, 0, 0);
+        window._fairwaySnapCanvas.getContext('2d').putImageData(groundUnder(fd), 0, 0);
         ctx.clip();
         ctx.drawImage(window._fairwaySnapCanvas, fd.bbox.pxMinX, fd.bbox.pxMinY);
         fd._footprintRestored = true;
@@ -2685,7 +2751,7 @@ window.detachUpperLayers = function(hole) {
     ensureHoleBunkers(hole);
     ensureHoleTeeBoxes(hole);
     // Reverse of apply order: bunkers first, then tee boxes
-    (hole.bunkers || []).forEach(function(bd) {
+    bunkerLayers(hole).reverse().forEach(function(bd) {
         if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd);
     });
     (hole.teeBoxes || []).forEach(function(tb) {
@@ -2708,7 +2774,7 @@ window.attachUpperLayers = function(hole) {
             tb.baseElevation = snap.baseElevation;
             window.applyTeePipeline(hole, false, false, tb, true);
         });
-        (hole.bunkers || []).forEach(function(bd) {
+        bunkerLayers(hole).forEach(function(bd) {
             if (!bd || !bd.bbox || !bd.points || bd.points.length < 3) return;
             let snap = window.captureBunkerSnapshot(hole, bd.points, bd.bbox.margin || 15);
             bd.bbox = snap.bbox;
@@ -3628,6 +3694,7 @@ window.captureTeeSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -4682,6 +4749,7 @@ window.captureGreenSnapshot = function(hole, points, margin) {
     let origCanvasPixels = null;
     if (window._arcadePCtx) {
         origCanvasPixels = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
+        if (window.stampGround) window.stampGround(origCanvasPixels);   // the season it was taken in
     }
 
     let baseH = 0;
@@ -4868,7 +4936,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
             window._greenSnapCanvas.width = gd.bbox.pw;
             window._greenSnapCanvas.height = gd.bbox.ph;
             let sCtx = window._greenSnapCanvas.getContext('2d');
-            sCtx.putImageData(gd.origCanvasPixels, 0, 0);
+            sCtx.putImageData(groundUnder(gd), 0, 0);
 
             ctx.save();
             ctx.beginPath();
@@ -4896,7 +4964,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
                 // inside the green's hold (holdUpperLayersForGreen) the bunkers are dug again when it is released: lift them off once
                 // more (heights only, the sand painted above stays), or that re-capture takes the dug ground as their baseline and digs twice
                 if (window._greenLayerHold === hole && typeof window.restoreBunkerBase === 'function') {
-                    hole.bunkers.forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
+                    bunkerLayers(hole).reverse().forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
                 }
             }
         }

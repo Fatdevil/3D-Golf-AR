@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=96"></script>
+<script src="i18n.js?v=97"></script>
 <script src="physics.js?v=17"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -5263,10 +5263,45 @@
     window.recolorTerrain = function(oldConfig, newConfig) {
         if (!window.pCtx || !window.mapTex) return;
         let imgData = window.pCtx.getImageData(0, 0, 4096, 4096);
-        let data = imgData.data;
-        
         let oldNoiseEnabled = !!window.lastRecolorHadNoise;
         window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
+        if (!recolorPixels(imgData, 0, 0, oldConfig, newConfig, oldNoiseEnabled, window.lastRecolorHadNoise)) return;
+        window.pCtx.putImageData(imgData, 0, 0);
+        window.mapTex.needsUpdate = true;
+        window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
+        if(window.rebuildGreenMask) window.rebuildGreenMask();
+        if(window.rebuildRoughMask) window.rebuildRoughMask();
+    };
+
+    // The palette the ground is painted in now. The surfaces are read from their colours, so a picture of the ground kept from an earlier
+    // season (an undo step, the ground under a green / fairway / tee box / bunker) must be recoloured before it is put back: put back as it
+    // was, summer rough reads as GREEN on an autumn course.
+    const PAINT_KEYS = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links', 'water'];
+    window.groundPalette = function () {
+        const src = window.CURRENT_BIOME_CONFIG || {}, cfg = {};
+        PAINT_KEYS.forEach(k => { cfg[k + 'Color'] = src[k + 'Color']; });
+        const noise = !!window.lastRecolorHadNoise;
+        return { cfg: cfg, noise: noise, sig: PAINT_KEYS.map(k => String(cfg[k + 'Color']).toLowerCase()).join() + noise };
+    };
+    // img (whose top left pixel is x0, y0 of the painted map) from the palette it was taken in to the one of now, in place
+    window.recolorToNow = function (img, x0, y0, from) {
+        if (!img || !from) return img;
+        const now = window.groundPalette();
+        if (now.sig !== from.sig) recolorPixels(img, x0, y0, from.cfg, now.cfg, from.noise, now.noise);
+        return img;
+    };
+    // The builders' pictures of the ground under a shape (origCanvasPixels) are shared by reference with the undo steps, so the palette is
+    // kept per picture: stampGround when it is taken, groundNow before it is put back
+    const groundStamps = new WeakMap();
+    window.stampGround = function (img) { if (img) groundStamps.set(img, window.groundPalette()); return img; };
+    window.groundNow = function (img, x0, y0) {
+        if (img && groundStamps.has(img)) { window.recolorToNow(img, x0, y0, groundStamps.get(img)); window.stampGround(img); }
+        return img;
+    };
+
+    // Returns false when there is nothing to map between the palettes
+    function recolorPixels(imgData, x0, y0, oldConfig, newConfig, oldNoiseEnabled, newNoiseEnabled) {
+        const data = imgData.data, imgW = imgData.width;
         
         // water too: painted water (the starter plates paint their lakes) otherwise went to the nearest grass colour and read as GREEN at narrow edges
         let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links', 'water'];
@@ -5283,7 +5318,7 @@
             }
         });
         
-        if (colorMap.length === 0) return;
+        if (colorMap.length === 0) return false;
         
         // Squared-distance cutoff: any pixel within this of ANY biome color gets mapped
         // 200² = 40000 — catches even heavily blended brush edges
@@ -5385,8 +5420,8 @@
                 
                 if (testCandidates.length > 0) {
                     let pxIdx = i / 4;
-                    let cx = pxIdx % 4096;
-                    let cy = Math.floor(pxIdx / 4096);
+                    let cx = x0 + pxIdx % imgW;
+                    let cy = y0 + Math.floor(pxIdx / imgW);
                     
                     n1 = window.fbm(cx * 0.45, cy * 0.45, 2, 2.0, 0.5);
                     n2 = window.fbm(cx * 0.12, cy * 0.12, 3, 2.0, 0.5);
@@ -5533,11 +5568,11 @@
             }
             
             // ── MAGIC GOLF COURSE NOISE ──
-            if (window.fbm && window.ENABLE_ORGANIC_NOISE) {
+            if (window.fbm && newNoiseEnabled) {
                 if (!hasCalculatedNoise) {
                     let pxIdx = i / 4;
-                    let cx = pxIdx % 4096;
-                    let cy = Math.floor(pxIdx / 4096);
+                    let cx = x0 + pxIdx % imgW;
+                    let cy = y0 + Math.floor(pxIdx / imgW);
                     
                     n1 = window.fbm(cx * 0.45, cy * 0.45, 2, 2.0, 0.5);
                     n2 = window.fbm(cx * 0.12, cy * 0.12, 3, 2.0, 0.5);
@@ -5585,12 +5620,8 @@
             }
         }
         
-        window.pCtx.putImageData(imgData, 0, 0);
-        window.mapTex.needsUpdate = true;
-        window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
-        if(window.rebuildGreenMask) window.rebuildGreenMask();
-        if(window.rebuildRoughMask) window.rebuildRoughMask();
-    };
+        return true;
+    }
 
     window.ACTIVE_BIOME = 'ALL';
     window.ENABLE_ORGANIC_NOISE = false;
@@ -11183,15 +11214,15 @@
         }
     }
 </script>
-<script src="draft-guard.js?v=2"></script>
-<script src="arcade-save.js?v=27"></script>
+<script src="draft-guard.js?v=3"></script>
+<script src="arcade-save.js?v=28"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=1"></script>
 <script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=50"></script>
+<script src="arcade-load.js?v=51"></script>
 <script>
     
     let isFlying = false;
@@ -13808,6 +13839,7 @@
             colorCanvas: cCopy, 
             texPatch: texPatch,
             texTiles: texTiles,
+            palette: window.groundPalette(),   // the season's colours the picture data above is in (applyEditorState)
             blocks: blocksCopy, 
             trees: treesCopy,
             holes: holesCopy,
@@ -13854,10 +13886,14 @@
         if (state.colorCanvas) {
             pCtx.clearRect(0,0,4096,4096);
             pCtx.drawImage(state.colorCanvas, 0, 0);
+            // a step from before a season change: the season stays, so the picture is recoloured to it
+            if (state.palette && state.palette.sig !== window.groundPalette().sig) {
+                pCtx.putImageData(window.recolorToNow(pCtx.getImageData(0, 0, 4096, 4096), 0, 0, state.palette), 0, 0);
+            }
             afterPaintRestored();
         } else if (state.texPatch || (state.texTiles && state.texTiles.size > 0)) {
-            if (state.texPatch) pCtx.putImageData(state.texPatch.img, state.texPatch.x, state.texPatch.y);
-            if (state.texTiles) state.texTiles.forEach(t => pCtx.putImageData(t.img, t.x, t.y));
+            if (state.texPatch) pCtx.putImageData(window.recolorToNow(state.texPatch.img, state.texPatch.x, state.texPatch.y, state.palette), state.texPatch.x, state.texPatch.y);
+            if (state.texTiles) state.texTiles.forEach(t => pCtx.putImageData(window.recolorToNow(t.img, t.x, t.y, state.palette), t.x, t.y));
             afterPaintRestored();
         }
         
@@ -20476,9 +20512,9 @@ window.triggerExplosion = function(x, y, z) {
 <script src="green-pin-zones.js?v=1"></script>
 <script src="builder-test-hole.js?v=3"></script>
 <script src="fairway-studio.js?v=11"></script>
-<script src="bunker-studio.js?v=6"></script>
+<script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=85"></script>
+<script src="smart-builder.js?v=86"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20490,14 +20526,14 @@ window.triggerExplosion = function(x, y, z) {
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
-<script src="studio-reanchor.js?v=7"></script>
+<script src="studio-reanchor.js?v=8"></script>
 <script src="hole-generator.js?v=40"></script>
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=10"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=2"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=5"></script>
-<script src="blueprint.js?v=35"></script>
+<script src="blueprint.js?v=36"></script>
 <script src="backdrop.js?v=21"></script>
 <script src="guide.js?v=20"></script>
 <script src="arcade-lm-bridge.js"></script>

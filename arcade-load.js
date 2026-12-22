@@ -1012,6 +1012,8 @@ window.plateStartKey = function (biome, mood) {
                         window.location.replace('arcade.html?v=' + Date.now() + '&autorun=setup&course=' + data.share_code);
                         return;
                     }
+                    // this device has changes to the course that the server does not have: ask before its copy replaces them (draft-guard.js)
+                    if (editCode && (autoRun === 'edit_build' || autoRun === 'build') && window.DraftGuard) await window.DraftGuard.allowServerCopy(data.share_code);
                     window._loadedIsDraft = data.is_draft === true; // an unpublished draft is a builder preview: its rounds never count
                     window._loadedCourseName = data.name || null;
                     window._loadedCourseAuthor = data.author || null;
