@@ -70,11 +70,17 @@ window.GolfPhysics = (function() {
     // samma sätt (farten in i marken är så hög att taket aldrig nås), så det är orört.
     const BITE_FRICTION_MU = 0.55;
 
-    // Gräsets fartberoende broms för en rullande boll utanför greenen (1/m): a = mu g + k v^2. En snabb boll rullar inte rent över gräset utan
+    // Gräsets fartberoende broms för en rullande boll (1/m): a = mu g + k v^2. En snabb boll rullar inte rent över gräset utan
     // hoppar över grästopparna och bromsas hårdare; en långsam (chip, utrullningens slut) märker nästan inget (2 m/s: +0,03 m/s^2). Förut var
     // bromsen densamma i alla farter: en låg driver på halv kraft landade i 27 m/s och rullade 116 m på fairway efter 66 m carry.
-    // Greenen (stimp, puttar) är orörd.
+    // På greenen växer den in mellan 5 och 8 m/s: under 5 m/s gäller bara stimp (en putt på upp till 23 m vid stimp 10), över 8 m/s bromsas en
+    // hård låg boll som på annat gräs. Utan den hade ett lågt slag på 90 mph mer fart kvar efter 30 m green (11 m/s) än på fairway (8 m/s).
     const TURF_ROLL_DRAG = 0.007;
+    const GREEN_DRAG_FROM = 5.0, GREEN_DRAG_FULL = 8.0;   // m/s
+    function turfRollDrag(terrainType, v) {
+        const share = terrainType === 'GREEN' ? Math.max(0, Math.min(1, (v - GREEN_DRAG_FROM) / (GREEN_DRAG_FULL - GREEN_DRAG_FROM))) : 1;
+        return TURF_ROLL_DRAG * share * v * v;
+    }
 
     // En rullande boll (inte en glidande) får bara 5/7 av tyngdkraften längs lutningen: en del av energin går åt till att få bollen att snurra
     // (solid klot, I = 2/5 m r^2, a = g sin(v) / (1 + 2/5)). Rullmotståndet (stimp) är redan en uppmätt retardation och rörs inte. Glidfasen
@@ -278,7 +284,7 @@ window.GolfPhysics = (function() {
             }
             
             let frictionAccelMag = mu * normalForceMag;
-            if (state.terrainType !== 'GREEN') frictionAccelMag += TURF_ROLL_DRAG * vSpeed * vSpeed;   // gräset bromsar en snabb boll hårdare
+            frictionAccelMag += turfRollDrag(state.terrainType, vSpeed);   // gräset bromsar en snabb boll hårdare
             
             // Skydda mot okontrollerad Topspin-boost - friktionen får aldrig bli negativ
             let effectiveFriction = Math.max(0, frictionAccelMag - spinTractionMag);

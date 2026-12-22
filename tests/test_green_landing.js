@@ -4,6 +4,7 @@
  * 2. Vändpunkten: en boll som inte orkar uppför en brant green rullar tillbaka direkt, som en rullande boll ska.
  * 3. Brant uppförsbacke: en boll på väg ut ur marken studsar inte en gång till (den trycktes ner i marken och hoppet försvann).
  * 4. Vatten: ytan är plan även när bottnen lutar (höjden är vattnets, normalen bottnens).
+ * 5. En hård låg boll bromsas av greenen som av annat gräs, och puttarna följer stimp som förut.
  * Run: node tests/test_green_landing.js
  */
 global.window = { GREEN_STIMP: 10, matchSettings: { greenFirmness: 'NORMAL' } };
@@ -93,6 +94,27 @@ console.log('\n4. Vatten över en botten som lutar brant nedåt i slagriktningen
     checkCollisionCallback: () => null, wind: [0, 0, 0], temperatureC: 15 };
   const r = sim({ ballSpeedMph: 70, launchAngleDeg: 20, totalSpinRpm: 5000 }, env), low = Math.min.apply(null, r.path.map(q => q.z));
   check('bollen plumsar i vid ytan', r.metrics.inWater === true && r.metrics.finalTerrainType === 'WATER' && low > -0.5, '(lägst ' + low.toFixed(2) + ' m, ' + r.metrics.finalTerrainType + ')');
+}
+
+console.log('\n5. Hårda låga bollar och puttar');
+{
+  // the speed left 30 m (a deep green) after the ball has come down
+  const left = (s, type) => {
+    const r = sim(input(s), envFor(0, type)), q = r.path.find(p => p.y > r.metrics.carryMeters + 30);
+    return q ? Math.hypot(q.vx, q.vy) : 0;
+  };
+  for (const s of [[60, 8, 3000], [90, 8, 4000], [74, 12, 3500]]) {
+    const g = left(s, 'GREEN'), f = left(s, 'FAIRWAY');
+    check(s[0] + ' mph / ' + s[1] + '°: greenen bromsar nästan som fairway över 30 m', g > f && g - f < 2, '(' + g.toFixed(1) + ' mot ' + f.toFixed(1) + ' m/s kvar)');
+  }
+  const putt = v => sim({ startPos: [0, 0, 0], ballSpeedMph: v / MPH, launchAngleDeg: 1.5, totalSpinRpm: 300 }, envFor(0)).path.pop().y;
+  for (const v of [1.83, 3, 5]) {
+    const want = v * v / (2 * G.greenMu(10) * 9.81);
+    check('putt ' + v + ' m/s rullar som stimp säger', Math.abs(putt(v) - want) < 0.03 * want, '(' + putt(v).toFixed(2) + ' m, stimp ' + want.toFixed(2) + ' m)');
+  }
+  let prev = 0, grows = true;
+  for (let v = 1; v <= 10; v += 0.25) { const d = putt(v); if (d <= prev) grows = false; prev = d; }
+  check('hårdare putt rullar alltid längre (1-10 m/s)', grows);
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
