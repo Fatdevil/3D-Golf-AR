@@ -170,7 +170,7 @@
         if (Math.hypot(q.x - d.x0, q.y - d.y0) > 4) d.moved = true;
         d.pos = fromMap(E.P, q.x - d.dx, q.y - d.dy);
         d.why = C.checkPlacement(pts(), d.i, d.pos);
-        status(d.why ? L().why[d.why] : '', !!d.why);
+        status(d.why ? L().why[d.why] : (root.useMeters === false ? Math.round(d.pos.along * YD) + ' yd' : Math.round(d.pos.along) + ' m'), !!d.why);
         draw();
     }
     function onUp(e) {
@@ -204,8 +204,8 @@
         s.textContent = [
             '#be-overlay { position: fixed; inset: 0; z-index: 100060; background: #020617; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 16px 14px;',
             '  box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #f8fafc; touch-action: none; user-select: none; -webkit-user-select: none; }',
-            '#be-overlay h2 { margin: 0; font-size: 22px; font-weight: 900; text-align: center; }',
-            '#be-overlay .be-help { margin: 0; color: #94a3b8; font-size: 14px; text-align: center; }',
+            '#be-overlay h2 { margin: 0; padding: 0 48px; font-size: 22px; font-weight: 900; text-align: center; }',   // (clear of the ✕)
+            '#be-overlay .be-help { margin: 0; padding: 0 48px; color: #94a3b8; font-size: 14px; text-align: center; }',
             '#be-overlay .be-map { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; justify-content: center; align-items: center; }',
             '#be-overlay canvas { border-radius: 12px; border: 2px solid #334155; touch-action: none; cursor: grab; display: block; }',
             '#be-overlay .be-status { min-height: 20px; font-size: 14px; font-weight: 700; text-align: center; }',
