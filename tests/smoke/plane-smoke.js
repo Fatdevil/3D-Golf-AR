@@ -89,20 +89,21 @@ function serve() {
     await page.waitForFunction(function () { return window.PlanePlay.info(); }, null, { timeout: 30000, polling: 100 });
     const placed = await page.evaluate(function () {
       const i = window.PlanePlay.info(), S = window.MiniGameShell, tee = S.tee(), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z), a = i.toys[i.aimed].spot;
-      return { aimed: i.aimed, toys: Object.keys(i.toys).map(function (k) { const o = i.toys[k], f = S.frame(tee, o.at.x, o.at.z); return [k, o.state, o.marks && o.sign, Math.hypot(f.along - o.spot.along, f.across - o.spot.across) + Math.abs(o.at.y - tee.y - o.spot.up)]; }),
+      const a1 = i.toys.car.at, beside = S.world(tee, 20, 0);
+      return { road: i.road, on: S.surface(a1.x, a1.z), off: S.surface(beside.x, beside.z), aimed: i.aimed, toys: Object.keys(i.toys).map(function (k) { const o = i.toys[k], f = S.frame(tee, o.at.x, o.at.z); return [k, o.state, o.marks && o.sign, Math.hypot(f.along - o.spot.along, f.across - o.spot.across) + Math.abs(o.at.y - (k === 'truck' || k === 'car' ? S.groundY(o.at.x, o.at.z, tee.y) + 0.04 : tee.y + o.spot.up))]; }),
                aim: Math.hypot(t.along - a.aimAlong, t.across - a.aimAcross), bar: document.getElementById('mg-bar').textContent };
     });
-    check('luftskeppet, planet och helikoptern hänger hela där reglerna säger, med skyltar, och siktet är på luftskeppet', placed.toys.length === 3 && placed.toys.every(function (o) { return o[1] === 'whole' && o[2] && o[3] < 0.02; }) && placed.aimed === 'ship' && placed.aim < 0.05 && /slag 1\/5/.test(placed.bar), placed);
+    check('luftskeppet, planet och helikoptern hänger och bilarna står hela där reglerna säger, med skyltar, vägen ligger där, och siktet är på luftskeppet', placed.toys.length === 5 && placed.road === 'near' && placed.on === 'ROAD' && placed.off === null && placed.toys.every(function (o) { return o[1] === 'whole' && o[2] && o[3] < 0.02; }) && placed.aimed === 'ship' && placed.aim < 0.05 && /slag 1\/5/.test(placed.bar), placed);
     const next = await page.evaluate(function () {
       const P = window.PlanePlay, S = window.MiniGameShell, tee = S.tee(), out = [], b = document.getElementById('mg-next');
-      for (let k = 0; k < 3; k++) { b.click(); const i = P.info(), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z), a = i.toys[i.aimed].spot; out.push([i.aimed, Math.hypot(t.along - a.aimAlong, t.across - a.aimAcross) < 0.05]); }
+      for (let k = 0; k < 5; k++) { b.click(); const i = P.info(), t = S.frame(tee, window.aimTarget.x, window.aimTarget.z), a = i.toys[i.aimed].spot; out.push([i.aimed, Math.hypot(t.along - a.aimAlong, t.across - a.aimAcross) < 0.05]); }
       const rc = new THREE.Raycaster(), eye = new THREE.Vector3(tee.x, tee.y + 2, tee.z), o = P.info().toys.heli.at;   // a tap on the helicopter, seen from the tee
       rc.set(eye, o.clone().sub(eye).normalize()); rc.camera = window.G.controls.object;
       const got = P.pick(rc);
       rc.set(eye, new THREE.Vector3(0, 1, 0));
       return { out: out, got: got, aimed: P.info().aimed, sky: P.pick(rc) };
     });
-    check('Byt går igenom alla tre, och ett tryck på helikoptern siktar på den', next.out.map(function (o) { return o[0]; }).join() === 'plane,heli,ship' && next.out.every(function (o) { return o[1]; }) && next.got && next.aimed === 'heli' && !next.sky, next);
+    check('Byt går igenom alla fem, och ett tryck på helikoptern siktar på den', next.out.map(function (o) { return o[0]; }).join() === 'plane,heli,truck,car,ship' && next.out.every(function (o) { return o[1]; }) && next.got && next.aimed === 'heli' && !next.sky, next);
 
     // a shot from the launch monitor at one of them; skip: tapped away after 0.7 s. Gives what was seen on the way and what came out of it
     const shoot = function (kind, shot, skip) {
@@ -121,16 +122,16 @@ function serve() {
             if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 120000) return;   // (a flight takes most of a minute on a loaded machine: software rendering)
             clearInterval(iv);
             const s = P.state(), p = s.players[was % 2], n = P.info();
-            res({ taken: s.taken, shot: p.shots[p.shots.length - 1], points: p.points, air: s.air.near, seen: seen, whole: Object.keys(n.toys).map(function (k) { return n.toys[k].state; }).join(), aimed: n.aimed, wreck: n.wreck, word: w, booked: window.RangeSession.shots().length - sess });
+            res({ taken: s.taken, shot: p.shots[p.shots.length - 1], points: p.points, air: s.air.near, road: s.road.near, seen: seen, whole: Object.keys(n.toys).map(function (k) { return n.toys[k].state; }).join(), aimed: n.aimed, wrecks: n.wrecks, word: w, booked: window.RangeSession.shots().length - sess });
           }, 20);
         });
       }, { kind: kind, shot: shot, skip: skip });
     };
     // the shot the swing meter suggests for where the kind's first and second toys come down
     const lm = function (mph, launch, spin, azim) { return { ballSpeedMph: mph, launchAngleDeg: launch, totalSpinRpm: spin, spinAxisDeg: 0, azimDeg: azim || 0, isLiveData: true }; };
-    const s1 = await shoot('heli', lm(59, 34, 7800));
-    check('slaget genom helikoptern: den går i bitar när bollen är där, minst 4 poäng, ett resultat, inte bokfört i passet', s1.taken === 1 && s1.shot.kind === 'hit' && s1.shot.target === 'heli' && s1.points >= 4 && s1.seen.broke === 'heli' && s1.seen.ball < 6 && /(Helikoptern|Rotorn)! \+[45]/.test(s1.seen.words.join()) && s1.booked === 0, s1);
-    check('en ny helikopter hänger där med en gång bredvid de andra två, vraket ligger kvar', s1.whole === 'whole,whole,whole' && s1.air.heli === 1 && s1.air.plane === 0 && s1.wreck && s1.wreck.kind === 'heli' && s1.wreck.state === 'broken', s1);
+    const s1 = await shoot('heli', lm(51, 34, 7000));
+    check('slaget genom helikoptern: den går i bitar när bollen är där, faller på bilen och ger poäng för båda, ett resultat, inte bokfört i passet', s1.taken === 1 && s1.shot.kind === 'hit' && s1.shot.target === 'heli' && s1.shot.also === 'car' && s1.points >= 8 && s1.seen.broke === 'heli' && s1.seen.ball < 6 && /(Helikoptern|Rotorn)! \+[67]/.test(s1.seen.words.join()) && /Helikoptern ner på bilen! \+[89]/.test(s1.seen.words.join()) && s1.booked === 0, s1);
+    check('en ny helikopter och en ny bil är där med en gång, vraken ligger kvar', s1.whole === 'whole,whole,whole,whole,whole' && s1.road.car === 'plane' && s1.road.truck === 'ship' && s1.air.heli === 1 && s1.air.plane === 0 && s1.wrecks.map(function (w) { return w.kind + w.state; }).join() === 'helibroken,carbroken', s1);
     const right = await page.evaluate(function () { const t = window.PlanePlay.info().toys; return Object.keys(t).sort(function (a, b) { return t[b].spot.across / t[b].spot.along - t[a].spot.across / t[a].spot.along; })[0]; });
     const s2 = await shoot(right, lm(39, 33, 6000, 40), true);
     check('ett slag 40 grader till höger om målet längst åt höger, överhoppat: miss som säger varför, ett resultat, inget mål byts', s2.taken === 2 && s2.shot.kind === 'miss' && s2.points === 0 && s2.air.heli === 1 && s2.air.plane === 0 && s2.air.ship === 0 && /För långt åt höger/.test(s2.seen.words.join() + s2.word), s2);
@@ -139,8 +140,8 @@ function serve() {
       return { aimed: P.info().aimed, turn: window.PlaneCore.turn(P.state()), none: S.landed(S.token(), {}), taken: P.state().taken };
     });
     check('första spelaren siktar på samma sort som sist; ett slag som aldrig flugit ger inget resultat', again.aimed === 'heli' && again.turn === 0 && !again.none && again.taken === 2, again);
-    const s3 = await shoot('ship', lm(39, 33, 6000), true);
-    check('en överhoppad träff räknas, och bara det senaste vraket ligger kvar', s3.taken === 3 && s3.shot.kind === 'hit' && s3.shot.target === 'ship' && s3.shot.points === 1 && s3.whole === 'whole,whole,whole' && s3.wreck.kind === 'ship', s3);
+    const s3 = await shoot('truck', lm(59, 6, 1500), true);
+    check('ett lågt, överhoppat slag studsar in i lastbilen: 1 poäng, den nya står på den lediga platsen, och bara det senaste vraket ligger kvar', s3.taken === 3 && s3.shot.kind === 'hit' && s3.shot.target === 'truck' && s3.shot.points === 1 && s3.whole === 'whole,whole,whole,whole,whole' && s3.road.truck === 'heli' && s3.wrecks.map(function (w) { return w.kind; }).join() === 'truck', s3);
     const all = await page.evaluate(function () {   // the rest of the round through the same hand-over as arcade.html's, straight at one of them or far over it
       const S = window.MiniGameShell, P = window.PlanePlay, kinds = [], names = ['ship', 'plane', 'heli'];
       while (P.token()) {
@@ -158,7 +159,7 @@ function serve() {
     const end = await page.evaluate(function () { return { done: window.PlanePlay.state().done, rows: document.querySelectorAll('#mg-card .mg-res').length, title: document.querySelector('#mg-card h2').textContent }; });
     check('resultatkortet med båda och vem som vann', end.done && end.rows === 2 && /vinner|Oavgjort/.test(end.title), end);
     await tap(page, '#mg-card [data-act="again"]');
-    check('Spela igen: nästa spelare börjar, tre nya hela mål', await page.evaluate(function () { const i = window.PlanePlay.info(); return window.PlaneCore.turn(window.PlanePlay.state()) === 1 && Object.keys(i.toys).every(function (k) { return i.toys[k].state === 'whole' && i.toys[k].n === 0; }) && i.wreck === null; }));
+    check('Spela igen: nästa spelare börjar, fem nya hela mål', await page.evaluate(function () { const i = window.PlanePlay.info(); return window.PlaneCore.turn(window.PlanePlay.state()) === 1 && Object.keys(i.toys).every(function (k) { return i.toys[k].state === 'whole' && i.toys[k].n === (k === 'truck' ? 'ship' : k === 'car' ? 'heli' : 0); }) && i.wrecks.length === 0; }));
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();

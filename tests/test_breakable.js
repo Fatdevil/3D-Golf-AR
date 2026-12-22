@@ -2,7 +2,8 @@
  * A thing that falls to pieces (breakable.js) with the toys from Blender (breakables/toon-*.glb): the pieces fill the whole plane,
  * a wing that is hit comes off and the rest falls and goes to pieces on the ground, a hit in the body breaks everything, a harder hit throws
  * farther, every piece comes to rest on the ground, and the plane can be made
- * whole again; the helicopter loses its rotor or its tail, the airship its basket. Run: node tests/test_breakable.js
+ * whole again; the helicopter loses its rotor or its tail, the airship its basket; a car goes to pieces whatever is hit, and its wheels roll
+ * away. Run: node tests/test_breakable.js
  */
 const fs = require('fs');
 const path = require('path');
@@ -77,7 +78,19 @@ B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => 
       check('luftskeppet: 28 bitar där de hör hemma, under 0,5 MB', n.pieces.length === 28 && fit(n) && n.spins.length === 1 && bytes < 500000, { n: n.pieces.length, size: bytes });
       const e = hits(n, 'gondola', 6), g = hits(n, 'body', 7);
       check('träff i korgen: den och propellern lossnar; i skrovet: allt', e.lost === 'gondola,prop' && e.wreck === 'falling' && e.rest && g.q.all && g.rest, { e: e, g: g });
-      end();
+      other('toon-truck', (tr, s1) => other('toon-car', (ca, s2) => {
+        check('lastbilen har 36 bitar och bilen 24 där de hör hemma, hjulen på marken, under 0,5 MB', tr.pieces.length === 36 && ca.pieces.length === 24 && [tr, ca].every(m => fit(m) && Math.abs(m.whole.boundingBox.min.y) < 0.03) && s1 < 500000 && s2 < 500000, { n: [tr.pieces.length, ca.pieces.length], y: [tr, ca].map(m => m.whole.boundingBox.min.y), size: [s1, s2] });
+        const smash = [tr, ca].map((m, i) => {   // hit in the bumper, everything asked for
+          const c = new B.Copy(m, { random: seeded(20 + i) }); c.place(V(0, 0, 0));
+          const q = c.hit(m.pieces.find(p => p.part === 'bumper').at.clone(), V(0, -6, -20), true), was = c.pieces.map(p => p.mesh.position.clone()), t = run(c, 30);
+          const wheels = c.pieces.map((p, k) => p.def.part === 'wheel' ? Math.hypot(p.mesh.position.x - was[k].x, p.mesh.position.z - was[k].z) : null).filter(d => d !== null);
+          return { all: q.all, rest: c.resting, t: t, low: c.pieces.every(p => Math.abs(low(p)) < 0.03), n: wheels.length, near: Math.min(...wheels), far: Math.max(...wheels) };
+        });
+        check('träff i stötfångaren: hela bilen går i bitar, hjulen rullar iväg, och allt kommer till ro på marken', smash.every(q => q.all && q.rest && q.low && q.near > 1 && q.far > 5) && smash[0].n === 6 && smash[1].n === 4, smash);
+        const c = new B.Copy(tr, {}); c.place(V(0, 0, 0));
+        check('en boll längs marken rullar inte in under lastbilen, en över taket går fri', c.meet([V(-0.5, 0.02, 3), V(-0.5, 0.02, 1.0), V(-0.5, 0.02, 0)], 0.15, true).i === 1 && c.meet([V(2, 3.3, 0)], 0.15, true) === null && c.meet([V(-0.5, 0.02, 2)], 0.15, true) === null);
+        end();
+      }));
     });
   });
 }, e => { console.log('❌ FAIL  the file could not be read: ' + (e && e.message)); process.exit(1); });

@@ -270,6 +270,7 @@
         for (let h = 0; h < hits.length; h++) {
             const p = hits[h];
             const surf = root.localGetTerrainAt ? root.localGetTerrainAt(p.x, p.y) : null;
+            if (root.MiniGameShell && root.MiniGameShell.surface(p.x, -p.y)) continue;   // on a mini game's road: nothing to throw up
             const kind = kindFor(surf ? surf.type : 'FAIRWAY', root.ACTIVE_BIOME, !!root._snowLayerActive);
             if (kind) burst(kind, p.x, p.z, -p.y, p.vx, p.vy, p.vz);
         }

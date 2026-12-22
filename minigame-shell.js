@@ -377,6 +377,9 @@
     // keeps in the picture round it). moving: the ball is now at that point of the path (every picture)
     S.flight = function (tok, result) { if (current && ready && tok && current.flight) current.flight(tok, result); };
     S.moving = function (tok, tick) { if (current && ready && tok && current.moving) current.moving(tok, tick); };
+    // arcade.html: what the ball of the game's shot comes down on at a point of the scene, when the game has laid something there ('ROAD'), or null.
+    // Only the shot itself asks: the swing meter's plan (how hard for the distance) is worked out for the range as it is
+    S.surface = function (x, z) { return current && ready && current.surface ? current.surface(x, z) : null; };
     // arcade.html: a tap on the picture while a shot waits; true when the game took it (it has set the aim itself)
     S.pick = function (raycaster) { return !!(current && ready && current.pick && current.pick(raycaster)); };
     // the range's own panels away while a game is up, the game's start card once the practice range is ready to hit from

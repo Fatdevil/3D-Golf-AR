@@ -9,7 +9,7 @@
 //  Breakable.parse(arrayBuffer, done(model))        needs THREE.GLTFLoader; the model is shared by all its copies
 //  Breakable.scaled(model, s)                       a larger or smaller one
 //  const b = new Breakable.Copy(model, { groundY(x, z), random })
-//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity) -> { part, all };
+//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity, everything) -> { part, all };
 //  b.meet(points, far) -> where a ball's path comes nearest to it; b.update(seconds); b.reset()
 //  b.state: 'whole', 'falling' (a wreck is in the air), 'broken'; b.resting: every piece lies still
 //  new Breakable.Fx(group): smoke and chips of wood round it
@@ -134,8 +134,10 @@
     const ZERO = { x: 0, y: 0, z: 0 };
 
     // Where a ball that flies along these points (in the scene) comes nearest to it: { i, d, piece, at }: the number of the point, how far from
-    // the piece's surface (roughly: its corners, and a ball inside it), and the piece's point nearest it. null when it never comes within far
-    Copy.prototype.meet = function (points, far) {
+    // the piece's surface (roughly: its corners, and a ball inside it), and the piece's point nearest it. null when it never comes within far.
+    // boxes: for a car, which is made of flat sides (a ball at the middle of one is not near any corner) and stands on the ground: each piece as
+    // the box round it, down to the ground, so that a ball does not roll in under it
+    Copy.prototype.meet = function (points, far, boxes) {
         this.body.updateMatrixWorld(true);
         const V3 = T().Vector3, p = new V3(), e = new V3(), at = new V3(), to = new V3();
         let best = null, d = far;
@@ -147,6 +149,13 @@
                 if (x.loose) continue;
                 const c = p.distanceTo(x.def.at);
                 if (c - x.def.r > d) continue;
+                if (boxes) {
+                    let b = x.def.box;
+                    if (!b) { b = x.def.box = new (T().Box3)().setFromPoints(x.def.pts).translate(x.def.at); b.min.y = Math.min(b.min.y, 0); }
+                    const k = b.clampPoint(p, e).distanceTo(p);
+                    if (k < d) { d = k; at.copy(e); best = { i: i, d: k, piece: x }; }
+                    continue;
+                }
                 let m = Math.max(0, c - x.def.r * 0.5);
                 to.copy(p).sub(x.def.at).multiplyScalar(c > 1e-6 ? Math.min(1, x.def.r * 0.5 / c) : 0).add(x.def.at);
                 for (const q of x.def.pts) { const k = e.copy(q).add(x.def.at).distanceTo(p); if (k < m) { m = k; to.copy(e); } }
@@ -157,13 +166,14 @@
         return best;
     };
 
-    // The ball meets it at point with the velocity vel (both in the scene). Returns what broke, or null when there is nothing left to break
-    Copy.prototype.hit = function (point, vel) {
+    // The ball meets it at point with the velocity vel (both in the scene). all: everything breaks, whatever part was hit (a car). Returns what
+    // broke, or null when there is nothing left to break
+    Copy.prototype.hit = function (point, vel, everything) {
         if (this.state === 'broken') return null;
         this.body.updateMatrixWorld(true);
         const n = this.nearest(point);
         if (!n) return null;
-        const part = n.piece.def.part, more = WITH[part], all = more === 'all', off = {};
+        const part = n.piece.def.part, more = WITH[part], all = !!everything || more === 'all', off = {};
         off[part] = true;
         if (more && !all) more.forEach(function (k) { off[k] = true; });
         this.crack();
@@ -214,6 +224,14 @@
             p.v.addScaledVector(vel, 0.10 * k).addScaledVector(out, (1.2 + speed * 0.085) * k);
             p.v.x += rnd() * 0.8; p.v.y += 0.6 + me.random() * 1.6 * k; p.v.z += rnd() * 0.8;
             p.w.set(rnd(), rnd(), rnd()).multiplyScalar(2 + speed * 0.09 * k).add(me.w);
+            if (p.def.part === 'wheel') {   // a car's wheels roll away, each its own way: upright, turning as fast as they go
+                const way = (me.random() < 0.5 ? -1 : 1) * (4 + me.random() * 5) * big;
+                arm.set(1, 0, rnd() * 0.35).normalize();
+                p.mesh.quaternion.multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), arm));
+                arm.applyQuaternion(me.body.quaternion);
+                p.v.copy(arm).multiplyScalar(way); p.v.y = 0.5 + me.random() * 1.5;
+                p.w.set(arm.z, 0, -arm.x).multiplyScalar(way / p.def.r);
+            }
         });
     };
 
@@ -282,7 +300,7 @@
                 p.w.x += (_r.y * jz - _r.z * j) / I; p.w.y += (_r.z * jx - _r.x * jz) / I; p.w.z += (_r.x * j - _r.y * jx) / I;
                 p.w.multiplyScalar(0.97);
             }
-            if (p.v.length() < REST_V && p.w.length() < REST_W) p.t += dt; else p.t = Math.max(0, p.t - dt);
+            if (p.v.length() < REST_V && p.w.length() < Math.max(REST_W, REST_V / p.def.r)) p.t += dt; else p.t = Math.max(0, p.t - dt);
         }
         if (p.t > REST_T) { p.still = true; p.v.set(0, 0, 0); p.w.set(0, 0, 0); }
     }

@@ -1,13 +1,13 @@
 """
 What the toys that fall to pieces are built with (2026-12): closed solids with a tone on each face, how they are broken, the file and the
-pictures. Used by build_toon_plane.py, build_toon_helicopter.py and build_toon_airship.py; each of them says what its toy looks like.
+pictures. Used by build_toon_plane.py and its neighbours; each of them says what its toy looks like.
 
     pip install bpy pillow numpy
     python tools/breakables/build_toon_plane.py [outdir] [--render]
 
 Low-poly and flat-shaded as the other painted models (tools/props/build_moon_props.py), but the colours are vertex colours, so that every
 piece shares one material and there is no picture to load. Painted outside, bare wood where it breaks. A toy <name> gives:
-    <name>.glb              y up, the nose along +x, the origin in the middle of the body. Its nodes:
+    <name>.glb              y up, the nose along +x, the origin in the middle of the body (of what flies) or on the ground under it (a car). Its nodes:
         whole               the toy in one mesh, without its inside and what turns (what is drawn until it is hit)
         spin_<part>         what turns, in one mesh with its origin on the axle; the extras hold { axis, speed }: 'x', 'y' or 'z' in the file's
                             axes, radians a second
@@ -38,6 +38,7 @@ OUT = os.path.abspath(argv[0]) if argv else os.path.join(ROOT, 'breakables')
 TONE = {
     'red': '#d8392b', 'redshade': '#ad2a22', 'cream': '#f6ead0', 'creamshade': '#dccba6', 'yellow': '#f5b82e', 'yellowshade': '#cf9220',
     'blue': '#24599c', 'blueshade': '#1a4277', 'violet': '#7a3fb0', 'violetshade': '#5c2d88',
+    'orange': '#ee7a2b', 'orangeshade': '#c25d1c', 'teal': '#17a398', 'tealshade': '#107a72',
     'glass': '#8fd3ea', 'glassshade': '#62aecb', 'wood': '#e2b577', 'woodend': '#c8965a', 'dark': '#2f2c30', 'metal': '#8d939c', 'metaldark': '#5b6068',
 }
 
@@ -116,6 +117,17 @@ def merge(*bms):
         out.from_mesh(me)
         bpy.data.meshes.remove(me)
     return out
+
+
+def box(x, y, z, tone, top=None):
+    """x, y, z: (from, to) each; top: another tone for its upper side."""
+    R = [[(q, y[0], z[0]), (q, y[1], z[0]), (q, y[1], z[1]), (q, y[0], z[1])] for q in x]
+    return Solid().loft(R, lambda k, i: (top or tone) if i == 2 else tone, (tone, tone)).done()
+
+
+def outline(profile, y, tones):
+    """A side view (x, z) drawn out between the two y; tones: of its edges in turn, and last of its two sides."""
+    return Solid().loft([[(px, q, pz) for px, pz in profile] for q in y], lambda k, i: tones[i], (tones[-1], tones[-1])).done()
 
 
 def beam(a, b, w, tone):
