@@ -3806,9 +3806,10 @@
     <div id="swing-result-flash"></div>
 
         <!-- GOLF OS ROUND SETTINGS -->
-    <div id="settings-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); backdrop-filter:blur(6px); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; font-family:'Inter', sans-serif;">
-        <!-- the layout is in arcade.css (ROUND SETUP): three columns, or one that scrolls on a narrow screen -->
-        <div id="setup-box" class="setup-box" role="dialog" aria-modal="true" aria-labelledby="setup-title" tabindex="-1">
+    <div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); backdrop-filter:blur(6px); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; font-family:'Inter', sans-serif;">
+        <!-- the layout is in arcade.css (ROUND SETUP): three columns, or one that scrolls on a narrow screen. The dialog role is on the element
+             that is hidden when the popup is closed: swingKeysAllowed() takes any element with it that has a display for an open dialog -->
+        <div id="setup-box" class="setup-box" tabindex="-1">
 
             <!-- HEADER -->
             <div class="setup-head">

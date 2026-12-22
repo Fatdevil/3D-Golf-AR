@@ -1268,8 +1268,8 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.waitForURL(/arcade\.html/, { timeout: 60000 });
     const popupOpen = function () { const m = document.getElementById('settings-modal'); return !!m && getComputedStyle(m).display !== 'none'; };
     await page.waitForFunction(popupOpen, null, { timeout: 60000 });
-    const first = await page.evaluate(function () { return { players: setupPlayers.map(function (p) { return p.name; }).join(), gimme: document.getElementById('set-gimme-dist').value, setup: /setup=phone/.test(location.search), focus: document.activeElement.id }; });
-    check('a link opened straight on the phone gets the popup with its defaults, not the choices of an old match, and the keyboard is in it', first.players === 'Player 1' && first.gimme === '10' && !first.setup && first.focus === 'setup-box', JSON.stringify(first));
+    const first = await page.evaluate(function () { return { players: setupPlayers.map(function (p) { return p.name; }).join(), gimme: document.getElementById('set-gimme-dist').value, setup: /setup=phone/.test(location.search), focus: document.activeElement.id, keys: swingKeysAllowed() }; });
+    check('a link opened straight on the phone gets the popup with its defaults, not the choices of an old match, and the keyboard is in it (not in the game behind it)', first.players === 'Player 1' && first.gimme === '10' && !first.setup && first.focus === 'setup-box' && first.keys === false, JSON.stringify(first));
 
     // four players on narrow and low screens: TEE OFF, the names and Add player can be reached, and nothing lies on top of anything else
     await page.evaluate(function () { addPlayerToRoster(); addPlayerToRoster(); addPlayerToRoster(); });
@@ -1319,6 +1319,8 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.fill('#roster-list input[type="number"]', '99');
     await page.click('#setup-tee-off');
     await page.waitForFunction(inRound, null, { timeout: 30000 });
+    const keysOn = await page.waitForFunction(function () { return swingKeysAllowed(); }, null, { timeout: 30000 }).then(function () { return true; }, function () { return false; });
+    check('once the round is on, the closed popup no longer holds the game\'s keys (Space starts the swing)', keysOn);
     const ir = await page.evaluate(function () {
       openMatchSettings();
       const v = function (id) { return document.getElementById(id).value; };
