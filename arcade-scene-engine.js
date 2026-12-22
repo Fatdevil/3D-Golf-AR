@@ -410,17 +410,6 @@
 
             // 6d. Clouds (arcade-clouds.js): their lit and shaded tones, opacity and the horizon they melt into
             if (window.Clouds && window.Clouds.setSky) window.Clouds.setSky({ lit: sky.cLit, shade: sky.cShade, opacity: sky.cOp, horizon: [scene.fog.color.r * 255, scene.fog.color.g * 255, scene.fog.color.b * 255] });
-
-            // 7. UI label
-            let lbl = document.getElementById('time-label');
-            if (lbl) {
-                let hh = Math.floor(hour); let mm = Math.round((hour - hh) * 60);
-                let names = {0:'Midnight',5:'Dawn',7:'Sunrise',12:'Midday',17:'Golden Hour',19:'Sunset',24:'Midnight'};
-                let closest = TIME_KEYS.reduce((a,b) => Math.abs(b-hour) < Math.abs(a-hour) ? b : a);
-                lbl.innerText = String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0') + ' \u2014 ' + (names[closest] || '');
-            }
-            let slider = document.getElementById('set-time');
-            if (slider && parseFloat(slider.value) !== hour) slider.value = hour;
         };
 
         // --- ENVIRONMENT PREVIEW ---

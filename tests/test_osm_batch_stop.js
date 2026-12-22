@@ -66,7 +66,7 @@ async function scenario(pressDuringPublish, publishOk) {
   const mobile = fs.readFileSync(path.join(ROOT, 'arcade_mobile.html'), 'utf8');
   check('the phone player sends a real course (its theme_data.mapSource, or a collection of one-hole plates) to the shared player, with its collection and plate',
     /realCourse = !!\(collection && parseInt\(collection\.plate_holes, 10\) === 1\)/.test(mobile) && /td0 && td0\.mapSource\) realCourse = true/.test(mobile) &&
-    /window\.location\.replace\('arcade\.html\?v=' \+ Date\.now\(\) \+ '&course=' \+ encodeURIComponent\(courseCode\) \+\s*\(collection \? '&collection=' \+ encodeURIComponent\(roundKey\) \+ '&plate=' \+ plateIndex : ''\) \+ '&autorun=setup'\)/.test(mobile));
+    /window\.location\.replace\('arcade\.html\?v=' \+ Date\.now\(\) \+ '&course=' \+ encodeURIComponent\(courseCode\) \+\s*\(collection \? '&collection=' \+ encodeURIComponent\(roundKey\) \+ '&plate=' \+ plateIndex : ''\) \+ '&autorun=setup' \+ \(chosen \? '&setup=phone' : ''\)\)/.test(mobile));
   console.log(fails ? '\n' + fails + ' batch stop check(s) failed' : '\nAll batch stop checks passed');
   process.exit(fails ? 1 : 0);
 })();

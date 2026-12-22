@@ -59,5 +59,16 @@ check('nothing stored: null', RC.load(ss, 'nothing') === null);
 const throwing = { getItem: function () { throw new Error('blocked'); }, setItem: function () { throw new Error('blocked'); } };
 check('blocked storage: load gives null, save gives false', RC.load(throwing, key) === null && RC.save(throwing, key, cfg) === false);
 
+// 5. the light and the fog, and the last round on the device
+const sky = RC.normalize({ v: 1, conditions: { timeOfDay: '17.2', fog: 'DENSE' } }).conditions, oddSky = RC.normalize({ v: 1, conditions: { timeOfDay: 99, fog: 'SMOKE' } }).conditions;
+check('time of day 0-24 in half hours, fog from its list', sky.timeOfDay === 17 && sky.fog === 'DENSE' && oddSky.timeOfDay === 24 && oddSky.fog === 'COURSE' && empty.conditions.timeOfDay === 12 && empty.conditions.fog === 'COURSE', [sky, oddSky]);
+const evening = RC.toMatchSettings(RC.fromMatchSettings(Object.assign({}, ms, { timeOfDay: 17, fog: 'HAZE' }), players, null));
+check('they go to the settings and back', evening.timeOfDay === 17 && evening.fog === 'HAZE', evening);
+check('no storage: nothing is remembered, and nothing breaks', RC.remember(cfg) === false && RC.last() === null);
+globalThis.localStorage = ss;
+check('the last round: the players and the choices, not the course', RC.last() === null && RC.remember(cfg) === true && RC.last().players[0].name === 'Anna' && RC.last().rules.gimmeDist === 12 &&
+  RC.last().course.code === null && RC.last().course.collection === null, RC.last());
+check('something else than a configuration is not remembered', RC.remember(null) === false && RC.remember({ v: 9 }) === false && RC.last().players[1].name === 'Bo');
+
 if (failed) { console.log('\n❌ ' + failed + ' check(s) failed'); process.exit(1); }
 console.log('\nAll round configuration checks passed');

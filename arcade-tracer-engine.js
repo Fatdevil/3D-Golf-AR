@@ -6,6 +6,8 @@
 //  Exposes:
 //  - window.currentTracerStyle
 //  - window.setTracerStyle(styleName)
+//  - window.chooseTracerStyle(styleName)               -> the player's own choice in the menu, kept on the device
+//  - window.restoreTracerStyle()                      -> puts that choice back when the page has started
 //  - window.updateTracerForTimeOfDay(hour)
 //  - window.getTracerVertexColor(vertexFn, index, total)   -> [r, g, b] or [r, g, b, alpha]
 //  - window.applyTracerTailFade(colors, count)             -> fading tail for the Phantom style (vertex alpha)
@@ -119,12 +121,21 @@
         applyBallSkin(style);
 
         // Update UI buttons
-        document.querySelectorAll('.tracer-btn').forEach(b => b.style.outline = 'none');
-        let activeBtn = document.getElementById('tracer-btn-' + styleName);
-        if (activeBtn) activeBtn.style.outline = '2px solid #fff';
+        document.querySelectorAll('.tracer-btn').forEach(b => b.setAttribute('aria-pressed', String(b.id === 'tracer-btn-' + styleName)));
 
         // Sync with current TimeOfDay
         window.updateTracerForTimeOfDay(window.currentTimeOfDay || 12);
+    };
+
+    const KEY = 'golfos_tracer';
+    window.chooseTracerStyle = function(styleName) {
+        window.setTracerStyle(styleName);
+        try { localStorage.setItem(KEY, window.currentTracerStyle); } catch (e) { /* private mode: for this page only */ }
+    };
+    window.restoreTracerStyle = function() {
+        let kept = null;
+        try { kept = localStorage.getItem(KEY); } catch (e) { /* no storage */ }
+        if (kept && TRACER_STYLES[kept] && !TRACER_STYLES[kept].hidden) window.setTracerStyle(kept);
     };
 
     // ── Tracer fade-out after ball lands ──
