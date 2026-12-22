@@ -456,6 +456,8 @@ const status = function (page) {
     ppage.on('pageerror', function (e) { errors.push('[phone] ' + e.message.slice(0, 160)); });
     await ppage.goto(base + '/arcade.html?autorun=new_build&template=blank', { waitUntil: 'load', timeout: 120000 });
     await loaded(ppage);
+    // the new course's first save may still be running (a slow runner), as in the readings above; the check wants what it ends as
+    await ppage.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     s = await status(ppage);
     const textShown = await ppage.evaluate(function () { return getComputedStyle(document.getElementById('save-status-text')).display !== 'none'; });
     check('phone: the save status is there as its icon, with its words in the label', s.visible && s.w <= 30 && !textShown && s.state === 'local', JSON.stringify(s));
