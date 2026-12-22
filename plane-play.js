@@ -288,7 +288,7 @@
             sweep();   // only what the last hit broke: each is up to 45 pieces to draw
             unmark(o);
             boom(o, pend.at, pend.v);
-            o.copy.hit(pend.at, pend.v, isCar(o.kind));
+            o.copy.hit(pend.at, pend.v, isCar(o.kind) || pend.part);
             const own = C.pointsFor(r.target, r.part);   // without the car it comes down on: that is told when it does
             S.word(fill(t.hit[own > C.TOYS[r.target].points ? r.target + 'Best' : r.target], { n: own }), col);
             sound('playCrash'); sound('playPop');

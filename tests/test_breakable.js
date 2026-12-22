@@ -59,6 +59,16 @@ B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => 
   const spread = speed => { const c = make(7), q = c.hit(at(c, 'body'), V(0, 0, -speed)); if (!q.all || c.state !== 'broken') return null; run(c, 30); return c.resting ? c.pieces.reduce((a, p) => a + Math.hypot(p.mesh.position.x, p.mesh.position.z), 0) / c.pieces.length : null; };
   const slow = spread(18), fast = spread(75);
   check('träff i kroppen: allt går i bitar på en gång, och ett hårdare slag (75 mot 18 m/s) kastar längre', slow > 0 && fast > slow * 1.4, { slow: slow, fast: fast });
+  // balls all round the plane, just beside it: the part that is judged (meet) is the part that breaks, also where two parts are as near
+  const odd = [], rnd = seeded(9); let judged = 0, apart = 0;
+  for (let k = 0; k < 300; k++) {
+    const c = make(1), p = V(rnd() * 11 - 5.5, rnd() * 4 - 2, rnd() * 12 - 6).add(c.body.position), m = c.meet([p], 0.75);
+    if (!m) continue;
+    const part = m.piece.def.part, q = c.hit(m.at, V(0, 0, -30), part);
+    judged++; if (make(1).hit(m.at, V(0, 0, -30)).part !== part) apart++;
+    if (q.part !== part || !c.pieces.filter(x => x.def.part === part).every(x => x.loose)) odd.push([part, q.part]);
+  }
+  check('strykträffar runt hela planet: delen som bedöms är den som går sönder, även där den närmaste punkten hör till en annan del', judged > 60 && apart > 0 && odd.length === 0, { judged: judged, apart: apart, odd: odd });
   let still = 0;
   for (let k = 1; k <= 12; k++) { const c = make(100 + k), names = Object.keys(parts); c.hit(at(c, names[k % names.length]), V(k - 6, 5, -20 - 5 * k)); run(c, 25); if (c.resting && c.pieces.every(p => isFinite(p.mesh.position.x) && Math.abs(low(p)) < 0.03)) still++; }
   check('tolv olika träffar: alla bitar kommer till ro på marken varje gång', still === 12, still);

@@ -9,7 +9,7 @@
 //  Breakable.parse(arrayBuffer, done(model))        needs THREE.GLTFLoader; the model is shared by all its copies
 //  Breakable.scaled(model, s)                       a larger or smaller one
 //  const b = new Breakable.Copy(model, { groundY(x, z), random })
-//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity, everything) -> { part, all };
+//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity, part) -> { part, all };
 //  b.meet(points, far) -> where a ball's path comes nearest to it; b.update(seconds); b.reset()
 //  b.state: 'whole', 'falling' (a wreck is in the air), 'broken'; b.resting: every piece lies still
 //  new Breakable.Fx(group): smoke and chips of wood round it
@@ -166,14 +166,15 @@
         return best;
     };
 
-    // The ball meets it at point with the velocity vel (both in the scene). all: everything breaks, whatever part was hit (a car). Returns what
-    // broke, or null when there is nothing left to break
-    Copy.prototype.hit = function (point, vel, everything) {
+    // The ball meets it at point with the velocity vel (both in the scene). what: the part that meet() said it hits, so that what breaks is what
+    // was judged; true: everything breaks, whatever part was hit (a car); left out: the part nearest the point. Returns what broke, or null when
+    // there is nothing left to break
+    Copy.prototype.hit = function (point, vel, what) {
         if (this.state === 'broken') return null;
         this.body.updateMatrixWorld(true);
         const n = this.nearest(point);
         if (!n) return null;
-        const part = n.piece.def.part, more = WITH[part], all = !!everything || more === 'all', off = {};
+        const part = this.pieces.some(function (p) { return !p.loose && p.def.part === what; }) ? what : n.piece.def.part, more = WITH[part], all = what === true || more === 'all', off = {};
         off[part] = true;
         if (more && !all) more.forEach(function (k) { off[k] = true; });
         this.crack();
