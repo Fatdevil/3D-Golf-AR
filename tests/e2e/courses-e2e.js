@@ -54,6 +54,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+    // CI draws in software: a click waits for two still frames, and leaving a page waits until a course that is still loading lets go of it.
+    // On a slow runner that took more than 30 and 60 s (as in arcade-smoke.js and builder-trust-smoke.js: slow, not wrong)
+    ctx.setDefaultTimeout(90000);
     // half resolution: CI draws in software, where a frame's cost is its pixels (arcade.html golf_test_pixel_cap)
     await ctx.addInitScript(function () { try { localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) {} });
     await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) { const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); }); if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort(); });
@@ -77,7 +80,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const state = function () { return page.evaluate(function () { const h = courseHoles[0]; return { code: currentEditCode, published: !!window._editIsPublished, name: document.getElementById('course-name-input').value, flag: !!h.flag, green: !!h.greenData, fairways: (h.fairways || []).length, bunkers: (h.bunkers || []).length, teeBoxes: (h.teeBoxes || []).length, draftBtn: document.getElementById('btn-save-draft').style.display, search: location.search, serverDirty: !!window._serverDirty }; }); };
     const rows = async function () { return (await pool.query("SELECT share_code, name, is_draft, version, theme_data->>'_playCopy' AS copy FROM courses WHERE owner_id = $1 ORDER BY id", [deviceId])).rows; };
     const cards = function (sel) { return page.evaluate(function (s) { return Array.from(document.querySelectorAll(s + ' .card-title')).map(function (e) { return e.textContent; }); }, sel); };
-    const listPage = async function () { await page.goto(BASE + '/build.html', { waitUntil: 'domcontentloaded', timeout: 60000 }); await wait(3500); };
+    const listPage = async function () { await page.goto(BASE + '/build.html', { waitUntil: 'domcontentloaded', timeout: 120000 }); await wait(3500); };
     const publish = function () { return page.evaluate(function () { window._bypassCapture = true; return publishCourse({ isDraft: false }); }); };
 
     // 1. a new course with a built hole, saved as a draft
@@ -231,7 +234,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       return { p: [camera.position.x, camera.position.y, camera.position.z], t: [controls.target.x, controls.target.y, controls.target.z] };
     });
     await page.evaluate(function () { window.testThisHole(); });
-    await page.waitForURL(/test=1&hole=1/, { timeout: 60000 });
+    await page.waitForURL(/test=1&hole=1/, { timeout: 120000 });
     await page.waitForFunction(function () { return window._courseLoading === false && window.players && window.players.length > 0; }, null, { timeout: 120000 });
     await wait(1500);
     const round = await page.evaluate(function () {
@@ -239,11 +242,11 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     });
     check('Testa hålet: the round starts on that hole at once (no setup popup), from the play copy', round.test && round.hole === 0 && round.popup === 'none' && round.search.indexOf('edit=' + code) < 0, JSON.stringify(round));
     await page.evaluate(function () { window.players.forEach(function (p) { p.strokes = 4; p.penaltyStrokes = 0; p.holedOut = true; }); window.evaluateNextTurn(); });
-    await page.waitForFunction(function () { const c = document.getElementById('test-hole-done'); return c && c.style.display === 'flex'; }, null, { timeout: 30000 });
+    await page.waitForFunction(function () { const c = document.getElementById('test-hole-done'); return c && c.style.display === 'flex'; }, null, { timeout: 90000 });
     const done = await page.evaluate(function () { const c = document.getElementById('test-hole-done'); return { text: c.textContent, scorecard: document.getElementById('scorecard-modal').style.display }; });
     check('Testa hålet: when the hole is played out a card says how it went (no round summary)', /Hål 1 klart/.test(done.text) && /4 slag/.test(done.text) && done.scorecard !== 'flex', JSON.stringify(done));
     await page.click('#thd-back');
-    await page.waitForURL(/autorun=edit_build/, { timeout: 60000 });
+    await page.waitForURL(/autorun=edit_build/, { timeout: 120000 });
     await page.waitForFunction(function () { return window._courseLoading === false && !!(window.TestHole && window.TestHole.restored); }, null, { timeout: 120000 });
     await wait(500);
     const back = await page.evaluate(function () {

@@ -93,14 +93,13 @@
         await sleep(1500);
         if (!state()) return;
         const failed = (root._osmImportSummary.failed || []).slice();
-        // 3. published: the name is the import's, the author the player's, the cover the view (as Publish without photos)
+        // 3. published: the name is the import's, the author the player's, the cover the studio picture of the plate (as Publish without photos)
         show('⚡ Publicerar ' + label + '…');
         publishing = label;
         const sb = bar && bar.querySelector('#osm-batch-stop');
         if (sb) sb.textContent = 'Stoppa efter det här hålet';
         const author = root.document.getElementById('author-name-input');
         if (author && !author.value) { try { author.value = root.localStorage.getItem('golf_os_display_name') || 'Golfer'; } catch (e) { author.value = 'Golfer'; } }
-        root._bypassCapture = true;
         let ok = false;
         try { ok = await root.publishCourse({ isDraft: false }); } catch (e) { ok = false; }
         let code = '';

@@ -75,7 +75,13 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   .hb-btn:hover { background: #38bdf8; color: #0f172a; }
   .hb-section-title { color: #94a3b8; font-size: 12px; font-weight: bold; text-transform: uppercase; margin-top: 15px; border-bottom: 1px solid #334155; padding-bottom: 5px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; transition: color 0.2s; }
 .hb-section-title:hover { color: #e2e8f0; }
-.hb-section-content { display: none; overflow: hidden; margin-top: 5px; }
+.hb-section-content { display: none; flex: none; overflow: hidden; margin-top: 5px; }   /* none: the menu is a column that would squeeze an open section */
+  .hb-range { display: grid; grid-template-columns: auto 1fr 40px; align-items: center; gap: 12px; padding: 8px 0; color: #e2e8f0; font-size: 14px; font-weight: 600; }
+  .hb-range input { min-width: 0; height: 28px; accent-color: #38bdf8; cursor: pointer; }
+  .hb-range output { text-align: right; }
+  .hb-tracers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 3px 3px; }
+  .hb-tracers button { min-height: 44px; border: 1px solid #475569; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .hb-tracers button[aria-pressed="true"] { outline: 2px solid #fff; }
   .hb-toggle { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; color: #e2e8f0; font-size: 14px; font-weight: 600; cursor: pointer; }
   .hb-toggle input { accent-color: #38bdf8; width: 18px; height: 18px; cursor: pointer; }
 
