@@ -12,7 +12,7 @@
  * course saved as a draft or published since its last change, is not at risk.
  *
  * The same when a course is opened from the server (?edit=CODE) and this device has newer changes to that course: the server's copy
- * would replace them (allowServerCopy).
+ * would replace them (allowServerCopy). And when a share link holds a whole course (#share=, allowShared).
  *
  * atRisk / summary are pure (tests/test_draft_guard.js); ask draws the dialog.
  */
@@ -66,7 +66,8 @@
 
     // Resolves true when the new course may start; when the builder goes on with the draft the page moves there instead and the
     // promise never resolves, so nothing after it (the clear, the first save) can touch the draft.
-    // reopen: the course was opened from the server; dropping the changes opens the server's copy, going on opens the working copy
+    // reopen: the course was opened from the server; dropping the changes opens the server's copy, going on opens the working copy.
+    // 'shared': a course in a share link (#share=); going on opens the working copy, dropping it opens the shared course
     function ask(d, reopen) {
         const s = summary(d), doc = root.document;
         return new Promise(function (resolve) {
@@ -99,7 +100,8 @@
             const p2 = doc.createElement('p');
             p2.id = 'draft-guard-text';
             p2.style.cssText = 'margin:0 0 20px; font-size:14px; line-height:1.5; color:#94a3b8;';
-            p2.textContent = reopen ? tr('dg_text_reopen', sv() ? 'Den här enheten har ändringar i banan som inte finns på servern. Öppnar du serverns version försvinner de.' : 'This device has changes to the course that the server does not have. Opening the server\'s version throws them away.')
+            p2.textContent = reopen === 'shared' ? tr('dg_text_shared', sv() ? 'Den här enheten har arbete som inte finns på servern. Öppnar du banan i länken försvinner det.' : 'This device has work that the server does not have. Opening the course in the link throws it away.')
+                : reopen ? tr('dg_text_reopen', sv() ? 'Den här enheten har ändringar i banan som inte finns på servern. Öppnar du serverns version försvinner de.' : 'This device has changes to the course that the server does not have. Opening the server\'s version throws them away.')
                 : s.published ? tr('dg_text_published', sv() ? 'Ändringarna är inte publicerade och finns bara på den här enheten. Börjar du en ny bana försvinner de.' : 'The changes are not published and exist only on this device. Starting a new course throws them away.')
                 : s.onServer ? tr('dg_text_server', sv() ? 'De senaste ändringarna finns bara på den här enheten. Börjar du en ny bana försvinner de.' : 'The latest changes exist only on this device. Starting a new course throws them away.')
                 : tr('dg_text', sv() ? 'Det finns bara på den här enheten. Börjar du en ny bana försvinner det.' : 'It exists only on this device. Starting a new course throws it away.');
@@ -114,7 +116,8 @@
             drop.type = 'button';
             drop.id = 'draft-guard-drop';
             drop.style.cssText = 'min-height:44px; border:1px solid #7f1d1d; border-radius:10px; background:transparent; color:#fca5a5; font-weight:700; font-size:14px; cursor:pointer;';
-            drop.textContent = reopen ? tr('dg_drop_reopen', sv() ? 'Släng ändringarna och öppna serverns version' : 'Throw the changes away and open the server\'s version')
+            drop.textContent = reopen === 'shared' ? tr('dg_drop_shared', sv() ? 'Släng det och öppna banan i länken' : 'Throw it away and open the course in the link')
+                : reopen ? tr('dg_drop_reopen', sv() ? 'Släng ändringarna och öppna serverns version' : 'Throw the changes away and open the server\'s version')
                 : s.onServer ? tr('dg_drop_changes', sv() ? 'Släng ändringarna och börja nytt' : 'Throw the changes away and start anew')
                 : tr('dg_drop', sv() ? 'Släng utkastet och börja nytt' : 'Throw the draft away and start anew');
             row.appendChild(keep); row.appendChild(drop);
@@ -124,7 +127,7 @@
             const goOn = function () {
                 doc.removeEventListener('keydown', onKey, true);
                 keep.disabled = drop.disabled = true;
-                root.location.replace(reopen ? resumeUrl(d.edit_code) : continueUrl(s));
+                root.location.replace(reopen && reopen !== 'shared' ? resumeUrl(d.edit_code) : continueUrl(s));
             };
             const startNew = function () {
                 doc.removeEventListener('keydown', onKey, true);
@@ -154,6 +157,20 @@
         return ask(d);
     }
 
+    // Called by arcade-load.js before the course in a share link is put on the plate: resolves when it may be, true when it takes the
+    // place of work the user chose to throw away. That work is still there: dropCopy() deletes it, once the shared course is in
+    async function allowShared() {
+        let d = null;
+        try { d = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { d = null; }
+        if (!atRisk(d)) return false;
+        await ask(d, 'shared');
+        return true;
+    }
+    // so a reload of the link does not ask about it again
+    async function dropCopy() {
+        try { await root.ArcadeStorage.deleteFullDraft('quick_draft'); } catch (e) { /* the shared course replaces it later */ }
+    }
+
     // Called by arcade-load.js when a course opens from the server for editing: true when its copy may replace the working copy
     async function allowServerCopy(code) {
         let d = null;
@@ -164,10 +181,13 @@
 
     // A link whose course does not exist (missing) or could not be fetched: says so. Opened for editing, this device's own copy of that
     // very course can be gone on with. Nothing resolves it but a button, each of which leaves the page.
+    // missing 'share': the course was in a share link (#share=) that cannot be read; the work on this device is offered whatever course it is
     async function showLoadError(code, missing, editing) {
+        const share = missing === 'share';
         let local = null;
-        if (editing) { try { local = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { local = null; } }
-        if (!local || !local._fullSave || String(local.edit_code || '').toUpperCase() !== String(code).toUpperCase()) local = null;
+        if (editing || share) { try { local = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { local = null; } }
+        if (share) { if (!hasWork(local)) local = null; }
+        else if (!local || !local._fullSave || String(local.edit_code || '').toUpperCase() !== String(code).toUpperCase()) local = null;
         const doc = root.document, box = doc.createElement('div');
         box.id = 'course-load-error';
         box.setAttribute('role', 'alertdialog');
@@ -178,11 +198,12 @@
             b.type = 'button'; b.id = id; b.onclick = go;
             if (first) b.dataset.first = '1';
         };
-        add('h2', missing ? tr('dg_missing_title', sv() ? 'Banan finns inte' : 'There is no such course') : tr('dg_failed_title', sv() ? 'Banan kunde inte laddas' : 'The course could not be loaded'), 'margin:0; font-size:24px;');
-        add('p', (missing ? tr('dg_missing_text', sv() ? 'Ingen bana har koden {code}. Den kan ha tagits bort, eller så är länken fel.' : 'No course has the code {code}. It may have been deleted, or the link is wrong.')
+        add('h2', share ? tr('dg_share_title', sv() ? 'Länken gick inte att läsa' : 'The link could not be read') : missing ? tr('dg_missing_title', sv() ? 'Banan finns inte' : 'There is no such course') : tr('dg_failed_title', sv() ? 'Banan kunde inte laddas' : 'The course could not be loaded'), 'margin:0; font-size:24px;');
+        add('p', (share ? tr('dg_share_text', sv() ? 'Delningslänken är trasig eller har blivit avklippt på vägen. Be om en ny länk. Inget på den här enheten har ändrats.' : 'The share link is damaged or was cut off on the way. Ask for a new link. Nothing on this device has changed.') : missing ? tr('dg_missing_text', sv() ? 'Ingen bana har koden {code}. Den kan ha tagits bort, eller så är länken fel.' : 'No course has the code {code}. It may have been deleted, or the link is wrong.')
             : tr('dg_failed_text', sv() ? 'Banan {code} gick inte att hämta. Kontrollera anslutningen och försök igen.' : 'The course {code} could not be fetched. Check your connection and try again.')).replace('{code}', code), 'margin:0 0 8px; max-width:420px; font-size:15px; line-height:1.5; color:#94a3b8;');
         if (!missing) button('course-load-retry', tr('dg_retry', sv() ? 'Försök igen' : 'Try again'), true, function () { root.location.reload(); });
-        if (local) button('course-load-local', tr('dg_open_local', sv() ? 'Öppna kopian på den här enheten' : 'Open the copy on this device'), missing, function () { root.location.replace(resumeUrl(local.edit_code)); });
+        if (local) button('course-load-local', share ? tr('dg_open_own', sv() ? 'Öppna din egen bana' : 'Open your own course') : tr('dg_open_local', sv() ? 'Öppna kopian på den här enheten' : 'Open the copy on this device'), !!missing,
+            function () { root.location.replace(share ? continueUrl(summary(local)) : resumeUrl(local.edit_code)); });
         button('course-load-back', tr('dg_to_courses', sv() ? 'Till banorna' : 'To the courses'), missing && !local, function () { root.location.href = editing ? 'build.html' : 'courses.html'; });
         doc.body.appendChild(box);
         const loader = doc.getElementById('global-loader');
@@ -191,5 +212,5 @@
         if (first) first.focus();
     }
 
-    root.DraftGuard = { showLoadError: showLoadError, atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
+    root.DraftGuard = { showLoadError: showLoadError, atRisk: atRisk, courseAtRisk: courseAtRisk, allowServerCopy: allowServerCopy, allowShared: allowShared, dropCopy: dropCopy, hasWork: hasWork, summary: summary, ask: ask, allowNew: allowNew };
 })(typeof window !== 'undefined' ? window : globalThis);

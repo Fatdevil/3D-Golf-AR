@@ -118,13 +118,15 @@ jobs:
             command: node tests/smoke/catalog-smoke.js
           - name: trust
             command: node tests/smoke/builder-trust-smoke.js
-          # three courses, one on each runner (KEEP_PART): side by side on one runner a page load took over 120 s (PR #307)
+          # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
           - name: keep-1
             command: KEEP_PART=1 node tests/smoke/builder-keep-smoke.js
           - name: keep-2
             command: KEEP_PART=2 node tests/smoke/builder-keep-smoke.js
           - name: keep-3
             command: KEEP_PART=3 node tests/smoke/builder-keep-smoke.js
+          - name: keep-4
+            command: KEEP_PART=4 node tests/smoke/builder-keep-smoke.js
           - name: osm
             command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e

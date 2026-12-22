@@ -225,7 +225,7 @@ body { font-family: 'Inter', sans-serif; background: #0f172a; color: #f8fafc; he
 </div>
 
 
-<script src="physics.js?v=1.1"></script>
+<script src="physics.js?v=1.3"></script>
 <script>
 
 window.onerror = function(msg, url, line, col, error) {
@@ -636,12 +636,14 @@ function executePhysicsShot(launchData) {
     
     let envCtx = {
         cupPositionLocal: [tLat, tDist, 0],
-        checkCollisionCallback: function(localX, localY, localZ) {
+        // marken under bollen, både där den landar och där den rullar. Förut svarade bara nedslaget (checkCollisionCallback), så bollen
+        // rullade på fairway även på greenen.
+        getTerrainAt: function(localX, localY) {
             let dist = Math.sqrt(localX*localX + localY*localY);
             let localAngle = Math.atan2(localX, localY) * 180 / Math.PI;
             let globalHead = RANGE_HEADING + localAngle;
             let latLng = projectOffset(TEE_POS, dist, globalHead);
-            return getTerrainAtRange(latLng.lat, latLng.lng);
+            return { z: 0, normal: [0, 0, 1], type: getTerrainAtRange(latLng.lat, latLng.lng).type };
         }
     };
     
