@@ -582,8 +582,8 @@
                         window.saveUndoState();
                         let _layers = window.beginUpperLayerEdit ? window.beginUpperLayerEdit(hole) : false;
                         let oldFd = { ...activeFd, points: activeFd.points.map(p => ({ ...p })) };
-                        if (typeof window.restoreFairwayBase === 'function') {
-                            window.restoreFairwayBase(hole, true, oldFd);
+                        if (typeof window.liftFairways === 'function') {
+                            window.relayFairways(hole, window.liftFairways(hole, activeFd, oldFd));
                         }
 
                         let newPt = { x: lastHitPoint.x, y: lastHitPoint.y || 0, z: lastHitPoint.z };
@@ -785,8 +785,8 @@
                     // Restore pristine terrain heights & canvas using dragStartPoints
                     let _layers = window.beginUpperLayerEdit ? window.beginUpperLayerEdit(hole) : false;
                     let oldFd = { ...activeFd, points: (this.dragStartPoints || activeFd.points) };
-                    if (typeof window.restoreFairwayBase === 'function') {
-                        window.restoreFairwayBase(hole, true, oldFd);
+                    if (typeof window.liftFairways === 'function') {
+                        window.relayFairways(hole, window.liftFairways(hole, activeFd, oldFd));
                     }
                     this.dragStartPoints = null;
 
@@ -879,8 +879,8 @@
             window.saveUndoState();
             let _layers = window.beginUpperLayerEdit ? window.beginUpperLayerEdit(hole) : false;
             let oldFd = { ...activeFd, points: pts.map(p => ({ ...p })) };
-            if (typeof window.restoreFairwayBase === 'function') {
-                window.restoreFairwayBase(hole, true, oldFd);
+            if (typeof window.liftFairways === 'function') {
+                window.relayFairways(hole, window.liftFairways(hole, activeFd, oldFd));
             }
 
             pts.splice(handleIdx, 1);

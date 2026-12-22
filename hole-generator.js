@@ -602,7 +602,7 @@
             }
             if (h.flag) points.push(h.flag);
             if (h.tees) for (let k in h.tees) { if (h.tees[k]) { points.push(h.tees[k]); if (mine.tees.length) mine.teePts.push(h.tees[k]); } }   // loose / legacy tee markers
-            if (h.aimPoint) points.push(h.aimPoint);
+            if (h.aimPoint && !holeIsEmpty(h)) points.push(h.aimPoint);
         });
         return { points: points, polygons: polygons, byHole: byHole };
     }
@@ -1234,7 +1234,7 @@
                     if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
                 });
                 ctx.closePath();
-                ctx.fillStyle = root.getBaseGroundColor(hole);
+                ctx.fillStyle = root.getBaseGroundColor(hole, greenBand);
                 ctx.fill();
                 ctx.restore();
                 if (root._arcadeMapTex) root._arcadeMapTex.needsUpdate = true;
@@ -1246,10 +1246,11 @@
         if (typeof root.saveLevel === 'function') root.saveLevel();
         return holeIsEmpty(hole);
     }
+    // A lone aim point is no part of a hole: it is replaced when the hole is built (generate)
     function holeIsEmpty(hole) {
         let has = function (arr) { return (arr || []).some(function (o) { return o && o.points && o.points.length >= 3; }); };
         return !(hole.tees && (hole.tees.red || hole.tees.yellow || hole.tees.white || hole.tees.black)) &&
-            !hole.flag && !hole.aimPoint && !hole.greenData && !has(hole.fairways) && !has(hole.bunkers) && !has(hole.teeBoxes);
+            !hole.flag && !hole.greenData && !has(hole.fairways) && !has(hole.bunkers) && !has(hole.teeBoxes);
     }
 
     function surfaceY(x, z) {
@@ -1483,6 +1484,8 @@
         // the step keeps the paint under the footprint whatever tool is active (arcade.html saveUndoStateWithPatch)
         if (typeof root.saveUndoStateWithPatch === 'function') root.saveUndoStateWithPatch(); else root.saveUndoState();
         root.smartGreenPoints = [];
+        if (hole.aimMesh && root._arcadeScene) root._arcadeScene.remove(hole.aimMesh);
+        hole.aimMesh = null; hole.aimPoint = null;   // an aim point set on the empty hole: not this hole's
         // a par chosen on the blueprint is part of this one undoable action (the snapshot above still holds the old par)
         if (opts.syncPar && hole.par !== par && typeof root.changeHolePar === 'function') root.changeHolePar(par - hole.par);
         let realSave = root.saveUndoState;

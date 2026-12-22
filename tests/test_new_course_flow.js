@@ -64,8 +64,8 @@ check('a late /api/biomes answer keeps the chosen season', !/changeBiome\('ALL'\
 check('the builder has season buttons', /id="env-season-buttons"/.test(arcade) && /window\.setSeason = function/.test(arcade));
 const setSeason = block(arcade, 'window.setSeason = function', '};');
 check('a season change is marked unsaved before changeBiome saves the draft', setSeason.indexOf('_editRev') >= 0 && setSeason.indexOf('_editRev') < setSeason.indexOf('changeBiome(id)'));
-const restore = block(load, 'window.ACTIVE_BIOME = td.biomeId;', '}');
-check('a reopened course draws its season buttons', /renderSeasonButtons\(\)/.test(restore));
+const look = block(arcade, 'window.applyBiomeLook = function', '\n    };');
+check('a reopened course draws its season buttons', /window\.applyBiomeLook\(td\.biomeId\)/.test(load) && /renderSeasonButtons\(\)/.test(look));
 check('the page asks i18n.js for the language', !/window\.GolfI18n/.test(page) && /window\.getGolfLanguage/.test(page));
 
 // the painted fields in the rough: round and soft, not the old square camouflage (one grid noise at 9 m in two hard steps)

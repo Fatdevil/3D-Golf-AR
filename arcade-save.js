@@ -41,6 +41,11 @@
                 blendDistance: h.greenData.blendDistance,
                 tiltPct: h.greenData.tiltPct,
                 tiltAim: h.greenData.tiltAim,
+                tiltToFlag: h.greenData.tiltToFlag,   // with tiltAngle: where the green tilts (smart-builder.js greenTiltAngle)
+                tiltAngle: h.greenData.tiltAngle,
+                tension: h.greenData.tension,   // the outline's curve: a rebuild after loading must draw the same shape
+                stimp: h.greenData.stimp,
+                firmness: h.greenData.firmness,
                 mowPattern: h.greenData.mowPattern,
                 foregreenWidth: h.greenData.foregreenWidth,
                 edgeSharpness: h.greenData.edgeSharpness,

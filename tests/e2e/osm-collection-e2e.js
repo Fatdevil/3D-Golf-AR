@@ -175,7 +175,14 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     check('panel offers the rest in one go (16 plates)', /Publicera resten \(16 plattor\)/.test(await page.textContent(SEC + '.coll button.all')));
     await Promise.all([page.waitForURL(/osm_plate=3/, { timeout: 60000 }), page.click(SEC + '.coll button.all')]);
     check('it starts at plate 3, for place 3, as a run', /osm_batch=1/.test(page.url()) && /slot=2/.test(page.url()), page.url());
-    await page.waitForURL(/osm_plate=5/, { timeout: 900000, waitUntil: 'commit' });   // at once: the plate is built while the page loads
+    // at once: the plate is built while the page loads. A run that stands still says on its page why (its bar, a question over it)
+    await page.waitForURL(/osm_plate=5/, { timeout: 900000, waitUntil: 'commit' }).catch(async function (e) {
+      const seen = await Promise.race([wait(60000).then(function () { return 'the page does not answer'; }), page.evaluate(function () {
+        const text = function (id) { const el = document.getElementById(id); return el ? el.textContent : null; };
+        return JSON.stringify({ url: location.search, bar: text('osm-batch-bar'), guard: text('draft-guard'), loading: window._courseLoading, error: window._osmImportError || null, built: !!window._osmImportSummary, status: text('publish-status') });
+      }).catch(function (err) { return String(err.message); })]);
+      throw new Error('the run stopped before plate 5: ' + seen + ' | ' + e.message.split('\n')[0]);
+    });
     const after4 = await plateCount(colId);
     check('plates 3 and 4 were built and published into places 3 and 4 without a click', after4 === 4, String(after4));
     await page.waitForSelector('#osm-batch-stop', { timeout: 420000 });
