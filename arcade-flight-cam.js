@@ -80,15 +80,25 @@
         return y;
     }
 
-    // The camera plan. camStart: where the camera is at address. opts: { ground(x, z), obstacles: [{ x, z, r, top }], pin: { x, y, z } }
+    // The narrowest lens (vertical, degrees) that has `room` metres across in the picture at distance d; aspect = width / height
+    const lensFor = (room, d, aspect) => 2 * Math.atan(room / 2 / Math.max(0.5, d) / aspect) * 180 / Math.PI;
+
+    // The camera plan. camStart: where the camera is at address. opts: { ground(x, z), obstacles: [{ x, z, r, top }], pin: { x, y, z } }, and for a
+    // ball that meets something large in the air (a mini game's aeroplane) room: metres across that stay in the picture round the ball (with
+    // aspect and fov): no zoom closer than that, a landing view that far back (never behind where the camera stood), and no slow motion
     function plan(an, camStart, opts) {
         opts = opts || {};
         const ground = opts.ground || (() => 0), allObstacles = opts.obstacles || [];
         const prof = profile(an), P = PROFILES[prof] || PROFILES.approach;
         const side = { x: -an.dir.z, y: 0, z: an.dir.x };   // to the right of the shot
-        const D = clamp(P.D[0] * an.carry + P.D[1], P.D[2], P.D[3]);
-        const Hg = clamp(P.Hg[0] * an.carry + P.Hg[1], P.Hg[2], P.Hg[3]);
-        const H = cp(camStart);
+        const H = cp(camStart), room = opts.room || 0, aspect = opts.aspect || 1.6;
+        let D = clamp(P.D[0] * an.carry + P.D[1], P.D[2], P.D[3]);
+        let Hg = clamp(P.Hg[0] * an.carry + P.Hg[1], P.Hg[2], P.Hg[3]);
+        if (room) {
+            const back = (an.land.x - H.x) * an.dir.x + (an.land.z - H.z) * an.dir.z;
+            D = Math.min(Math.max(D, room / 2 / (Math.tan((opts.fov || 60) * Math.PI / 360) * aspect)), Math.max(back, 4));
+            Hg = Math.max(Hg, 0.24 * D);
+        }
         H.y = Math.max(H.y, ground(H.x, H.z) + 1.8);
         // trees the camera already stands in or beside at address are left out: it starts there, and rising to their tops would be a teleport
         const obstacles = allObstacles.filter(o => Math.hypot(H.x - o.x, H.z - o.z) >= o.r + CAM_R);
@@ -99,7 +109,7 @@
         const len = dist3(H, L);
         const p = { profile: prof, an: an, H: H, L: L, side: side, tHandStart: tHandStart, tHandEnd: tHandEnd,
                     arcA: clamp(P.arc * len, 0, 25), arcB: clamp(0.06 * len, 0, 12), ground: ground, obstacles: obstacles,
-                    slowMo: P.slow !== null && an.tLand >= 1.5, slowSpeed: P.slow === null ? 1 : P.slow, zoomMin: P.zoomMin,
+                    slowMo: P.slow !== null && an.tLand >= 1.5 && !room, room: room, aspect: aspect, slowSpeed: P.slow === null ? 1 : P.slow, zoomMin: P.zoomMin,
                     pin: opts.pin || null, pinNear: false, lift: null };
         if (p.pin && prof === 'approach') p.pinNear = Math.hypot(p.pin.x - an.land.x, p.pin.z - an.land.z) <= PIN_NEAR;   // approach shots only: chips and drives keep their own look
 
@@ -203,7 +213,7 @@
         // zoom
         const d = Math.max(0.5, dist3(ball, rig.pos));
         if (!rig.d0) rig.d0 = Math.max(3, d);
-        const landFov = rig.fov0 * (p.pinNear ? 0.82 : 0.72);   // a little wider when the pin has to fit in too
+        const landFov = p.room ? rig.fov0 : rig.fov0 * (p.pinNear ? 0.82 : 0.72);   // a little wider when the pin has to fit in too
         let fovT;
         if (phase === 'tee') {
             fovT = clamp(rig.fov0 * Math.pow(rig.d0 / d, 0.6), rig.zoomMin, rig.fov0) * (1 - 0.06 * Math.exp(-t / 0.12));   // zoom with the distance, a punch-in at impact
@@ -211,6 +221,7 @@
         } else if (phase === 'handover') {
             fovT = (rig.teeFovEnd || rig.fov0) + (landFov - (rig.teeFovEnd || rig.fov0)) * smooth((t - p.tHandStart) / (p.tHandEnd - p.tHandStart));
         } else fovT = landFov;
+        if (p.room) fovT = Math.max(fovT, Math.min(rig.fov0, lensFor(p.room, d, p.aspect)));
         const fr = damp(rig.fov, fovT, rig.fovVel, 0.2, dt);
         rig.fov = fr.v; rig.fovVel = fr.vel;
 

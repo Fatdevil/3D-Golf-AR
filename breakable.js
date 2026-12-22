@@ -7,9 +7,12 @@
 //  meets the ground. A hit in the body breaks everything at once. The pieces bounce, tip over on to a side and come to rest.
 //
 //  Breakable.parse(arrayBuffer, done(model))        needs THREE.GLTFLoader; the model is shared by all its copies
+//  Breakable.scaled(model, s)                       a larger or smaller one
 //  const b = new Breakable.Copy(model, { groundY(x, z), random })
-//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity) -> { part, all }; b.update(seconds); b.reset()
+//  scene.add(b.group); b.place(position, quaternion, velocity); b.hit(point, velocity) -> { part, all };
+//  b.meet(points, far) -> where a ball's path comes nearest to it; b.update(seconds); b.reset()
 //  b.state: 'whole', 'falling' (a wreck is in the air), 'broken'; b.resting: every piece lies still
+//  new Breakable.Fx(group): smoke and chips of wood round it
 //  Lengths in metres, speeds in metres a second. Tested in tests/test_breakable.js.
 // ================================================================
 (function (root) {
@@ -60,6 +63,14 @@
     }
     function parse(buffer, done, failed) {
         new (T().GLTFLoader)().parse(buffer, '', function (g) { let m; try { m = read(g); } catch (e) { if (failed) failed(e); return; } done(m); }, failed);
+    }
+
+    // the same model s times as large (its own geometry; the masses stay, so it breaks as readily)
+    function scaled(m, s) {
+        const big = function (g) { const c = g.clone().scale(s, s, s); c.computeBoundingSphere(); return c; };
+        return { whole: big(m.whole), prop: m.prop && big(m.prop), propAt: m.propAt.clone().multiplyScalar(s), mat: m.mat, scale: s, pieces: m.pieces.map(function (p) {
+            return { geo: big(p.geo), at: p.at.clone().multiplyScalar(s), part: p.part, mass: p.mass, r: p.r * s, pts: p.pts.map(function (q) { return q.clone().multiplyScalar(s); }) };
+        }) };
     }
 
     function Copy(model, o) {
@@ -116,6 +127,30 @@
     };
     const ZERO = { x: 0, y: 0, z: 0 };
 
+    // Where a ball that flies along these points (in the scene) comes nearest to it: { i, d, piece, at }: the number of the point, how far from
+    // the piece's surface (roughly: its corners, and a ball inside it), and the piece's point nearest it. null when it never comes within far
+    Copy.prototype.meet = function (points, far) {
+        this.body.updateMatrixWorld(true);
+        const V3 = T().Vector3, p = new V3(), e = new V3(), at = new V3(), to = new V3();
+        let best = null, d = far;
+        const reach = this.pieces.reduce(function (m, x) { return Math.max(m, x.def.at.length() + x.def.r); }, 0);
+        for (let i = 0; i < points.length; i++) {
+            this.body.worldToLocal(p.copy(points[i]));
+            if (p.length() > reach + d) continue;
+            for (const x of this.pieces) {
+                if (x.loose) continue;
+                const c = p.distanceTo(x.def.at);
+                if (c - x.def.r > d) continue;
+                let m = Math.max(0, c - x.def.r * 0.5);
+                to.copy(p).sub(x.def.at).multiplyScalar(c > 1e-6 ? Math.min(1, x.def.r * 0.5 / c) : 0).add(x.def.at);
+                for (const q of x.def.pts) { const k = e.copy(q).add(x.def.at).distanceTo(p); if (k < m) { m = k; to.copy(e); } }
+                if (m < d) { d = m; at.copy(to); best = { i: i, d: m, piece: x }; }
+            }
+        }
+        if (best) best.at = this.body.localToWorld(at.clone());
+        return best;
+    };
+
     // The ball meets it at point with the velocity vel (both in the scene). Returns what broke, or null when there is nothing left to break
     Copy.prototype.hit = function (point, vel) {
         if (this.state === 'broken') return null;
@@ -154,6 +189,7 @@
     };
     // pieces let go, thrown from a point: along vel, and outwards; the nearest and the lightest the most
     Copy.prototype.burst = function (list, point, vel) {
+        const size = this.model.scale || 1, big = Math.sqrt(size);   // thrown as far, for its size, however large it is
         const THREE = T(), me = this, speed = vel.length(), rnd = function () { return me.random() * 2 - 1; }, out = new THREE.Vector3(), arm = new THREE.Vector3();
         this.body.updateMatrixWorld(true);
         list.forEach(function (p) {
@@ -162,7 +198,7 @@
             out.copy(p.mesh.position).sub(point);
             const d = out.length();
             if (d > 1e-3) out.divideScalar(d); else out.set(rnd(), 1, rnd()).normalize();
-            const k = 1 / (1 + d * 0.55) / (0.75 + Math.sqrt(p.def.mass) * 0.5);
+            const k = big / (1 + d * 0.55 / size) / (0.75 + Math.sqrt(p.def.mass) * 0.5);
             // its share of the wreck's own movement where it sat, and the blow
             arm.copy(p.mesh.position).sub(me.body.position);
             p.v.copy(me.w).cross(arm).add(me.v);
@@ -242,7 +278,68 @@
         if (p.t > REST_T) { p.still = true; p.v.set(0, 0, 0); p.w.set(0, 0, 0); }
     }
 
-    const api = { parse: parse, read: read, Copy: Copy, WITH: WITH };
+    // Smoke and chips of wood round it, in a group: puff(point, metres, ms, colour, velocity), chips(point, velocity, n, size), update(seconds)
+    function Fx(group) {
+        const THREE = T(), N = 90, geo = new THREE.IcosahedronGeometry(1, 1);
+        this.puffs = [];
+        for (let i = 0; i < 40; i++) {
+            const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }));
+            m.visible = false; group.add(m);
+            this.puffs.push({ m: m, t: 1, ms: 1, r: 1, v: new THREE.Vector3() });
+        }
+        this.mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.13), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+        this.mesh.frustumCulled = false; this.mesh.visible = false; group.add(this.mesh);
+        this.bits = [];
+        for (let i = 0; i < N; i++) {
+            this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), a: 0, b: 0, s: 1, t: 9 });
+            this.mesh.setColorAt(i, new THREE.Color(['#e2b577', '#d8392b', '#f6ead0'][i % 3]));
+        }
+        this.np = this.nb = 0;
+        this.o = new THREE.Object3D();
+    }
+    Fx.prototype.puff = function (at, r, ms, color, v) {
+        const q = this.puffs[this.np++ % this.puffs.length];
+        q.t = 0; q.ms = ms; q.r = r;
+        if (v) q.v.copy(v); else q.v.set(0, 0.8, 0);
+        q.m.position.copy(at); q.m.material.color.set(color); q.m.visible = true;
+    };
+    Fx.prototype.chips = function (at, v, n, size) {
+        const speed = v.length(), R = Math.random;
+        for (let i = 0; i < n; i++) {
+            const c = this.bits[this.nb++ % this.bits.length];
+            c.p.copy(at); c.v.set(R() - 0.5, R() - 0.2, R() - 0.5).multiplyScalar(5 + speed * 0.13).addScaledVector(v, 0.09);
+            c.a = R() * 6; c.b = R() * 6; c.s = size || 1; c.t = 0;
+        }
+        this.mesh.visible = true;
+    };
+    Fx.prototype.update = function (dt, groundY) {
+        const me = this, o = this.o;
+        this.puffs.forEach(function (q) {
+            if (!q.m.visible) return;
+            q.t += dt * 1000 / q.ms;
+            if (q.t >= 1) { q.m.visible = false; return; }
+            q.m.position.addScaledVector(q.v, dt);
+            const s = q.r * (0.4 + 1.1 * Math.sqrt(q.t));
+            q.m.scale.set(s, s, s); q.m.material.opacity = 0.85 * (1 - q.t);
+        });
+        if (!this.mesh.visible) return;
+        let any = false;
+        this.bits.forEach(function (c, i) {
+            c.t += dt;
+            const left = Math.min(1, Math.max(0, 5 - c.t));   // they shrink away after a few seconds
+            if (left > 0) {
+                any = true;
+                const g = groundY(c.p.x, c.p.z) + 0.05;
+                if (c.p.y > g || c.v.y > 0) { c.v.y -= G * dt; c.p.addScaledVector(c.v, dt); c.a += dt * 7; } else c.p.y = g;
+            }
+            o.position.copy(c.p); o.rotation.set(c.a, c.b, 0); o.scale.setScalar(Math.max(1e-4, c.s * left)); o.updateMatrix();
+            me.mesh.setMatrixAt(i, o.matrix);
+        });
+        this.mesh.instanceMatrix.needsUpdate = true;
+        this.mesh.visible = any;
+    };
+
+    const api = { Fx: Fx, parse: parse, read: read, scaled: scaled, Copy: Copy, WITH: WITH };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.Breakable = api;
 })(typeof window !== 'undefined' ? window : globalThis);
