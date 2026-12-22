@@ -490,6 +490,7 @@
             if (!b) return;
             listFilter.holes = b.dataset.holes;
             drawHoleFilter();
+            document.querySelector('#hole-filter [aria-pressed="true"]').focus();   // the buttons are new: the keyboard stays where it was
             fetchCourses();
         });
         let searchTimer = null;
