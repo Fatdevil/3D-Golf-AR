@@ -6,7 +6,7 @@
 //   - a new course asking before it clears a draft with work the server does not have (draft-guard.js)
 //   - a second tap on Polygon (Måla, Objekt) keeping the points drawn
 //   - the command search finding Ramp, Terrass, Kupering and Mät
-//   - the shore set in one place (Vatten), with the way there from Miljö, and the water reflection a graphics choice of the
+//   - the shore described in one place (Vatten; its edge is the ground beside it, no style to pick), with the way there from Miljö, and the water reflection a graphics choice of the
 //     device (☰ → Grafik, not the water tool); the measure bar in Swedish
 //   - the shape studios on an iPad: Green from the first point to where the flag can stand; Tee and Bunker held balls taken away
 //   npm run smoke:trust
@@ -318,17 +318,18 @@ const status = function (page) {
     const hud = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#measure-hud button'), function (b) { return b.textContent; }).join('|'); });
     check('the measure bar speaks Swedish', hud === 'Ångra senaste|Rensa alla', hud);
 
-    // 5. each water setting in one place: the shore in the Vatten tool, the mirror (a graphics setting of the device, "Vattnet
+    // 5. each water setting in one place: the shore in the Vatten tool (what its edge follows, no style to pick since #300), the mirror (a graphics setting of the device, "Vattnet
     //    steg 4") in ☰ -> Grafik
     const water = await page.evaluate(function () {
-      const dup = !!document.getElementById('env-shore-btn-sand') || !!document.getElementById('water-refl-btn-off');
-      const inWater = !!document.getElementById('water-shore-btn-sand') && !!document.getElementById('env-refl-btn-off') && !!document.getElementById('env-refl-btn-off').closest('#graphics-panel');
+      const dup = !!document.querySelector('[id^="env-shore-btn-"], [id^="water-shore-btn-"], [id^="water-refl-btn-"]');
+      const mirror = !!document.getElementById('env-refl-btn-off') && !!document.getElementById('env-refl-btn-off').closest('#graphics-panel');
       window.selectEnvCategory('SURROUND');
       const go = Array.prototype.find.call(document.querySelectorAll('#env-surround-group button'), function (b) { return b.textContent.trim() === 'Till Vatten'; });
       if (go) go.click();
-      return { dup: dup, inWater: inWater, go: !!go, tool: currentTool };
+      const note = document.getElementById('water-shore-auto-note');   // seen once the Vatten tool is open
+      return { dup: dup, mirror: mirror, shore: !!(note && note.getClientRects().length), go: !!go, tool: currentTool };
     });
-    check('the shore only under Vatten, the water mirror only in ☰ → Grafik', !water.dup && water.inWater, JSON.stringify(water));
+    check('the shore only under Vatten, the water mirror only in ☰ → Grafik', !water.dup && water.mirror && water.shore, JSON.stringify(water));
     check('Miljö points the way: "Till Vatten" opens the water tool', water.go && water.tool === 'WATER', JSON.stringify(water));
     // 9. Testa hålet: in the menu and the search; a hole without a tee and a flag is not opened as a round
     const th = await page.evaluate(function () {
