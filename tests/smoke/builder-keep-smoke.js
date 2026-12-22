@@ -3,6 +3,7 @@
 //   2. a bunker / fairway deleted after a season change leaves ground of the season
 //   3. a course opened from the server (?edit=) over newer changes on this device asks first
 //   4. overlapping bunkers: deleting one, all or moving one leaves no pit or sand behind
+//   7. the same for overlapping fairways, their paint and their waves, and for a lower one narrowed with the slider
 //   5. the blueprint map keeps clear of the built hole the builder stands on
 //   6. the green's tilt direction and curve survive a reload
 //   npm run smoke:builder-keep
@@ -218,6 +219,45 @@ async function keep(browser, base, errors) {
   check('4. the first deleted: its ground is clean and the second still stands', clean(o.first) && dug(o.second), JSON.stringify([o.first, o.second]));
   check('4. the second deleted: its ground is clean and the first still stands', clean(o.other) && dug(o.kept), JSON.stringify([o.other, o.kept]));
   check('4. the first moved away: clean ground behind it, both stand, and deleting them leaves nothing', clean(o.moved) && dug(o.stays) && dug(o.there) && clean(o.end), JSON.stringify([o.moved, o.stays, o.there, o.end]));
+
+  // 7. overlapping fairways, the second built on the first; waves on both
+  const f = await page.evaluate(async function () {
+    const r = {}, wavy = window._fairwayDifficulty;
+    // everything that is not untouched plate in a box: painted points, and how far the ground is from flat
+    const left = function (x0, x1, z0, z1) {
+      let paint = 0, off = 0;
+      for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) { off = Math.max(off, Math.abs(getTerrainHeight(x, z))); if (T.type(x, z) !== 'ROUGH') paint++; }
+      return { paint: paint, off: +off.toFixed(2) };
+    };
+    const all = function () { return left(-262, -110, 130, 270); };
+    // A round -220, B round -190, radius 20; the waves fade out 15 m from the outline: only A is left of -225, only B right of -185
+    const two = async function () {
+      window._fairwayDifficulty = 'HARD';
+      T.shape('FAIRWAY', T.round(-220, 200, 20)); T.shape('FAIRWAY', T.round(-190, 200, 20));
+      await T.wait(100);
+    };
+    const none = async function () { deleteAllSmartFairways(0); await T.wait(100); return all(); };
+    changeHoleTo(0);
+    r.empty = all();
+    await two(); r.built = all(); r.all = await none();
+    await two(); deleteSmartFairway(0, 0); r.first = left(-262, -228, 130, 270); r.second = left(-200, -180, 190, 210);
+    deleteSmartFairway(0, 0); r.rest = all();
+    await two(); deleteSmartFairway(0, 1); r.other = left(-182, -110, 130, 270); r.kept = left(-230, -210, 190, 210); r.keptEnd = await none();
+    await two(); moveSmartFairway(0, -220, 60, 0); await T.wait(100); r.moved = left(-262, -228, 130, 270); r.there = left(-230, -210, 50, 70);
+    deleteAllSmartFairways(0); await T.wait(100); r.movedEnd = left(-262, -110, 20, 270);
+    await two(); courseHoles[0].activeFairwayIndex = 0; updateLiveFairway('semiRoughWidth', 0.5); await T.wait(400);
+    r.narrow = T.type(-241.2, 200); r.bothStand = [T.type(-225, 200), T.type(-185, 200)];
+    deleteSmartFairway(0, 1); r.narrowKept = T.type(-225, 200); r.narrowEnd = await none();
+    window._fairwayDifficulty = wavy;
+    return r;
+  });
+  const bare = function (b) { return b.paint === 0 && b.off < 0.02; }, stands = function (b) { return b.paint > 50 && b.off > 0.1; };
+  check('7. two overlapping fairways with waves are built (the check has something to remove)', bare(f.empty) && stands(f.built), JSON.stringify(f.built));
+  check('7. all deleted: no fairway and no waves left', bare(f.all), JSON.stringify(f.all));
+  check('7. the first deleted: its ground is clean, the second still stands, and deleting that leaves nothing', bare(f.first) && stands(f.second) && bare(f.rest), JSON.stringify([f.first, f.second, f.rest]));
+  check('7. the second deleted: its ground is clean, the first still stands, and deleting that leaves nothing', bare(f.other) && stands(f.kept) && bare(f.keptEnd), JSON.stringify([f.other, f.kept, f.keptEnd]));
+  check('7. the first moved away: clean ground behind it, and deleting both leaves nothing', bare(f.moved) && stands(f.there) && bare(f.movedEnd), JSON.stringify([f.moved, f.there, f.movedEnd]));
+  check('7. the lower one narrowed: both stand, no old edge, and deleting them leaves nothing', f.narrow === 'ROUGH' && f.bothStand.join() === 'FAIRWAY,FAIRWAY' && f.narrowKept === 'FAIRWAY' && bare(f.narrowEnd), JSON.stringify([f.narrow, f.bothStand, f.narrowKept, f.narrowEnd]));
 
   // 3. the server has the course with one bunker, this device goes on and builds a second
   const course = await page.evaluate(async function () {

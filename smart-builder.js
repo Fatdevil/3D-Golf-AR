@@ -1278,7 +1278,7 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
 // and digs the others again on the clean ground (relayBunkers).
 // The hole's bunkers from the bottom layer up: when their ground was captured (studio-reanchor.js), then the time in the id, then the order
 function bunkerLayers(hole) {
-    let layer = function(bd) { return (window.bunkerLayerOf && bd.origHeights) ? window.bunkerLayerOf(bd.origHeights) : 0; };
+    let layer = function(bd) { return (window.groundLayerOf && bd.origHeights) ? window.groundLayerOf(bd.origHeights) : 0; };
     let born = function(bd) { let m = /^bk_(\d+)_/.exec(bd.id || ''); return m ? +m[1] : 0; };
     return (hole.bunkers || []).map(function(bd, i) { return { bd: bd, k: [bd ? layer(bd) : 0, bd ? born(bd) : 0, i] }; })
         .sort(function(a, b) { return (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]); })
@@ -2595,7 +2595,7 @@ window.restoreFairwayBase = function(hole, restoreTexture, targetFairway) {
     if (restoreTexture === undefined) restoreTexture = false;
     if (!hole) return;
     ensureHoleFairways(hole);
-    let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? hole.fairways : (hole.fairwayData ? [hole.fairwayData] : []));
+    let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? fairwayLayers(hole).reverse() : (hole.fairwayData ? [hole.fairwayData] : []));   // the top layer first
     if (fds.length === 0) return;
 
     // Green protection: gather green points if hole has a green
@@ -2657,6 +2657,88 @@ window.restoreFairwayBase = function(hole, restoreTexture, targetFairway) {
     });
 };
 
+
+// === OVERLAPPING FAIRWAYS ===
+// Layers like the bunkers (see OVERLAPPING BUNKERS): the ground a fairway keeps has the fairways built before it in it, paint and waves.
+// The hole's fairways from the bottom layer up: when their ground was captured (studio-reanchor.js), then the time in the id, then the order
+function fairwayLayers(hole) {
+    let layer = function(fd) { return (window.groundLayerOf && fd.origHeights) ? window.groundLayerOf(fd.origHeights) : 0; };
+    let born = function(fd) { let m = /^fw_(\d+)_/.exec(fd.id || ''); return m ? +m[1] : 0; };
+    return (hole.fairways || []).map(function(fd, i) { return { fd: fd, k: [fd ? layer(fd) : 0, fd ? born(fd) : 0, i] }; })
+        .sort(function(a, b) { return (a.k[0] - b.k[0]) || (a.k[1] - b.k[1]) || (a.k[2] - b.k[2]); })
+        .map(function(o) { return o.fd; });
+}
+// The fairways that touch target (or touch one that does), bottom layer first, target included.
+// asBuilt: target as it stands in the ground now, when its points have already been changed
+function touchingFairways(hole, target, asBuilt) {
+    // how far from its outline a fairway's ground is put back (restoreFairwayBase), as set now or as last painted
+    let reach = function(fd) {
+        let set = (fd.semiRoughWidth !== undefined ? fd.semiRoughWidth : 2.0) + (fd.roughEnabled !== false ? (fd.roughWidth !== undefined ? fd.roughWidth : 5.0) : 0);
+        return Math.max(set, fd._paint ? fd._paint.ring : 0) + 12;
+    };
+    let box = function(fd) {
+        let o = (fd === target && asBuilt) ? asBuilt : fd, poly = getDenseFairwayPoints(o.points);
+        let xs = poly.map(function(p) { return p.x; }), zs = poly.map(function(p) { return p.z; });
+        return { poly: poly, reach: reach(o), x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), z0: Math.min.apply(null, zs), z1: Math.max.apply(null, zs) };
+    };
+    let near = function(a, b) {
+        let d = a.reach + b.reach;
+        if (a.x0 - d > b.x1 || b.x0 - d > a.x1 || a.z0 - d > b.z1 || b.z0 - d > a.z1) return false;
+        let hits = function(p, q) { return p.poly.some(function(v) { return pointInPolygon(v.x, v.z, q.poly) || distToPolygon(v.x, v.z, q.poly) < d; }); };
+        return hits(a, b) || hits(b, a);
+    };
+    let all = fairwayLayers(hole).filter(function(fd) { return fd === target || (fd && fd.points && fd.points.length >= 3); });
+    if (all.length < 2) return all;
+    let boxes = new Map(all.map(function(fd) { return [fd, box(fd)]; }));
+    let found = new Set([target]), grew = true;
+    while (grew) {
+        grew = false;
+        all.forEach(function(fd) {
+            if (!found.has(fd) && Array.from(found).some(function(f) { return near(boxes.get(fd), boxes.get(f)); })) { found.add(fd); grew = true; }
+        });
+    }
+    return all.filter(function(fd) { return found.has(fd); });
+}
+// Takes target and the fairways touching it off the ground (heights and paint), newest first. Returns the others, for relayFairways.
+window.liftFairways = function(hole, target, asBuilt) {
+    ensureHoleFairways(hole);
+    let stack = touchingFairways(hole, target, asBuilt);
+    stack.slice().reverse().forEach(function(fd) {
+        let o = (fd === target && asBuilt) ? asBuilt : fd;
+        if (o.bbox) window.restoreFairwayBase(hole, true, o); else if (fd !== target) window.restoreFairwayFootprint(o, hole);
+        if (fd !== target) fd._footprintRestored = false;
+    });
+    return stack.filter(function(fd) { return fd !== target; });
+};
+// Lays the lifted ones again, each on fresh ground. The caller repaints (applyFairwayPipeline with updateTexture).
+window.relayFairways = function(hole, others) {
+    if (!others.length) return;
+    // none of them may take the tee boxes' and bunkers' height edits for its own ground
+    let layers = window.beginUpperLayerEdit(hole, true);
+    try {
+        others.forEach(function(fd) {
+            let snap = window.captureFairwaySnapshot(hole, fd.points, fd.bbox ? fd.bbox.margin : 35);
+            fd.bbox = snap.bbox;
+            fd.origHeights = snap.origHeights;
+            fd.baseElevation = snap.baseElevation;
+            fd.origCanvasPixels = snap.origCanvasPixels;   // no paint yet: the caller paints them all when every picture is taken
+            if (window.fairwayEditsHeights(fd)) window.applyFairwayPipeline(hole, false, false, fd);
+        });
+    } finally { window.endUpperLayerEdit(hole, layers); }
+};
+// Before a fairway is edited where it stands: made the top layer, if another that touches it lies above it (that one's kept ground has
+// this one as it was). Returns true when fairways were lifted, and so must be painted again.
+function raiseFairway(hole, fd) {
+    if (!hole.fairways || hole.fairways.length < 2 || hole.fairways.indexOf(fd) < 0 || !fd.points || fd.points.length < 3) return false;
+    let stack = touchingFairways(hole, fd);
+    if (stack[stack.length - 1] === fd) return false;
+    let layers = window.beginUpperLayerEdit(hole, true);
+    try {
+        window.relayFairways(hole, window.liftFairways(hole, fd).concat([fd]));
+        fd._footprintRestored = false;
+    } finally { window.endUpperLayerEdit(hole, layers); }
+    return true;
+}
 
 // Paint one fairway (rough ring, semi-rough ring, fill, mowing pattern) and remember its footprint
 function paintFairwayTexture(fd) {
@@ -2838,11 +2920,12 @@ window.releaseUpperLayersForGreen = function(hole) {
 window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFairway) {
     if (!hole) return;
     if (window._isApplyingFairwayPipeline) return;
+    if (targetFairway && raiseFairway(hole, targetFairway)) updateTexture = true;
     window._isApplyingFairwayPipeline = true;
     let _layersDetached = false;
     try {
         ensureHoleFairways(hole);
-        let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? hole.fairways : (hole.fairwayData ? [hole.fairwayData] : []));
+        let fds = targetFairway ? [targetFairway] : (hole.fairways && hole.fairways.length > 0 ? fairwayLayers(hole) : (hole.fairwayData ? [hole.fairwayData] : []));
         if (fds.length === 0) return;
         if (updateTexture === undefined) updateTexture = true;
 
@@ -2861,8 +2944,8 @@ window.applyFairwayPipeline = function(hole, isInitial, updateTexture, targetFai
     // 1) put the original pixels back under each targeted fairway's previous footprint
     // 2) paint all fairways of the hole in index order (stable stacking where they overlap)
     if (updateTexture && window._arcadePCtx) {
-        fds.forEach(fd => { if (fd && fd.points && fd.points.length >= 3) window.restoreFairwayFootprint(fd, hole); });
-        let allFds = (hole.fairways && targetFairway && hole.fairways.indexOf(targetFairway) >= 0) ? hole.fairways : fds;
+        fds.slice().reverse().forEach(fd => { if (fd && fd.points && fd.points.length >= 3) window.restoreFairwayFootprint(fd, hole); });   // the top layer first
+        let allFds = (hole.fairways && hole.fairways.length > 0 && (!targetFairway || hole.fairways.indexOf(targetFairway) >= 0)) ? hole.fairways : fds;
         allFds.forEach(fd => paintFairwayTexture(fd));
     }
 
@@ -3101,13 +3184,14 @@ window.deleteSmartFairway = function(holeIndex, fairwayIndex) {
 
     let targetFd = hole.fairways[fairwayIndex];
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, targetFd);
+    let others = window.liftFairways(hole, targetFd);
     if (typeof window.eraseFairwayTexture === 'function') {
         window.eraseFairwayTexture(targetFd);
     }
 
     // Remove from fairways array
     hole.fairways.splice(fairwayIndex, 1);
+    window.relayFairways(hole, others);
     if (hole.fairways.length > 0) {
         hole.activeFairwayIndex = Math.max(0, Math.min(fairwayIndex, hole.fairways.length - 1));
         hole.fairwayData = hole.fairways[0];
@@ -3170,7 +3254,8 @@ window.deleteAllSmartFairways = function(holeIndex) {
 
     // 1. Restore heights and erase texture for all fairways
     let _layers = window.beginUpperLayerEdit(hole);
-    hole.fairways.forEach(fd => {
+    // the top layer first: a later fairway's kept ground has the earlier ones in it
+    fairwayLayers(hole).reverse().forEach(fd => {
         window.restoreFairwayBase(hole, true, fd);
         if (typeof window.eraseFairwayTexture === 'function') {
             window.eraseFairwayTexture(fd);
@@ -3334,7 +3419,7 @@ window.redrawSmartFairway = function(holeIndex, fairwayIndex) {
     let savedPoints = targetFd.points.map(p => ({ x: p.x, y: p.y, z: p.z }));
 
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, targetFd);
+    let others = window.liftFairways(hole, targetFd);
     if (typeof window.eraseFairwayTexture === 'function') {
         window.eraseFairwayTexture(targetFd);
     }
@@ -3356,6 +3441,7 @@ window.redrawSmartFairway = function(holeIndex, fairwayIndex) {
 
     // Remove from array and enter drawing mode with its points
     hole.fairways.splice(fairwayIndex, 1);
+    window.relayFairways(hole, others);
     if (hole.fairways.length > 0) {
         hole.fairwayData = hole.fairways[0];
     } else {
@@ -3417,7 +3503,8 @@ window.scaleSmartFairway = function(holeIndex, factor, fairwayIndex) {
 
     // 1. Restore pristine ground before modifying points
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, fd);
+    let others = window.liftFairways(hole, fd);
+    window.relayFairways(hole, others);
     if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;
     if (window._arcadePlaneGeo) {
         window._arcadePlaneGeo.attributes.position.needsUpdate = true;
@@ -3489,7 +3576,8 @@ window.moveSmartFairway = function(holeIndex, newCenterX, newCenterZ, fairwayInd
 
     // Restore old ground 100% clean
     let _layers = window.beginUpperLayerEdit(hole);
-    window.restoreFairwayBase(hole, true, fd);
+    let others = window.liftFairways(hole, fd);
+    window.relayFairways(hole, others);
 
     // Shift all points
     for(let pt of fd.points) {

@@ -16,13 +16,13 @@
     var TEE_REACH = 17;     // matches TEE_MAX_REACH in smart-builder.js
     var BUNKER_REACH = 6;   // restoreBunkerBase resets 4.5 m around the bunker; a little more for the smoothing pass
 
-    // Overlapping bunkers are height layers: a later bunker's baseline was captured with the earlier ones already dug. The layer of a
-    // bunker is the moment its baseline was captured (a moved / reshaped bunker is re-captured and so becomes the top layer again), so
+    // Overlapping bunkers (and fairways, the same way) are height layers: a later bunker's baseline was captured with the earlier ones
+    // already dug. The layer of a bunker is the moment its baseline was captured (a moved / reshaped bunker is re-captured and so becomes the top layer again), so
     // every capture is stamped on the baseline array itself; a baked copy of the array keeps its stamp.
     var layerSeq = 0, layerOf = new WeakMap();
-    window.bunkerLayerOf = function (heights) { return layerOf.get(heights) || 0; };   // smart-builder.js bunkerLayers
-    (function () {
-        var orig = window.captureBunkerSnapshot;
+    window.groundLayerOf = function (heights) { return layerOf.get(heights) || 0; };   // smart-builder.js bunkerLayers, fairwayLayers
+    ['captureBunkerSnapshot', 'captureFairwaySnapshot'].forEach(function (name) {
+        var orig = window[name];
         if (typeof orig !== 'function' || orig._layerStamped) return;
         var stamped = function () {
             var snap = orig.apply(this, arguments);
@@ -30,8 +30,8 @@
             return snap;
         };
         stamped._layerStamped = true;
-        window.captureBunkerSnapshot = stamped;
-    })();
+        window[name] = stamped;
+    });
 
     function ptInPoly(x, z, poly) {
         var inside = false;
@@ -162,7 +162,7 @@
         var done = 0;
         // fairway is the base layer: re-run it before the green and tees that sit on top of it
         var rank = { fairway: 0, tee: 1, green: 2, bunker: 3 };
-        jobs.sort(function (a, b) { return rank[a.st.kind] - rank[b.st.kind]; });
+        jobs.sort(function (a, b) { return (rank[a.st.kind] - rank[b.st.kind]) || (layerOf.get(a.st.sd.origHeights) || 0) - (layerOf.get(b.st.sd.origHeights) || 0); });
         var reruns = opts.bakeFairwaysOnly ? [] : jobs.filter(function (j) {
             if (!j.rerun || j.st.kind === 'bunker') return false;
             if (j.st.kind === 'fairway') return !!(window.fairwayEditsHeights && window.fairwayEditsHeights(j.st.sd) && typeof window.applyFairwayPipeline === 'function');
