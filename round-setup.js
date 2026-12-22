@@ -3,11 +3,11 @@
  * The same form on a computer (arcade.html #settings-modal) and on a phone (arcade_mobile_hub.html #view-settings), so a round is chosen
  * the same way everywhere. The page owns the frame (the title, the summary line and the start button), this file owns the form.
  *
- *   const view = RoundSetup.create(host, { full, tees, passNote, ownName, onChange });
+ *   const view = RoundSetup.create(host, { full, tees, teeNote, passNote, ownName, onChange });
  *   view.fill(cfg)            the form from a configuration (arcade-round-config.js); { keepPlayers: true } leaves the players
  *   view.read()               what is chosen, as a checked configuration; view.players(): its players with the seats they have
  *   view.summary()            "2 spelare, avslappnat, lätt vind"
- *   view.configure(opts)      other options for the next course (full, tees)
+ *   view.configure(opts)      other options for the next course (full, tees, teeNote: how long it is from each tee, as text)
  *
  * full: arcade.html plays the round (tee, handicap, wind, mulligans, putt assist, the course's conditions). Without it the phone's own player
  * does (arcade_mobile.html), which has names, gimmes, who putts and the stroke limit: a choice that would do nothing is not shown.
@@ -108,7 +108,7 @@
 
     // ---- the form ----
     function create(host, options) {
-        const opts = Object.assign({ full: true, tees: TEE_ORDER, passNote: false, ownName: null, onChange: null }, options);
+        const opts = Object.assign({ full: true, tees: TEE_ORDER, teeNote: '', passNote: false, ownName: null, onChange: null }, options);
         const blank = function () { return { name: '', tee: null, hcp: undefined }; };   // hcp undefined: not touched (the account's), null: none
         const st = { cfg: firstTime(), players: [blank(), blank(), blank(), blank()], count: 1, accountHcp: null, kept: {} };
         const $ = function (id) { return host.querySelector('#' + id); };
@@ -199,6 +199,7 @@
             host.innerHTML =
                 '<section>' + q('setup-count', T('rs_q_players')) + seg('setup-count', [1, 2, 3, 4].map(function (n) { return [n, n]; })) +
                     '<div id="roster-list"></div>' +
+                    (opts.full && opts.teeNote ? '<p class="rs-hint" id="setup-tee-note">' + esc(opts.teeNote) + '</p>' : '') +
                     (opts.passNote ? '<p class="rs-hint" id="setup-pass">' + esc(T('rs_pass')) + '</p>' : '') + '</section>' +
                 '<section>' + q('setup-style', '') + seg('setup-style', Object.keys(STYLES).map(function (k) { return [k, T('rs_style_' + k)]; })) +
                     '<p class="rs-hint rs-hint-style" id="setup-style-text" aria-live="polite"></p></section>' +
@@ -346,5 +347,5 @@
     }
 
     root.RoundSetup = { STYLES: STYLES, TEE_ORDER: TEE_ORDER, create: create, firstTime: firstTime, styleOf: styleOf, describe: describe, summary: summary, unusual: unusual,
-                        gimmeText: gimmeText, altitudeText: altitudeText, windText: windText, realName: realName };
+                        gimmeText: gimmeText, altitudeText: altitudeText, windText: windText, realName: realName, meters: meters };
 })(typeof window !== 'undefined' ? window : globalThis);

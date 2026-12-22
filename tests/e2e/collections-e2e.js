@@ -59,8 +59,31 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       [tag + '-OSM', JSON.stringify([{ par: 4, tees: { white: { x: 0, y: 0, z: 0 }, red: { x: 0, y: 0, z: -40 }, black: null }, flag: { x: 0, y: 0, z: -300 }, green: { secret: 1 } }]), owner, JSON.stringify({ mapSource: { name: 'OpenStreetMap' } }), tag + '-OSM0']);
     {
       const list = (await api('GET', '/api/courses?limit=100')).json, of = function (c) { return list.find(function (x) { return x.share_code === tag + '-' + c; }) || {}; };
-      check('the course list: a real course says so and which tees it has (not its holes), another course does not', of('OSM').real_course === true && JSON.stringify(of('OSM').tees) === '["red","white"]' && JSON.stringify(of('OSM0').tees) === '[]' &&
-        of('A').real_course === false && !('tees' in of('A')) && list.every(function (x) { return !('real_holes' in x) && !('holes' in x); }), JSON.stringify([of('OSM'), of('OSM0'), of('A')]));
+      check('the course list: a real course says so, and every course says which tees it has and how long it is from them (not its holes)', of('OSM').real_course === true && JSON.stringify(of('OSM').tees) === '["red","white"]' && JSON.stringify(of('OSM0').tees) === '[]' &&
+        JSON.stringify(of('OSM').tee_lengths) === '{"red":260,"white":300}' && JSON.stringify(of('OSM0').tee_lengths) === '{}' && of('A').real_course === false && Array.isArray(of('A').tees) && list.every(function (x) { return !('real_holes' in x) && !('holes' in x); }), JSON.stringify([of('OSM'), of('OSM0'), of('A')]));
+
+      // the number of holes: one or a range; anything else is no filter. A row without a count (old ones) is three holes, as the lists show it
+      const few = (await api('GET', '/api/courses?limit=100&holes=1-3')).json, one = (await api('GET', '/api/courses?limit=100&holes=1')).json, odd = await api('GET', '/api/courses?limit=100&holes=1%20OR%201=1');
+      check('?holes= gives the courses with that many holes, and something odd there is ignored', few.length > 0 && few.every(function (x) { return (x.hole_count || 3) <= 3; }) && one.every(function (x) { return x.hole_count === 1; }) &&
+        one.some(function (x) { return x.share_code === tag + '-OSM'; }) && few.some(function (x) { return x.share_code === tag + '-OSM0'; }) && !one.some(function (x) { return x.share_code === tag + '-OSM0'; }) && odd.status === 200 && odd.json.length === list.length, JSON.stringify([few.length, one.length, odd.status]));
+
+      // the pictures: an address in the list, the picture itself at that address; not a black one, not a page or a script dressed as a picture
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+      const put = function (c, v) { return pool.query('UPDATE courses SET cover_image = $2 WHERE share_code = $1', [tag + '-' + c, v]); };
+      const cover = async function (c) { const x = await fetch(BASE + '/api/courses/' + tag + '-' + c + '/cover'); return { status: x.status, type: x.headers.get('content-type'), sniff: x.headers.get('x-content-type-options'), cache: x.headers.get('cache-control'), body: Buffer.from(await x.arrayBuffer()) }; };
+      const inList = async function (c) { return ((await api('GET', '/api/courses?limit=100')).json.find(function (x) { return x.share_code === tag + '-' + c; }) || {}).cover; };
+      await put('OSM', 'data:image/png;base64,' + png);
+      const url = await inList('OSM'), pic = await cover('OSM');
+      check('a course with a picture has its address in the list, and the picture is there', String(url).indexOf('/api/courses/' + tag + '-OSM/cover?v=') === 0 && pic.status === 200 && pic.type === 'image/png' && pic.sniff === 'nosniff' && /max-age=\d+/.test(pic.cache) && pic.body.toString('base64') === png, JSON.stringify([url, pic.status, pic.type]));
+      await put('OSM', 'data:image/jpeg;base64,' + 'A'.repeat(2400));
+      const blackUrl = await inList('OSM'), black = await cover('OSM');
+      await put('OSM', 'data:image/svg+xml;base64,PHN2Zy8+');
+      const svg = await cover('OSM');
+      await put('OSM', 'data:image/png;base64,' + png); await pool.query('UPDATE courses SET is_hidden = true WHERE share_code = $1', [tag + '-OSM']);
+      const hidden = await cover('OSM');
+      await pool.query('UPDATE courses SET is_hidden = false, cover_image = NULL WHERE share_code = $1', [tag + '-OSM']);
+      const none = await cover('OSM'), noneUrl = await inList('OSM');
+      check('no picture: the black one of an emptied canvas, an SVG, one of a hidden course, and none at all', !blackUrl && black.status === 404 && svg.status === 404 && hidden.status === 404 && none.status === 404 && !noneUrl, JSON.stringify([blackUrl, black.status, svg.status, hidden.status, none.status, noneUrl]));
     }
 
     let r = await api('POST', '/api/collections', { name: 'Sexan', author: 'Test', type: '6', plates: [] }, owner);

@@ -730,18 +730,32 @@ app.get('/api/my/courses', requireDB, authMiddleware, async (req, res) => {
 });
 
 // --- PUBLISHED COURSES AND RANGES: the lists everyone picks from ---
-// ?q= a word in the name or author, or the share code, ?sort= new (default) | top (best rated) | popular (most played), ?offset= for the next page (50 a page).
-// real_course: built from OpenStreetMap, so a phone plays it in arcade.html too, and asks for the tee before the round (tees: the ones it has).
+// ?q= a word in the name or author, or the share code, ?sort= new (default) | top (best rated) | popular (most played), ?offset= for the next page (50 a page),
+// ?holes=18 or ?holes=1-3 the number of holes.
+// real_course: built from OpenStreetMap, so a phone plays it in arcade.html too, and asks for the tee before the round.
+// A course also says which tees it has, how many metres it is from each (tees, tee_lengths), and where its picture is (cover, a route of its own below:
+// the picture itself is a few hundred kB). Its holes are not in the list.
 // Each row carries its rating: the average stars, how many rated it, and the caller's own stars (my_rating) when they rated it.
 // 'top' ranks by the average pulled towards 3 stars by 3 imagined votes, so a single 5 does not beat a 4.8 from a hundred players.
 const LIST_PAGE = 50;
-function listQuery(isRange, q, sort, offset, userId) {
+const HOLES_ASKED = /^(\d{1,2})(?:-(\d{1,2}))?$/;
+function coverUrl(r) { return r && r.has_cover ? '/api/courses/' + encodeURIComponent(r.share_code) + '/cover?v=' + (r.cover_stamp || 0) : null; }   // another address when the course is saved again
+// A small JPEG is no picture: until the covers were shown, a course published without a photo (the real courses, all 18 in one go) was saved with the
+// builder's emptied canvas, which is black. A black picture of a 4K screen is 65 kB as text; the photos and the studio pictures are WebP.
+const HAS_COVER = `(c.cover_image IS NOT NULL AND c.cover_image <> '' AND NOT (octet_length(c.cover_image) < 70000 AND c.cover_image LIKE 'data:image/jpeg%'))`;
+const COVER_COLUMNS = `${HAS_COVER} AS has_cover, EXTRACT(EPOCH FROM COALESCE(c.updated_at, c.created_at))::bigint AS cover_stamp`;
+function listQuery(isRange, q, sort, offset, userId, holes) {
     const params = [isRange, userId || ''];
     let where = `(c.is_draft = false OR c.is_draft IS NULL) AND (c.is_hidden = false OR c.is_hidden IS NULL)
                  AND COALESCE(c.is_range, false) = $1`;
     if (q) {
         params.push('%' + String(q).slice(0, 60).replace(/[\\%_]/g, ch => '\\' + ch) + '%');
         where += ` AND (c.name ILIKE $${params.length} OR c.author ILIKE $${params.length} OR c.share_code ILIKE $${params.length})`;
+    }
+    const asked = HOLES_ASKED.exec(String(holes || ''));
+    if (asked) {
+        params.push(+asked[1], +(asked[2] || asked[1]));
+        where += ` AND COALESCE(NULLIF(c.hole_count, 0), 3) BETWEEN $${params.length - 1} AND $${params.length}`;   // an old row has no count: three holes, as the lists show it
     }
     const order = sort === 'top' ? `((COALESCE(rt.star_sum, 0) + 9) / (COALESCE(rt.rating_count, 0) + 3)) DESC, rt.rating_count DESC NULLS LAST, COALESCE(c.updated_at, c.created_at) DESC`
         : sort === 'popular' ? `COALESCE(c.play_count, 0) DESC, COALESCE(c.updated_at, c.created_at) DESC`
@@ -750,8 +764,9 @@ function listQuery(isRange, q, sort, offset, userId) {
     const sql = `
         SELECT c.share_code, c.name, c.author, c.likes, c.hole_count, c.total_par, c.play_count, c.owner_id, c.version, c.created_at,
                COALESCE(c.theme_data->>'mapSource', '') <> '' AS real_course,
-               CASE WHEN COALESCE(c.theme_data->>'mapSource', '') <> '' AND jsonb_typeof(c.holes) = 'array'
-                    THEN (SELECT jsonb_agg(jsonb_build_object('flag', h->'flag', 'tees', h->'tees')) FROM jsonb_array_elements(c.holes) h) END AS real_holes,
+               CASE WHEN NOT COALESCE(c.is_range, false) AND jsonb_typeof(c.holes) = 'array'
+                    THEN (SELECT jsonb_agg(jsonb_build_object('flag', h->'flag', 'tees', h->'tees') ORDER BY n) FROM jsonb_array_elements(c.holes) WITH ORDINALITY AS e(h, n)) END AS tee_holes,
+               ${COVER_COLUMNS},
                rt.rating_avg, COALESCE(rt.rating_count, 0) AS rating_count, mr.stars AS my_rating
         FROM courses c
         LEFT JOIN (SELECT share_code, AVG(stars)::float AS rating_avg, SUM(stars)::float AS star_sum, COUNT(*)::int AS rating_count
@@ -762,26 +777,45 @@ function listQuery(isRange, q, sort, offset, userId) {
         LIMIT $${params.length - 1} OFFSET $${params.length}`;
     return { sql: sql, params: params };
 }
-function listRow(r, userId) {
+function listRow(r, userId, isRange) {
     const out = hideOwner(r, userId);
     out.rating_avg = r.rating_avg === null || r.rating_avg === undefined ? null : Math.round(r.rating_avg * 10) / 10;
     out.rating_count = r.rating_count || 0;
     out.my_rating = r.my_rating || null;
-    if (r.real_course) out.tees = collectionsCore.teesOf(r.real_holes);   // the holes themselves are not for the list
-    delete out.real_holes;
+    if (!isRange) {
+        out.tees = collectionsCore.teesOf(r.tee_holes);
+        out.tee_lengths = collectionsCore.teeLengths(r.tee_holes);
+        out.cover = coverUrl(r);
+    }
+    delete out.tee_holes; delete out.has_cover; delete out.cover_stamp;
     return out;
 }
 async function listPublished(req, res, isRange) {
     try {
-        const lq = listQuery(isRange, req.query.q, req.query.sort, req.query.offset, req.userId);
+        const lq = listQuery(isRange, req.query.q, req.query.sort, req.query.offset, req.userId, req.query.holes);
         const result = await pool.query(lq.sql, lq.params);
-        res.json(result.rows.map(r => listRow(r, req.userId)));
+        res.json(result.rows.map(r => listRow(r, req.userId, isRange)));
     } catch(err) {
         console.error(err);
         res.status(500).json({ error: 'Database error' });
     }
 }
 app.get('/api/courses', requireDB, optionalAuth, (req, res) => listPublished(req, res, false));
+
+// A course's picture, as an image: it is saved as a data URL (the builder takes it when the course is published). Only the picture types a canvas
+// writes are sent, whatever the row holds: the text comes from the page that saved it, and an SVG could carry a script.
+app.get('/api/courses/:code/cover', requireDB, async (req, res) => {
+    try {
+        const row = (await pool.query(`SELECT cover_image FROM courses c WHERE share_code = $1 AND COALESCE(is_hidden, false) = false AND ${HAS_COVER}`, [req.params.code.toUpperCase()])).rows[0];
+        const m = row && /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(row.cover_image || '');
+        if (!m) return res.status(404).json({ error: 'No cover' });
+        res.set({ 'Content-Type': 'image/' + m[1], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=604800' });
+        res.send(Buffer.from(m[2], 'base64'));
+    } catch(err) {
+        console.error('Cover error:', err);
+        res.status(500).json({ error: 'Database error' });
+    }
+});
 
 // A course's (or range's) rating: the average, how many, the caller's own stars, and whether it is the caller's own (which they cannot rate)
 async function ratingOf(code, userId) {
@@ -1445,7 +1479,15 @@ app.get('/api/collections', requireDB, optionalAuth, async (req, res) => {
         }
         query += ' ORDER BY created_at DESC LIMIT 50';
         const result = await pool.query(query, params);
-        res.json(result.rows.map(r => hideOwner(r, req.userId)));
+        // cover: the picture of the first of its plates that has one (a collection takes none of its own)
+        const codesOf = r => { let p = r.plates; if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = []; } } return (Array.isArray(p) ? p : []).map(collectionsCore.plateCode).filter(Boolean); };
+        const covers = {};
+        const codes = Array.from(new Set(result.rows.flatMap(codesOf)));
+        if (codes.length > 0) {
+            const cr = await pool.query(`SELECT c.share_code, ${COVER_COLUMNS} FROM courses c WHERE c.share_code = ANY($1) AND COALESCE(c.is_hidden, false) = false`, [codes]);
+            cr.rows.forEach(r => { covers[String(r.share_code).toUpperCase()] = coverUrl(r); });
+        }
+        res.json(result.rows.map(r => Object.assign(hideOwner(r, req.userId), { cover: codesOf(r).map(c => covers[c]).find(Boolean) || null })));
     } catch(err) {
         console.error('Collections list error:', err);
         res.status(500).json({ error: 'Database error' });
