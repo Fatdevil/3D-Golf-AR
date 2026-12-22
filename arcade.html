@@ -4581,13 +4581,15 @@
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=3"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
-<script src="balloon-core.js?v=3"></script>   <!-- Ballongjakt: the rules -->
+<script src="minigame-shell.js?v=4"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
 <script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
-<script src="balloon-play.js?v=6"></script>   <!-- Ballongjakt on the practice range (?game=balloons) -->
-<script src="paint-core.js?v=2"></script>   <!-- Färgkriget: the rules -->
-<script src="paint-play.js?v=2"></script>   <!-- Färgkriget on the practice range (?game=paint) -->
+<script src="balloon-play.js?v=7"></script>   <!-- Ballongjakt on the practice range (?game=balloons) -->
+<script src="paint-core.js?v=3"></script>   <!-- Färgkriget: the rules -->
+<script src="paint-play.js?v=3"></script>   <!-- Färgkriget on the practice range (?game=paint) -->
+<script src="pin-core.js?v=1"></script>   <!-- Närmast flaggan: the rules -->
+<script src="pin-play.js?v=1"></script>   <!-- Närmast flaggan on the practice range (?game=pin) -->
 <script src="arcade-range-template.js?v=1"></script>
 <script src="arcade-flight-cam.js?v=2"></script>
 <script src="arcade-relief.js?v=4"></script>
@@ -12875,7 +12877,7 @@
             clubPath: data.clubPathDeg, faceToPath: data.faceToPathDeg, aoa: data.clubAoADeg,
             device: data.deviceId || null, estimated: data.quality && data.quality.estimated.length ? data.quality.estimated.slice() : undefined,
             raw: data.raw || undefined, ref: data.lmRef || undefined,
-            // a mini game shot (minigame-shell.js: Ballongjakt, Färgkriget): the turn it was hit for, so that its landing counts once and for that turn only
+            // a mini game shot (minigame-shell.js: Ballongjakt, Färgkriget, Närmast flaggan): the turn it was hit for, so that its landing counts once and for that turn only
             minigame: (window.MiniGameShell && window.MiniGameShell.token) ? window.MiniGameShell.token() : null
         } : null;
 

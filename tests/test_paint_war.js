@@ -85,7 +85,11 @@ r = P.applyShot(s, tok, { along: 20, across: 0 });
 check('samma token igen ger inget', P.applyShot(r.state, tok, { along: 10, across: 0 }) === null);
 check('utan landning inget, turen står kvar', P.applyShot(s, tok, null) === null && s.taken === 0);
 check('ett slag från en annan runda räknas inte', P.applyShot(s, 'p1:0', { along: 20, across: 0 }) === null);
-check('högst två spelare, okänd nivå blir nära', P.newRound('x', 5, 'p5').players.length === 2 && P.newRound('x', 1, 'p6').level === 'near');
+s = P.newRound('near', 4, 'p9', 3);
+check('fyra spelare: den fjärde börjar när den ska, sedan ettan, och alla får fem slag', (() => {
+  const order = []; while (!s.done) { r = shot(s, { along: 20, across: 0 }); order.push(r.result.player); s = r.state; }
+  return order.slice(0, 5).join() === '3,0,1,2,3' && s.players.every(p => p.shots.length === 5) && P.standings(s).order.length === 4; })());
+check('högst fyra spelare, okänd nivå blir nära', P.newRound('x', 5, 'p5').players.length === 4 && P.newRound('x', 1, 'p6').level === 'near');
 
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

@@ -23,7 +23,7 @@
     };
     const LEVEL_KEYS = ['near', 'middle', 'far'];
     const SHOTS_PER_PLAYER = 5;
-    const MAX_PLAYERS = 2;
+    const MAX_PLAYERS = 4;
     // alone: one, two, three stars at this much of the field. Five whole splashes side by side are 54, 48 and 45 % of the near, middle and
     // far field: each field has its own limits, at about the same share of what can be reached (28, 52 and 74 %)
     const STAR_PCT = { near: [15, 28, 40], middle: [13, 25, 36], far: [12, 23, 33] };
@@ -51,8 +51,8 @@
     }
     function onField(f, land) { return land.along >= f.along0 && land.along <= f.along1 && land.across >= f.across0 && land.across <= f.across1; }
 
-    // A new round on one field for 1-2 players. first: the slot that hits first (the last shot cannot be painted over, so a rematch lets
-    // the other player begin)
+    // A new round on one field for 1-4 players. first: the slot that hits first (the last shot cannot be painted over, so a rematch lets
+    // the next player begin)
     function newRound(level, players, id, first) {
         const f = field(LEVELS[level] ? level : 'near');
         const n = Math.max(1, Math.min(MAX_PLAYERS, Math.floor(players) || 1));
@@ -60,7 +60,7 @@
         for (let i = 0; i < n; i++) list.push({ slot: i, shots: [] });
         const grid = [];
         for (let k = 0; k < f.nA * f.nC; k++) grid.push(-1);
-        return { id: String(id || ('p' + Date.now().toString(36))), level: f.level, players: list, grid: grid, shotsPerPlayer: SHOTS_PER_PLAYER, first: first === 1 && n > 1 ? 1 : 0, taken: 0, done: false };
+        return { id: String(id || ('p' + Date.now().toString(36))), level: f.level, players: list, grid: grid, shotsPerPlayer: SHOTS_PER_PLAYER, first: Math.max(0, Math.floor(first) || 0) % n, taken: 0, done: false };
     }
     function turn(state) { return !state || state.done ? null : (state.taken + (state.first || 0)) % state.players.length; }
     function token(state) { return !state || state.done ? null : state.id + ':' + state.taken; }
@@ -73,8 +73,8 @@
     }
     function stars(pct, level) { return (STAR_PCT[level] || STAR_PCT.near).filter(function (p) { return pct >= p; }).length; }
 
-    // Where a splash of the player up gives the most: free squares count whole, the other player's half (so the field fills up before the
-    // two paint over each other), their own nothing. The nearest to the middle of the field when several are as good: the first shot's is
+    // Where a splash of the player up gives the most: free squares count whole, another player's half (so the field fills up before the
+    // players paint over each other), their own nothing. The nearest to the middle of the field when several are as good: the first shot's is
     // the middle. The aim of each turn: always the middle, a straight player painted the same splash five times.
     function bestSpot(state) {
         const pi = turn(state);

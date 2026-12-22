@@ -13,11 +13,11 @@
     const C = root.PaintCore, S = root.MiniGameShell;
     if (!C || !S) return;
     const TXT = {
-        sv: { title: 'Färgkriget', intro: 'Måla planen i din färg. Där bollen landar blir det en färgklick, och du kan måla över den andras. Flest rutor vinner.',
+        sv: { title: 'Färgkriget', intro: 'Måla planen i din färg. Där bollen landar blir det en färgklick, och du kan måla över de andras. Flest rutor vinner.',
               introOne: 'Måla planen i din färg. Där bollen landar blir det en färgklick. Hur mycket hinner du måla på fem slag?',
               field: 'Planen', level: { near: 'Nära', middle: 'Mellan', far: 'Långt' }, painted: '+{n} m² 🎨', took: '+{n} m², tog {k}! 🎨', same: 'Redan din färg',
               outside: 'Utanför planen 🙈', of: 'av planen', confirmQuit: 'Avsluta Färgkriget?', next: 'nästa stjärna vid {p} %' },
-        en: { title: 'Paint War', intro: 'Paint the field in your colour. Where the ball lands it splashes, and you can paint over the other player. Most squares wins.',
+        en: { title: 'Paint War', intro: 'Paint the field in your colour. Where the ball lands it splashes, and you can paint over the others. Most squares wins.',
               introOne: 'Paint the field in your colour. Where the ball lands it splashes. How much can you paint in five shots?',
               field: 'The field', level: { near: 'Near', middle: 'Middle', far: 'Far' }, painted: '+{n} m² 🎨', took: '+{n} m², took {k}! 🎨', same: 'Already your colour',
               outside: 'Off the field 🙈', of: 'of the field', confirmQuit: 'Quit Paint War?', next: 'next star at {p}%' }
@@ -26,7 +26,7 @@
     const PX = 8;   // canvas pixels per square
     function L() { return TXT[S.lang()]; }
 
-    let state = null, setup = S.loadSetup('paint', C.LEVEL_KEYS), first = 0, best = null, shown = null, tee = null, group = null, fieldMesh = null, canvas = null, tex = null, fx = [], raf = 0;
+    let state = null, setup = S.loadSetup('paint', C.LEVEL_KEYS), first = 0, best = null, shown = null, tee = null, group = null, fieldMesh = null, canvas = null, tex = null;
 
     const api = { TXT: TXT };
     api.on = function () { return S.GAME === 'paint'; };
@@ -82,32 +82,6 @@
         }
         if (tex) tex.needsUpdate = true;
     }
-    function loop() {
-        if (raf) return;
-        const tick = function (now) {
-            raf = 0;
-            if (!group) return;
-            fx = fx.filter(function (e) {
-                const k = (now - e.t0) / e.ms;
-                if (k >= 1) { S.discard(e.obj); return false; }
-                e.step(k);
-                return true;
-            });
-            if (fx.length) raf = requestAnimationFrame(tick);
-        };
-        raf = requestAnimationFrame(tick);
-    }
-    // where the ball came down: a ring in the player's colour that grows to the splash's size and fades
-    function splashRing(x, z, color, r) {
-        const THREE = root.THREE;
-        if (!group || !THREE) return;
-        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, depthWrite: false, side: THREE.DoubleSide });
-        const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 48), mat);
-        ring.rotation.x = -Math.PI / 2; ring.position.set(x, S.groundY(x, z, tee.y) + 0.15, z); ring.renderOrder = 4;
-        group.add(ring);
-        fx.push({ obj: ring, t0: performance.now(), ms: 1100, step: function (k) { const s = r * (0.3 + 0.7 * Math.sqrt(k)); ring.scale.set(s, s, s); mat.opacity = 1 - k; } });
-        loop();
-    }
 
     // ---- the cards and the bar --------------------------------------------------------------------------
     function setupCard() {
@@ -122,7 +96,7 @@
             sub: one ? '⭐'.repeat(st.stars) + '☆'.repeat(3 - st.stars) + (st.stars < 3 ? ' · ' + fill(t.next, { p: C.STAR_PCT[state.level][st.stars] }) : '') +
                 (best ? ' · ' + fill(best.isNew ? S.t().newRecord : S.t().record, { v: best.best + ' %' }) : '') : null,
             rows: st.order.map(function (i) { const c = st.coverage[i]; return { color: PCOL[i], name: pname(i), sub: t.level[state.level], value: '🎨 ' + c.pct + ' %', valueSub: c.cells + ' m² ' + t.of }; }),
-            onAgain: function () { first = 1 - first; start(); },   // a rematch: the other player begins (the last shot cannot be painted over)
+            onAgain: function () { first = (first + 1) % setup.count; start(); },   // a rematch: the next player begins (the last shot cannot be painted over)
             onChange: function () { state = null; clearField(); bar(); setupCard(); }
         });
     }
@@ -156,7 +130,7 @@
         bar();
         if (typeof root.placeRangeBall === 'function') try { root.placeRangeBall(true); } catch (e) { /* not ready */ }
         aimAtField();
-        if (state.players.length > 1) S.word(fill(S.t().upNext, { p: pname(C.turn(state)) }), PCOL[C.turn(state)], 1400);
+        if (state.players.length > 1) S.word(S.upNext(C.turn(state)), PCOL[C.turn(state)], 1400);
     }
     // A finished shot (handed on by minigame-shell.js when the ball has stopped): exactly one result per shot, by its token; a shot with no
     // token, another turn's token or no landing gives none, and the turn stays. Returns the result, or null.
@@ -175,7 +149,7 @@
         setTimeout(function () {
             if (!state || state.id !== roundId || state.taken !== shotNo) return;
             if (state.done) { resultCard(); if (state.grid.some(function (o) { return o >= 0; })) S.cheer(); return; }
-            if (state.players.length > 1) S.word(fill(S.t().upNext, { p: pname(res.next) }), PCOL[res.next], 1400);
+            if (state.players.length > 1) S.word(S.upNext(res.next), PCOL[res.next], 1400);
         }, 1200);
         return res;
     };
@@ -195,7 +169,7 @@
     function show(r, out) {
         const t = L(), res = r.result, col = PCOL[res.player];
         draw(r.state.grid);
-        splashRing(out.landX, out.landZ, res.outside ? '#94a3b8' : col, C.field(state.level).r);
+        S.splashRing(group, out.landX, out.landZ, tee.y, res.outside ? '#94a3b8' : col, C.field(state.level).r);
         if (res.outside) S.word(t.outside, '#e2e8f0', 1300);
         else if (res.gained === 0) S.word(t.same, '#e2e8f0', 1200);
         else if (res.stolen > 0 && state.players.length > 1) S.word(fill(t.took, { n: res.gained, k: res.stolen }), col);

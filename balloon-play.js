@@ -229,7 +229,7 @@
             // the measurement log (launch monitor shots), for the grown-up checking the game against the launch monitor's own numbers
             extra: (state.players.some(function (p) { return p.level === 'custom'; }) ? [{ act: 'map', label: t.toMap }] : [])
                 .concat(logged ? [{ act: 'log', label: fill(t.log, { n: logged }) }, { act: 'clearlog', label: t.clearLog }] : []),
-            onAgain: function () { first = 1 - first; start(); },   // a rematch: the other player begins
+            onAgain: function () { first = (first + 1) % setup.count; start(); },   // a rematch: the next player begins
             onChange: function () { state = null; fromEditor = false; clearMeshes(); bar(); setupCard(); },
             onAct: function (act) {
                 if (act === 'map') openEditor();
@@ -291,7 +291,7 @@
         bar();
         if (typeof root.placeRangeBall === 'function') try { root.placeRangeBall(true); } catch (e) { /* not ready */ }
         aimAtBalloon();
-        if (state.players.length > 1) S.word(fill(S.t().upNext, { p: pname(C.turn(state)) }), PCOL[C.turn(state)], 1400);
+        if (state.players.length > 1) S.word(S.upNext(C.turn(state)), PCOL[C.turn(state)], 1400);
     }
     // A finished shot (handed on by minigame-shell.js when the ball has stopped on the range): tok the token it was started with, out the
     // flight's result (landX/landZ: where it first came down, scene coordinates), input the shot's launch values. Exactly one result per shot:
@@ -318,7 +318,7 @@
             if (!state || state.id !== roundId || state.taken !== shotNo) return;   // another shot since: its own words
             if (state.done) { resultCard(); if (state.players.some(function (p) { return p.stars > 0; })) S.cheer(); return; }
             if (res.newWave) S.word(L().wave, '#facc15', 1500);
-            else if (state.players.length > 1) S.word(fill(S.t().upNext, { p: pname(res.next) }), PCOL[res.next], 1400);
+            else if (state.players.length > 1) S.word(S.upNext(res.next), PCOL[res.next], 1400);
         }, res.hit !== null ? 1300 : 900);
         return res;
     };

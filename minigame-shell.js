@@ -1,5 +1,6 @@
 // ================================================================
-//  MINI GAME SHELL (window.MiniGameShell) — what the kids' mini games on the practice range share: the start card (players, a level each,
+//  MINI GAME SHELL (window.MiniGameShell) — what the kids' mini games on the practice range share: the start card (one to four players and
+//  their names, a level each,
 //  the swing or the launch monitor), the bar with whose turn it is, the big word after a shot, the result card, waiting for the range,
 //  putting the range's own panels away, and the hand-over of each range shot from arcade.html to the game that is on.
 //
@@ -8,33 +9,51 @@
 //  turn when a shot starts (token()) and hands it the shot when the ball has stopped (landed(token, result, input)); the game's own rules
 //  decide what the shot did. The moment the ball first comes down it calls touched(token, result), so that the pop or the splash is seen
 //  there and then, while the camera is at the landing (the turn itself moves on when the ball has stopped). A tap on the picture is offered
-//  to the game first (pick(raycaster)): a tap on a balloon aims at it. The games: Ballongjakt (balloon-play.js), Färgkriget (paint-play.js).
+//  to the game first (pick(raycaster)): a tap on a balloon aims at it. The games: Ballongjakt (balloon-play.js), Färgkriget (paint-play.js), Närmast
+//  flaggan (pin-play.js).
 // ================================================================
 (function (root) {
     'use strict';
     if (typeof document === 'undefined') return;
     const GAME = (function () { try { return new URLSearchParams(root.location.search).get('game') || null; } catch (e) { return null; } })();
     const TXT = {
-        sv: { players: 'Spelare', one: '1 spelare', two: '2 spelare', player: 'Spelare {n}', input: 'Slå med', swing: 'Svingen', lm: 'Launch monitor',
+        sv: { players: 'Antal spelare', name: 'Namn på spelare {n}', names: 'Namn (om ni vill)', level: 'Nivå', player: 'Spelare {n}', input: 'Slå med', swing: 'Svingen', lm: 'Launch monitor',
               lmOn: 'ansluten', lmOff: 'inte ansluten', start: 'Starta', again: 'Spela igen', change: 'Ändra', hub: 'Till menyn', quit: 'Avsluta',
               pressStart: 'Tryck Starta först', pressAgain: 'Tryck Spela igen först', upNext: '{p}:s tur!', shot: 'slag {i}/{n}', record: 'Rekord: {v}', newRecord: 'Nytt rekord: {v}! 🎉', wins: '{p} vinner! 🏆', draw: 'Oavgjort!', over: 'Färdigt!' },
-        en: { players: 'Players', one: '1 player', two: '2 players', player: 'Player {n}', input: 'Hit with', swing: 'The swing', lm: 'Launch monitor',
+        en: { players: 'Number of players', name: 'Name of player {n}', names: 'Names (if you like)', level: 'Level', player: 'Player {n}', input: 'Hit with', swing: 'The swing', lm: 'Launch monitor',
               lmOn: 'connected', lmOff: 'not connected', start: 'Start', again: 'Play again', change: 'Change', hub: 'Menu', quit: 'Quit',
               pressStart: 'Press Start first', pressAgain: 'Press Play again first', upNext: '{p}, your turn!', shot: 'shot {i}/{n}', record: 'Best: {v}', newRecord: 'New best: {v}! 🎉', wins: '{p} wins! 🏆', draw: 'It\'s a draw!', over: 'Done!' }
     };
     const YD = 1.09361;
-    const PCOL = ['#38bdf8', '#f472b6'];
+    // the players' colours: told apart from each other and from the grass, also by the colour blind
+    const PCOL = ['#38bdf8', '#f472b6', '#fde047', '#8b5cf6'], MAX = PCOL.length, NAME_MAX = 12;
     const games = {};
     let ready = false, ui = {}, current = null;
 
     const S = { GAME: GAME, TXT: TXT, PCOL: PCOL, YD: YD };
+    // a player's colour as text: the violet is too dark to read on the dark cards, a lighter one there
+    S.ink = function (c) { return c === '#8b5cf6' ? '#b79dfb' : c; };
     S.lang = function () { return (root.getGolfLanguage && root.getGolfLanguage() === 'en') ? 'en' : 'sv'; };
     S.t = function () { return TXT[S.lang()]; };
     S.esc = function (s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     S.fill = function (s, o) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return o[k] !== undefined ? o[k] : m; }); };
     S.dist = function (m) { return root.useMeters === false ? Math.round(m * YD) + ' yd' : Math.round(m) + ' m'; };
     S.span = function (a, b) { return root.useMeters === false ? Math.round(a * YD) + '–' + Math.round(b * YD) + ' yd' : Math.round(a) + '–' + Math.round(b) + ' m'; };
-    S.pname = function (i) { return S.fill(S.t().player, { n: i + 1 }); };
+    // the players' names, kept on this device; a player without one is Player 1, 2 ...
+    const NAMES_KEY = 'golf_minigame_names_v1';
+    let names = null;
+    function name(i) {
+        if (!names) names = Object.assign({}, readStore(NAMES_KEY));
+        return typeof names[i] === 'string' ? names[i].trim().slice(0, NAME_MAX) : '';
+    }
+    S.setName = function (i, v) { name(i); names[i] = String(v || '').slice(0, NAME_MAX); writeStore(NAMES_KEY, names); };
+    S.pname = function (i) { return name(i) || S.fill(S.t().player, { n: i + 1 }); };
+    // whose turn it is, in words: Annas tur!, Lukas tur! (a Swedish name in s, x or z takes no s), Spelare 1:s tur!
+    S.upNext = function (i) {
+        const n = name(i);
+        if (S.lang() === 'sv' && n) return n + (/[sxz]$/i.test(n) ? '' : 's') + ' tur!';
+        return S.fill(S.t().upNext, { p: S.pname(i) });
+    };
     S.sceneRef = function () { try { return typeof scene !== 'undefined' ? scene : null; } catch (e) { return null; } };   // arcade.html's scene (a top-level let)
     S.groundY = function (x, z, fb) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return s && typeof s.z === 'number' ? s.z : fb; };
     S.inputMode = function () { return root.SwingEngine && root.SwingEngine.getInputMode ? root.SwingEngine.getInputMode() : null; };
@@ -57,9 +76,9 @@
     // the start card as it was last played ({ count, levels }), or the first-time one; keys: the levels the game has
     S.loadSetup = function (id, keys) {
         const o = readStore(SETUP_KEY)[id] || {}, l = Array.isArray(o.levels) ? o.levels : [];
-        return { count: o.count === 2 ? 2 : 1, levels: [0, 1].map(function (i) { return keys.indexOf(l[i]) >= 0 ? l[i] : keys[0]; }) };
+        return { count: Math.max(1, Math.min(MAX, Math.floor(o.count) || 1)), levels: PCOL.map(function (c, i) { return keys.indexOf(l[i]) >= 0 ? l[i] : keys[0]; }) };
     };
-    S.saveSetup = function (id, setup) { const o = readStore(SETUP_KEY); o[id] = { count: setup.count, levels: setup.levels.slice(0, 2) }; writeStore(SETUP_KEY, o); };
+    S.saveSetup = function (id, setup) { const o = readStore(SETUP_KEY); o[id] = { count: setup.count, levels: setup.levels.slice(0, MAX) }; writeStore(SETUP_KEY, o); };
     // a finished round alone: { best, isNew } (isNew only when an earlier result was beaten), and the best kept
     S.record = function (key, value) {
         const o = readStore(BEST_KEY), prev = typeof o[key] === 'number' ? o[key] : null;
@@ -106,6 +125,22 @@
             if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
         });
     };
+    // where a ball came down: a ring that grows to r metres and fades
+    S.splashRing = function (group, x, z, fb, color, r) {
+        const THREE = root.THREE;
+        if (!group || !THREE) return;
+        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 48), mat), t0 = performance.now();
+        ring.rotation.x = -Math.PI / 2; ring.position.set(x, S.groundY(x, z, fb) + 0.15, z); ring.renderOrder = 4;
+        group.add(ring);
+        const tick = function (now) {
+            const k = Math.max(0, now - t0) / 1100, s = r * (0.3 + 0.7 * Math.sqrt(k));
+            if (k >= 1 || !ring.parent) { S.discard(ring); return; }
+            ring.scale.set(s, s, s); mat.opacity = 1 - k;
+            requestAnimationFrame(tick);
+        };
+        tick(t0);
+    };
     S.cheer = function () { if (root.AudioEngine && root.AudioEngine.playHoled) try { root.AudioEngine.playHoled(); } catch (e) { /* no sound */ } };
 
     // ---- the screen ----------------------------------------------------------------------------------
@@ -131,7 +166,8 @@
             '#mg-bar .mg-chip { font-weight: 800; font-size: 14px; border-radius: 999px; padding: 4px 10px; background: #1e293b; white-space: nowrap; border: 2px solid transparent; }',
             '#mg-bar .mg-chip.up { border-color: currentColor; }',
             '#mg-bar .mg-quit { flex: none; min-width: 44px; min-height: 44px; border: none; border-radius: 999px; background: #334155; color: #e2e8f0; font-size: 16px; cursor: pointer; }',
-            '@media (max-width: 600px) { #mg-bar { left: 12px; transform: none; max-width: calc(100vw - 80px); padding-left: 10px; gap: 6px; } #mg-bar .mg-turn { font-size: 14px; line-height: 1.2; } #mg-bar .mg-shot { display: block; margin-left: 0; font-size: 12px; } #mg-bar .mg-chip { font-size: 13px; padding: 3px 8px; } }',
+            '@media (max-width: 600px) { #mg-bar { left: 12px; transform: none; max-width: calc(100vw - 80px); padding-left: 10px; gap: 6px; } #mg-bar .mg-turn { font-size: 14px; line-height: 1.2; } #mg-bar .mg-shot { display: block; margin-left: 0; font-size: 12px; } #mg-bar .mg-chip { font-size: 13px; padding: 3px 8px; }',
+            '  #mg-bar.many { flex-wrap: wrap; border-radius: 22px; row-gap: 4px; } #mg-bar.many .mg-turn { flex: 1; } #mg-bar.many .mg-score { order: 3; flex: 1 0 100%; padding-bottom: 4px; } }',
             '#mg-word { position: fixed; top: 24%; left: 50%; transform: translate(-50%, -50%) scale(0.8); z-index: 100055; width: max-content; max-width: 92vw; line-height: 1.15; pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s;',
             '  font-family: Inter, system-ui, sans-serif; font-weight: 900; font-size: clamp(30px, 7.5vw, 64px); color: #fff; text-shadow: 0 2px 3px rgba(0,0,0,0.6), 0 4px 18px rgba(0,0,0,0.55); text-align: center; }',
             '#mg-word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }',
@@ -152,11 +188,16 @@
             '#mg-card .mg-row { display: flex; gap: 8px; margin-bottom: 10px; }',
             '#mg-card .mg-lbl { text-align: left; font-weight: 800; font-size: 13px; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .5px; }',
             '#mg-card button { flex: 1; min-height: 52px; border: 2px solid #334155; border-radius: 14px; background: #1e293b; color: #e2e8f0; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }',
+            '#mg-card input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; border: 2px solid #334155; border-radius: 12px; background: #020617; color: #f8fafc; font: 700 16px Inter, system-ui, sans-serif; padding: 0 12px; }',
+            '#mg-card input::placeholder { color: #94a3b8; opacity: 1; }',
+            '#mg-card input:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }',
+            '#mg-card .mg-names { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }',
+            '#mg-card .mg-who { margin: 14px 0 6px; }',
             '#mg-card button.sel { background: #e2e8f0; color: #0f172a; border-color: #e2e8f0; }',
             '#mg-card button small { display: block; font-size: 11px; font-weight: 600; opacity: .75; }',
             '#mg-card button.go { background: #22c55e; border-color: #22c55e; color: #052e16; font-size: 20px; margin-top: 8px; }',
             '#mg-card .mg-res { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #1e293b; margin-bottom: 8px; font-weight: 800; font-size: 18px; text-align: left; }',
-            '#mg-card .mg-res span { font-weight: 600; font-size: 13px; color: #94a3b8; }',
+            '#mg-card .mg-res span { display: block; font-weight: 600; font-size: 13px; color: #94a3b8; }',
             '#mg-card .mg-res > div:last-child { text-align: right; }',
             '#mg-next { min-height: 44px; padding: 0 12px; background: rgba(40,40,40,0.9); color: #fff; border: 1px solid #777; border-radius: 8px; font: 700 13px Inter, system-ui, sans-serif; cursor: pointer; }',
             '#mg-card .mg-small button { min-height: 40px; font-size: 13px; font-weight: 700; color: #94a3b8; }'
@@ -172,6 +213,8 @@
             el = document.createElement('div');
             el.id = 'mg-card'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
             guard(el);
+            el.addEventListener('input', function (e) { if (e.target.dataset.name !== undefined) S.setName(Number(e.target.dataset.name), e.target.value); });
+            el.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.dataset.name !== undefined) e.target.blur(); });   // the phone's keyboard goes away
             el.addEventListener('click', function (e) { const b = e.target.closest('button'); if (b && ui.onCard) ui.onCard(b.dataset); });
             document.body.appendChild(el);
         }
@@ -184,8 +227,8 @@
         const h = el.querySelector('h2'); if (h) el.setAttribute('aria-label', h.textContent);
         el.querySelectorAll('[data-n], [data-level], [data-input]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('sel') ? 'true' : 'false'); });
         const body = el.querySelector('.mg-body'); if (body) body.scrollTop = top;
-        const same = at && Array.prototype.filter.call(el.querySelectorAll('button'), function (b) {
-            return ['n', 'p', 'level', 'input', 'act'].every(function (k) { return b.dataset[k] === at[k]; });
+        const same = at && Array.prototype.filter.call(el.querySelectorAll('button, input'), function (b) {
+            return ['n', 'p', 'level', 'input', 'act', 'name'].every(function (k) { return b.dataset[k] === at[k]; });
         })[0];
         const first = same || el.querySelector('button.go') || el.querySelector('button');
         if (first) try { first.focus({ preventScroll: true }); } catch (err) { /* old browser */ }
@@ -195,17 +238,23 @@
 
     function toHub() { root.location.href = 'arcade_hub.html'; }
 
-    // The start card: the game's title and words, one or two players, a level each (levels: [{ key, label, sub }]) or one for everyone
-    // (shared), the swing or the launch monitor (with whether its bridge is connected), and Start. setup ({ count, levels: [key, key] }) is the game's own and is changed here.
+    // The start card: the game's title and words, one to four players with their names, a level each (levels: [{ key, label, sub }]) or one for everyone
+    // (shared), the swing or the launch monitor (with whether its bridge is connected), and Start. setup ({ count, levels: [a key per player] }) is the game's own and is changed here.
     S.setupCard = function (o) {
         const t = S.t(), e = S.esc, setup = o.setup;
         let h = '<div class="mg-body"><h2>' + o.icon + ' ' + e(o.title) + '</h2><p>' + e(typeof o.intro === 'function' ? o.intro(setup) : o.intro) + '</p>';   // intro may follow the number of players
         h += '<div class="mg-lbl">' + e(t.players) + '</div><div class="mg-row">' +
-             '<button data-n="1" class="' + (setup.count === 1 ? 'sel' : '') + '">' + e(t.one) + '</button>' +
-             '<button data-n="2" class="' + (setup.count === 2 ? 'sel' : '') + '">' + e(t.two) + '</button></div>';
+             PCOL.map(function (c, i) { return '<button data-n="' + (i + 1) + '" class="' + (setup.count === i + 1 ? 'sel' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
+        const field = function (i) {
+            return '<input type="text" data-name="' + i + '" maxlength="' + NAME_MAX + '" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" style="border-color:' + PCOL[i] + '" aria-label="' + e(S.fill(t.name, { n: i + 1 })) +
+                '" placeholder="' + e(S.fill(t.player, { n: i + 1 })) + '" value="' + e(name(i)) + '">';
+        };
+        const many = setup.count > 1;
+        if (many) h += '<div class="mg-lbl">' + e(t.names) + '</div>';
+        if (many && o.shared) { h += '<div class="mg-names">'; for (let i = 0; i < setup.count; i++) h += field(i); h += '</div>'; }
         // a level each, or (o.shared: one field for everyone) one level for the round under o.sharedLabel
         for (let i = 0; i < (o.shared ? 1 : setup.count); i++) {
-            h += '<div class="mg-lbl"' + (o.shared ? '' : ' style="color:' + PCOL[i] + '"') + '>' + e(o.shared ? o.sharedLabel : S.pname(i)) + '</div><div class="mg-row">';
+            h += (many && !o.shared ? '<div class="mg-who">' + field(i) + '</div>' : '<div class="mg-lbl">' + e(o.shared ? o.sharedLabel : t.level) + '</div>') + '<div class="mg-row">';
             o.levels.forEach(function (l) {
                 h += '<button data-p="' + i + '" data-level="' + l.key + '" class="' + (setup.levels[i] === l.key ? 'sel' : '') + '">' + e(l.label) + '<small>' + e(l.sub) + '</small></button>';
             });
@@ -237,7 +286,7 @@
         const t = S.t(), e = S.esc;
         let h = '<div class="mg-body"><h2>' + e(o.title) + '</h2>' + (o.sub ? '<p>' + e(o.sub) + '</p>' : '<p></p>');
         o.rows.forEach(function (r) {
-            h += '<div class="mg-res" style="color:' + r.color + '"><div>' + e(r.name) + (r.sub ? ' <span>' + e(r.sub) + '</span>' : '') + '</div><div>' + e(r.value) + (r.valueSub ? ' <span>' + e(r.valueSub) + '</span>' : '') + '</div></div>';
+            h += '<div class="mg-res" style="color:' + S.ink(r.color) + '"><div>' + e(r.name) + (r.sub ? ' <span>' + e(r.sub) + '</span>' : '') + '</div><div>' + e(r.value) + (r.valueSub ? ' <span>' + e(r.valueSub) + '</span>' : '') + '</div></div>';
         });
         h += '</div><div class="mg-foot"><div class="mg-row"><button class="go" data-act="again">' + e(t.again) + '</button></div>' +
              '<div class="mg-row"><button data-act="change">' + e(t.change) + '</button><button data-act="hub">' + e(t.hub) + '</button></div>';
@@ -266,11 +315,12 @@
         }
         const t = S.t(), e = S.esc;
         ui.onQuit = o.onQuit; ui.quitText = o.quitText;
+        el.classList.toggle('many', o.chips.length > 2);
         el.querySelector('.mg-quit').setAttribute('aria-label', t.quit);
         el.querySelector('.mg-turn').innerHTML = '<span>' + e(o.turn) + '</span> <span class="mg-shot">' + e(o.shot) + '</span>';
-        el.querySelector('.mg-turn').style.color = o.color || '#f8fafc';
+        el.querySelector('.mg-turn').style.color = S.ink(o.color || '#f8fafc');
         el.querySelector('.mg-score').innerHTML = o.chips.map(function (c) {
-            return '<span class="mg-chip' + (c.up ? ' up' : '') + '" style="color:' + c.color + '">' + e(c.text) + '</span>';
+            return '<span class="mg-chip' + (c.up ? ' up' : '') + '" style="color:' + S.ink(c.color) + '">' + e(c.text) + '</span>';
         }).join('') + (S.inputMode() === 'LM' ? '<span class="mg-chip mg-lm" title="' + e(t.lm + ': ' + (S.lmUp() ? t.lmOn : t.lmOff)) + '" style="color:' + (S.lmUp() ? '#4ade80' : '#f87171') + '">📡</span>' : '');
         el.style.display = 'flex';
     };
@@ -293,7 +343,7 @@
     S.word = function (text, color, ms) {
         let el = document.getElementById('mg-word');
         if (!el) { el = document.createElement('div'); el.id = 'mg-word'; el.setAttribute('aria-live', 'assertive'); document.body.appendChild(el); }
-        el.textContent = text; el.style.color = color || '#fff';
+        el.textContent = text; el.style.color = S.ink(color || '#fff');
         el.classList.toggle('on-card', !!ui.card);
         el.classList.add('show');
         clearTimeout(ui.wordTimer);

@@ -373,7 +373,7 @@ body {
    <div class="tm-modal-content">
       <button class="tm-close" onclick="closeModal('modal-games')">&times;</button>
       <h2 style="font-size:32px; font-weight:900; margin-top:0;" data-i18n="hub_games_title">Games</h2>
-      <p style="color:#94a3b8; margin-bottom:20px;" data-i18n="hub_games_pick">Mini games for one or two players, with the swing or a launch monitor.</p>
+      <p style="color:#94a3b8; margin-bottom:20px;" data-i18n="hub_games_pick">Mini games for one to four players, with the swing or a launch monitor.</p>
       <div class="practice-card" role="button" tabindex="0" onclick="playBalloonHunt()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();playBalloonHunt();}">
          <div class="practice-card-icon" aria-hidden="true">🎈</div>
          <div class="practice-card-text">
@@ -386,7 +386,15 @@ body {
          <div class="practice-card-icon" aria-hidden="true">🎨</div>
          <div class="practice-card-text">
             <div class="practice-card-title" data-i18n="hub_paint_title">Paint War</div>
-            <div class="practice-card-sub" data-i18n="hub_paint_desc">Paint the field in your colour and take squares from the other player. Most squares wins.</div>
+            <div class="practice-card-sub" data-i18n="hub_paint_desc">Paint the field in your colour and take squares from the others. Most squares wins.</div>
+         </div>
+         <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
+      </div>
+      <div class="practice-card" role="button" tabindex="0" onclick="playPinGame()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();playPinGame();}">
+         <div class="practice-card-icon" aria-hidden="true">🚩</div>
+         <div class="practice-card-text">
+            <div class="practice-card-title" data-i18n="hub_pin_title">Closest to the Pin</div>
+            <div class="practice-card-sub" data-i18n="hub_pin_desc">Five flags, one shot each at every flag. The rings give points, and the nearest gets more.</div>
          </div>
          <div class="practice-card-go" data-i18n="hub_go_play">Play ▶</div>
       </div>
@@ -476,6 +484,11 @@ function playBalloonHunt() {
 // Ballongjakt's map editor from Build: the practice range with the game on top, the editor open at once (balloon-play.js, build=1)
 function buildBalloonHunt() {
     window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons&build=1";
+}
+
+// Närmast flaggan: the ready practice range with the game on top (pin-play.js); nothing is saved on this device
+function playPinGame() {
+    window.location.href = "arcade.html?v=" + Date.now() + "&autorun=new_build&mode=range&template=flat&practice=1&play=1&game=pin";
 }
 
 // Färgkriget: the ready practice range with the game on top (paint-play.js); nothing is saved on this device
