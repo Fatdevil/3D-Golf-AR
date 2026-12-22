@@ -1,0 +1,66 @@
+/*
+ * A thing that falls to pieces (breakable.js) with the aeroplane from Blender (breakables/toon-plane.glb): the pieces fill the whole plane,
+ * a wing that is hit comes off and the rest falls and goes to pieces on the ground, a hit in the body breaks everything, a harder hit throws
+ * farther, every piece comes to rest on the ground, and the plane can be made whole again. Run: node tests/test_breakable.js
+ */
+const fs = require('fs');
+const path = require('path');
+const NM = path.join(__dirname, 'node_modules');
+if (!fs.existsSync(path.join(NM, 'three'))) { console.log('SKIP  three is not installed (npm --prefix tests install)'); process.exit(0); }
+global.self = global; global.window = undefined; delete global.window;
+const THREE = global.THREE = Object.assign({}, require(path.join(NM, 'three')));
+new Function('THREE', fs.readFileSync(path.join(NM, 'three/examples/js/loaders/GLTFLoader.js'), 'utf8'))(THREE);
+const B = require('../breakable.js');
+let failed = 0;
+function check(name, ok, detail) { console.log((ok ? 'PASS  ' : '❌ FAIL  ') + name + (ok || detail === undefined ? '' : '  ' + JSON.stringify(detail))); if (!ok) failed++; }
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const seeded = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+const file = path.join(__dirname, '..', 'breakables', 'toon-plane.glb'), buf = fs.readFileSync(file);
+
+B.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), model => {
+  const parts = {};
+  model.pieces.forEach(p => { parts[p.part] = (parts[p.part] || 0) + 1; });
+  check('filen: hela planet, propellern och 45 bitar i 12 delar, under 0,5 MB', !!model.whole && !!model.prop && model.pieces.length === 45 && Object.keys(parts).length === 12 && buf.length < 500000, parts);
+  const box = new THREE.Box3(), v = V(0, 0, 0);
+  model.pieces.forEach(p => { if (p.part !== 'prop') p.pts.forEach(q => box.expandByPoint(v.copy(q).add(p.at))); });
+  model.whole.computeBoundingBox();
+  check('bitarna ligger där de hör hemma: samma yttermått som det hela planet', box.min.distanceTo(model.whole.boundingBox.min) < 0.01 && box.max.distanceTo(model.whole.boundingBox.max) < 0.01, { a: box, b: model.whole.boundingBox });
+
+  const H = 9;
+  const make = seed => { const b = new B.Copy(model, { random: seeded(seed) }); b.place(V(0, H, 0), null, V(3, 0, 0)); b.group.updateMatrixWorld(true); return b; };
+  const at = (b, part) => { const l = model.pieces.filter(p => p.part === part); return l[l.length - 1].at.clone().add(b.body.position); };
+  const run = (b, s, each) => { let t = 0; while (t < s && !b.resting) { b.update(1 / 60); t += 1 / 60; if (each) each(t); } return t; };
+
+  let b = make(5);
+  b.update(0.1);
+  check('orört: bara det hela planet ritas, och propellern snurrar', b.state === 'whole' && b.whole.visible && b.prop.rotation.x > 1 && b.pieces.every(p => !p.mesh.visible));
+  let r = b.hit(at(b, 'wingL'), V(0, 10, -40));
+  check('träff i vingen: bara vingens sex bitar lossnar, resten är ett vrak i luften', r.part === 'wingL' && !r.all && r.pieces === 6 && b.state === 'falling' && b.pieces.filter(p => p.loose).every(p => p.def.part === 'wingL') && b.pieces.every(p => p.mesh.visible) && !b.whole.visible, r);
+  let hitGround = null;
+  let t = run(b, 30, s => { if (hitGround === null && b.state === 'broken') hitGround = s; });
+  check('vraket når marken efter 1–2,5 s och går då i bitar', hitGround > 1 && hitGround < 2.5 && b.pieces.every(p => p.loose), hitGround);
+  const low = p => Math.min(...p.def.pts.map(q => q.clone().applyQuaternion(p.mesh.quaternion).y)) + p.mesh.position.y;
+  check('alla bitar ligger stilla på marken inom 15 s, ingen under den och ingen i luften', b.resting && t < 15 && b.pieces.every(p => Math.abs(low(p)) < 0.03), { t: t, low: b.pieces.map(low).map(x => +x.toFixed(3)) });
+  const far = Math.max(...b.pieces.map(p => Math.hypot(p.mesh.position.x, p.mesh.position.z)));
+  check('bitarna stannar i närheten (inom 40 m)', far < 40, far);
+  check('en träff till efteråt gör inget', b.hit(V(0, 0, 0), V(0, 0, -40)) === null);
+  b.reset();
+  check('nytt plan: helt igen', b.state === 'whole' && b.whole.visible && b.prop.visible && b.pieces.every(p => !p.loose && !p.mesh.visible && p.mesh.parent === b.body && p.mesh.position.distanceTo(p.def.at) < 1e-9));
+
+  b = make(6); r = b.hit(at(b, 'cowl'), V(0, 0, -40));
+  check('träff i kåpan: propellern följer med, motorn sitter kvar i vraket', r.part === 'cowl' && r.pieces === 10 && b.pieces.filter(p => p.def.part === 'engine').every(p => !p.loose), r);
+  // the second ball: the wreck can be hit again while it falls
+  b.update(0.2); b.body.updateMatrixWorld(true);
+  const tail = b.pieces.find(p => p.def.part === 'fin').mesh.getWorldPosition(V(0, 0, 0));
+  check('vraket går att träffa igen i luften', b.hit(tail, V(0, 0, -40)) !== null && b.pieces.filter(p => p.def.part === 'fin').every(p => p.loose) && b.state === 'falling');
+
+  const spread = speed => { const c = make(7), q = c.hit(at(c, 'body'), V(0, 0, -speed)); if (!q.all || c.state !== 'broken') return null; run(c, 30); return c.resting ? c.pieces.reduce((a, p) => a + Math.hypot(p.mesh.position.x, p.mesh.position.z), 0) / c.pieces.length : null; };
+  const slow = spread(18), fast = spread(75);
+  check('träff i kroppen: allt går i bitar på en gång, och ett hårdare slag (75 mot 18 m/s) kastar längre', slow > 0 && fast > slow * 1.4, { slow: slow, fast: fast });
+  let still = 0;
+  for (let k = 1; k <= 12; k++) { const c = make(100 + k), names = Object.keys(parts); c.hit(at(c, names[k % names.length]), V(k - 6, 5, -20 - 5 * k)); run(c, 25); if (c.resting && c.pieces.every(p => isFinite(p.mesh.position.x) && Math.abs(low(p)) < 0.03)) still++; }
+  check('tolv olika träffar: alla bitar kommer till ro på marken varje gång', still === 12, still);
+
+  console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\nAll checks passed');
+  process.exit(failed ? 1 : 0);
+}, e => { console.log('❌ FAIL  the file could not be read: ' + (e && e.message)); process.exit(1); });
