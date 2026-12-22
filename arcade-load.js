@@ -1008,6 +1008,11 @@ window.plateStartKey = function (biome, mood) {
                 savedStr = imported;
                 isCloud = false;
                 console.log('Loaded shared course from URL hash!');
+            } else if (window.DraftGuard) {
+                // say so, rather than open this device's own course (or an empty plate) in its place
+                window._courseLoadFailed = true;   // nothing is loaded, so nothing may be saved either
+                await window.DraftGuard.showLoadError('', 'share', false);
+                return;
             }
         }
 

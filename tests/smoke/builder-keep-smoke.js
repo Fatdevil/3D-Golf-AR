@@ -566,12 +566,24 @@ async function sent(browser, base, errors) {
   }
   const own = await page.evaluate(function () { return { green: !!courseHoles[0].greenData, bunkers: courseHoles[0].bunkers.length, hash: location.hash }; });
   check('18. a share link over work the server does not have asks first; going on opens that work', asked1 && own.green && own.bunkers === n0 && !own.hash, JSON.stringify([asked1, own]));
-  await goto('v=4#' + hash.slice(0, Math.floor(hash.length * 0.6)));   // cut off on the way
-  const askedCut = await guard();
-  if (askedCut) await page.click('#draft-guard-drop');
-  await loaded(page);
-  const cut = await page.evaluate(async function () { const q = await ArcadeStorage.loadFullDraft('quick_draft'); const n = function (h) { return ((h && h[0] && h[0].bunkers) || []).length; }; return { copy: n(q && q.holes), here: n(courseHoles) }; });
-  check('18. a share link that was cut off asks nothing, and the work on this device is still there', !askedCut && cut.copy === n0 && cut.here === n0, JSON.stringify([askedCut, cut, n0]));
+  const cutHash = hash.slice(0, Math.floor(hash.length * 0.6));   // cut off on the way
+  const openCut = async function (q) {
+    await goto(q + '#' + cutHash);
+    await page.waitForFunction(function () { return !!document.getElementById('course-load-error') || !!document.getElementById('draft-guard') || window._courseLoading === false; }, null);
+    return page.evaluate(async function () {
+      if (document.getElementById('course-load-error')) await saveLevel();   // the empty plate behind the message must not take the course's place
+      const d = await ArcadeStorage.loadFullDraft('quick_draft'), box = document.getElementById('course-load-error');
+      return { told: box ? box.querySelector('h2').textContent : null, own: !!document.getElementById('course-load-local'), asked: !!document.getElementById('draft-guard'), copy: ((d && d.holes && d.holes[0] && d.holes[0].bunkers) || []).length };
+    });
+  };
+  const cut = await openCut('v=4');
+  check('18. a share link that was cut off says so, and the work on this device is still there', cut.told === 'Länken gick inte att läsa' && cut.own && !cut.asked && cut.copy === n0, JSON.stringify([cut, n0]));
+  if (cut.own) {
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 120000 }), page.click('#course-load-local')]);
+    await loaded(page);
+    const mine = await page.evaluate(function () { return courseHoles[0].bunkers.length; });
+    check('18. from there that work opens', mine === n0, JSON.stringify([mine, n0]));
+  }
   await goto('v=2#' + hash);
   if (await guard()) await page.click('#draft-guard-drop');
   await loaded(page);
@@ -579,6 +591,12 @@ async function sent(browser, base, errors) {
   await goto('v=3#' + hash);
   const asked2 = await guard();
   check('18. thrown away: the shared course opens, and is not asked about again', theirs.flag && !theirs.green && !asked2, JSON.stringify([theirs, asked2]));
+  await loaded(page);
+
+  await page.evaluate(function () { return ArcadeStorage.deleteFullDraft('quick_draft'); });
+  const bare = await openCut('v=5');
+  check('18. cut off, with nothing on this device: it says so and offers no course of your own', bare.told === 'Länken gick inte att läsa' && !bare.own, JSON.stringify(bare));
+  await goto('v=6#' + hash);
   await loaded(page);
 
   // 19. a tree on the blueprint map grows with the map

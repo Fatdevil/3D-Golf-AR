@@ -181,10 +181,13 @@
 
     // A link whose course does not exist (missing) or could not be fetched: says so. Opened for editing, this device's own copy of that
     // very course can be gone on with. Nothing resolves it but a button, each of which leaves the page.
+    // missing 'share': the course was in a share link (#share=) that cannot be read; the work on this device is offered whatever course it is
     async function showLoadError(code, missing, editing) {
+        const share = missing === 'share';
         let local = null;
-        if (editing) { try { local = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { local = null; } }
-        if (!local || !local._fullSave || String(local.edit_code || '').toUpperCase() !== String(code).toUpperCase()) local = null;
+        if (editing || share) { try { local = await root.ArcadeStorage.loadFullDraft('quick_draft'); } catch (e) { local = null; } }
+        if (share) { if (!hasWork(local)) local = null; }
+        else if (!local || !local._fullSave || String(local.edit_code || '').toUpperCase() !== String(code).toUpperCase()) local = null;
         const doc = root.document, box = doc.createElement('div');
         box.id = 'course-load-error';
         box.setAttribute('role', 'alertdialog');
@@ -195,11 +198,12 @@
             b.type = 'button'; b.id = id; b.onclick = go;
             if (first) b.dataset.first = '1';
         };
-        add('h2', missing ? tr('dg_missing_title', sv() ? 'Banan finns inte' : 'There is no such course') : tr('dg_failed_title', sv() ? 'Banan kunde inte laddas' : 'The course could not be loaded'), 'margin:0; font-size:24px;');
-        add('p', (missing ? tr('dg_missing_text', sv() ? 'Ingen bana har koden {code}. Den kan ha tagits bort, eller så är länken fel.' : 'No course has the code {code}. It may have been deleted, or the link is wrong.')
+        add('h2', share ? tr('dg_share_title', sv() ? 'Länken gick inte att läsa' : 'The link could not be read') : missing ? tr('dg_missing_title', sv() ? 'Banan finns inte' : 'There is no such course') : tr('dg_failed_title', sv() ? 'Banan kunde inte laddas' : 'The course could not be loaded'), 'margin:0; font-size:24px;');
+        add('p', (share ? tr('dg_share_text', sv() ? 'Delningslänken är trasig eller har blivit avklippt på vägen. Be om en ny länk. Inget på den här enheten har ändrats.' : 'The share link is damaged or was cut off on the way. Ask for a new link. Nothing on this device has changed.') : missing ? tr('dg_missing_text', sv() ? 'Ingen bana har koden {code}. Den kan ha tagits bort, eller så är länken fel.' : 'No course has the code {code}. It may have been deleted, or the link is wrong.')
             : tr('dg_failed_text', sv() ? 'Banan {code} gick inte att hämta. Kontrollera anslutningen och försök igen.' : 'The course {code} could not be fetched. Check your connection and try again.')).replace('{code}', code), 'margin:0 0 8px; max-width:420px; font-size:15px; line-height:1.5; color:#94a3b8;');
         if (!missing) button('course-load-retry', tr('dg_retry', sv() ? 'Försök igen' : 'Try again'), true, function () { root.location.reload(); });
-        if (local) button('course-load-local', tr('dg_open_local', sv() ? 'Öppna kopian på den här enheten' : 'Open the copy on this device'), missing, function () { root.location.replace(resumeUrl(local.edit_code)); });
+        if (local) button('course-load-local', share ? tr('dg_open_own', sv() ? 'Öppna din egen bana' : 'Open your own course') : tr('dg_open_local', sv() ? 'Öppna kopian på den här enheten' : 'Open the copy on this device'), !!missing,
+            function () { root.location.replace(share ? continueUrl(summary(local)) : resumeUrl(local.edit_code)); });
         button('course-load-back', tr('dg_to_courses', sv() ? 'Till banorna' : 'To the courses'), missing && !local, function () { root.location.href = editing ? 'build.html' : 'courses.html'; });
         doc.body.appendChild(box);
         const loader = doc.getElementById('global-loader');
