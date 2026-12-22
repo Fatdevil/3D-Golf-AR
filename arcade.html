@@ -4474,13 +4474,15 @@
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=2"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
-<script src="balloon-core.js?v=2"></script>   <!-- Ballongjakt: the rules -->
+<script src="minigame-shell.js?v=4"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
-<script src="balloon-editor.js?v=1"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
-<script src="balloon-play.js?v=5"></script>   <!-- Ballongjakt on the practice range (?game=balloons) -->
-<script src="paint-core.js?v=1"></script>   <!-- Färgkriget: the rules -->
-<script src="paint-play.js?v=1"></script>   <!-- Färgkriget on the practice range (?game=paint) -->
+<script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
+<script src="balloon-play.js?v=7"></script>   <!-- Ballongjakt on the practice range (?game=balloons) -->
+<script src="paint-core.js?v=3"></script>   <!-- Färgkriget: the rules -->
+<script src="paint-play.js?v=3"></script>   <!-- Färgkriget on the practice range (?game=paint) -->
+<script src="pin-core.js?v=1"></script>   <!-- Närmast flaggan: the rules -->
+<script src="pin-play.js?v=1"></script>   <!-- Närmast flaggan on the practice range (?game=pin) -->
 <script src="arcade-range-template.js?v=1"></script>
 <script src="arcade-flight-cam.js?v=2"></script>
 <script src="arcade-relief.js?v=4"></script>
@@ -12777,7 +12779,7 @@
             clubPath: data.clubPathDeg, faceToPath: data.faceToPathDeg, aoa: data.clubAoADeg,
             device: data.deviceId || null, estimated: data.quality && data.quality.estimated.length ? data.quality.estimated.slice() : undefined,
             raw: data.raw || undefined, ref: data.lmRef || undefined,
-            // a mini game shot (minigame-shell.js: Ballongjakt, Färgkriget): the turn it was hit for, so that its landing counts once and for that turn only
+            // a mini game shot (minigame-shell.js: Ballongjakt, Färgkriget, Närmast flaggan): the turn it was hit for, so that its landing counts once and for that turn only
             minigame: (window.MiniGameShell && window.MiniGameShell.token) ? window.MiniGameShell.token() : null
         } : null;
 
@@ -16572,6 +16574,7 @@
             let rect = renderer.domElement.getBoundingClientRect();
             let rc = new THREE.Raycaster();
             rc.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+            if (window.MiniGameShell && window.MiniGameShell.pick(rc)) return;   // a mini game: a tap on a balloon aims at it
             let hits = rc.intersectObject(plane);
             if (hits.length === 0) return;
             let pt = hits[0].point;
@@ -18371,6 +18374,13 @@ window.triggerExplosion = function(x, y, z) {
             // the ground answers where the ball comes down: sand, grass, a splash (arcade-landing-fx.js; scenery only, the path is not changed)
             if (window.LandingFx) window.LandingFx.scan(flightData.path, window._lastProcessedTick, newTick, speedMultiplier);
             window._lastProcessedTick = newTick + 1;
+            // a mini game (minigame-shell.js): the ball has just come down for the first time, the same point as _lastShotResult's below
+            let mgIn = window._rangeShotInput;
+            if (mgIn && mgIn.minigame && !mgIn.touched && flightData.path[newTick].phase && flightData.path[newTick].phase !== 'flight') {
+                mgIn.touched = true;
+                let mgAt = flightData.path.find(function (q, i) { return i > 0 && q.phase && q.phase !== 'flight'; });
+                if (mgAt) window.MiniGameShell.touched(mgIn.minigame, { landX: mgAt.x, landZ: -mgAt.y });
+            }
 
             // The tail of a fading style (Phantom) dims with the age of each vertex (5 ms per physics tick)
             let tStyleNow = window.TRACER_STYLES[window.currentTracerStyle || 'CLASSIC'];
@@ -19350,7 +19360,8 @@ window.triggerExplosion = function(x, y, z) {
 
         // --- THE GSPRO MINIMAP PASS ---
         let mapCont = document.getElementById('minimap-container');
-        if ((appMode === 'PLAY' || appMode === 'TEST') && (playState === 'ROUND_IDLE' || playState === 'ROUND_FLYING')) {
+        // (not in a mini game: it has no hole to show, and a hidden box would be drawn in the computer's place)
+        if ((appMode === 'PLAY' || appMode === 'TEST') && (playState === 'ROUND_IDLE' || playState === 'ROUND_FLYING') && !(window.MiniGameShell && window.MiniGameShell.on())) {
             if (mapCont) mapCont.style.display = 'block';
             // the map is drawn inside the container's border, wherever and however large the CSS makes it (bottom right, 220 x 340, on a
             // computer; a small box top right on a phone, full size when opened). WebGL counts y from the bottom.

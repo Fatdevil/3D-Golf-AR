@@ -110,6 +110,8 @@ jobs:
             command: node tests/smoke/balloon-smoke.js
           - name: paint
             command: node tests/smoke/paint-smoke.js
+          - name: pin
+            command: node tests/smoke/pin-smoke.js
           - name: catalog
             command: node tests/smoke/catalog-smoke.js
           - name: trust
