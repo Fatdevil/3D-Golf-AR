@@ -64,6 +64,8 @@ const COURSES = {
 const COLLECTION = { id: 'COL1', name: 'Mixed <i id="xss2">six</i>', author: 'Kim', type: '6', total_par: 7, stroke_index: null,
   plate_versions: { PUTTCOURSE: 1, TESTCOURSE: 1 },
   plates: [{ plate_code: 'PUTTCOURSE', plate_name: 'Putt' }, { plate_code: 'TESTCOURSE', plate_name: 'Test' }] };
+// one that is not finished: only its builder sees it in the list, and it cannot be played
+const HALF_BUILT = { id: 'COL2', name: 'Half built', author: 'Kim', type: '18', total_par: 4, is_mine: true, plates: [{ plate_code: 'PUTTCOURSE', plate_name: 'Putt' }] };
 const POSTED = [];
 let RESULT_MODE = 'ok';
 let RESULT_DELAY = 0;
@@ -72,12 +74,15 @@ function serve() {
   return new Promise(function (resolve) {
     const srv = http.createServer(function (req, res) {
       const p = decodeURIComponent(req.url.split('?')[0]);
+      const holes = /[?&]holes=(\d+)(?:-(\d+))?/.exec(req.url);
       if (p === '/api/courses') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify([
         { share_code: 'TESTCOURSE', name: 'Test <b id="xss">Course</b>', author: 'Anna', hole_count: 2, total_par: 7 },
         { share_code: 'PUTTCOURSE', name: 'Putt Green', author: null, hole_count: 1, total_par: 3 },
-        { share_code: 'REALCOURSE', name: 'Real hole', author: 'Lisa', hole_count: 1, total_par: 4, real_course: true, tees: ['yellow'] }
-      ])); }
-      if (p === '/api/collections') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify([COLLECTION])); }
+        { share_code: 'REALCOURSE', name: 'Real hole', author: 'Lisa', hole_count: 1, total_par: 4, real_course: true, tees: ['yellow'], tee_lengths: { yellow: 300 }, cover: '/api/courses/REALCOURSE/cover?v=1' }
+      ].filter(function (c) { return !holes || (c.hole_count >= +holes[1] && c.hole_count <= +(holes[2] || holes[1])); }))); }
+      if (p === '/api/courses/REALCOURSE/cover') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')); }
+      if (/^\/api\/collections\/col1\/card$/i.test(p)) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ id: 'COL1', tees: ['red', 'yellow'], lengths: { red: 700, yellow: 912 } })); }
+      if (p === '/api/collections') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify([COLLECTION, HALF_BUILT])); }
       if (/^\/api\/collections\/colfail$/i.test(p)) { res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":"Server error"}'); }
       if (/^\/api\/collections\/col1$/i.test(p)) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(COLLECTION)); }
       // the leaderboard: the test reads what was posted and picks the answer
@@ -152,6 +157,8 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     });
     await ctx.route(/^https:\/\/unpkg\.com\/lucide/, function (r) { r.fulfill({ body: LUCIDE_STUB, contentType: 'application/javascript' }); });
     await ctx.route(/^https:\/\/(?!cdn|unpkg\.com\/lucide)/, function (r) { r.abort(); });
+    // the list page asks the live server: here it gets this one's answers
+    if (opts && opts.api) await ctx.route(/^https:\/\/3d-golf-ar-production/, async function (r) { const u = new URL(r.request().url()); try { await r.fulfill({ response: await r.fetch({ url: base + u.pathname + u.search }) }); } catch (e) { await r.abort().catch(function () {}); } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160) + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' | ').slice(0, 220)); });
@@ -1189,7 +1196,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     });
     check('the course list comes from the server (GET /api/courses), not from a made-up list (and the collection after the courses)', list.names.length === 4 && list.names[1] === 'Putt Green' && !list.mock, JSON.stringify(list.names));
     check('a course name with HTML in it is shown as text, not run', list.names[0] === 'Test <b id="xss">Course</b>' && !list.injected, JSON.stringify(list.names[0]));
-    check('a card shows holes, par and the author', /2 hål/.test(list.meta) && /Par 7/.test(list.meta) && /Anna/.test(list.meta), list.meta);
+    check('a card shows holes, par and the author', /2 hål/.test(list.meta) && /par 7/.test(list.meta) && /Anna/.test(list.meta), list.meta);
     const nextDisabled = await page.evaluate(function () { return document.getElementById('main-action-btn').disabled; });
     await page.click('.course-card:nth-child(2)');
     const picked = await page.evaluate(function () { return { code: matchState.courseCode, selected: document.querySelectorAll('.course-card.selected').length, disabled: document.getElementById('main-action-btn').disabled }; });
@@ -1203,6 +1210,25 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.click('.course-card:nth-child(1)');
     const backToCourse = await page.evaluate(function () { return { code: matchState.courseCode, col: matchState.collectionId }; });
     check('picking a course again drops the collection', backToCourse.code === 'TESTCOURSE' && backToCourse.col === null, JSON.stringify(backToCourse));
+    // the picture, the length, and the number of holes: a course that is not in the list any more is not chosen either
+    const real = await page.evaluate(function () { const c = document.querySelector('[data-course="REALCOURSE"]'), i = c.querySelector('img'); return { img: !!i && i.naturalWidth > 0, text: c.innerText.replace(/\s+/g, ' '), col: document.querySelector('[data-collection="COL1"]').innerText.replace(/\s+/g, ' ') }; });
+    check('a course shows its picture and how long it is, a whole course too when it has been picked', real.img && /1 hål, par 4, 328 yd/.test(real.text) && /766–997 yd/.test(real.col), JSON.stringify(real));
+    await page.click('[data-holes="6"]');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 1; }, null, { timeout: 10000 });
+    const six = await page.evaluate(function () { return { name: document.querySelector('.course-name').textContent, code: matchState.courseCode, disabled: document.getElementById('main-action-btn').disabled }; });
+    await page.click('[data-holes="9"]');
+    await page.waitForFunction(function () { return /Ingen bana matchar/.test(document.getElementById('course-list-container').innerText); }, null, { timeout: 10000 });
+    await page.click('#course-list-container .retry-btn');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 4; }, null, { timeout: 10000 });
+    check('6 holes: only that course, and the one that was chosen is let go; 9 holes: none, with a way back to all of them', /six/.test(six.name) && six.code === null && six.disabled === true, JSON.stringify(six));
+    // a whole course is let go too, also when its first plate is in the list as a course of its own (PUTTCOURSE)
+    await page.click('[data-collection="COL1"]');
+    await page.click('[data-holes="1-3"]');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 3; }, null, { timeout: 10000 });
+    const gone = await page.evaluate(function () { return { plate: !!document.querySelector('[data-course="PUTTCOURSE"]'), marked: document.querySelectorAll('.course-card.selected').length, code: matchState.courseCode, col: matchState.collectionId, disabled: document.getElementById('main-action-btn').disabled }; });
+    check('1-3 holes: a whole course that was chosen is let go, although its first plate is in the list', gone.plate && gone.marked === 0 && gone.code === null && gone.col === null && gone.disabled === true, JSON.stringify(gone));
+    await page.click('[data-holes=""]');
+    await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 4; }, null, { timeout: 10000 });
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }
@@ -1245,6 +1271,56 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const saved = await page.evaluate(function () { const m = JSON.parse(localStorage.getItem('golf_os_mobile_match')); return { p: m.players.map(function (p) { return p.name + p.color; }).join(), code: m.courseCode, s: m.settings, last: RoundConfig.last().players.map(function (p) { return p.name; }).join() }; });
     check('Starta rundan saves the players (each with a colour) and the rules for the game page, and for the next round', saved.p === 'Spelare 1#ef4444,Bo#3b82f6' && saved.code === 'TESTCOURSE' && saved.s.autoPutt === 'TOUR_PRO' && saved.s.gimmeDist === 10 && saved.last === 'Player 1,Bo', JSON.stringify(saved));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
+    await o.ctx.close();
+  }
+
+  // ---- the course list (courses.html): the round is chosen there, before the course is loaded ----
+  console.log('\ncourses.html');
+  for (const vp of [[390, 844], [1280, 800]]) {
+    const o = await open('/courses.html', { width: vp[0], height: vp[1] }, { touch: vp[0] < 800, api: true, init: function () { try { localStorage.setItem('golfos_units', 'm'); } catch (e) { /* storage blocked */ } } });
+    const page = o.page, at = ' (' + vp.join(' x ') + ')';
+    const isOpen = function (id) { return page.evaluate(function (i) { return document.getElementById(i).open; }, id); };
+    await page.waitForSelector('#collections-carousel .course-card', { timeout: 10000 });
+    const list = await page.evaluate(function () {
+      const text = function (sel) { return Array.from(document.querySelectorAll(sel)).map(function (e) { return e.innerText.replace(/\s+/g, ' '); }); };
+      return { whole: text('#collections-carousel .course-card'), short: text('#community-carousel .course-card'), run: !!document.querySelector('#xss, #xss2'), side: document.documentElement.scrollWidth > innerWidth,
+        img: document.querySelector('[data-key="REALCOURSE"] img').naturalWidth, low: Array.from(document.querySelectorAll('.list-tools button, .list-tools input, select')).filter(function (e) { return e.getBoundingClientRect().height < 44; }).length };
+    });
+    check('whole and short courses, with a picture and the length, names as text, no invented grade' + at, list.whole.length === 2 && list.short.length === 3 && /1 hål, par 4, 300 m/.test(list.short[2]) && list.img > 0 && !list.run && !list.side && list.low === 0 &&
+      !/championship|casual|\bpro\b|plat/i.test(list.whole.concat(list.short).join()), JSON.stringify(list));
+    // a course that is not finished
+    await page.click('[data-key="col_COL2"]');
+    const half = await page.evaluate(function () { const b = document.getElementById('modal-play-btn'); return { off: b.disabled, text: b.textContent, note: document.getElementById('modal-note').textContent, on: document.getElementById('modal-edit-btn').textContent }; });
+    check('a course with parts missing cannot be played and says why; its builder gets on from there' + at, half.off && half.text === 'Inte klar än' && /1 av 6 delar/.test(half.note) && half.on === 'Bygg vidare', JSON.stringify(half));
+    await page.keyboard.press('Escape');
+    // the keyboard: open, back out, and in again
+    await page.focus('[data-key="col_COL1"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(function () { return /912 m/.test(document.getElementById('modal-lengths').innerText); }, null, { timeout: 10000 });
+    await page.keyboard.press('Escape');
+    const closed = await page.evaluate(function () { return { open: document.getElementById('course-modal').open, focus: document.activeElement.dataset.key }; });
+    check('the keyboard opens a card, Esc closes it and the focus is back on the card' + at, !closed.open && closed.focus === 'col_COL1', JSON.stringify(closed));
+    await page.keyboard.press('Enter');
+    await page.click('#modal-play-btn');
+    await page.click('#setup-count [data-v="2"]');
+    await page.fill('#setup-name-1', 'Bo');
+    await page.selectOption('#setup-tee-1', 'red');
+    await page.click('#setup-wind [data-v="2"]');
+    const dlg = await page.evaluate(function () { const r = document.getElementById('setup-start').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { top: hit && hit.id, sum: document.getElementById('setup-summary').textContent, tees: document.getElementById('setup-tee-note').textContent }; });
+    await page.keyboard.press('Escape');
+    const out = await isOpen('setup-modal') === false && await isOpen('course-modal') === true;
+    await page.click('#modal-play-btn');
+    check('the start dialog lies on the card, with how long it is from each tee and the start button in view; Esc goes back to the card and nothing that was chosen is lost' + at, dlg.top === 'setup-start' && /^2 spelare/.test(dlg.sum) &&
+      dlg.tees === 'Gul 912 m, röd 700 m' && out && await page.inputValue('#setup-name-1') === 'Bo', JSON.stringify(dlg));
+    if (vp[0] > 800) {
+      await page.click('#setup-start');
+      await page.waitForURL(/arcade\.html/, { timeout: 60000 });
+      await page.waitForFunction(function () { return typeof playState !== 'undefined' && playState === 'ROUND_IDLE' && window.players && window.players.length > 0; }, null, { timeout: 60000 });
+      const r = await page.evaluate(function () { return { url: location.search, popup: getComputedStyle(document.getElementById('settings-modal')).display, p: players.map(function (p) { return p.name + '/' + p.tee; }).join(), wind: matchSettings.windStrength, col: window._activeCollection && window._activeCollection.id }; });
+      check('the round starts with what was chosen in the list, on the first plate, without a second dialog', r.popup === 'none' && r.p === 'Spelare 1/yellow,Bo/red' && r.wind === 2 && r.col === 'COL1' && /course=PUTTCOURSE&collection=COL1&plate=0&autorun=setup&setup=chosen/.test(r.url), JSON.stringify(r));
+    }
+    check('no page errors' + at, o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }
 
