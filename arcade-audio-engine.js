@@ -562,7 +562,7 @@
         _save();
 
         // Sync all UI checkboxes
-        ['set-sound-enabled', 'ir-sound-enabled', 'hb-toggle-sound'].forEach(id => {
+        ['ir-sound-enabled', 'hb-toggle-sound'].forEach(id => {
             let el = document.getElementById(id);
             if (el) el.checked = _enabled;
         });
@@ -576,12 +576,12 @@
         _save();
 
         // Sync all UI sliders
-        ['set-sound-volume', 'ir-sound-volume'].forEach(id => {
+        ['hb-sound-volume', 'ir-sound-volume'].forEach(id => {
             let el = document.getElementById(id);
             if (el) el.value = _volume;
         });
         // Sync volume label
-        ['sound-vol-label', 'ir-sound-vol-label'].forEach(id => {
+        ['hb-sound-vol-label', 'ir-sound-vol-label'].forEach(id => {
             let el = document.getElementById(id);
             if (el) el.innerText = Math.round(_volume * 100) + '%';
         });

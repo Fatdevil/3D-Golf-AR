@@ -59,7 +59,7 @@
             if (holeScores.length === 0) return;
             
             let scoreVsPar = totalScore - totalPar;
-            let displayName = (pi === 0 && window.GolfAuth?.user?.display_name) ? window.GolfAuth.user.display_name : (pl.name || 'Player ' + (pi + 1));
+            let displayName = window.GolfAuth ? window.GolfAuth.resultName(pl.name, pi) : (pl.name || 'Player ' + (pi + 1));
             
             try {
                 let result = await ArcadeAPI.submitResult(courseCode, {

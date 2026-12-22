@@ -54,6 +54,15 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const A = tag + '-A', B = tag + '-B', C = tag + '-C', D = tag + '-D', R = tag + '-R';
     const plate = function (c) { return { plate_code: c, plate_name: 'whatever the page says' }; };
 
+    // the course list says which courses are real ones (OpenStreetMap) and which tees they have: the phone asks for the tee before the round
+    await pool.query("INSERT INTO courses (share_code, name, author, holes, owner_id, hole_count, total_par, theme_data) VALUES ($1,'Riktig','t',$2::jsonb,$3,1,4,$4::jsonb), ($5,'Riktig utan hål','t','null'::jsonb,$3,0,0,$4::jsonb)",
+      [tag + '-OSM', JSON.stringify([{ par: 4, tees: { white: { x: 0, y: 0, z: 0 }, red: { x: 0, y: 0, z: -40 }, black: null }, flag: { x: 0, y: 0, z: -300 }, green: { secret: 1 } }]), owner, JSON.stringify({ mapSource: { name: 'OpenStreetMap' } }), tag + '-OSM0']);
+    {
+      const list = (await api('GET', '/api/courses?limit=100')).json, of = function (c) { return list.find(function (x) { return x.share_code === tag + '-' + c; }) || {}; };
+      check('the course list: a real course says so and which tees it has (not its holes), another course does not', of('OSM').real_course === true && JSON.stringify(of('OSM').tees) === '["red","white"]' && JSON.stringify(of('OSM0').tees) === '[]' &&
+        of('A').real_course === false && !('tees' in of('A')) && list.every(function (x) { return !('real_holes' in x) && !('holes' in x); }), JSON.stringify([of('OSM'), of('OSM0'), of('A')]));
+    }
+
     let r = await api('POST', '/api/collections', { name: 'Sexan', author: 'Test', type: '6', plates: [] }, owner);
     check('a new, empty collection is saved', r.status === 200 && r.json.success && r.json.id, JSON.stringify(r));
     const id = r.json.id; madeCollections.push(id);

@@ -731,6 +731,7 @@ app.get('/api/my/courses', requireDB, authMiddleware, async (req, res) => {
 
 // --- PUBLISHED COURSES AND RANGES: the lists everyone picks from ---
 // ?q= a word in the name or author, or the share code, ?sort= new (default) | top (best rated) | popular (most played), ?offset= for the next page (50 a page).
+// real_course: built from OpenStreetMap, so a phone plays it in arcade.html too, and asks for the tee before the round (tees: the ones it has).
 // Each row carries its rating: the average stars, how many rated it, and the caller's own stars (my_rating) when they rated it.
 // 'top' ranks by the average pulled towards 3 stars by 3 imagined votes, so a single 5 does not beat a 4.8 from a hundred players.
 const LIST_PAGE = 50;
@@ -748,6 +749,9 @@ function listQuery(isRange, q, sort, offset, userId) {
     params.push(LIST_PAGE, Math.max(0, Math.min(100000, parseInt(offset, 10) || 0)));
     const sql = `
         SELECT c.share_code, c.name, c.author, c.likes, c.hole_count, c.total_par, c.play_count, c.owner_id, c.version, c.created_at,
+               COALESCE(c.theme_data->>'mapSource', '') <> '' AS real_course,
+               CASE WHEN COALESCE(c.theme_data->>'mapSource', '') <> '' AND jsonb_typeof(c.holes) = 'array'
+                    THEN (SELECT jsonb_agg(jsonb_build_object('flag', h->'flag', 'tees', h->'tees')) FROM jsonb_array_elements(c.holes) h) END AS real_holes,
                rt.rating_avg, COALESCE(rt.rating_count, 0) AS rating_count, mr.stars AS my_rating
         FROM courses c
         LEFT JOIN (SELECT share_code, AVG(stars)::float AS rating_avg, SUM(stars)::float AS star_sum, COUNT(*)::int AS rating_count
@@ -763,6 +767,8 @@ function listRow(r, userId) {
     out.rating_avg = r.rating_avg === null || r.rating_avg === undefined ? null : Math.round(r.rating_avg * 10) / 10;
     out.rating_count = r.rating_count || 0;
     out.my_rating = r.my_rating || null;
+    if (r.real_course) out.tees = collectionsCore.teesOf(r.real_holes);   // the holes themselves are not for the list
+    delete out.real_holes;
     return out;
 }
 async function listPublished(req, res, isRange) {

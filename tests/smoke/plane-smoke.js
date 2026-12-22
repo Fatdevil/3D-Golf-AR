@@ -133,7 +133,7 @@ function serve() {
     check('slaget genom helikoptern: den går i bitar när bollen är där, faller på bilen och ger poäng för båda, ett resultat, inte bokfört i passet', s1.taken === 1 && s1.shot.kind === 'hit' && s1.shot.target === 'heli' && s1.shot.also === 'car' && s1.points >= 8 && s1.seen.broke === 'heli' && s1.seen.ball < 6 && /(Helikoptern|Rotorn)! \+[67]/.test(s1.seen.words.join()) && /Helikoptern ner på bilen! \+[89]/.test(s1.seen.words.join()) && s1.booked === 0, s1);
     check('en ny helikopter och en ny bil är där med en gång, vraken ligger kvar', s1.whole === 'whole,whole,whole,whole,whole' && s1.road.car === 'plane' && s1.road.truck === 'ship' && s1.air.heli === 1 && s1.air.plane === 0 && s1.wrecks.map(function (w) { return w.kind + w.state; }).join() === 'helibroken,carbroken', s1);
     const right = await page.evaluate(function () { const t = window.PlanePlay.info().toys; return Object.keys(t).sort(function (a, b) { return t[b].spot.across / t[b].spot.along - t[a].spot.across / t[a].spot.along; })[0]; });
-    const s2 = await shoot(right, lm(39, 33, 6000, 40), true);
+    const s2 = await shoot(right, lm(59, 34, 7800, 40), true);   // long enough to pass whichever of them is there (the directions differ from round to round)
     check('ett slag 40 grader till höger om målet längst åt höger, överhoppat: miss som säger varför, ett resultat, inget mål byts', s2.taken === 2 && s2.shot.kind === 'miss' && s2.points === 0 && s2.air.heli === 1 && s2.air.plane === 0 && s2.air.ship === 0 && /För långt åt höger/.test(s2.seen.words.join() + s2.word), s2);
     const again = await page.evaluate(function () {
       const S = window.MiniGameShell, P = window.PlanePlay;

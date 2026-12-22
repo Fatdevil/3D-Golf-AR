@@ -285,6 +285,9 @@ function serve() {
     check('startkortet har en väg tillbaka till menyn', menu);
 
     // ---- the map editor: the kid's own balloons -----------------------------------------------------------------------------
+    // the first page is done: left open it would go on drawing the whole range under every page loaded from here on, and on a slow runner the last of
+    // them did not load within its 120 s
+    await page.close();
     const ed = await ctx.newPage();
     ed.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
     await ed.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=balloons', { waitUntil: 'domcontentloaded', timeout: 120000 });

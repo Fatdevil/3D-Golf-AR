@@ -12,7 +12,8 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=69">
+<link rel="stylesheet" href="arcade.css?v=71">
+<link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -21,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=98"></script>
+<script src="i18n.js?v=100"></script>
 <script src="physics.js?v=17"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -46,14 +47,14 @@
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=24"></script>
+<script src="arcade-scene-engine.js?v=25"></script>
 <script src="arcade-clouds.js?v=7"></script>
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=3"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
 <script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
-<script src="arcade-tracer-engine.js"></script>
+<script src="arcade-tracer-engine.js?v=1"></script>
 <script src="arcade-audio-engine.js?v=2"></script>
 <script src="arcade-particle-engine.js?v=4"></script>
 <script src="arcade-wind-sway.js?v=5"></script>
@@ -164,7 +165,7 @@
         </div>
         <button class="hb-btn" id="hb-scorecard-btn" style="display:none;" onclick="toggleHamburgerMenu(); renderScorecard(); let eB=document.getElementById('scorecard-endround-btns'); if(eB) eB.style.display='none'; let rB=document.getElementById('scorecard-rate'); if(rB) rB.style.display='none'; let cB=document.getElementById('scorecard-footer'); if(cB) cB.style.display='flex'; document.getElementById('scorecard-modal').style.display='flex';">📋 Scorecard</button>
         
-        <div class="hb-section-title" onclick="toggleHbSection(this)">Data Tiles (HUD) <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">?</span></div>
+        <div class="hb-section-title" onclick="toggleHbSection(this)">Data Tiles (HUD) <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
         <label class="hb-toggle"><span>⚡ Perf. Budget</span><input type="checkbox" id="hb-toggle-perf-hud" onchange="window._perfHudEnabled=this.checked; let ph=document.getElementById('perf-hud'); if(ph) ph.style.display=this.checked?'flex':'none';"></label>
         
@@ -180,18 +181,32 @@
         <label class="hb-toggle"><span>Offline</span><input type="checkbox" data-tile="OFFLINE"></label>
         <label class="hb-toggle"><span>Start Line (HLA)</span><input type="checkbox" data-tile="HLA"></label>
         
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Green Visualization <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">?</span></div>
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Green Visualization <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
         <label class="hb-toggle"><span>🔮 Putt-Read Beads</span><input type="checkbox" id="hb-toggle-beads" checked onchange="window.greenBeadsEnabled=this.checked;"></label>
         <label class="hb-toggle"><span>📐 Green Grid</span><input type="checkbox" id="hb-toggle-grid" checked onchange="window.greenGridEnabled=this.checked; if(window.greenGridMesh) window.greenGridMesh.visible=this.checked;"></label>
         
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Audio <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">?</span></div>
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="menu_tracer">Bollspår</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
+<div class="hb-section-content">
+        <div class="hb-tracers">
+            <button type="button" id="tracer-btn-CLASSIC" class="tracer-btn" onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff;">⚪ Classic</button>
+            <button type="button" id="tracer-btn-NEON_GREEN" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88;">💚 Neon</button>
+            <button type="button" id="tracer-btn-NEON_PINK" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_PINK')" style="background:#4a044e; color:#ff8aff;">💜 Pink</button>
+            <button type="button" id="tracer-btn-FIRE" class="tracer-btn" onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ffa040;">🔥 Fire</button>
+            <button type="button" id="tracer-btn-ICE" class="tracer-btn" onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#7cc4ff;">❄️ Ice</button>
+            <button type="button" id="tracer-btn-RAINBOW" class="tracer-btn" onclick="window.chooseTracerStyle('RAINBOW')" style="background:#1e293b; color:#fff;">🌈 Rainbow</button>
+            <button type="button" id="tracer-btn-PHANTOM" class="tracer-btn" onclick="window.chooseTracerStyle('PHANTOM')" style="background:#1e1b4b; color:#b4b4ec;">👻 Phantom</button>
+            <button type="button" id="tracer-btn-PRO_DOT" class="tracer-btn" onclick="window.chooseTracerStyle('PRO_DOT')" style="background:#1c1917; color:#fbbf24;">📍 Pro Dot</button>
+        </div>
+        
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Audio <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
         <label class="hb-toggle"><span>🔊 Game Sound</span><input type="checkbox" id="hb-toggle-sound" checked onchange="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setEnabled(this.checked); }"></label>
+        <label class="hb-range"><span data-i18n="menu_volume">Volym</span><input type="range" id="hb-sound-volume" min="0" max="1" step="0.05" value="0.6" oninput="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setVolume(this.value); }"><output id="hb-sound-vol-label" for="hb-sound-volume">60%</output></label>
         <label class="hb-toggle"><span>🌿 Particles</span><input type="checkbox" id="hb-toggle-particles" checked onchange="if(window.ParticleEngine) window.ParticleEngine.setEnabled(this.checked);"></label>
         <label class="hb-toggle"><span>🍃 Wind Sway</span><input type="checkbox" id="hb-toggle-windsway" checked onchange="if(window.WindSway) window.WindSway.setEnabled(this.checked);"></label>
         
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Range Tools <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">?</span></div>
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Range Tools <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
         <label class="hb-toggle"><span>🎯 Show All Traces</span><input type="checkbox" id="hb-toggle-traces" onchange="window.keepAllTraces=this.checked;"></label>
         <button class="hb-btn" onclick="window.clearSavedTraces(); toggleHamburgerMenu();">🗑️ Clear All Traces</button>
@@ -3805,176 +3820,24 @@
     <!-- Result quality flash -->
     <div id="swing-result-flash"></div>
 
-        <!-- GOLF OS ROUND SETTINGS -->
-    <div id="settings-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.75); backdrop-filter:blur(6px); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; font-family:'Inter', sans-serif;">
-        <div style="background:linear-gradient(145deg, #0f172a 0%, #131c2e 100%); padding:0; border-radius:16px; border:1px solid rgba(56,189,248,0.3); width:95vw; max-width:1100px; box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(56,189,248,0.1); overflow:hidden;">
-
-            <!-- HEADER -->
-            <div style="padding:20px 28px; border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; align-items:center;">
+    <!-- THE START DIALOG: the frame is here, the form is round-setup.js (the same on the phone's own page). The dialog role is on the element that is
+         hidden when it is closed: swingKeysAllowed() takes any element with it that has a display for an open dialog -->
+    <div id="settings-modal" class="rs-modal" role="dialog" aria-modal="true" aria-labelledby="setup-title" style="display:none;">
+        <div id="setup-box" class="rs-box" tabindex="-1">
+            <div class="rs-head">
                 <div>
-                    <h2 style="color:#fff; margin:0; font-weight:800; font-size:22px; letter-spacing:0.5px;">⛳ <span style="color:#38bdf8;">ROUND SETUP</span></h2>
-                    <div id="setup-course-info" style="color:#64748b; font-size:12px; margin-top:4px; font-weight:500;"></div>
+                    <h2 id="setup-title" data-i18n="rs_title">Din runda</h2>
+                    <p id="setup-course-info"></p>
                 </div>
-                <div style="display:flex; gap:8px; align-items:center;">
-                    <button id="setup-edit-btn" onclick="openBuilderForLoadedCourse()" style="display:none; background:#0284c7; color:#fff; border:none; padding:6px 14px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">🔨 <span data-i18n="sp_back_edit">Tillbaka till bygget</span></button>
-                    <button onclick="window.location.href='arcade_hub.html'" style="background:transparent; color:#64748b; border:1px solid #334155; padding:6px 14px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#475569'" onmouseout="this.style.color='#64748b';this.style.borderColor='#334155'">← Back to Hub</button>
+                <div class="rs-head-side">
+                    <button type="button" id="setup-edit-btn" onclick="openBuilderForLoadedCourse()" style="display:none;" data-i18n="sp_back_edit">Tillbaka till bygget</button>
+                    <a id="setup-change-course" href="courses.html" data-i18n="rs_change_course">Byt bana</a>
                 </div>
             </div>
-
-            <!-- 3-COLUMN BODY -->
-            <div style="display:flex; gap:0; padding:0;">
-
-                <!-- COL 1: PUTTING & RULES -->
-                <div style="flex:0 0 280px; padding:20px 24px; border-right:1px solid #1e293b;">
-                    <h3 style="color:#fbbf24; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Putting & Rules</h3>
-                    <div style="margin-bottom:14px;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600; display:flex; justify-content:space-between; margin-bottom:6px;"><span>GIMME DISTANCE</span><span id="gimme-val" style="color:#fbbf24;">10 ft</span></label>
-                        <input type="range" id="set-gimme-dist" min="4" max="20" value="10" oninput="document.getElementById('gimme-val').innerText = this.value + ' ft'; if(window.matchSettings) window.matchSettings.gimmeDist = parseInt(this.value); if(window.updateGimmeCircle) window.updateGimmeCircle();" style="width:100%; accent-color:#fbbf24;">
-                    </div>
-                    <div style="margin-bottom:14px;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">AUTO-PUTT SYSTEM</label>
-                        <select id="set-autoputt-mode" style="width:100%; padding:8px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none;">
-                            <option value="TOUR_PRO">Tour Pro Probability</option>
-                            <option value="FIXED">GSPro Fixed Interval</option>
-                            <option value="OFF">OFF (Manual Putting)</option>
-                        </select>
-                    </div>
-                    <div style="margin-bottom:14px;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">PUTT ASSIST</label>
-                        <select id="set-putt-assist" style="width:100%; padding:8px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none;">
-                            <option value="FULL" selected>Full (aim line + slope)</option>
-                            <option value="SLOPE">Slope only (no lines)</option>
-                            <option value="OFF">None (read the green yourself)</option>
-                        </select>
-                    </div>
-                    <div style="margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600;">MULLIGANS</label>
-                        <input type="checkbox" id="set-mulligans" checked style="width:18px; height:18px; accent-color:#4ade80;">
-                    </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600;">AUTO CONCEDE</label>
-                        <select id="set-concede" style="padding:6px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none;">
-                            <option value="99">Off</option>
-                            <option value="2">Par + 2</option>
-                            <option value="3">Par + 3</option>
-                        </select>
-                    </div>
-                    <!-- TOURNAMENT -->
-                    <div style="margin-top:20px; padding-top:16px; border-top:1px solid #1e293b;">
-                        <label style="font-size:11px; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer; color:#ef4444; letter-spacing:0.5px;">
-                            <input type="checkbox" id="set-tournament-mode" onchange="toggleTournamentMode(this.checked)" style="accent-color:#ef4444; width:16px; height:16px;">
-                            🏆 TOURNAMENT MODE
-                        </label>
-                    </div>
-                </div>
-
-                <!-- COL 2: ENVIRONMENT -->
-                <div style="flex:1; padding:20px 24px; border-right:1px solid #1e293b; max-height:calc(85vh - 80px); overflow-y:auto;">
-                    <h3 style="color:#4ade80; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Environment</h3>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px 16px;">
-                        <!-- Wind -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">WIND</label>
-                            <select id="set-wind" style="width:100%; padding:7px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none;">
-                                <option value="0">Calm (0 mph)</option>
-                                <option value="1">Breezy (5-10)</option>
-                                <option value="2">Gusty (10-18)</option>
-                                <option value="3">Windy (18-25)</option>
-                                <option value="4">Storm (25+)</option>
-                            </select>
-                        </div>
-                        <!-- Firmness -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">GREEN FIRMNESS</label>
-                            <select id="set-green-firmness" style="width:100%; padding:7px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none;">
-                                <option value="SOFT">Soft</option>
-                                <option value="NORMAL" selected>Normal</option>
-                                <option value="FIRM">Firm</option>
-                            </select>
-                        </div>
-                        <!-- Stimp -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:flex; justify-content:space-between; margin-bottom:4px;"><span>GREEN STIMP</span><span id="stimp-val" style="color:#4ade80;">10.0</span></label>
-                            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:2px; margin-bottom:4px;">
-                                <button type="button" onclick="document.getElementById('set-green-stimp').value=8.5; document.getElementById('stimp-val').innerText='8.5'; if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value='8.5';" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:2px 0; font-size:8px; font-weight:700; cursor:pointer;">8.5</button>
-                                <button type="button" onclick="document.getElementById('set-green-stimp').value=10.0; document.getElementById('stimp-val').innerText='10.0'; if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value='10.0';" style="background:#1e293b; color:#4ade80; border:1px solid rgba(74,222,128,0.4); border-radius:4px; padding:2px 0; font-size:8px; font-weight:700; cursor:pointer;">10.0</button>
-                                <button type="button" onclick="document.getElementById('set-green-stimp').value=11.5; document.getElementById('stimp-val').innerText='11.5'; if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value='11.5';" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:2px 0; font-size:8px; font-weight:700; cursor:pointer;">11.5</button>
-                                <button type="button" onclick="document.getElementById('set-green-stimp').value=13.0; document.getElementById('stimp-val').innerText='13.0'; if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value='13.0';" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:2px 0; font-size:8px; font-weight:700; cursor:pointer;">13.0</button>
-                            </div>
-                            <input type="range" id="set-green-stimp" min="6" max="14" step="0.5" value="10" oninput="document.getElementById('stimp-val').innerText = this.value; if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value = this.value;" style="width:100%; accent-color:#4ade80; cursor:pointer;">
-                        </div>
-                        <!-- Temperature -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:flex; justify-content:space-between; margin-bottom:6px;"><span>🌡️ TEMP</span><span id="temp-val" style="color:#ef4444;">15°C</span></label>
-                            <input type="range" id="set-temperature" min="-5" max="40" step="1" value="15" oninput="document.getElementById('temp-val').innerText = this.value + '°C';" style="width:100%; accent-color:#ef4444;">
-                        </div>
-                        <!-- Elevation -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">ELEVATION (FT)</label>
-                            <input type="number" id="set-altitude" value="0" style="width:100%; padding:7px 10px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:8px; font-size:12px; font-weight:600; outline:none; box-sizing:border-box;">
-                        </div>
-                        <!-- Fog -->
-                        <div>
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">🌫️ FOG DENSITY</label>
-                            <input type="range" id="set-fog" min="0.1" max="4.0" step="0.1" value="1.0" oninput="window.updateFogDensity(this.value)" style="width:100%; accent-color:#94a3b8;">
-                        </div>
-                    </div>
-
-                    <!-- Time of Day -->
-                    <div style="margin-top:14px; padding-top:14px; border-top:1px solid #1e293b;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:6px;">☀️ TIME OF DAY</label>
-                        <input type="range" id="set-time" min="0" max="24" step="0.5" value="12" oninput="if(window.setTimeOfDay) window.setTimeOfDay(parseFloat(this.value));" style="width:100%; accent-color:#fbbf24;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
-                            <span id="time-label" style="color:#fff; font-size:11px; font-weight:600;">12:00 — Midday</span>
-                            <div style="display:flex; gap:4px;">
-                                <button onclick="if(window.setTimeOfDay) window.setTimeOfDay(5);" style="background:#e94560; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:9px; font-weight:700;">🌅 Dawn</button>
-                                <button onclick="if(window.setTimeOfDay) window.setTimeOfDay(12);" style="background:#4a90d9; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:9px; font-weight:700;">☀️ Day</button>
-                                <button onclick="if(window.setTimeOfDay) window.setTimeOfDay(17);" style="background:#ff8c00; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:9px; font-weight:700;">🌇 Golden</button>
-                                <button onclick="if(window.setTimeOfDay) window.setTimeOfDay(0);" style="background:#1a1a2e; color:#fff; border:1px solid #475569; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:9px; font-weight:700;">🌙 Night</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Ball Tracer -->
-                    <div style="margin-top:14px; padding-top:14px; border-top:1px solid #1e293b;">
-                        <label style="color:#94a3b8; font-size:11px; font-weight:600; display:block; margin-bottom:8px;">✨ BALL TRACER</label>
-                        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px;">
-                            <button id="tracer-btn-CLASSIC" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('CLASSIC');" style="background:#334155; color:#fff; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700; outline:2px solid #fff;">⚪ Classic</button>
-                            <button id="tracer-btn-NEON_GREEN" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('NEON_GREEN');" style="background:#064e3b; color:#00ff88; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">💚 Neon</button>
-                            <button id="tracer-btn-NEON_PINK" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('NEON_PINK');" style="background:#4a044e; color:#ff44ff; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">💜 Pink</button>
-                            <button id="tracer-btn-FIRE" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('FIRE');" style="background:#451a03; color:#ff8800; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">🔥 Fire</button>
-                            <button id="tracer-btn-ICE" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('ICE');" style="background:#0c2d48; color:#44aaff; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">❄️ Ice</button>
-                            <button id="tracer-btn-RAINBOW" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('RAINBOW');" style="background:linear-gradient(90deg,#ff0000,#ff8800,#ffff00,#00ff00,#0088ff,#8800ff); color:#fff; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700; text-shadow:0 1px 3px #000;">🌈 Rainbow</button>
-                            <button id="tracer-btn-PHANTOM" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('PHANTOM');" style="background:#1e1b4b; color:#8888cc; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">👻 Phantom</button>
-                            <button id="tracer-btn-PRO_DOT" class="tracer-btn" onclick="if(window.setTracerStyle) window.setTracerStyle('PRO_DOT');" style="background:#1c1917; color:#fbbf24; border:none; padding:5px 2px; border-radius:6px; cursor:pointer; font-size:9px; font-weight:700;">📍 Pro Dot</button>
-                        </div>
-                    </div>
-
-                    <!-- Sound -->
-                    <div style="margin-top:14px; padding-top:14px; border-top:1px solid #1e293b;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <label style="color:#94a3b8; font-size:11px; font-weight:600;">🔊 GAME SOUND</label>
-                            <input type="checkbox" id="set-sound-enabled" checked style="width:16px; height:16px; accent-color:#4ade80;" onchange="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setEnabled(this.checked); }">
-                        </div>
-                        <div style="display:flex; align-items:center; gap:10px;">
-                            <span style="color:#64748b; font-size:10px; font-weight:600;">VOL</span>
-                            <input type="range" id="set-sound-volume" min="0" max="1" step="0.05" value="0.6" oninput="document.getElementById('sound-vol-label').innerText=Math.round(this.value*100)+'%'; if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setVolume(this.value); }" style="flex:1; accent-color:#4ade80;">
-                            <span id="sound-vol-label" style="color:#fff; font-size:11px; font-weight:600; min-width:32px; text-align:right;">60%</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- COL 3: PLAYERS & ACTION -->
-                <div style="flex:0 0 260px; padding:20px 24px; display:flex; flex-direction:column;">
-                    <h3 style="color:#38bdf8; margin:0 0 16px 0; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">Players</h3>
-                    <div id="roster-list" style="display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; overflow-y:auto;">
-                        <!-- Rows generated here -->
-                    </div>
-                    <button onclick="addPlayerToRoster()" style="background:transparent; color:#4ade80; border:1px dashed #4ade80; padding:8px; border-radius:8px; font-weight:700; cursor:pointer; font-size:11px; margin-top:10px; transition:all 0.2s; letter-spacing:0.5px;" onmouseover="this.style.background='rgba(74,222,128,0.1)'" onmouseout="this.style.background='transparent'">+ ADD PLAYER</button>
-                    <div style="margin-top:auto; padding-top:20px;">
-                        <button onclick="commitSettingsAndStart()" style="background:linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%); color:#0f172a; border:none; padding:14px; border-radius:12px; font-weight:900; font-size:16px; cursor:pointer; width:100%; box-shadow:0 4px 20px rgba(56,189,248,0.35); letter-spacing:1px; transition:all 0.2s;" onmouseover="this.style.transform='translateY(-1px)';this.style.boxShadow='0 6px 25px rgba(56,189,248,0.5)'" onmouseout="this.style.transform='none';this.style.boxShadow='0 4px 20px rgba(56,189,248,0.35)'">⛳ TEE OFF</button>
-                    </div>
-                </div>
+            <div class="rs-scroll"><div id="setup-form"></div></div>
+            <div class="rs-foot">
+                <p id="setup-summary" aria-live="polite"></p>
+                <button type="button" id="setup-tee-off" onclick="commitSettingsAndStart()" data-i18n="rs_start">Starta rundan</button>
             </div>
         </div>
     </div>
@@ -4046,10 +3909,10 @@
                 <div>
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:8px;">BALL TRACER</label>
                     <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:5px;">
-                        <button onclick="if(window.setTracerStyle) window.setTracerStyle('CLASSIC');" style="background:#334155; color:#fff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">⚪ Classic</button>
-                        <button onclick="if(window.setTracerStyle) window.setTracerStyle('NEON_GREEN');" style="background:#064e3b; color:#00ff88; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">💚 Neon</button>
-                        <button onclick="if(window.setTracerStyle) window.setTracerStyle('FIRE');" style="background:#451a03; color:#ff8800; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">🔥 Fire</button>
-                        <button onclick="if(window.setTracerStyle) window.setTracerStyle('ICE');" style="background:#0c2d48; color:#44aaff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">❄️ Ice</button>
+                        <button onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">⚪ Classic</button>
+                        <button onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">💚 Neon</button>
+                        <button onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ff8800; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">🔥 Fire</button>
+                        <button onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#44aaff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">❄️ Ice</button>
                     </div>
                 </div>
             </div>
@@ -4370,7 +4233,7 @@
             <!-- after a round on a published course: the player's stars for it (ratings.js) -->
             <div id="scorecard-rate" style="display:none; margin-top:18px; flex-direction:column; align-items:center; gap:6px; color:#e2e8f0;"></div>
             <div id="scorecard-endround-btns" style="display:none; margin-top:15px; text-align:center; display:flex; gap:15px; justify-content:center;">
-                <button onclick="document.getElementById('scorecard-modal').style.display='none'; commitSettingsAndStart();" style="background:#10b981; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(16,185,129,0.4);">🔄 Play Again</button>
+                <button onclick="document.getElementById('scorecard-modal').style.display='none'; playRoundAgain();" style="background:#10b981; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(16,185,129,0.4);">🔄 Play Again</button>
                 <button onclick="window.location.href='arcade_hub.html'" style="background:#6366f1; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(99,102,241,0.4);">🏠 Return to Hub</button>
             </div>
         </div>
@@ -4411,14 +4274,42 @@
                     if (irFirm) irFirm.value = window.matchSettings.greenFirmness || 'NORMAL';
                     let irAssist = document.getElementById('ir-putt-assist');
                     if (irAssist) irAssist.value = window.matchSettings.puttAssist || 'FULL';
+                    let irTemp = document.getElementById('ir-temperature');
+                    if (irTemp && Number.isFinite(window.matchSettings.temperatureC)) { irTemp.value = window.matchSettings.temperatureC; document.getElementById('ir-temp-val').innerText = irTemp.value + '°C'; }
                 }
+                // the sound, the particles, the weather and the wind sway keep their own fields in step
+                let irTime = document.getElementById('ir-time');
+                if (irTime && Number.isFinite(window.currentTimeOfDay)) irTime.value = window.currentTimeOfDay;
                 modal.style.display = 'flex';
             }
         } else {
             // PRE-MATCH or POST-MATCH: Show full setup modal
-            document.getElementById('settings-modal').style.display = 'flex';
+            window.showRoundSetup();
         }
     };
+
+    // The start dialog: the keyboard goes into it when it opens and stays there. Without that Tab walked through the buttons behind it, and
+    // the browser scrolled the whole page sideways to one that lies outside the screen.
+    window.showRoundSetup = function() {
+        window.syncRoundSetup();
+        document.getElementById('settings-modal').style.display = 'flex';
+        document.querySelector('#settings-modal .rs-scroll').scrollTop = 0;
+        document.getElementById('setup-box').focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Tab') return;
+        let modal = document.getElementById('settings-modal');
+        if (!modal || modal.style.display === 'none') return;
+        let stops = Array.from(modal.querySelectorAll('button, input, select, a[href], summary')).filter(el =>
+            !el.disabled && el.offsetParent !== null && (el.tagName === 'SUMMARY' || !el.closest('details:not([open])')));
+        if (stops.length === 0) return;
+        let first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+        let inside = modal.contains(at) && at.id !== 'setup-box';
+        if (!inside || (e.shiftKey ? at === first : at === last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+        }
+    }, true);
     
     // phone layout: the shot tiles are one short row (carry, total); a tap on it shows all of them, another hides them again
     document.addEventListener('DOMContentLoaded', function () {
@@ -4504,19 +4395,21 @@
             });
         });
 
+        window.restoreTracerStyle();   // the ball tracer chosen in the menu, on this device
+
         // === AUDIO: Sync UI from saved state ===
         if (window.AudioEngine) {
             let audioEnabled = window.AudioEngine.isEnabled();
             let audioVol = window.AudioEngine.getVolume();
-            ['set-sound-enabled', 'ir-sound-enabled', 'hb-toggle-sound'].forEach(id => {
+            ['ir-sound-enabled', 'hb-toggle-sound'].forEach(id => {
                 let el = document.getElementById(id);
                 if (el) el.checked = audioEnabled;
             });
-            ['set-sound-volume', 'ir-sound-volume'].forEach(id => {
+            ['hb-sound-volume', 'ir-sound-volume'].forEach(id => {
                 let el = document.getElementById(id);
                 if (el) el.value = audioVol;
             });
-            ['sound-vol-label', 'ir-sound-vol-label'].forEach(id => {
+            ['hb-sound-vol-label', 'ir-sound-vol-label'].forEach(id => {
                 let el = document.getElementById(id);
                 if (el) el.innerText = Math.round(audioVol * 100) + '%';
             });
@@ -11235,7 +11128,8 @@
 
 </script>
 <script src="collection-round.js?v=1"></script>
-<script src="arcade-round-config.js?v=1"></script>
+<script src="arcade-round-config.js?v=3"></script>
+<script src="round-setup.js?v=1"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=2"></script>
 <script src="arcade-load.js?v=52"></script>
 <script>
@@ -11288,7 +11182,9 @@
         greenStimp: 10,
         greenFirmness: 'NORMAL',
         altitude: 0,
-        temperatureC: 15   // USGA/Trackman standard ref (59°F). Was hardcoded 25°C in envCtx.
+        temperatureC: 15,  // USGA/Trackman standard ref (59°F). Was hardcoded 25°C in envCtx.
+        timeOfDay: 12,     // hours: what the round started with (the slider under the round changes the sky, not this)
+        fog: 'COURSE'      // COURSE (as built) | HAZE | DENSE, see applyRoundFog
     };
 
     function updateWindEngine() {
@@ -11336,135 +11232,121 @@
     }
     setInterval(updateWindEngine, 500);
 
-    window.toggleTournamentMode = function(isActive) {
-        window.matchSettings.tournamentMode = isActive;
-        let gimmeInp = document.getElementById('set-gimme-dist');
-        let mulliganInp = document.getElementById('set-mulligans');
-        if(isActive) {
-            gimmeInp.max = 12;
-            if(parseInt(gimmeInp.value) > 12) {
-                gimmeInp.value = 12;
-                document.getElementById('gimme-val').innerText = '12 ft (Max)';
-            }
-            mulliganInp.checked = false;
-            mulliganInp.disabled = true;
-            document.getElementById('set-tournament-mode').parentElement.style.background = '#ef4444';
-            document.getElementById('set-tournament-mode').parentElement.style.color = '#fff';
-        } else {
-            gimmeInp.max = 20;
-            mulliganInp.disabled = false;
-            document.getElementById('set-tournament-mode').parentElement.style.background = 'transparent';
-            document.getElementById('set-tournament-mode').parentElement.style.color = '#ef4444';
-        }
-    };
-
     window.setupPlayers = [{ name: 'Player 1', tee: 'yellow', hcp: null }];
-    
-    window.renderPlayerRoster = function() {
-        const list = document.getElementById('roster-list');
-        if (!list) return;
-        list.innerHTML = '';
-        
-        let firstPlayableHole = 0;
+
+    // the tees that any playable hole has (BUG-H06: not just hole 1), in the order they are listed
+    function playableTees() {
+        const has = {};
         for (let i = 0; i < MAX_HOLES; i++) {
             let hole = courseHoles[i];
-            if (hole && hole.tees && (hole.tees.yellow || hole.tees.white || hole.tees.red || hole.tees.black) && hole.flag) {
-                firstPlayableHole = i;
-                break;
-            }
+            if (hole && hole.tees && hole.flag) window.RoundSetup.TEE_ORDER.forEach(t => { if (hole.tees[t]) has[t] = true; });
         }
-        // BUG-H06 FIX: Scan ALL playable holes for available tee types, not just hole 1
-        const allTees = { red: false, yellow: false, white: false, black: false };
-        for (let i = 0; i < MAX_HOLES; i++) {
-            let hole = courseHoles[i];
-            if (hole && hole.tees && hole.flag) {
-                if (hole.tees.red) allTees.red = true;
-                if (hole.tees.yellow) allTees.yellow = true;
-                if (hole.tees.white) allTees.white = true;
-                if (hole.tees.black) allTees.black = true;
-            }
+        const list = window.RoundSetup.TEE_ORDER.filter(t => has[t]);
+        return list.length ? list : ['yellow'];
+    }
+
+    // The form of the start dialog (round-setup.js), made the first time it is needed. A round that starts without the dialog goes through it
+    // too, so there is one way from the choices to the round.
+    let setupView = null;
+    window.roundSetup = function () {
+        if (!setupView) {
+            setupView = window.RoundSetup.create(document.getElementById('setup-form'), {
+                full: true, tees: playableTees(),
+                ownName: function () { return window.GolfAuth ? window.GolfAuth.ownName() : ''; },
+                onChange: function (view, what) {
+                    showSetupSummary();
+                    // the light and the fog are seen at once behind the dialog
+                    if (what === 'timeOfDay' || what === 'fog' || what === 'reset') applyRoundLook(view.read().conditions);
+                    if (what === 'language') showSetupCourse();
+                }
+            });
         }
-        
-        const tOpts = [];
-        if(allTees.red) tOpts.push('<option value="red">🔴 Red</option>');
-        if(allTees.yellow) tOpts.push('<option value="yellow">🟡 Yellow</option>');
-        if(allTees.white) tOpts.push('<option value="white">⚪ White</option>');
-        if(allTees.black) tOpts.push('<option value="black">⚫ Black</option>');
-        if(tOpts.length === 0) tOpts.push('<option value="yellow">🟡 Yellow</option>');
-        
-        window.setupPlayers.forEach((p, idx) => {
-            const row = document.createElement('div');
-            row.style.cssText = 'display:flex; gap:10px; align-items:center; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #475569;';
-            
-            row.innerHTML = `
-                <input type="text" value="${p.name}" onchange="window.setupPlayers[${idx}].name=this.value" placeholder="Name" style="flex:1; min-width:0; padding:6px 8px; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; font-weight:600; font-size:12px;">
-                <input type="number" value="${p.hcp !== null ? p.hcp : ''}" onchange="window.setupPlayers[${idx}].hcp=this.value?parseFloat(this.value):null" placeholder="HCP" min="0" max="54" step="0.1" style="width:52px; padding:6px 4px; background:#1e293b; color:#fbbf24; border:1px solid #334155; border-radius:6px; font-weight:700; font-size:11px; text-align:center;" title="Handicap (0-54)">
-                <select onchange="window.setupPlayers[${idx}].tee=this.value" style="padding:8px; background:#1e293b; color:#fff; border:1px solid #475569; border-radius:6px; font-weight:bold;">
-                    ${tOpts.join('')}
-                </select>
-                <button onclick="window.removePlayerFromRoster(${idx})" style="background:transparent; color:#ef4444; border:none; font-weight:bold; cursor:pointer; font-size:16px;" title="Remove Player">✖</button>
-            `;
-            const sel = row.querySelector('select');
-            if (sel) sel.value = p.tee;
-            list.appendChild(row);
-        });
+        return setupView;
     };
-    
-    window.addPlayerToRoster = function() {
-        if(window.setupPlayers.length >= 4) {
-            alert("Maximum 4 players supported.");
-            return;
+    function showSetupSummary() { if (setupView) document.getElementById('setup-summary').textContent = setupView.summary(); }
+    // "Kungsängen Öst, 3 hål, par 12": the whole course when a plate of it is loaded
+    function showSetupCourse() {
+        const el = document.getElementById('setup-course-info'), col = window._activeCollection;
+        const name = (col && col.name) || window._loadedCourseName, holes = (col && parseInt(col.type, 10)) || window._loadedCourseHoles, par = (col && col.total_par) || window._loadedCoursePar;
+        const parts = [];
+        if (name) parts.push(name);
+        if (holes) parts.push(Number(holes) === 1 ? window.t('rs_hole') : window.mmText('rs_holes', { n: holes }));
+        if (par) parts.push('par ' + par);
+        el.textContent = parts.join(', ');
+    }
+
+    // The time of day and the fog of the round. fogBefore is the course's own fog, kept while another one is on (undefined: it is the course's own).
+    const FOG_LEVEL = { HAZE: 2, DENSE: 4 };   // times the ordinary fog (updateFogDensity)
+    let fogBefore;
+    function applyRoundFog(fog) {
+        if (typeof window.updateFogDensity !== 'function') return;
+        const now = window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fogDensity;
+        if (fog === 'COURSE') {
+            if (fogBefore !== undefined) window.updateFogDensity(fogBefore);
+            fogBefore = undefined;
+        } else {
+            if (fogBefore === undefined) fogBefore = now === undefined ? 1 : now;
+            if (now !== FOG_LEVEL[fog]) window.updateFogDensity(FOG_LEVEL[fog]);
         }
-        let tee = window.setupPlayers.length > 0 ? window.setupPlayers[0].tee : 'yellow';
-        window.setupPlayers.push({ name: `Player ${window.setupPlayers.length + 1}`, tee: tee, hcp: null });
-        window.renderPlayerRoster();
+    }
+    function applyRoundLook(c) {
+        applyRoundFog(c.fog);
+        if (typeof window.setTimeOfDay === 'function' && window.currentTimeOfDay !== c.timeOfDay) window.setTimeOfDay(c.timeOfDay);
+    }
+
+    // The dialog before it is shown. The first time: the last round on this device (its players and choices), else the relaxed style. After a
+    // round on this page: that round as it was played, with what was changed under way.
+    let setupFilled = false;
+    window.syncRoundSetup = function () {
+        const view = window.roundSetup();
+        view.configure({ tees: playableTees() });   // written again: the course's tees, and the unit (metres or yards) the player has now
+        const seated = window.setupPlayers.some(p => p.slot !== undefined);   // players who are in a round already (this page's, or an earlier plate's)
+        if (window._roundConfig) view.fill(roundAsPlayed());
+        else if (!setupFilled) {
+            const last = window.RoundConfig.last(), cfg = last || window.RoundSetup.firstTime();
+            view.fill(seated ? Object.assign({}, cfg, { players: window.setupPlayers }) : cfg);
+        }
+        setupFilled = true;
+        showSetupSummary();
+        showSetupCourse();
     };
-    
-    window.removePlayerFromRoster = function(idx) {
-        if(window.setupPlayers.length <= 1) return;
-        window.setupPlayers.splice(idx, 1);
-        window.renderPlayerRoster();
+    function roundAsPlayed() {
+        const look = Number.isFinite(window.currentTimeOfDay) ? { timeOfDay: window.currentTimeOfDay } : null;
+        const cfg = window.RoundConfig.fromMatchSettings(Object.assign({}, window.matchSettings, look), window.setupPlayers, null);
+        cfg.players.forEach(function (p, i) { p.slot = window.setupPlayers[i].slot; });
+        return cfg;
+    }
+    // Play Again on the scorecard: the same players and rules, and the course as it was left
+    window.playRoundAgain = function () {
+        if (window._roundConfig) window.roundSetup().fill(roundAsPlayed());
+        window.commitSettingsAndStart();
     };
 
     window.commitSettingsAndStart = function() {
-        if (window.setupPlayers.length === 0) return;
+        const view = window.roundSetup();
         // the next-step guide: a saved draft counts as played once its round really starts
         try { const c = (new URLSearchParams(window.location.search)).get('edit'); if (c && window._loadedUpdatedAt) localStorage.setItem('golfPlayed_' + c, window._loadedUpdatedAt); } catch (e) {}
-        
-        const inputs = document.getElementById('roster-list').querySelectorAll('input[type="text"]');
-        inputs.forEach((inp, idx) => {
-            if (window.setupPlayers[idx]) window.setupPlayers[idx].name = inp.value;
-        });
 
-        window.matchSettings.gimmeDist = parseInt(document.getElementById('set-gimme-dist').value);
-        window.matchSettings.autoPutt = document.getElementById('set-autoputt-mode').value;
-        window.matchSettings.puttAssist = document.getElementById('set-putt-assist').value;
-        window.matchSettings.mulligans = document.getElementById('set-mulligans').checked;
-        window.matchSettings.autoConcede = parseInt(document.getElementById('set-concede').value);
-        window.matchSettings.windStrength = parseInt(document.getElementById('set-wind').value);
-        window.matchSettings.greenStimp = parseFloat(document.getElementById('set-green-stimp').value);
-        window.matchSettings.greenFirmness = document.getElementById('set-green-firmness').value;
-        window.matchSettings.altitude = parseInt(document.getElementById('set-altitude').value);
-        window.matchSettings.temperatureC = parseInt(document.getElementById('set-temperature').value);
-        
-        // The round's configuration (arcade-round-config.js): the settings as one checked object. The tournament limits are applied
-        // there, from the data (a gimme over 12 ft or a mulligan cannot get into a tournament round), and the checked values go back
-        // into the game. A collection round keeps it for its next plates, which then start with the same settings and no popup.
-        if (window.RoundConfig) {
-            const col = window._activeCollection;
-            const course = { code: window._loadedShareCode || null,
-                             collection: col ? { id: col.id, plates: (col.plates || []).map(function (p) { const c = typeof p === 'string' ? p : p.plate_code; return { code: c, version: col.plate_versions ? col.plate_versions[c] : null }; }) } : null };
-            const cfg = window.RoundConfig.fromMatchSettings(window.matchSettings, window.setupPlayers, course);
-            if (cfg) {
-                Object.assign(window.matchSettings, window.RoundConfig.toMatchSettings(cfg));
-                window._roundConfig = cfg;
-                if (col && col.id !== undefined) window.RoundConfig.save(sessionStorage, window.RoundConfig.collectionKey(col.id), cfg);
-            }
-        }
+        // The round's configuration (arcade-round-config.js): the choices as one checked object. The tournament limits are applied there, from
+        // the data (a gimme over 12 ft or a mulligan cannot get into a tournament round), and the checked values go into the game. A collection
+        // round keeps it for its next plates, which then start with the same settings and no dialog.
+        const col = window._activeCollection;
+        const course = { code: window._loadedShareCode || null,
+                         collection: col ? { id: col.id, plates: (col.plates || []).map(function (p) { const c = typeof p === 'string' ? p : p.plate_code; return { code: c, version: col.plate_versions ? col.plate_versions[c] : null }; }) } : null };
+        const cfg = window.RoundConfig.normalize(Object.assign(view.read(), { course: course }));
+        Object.assign(window.matchSettings, window.RoundConfig.toMatchSettings(cfg));
+        window.setupPlayers = view.players();
+        window._roundConfig = cfg;
+        if (col && col.id !== undefined) window.RoundConfig.save(sessionStorage, window.RoundConfig.collectionKey(col.id), cfg);
+        if (!(window.TestHole && window.TestHole.skipSetup())) window.RoundConfig.remember(view.toRemember());   // the next round starts from it
         window._pendingRoundConfig = null;
+        setupFilled = true;
 
-        window.GREEN_STIMP = window.matchSettings.greenStimp; 
-        
+        window.GREEN_STIMP = window.matchSettings.greenStimp;
+        const inStimp = document.getElementById('in-stimp'); if (inStimp) inStimp.value = String(window.matchSettings.greenStimp);
+        applyRoundLook(cfg.conditions);
+        if (window.updateGimmeCircle) window.updateGimmeCircle();
+
         document.getElementById('settings-modal').style.display = 'none';
         if (window.applyPuttAssist) window.applyPuttAssist();
         actuallyStartRound();
@@ -11489,78 +11371,54 @@
             return;
         }
         
-        let holeStart = courseHoles[firstPlayableHole];
-        let firstAvailableTee = holeStart.tees.yellow ? 'yellow' : (holeStart.tees.white ? 'white' : (holeStart.tees.red ? 'red' : 'black'));
-        window.setupPlayers.forEach(p => {
-            if (!holeStart.tees[p.tee]) p.tee = firstAvailableTee;
-        });
-        
-        // Auto-fetch system HCP for primary player (non-blocking)
-        if (window.GolfAuth && window.GolfAuth.userId && window.setupPlayers[0] && window.setupPlayers[0].hcp === null) {
+        // The phone's own page has asked already (arcade_mobile.html hands a real course over, &setup=phone): its players and rules, no second dialog
+        const urlParams = new URLSearchParams(window.location.search);
+        if (!window._pendingRoundConfig && !window._phoneSetupUsed && urlParams.get('setup') === 'phone') {
+            const cfg = window.RoundConfig.load(sessionStorage, window.RoundConfig.HANDOVER_KEY);
+            if (cfg && cfg.course.code === String(urlParams.get('course')).toUpperCase()) {
+                window._phoneSetupUsed = true;
+                window._pendingRoundConfig = cfg;
+                window.setupPlayers = cfg.players.map(function (p) { return { name: p.name, tee: p.tee, hcp: p.hcp }; });
+            }
+        }
+        const view = window.roundSetup();
+
+        // Auto-fetch system HCP for primary player (non-blocking): shown until the player types one of their own
+        if (window.GolfAuth && window.GolfAuth.userId) {
             fetch('/api/users/' + window.GolfAuth.userId + '/handicap')
                 .then(r => r.ok ? r.json() : null)
                 .then(data => {
-                    if (data && data.handicap_index !== null && data.handicap_index !== undefined) {
-                        // Only set if player hasn't manually entered a value
-                        if (window.setupPlayers[0] && window.setupPlayers[0].hcp === null) {
-                            window.setupPlayers[0].hcp = parseFloat(data.handicap_index);
-                            window.renderPlayerRoster(); // Re-render to show fetched HCP
-                            console.log('🏌️ System HCP loaded:', window.setupPlayers[0].hcp);
-                        }
-                    }
+                    if (!data || data.handicap_index === null || data.handicap_index === undefined) return;
+                    view.setAccountHcp(parseFloat(data.handicap_index));
+                    // a round started without the dialog is already on its way
+                    if (window.players && window.players[0] && window.players[0].hcp === null) window.players[0].hcp = view.players()[0].hcp;
+                    console.log('🏌️ System HCP loaded:', data.handicap_index);
                 })
                 .catch(() => {});
         }
-        
-        window.renderPlayerRoster();
-        // Populate course info header
-        let _ci = document.getElementById('setup-course-info');
-        if (_ci && window._loadedCourseName) {
-            let _parts = [window._loadedCourseName];
-            if (window._loadedCourseHoles) _parts.push(window._loadedCourseHoles + ' Holes');
-            if (window._loadedCoursePar) _parts.push('Par ' + window._loadedCoursePar);
-            if (window._loadedCourseAuthor) _parts.push('by ' + window._loadedCourseAuthor);
-            _ci.textContent = _parts.join(' · ');
-        }
-        // "Testa hålet" from the builder (builder-test-hole.js): one hole with the default settings, no popup
+
+        // "Testa hålet" from the builder (builder-test-hole.js): one hole with the default settings, no dialog
         if (window.TestHole && window.TestHole.skipSetup()) {
+            view.fill({ v: window.RoundConfig.VERSION });
             window.commitSettingsAndStart();
             return;
         }
-        // a configuration chosen before (the next plate of a collection round): the same settings, no popup
-        if (window._pendingRoundConfig && window.fillSetupForm && window.fillSetupForm(window._pendingRoundConfig)) {
+        // a configuration chosen before (the next plate of a collection round, the phone's page): the same settings, no dialog
+        if (window._pendingRoundConfig && window.fillSetupForm(window._pendingRoundConfig)) {
             window.commitSettingsAndStart();
             return;
         }
-        document.getElementById('settings-modal').style.display = 'flex';
+        window.showRoundSetup();
     };
 
-    // The setup popup's fields from a configuration (arcade-round-config.js), so that starting from it goes the same way as a start
-    // from the popup (commitSettingsAndStart reads the fields). false: no configuration or a field is missing (the popup is shown).
+    // The dialog's form from a configuration and the page's players, so that starting from it goes the same way as a start from the dialog.
+    // The players come with the round (collection_roster_). false: not a configuration (the dialog is shown).
     window.fillSetupForm = function (cfg) {
-        if (!cfg || !window.RoundConfig) return false;
-        const ids = ['set-gimme-dist', 'set-autoputt-mode', 'set-putt-assist', 'set-mulligans', 'set-concede', 'set-wind', 'set-green-stimp',
-                     'set-green-firmness', 'set-altitude', 'set-temperature', 'set-tournament-mode'];
-        const el = {};
-        for (const id of ids) { el[id] = document.getElementById(id); if (!el[id]) return false; }
-        const tour = cfg.ruleset === 'tournament';
-        el['set-tournament-mode'].checked = tour;
-        window.toggleTournamentMode(tour);   // the popup's own limits (gimme max 12, mulligans off and locked)
-        const r = cfg.rules, c = cfg.conditions;
-        el['set-gimme-dist'].value = r.gimmeDist;
-        el['set-autoputt-mode'].value = r.autoPutt;
-        el['set-putt-assist'].value = r.puttAssist;
-        el['set-mulligans'].checked = r.mulligans;
-        el['set-concede'].value = String(r.autoConcede);
-        el['set-wind'].value = String(c.windStrength);
-        el['set-green-stimp'].value = c.greenStimp;
-        el['set-green-firmness'].value = c.greenFirmness;
-        el['set-altitude'].value = c.altitude;
-        el['set-temperature'].value = c.temperatureC;
-        const label = function (id, t) { const e = document.getElementById(id); if (e) e.innerText = t; };
-        label('gimme-val', r.gimmeDist + ' ft'); label('stimp-val', String(c.greenStimp)); label('temp-val', c.temperatureC + '°C');
-        // the players come with the round (collection_roster_), as before; a configuration without them keeps the page's
-        return true;
+        const checked = window.RoundConfig.normalize(cfg);
+        if (!checked) return false;
+        const view = window.roundSetup();
+        view.configure({ tees: playableTees() });
+        return view.fill(Object.assign(checked, { players: window.setupPlayers }));
     };
 
     function getTeeOrder() {
@@ -12331,7 +12189,7 @@
 
 </script>
 <script src="arcade-handicap.js?v=1"></script>
-<script src="arcade-round-result.js?v=2"></script>
+<script src="arcade-round-result.js?v=3"></script>
 <script>
     
     window.updateTerrainResolution = function(newSegs) {
@@ -20574,7 +20432,7 @@ window.triggerExplosion = function(x, y, z) {
 <script>
 function toggleHbSection(el) {
     let content = el.nextElementSibling;
-    let span = el.querySelector('span');
+    let span = el.querySelector('span:last-child');   // the arrow (a translated heading has a span of its own)
     if (content.style.display === 'none' || content.style.display === '') {
         content.style.display = 'block';
         if(span) span.style.transform = 'rotate(0deg)';
