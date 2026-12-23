@@ -948,6 +948,7 @@ window.plateEdgeWet = function (side) {
                     window.setSurround(plan.sides, presetId);
                     if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
                     window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                    window._rangesComing = Object.keys(plan.ranges).length ? plan.ranges : null;   // the map of the holes counts them before they stand there (backdrop.js)
                     // its mountains, once their models are here (and the library, whose own backdrop mountains come first: up to 10 s)
                     (function go(tries) {
                         if ((window._cloudAssetsState === 'loading' || !(window.Backdrop && window.Backdrop.surroundWithRanges)) && tries < 50) {
@@ -955,7 +956,7 @@ window.plateEdgeWet = function (side) {
                             return;
                         }
                         const now = (window.surroundConfig || {}).set;   // another one was picked, or the course cleared, meanwhile
-                        if (!(window.Backdrop && window.Backdrop.surroundWithRanges) || (now !== presetId && now !== 'custom')) return;
+                        if (!(window.Backdrop && window.Backdrop.surroundWithRanges) || (now !== presetId && now !== 'custom')) { window._rangesComing = null; return; }
                         window.Backdrop.surroundWithRanges(SP.plan(presetId, { biome: window.ACTIVE_BIOME }).ranges);
                     })(0);
                 } else if (own && own.surround) {
