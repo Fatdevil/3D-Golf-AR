@@ -149,7 +149,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   // a crowded plate can now and then leave no room near a green; well past the map's long-walk warning (150 m) is a regression
   check('the walks from green to tee stay short', plan.walks.slice(1).every(function (w) { return w <= 260; }), JSON.stringify(plan.walks));
   check('the scorecard: a column per hole with par and metres, the totals, at full height (the page scrolls instead of squeezing it)',
-    plan.cardRows === 4 && plan.cardHeight >= 90 && plan.parRow.slice(1).join() === '4,3,5,12' &&
+    plan.cardRows === 5 && plan.cardHeight >= 90 && plan.parRow.slice(1).join() === '4,3,5,12' &&
     plan.lenRow.slice(1, 4).join() === plan.lengths.join() && Number(plan.lenRow[4]) === plan.lengths.reduce(function (a, b) { return a + b; }, 0),
     JSON.stringify({ rows: plan.cardRows, h: plan.cardHeight, par: plan.parRow, len: plan.lenRow }));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'blueprint-builder-map.png') });

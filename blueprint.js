@@ -156,6 +156,14 @@
         }
         return null;
     }
+    // How much higher (or lower) sketch i's green lies than its tee, in whole metres, on the ground as it is now. null: not known
+    function riseOf(i) {
+        const wp = S.sketches[i].ev && S.sketches[i].ev.world, h = S.baseEnv && S.baseEnv.heightAt;
+        if (!wp || !h) return null;
+        const mean = function (pts) { return pts.reduce(function (a, p) { return a + h(p.x, p.z); }, 0) / pts.length; };
+        const d = Math.round(mean(wp.green.concat([wp.greenCenter])) - mean(wp.teeBoxes && wp.teeBoxes[0] ? wp.teeBoxes[0] : [wp.tee]));
+        return isFinite(d) ? d + 0 : null;
+    }
     function walkOf(i) {
         const g = prevGreen(i), o = S.sketches[i].origin;
         return g && S.sketches[i].ev ? Math.round(Math.hypot(o.x - g.x, o.z - g.z)) : null;
@@ -327,13 +335,35 @@
         // walk labels on top, so a hole drawn over the line cannot hide them
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         labels.forEach(function (l) {
-            const w = ctx.measureText(l.text).width + 12;
+            const w = l.w = ctx.measureText(l.text).width + 12;
             ctx.fillStyle = l.long ? 'rgba(127,29,29,0.92)' : 'rgba(15,23,42,0.82)';
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(l.x - w / 2, l.y - 9, w, 18, 9); else ctx.rect(l.x - w / 2, l.y - 9, w, 18); ctx.fill();
             ctx.fillStyle = l.long ? '#fecaca' : '#fef3c7';
             ctx.fillText(l.text, l.x, l.y + 1);
         });
         drawMapFurniture(ctx, C);
+        placeSigns(labels);
+    }
+    // The signs at the map's edges (edgeMarks) stand in the middle of their side, and step aside along it for whatever is drawn there: the
+    // number and the flag of a hole, a walk label, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
+    const SIGN_AT = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
+    function placeSigns(labels) {
+        const C = S.C, taken = [[0, 0, 50, 132], [C - 40, 0, C, 40], [0, C - 34, 190, C]];
+        const dot = function (p, r) { if (p) taken.push([cx(p.x) - r, cz(p.z) - r, cx(p.x) + r, cz(p.z) + r]); };
+        S.sketches.forEach(function (sk, i) { const w = sk.ev && sk.ev.world; dot(sk.origin, i === S.sel ? 18 : 14); if (w) dot(w.greenCenter, i === S.sel ? 18 : 14); });
+        (root.courseHoles || []).forEach(function (h, i) { if (S.holes.indexOf(i) >= 0) return; const sum = CM.holeSummary(i); if (sum) { dot(sum.tee, 13); dot(sum.green, 13); } });
+        labels.forEach(function (l) { taken.push([l.x - l.w / 2, l.y - 9, l.x + l.w / 2, l.y + 9]); });
+        S.signs.forEach(function (s) {
+            if (!s.w) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
+            const w = s.w || 32, h = s.h || 22, flat = s.side === 'N' || s.side === 'S';
+            const free = function (f) {
+                const x = flat ? f * C : (s.side === 'W' ? 1 + w / 2 : C - 1 - w / 2), y = flat ? (s.side === 'N' ? 1 + h / 2 : C - 1 - h / 2) : f * C;
+                return taken.every(function (t) { return x + w / 2 <= t[0] || x - w / 2 >= t[2] || y + h / 2 <= t[1] || y - h / 2 >= t[3]; });
+            };
+            const at = SIGN_AT.filter(free)[0];
+            s.el.style.visibility = at === undefined ? 'hidden' : '';
+            if (at !== undefined) s.el.style[flat ? 'left' : 'top'] = at * 100 + '%';
+        });
     }
 
     // ---- status chip & buttons ---------------------------------------------------------------------------
@@ -392,15 +422,16 @@
         const cell = function (row, text, opts) {
             const c = document.createElement(opts && opts.head ? 'th' : 'td');
             c.textContent = text;
-            c.style.cssText = 'padding:4px 2px; text-align:center; border-left:1px solid ' + (opts && opts.head ? 'rgba(255,255,255,0.15)' : '#ddd5bd') + ';' + (opts && opts.style || '');
+            c.style.cssText = 'padding:' + pad + 'px 2px; text-align:center; border-left:1px solid ' + (opts && opts.head ? 'rgba(255,255,255,0.15)' : '#ddd5bd') + ';' + (opts && opts.style || '');
             row.appendChild(c);
             return c;
         };
         const select = function (i) { if (!S.busy) { S.sel = i; S.note = null; S.noteBad = false; refreshUi(); } };
         const rows = [
             { label: tr('bp_card_hole', 'Hål'), head: true },
-            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }
+            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
         ];
+        const pad = S.shell.overlay.classList.contains('cm-wide') ? 4 : 2;   // under the map the rows stand closer: the buttons need the room
         let par = 0, len = 0, walk = 0;
         // a plate built for a place in a collection: the holes of the plates before and after it as one grey column each, and the whole
         // course (the other plates, this plate's built holes and the planned ones) in a last column
@@ -448,15 +479,17 @@
                 }
                 if (ri === 1) { text = String(sk.par); par += sk.par; }
                 else if (ri === 2) { const m = Math.round(sk.plan.length); text = String(m); len += m; }   // the total adds the numbers shown
+                else if (ri === 4) { const up = riseOf(i); text = up === null ? '–' : (up > 0 ? '+' + up : (up < 0 ? '−' + -up : '0')); }
                 else { text = d === null ? '–' : String(d); if (d !== null) { walk += d; if (d > WALK_LONG) style += 'color:#b91c1c; font-weight:bold;'; } }
                 const td = cell(tr_, text, { style: style + 'cursor:pointer; color:' + (style.indexOf('color:#b91c1c') >= 0 ? '#b91c1c' : '#1f2d1f') + ';' });
                 td.onclick = function () { select(i); };
+                if (ri === 4) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
             });
             if (co) greyCol(tr_, r, ri, co.after);
-            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (walk ? String(walk) : '–')));
+            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (ri === 4 ? '' : (walk ? String(walk) : '–'))));
             cell(tr_, tot, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'background:#ece5cf; color:#1f2d1f;') });
             if (course) {
-                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : '–'));
+                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : (ri === 4 ? '' : '–')));
                 const c = cell(tr_, ct, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#fde68a;' : 'background:#e4dcc0; color:#1f2d1f;') });
                 if (r.head) c.title = tr('bp_card_course_t', 'Hela banan: {n} ({h} hål)').replace('{n}', co.name).replace('{h}', co.size);
             }
@@ -538,6 +571,13 @@
             b.style.color = on ? '#0f172a' : '#e2e8f0';
         });
         const sh = cur().shape || {};
+        S.dom.sandBtns.forEach(function (b) {
+            const on = (sh.sand || 'NORMAL') === b.dataset.sand;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!S.busy;
+        });
         S.dom.shapeBtns.forEach(function (b) {
             const isBend = b.dataset.shapeKey === 'dogleg';
             b.style.display = (isBend && cur().par === 3) ? 'none' : '';   // a par 3 never bends
@@ -709,6 +749,14 @@
         s.shape = Object.assign({}, s.shape, { pond: val });
         S.touched = true; s.failed = null; S.note = null; S.noteBad = false;
         refreshUi();
+    }
+    // Few, normal or many bunkers on the selected hole: 'FEW', 'MANY' or none. The rest of the hole stays (shape.keep)
+    function setSand(kind) {
+        const s = cur(), val = kind === 'NORMAL' ? null : kind;
+        if ((s.shape.sand || null) === val) return;
+        s.shape = Object.assign({}, s.shape, { keep: true, sand: val });
+        s.plan = root.HoleGenerator.planFor(s.par, s.seed, s.shape);
+        settle(S.sel);
     }
     function setPar(par) {
         const s = cur();
@@ -1213,10 +1261,13 @@
         const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
         if (!h || !sum || typeof HG.clearHole !== 'function') return;
         const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, trees: S.trees, pending: null, searching: null, sketches: [] };
+        // so do its bunkers: one is few, more than a hole usually gets (3 on a par 3, else 5) is many
+        const nSand = (h.bunkers || []).length, sandWas = nSand === 1 ? 'FEW' : (nSand > ((h.par || 4) === 3 ? 3 : 5) ? 'MANY' : null);
         const pondWas = ((h.ponds || [])[0] || {}).kind;   // it goes with the hole; the new plan asks for the same kind
         if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra i buildern och försök igen.'), '#ef4444'); return; }
         const sk = makeSketch(clamp(h.par || 4, 3, 6));
         if (pondWas) sk.shape.pond = pondWas;
+        if (sandWas) { sk.shape = Object.assign({}, sk.shape, { keep: true, sand: sandWas }); sk.plan = HG.planFor(sk.par, sk.seed, sk.shape); }
         if (sum.tee && sum.green) {
             const gc = sk.plan.greenCenter;
             sk.origin = { x: sum.tee.x, z: sum.tee.z };
@@ -1323,8 +1374,8 @@
     // Round the edge of the map: what meets the eye on each side (backdrop.js sideInfo), as a coloured edge and a sign. Only to look at; the
     // tab Omgivning changes it
     function edgeMarks(wrap) {
-        const BD = root.Backdrop;
-        if (!BD || !BD.sideInfo) return;
+        const BD = root.Backdrop, signs = [];
+        if (!BD || !BD.sideInfo) return signs;
         const at = { N: 'top:2px; left:14px; right:14px; height:5px;', S: 'bottom:2px; left:14px; right:14px; height:5px;', W: 'left:2px; top:14px; bottom:14px; width:5px;', E: 'right:2px; top:14px; bottom:14px; width:5px;' };
         const sign = { N: 'top:3px; left:50%; transform:translateX(-50%);', S: 'bottom:3px; left:50%; transform:translateX(-50%);', W: 'left:3px; top:50%; transform:translateY(-50%);', E: 'right:3px; top:50%; transform:translateY(-50%);' };
         ['N', 'E', 'S', 'W'].forEach(function (side) {
@@ -1335,7 +1386,9 @@
             s.textContent = i.icons;
             s.setAttribute('role', 'img'); s.setAttribute('aria-label', side + ': ' + i.label);
             wrap.appendChild(bar); wrap.appendChild(s);
+            signs.push({ side: side, el: s });
         });
+        return signs;
     }
     // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy
     // (arcade-save.js): a reload brings it back. null: no plan.
@@ -1418,7 +1471,7 @@
         const par = overview ? 4 : suggestPar(holes[0], holes, []);
         // the window (course-map.js shell): the map and Bygg always on screen, the choices in a panel under or beside the map
         const canvas = document.createElement('canvas');
-        const shell = CM.shell({ id: 'bp-overlay', canvas: canvas, cursor: 'grab', under: 470, onResize: function (c, d) {
+        const shell = CM.shell({ id: 'bp-overlay', canvas: canvas, cursor: 'grab', under: 476, onResize: function (c, d) {
             if (!S) return;
             S.C = c; S.dpr = d; S.mPerPx = S.size / c;
             S.zoom.resize(c);
@@ -1455,7 +1508,7 @@
         const zoom = CM.makeZoom({ half: half, C: C, max: 5, onChange: function () { if (S) { S.dom.zoomUi.sync(); draw(); } } });
         const zoomUi = CM.zoomButtons(mapWrap, zoom);
         zoomUi.el.style.left = '10px'; zoomUi.el.style.top = '10px';
-        edgeMarks(mapWrap);
+        const signs = edgeMarks(mapWrap);
         // the card of a built hole that was tapped: its numbers and a way into the builder on that hole
         const builtCard = document.createElement('div');
         builtCard.id = 'bp-built-card';
@@ -1610,7 +1663,24 @@
             rowPond.appendChild(b);
             return b;
         });
-        // what one rarely changes is folded away: the bend and length of the hole and its pond. Open from the start where there is room
+        // few, normal or many bunkers on the selected hole
+        const rowSand = document.createElement('div');
+        rowSand.style.cssText = rowTrees.style.cssText;
+        const sandLabel = document.createElement('span');
+        sandLabel.textContent = '🏖️ ' + tr('bp_sand', 'Bunkrar');
+        sandLabel.style.cssText = mowLabel.style.cssText;
+        rowSand.appendChild(sandLabel);
+        const sandNames = { FEW: tr('bp_sand_few', 'Få'), NORMAL: tr('bp_sand_normal', 'Normalt'), MANY: tr('bp_sand_many', 'Många') };
+        const sandTips = { FEW: tr('bp_sand_few_t', 'En bunker vid greenen'), NORMAL: tr('bp_sand_normal_t', 'Några bunkrar vid greenen och där utslagen landar'), MANY: tr('bp_sand_many_t', 'Många bunkrar runt greenen och längs fairwayn') };
+        const sandBtns = ['FEW', 'NORMAL', 'MANY'].map(function (k) {
+            const b = btn(sandNames[k], function () { if (S && !S.busy && S.sketches.length) setSand(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.sand = k;
+            b.title = sandTips[k];
+            b.setAttribute('aria-label', '🏖️ ' + tr('bp_sand', 'Bunkrar') + ': ' + sandTips[k]);
+            rowSand.appendChild(b);
+            return b;
+        });
+        // what one rarely changes is folded away: the bend and length of the hole, its bunkers and its pond. Open from the start where there is room
         const moreBtn = btn('', function () {
             root._bpMore = more.style.display === 'none'; showMore(root._bpMore);
             // on a phone the choices open below the edge of the panel: bring them into view
@@ -1620,12 +1690,12 @@
             }
         }, 'flex:1 0 auto; padding:0 5px; color:#cbd5e1; background:transparent; border:1px solid #334155;');
         moreBtn.dataset.role = 'more';
-        moreBtn.title = tr('bp_more_t', 'Kurva, längd, damm och Forma marken här');
+        moreBtn.title = tr('bp_more_t', 'Kurva, längd, bunkrar, damm och Forma marken här');
         moreBtn.setAttribute('aria-label', tr('bp_more', 'Fler val') + ': ' + moreBtn.title);
         row2.appendChild(moreBtn);
         const more = document.createElement('div');
         more.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
-        [rowShape, rowPond, shapeHere].forEach(function (el) { more.appendChild(el); });
+        [rowShape, rowSand, rowPond, shapeHere].forEach(function (el) { more.appendChild(el); });
         const showMore = function (on) {
             more.style.display = on ? 'flex' : 'none';
             moreBtn.innerHTML = CM.words(on ? '▾' : '▸', tr('bp_more', 'Fler val'), tr('bp_more_short', 'Fler'));
@@ -1680,8 +1750,8 @@
         root._pause3D = true;
 
         S = {
-            zoom: zoom, shell: shell,
-            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, undo: undo, redo: redo, holeHead: heads[0], partBtns: partBtns, add: add, remove: remove, earlier: earlier, later: later,
+            zoom: zoom, shell: shell, signs: signs,
+            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, sandBtns: sandBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, undo: undo, redo: redo, holeHead: heads[0], partBtns: partBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,

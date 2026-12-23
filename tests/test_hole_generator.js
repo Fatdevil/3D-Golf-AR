@@ -170,6 +170,25 @@ const centre = function (b) { let x = 0, z = 0; b.forEach(function (p) { x += p.
   check('a hole planned without keep is drawn as before', JSON.stringify(HG.planFor(4, 77, { keep: false })) === JSON.stringify(HG.planFor(4, 77)));
 })();
 
+// the blueprint's bunker choice: few is the first of the usual ones, many is the usual ones and more, and the rest of the hole is the same
+(function () {
+  let n = 0, more = 0, bad = [];
+  [3, 4, 5, 6].forEach(function (par) {
+    for (let seed = 1; seed <= 80; seed++) {
+      const at = function (sand) { return HG.planFor(par, seed * 31, { dogleg: null, len: null, keep: true, sand: sand }); };
+      const few = at('FEW'), usual = at(null), many = at('MANY'), J = function (p) { return p.bunkers.map(function (b) { return JSON.stringify(b); }); };
+      const hole = function (p) { return JSON.stringify([p.length, p.green, p.fairway]); };
+      n++;
+      if (many.bunkers.length > usual.bunkers.length) more++;
+      if ([few, usual, many].some(function (p) { return HG.validatePlan(p).length; })) bad.push([par, seed, 'rules']);
+      if (few.bunkers.length !== 1 || J(few)[0] !== J(usual)[0] || !J(usual).every(function (b) { return J(many).indexOf(b) >= 0; })) bad.push([par, seed, 'not the same bunkers']);
+      if (hole(few) !== hole(usual) || hole(many) !== hole(usual)) bad.push([par, seed, 'another hole']);
+    }
+  });
+  check('bunkers few / usual / many: valid holes, each with the bunkers of the one before, the hole itself unchanged', !bad.length, bad.slice(0, 4));
+  check('many bunkers are more than usual (' + more + ' of ' + n + ' holes)', more >= n * 0.97);
+})();
+
 // greens sized for the approach, and a par 3 gets a short approach strip in front of its green
 (function () {
   const avgReach = function (par, len) { let n = 0, sum = 0; for (let seed = 1; seed <= 200; seed++) { const p = HG.planFor(par, seed, { len: len }); sum += p.greenReach; n++; } return sum / n; };
