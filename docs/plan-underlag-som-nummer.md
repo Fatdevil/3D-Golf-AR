@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Status: förslag, ingen spelkod är ändrad.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: förslag, ingen spelkod är ändrad.*
 
 ## Kort
 
@@ -8,8 +8,9 @@ I dag finns bara en bild av marken. Spelet tittar på färgen under bollen och g
 
 - Kartan får samma rutnät som marken, 4096 × 4096 punkter om 15 cm. Då går gränsen mellan underlagen där man ser den.
 - Den sparas exakt, till skillnad från bilden som sparas som JPEG.
+- Varje underlag kan ha flera **nyanser**, till exempel fem sorters deep rough. De ser olika ut men spelas exakt lika.
 - Ingen ändring i databasen behövs.
-- Arbetet delas i fyra leveranser. Efter den andra är bollens underlag helt frikopplat från färgen. Efter den tredje är även markens utseende det.
+- Arbetet delas i fyra leveranser. Efter den andra är bollens underlag helt frikopplat från färgen. Efter den tredje (3a och 3b) är även utseendet det, och nyanserna finns.
 
 ## Vad som är fel i dag
 
@@ -47,7 +48,9 @@ Gissningen görs dessutom på **19 ställen med olika regler**, inte ett:
 ### 1. En underlagskarta: ny fil `surface-map.js`
 
 - `Uint8Array` med 4096 × 4096 nummer, 16,8 MB. Dagens färgkopia (`terrainBiomeData`) tar 67 MB och kan tas bort när ingen läser den längre.
-- Numren är de som redan finns i `arcade-surface.js`: 1 ROUGH, 2 SAND, 3 WASTE, 4 GREEN, 5 TEE, 6 FOREGREEN, 7 OB, 8 WATER, 9 FAIRWAY, 10 SEMI-ROUGH, 11 DEEP ROUGH, 12 FESCUE. 0 betyder "inte satt" och läses som ruff. **Ett nummer byter aldrig betydelse**; nya underlag får nästa lediga.
+- Numren är de som redan finns i `arcade-surface.js`: 1 ROUGH, 2 SAND, 3 WASTE, 4 GREEN, 5 TEE, 6 FOREGREEN, 7 OB, 8 WATER, 9 FAIRWAY, 10 SEMI-ROUGH, 11 DEEP ROUGH, 12 FESCUE. 0 betyder "inte satt" och läses som ruff. **Ett nummer byter aldrig betydelse**; nya underlag får nästa lediga (upp till 31).
+- Samma byte bär också **nyansen**: fem bitar för underlaget och tre för nyansen (avsnitt 6). Det kostar inget extra minne, och nyansen kan aldrig hamna i otakt med underlaget. Formatet ska ha nyansen med **från början i leverans 1**, så att sparade banor inte behöver ändras senare.
+- Ingen läser byten direkt. `SurfaceMap.typeAt` ger underlaget och `SurfaceMap.toneAt` nyansen. Bollen, läget och reglerna använder bara den första.
 - Fysiken får samma namn som i dag (`'FAIRWAY'` …). `physics.js` ändras inte.
 - Vägar (`Roads.typeAt`), vatten (`WaterCore`) och OB utanför plattan läggs ovanpå precis som nu.
 
@@ -57,7 +60,7 @@ Det här är planens viktigaste del. I dag ritar sju filer direkt på markens bi
 
 | Anrop | Ersätter |
 |---|---|
-| `Ground.fill(form, 'FAIRWAY', färg, {mjuk kant})` | fairway, tee, bunker, green, Smart Paint, damm |
+| `Ground.fill(form, 'FAIRWAY', färg, {nyans, mjuk kant})` | fairway, tee, bunker, green, Smart Paint, damm |
 | `Ground.stroke(form, bredd, 'ROUGH', färg)` | ringarna av ruff och semi-ruff, penseln |
 | `Ground.decorate(...)` | klippränder: **bara färg, aldrig nummer** |
 | `Ground.capture(ruta)` / `Ground.restore(...)` | marken under en form (`origCanvasPixels`), Ångra och Gör om |
@@ -81,11 +84,41 @@ Ett test i `npm test` ska slå larm om någon fil ritar på markens bild utanfö
 
 ### 4. Byte av säsong
 
-Varje bildpunkt vet sitt nummer. Färgen flyttas från underlagets gamla färg till dess nya, och klippränderna följer med. Dagens gissning av närmaste färg behövs inte. Bilderna som Ångra och formerna sparar bär fortfarande med sig vilken palett de togs i, men omfärgningen blir säker.
+Varje bildpunkt vet sitt nummer. Färgen flyttas från underlagets (och nyansens) gamla färg till dess nya, och klippränderna följer med. Dagens gissning av närmaste färg behövs inte. Bilderna som Ångra och formerna sparar bär fortfarande med sig vilken palett de togs i, men omfärgningen blir säker.
 
 ### 5. Markens skuggning
 
 Shadern gissar också ur färgen när den väljer hur ruff, sand och waste ska ritas. Så länge den gör det kan en ny färg fortfarande ge fel *utseende*, även om bollen har rätt. Shadern får därför underlagskartan som en egen textur, plus en förenklad version i 1024 punkter för långt håll så att det inte flimrar.
+
+### 6. Nyanser
+
+Ett underlag kan se ut på flera sätt utan att spelas annorlunda.
+
+| Värde | Betyder | Vid byte av säsong |
+|---|---|---|
+| 0 | Standard, färgen som i dag | Säsongens vanliga färg |
+| 1–5 | Färdig nyans | Nyansens egen färg för den säsongen |
+| 6 | Ledig | |
+| 7 | Fri färg | Flyttas lika mycket som underlagets standardfärg |
+
+- **Först: deep rough, ruff och fescue.** Deep rough får Mörk, Frodig, Torr, Gyllene och Brun. Ruff och fescue får sina när deep rough ser bra ut. Tekniken är densamma för alla underlag, så fler kan läggas till senare.
+- **Färgerna** läggs i `arcade-biomes.js` bredvid paletterna. Varje nyans räknas först fram ur säsongens vanliga färg och justeras sedan för hand där det behövs. Vinter, snö och måne behöver säkert egna färger: vinterns deep rough är nästan vit, och en brun nyans går inte att räkna fram ur vitt. En palett från adminsidan som saknar nyanser får de inbyggda.
+- **I Smart Paint** visas en rad med färgrutor under det valda underlaget, i den säsong som gäller. Standard är förvald, så den som inte bryr sig märker ingenting. Fri färg ligger kvar sist på raden: den ändrar bara färgen, och underlaget är det som är valt.
+
+**Begränsningar att känna till:**
+
+- En fairway målar sin ring av ruff och semi-ruff i standardnyansen varje gång den ändras. Det som är handmålat i ringen skrivs över, precis som i dag.
+- Omgivningen utanför plattan följer kantens underlag men använder standardnyansen. En brun deep rough ända ut i kanten får alltså en synlig gräns.
+
+### 7. Tuvornas färg
+
+I dag får alla tuvor av samma sort en enda färg ur säsongens palett (`base` i `terrain-shells.js`: `uRoughCol`, `uDeepCol` …). Målas marken i fem nyanser blir tuvorna ändå lika.
+
+- `base` läses i stället ur markens bild vid tuvans rot. Bilden (`biomeTex`) skickas redan till gräset, och vattenkartan läses redan på samma sätt.
+- Allt annat räknas redan ur `base`: tuvans fot, strånas ton, driften mellan varmare och kallare grönt och hur tuvorna smälter in i marken på håll. Därför räcker det att ändra på ett ställe, och både färdiga nyanser och fri färg fungerar.
+- Vilken *sorts* tuva som växer (ruff, deep rough, fescue) och hur hög och tät den är kommer från underlagets nummer. Nyansen ändrar bara färgen.
+- Ligger roten i kanten mellan två underlag kan färgen vara en blandning av båda. Där används palettens färg.
+- Ett grafikkort som inte kan läsa texturer i vertex-steget behåller palettens färg.
 
 ### Gamla banor
 
@@ -95,9 +128,10 @@ De kan bortses från, och ingen gammal bana i databasen behöver räknas om. Men
 
 | # | Innehåll | Storlek | Märks av spelaren |
 |---|---|---|---|
-| 1 | `surface-map.js`, `Ground`, all målning och Ångra genom `Ground`. **Skuggläge:** numren skrivs men spelet läser fortfarande färgen, och ett webbläsartest jämför de två. | Störst | Nej |
+| 1 | `surface-map.js` (med plats för nyans), `Ground`, all målning och Ångra genom `Ground`. **Skuggläge:** numren skrivs men spelet läser fortfarande färgen, och ett webbläsartest jämför de två. | Störst | Nej |
 | 2 | Spara och ladda, dator och mobil. Läget, fysiken, gräset, trädpenseln och de andra läsarna går över till numret. | Medel | **Ja: rätt underlag alltid, samma på mobil och dator** |
-| 3 | Säsongsbyte per nummer, och shadern läser kartan. | Medel, mest att granska med ögonen | Färger kan ändras fritt |
+| 3a | Säsongsbyte per nummer, och shadern läser kartan. | Medel, mest att granska med ögonen | Färger kan ändras fritt |
+| 3b | Nyanser: färgerna, rutorna i Smart Paint, fri färg och tuvornas färg. Först deep rough, sedan ruff och fescue. | Medel, mest att välja färger | **Ja: flera sorters deep rough, med tuvor i samma färg** |
 | 4 | Städning: färggissningen blir kvar bara för gamla banor. `healTee…`, `healGreen…` och `terrainBiomeData` tas bort. Uppdatera `SYSTEM_MAP.md`. | Liten | Mindre minne |
 
 Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i testet innan något har bytts ut.
@@ -109,6 +143,8 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Ren kod:** packning fram och tillbaka på tom, enfärgad, fläckig och slumpad karta; numren är låsta; ingen ritar utanför `Ground`.
 - **I webbläsaren:** bygg ett hål i varje säsong med varje klippmönster och kontrollera att varje punkt har rätt nummer. Spara, ladda, byt säsong, ångra och gör om: kartan ska vara **exakt** densamma, inte bara nästan.
 - **Det avgörande testet:** måla om hela paletten i slumpade färger. Inget läge och inget slag får ändras.
+- **Nyanser:** samma slag och samma läge i alla nyanser av ett underlag. Byt säsong fram och tillbaka: underlag och nyans är oförändrade.
+- **Tuvorna:** skärmbilder av varje nyans i varje säsong, nära och på håll. Tuvor och mark ska höra ihop.
 - **Mobil mot dator:** samma läge i samma punkter.
 - **Fysiken:** samma slag på plan fairway, green och sand ger samma resultat som före bytet.
 
@@ -120,8 +156,13 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 | Ångra eller en borttagen form lägger tillbaka bilden men inte numret | `capture` och `restore` hanterar alltid båda tillsammans |
 | Mjuk pensel: flera svaga drag blir tillsammans en synlig yta | Täckningen räknas ihop under hela draget, inte per stämpel. Ska provas först i leverans 1 |
 | Flimmer på långt håll när shadern läser nummer | Den förenklade kartan på avstånd; jämförs med dagens bild |
+| Tuvorna läser markens bild och kostar mer på mobilen | Läses en gång per hörn, som vattenkartan. Mäts i 3b |
+| Många nyanser gånger många säsonger blir mycket färgarbete | Räknas fram först, justeras för hand bara där det behövs |
 | Mobilens minne: 17 MB till | Färgkopian på 64 MB behövs då bara för att rita och kan släppas när den är uppladdad |
 
-## Beslut som behövs
+## Beslut
 
-**Fri färg i Smart Paint.** I dag gissas underlaget ur färgen man väljer. Med nummer måste man säga vad det är. Förslag: färgväljaren ändrar bara färgen, och underlaget är det som var valt innan. Då blir det också möjligt att till exempel måla en mörkare ruff som fortfarande är ruff.
+- **Nyanser:** färdiga nyanser är huvudvalet och fri färg finns som extra. *Bestämt 2026-12-23.*
+- **Tuvorna** får markens färg. *Bestämt 2026-12-23.*
+- **Fri färg** ändrar bara färgen. Underlaget är det som var valt innan. *Följer av nyanserna.*
+- **Kvar:** när leverans 1 ska börja.
