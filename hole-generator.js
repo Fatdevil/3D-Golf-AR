@@ -30,6 +30,7 @@
         5: { len: [450, 540], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.6, doubleChance: 0.35 },
         6: { len: [545, 600], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.85, doubleChance: 0.6 }
     };
+    const SAND_MANY = { green: 4, fairway: 3 };   // bunkers a hole with "many" gets at least (where there is room)
     // Where a good drive comes down (m from the back tee): doglegs bend here and the first fairway bunker guards it
     const DRIVE = [210, 255];
     // A typical drive and lay-up for the approach length (m), and the green radius it gets: GREEN_R.min for an approach of
@@ -252,6 +253,9 @@
         let nGreen = Math.round(range(rng, R.greenSide[0] - 0.49, R.greenSide[1] + 0.49));
         let angles = [-2.4, -1.5, -0.8, 0.8, 1.5, 2.4, Math.PI];   // around the approach axis (0 = in front of the green)
         let usedAngles = [];
+        // shape.sand (the blueprint's Bunkrar): FEW keeps the first one by the green, MANY goes on after the usual ones
+        if (shape.sand === 'FEW') nGreen = 1;
+        if (shape.sand === 'MANY') nGreen = Math.max(nGreen + 1, SAND_MANY.green);
         for (let k = 0; k < nGreen; k++) {
             for (let tries = 0; tries < 12; tries++) {
                 let ang = pick(rng, angles) + range(rng, -0.25, 0.25);
@@ -271,6 +275,8 @@
         if (R.fairway) {
             rng = draw.fairwayBunkers;
             let nFw = Math.round(range(rng, R.fwBunkers[0] - 0.49, R.fwBunkers[1] + 0.49));
+            if (shape.sand === 'FEW') nFw = 0;
+            if (shape.sand === 'MANY') nFw = Math.max(nFw + 1, SAND_MANY.fairway);
             let sMin = fwS0 + 40, sMax = fwS1 - 50;
             rng = draw.zones;
             // Aimed spots first: the drive's landing zone (on a dogleg the inside of the corner, which punishes cutting it),

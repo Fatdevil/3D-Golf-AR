@@ -1,6 +1,7 @@
 // Planning on the blueprint map (blueprint.js) without losing the plan: undo and redo of every change (buttons and Ctrl+Z), also of a whole
 // new suggestion and while the map still searches; a tap beside the holes moves nothing; another length or bend keeps the rest of the hole;
-// the steps survive a look at the tab Omgivning; the controls of the hole and of the course, apart, on a computer and on a phone.
+// the steps survive a look at the tab Omgivning; the controls of the hole and of the course, apart, on a computer and on a phone;
+// few or many bunkers; how much each hole rises; the signs at the map's edges beside the holes, not on them.
 // SHOTS=<dir> also saves screenshots.
 //     CHROMIUM_PATH=... node tests/smoke/blueprint-plan-smoke.js
 const C = require('../../tools/reference-hole/common.js');
@@ -21,10 +22,10 @@ const HELP = `
   };
   window.__tee = function (i) { const s = __S(), r = s.canvas.getBoundingClientRect(), o = s.sketches[i].origin; return { x: r.left + s.zoom.px(o.x) * r.width / s.C, y: r.top + s.zoom.pz(o.z) * r.height / s.C }; };`;
 
-async function game(srv, name, vp, fn) {
+async function game(srv, name, vp, fn, plate) {
   const B = await C.browserPage(vp), page = B.page;
   try {
-    await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=open', { waitUntil: 'load', timeout: T });
+    await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?autorun=new_build&world=grass&template=' + (plate || 'flat') + '&biome=GLOBAL&surround=' + (plate ? 'forest' : 'open'), { waitUntil: 'load', timeout: T });
     await page.waitForFunction(function () { return window._levelLoadedAt && window.HoleBlueprint; }, null, { timeout: T });
     await page.evaluate(HELP);
     await page.evaluate(function () { openHoleBlueprint(); return __rest(); });
@@ -68,7 +69,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         const s = __S(), d = s.dom, press = function (code, shift) { window.dispatchEvent(new KeyboardEvent('keydown', { code: code, key: code.slice(3).toLowerCase(), ctrlKey: true, shiftKey: !!shift, bubbles: true, cancelable: true })); };
         const does = {
           par: function () { __by(d.parBtns, 'par', s.sketches[s.sel].par === 5 ? '3' : '5').click(); }, form: function () { document.querySelector('[data-part="hole"] button[title*="lump"], [data-part="hole"] button[title*="random shape"]').click(); },
-          length: function () { __by(d.shapeBtns, 'shapeVal', 'short').click(); }, pond: function () { __by(d.pondBtns, 'pond', 'GREEN').click(); }, trees: function () { __by(d.treeBtns, 'trees', 'DENSE').click(); },
+          length: function () { __by(d.shapeBtns, 'shapeVal', 'short').click(); }, bunkers: function () { __by(d.sandBtns, 'sand', 'MANY').click(); }, pond: function () { __by(d.pondBtns, 'pond', 'GREEN').click(); }, trees: function () { __by(d.treeBtns, 'trees', 'DENSE').click(); },
           mowing: function () { __by(d.mowBtns, 'mow', 'DIAMOND').click(); }, order: function () { d.later.click(); }, remove: function () { d.remove.click(); }, add: function () { d.add.click(); }, 'new course': function () { d.restart.click(); }
         };
         const courseUndo = undoHistoryInfo().undo, plans = [__plan()], names = Object.keys(does), out = { silent: [], wrongBack: [], wrongAgain: [] };
@@ -80,7 +81,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         out.redoEnd = d.redo.disabled; out.names = names.length; out.course = undoHistoryInfo().undo === courseUndo;
         return out;
       });
-      check('par, form, length, pond, trees, mowing, order, remove, add and a whole new course: one step each, back and forward, and the course itself is not touched',
+      check('par, form, length, bunkers, pond, trees, mowing, order, remove, add and a whole new course: one step each, back and forward, and the course itself is not touched',
         !all.silent.length && all.steps === all.names && !all.wrongBack.length && all.end && !all.wrongAgain.length && all.redoEnd && all.course, JSON.stringify(all));
 
       // regret while the new course is still being suggested
@@ -106,6 +107,18 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return out;
       });
       check('another length keeps the hole\'s green and bend, and the same button again brings the first form back', keep.from !== keep.to && keep.seed && keep.bend && keep.green && keep.back && keep.built, JSON.stringify(keep));
+
+      // few and many bunkers: the same hole, with one bunker or with more round it
+      const sand = await page.evaluate(async function () {
+        const s = __S(), k = function () { return s.sketches[s.sel]; }, hole = function () { return JSON.stringify([k().seed, k().plan.green, k().plan.fairway]); };
+        __by(s.dom.sandBtns, 'sand', 'NORMAL').click(); await __rest(); const h = hole(), usual = k().plan.bunkers.length, out = { usual: usual };
+        __by(s.dom.sandBtns, 'sand', 'FEW').click(); await __rest(); out.few = k().ev.world.bunkers.length; out.same = hole() === h;
+        __by(s.dom.sandBtns, 'sand', 'MANY').click(); await __rest(); out.many = k().ev.world.bunkers.length; out.same = out.same && hole() === h; out.ok = k().ev.ok;
+        out.on = s.dom.sandBtns.filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; }).map(function (b) { return b.dataset.sand; }).join();
+        out.built = HoleGenerator.planFor(k().par, k().seed, k().shape).bunkers.length;
+        return out;
+      });
+      check('few and many bunkers change only the bunkers', sand.few === 1 && sand.usual > 1 && sand.many > sand.usual && sand.same && sand.ok && sand.on === 'MANY' && sand.built === sand.many, JSON.stringify(sand));
 
       // to Omgivning and back
       const tabs = await page.evaluate(async function () {
@@ -139,14 +152,50 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       });
       check('on a phone the two groups are tabs, and the hole\'s controls, undo, redo and Bygg fit on the screen', view.tabs.join() === 'true,true' && view.hole && !view.course && view.more && view.foot && view.wide, JSON.stringify(view));
       await page.click('#bp-overlay [data-role="more"]');
-      const more = await page.evaluate(function () { const d = __S().dom; return { shape: d.shapeBtns.filter(__shown).every(__inPanel), pond: d.pondBtns.every(__inPanel), ground: __inPanel(d.shapeHere) }; });
+      const more = await page.evaluate(function () { const d = __S().dom; return { shape: d.shapeBtns.filter(__shown).every(__inPanel), sand: d.sandBtns.every(__inPanel), pond: d.pondBtns.every(__inPanel), ground: __inPanel(d.shapeHere) }; });
       await shot(page, 'phone_more');
-      check('"Fler val" brings its choices into view', more.shape && more.pond && more.ground, JSON.stringify(more));
+      check('"Fler val" brings its choices into view', more.shape && more.sand && more.pond && more.ground, JSON.stringify(more));
       await page.click('#bp-overlay [data-show-part="course"]');
       const course = await page.evaluate(function () { const d = __S().dom; return { shown: [d.restart, d.add].concat(d.treeBtns, d.mowBtns).every(__inPanel), hole: __shown(d.more), sel: d.partBtns.map(function (b) { return b.getAttribute('aria-selected'); }).join() }; });
       await shot(page, 'phone_course');
       check('the tab "Hela banan" shows the new course, the trees and the mowing without scrolling', course.shown && !course.hole && course.sel === 'false,true', JSON.stringify(course));
-    })
+    }),
+    () => game(srv, 'hills', { width: 390, height: 844 }, async function (page) {
+      await shot(page, 'hills');
+      const rise = await page.evaluate(function () {
+        const s = __S(), row = s.dom.card.querySelectorAll('tr')[4], shown = Array.from(row.children).slice(1, 1 + s.sketches.length).map(function (c) { return c.textContent; });
+        const y = function (p) { return localGetTerrainAt(p.x, -p.z).z; };
+        return { shown: shown, near: s.sketches.map(function (k) { return y(k.ev.world.greenCenter) - y(k.origin); }), label: row.children[0].textContent };
+      });
+      check('the scorecard says how much each hole rises from tee to green', /Höjd|Rise/.test(rise.label) && rise.shown.length === 3 && rise.shown.every(function (t, i) { return /^(0|[+−]\d+)$/.test(t) && Math.abs(Number(t.replace('−', '-')) - rise.near[i]) <= 1.6; }), JSON.stringify(rise));
+      // raise the ground under the green: the number follows
+      const up = await page.evaluate(function () {
+        const s = __S(), g = s.sketches[0].ev.world.greenCenter, was = s.baseEnv.heightAt, read = function () { return Number(s.dom.card.querySelectorAll('tr')[4].children[1].textContent.replace('−', '-')); };
+        const a = read(); s.baseEnv.heightAt = function (x, z) { return was(x, z) + (Math.hypot(x - g.x, z - g.z) < 40 ? 7 : 0); }; HoleBlueprint.evaluate(0); const b = read(); s.baseEnv.heightAt = was; HoleBlueprint.evaluate(0); return [a, b];
+      });
+      check('and follows the ground', up[1] - up[0] === 7, JSON.stringify(up));
+      // a hole at each edge: its number and flag are never under a sign, and every sign is still on its own side
+      const signs = await page.evaluate(function () {
+        const s = __S(), bad = [], C = s.C, r0 = s.canvas.getBoundingClientRect(); let shown = 0, moved = 0;
+        for (const p of [[-270, 0], [270, 0], [0, -270], [0, 270], [-270, -60], [270, 60], [60, 270], [-60, -270]]) {
+          s.sel = 0; s.sketches[0].origin = { x: p[0], z: p[1] }; s.sketches[0].heading = Math.atan2(-p[1], -p[0]); HoleBlueprint.evaluate(0);
+          document.querySelectorAll('#bp-overlay [data-edge]').forEach(function (e) {
+            if (getComputedStyle(e).visibility === 'hidden') return;
+            shown++;
+            const r = e.getBoundingClientRect(), side = e.dataset.edge, mid = { x: (r.left + r.right) / 2 - r0.left, y: (r.top + r.bottom) / 2 - r0.top };
+            if (Math.abs((side === 'N' || side === 'S' ? mid.x : mid.y) - C / 2) > 8) moved++;
+            if ((side === 'N' && mid.y > 30) || (side === 'S' && mid.y < C - 30) || (side === 'W' && mid.x > 40) || (side === 'E' && mid.x < C - 40)) bad.push([side, 'not at its side']);
+            s.sketches.forEach(function (k, i) { [k.origin, k.ev.world.greenCenter].forEach(function (q) {
+              const x = r0.left + s.zoom.px(q.x) * r0.width / C, y = r0.top + s.zoom.pz(q.z) * r0.height / C, dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
+              if (Math.hypot(dx, dy) < 11) bad.push([p, side, i]);
+            }); });
+          });
+        }
+        return { bad: bad, shown: shown, moved: moved };
+      });
+      check('the signs at the edges step aside for a hole\'s number and flag', !signs.bad.length && signs.shown >= 28 && signs.moved >= 4, JSON.stringify(signs));
+      await shot(page, 'signs');
+    }, 'hills')
   ];
   if (process.env.CI) for (const j of jobs) await j(); else await Promise.all(jobs.map(function (j) { return j(); }));
   srv.close();

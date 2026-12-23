@@ -127,6 +127,24 @@ const pick = async function (page, hole, kind) {
         const n = HoleBlueprint.state(); return { wet: wet, less: __wet() < w, range: +(hi - lo).toFixed(2), ponds: courseHoles[1].ponds, asks: n && n.sketches[n.sel].shape.pond };
       });
       check('"Byt ut" closes the pond and plans the hole again with one', swap.wet === 0 && swap.less && swap.range < 1.5 && !swap.ponds && swap.asks === 'SIDE', JSON.stringify(swap));
+      // and for the bunkers it had: one is few, more than usual is many, anything between is the usual choice
+      const sand = await page.evaluate(async function () {
+        const out = [], par = courseHoles[0].par;
+        for (const n of [par === 3 ? 4 : 6, 1, 2]) {
+          let s = HoleBlueprint.state();
+          if (!s) { openHoleBlueprint(); s = HoleBlueprint.state(); }
+          for (let w = 0; w < 200 && (s.busy || s.autoFill); w++) await new Promise(function (r) { setTimeout(r, 100); });   // the map may still be suggesting
+          const one = courseHoles[0].bunkers[0];   // copies keep the picture of the ground under it (JSON would not)
+          courseHoles[0].bunkers = Array.from({ length: n }, function () { return Object.assign({}, one); });
+          s.builtSel = 0; s.dom.builtSwap.click();
+          await new Promise(function (r) { setTimeout(r, 1500); });
+          const k = HoleBlueprint.state(), c = k.sketches[k.holes.indexOf(0)];
+          out.push([n, c && c.shape.sand || null, c ? c.plan.bunkers.length : -1]);
+          HoleBlueprint.close(false); performUndo();
+        }
+        return out;
+      });
+      check('and with few or many bunkers when it had that', sand[0][1] === 'MANY' && sand[0][2] >= sand[0][0] - 1 && sand[1][1] === 'FEW' && sand[1][2] === 1 && sand[2][1] === null && sand[2][2] > 1, JSON.stringify(sand));
     }),
     () => game(srv, 'phone', 'autorun=new_build&world=desert&template=desert_flat&biome=DESERT', { width: 390, height: 844 }, async function (page) {
       await page.evaluate(function () { openHoleBlueprint(); });
