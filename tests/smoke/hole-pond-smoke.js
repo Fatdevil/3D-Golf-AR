@@ -37,8 +37,8 @@ const pick = async function (page, hole, kind) {
     () => game(srv, 'flat plate', 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=open', null, async function (page) {
       await page.evaluate(function () { openHoleBlueprint(); });
       await planned(page);
-      const before = await page.evaluate(function () { window.__h0 = __h(); const s = HoleBlueprint.state(); return { wet: __wet(), ponds: HoleBlueprint.pondsNow().length, seeds: s.sketches.map(function (k) { return [k.seed, k.origin.x, k.origin.z, k.heading].join(); }) }; });
-      check('no pond unless one is chosen', before.ponds === 0 && before.wet === 0, JSON.stringify(before.wet));
+      const before = await page.evaluate(function () { window.__h0 = __h(); const s = HoleBlueprint.state(); return { wet: __wet(), ponds: HoleBlueprint.pondsNow().filter(Boolean).length, asked: s.sketches.filter(function (k) { return k.shape.type === 'POND5' && k.shape.pondAuto; }).length, seeds: s.sketches.map(function (k) { return [k.seed, k.origin.x, k.origin.z, k.heading].join(); }) }; });
+      check('no pond unless one is chosen or belongs to the hole\'s type, and none is dug yet', before.ponds <= before.asked && before.wet === 0, JSON.stringify([before.ponds, before.asked, before.wet]));
       await pick(page, 0, 'GREEN'); await pick(page, 1, 'SIDE'); await pick(page, 2, 'GREEN');
       const plan = await page.evaluate(function (seeds) {
         const s = HoleBlueprint.state(), p = HoleBlueprint.pondsNow(); window.__plan = JSON.parse(JSON.stringify(p));
