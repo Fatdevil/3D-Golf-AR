@@ -143,6 +143,33 @@ const centre = function (b) { let x = 0, z = 0; b.forEach(function (p) { x += p.
   check('no choice is the same as no shape at all', HG.planFor(4, 77, { dogleg: null, len: null }).length === HG.planFor(4, 77).length);
 })();
 
+// shape.keep (the blueprint map's holes): another length or bend leaves the rest of the hole as it was
+(function () {
+  const K = function (o) { return Object.assign({ dogleg: null, len: null, keep: true }, o); };
+  const greenOf = function (p) { return p.green.map(function (q) { return Math.hypot(q.f - p.greenCenter.f, q.l - p.greenCenter.l) / p.greenReach; }); };
+  const bunkersOf = function (p) { return p.bunkers.map(function (b) { return b.kind + b.r.toFixed(2); }).join(); };
+  let n = 0, green = 0, bunkers = 0, bend = 0, bad = [];
+  [3, 4, 5].forEach(function (par) {
+    for (let seed = 1; seed <= 80; seed++) {
+      const a = HG.planFor(par, seed, K()), g = greenOf(a);
+      if (HG.validatePlan(a).length) bad.push([par, seed]);
+      [{ len: 'short' }, { len: 'long' }, { dogleg: 'left' }, { dogleg: 'straight' }].forEach(function (c) {
+        const b = HG.planFor(par, seed, K(c)), h = greenOf(b);
+        n++;
+        if (HG.validatePlan(b).length) bad.push([par, seed, c]);
+        if (g.every(function (v, i) { return Math.abs(v - h[i]) < 0.03; })) green++;
+        if (bunkersOf(a) === bunkersOf(b)) bunkers++;
+        if (!c.len || (a.dogleg === b.dogleg && a.side === b.side)) bend++;   // (a shorter par 5 may have room for one of its two bends)
+      });
+      if (JSON.stringify(HG.planFor(par, seed, K())) !== JSON.stringify(a)) bad.push([par, seed, 'not the same twice']);
+    }
+  });
+  check('keep: every length and bend is a valid hole, the same every time', !bad.length, bad.slice(0, 4));
+  check('keep: the green keeps its form, and a new length keeps the bend (' + green + ' and ' + bend + ' of ' + n + ')', green === n && bend === n);
+  check('keep: nearly every hole keeps its bunkers (' + bunkers + ' of ' + n + ')', bunkers >= n * 0.95);
+  check('a hole planned without keep is drawn as before', JSON.stringify(HG.planFor(4, 77, { keep: false })) === JSON.stringify(HG.planFor(4, 77)));
+})();
+
 // greens sized for the approach, and a par 3 gets a short approach strip in front of its green
 (function () {
   const avgReach = function (par, len) { let n = 0, sum = 0; for (let seed = 1; seed <= 200; seed++) { const p = HG.planFor(par, seed, { len: len }); sum += p.greenReach; n++; } return sum / n; };
