@@ -54,15 +54,42 @@ for (let d = 0.02; d < 0.85; d += 0.01) {   // a round bunker of 6 m: the point 
   worstRound = Math.max(worstRound, Math.abs(e.d - d));
   if (e.nx < 0.9) wrongWay++;
 }
+// the shader's edge itself, on real texels (15 cm): a round and a cornered bunker, the lie read as the game reads it
+{
+  const S = require('../arcade-surface.js'), N = 128, P = 600 / 4096;
+  const cfg = { bunkerColor: '#e0d8a4', roughColor: '#4c7d32', fescueColor: '#315b2b', fairwayColor: '#79b84f', greenColor: '#8acf72' };
+  [['round', function (x, z) { return Math.hypot(x, z) - 5; }], ['cornered', function (x, z) { return Math.max(Math.abs(x + z * 0.3), Math.abs(z)) - 4; }]].forEach(function (shape) {
+    const d = new Uint8ClampedArray(N * N * 4), sd = shape[1], m = function (v) { return (v - N / 2) * P; };
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) d.set(sd(m(x + 0.5), m(z + 0.5)) < 0 ? [224, 216, 164, 255] : [76, 125, 50, 255], (z * N + x) * 4);
+    const map = S.createClassMap(d, null, cfg);
+    let off = 0, edge = 0;
+    for (let Z = 20; Z < 108; Z += 0.25) { let last = null; for (let X = 20; X < 108; X += 0.25) {
+      const i = Math.floor(X), j = Math.floor(Z), lie = map.computeAt(i, j) === 'SAND';
+      if (last !== null && last !== lie) edge++;
+      last = lie;
+      let g = 0, w = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        const r = 1 - (Math.pow(i + a + 0.5 - X, 2) + Math.pow(j + b + 0.5 - Z, 2)) / 6.25;
+        if (r > 0) { w += r * r; if (S.classify(d[((j + b) * N + i + a) * 4], d[((j + b) * N + i + a) * 4 + 1], d[((j + b) * N + i + a) * 4 + 2], cfg) !== 'SAND') g += r * r; }
+      }
+      if ((g / w < 0.5) !== lie) off++;
+    } }
+    const cm = off * 0.0625 / (edge * 0.25 * 1.57) * P * 100;
+    check('the drawn edge is the lie\'s edge, a ' + shape[0] + ' bunker (mean distance under 6 cm)', cm < 6, cm.toFixed(1) + ' cm');
+  });
+}
 check('the ring estimate: within 12 cm of a straight edge at any angle', worstStraight < 0.12, worstStraight.toFixed(3));
 check('the ring estimate: within 20 cm inside a round 6 m bunker', worstRound < 0.2, worstRound.toFixed(3));
 check('the ring estimate is smooth (no step: under 5 cm per cm moved), so the painted bands follow the curve', worstJump < 0.05, worstJump.toFixed(3));
 check('the ring estimate points to the grass', wrongWay === 0, wrongWay + ' wrong');
-check('the ground shader finds one smooth contour (16 samples of 0.9 m, half grassy), and draws the lip on its sand side only',
+check('the drawn edge is the lie\'s: 5 x 5 whole texels round the pixel, each by the nearest palette colour (notSand), half grassy',
+  /float notSand\(vec3 c\)/.test(html) && /for \(int a = -2; a <= 2; a\+\+\) for \(int b = -2; b <= 2; b\+\+\)/.test(html) &&
+  /notSand\(BK_MAP\(bkQ \/ 4096\.0, 1\.0\)\)/.test(html) && /gBest && !bkNoSand\) \{ gBest = gd4; gType = 4\.0; \}/.test(html));
+check('the ground shader finds the edge\'s neighbourhood and distance (16 samples of 0.9 m), and draws the lip on its sand side only',
   /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7\)/.test(html) &&
-  /for \(int k = 0; k < 16; k\+\+\)/.test(html) && /vUv \+ vec2\(bkD\.x, -bkD\.y\) \* \(0\.9 \/ 600\.0\), 1\.5\)/.test(html) &&
-  /if \(bkG < 0\.5\) \{ if \(bkOwn < 0\.97\) \{ gc = uGdCols\[4\]/.test(html) &&
-  /float bkDist = 0\.9 \* cos\(3\.14159 \* clamp\(bkG, 0\.0, 0\.5\)\);/.test(html));
+  /for \(int k = 0; k < 16; k\+\+\)/.test(html) && /BK_MAP\(vUv \+ vec2\(bkD\.x, -bkD\.y\) \* \(0\.9 \/ 600\.0\), 2\.83\)/.test(html) &&
+  /if \(bkE < 0\.5\) \{ if \(bkOwn < 0\.97 \|\| notSand\(gc\) > 0\.05\) \{ gc = uGdCols\[4\]/.test(html) &&
+  /float bkDist = max\(0\.9 \* cos\(3\.14159 \* clamp\(bkG, 0\.0, 0\.5\)\), 0\.36 \* \(0\.5 - bkE\)\);/.test(html));
 check('the ground shader paints the cut, the shadow all round and the sun\'s shadow',
   /float bkCut = /.test(html) && /float bkAo = /.test(html) && /float bkSh = [^;]*smoothstep\(0\.0, 0\.3, bkFace\)/.test(html) &&
   /mix\(diffuseColor\.rgb, uGdCols\[4\] \* bkEarth, bkCut\)/.test(html));

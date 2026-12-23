@@ -27,7 +27,7 @@ check('no square colour fields on waste', /pAmp \*= 1\.0 - gWaste;/.test(html));
 check('the waste look: fields, grit, pebbles with a shadow', /if \(gWaste > 0\.5\) \{/.test(html) && /float pSh = /.test(html) && /wc = mix\(wc, pCol, pIn \* far\);/.test(html));
 check('the ragged edge counts grass as not waste and not sand',
   /float isG = smoothstep\(0\.02, 0\.04, g7\) \* smoothstep\(0\.035, 0\.07, dot\(sc - uGdCols\[4\], sc - uGdCols\[4\]\)\);/.test(html));
-check('the bunker lip stays off waste (on sand only, and waste is not sand to the contour)', /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7\)/.test(html) && /dot\(bkC - uGdCols\[7\], bkC - uGdCols\[7\]\) < bkGd \? 1\.0/.test(html));
+check('the bunker lip stays off waste (on sand only, and waste is not sand to the contour)', /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7\)/.test(html) && /float bkGr = notSand\(bkC\);/.test(html) && /float notSand\(vec3 c\) \{[^}]*dot\(c - uGdCols\[7\], c - uGdCols\[7\]\)/.test(html));
 
 console.log('Grass class map');
 check('waste class (4) from the paint', /'WASTE': \[4, wsR, wsG, wsB, 3000\]/.test(html) && /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));

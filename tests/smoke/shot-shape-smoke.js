@@ -1166,18 +1166,22 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       const data = new Uint8ClampedArray(4096 * 4096 * 4);
       window.biomeDataCache = data;
       const hex = function (h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; };
-      const probe = function (x, color) {   // paint the pixel under (x, y = -10) and read it back through the game's own lookup
+      const probe = function (x, color, r) {   // paint the 11 x 11 pixels (r: 0 one pixel) round (x, y = -10) and read them back through the game's own lookup
         const T = window.TERRAIN_SIZE, y = -10, ix = Math.floor((x + T / 2) / T * 4096), iy = Math.floor((-y + T / 2) / T * 4096), i = (iy * 4096 + ix) * 4, c = hex(color);
-        data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
+        r = r === undefined ? 5 : r;
+        for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const j = i + (a * 4096 + b) * 4; data[j] = c[0]; data[j + 1] = c[1]; data[j + 2] = c[2]; data[j + 3] = 255; }
+        window._biomeDataVersion = (window._biomeDataVersion || 0) + 1;   // the paint changed: the class map is read again
         return window._terrainTypeAt(x, y);
       };
       const out = { green: probe(0, cfg.green), ob: probe(3, '#ef4444'), water: probe(6, '#38bdf8'), sand: probe(9, '#e0d8a4'), fairway: probe(12, '#79b84f'), rough: probe(15, '#4c7d32') };
       if (cfg.notGreen) out.stdGreen = probe(18, cfg.notGreen);
+      probe(21, '#79b84f'); out.stray = probe(21, '#e0d8a4', 0);   // one stray sand pixel in the fairway
       window.biomeDataCache = null;
       return out;
     }, c);
     check(c.label + ': green is GREEN, the painted OB is OB (it used to read as fairway), water, sand, fairway and rough are told apart',
           r.green === 'GREEN' && r.ob === 'OB' && r.water === 'WATER' && r.sand === 'SAND' && r.fairway === 'FAIRWAY' && r.rough === 'ROUGH', JSON.stringify(r));
+    check(c.label + ': a stray pixel does not decide the lie (the 3 x 3 majority, as in arcade.html)', r.stray === 'FAIRWAY', r.stray);
     if (c.notGreen) check("the standard green colour is not a green on a course with another palette", r.stdGreen !== 'GREEN', r.stdGreen);
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();

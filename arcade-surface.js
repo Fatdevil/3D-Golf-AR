@@ -78,9 +78,11 @@
     //  MOW_STEP times a strength (smart-builder.js paintMowingPattern). Not every palette can carry the full step: the winter fairway's
     //  light stripe is the winter foregreen, and played as it. mowRange gives the strengths whose colours, and every blend between them
     //  and the palette colour, still read as the surface itself: { lo, hi, stripe }, stripe the
-    //  strength to paint with (1 where it holds, else the strongest that does, darker stripes instead of lighter if need be).
+    //  strength to paint with (1 where it holds with room for the JPEG's drift, else the strongest that does, darker stripes instead
+    //  of lighter if need be).
     // ================================================================
     const MOW_STEP = [14, 16, 8];
+    const MOW_DRIFT = 3;   // how far the saved JPEG may move a stripe's colour (measured: tests/test_surface_saved.js)
     const MOW_READS = { fairway: ['FAIRWAY', 'TEE'], tee: ['TEE', 'FAIRWAY'], green: ['GREEN'] };   // (tee and fairway: teeOrFairway below)
     const _mowRanges = new Map();
     function mowRange(cfg, key) {
@@ -96,7 +98,19 @@
         };
         const reach = function (sign) { let n = 0; while (n < 10 && holds(sign * (n + 1) / 10)) n++; return sign * n / 10; };
         const hi = reach(1), lo = reach(-1);
-        m = { lo: lo, hi: hi, stripe: hi >= 0.6 || hi >= -lo ? hi : lo };
+        // the stripe to paint with also keeps its surface when every channel drifts: the paint is saved as a JPEG
+        const safe = function (t) {
+            const q = base.map(function (v, k) { return Math.round(v + MOW_STEP[k] * t); });
+            for (let i = 0; i < 27; i++) {
+                const a = [i % 3 - 1, Math.floor(i / 3) % 3 - 1, Math.floor(i / 9) - 1], l = Math.hypot(a[0], a[1], a[2]) || 1;
+                const p = q.map(function (v, k) { return Math.max(0, Math.min(255, Math.round(v + a[k] / l * MOW_DRIFT))); });
+                if (reads.indexOf(classify(p[0], p[1], p[2], cfg)) < 0) return false;
+            }
+            return true;
+        };
+        const strongest = function (t) { let n = Math.round(Math.abs(t) * 10); while (n > 0 && !safe(Math.sign(t) * n / 10)) n--; return Math.sign(t) * n / 10; };
+        const sHi = strongest(hi), sLo = strongest(lo);
+        m = { lo: lo, hi: hi, stripe: sHi >= 0.6 || sHi >= -sLo ? sHi : sLo };
         if (_mowRanges.size > 60) _mowRanges.clear();
         _mowRanges.set(sig, m);
         return m;
