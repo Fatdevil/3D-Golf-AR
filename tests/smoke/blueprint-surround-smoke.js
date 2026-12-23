@@ -10,11 +10,13 @@ const HELP = `
   window.__q = function (sel) { return document.querySelector('#bp-overlay ' + sel); };
   window.__plan = function () { const s = __S(); return JSON.stringify([s.mow, s.trees, s.sketches.map(function (k) { return [k.par, k.seed, k.shape, k.origin, k.heading]; })]); };
   window.__view = function () { return { set: surroundConfig.set, ranges: ['N', 'E', 'S', 'W'].map(function (k) { return Backdrop.rangesOn(k).length; }).join(''), at: Backdrop.rangesOn(null).map(function (o) { return o.type + Math.round(o.x) + ',' + Math.round(o.z); }).sort().join(' '), veg: JSON.stringify(SurroundVeg.config().sides) }; };
+  window.__tap = function (sel) { const b = document.querySelector(sel), r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), free = !!hit && b.contains(hit); if (free) b.click(); return free; };   // false: something lies over it
   window.__signs = function () { return __S().signs.map(function (x) { return x.side + x.el.textContent; }).join(' '); };
   window.__dir = function () { const w = __S().sketches[0].ev.world, x = w.greenCenter.x - w.tee.x, z = w.greenCenter.z - w.tee.z, L = Math.hypot(x, z); return { x: +(x / L).toFixed(2), z: +(z / L).toFixed(2) }; };
   window.__rest = async function () { for (let i = 0; i < 1200; i++) { const s = __S(); if (s && !s.busy && !s.autoFill && !s.drag && !s.viewLoading) return; await new Promise(function (r) { setTimeout(r, 100); }); } throw new Error('the map never came to rest'); };`;
 async function game(srv, name, vp, surround, fn) {
   const B = await C.browserPage(vp), page = B.page;
+  page.setDefaultTimeout(T);
   try {
     await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=' + surround, { waitUntil: 'load', timeout: T });
     await page.waitForFunction(function () { return window._levelLoadedAt && window.HoleBlueprint; }, null, { timeout: T });
@@ -94,8 +96,9 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
 
       // from the 3D view
       await page.evaluate(function () { __S().dom.look.click(); window.__p4 = __plan(); });
-      await page.click('#hole-preview [data-role="surround"]');
-      await page.click('#hole-preview [data-preset="alps"]');
+      // tapped from inside the page: a software-rendered 3D view draws a frame in seconds, and Playwright's own click waits for several
+      const tapped = await page.evaluate(function () { return [__tap('#hole-preview [data-role="surround"]'), __tap('#hole-preview [data-preset="alps"]')]; });
+      check('the 3D view\'s button and its cards can be reached', tapped.every(Boolean), JSON.stringify(tapped));
       await page.waitForFunction(function () { return !__S().viewLoading && Backdrop.rangesOn(null).length === 4; }, null, { timeout: T });
       if (SHOTS) await page.waitForTimeout(5000);
       const v = await page.evaluate(function () {
