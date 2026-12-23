@@ -21,11 +21,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const status = async p => (await fetch(base + p, { redirect: 'manual' })).status;
     // the game's own files are still served
     for (const p of ['/arcade.html', '/hub.html', '/physics.js', '/arcade-bag.js', '/combine-core.js', '/hitbox-fit.js', '/tree-stems.js',
-                     '/trees/toon-oak.glb', '/data/osm-courses/index.json', '/data/valderrama.js', '/manifest.json', '/sw.js',
+                     '/trees/toon-oak.glb', '/vendor/rapier/rapier3d-compat-0.19.3.mjs', '/data/osm-courses/index.json', '/data/valderrama.js', '/manifest.json', '/sw.js',
                      // the few files under tools/ that pages load (osm_courses.html, the reference holes)
                      '/tools/osm-course/preview.js', '/tools/reference-hole/reference-hole.json.gz', '/tools/reference-hole/reference-hole-2.json.gz']) {
       check('served: ' + p, (await status(p)) === 200, String(await status(p)));
     }
+    // a browser only runs a module that is sent as JavaScript
+    const mjs = (await fetch(base + '/vendor/rapier/rapier3d-compat-0.19.3.mjs')).headers.get('content-type');
+    check('Rapier (.mjs) is sent as JavaScript', /javascript/.test(mjs || ''), mjs);
     // the server's own code, its local store, the tests, tools, docs, backup, bridge, validation data and package files are not
     for (const p of ['/server.js', '/rate-limit.js', '/package.json', '/package-lock.json', '/data/starter_plates.json', '/SYSTEM_MAP.md',
                      '/CREDITS.md', '/Start-Bridge.bat', '/tests/run.js', '/tools/glb-mesh.js', '/tools/osm-course/import.js', '/tools/reference-hole/shoot.js', '/_GOLDEN_BACKUP/server.js', '/docs/plan-bantyper.md',

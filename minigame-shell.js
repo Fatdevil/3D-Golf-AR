@@ -10,7 +10,7 @@
 //  decide what the shot did. The moment the ball first comes down it calls touched(token, result), so that the pop or the splash is seen
 //  there and then, while the camera is at the landing (the turn itself moves on when the ball has stopped). A tap on the picture is offered
 //  to the game first (pick(raycaster)): a tap on a balloon aims at it. The games: Ballongjakt (balloon-play.js), Färgkriget (paint-play.js), Närmast
-//  flaggan (pin-play.js), Flygjakten (plane-play.js).
+//  flaggan (pin-play.js), Flygjakten (plane-play.js), Klosskrossen (brick-play.js), which also stands in the ball's way (wall) and has its own camera (picture).
 // ================================================================
 (function (root) {
     'use strict';
@@ -158,6 +158,7 @@
             'body.minigame #aim-bb-dist::after { content: " yd"; font-size: 14px; } body.minigame.mg-metres #aim-bb-dist::after { content: " m"; }',
             'body.minigame #aim-bb-plan { margin-top: 0 !important; padding-top: 0 !important; border-top: none !important; }',
             'body.minigame.mg-air #aim-bb-dist { display: none !important; } body.minigame.mg-air.input-lm #aim-billboard { display: none !important; }',   // the target hangs in the air: the aim point's distance is only where the ball would come down
+            'body.minigame.game-bricks.phase-flight #aim-billboard { display: none !important; }',
             'body.minigame.input-lm #aim-bb-plan { display: none !important; }',   // a launch monitor player picks their own club
             '#mg-bar { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100040; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);',
             '  font-family: Inter, system-ui, sans-serif; color: #f8fafc; background: rgba(15,23,42,0.86); border: 1px solid #334155; border-radius: 999px; padding: 6px 6px 6px 14px; box-sizing: border-box; }',
@@ -226,10 +227,10 @@
         el.innerHTML = '<div class="mg-box">' + html + '</div>';
         el.style.display = 'flex';
         const h = el.querySelector('h2'); if (h) el.setAttribute('aria-label', h.textContent);
-        el.querySelectorAll('[data-n], [data-level], [data-input]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('sel') ? 'true' : 'false'); });
+        el.querySelectorAll('[data-n], [data-level], [data-input], [data-pick]').forEach(function (b) { b.setAttribute('aria-pressed', b.classList.contains('sel') ? 'true' : 'false'); });
         const body = el.querySelector('.mg-body'); if (body) body.scrollTop = top;
         const same = at && Array.prototype.filter.call(el.querySelectorAll('button, input'), function (b) {
-            return ['n', 'p', 'level', 'input', 'act', 'name'].every(function (k) { return b.dataset[k] === at[k]; });
+            return ['n', 'p', 'level', 'input', 'act', 'name', 'pick'].every(function (k) { return b.dataset[k] === at[k]; });
         })[0];
         const first = same || el.querySelector('button.go') || el.querySelector('button');
         if (first) try { first.focus({ preventScroll: true }); } catch (err) { /* old browser */ }
@@ -244,8 +245,13 @@
     S.setupCard = function (o) {
         const t = S.t(), e = S.esc, setup = o.setup;
         let h = '<div class="mg-body"><h2>' + o.icon + ' ' + e(o.title) + '</h2><p>' + e(typeof o.intro === 'function' ? o.intro(setup) : o.intro) + '</p>';   // intro may follow the number of players
-        h += '<div class="mg-lbl">' + e(t.players) + '</div><div class="mg-row">' +
+        if (o.solo) setup.count = 1;   // a game for one: no players to choose
+        else h += '<div class="mg-lbl">' + e(t.players) + '</div><div class="mg-row">' +
              PCOL.map(function (c, i) { return '<button data-n="' + (i + 1) + '" class="' + (setup.count === i + 1 ? 'sel' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
+        // something of the game's own to choose (o.pick: { label, items: [{ key, label }], on: key, set(key) }): what stands on the range in Klosskrossen
+        const pick = typeof o.pick === 'function' ? o.pick() : null;
+        if (pick) h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row">' +
+             pick.items.map(function (x) { return '<button data-pick="' + x.key + '" class="' + (pick.on === x.key ? 'sel' : '') + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
         const field = function (i) {
             return '<input type="text" data-name="' + i + '" maxlength="' + NAME_MAX + '" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" style="border-color:' + PCOL[i] + '" aria-label="' + e(S.fill(t.name, { n: i + 1 })) +
                 '" placeholder="' + e(S.fill(t.player, { n: i + 1 })) + '" value="' + e(name(i)) + '">';
@@ -274,6 +280,7 @@
         S.card(h, function (d) {
             if (d.n) { setup.count = Number(d.n); S.setupCard(o); }
             else if (d.level) { setup.levels[Number(d.p)] = d.level; S.setupCard(o); }
+            else if (d.pick) { pick.set(d.pick); S.setupCard(o); }
             else if (d.input) { if (root.SwingEngine && root.SwingEngine.setInputMode) root.SwingEngine.setInputMode(d.input); S.setupCard(o); }
             else if (d.act === 'start') o.onStart();
             else if (d.act === 'hub') toHub();
@@ -382,6 +389,17 @@
     S.surface = function (x, z) { return current && ready && current.surface ? current.surface(x, z) : null; };
     // arcade.html: a tap on the picture while a shot waits; true when the game took it (it has set the aim itself)
     S.pick = function (raycaster) { return !!(current && ready && current.pick && current.pick(raycaster)); };
+    // A game with something for the ball to hit (Klosskrossen's house):
+    // wall(data): a shot is about to be worked out; the game gives physics.js its checkWallCollision for this one flight (or null)
+    S.wall = function (data) { return current && ready && current.wall ? current.wall(data) : null; };
+    // how fast the flight is shown (1: as it is; slow motion at a hit)
+    S.flightSpeed = function () { return current && ready && current.flightSpeed ? current.flightSpeed() : 1; };
+    // picture(camera, renderer, dt): just before each picture, after the range's own cameras; the game may move the camera
+    S.picture = function (camera, renderer, dt) { if (current && ready && current.picture) current.picture(camera, renderer, dt); };
+    // what the shadows are drawn round while the game shows something away from the ball ({ x, y, z }), or null
+    S.shadowAt = function () { return current && ready && current.shadowAt ? current.shadowAt() : null; };
+    // is the game showing what the last shot did, with its own camera, although the ball is back on the tee? (the shot's controls wait)
+    S.showing = function () { return !!(current && ready && current.showing && current.showing()); };
     // the range's own panels away while a game is up, the game's start card once the practice range is ready to hit from
     function init() {
         if (!current || ready || ui.waiting) return;
@@ -393,7 +411,7 @@
             clearInterval(wait);
             ready = true;
             style();
-            document.body.classList.add('minigame');
+            document.body.classList.add('minigame', 'game-' + GAME);
             if (root.RangePractice && root.RangePractice.stop) root.RangePractice.stop();
             if (root.RangeSession && root.RangeSession.stop) root.RangeSession.stop();
             root._combineAimDist = null;

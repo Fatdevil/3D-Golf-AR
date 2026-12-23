@@ -107,11 +107,20 @@ function serve() {
     });
     check('Byt går igenom alla fem, och ett tryck på helikoptern siktar på den', next.out.map(function (o) { return o[0]; }).join() === 'plane,heli,truck,car,ship' && next.out.every(function (o) { return o[1]; }) && next.got && next.aimed === 'heli' && !next.sky, next);
 
+    // every word the game writes, as it writes it: two of them come a second apart, and a machine that stands still that long (seen in CI) never shows
+    // the first one to a timer. STALL=1300: this machine stands still like that, after every word
+    await page.evaluate(function (stall) {
+      const S = window.MiniGameShell, word = S.word;
+      let until = 0;
+      window.__words = [];
+      S.word = function (txt) { window.__words.push(txt); until = performance.now() + 3000; return word.apply(S, arguments); };
+      if (stall) (function still() { if (performance.now() < until) { const e = performance.now() + stall; while (performance.now() < e) { /* busy */ } } requestAnimationFrame(still); })();
+    }, +process.env.STALL || 0);
     // a shot from the launch monitor at one of them; skip: tapped away after 0.7 s. Gives what was seen on the way and what came out of it
     const shoot = function (kind, shot, skip) {
       return page.evaluate(function (a) {
         return new Promise(function (res) {
-          const P = window.PlanePlay, sess = window.RangeSession.shots().length, was = P.state().taken, seen = { broke: '', words: [], ball: null };
+          const P = window.PlanePlay, sess = window.RangeSession.shots().length, was = P.state().taken, seen = { broke: '', words: window.__words = [], ball: null };
           P.aim(a.kind);
           window.triggerRealShot(a.shot);
           if (a.skip) setTimeout(function () { window.skipFlight(); }, 700);
@@ -120,7 +129,6 @@ function serve() {
             if (window.isBallFlying() && i) Object.keys(i.toys).forEach(function (k) {
               if (i.toys[k].state !== 'whole' && !seen.broke) { seen.broke = k; seen.ball = b.distanceTo(i.toys[k].at); }
             });
-            if (seen.words[seen.words.length - 1] !== w) seen.words.push(w);
             if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 240000) return;   // (half a minute here, several times that on a loaded machine)
             clearInterval(iv);
             const s = P.state(), p = s.players[was % 2], n = P.info();

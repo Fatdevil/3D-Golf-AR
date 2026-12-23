@@ -15,6 +15,7 @@
     "smoke:paint": "node tests/smoke/paint-smoke.js",
     "smoke:pin": "node tests/smoke/pin-smoke.js",
     "smoke:plane": "node tests/smoke/plane-smoke.js",
+    "smoke:bricks": "node tests/smoke/brick-smoke.js",
     "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "smoke:backdrop": "node tests/smoke/backdrop-range-smoke.js",
     "smoke:trust": "node tests/smoke/builder-trust-smoke.js",

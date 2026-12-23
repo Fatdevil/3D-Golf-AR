@@ -55,7 +55,7 @@
 <script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
 <script src="arcade-tracer-engine.js?v=1"></script>
-<script src="arcade-audio-engine.js?v=2"></script>
+<script src="arcade-audio-engine.js?v=3"></script>
 <script src="arcade-particle-engine.js?v=4"></script>
 <script src="arcade-wind-sway.js?v=5"></script>
 <script src="arcade-post.js?v=4"></script>
@@ -4474,7 +4474,7 @@
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=6"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="minigame-shell.js?v=7"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
 <script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
 <script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
@@ -4486,6 +4486,9 @@
 <script src="breakable.js?v=4"></script>   <!-- things that fall to pieces when they are hit (breakables/*.glb) -->
 <script src="plane-core.js?v=3"></script>   <!-- Flygjakten: the rules -->
 <script src="plane-play.js?v=4"></script>   <!-- Flygjakten on the practice range (?game=plane) -->
+<script src="brick-core.js?v=3"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
+<script src="brick-sim.js?v=3"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
+<script src="brick-play.js?v=3"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
 <script src="arcade-range-template.js?v=1"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
 <script src="arcade-relief.js?v=4"></script>
@@ -6649,7 +6652,8 @@
     const shadowFocus = { cx: 0, cz: 0, sun: new THREE.Vector3(), ball: new THREE.Vector3(1e9, 0, 0), at: 0, init: false };
     window.updateShadowFocus = function () {
         const play = appMode === 'PLAY' || appMode === 'TEST';
-        const focus = play && window.ballMesh ? window.ballMesh.position : (typeof controls !== 'undefined' ? controls.target : null);
+        const mgAt = window.MiniGameShell && window.MiniGameShell.shadowAt ? window.MiniGameShell.shadowAt() : null;   // a mini game showing its house
+        const focus = mgAt ? mgAt : play && window.ballMesh ? window.ballMesh.position : (typeof controls !== 'undefined' ? controls.target : null);
         let moved = false;
         if (focus && (!shadowFocus.init || Math.hypot(focus.x - shadowFocus.cx, focus.z - shadowFocus.cz) > SHADOW_RECENTRE)) {
             shadowFocus.cx = Math.round(focus.x / 5) * 5; shadowFocus.cz = Math.round(focus.z / 5) * 5;
@@ -12605,6 +12609,8 @@
         if (!((appMode === 'PLAY' || appMode === 'TEST') && playState === 'ROUND_IDLE' && !isFlying)) return false;
         // not while the turn is being settled after a shot (see triggerRealShot)
         if (window.ballLocked && !window._isRangeMode) return false;
+        // not while a mini game is still showing what the last shot did (Klosskrossen's bricks coming down)
+        if (window.MiniGameShell && window.MiniGameShell.showing && window.MiniGameShell.showing()) return false;
         // not while the menu is open: its buttons own the keys then
         let hbMenu = document.getElementById('hamburger-menu');
         if (hbMenu && hbMenu.classList.contains('open')) return false;
@@ -12978,6 +12984,10 @@
             hasBiomeData: !!window.terrainBiomeData
         }, null, 2));
         
+        // a mini game with something in the ball's way (Klosskrossen's house): asked at each step of this flight
+        const mgWall = window.MiniGameShell && window.MiniGameShell.wall ? window.MiniGameShell.wall(launchConfig) : null;
+        if (mgWall) envCtx.checkWallCollision = mgWall;
+
         let result = window.GolfPhysics.simulateFlight(launchConfig, envCtx);
         if (!result) return;
         
@@ -18337,6 +18347,7 @@ window.triggerExplosion = function(x, y, z) {
             
             // slow motion around the landing of a full shot (the camera plan knows when)
             if (window._flightRig) speedMultiplier *= window.FlightCam.speedAt(window._flightRig.plan, window._flightAccumMs / 1000);
+            if (window.MiniGameShell && window.MiniGameShell.on()) speedMultiplier *= window.MiniGameShell.flightSpeed();
             window._flightAccumMs += frameDeltaMs * speedMultiplier;
             
             // Physics dt = 0.005s = 5ms per tick
@@ -19084,6 +19095,8 @@ window.triggerExplosion = function(x, y, z) {
             }
         }
 
+        if (window.MiniGameShell && window.MiniGameShell.on()) window.MiniGameShell.picture(camera, renderer, dt);   // a mini game's own things move, and its camera
+
         window.updatePropLod();   // far squares of trees draw cards instead of the models
         window.syncGroundDetailColors();   // the ground detail tells the surfaces apart by the biome's colours
         window.syncMountainLook();          // the mountains' rock colour follows the biome
@@ -19105,7 +19118,8 @@ window.triggerExplosion = function(x, y, z) {
         {
             let phase = '';
             if (appMode === 'PLAY' || appMode === 'TEST') {
-                if (playState === 'ROUND_FLYING' || isFlying) phase = 'flight';
+                const mgShowing = !!(window.MiniGameShell && window.MiniGameShell.showing && window.MiniGameShell.showing());   // a mini game is still showing what the shot did
+                if (playState === 'ROUND_FLYING' || isFlying || mgShowing) phase = 'flight';
                 else if (playState === 'ROUND_IDLE') phase = window.isPuttingMode ? 'putt' : 'aim';
             }
             if (phase !== window._playPhase) {

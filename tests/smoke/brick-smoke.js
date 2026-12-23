@@ -1,0 +1,201 @@
+// Browser smoke test for Klosskrossen (brick-core.js, brick-sim.js, brick-play.js) on the ready practice range: the hub's link, the start card, the
+// house where it should stand, a real shot that goes through its wall and knocks bricks loose when the ball gets there, the game's camera and the
+// controls that wait for it, a miss, a second shot that cuts the first one short, building it up again, a house that is down, and quitting.
+//   npm --prefix tests install && npm --prefix tests run setup    (once)
+//   node tests/smoke/brick-smoke.js
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TESTS = path.join(__dirname, '..');
+function need(mod) {
+  try { return require(path.join(TESTS, 'node_modules', mod)); }
+  catch (e) { console.error('Missing "' + mod + '". Run: npm --prefix tests install'); process.exit(2); }
+}
+const { chromium } = need('playwright-core');
+const NM = path.join(TESTS, 'node_modules') + '/';
+const CDN = {
+  'three.min.js': NM + 'three/build/three.min.js',
+  'OrbitControls.js': NM + 'three/examples/js/controls/OrbitControls.js',
+  'GLTFLoader.js': NM + 'three/examples/js/loaders/GLTFLoader.js',
+  'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
+  'pako.min.js': NM + 'pako/dist/pako.min.js',
+};
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary' };
+function chromePath() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  try {
+    const base = '/opt/pw-browsers';
+    const d = fs.readdirSync(base).filter(function (n) { return /^chromium-\d+$/.test(n); }).sort().pop();
+    if (d) return path.join(base, d, 'chrome-linux', 'chrome');
+  } catch (e) { /* none */ }
+  return undefined;
+}
+function serve() {
+  return new Promise(function (resolve) {
+    const srv = http.createServer(function (req, res) {
+      const p = decodeURIComponent(req.url.split('?')[0]);
+      const f = path.join(ROOT, p === '/' ? 'hub.html' : p);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+      fs.createReadStream(f).pipe(res);
+    }).listen(0, '127.0.0.1', function () { resolve(srv); });
+  });
+}
+
+(async function () {
+  const srv = await serve();
+  const base = 'http://127.0.0.1:' + srv.address().port;
+  let browser;
+  try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
+  catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) { /* blocked */ } });
+  await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
+    const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
+    if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
+  });
+  await ctx.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
+
+  // a tap on a button of the game's card (a click in the page: Playwright's own click waits for a still frame, which the software renderer seldom gives)
+  const tap = function (pg, sel) { return pg.evaluate(function (sel) { const b = document.querySelector(sel); if (!b) throw new Error('no ' + sel); b.click(); }, sel); };
+  const checks = [];
+  function check(name, ok, detail) { checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : JSON.stringify(detail) }); }
+  const errors = [];
+  let failed = false;
+  try {
+    const hub = await ctx.newPage();
+    await hub.goto(base + '/arcade_hub.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const hubLink = await hub.evaluate(function () {
+      const m = document.getElementById('modal-games');
+      return { card: !!(m && m.querySelector('[onclick="playBrickGame()"]')), url: window.playBrickGame.toString() };
+    });
+    check('hubben: Games-dialogen har Klosskrossen, som startar övningsrangen med spelet', hubLink.card && /practice=1&play=1&game=bricks/.test(hubLink.url), hubLink);
+    await hub.close();
+
+    const page = await ctx.newPage();
+    page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
+    // A clock of the test's own, taken over once the game is up: __adv(n) runs n pictures of 1/30 s and draws only the last. The bricks' fall takes
+    // some two hundred pictures, minutes in the software renderer
+    await page.addInitScript(function () {
+      let own = false, t = 0, q = [];
+      const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
+      performance.now = function () { return own ? t : real(); };
+      // and dice of its own from then on: how the bricks fly is a matter of chance, and one shot in some brings all of the house down
+      const dice = Math.random; let a = 11;
+      Math.random = function () { if (!own) return dice(); a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+      window.requestAnimationFrame = function (f) { if (own) return q.push(f); return raf(function (x) { if (own) q.push(f); else f(x); }); };
+      window.__own = function () { t = real(); own = true; };
+      window.__adv = function (n) {
+        const draw = renderer.render;
+        for (let i = 0; i < n; i++) { t += 1000 / 30; renderer.render = i < n - 1 ? function () { /* not drawn */ } : draw; const c = q; q = []; c.forEach(function (f) { f(t); }); }
+        renderer.render = draw;
+      };
+    });
+    await page.goto(base + '/arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=bricks', { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await page.waitForFunction(function () { return window.BrickPlay && window.BrickPlay.ready(); }, null, { timeout: 120000, polling: 500 });
+    const card = await page.evaluate(function () { return { n: document.querySelectorAll('#mg-card [data-n]').length, levels: document.querySelectorAll('#mg-card [data-level]').length, title: document.querySelector('#mg-card h2').textContent }; });
+    check('startkortet: fyra avstånd och inget val av antal spelare', card.n === 0 && card.levels === 4 && /Klosskrossen/.test(card.title), card);
+    const picks = await page.evaluate(function () {
+      const read = function () { return { on: document.querySelector('#mg-card [data-pick].sel').dataset.pick, intro: document.querySelector('#mg-card p').textContent }; };
+      const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
+      return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
+    });
+    check('startkortet: hus, träd, bil eller gatan, och texten följer valet', picks.n === 4 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    await tap(page, '#mg-card [data-level="middle"]');
+    await tap(page, '#mg-card [data-act="start"]');
+    await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
+    await page.evaluate(function () { window.__own(); });
+    await page.waitForTimeout(500);
+    const placed = await page.evaluate(function () {
+      window.__adv(3);
+      const i = window.BrickPlay.info(), f = window.MiniGameShell.frame(window.MiniGameShell.tee(), i.at.x, i.at.z), a = window.MiniGameShell.frame(window.MiniGameShell.tee(), window.aimTarget.x, window.aimTarget.z);
+      return { f: f, aim: Math.hypot(a.along - f.along, a.across - f.across), i: i, s: window.BrickPlay.state(), bar: document.getElementById('mg-bar').textContent, again: document.getElementById('mg-next').textContent };
+    });
+    check('huset står 42 m ut, siktet är på det, och raden visar 0 av alla klossar', Math.abs(placed.f.along - 42) < 0.01 && placed.aim < 0.05 && placed.i.visible && placed.i.sets < 40 && placed.s.broken === 0 && placed.bar.indexOf('0 av ' + placed.s.total) >= 0 && /Bygg upp/.test(placed.again), placed);
+
+    // a shot, played until until(state) holds or the ball has stopped (n pictures at a time)
+    const fire = function (shot) { return page.evaluate(function (s) { window._booked = window.RangeSession.shots().length; window.triggerRealShot(Object.assign({ totalSpinRpm: 3000, spinAxisDeg: 0, azimDeg: 0, isLiveData: true }, s)); }, shot); };
+    const look = function () {
+      return page.evaluate(function () {
+        const i = window.BrickPlay.info(), c = camera.position;
+        return { s: window.BrickPlay.state(), hits: i.hits, fly: window.isBallFlying(), tick: Math.floor((window._flightAccumMs || 0) / 5), cam: Math.hypot(c.x - i.at.x, c.z - i.at.z), swing: getComputedStyle(document.getElementById('swing-launch-btn')).display,
+                 keys: window.swingKeysAllowed(), word: (document.getElementById('mg-word') || {}).textContent, booked: window.RangeSession.shots().length - window._booked };
+      });
+    };
+    const until = async function (ok, n) { for (let k = 0; k < 150; k++) { await page.evaluate(function (n) { window.__adv(n); }, n || 2); const l = await look(); if (ok(l)) return l; } return look(); };
+
+    await fire({ ballSpeedMph: 130, launchAngleDeg: 3 });
+    const early = await until(function (l) { return l.fly && l.tick > 20; }, 1);
+    check('innan bollen är framme står huset', early.hits.length > 0 && early.tick < early.hits[0].step && early.s.broken === 0, early);
+    const hit = await until(function (l) { return l.s.broken > 0; }, 1);
+    check('träffen syns när bollen når väggen: klossar lossnar, i slow motion, med kameran vid huset', hit.s.broken >= hit.hits[0].loose && hit.tick >= hit.hits[0].step && hit.tick < hit.hits[0].step + 20 && hit.s.camera && hit.cam < 20 && /KRASCH|KABOOM/.test(hit.word), hit);
+    const rest = await until(function (l) { return !l.fly; }, 4);
+    check('bollen har stannat: ett slag räknat, inte bokfört, och slagkontrollerna väntar medan klossarna faller', rest.s.shots === 1 && rest.booked === 0 && (!rest.s.camera || (rest.swing === 'none' && !rest.keys)), rest);
+    const home = await until(function (l) { return !l.s.camera && l.swing !== 'none' && l.cam > 38; }, 6);
+    check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && home.s.broken > hit.s.broken, home);
+
+    await fire({ ballSpeedMph: 90, launchAngleDeg: 28, totalSpinRpm: 6000, azimDeg: 14 });
+    const miss = await until(function (l) { return !l.fly; }, 6);
+    check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && miss.s.broken === home.s.broken, miss);
+
+    // the button under the aim arrows: the house stands at once for the rules, and in the picture a couple of seconds later
+    const up = await page.evaluate(function () { window.__adv(8); document.getElementById('mg-next').click(); const a = window.BrickPlay.state(); window.__adv(70); return { a: a, b: window.BrickPlay.state() }; });
+    check('Bygg upp igen: hela huset står, och räkningen börjar om', up.a.broken === 0 && up.a.rising && up.b.broken === 0 && !up.b.rising && up.b.shots === 0, up);
+
+    // a launch monitor does not wait: the second shot cuts the first one short, and what the first would have hit has still happened
+    await fire({ ballSpeedMph: 130, launchAngleDeg: 3 });
+    await page.evaluate(function () { window.__adv(18); });
+    await fire({ ballSpeedMph: 130, launchAngleDeg: 14, azimDeg: 20 });
+    const two = await until(function (l) { return l.s.shots === 2 && !l.fly; }, 6);
+    check('två slag tätt inpå varandra: båda räknas, och det förstas träff försvinner inte', two.s.shots === 2 && two.s.broken > 40, two);
+
+    // shot after shot until it is down: it says so, and stands again by itself
+    let down = null;
+    for (let k = 0; k < 9 && !down; k++) {
+      await fire({ ballSpeedMph: 140, launchAngleDeg: 2.5, azimDeg: [0, -5, 5, -2.5, 2.5, -7, 7, 0, -4][k] });   // low, and along the whole of the front
+      const l = await until(function (q) { return !q.fly && !q.s.camera && q.s.moving < 5; }, 8);
+      if (l.s.down) down = l;
+    }
+    check('huset är nere: ordet säger på hur många slag', !!down && /nere på/.test(down.word) && down.s.share >= 0.8, down);
+    await page.waitForTimeout(5300);
+    const again = await page.evaluate(function () { window.__adv(70); return window.BrickPlay.state(); });
+    check('och byggs upp igen av sig självt', again.broken === 0 && again.shots === 0 && !again.down, again);
+
+    const quit = await page.evaluate(function () {
+      window.confirm = function () { return true; };
+      document.querySelector('#mg-bar .mg-quit').click();
+      return { active: window.BrickPlay.active(), card: getComputedStyle(document.getElementById('mg-card')).display, bar: getComputedStyle(document.getElementById('mg-bar')).display, left: !!scene.getObjectByName('brick-game'), again: !!document.getElementById('mg-next') };
+    });
+    check('✕ tar bort huset och visar startkortet', !quit.active && quit.card === 'flex' && quit.bar === 'none' && !quit.left && !quit.again, quit);
+
+    // the tree, chosen on the card that is up: another list of bricks, the same game; a hit on the trunk brings it down
+    await page.evaluate(function () { document.querySelector('#mg-card [data-pick="tree"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3); });
+    const tree = await page.evaluate(function () { return { s: window.BrickPlay.state(), bricks: window.BrickPlay.info().bricks, bar: document.getElementById('mg-bar').textContent }; });
+    check('trädet står på rangen i stället för huset', tree.s.figure === 'tree' && tree.s.broken === 0 && tree.bricks !== placed.i.bricks && /Trädet/.test(tree.bar), tree);
+    await fire({ ballSpeedMph: 100, launchAngleDeg: 2.5 });
+    const felled = await until(function (l) { return !l.fly && !l.s.camera && l.s.down; }, 8);
+    check('en träff i stammen: trädet är nere på ett slag', felled.s.down && felled.s.shots === 1 && /Trädet är nere/.test(felled.word), felled);
+    // a launch monitor shot before the tree has been built up again: it stands for that shot, which counts and hits it like any other
+    const soon = await page.evaluate(function () { return window.BrickPlay.state(); });
+    await fire({ ballSpeedMph: 62, launchAngleDeg: 30, totalSpinRpm: 6000 });
+    const next = await until(function (l) { return !l.fly; }, 6);
+    check('ett slag direkt efter att allt rasat: nybyggt, räknat och träffar', soon.down && !next.s.down && next.s.shots === 1 && next.hits.length > 0 && next.s.broken > 5, next);   // (fewer than the hit let go: some of them still sit in their place)
+
+    // the street: all three at once, one chip each; a low shot in the middle meets the car
+    await page.evaluate(function () { window.__adv(4); window.confirm = function () { return true; }; document.querySelector('#mg-bar .mg-quit').click(); document.querySelector('#mg-card [data-pick="street"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3); });
+    const street = await page.evaluate(function () { return { s: window.BrickPlay.state(), i: window.BrickPlay.info(), chips: Array.prototype.map.call(document.querySelectorAll('#mg-bar .mg-chip'), function (c) { return c.textContent; }) }; });
+    check('gatan: hus, träd och bil, och en ruta var i raden', street.s.figures.length === 3 && street.s.broken === 0 && street.i.sets < 50 && /🏠 0 %.*🌳 0 %.*🚗 0 %/.test(street.chips.join(' ')), street);
+    await fire({ ballSpeedMph: 90, launchAngleDeg: 3 });
+    const crash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
+    const chips = await page.evaluate(function () { return document.getElementById('mg-bar').textContent; });
+    check('bilen är skrot: ordet och rutan säger det, och gatan är inte nere', crash.s.figures[2].down && /🚗 ✅/.test(chips) && /skrot/.test(crash.word) && !crash.s.down, { crash: crash, chips: chips });
+    check('inga sidfel', errors.length === 0, errors);
+  } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
+  await browser.close();
+  srv.close();
+  checks.forEach(function (c) { console.log((c.ok ? 'PASS  ' : '❌ FAIL  ') + c.name + (c.ok ? '' : '  ' + c.detail)); if (!c.ok) failed = true; });
+  console.log(failed ? '\nBrick smoke: FAILED' : '\nBrick smoke: all ' + checks.length + ' checks passed');
+  process.exit(failed ? 1 : 0);
+})();
