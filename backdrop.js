@@ -258,7 +258,7 @@
         const water = key === 'oceanColor' || key === 'waterColor';
         let icons = water || key === 'skyColor' || key === 'NONE' ? GROUND[key] : (TREES[veg] || GROUND[key] || '🟩');
         if (key === 'linksColor') icons = '🌾';
-        if (rangesOn(side).length) { icons = '🏔️' + (water ? '🌊' : ''); names.push(tr('bd_mountain', 'Berg')); }
+        if (rangesOn(side).length || comingOn(side)) { icons = '🏔️' + (water ? '🌊' : ''); names.push(tr('bd_mountain', 'Berg')); }
         return { icons: icons, label: names.join(', '), color: 'rgb(' + rgb.join(',') + ')' };
     }
 
@@ -482,10 +482,15 @@
         const box = B.dom.presets, SP = root.SurroundPresets, on = !!SP && !(root.LandCover && root.LandCover.active && root.LandCover.active());
         B.dom.presetBox.style.display = on && !B.edge ? 'flex' : 'none';
         if (!on) return;
-        const set = (root.surroundConfig || {}).set, busy = !!B.loading;
+        const set = (root.surroundConfig || {}).set;
         const sig = [set, B.loading, root.ACTIVE_BIOME, root.getGolfLanguage ? root.getGolfLanguage() : ''].join();
         if (box.dataset.sig === sig) return;
         box.dataset.sig = sig;
+        presetCards(box, B.loading, function (p) { say(tr('bd_set_loading', '⏳ Bygger {s}…').replace('{s}', presetName(p))); applyPreset(p.id); });
+    }
+    // One card per ready-made surrounding that goes with this world, the one the course has marked: here, on the map of the holes and in its 3D view
+    function presetCards(box, loading, pick) {
+        const SP = root.SurroundPresets, set = (root.surroundConfig || {}).set, busy = !!loading;
         box.textContent = '';
         SP.forWorld(SP.worldOf(root.ACTIVE_BIOME)).forEach(function (p) {
             const b = document.createElement('button'), sel = p.id === set, en = root.getGolfLanguage && root.getGolfLanguage() === 'en';
@@ -493,12 +498,12 @@
             b.dataset.preset = p.id;
             b.title = en ? p.subEn : p.subSv;
             b.setAttribute('aria-pressed', sel ? 'true' : 'false');
-            b.style.cssText = 'min-height:48px; padding:4px 6px; border-radius:10px; font-size:13px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; color:#f1f5f9; border:2px solid ' + (sel ? '#22c55e' : '#334155') + '; background:' + (sel ? '#14532d' : '#1e293b') + ';' + (busy && B.loading !== p.id ? ' opacity:0.5;' : '');
+            b.style.cssText = 'min-height:48px; padding:4px 6px; border-radius:10px; font-size:13px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; color:#f1f5f9; border:2px solid ' + (sel ? '#22c55e' : '#334155') + '; background:' + (sel ? '#14532d' : '#1e293b') + ';' + (busy && loading !== p.id ? ' opacity:0.5;' : '');
             b.disabled = busy;
-            const ic = document.createElement('span'); ic.textContent = B.loading === p.id ? '⏳' : p.icon; ic.style.fontSize = '18px';
+            const ic = document.createElement('span'); ic.textContent = loading === p.id ? '⏳' : p.icon; ic.style.fontSize = '18px';
             const nm = document.createElement('span'); nm.textContent = presetName(p);
             b.appendChild(ic); b.appendChild(nm);
-            b.onclick = function () { say(tr('bd_set_loading', '⏳ Bygger {s}…').replace('{s}', presetName(p))); applyPreset(p.id); };
+            b.onclick = function () { pick(p); };
             box.appendChild(b);
         });
     }
@@ -669,7 +674,12 @@
     const byHand = {};
     function handsOn(sides) { sides.forEach(function (k) { if (k) byHand[k] = true; }); }
     function rangeByHand(o) { if (o && isRange(o.type) && outsidePlate(o)) handsOn([sideOf(o)]); }
-    function cancelJobs() { jobs.set++; jobs.side++; if (B) B.loading = null; }
+    function cancelJobs() { jobs.set++; jobs.side++; root._rangesComing = null; if (B) B.loading = null; }
+    // root._rangesComing: the sides ({ N: type, ... }) a new course gets its mountains on, from when it is made until they stand there
+    // (arcade-load.js). The map of the holes counts them already: what it shows, and where hole 1 starts, does not depend on when it opens
+    function comingOn(side) { return !!(root._rangesComing && root._rangesComing[side] && !byHand[side]); }
+    // the map of the holes shows the surrounding too. how: 'start' (a new course's own mountains are here) or 'pick'; was: viewSig() before
+    function tellMap(how, was) { const M = root.HoleBlueprint; if (M && M.surroundChanged) M.surroundChanged(how, was); }
     // Calls done(ready types as { type: true }) when every type's model has loaded (its outline decides how far out a figure stands), or
     // after a minute without the ones that did not
     function whenLoaded(kind, types, done) {
@@ -707,11 +717,12 @@
     // They belong to how the course starts: no undo step, and the steps taken while the models loaded get them too. done(placed) at the end.
     function surroundWithRanges(sides, done) {
         const free = function (k) { return !byHand[k]; };
-        if (!SIDES.some(free)) { if (done) done([]); return; }   // all chosen by hand already, or a ready-made surrounding tapped on the map
+        if (!SIDES.some(free)) { root._rangesComing = null; if (done) done([]); return; }   // all chosen by hand already, or a ready-made surrounding tapped on the map
         const types = SIDES.filter(free).map(function (k) { return sides && sides[k]; }).filter(function (t, i, all) { return t && reg(t) && all.indexOf(t) === i; });
         const old = rangesOn(null);   // a plate from Admin may bring mountains of its own: the surrounding picked for it replaces them
         whenLoaded('set', types, function (ready) {
-            const now = {};
+            const now = {}, was = viewSig();
+            root._rangesComing = null;
             SIDES.filter(free).forEach(function (k) { if (sides && sides[k]) now[k] = sides[k]; });
             takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0 && free(sideOf(o)); }));
             const placed = putRanges(now, ready);
@@ -719,13 +730,14 @@
             refreshFog();
             if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
             if (B) refresh();
+            tellMap('start', was);
             if (done) done(placed);
         });
     }
     // A ready-made surrounding (surround-presets.js) on the course: the four sides, what grows there and the mountains, in place of the ones
     // before, as one undo step. Nothing changes until the models are here, so the step is never taken half-way. Figures of the builder's
-    // own (boats, houses, single peaks) stay. done(true / false)
-    function applyPreset(id, done) {
+    // own (boats, houses, single peaks) stay. done(true / false). quiet: whoever asked tells how it went
+    function applyPreset(id, done, quiet) {
         const SP = root.SurroundPresets, plan = SP && SP.plan(id, {});
         if (!plan) { if (done) done(false); return; }
         const types = SIDES.map(function (k) { return plan.ranges[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
@@ -744,9 +756,34 @@
             const missing = types.filter(function (t) { return !ready[t]; }).length, nm = presetName(SP.get(id));
             const msg = missing ? tr('bd_set_partly', '⚠️ {s} är på plats, men bergen gick inte att ladda. Tryck igen för att försöka på nytt.') : tr('bd_set_done', '✓ {s} är på plats. Ångra tar tillbaka det som var.');
             if (B) { dropStaleSelection(); B.surround = surroundPicture(); say(msg.replace('{s}', nm)); refresh(); }
-            else toast(msg.replace('{s}', nm), missing ? '#f59e0b' : '#4ade80');
+            else if (!quiet) toast(msg.replace('{s}', nm), missing ? '#f59e0b' : '#4ade80');
+            tellMap('pick');
             if (done) done(!missing);
         });
+    }
+    // The whole surrounding as it is now, to bring back later (the undo of the map of the holes): the four sides, what grows there and the
+    // ranges. sig tells two of them apart
+    function view() {
+        const v = { cfg: Object.assign({}, root.surroundConfig), veg: root.SurroundVeg ? root.SurroundVeg.config() : null, ranges: rangesOn(null).map(function (o) { return Object.assign({}, o); }), coming: !!root._rangesComing };
+        v.sig = JSON.stringify([SIDES.map(function (k) { return v.cfg[k]; }), v.cfg.set || '', v.cfg.blend || 0, v.veg, v.coming, v.ranges.map(function (o) { return [o.type, Math.round(o.x), Math.round(o.z), o.scale, o.rot]; })]);
+        return v;
+    }
+    function viewSig() { return view().sig; }
+    // Puts a view() back, as one step of the course's own undo
+    function setView(v) {
+        const types = {}, SP = root.SurroundPresets;
+        undoPoint();
+        cancelJobs();
+        takeAway(rangesOn(null));
+        v.ranges.forEach(function (o) { root.placedTrees.push(Object.assign({}, o)); types[o.type] = 1; });
+        Object.keys(types).forEach(rebuild);
+        (root.courseHoles || []).forEach(function (h) { if (!h) return; h.surroundConfig = Object.assign({}, v.cfg); if (v.veg) h.surroundVeg = JSON.parse(JSON.stringify(v.veg)); });
+        if (typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
+        handsOn(SIDES);
+        persist();
+        // back to a new course whose mountains had not come yet: they are asked for again
+        const plan = v.coming && SP ? SP.plan(v.cfg.set, {}) : null;
+        if (plan) { SIDES.forEach(function (k) { delete byHand[k]; }); root._rangesComing = plan.ranges; surroundWithRanges(plan.ranges); }
     }
     // The mountain on one side: `type` in place of whatever range stands there, or none (null). One undo step
     function setSideRange(side, type, done) {
@@ -771,6 +808,7 @@
         const c = root.surroundConfig || {}, v = {};
         SIDES.forEach(function (s) { v[s] = (c[s] === 'oceanColor' || c[s] === 'horizonColor' || c[s] === 'waterColor') ? 1 : 0; });
         rangesOn(null).forEach(function (o) { const s = sideOf(o); if (s) v[s] = 3; });
+        SIDES.forEach(function (s) { if (comingOn(s)) v[s] = 3; });
         return v;
     }
     function startSide() { return root.SurroundPresets ? root.SurroundPresets.startSide(viewOf()) : null; }
@@ -1113,5 +1151,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { applyPreset: applyPreset, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);
