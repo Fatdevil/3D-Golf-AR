@@ -63,6 +63,17 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         const on = __on(), g = __off(__z(), __z0); return { was: was, level: st.level, on: on, ground: g, moved: __off(z, __z()) };
       });
       check('the builder\'s own undo takes the hills back, and the map knows', e.level === 'NONE' && e.on === 'NONE' && e.ground === 0 && e.moved > 4, JSON.stringify(e));
+      // clearing the course leaves flat ground that can have hills again; a building block keeps the ground it stands on
+      const f = await page.evaluate(async function () {
+        HoleBlueprint.close(false); GroundHills.set('HILLY', 7919); const z = __z();
+        await executeClear(); const st = GroundHills.state().level, flat = __relief();
+        performUndo(); const back = [GroundHills.state().level, __off(z, __z())]; await executeClear();
+        createTargetAbsolute(100, 2, 100, '#ff0000');
+        const res = GroundHills.set('HILLY', 7919), row = TERRAIN_SEGS + 1, st2 = TERRAIN_SIZE / TERRAIN_SEGS, y = __z(), under = y[Math.round(400 / st2) * row + Math.round(400 / st2)];
+        return { level: st, flat: flat, back: back, ok: res.ok, why: res.why, relief: __relief(), under: under };
+      });
+      check('a cleared course is flat, can have hills again, and undo gives the old ones back', f.level === 'NONE' && f.flat === 0 && f.back[0] === 'HILLY' && f.back[1] === 0 && f.ok && Math.abs(f.relief - 18) < 0.6, JSON.stringify(f));
+      check('the ground under a building block stays', f.under === 0, String(f.under));
     }),
     () => game(srv, 'built', { width: 1100, height: 700 }, 'hills', async function (page) {
       await page.evaluate(function () { openHoleBlueprint(); return __rest(); });

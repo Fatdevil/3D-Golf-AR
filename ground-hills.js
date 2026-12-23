@@ -158,6 +158,8 @@
         });
         // houses and other things with a floor; a tree stands on any slope and just follows the ground
         HG.collectObjects().forEach(function (p) { if (p.r >= 3) disc(p.x, p.z, p.r + 2); });
+        // building blocks stand at the height they were put at and do not follow the ground
+        (root.buildingBlocks || []).forEach(function (b) { if (b && b.active !== false && b.mesh && b.mesh.parent !== null && b.mesh.position) disc(b.mesh.position.x, b.mesh.position.z, (b.radius || 2.5) + 2); });
         const wd = root.waterData;
         if (wd) for (let i = 0; i < wd.length && i < locked.length; i++) if (wd[i] > -90) locked[i] = 1;
     }

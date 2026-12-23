@@ -77,6 +77,11 @@ const steep = function (h) { const s = []; for (let r = 1; r < SEGS; r += 3) for
   GH.reset();
   const r = GH.set('SOFT', 3), h = z(a);
   check('a loaded course: only its plain ground gets hills', r.ok && h[at(0, 0)] === h0[at(0, 0)] && h[at(50, 0)] === 4 && relief(h) > 6, relief(h));
+  const ab = plate(); GH.fresh();
+  globalThis.buildingBlocks = [{ active: true, radius: 2.5, mesh: { parent: {}, position: { x: 100, y: 2, z: 100 } } }, { active: false, radius: 2.5, mesh: { parent: null, position: { x: -100, y: 2, z: 100 } } }];
+  GH.set('HILLY', 7919);
+  check('the ground under a building block stays, under one that is gone it does not', z(ab)[at(100, 100)] === 0 && z(ab)[at(-100, 100)] !== 0, [z(ab)[at(100, 100)], z(ab)[at(-100, 100)]]);
+  globalThis.buildingBlocks = [];
   plate(function (x, y) { return 11 * Math.sin(x / 40) * Math.cos(y / 40); }); GH.fresh();
   check('ground that is hillier already is left alone', GH.set('HILLY', 3).why === 'hilly');
   plate(); GH.fresh(); waterData.fill(1);

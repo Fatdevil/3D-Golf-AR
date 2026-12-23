@@ -15927,6 +15927,7 @@
         
         let pos = planeGeo.attributes.position;
         for(let i=0; i<pos.count; i++) { pos.setZ(i, 0); }
+        if (window.GroundHills) window.GroundHills.fresh();   // flat and empty: no hills left, and nobody has shaped it (the undo step above has the old ones)
         pos.needsUpdate = true;
         planeGeo.computeVertexNormals();
         if (window._terrainChunks) {
@@ -20480,7 +20481,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
 <script src="hole-generator.js?v=47"></script>
-<script src="ground-hills.js?v=1"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
+<script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
