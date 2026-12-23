@@ -11,6 +11,12 @@
     'use strict';
 
     const SKIRT_DEPTH = 5.0;
+    // The bottom of the skirt under a ground vertex at x, y, z. On the plate's own rim it always reaches below the flat land outside
+    // (y = -0.1, -0.6 by the sea): a plate raised more than SKIRT_DEPTH at its edge hung in the air with light showing under it
+    function skirtBottom(x, y, z) {
+        const rim = (window.TERRAIN_SIZE || 600) / 2 - 0.01;
+        return (Math.abs(x) >= rim || Math.abs(y) >= rim) ? Math.min(z - SKIRT_DEPTH, -1) : z - SKIRT_DEPTH;
+    }
 
     // Distance LOD tiers (meters from camera to chunk center)
     const LOD_TIERS = [
@@ -329,7 +335,7 @@
             for (let si = 0; si < skirt.vertCount; si++) {
                 let gi = skirt.gridMap[si], vi = gridVertCount + si;
                 fPos[vi*3] = positions[gi*3]; fPos[vi*3+1] = positions[gi*3+1];
-                fPos[vi*3+2] = positions[gi*3+2] - SKIRT_DEPTH;
+                fPos[vi*3+2] = skirtBottom(positions[gi*3], positions[gi*3+1], positions[gi*3+2]);
                 fUV[vi*2] = uvs[gi*2]; fUV[vi*2+1] = uvs[gi*2+1];
             }
 
@@ -432,7 +438,7 @@
             }
             for (let si = 0; si < c.skirtVertCount; si++) {
                 let gi = c.skirtGridMap[si], vi = c.gridVertCount + si;
-                cP[vi*3]=cP[gi*3]; cP[vi*3+1]=cP[gi*3+1]; cP[vi*3+2]=cP[gi*3+2]-SKIRT_DEPTH;
+                cP[vi*3]=cP[gi*3]; cP[vi*3+1]=cP[gi*3+1]; cP[vi*3+2]=skirtBottom(cP[gi*3], cP[gi*3+1], cP[gi*3+2]);
                 cN[vi*3]=cN[gi*3]; cN[vi*3+1]=cN[gi*3+1]; cN[vi*3+2]=cN[gi*3+2];
             }
             c.geo.attributes.position.needsUpdate = true;
@@ -449,7 +455,7 @@
             }
             for (let si = 0; si < c.skirtVertCount; si++) {
                 let gi = c.skirtGridMap[si], vi = c.gridVertCount + si;
-                cP[vi*3]=cP[gi*3]; cP[vi*3+1]=cP[gi*3+1]; cP[vi*3+2]=cP[gi*3+2]-SKIRT_DEPTH;
+                cP[vi*3]=cP[gi*3]; cP[vi*3+1]=cP[gi*3+1]; cP[vi*3+2]=skirtBottom(cP[gi*3], cP[gi*3+1], cP[gi*3+2]);
             }
             c.geo.attributes.position.needsUpdate = true;
         }

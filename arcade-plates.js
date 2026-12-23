@@ -445,12 +445,26 @@
     function has(id, world) { return !!plateFor(id, world); }
     function build(id, world) { const k = plateFor(id, world); return k ? PLATES[k]() : null; }
 
+    // The land beyond the plate is flat at height 0 (arcade.html surroundPlane), so a plate's land comes down (or up) to 0 at its edge:
+    // without it a 16 m plateau ended in thin air, with light showing under it. The band is wide enough to stay a walkable slope
+    // (four metres in for each metre of height, 40-100 m). Water at the edge keeps its depth: it goes on as water outside.
+    // d: metres in from the edge; h: the plate's own height there; wet: the plate holds water there
+    function edgeHeight(h, d, wet) {
+        if (wet || !h) return h;
+        const reach = Math.max(40, Math.min(100, Math.abs(h) * 4)), t = Math.max(0, Math.min(1, d / reach));
+        return h * t * t * (3 - 2 * t);
+    }
+    // the height plate gives the mesh at x, y on a plate of half-width half
+    function heightAt(plate, x, y, half) {
+        return edgeHeight(plate.height(x, y), Math.min(half - Math.abs(x), half - Math.abs(y)), !!(plate.water && plate.water(x, y)));
+    }
+
     // Writes a plate into the builder: the mesh heights, the water (by vertex, the same rows as the water mask: row 0 is y = +half),
     // and the paint (drawn at 1024 px and scaled up without smoothing, so every pixel stays an exact palette colour).
     // env: { pos, half, segs, waterData, waterBaseZ, pCtx, colors, doc }
     function apply(plate, env) {
         const pos = env.pos;
-        for (let i = 0; i < pos.count; i++) pos.setZ(i, plate.height(pos.getX(i), pos.getY(i)));
+        for (let i = 0; i < pos.count; i++) pos.setZ(i, heightAt(plate, pos.getX(i), pos.getY(i), env.half));
         if (plate.water && env.waterData) {
             for (let i = 0; i < pos.count; i++) {
                 if (plate.water(pos.getX(i), pos.getY(i)) && pos.getZ(i) < WATER_Z + 0.1) {
@@ -489,5 +503,5 @@
         }
     }
 
-    root.PlateKit = { has: has, build: build, apply: apply, plateFor: plateFor, WATER_Z: WATER_Z, _noise: { noise: noise, fbm: fbm, ridged: ridged } };
+    root.PlateKit = { has: has, build: build, apply: apply, heightAt: heightAt, edgeHeight: edgeHeight, plateFor: plateFor, WATER_Z: WATER_Z, _noise: { noise: noise, fbm: fbm, ridged: ridged } };
 })(typeof window !== 'undefined' ? window : globalThis);
