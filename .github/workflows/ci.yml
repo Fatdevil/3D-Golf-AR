@@ -126,6 +126,8 @@ jobs:
             command: node tests/smoke/blueprint-plan-smoke.js
           - name: pond
             command: node tests/smoke/hole-pond-smoke.js
+          - name: look
+            command: node tests/smoke/hole-preview-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
           - name: keep-1
             command: KEEP_PART=1 node tests/smoke/builder-keep-smoke.js
