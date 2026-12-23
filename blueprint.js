@@ -258,6 +258,8 @@
             ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.fillStyle = big ? '#8a837c' : '#2f6b3a'; ctx.fill();
             ctx.beginPath(); ctx.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.45, 0, 7); ctx.fillStyle = big ? 'rgba(255,255,255,0.18)' : 'rgba(163,230,53,0.25)'; ctx.fill();
         });
+        // a mountain that reaches in over the plate: no hole goes under it
+        (S.baseEnv.mountains || []).forEach(function (poly) { CM.drawMountains(ctx, proj(), poly, { over: true }); });
         // fences, walls and OB lines
         ctx.strokeStyle = 'rgba(146,64,14,0.95)'; ctx.lineWidth = 2.5;
         (S.baseEnv.walls || []).forEach(function (w) { ctx.beginPath(); ctx.moveTo(cx(w.a.x), cz(w.a.z)); ctx.lineTo(cx(w.b.x), cz(w.b.z)); ctx.stroke(); });
@@ -307,6 +309,7 @@
         if (r === 'ob') return tr('bp_r_ob', 'Målad OB-mark i vägen');
         if (r === 'carry') return tr('bp_r_carry', 'För långt över vattnet från främre tee');
         if (r === 'object') return tr('bp_r_object', 'Träd eller byggnad i vägen');
+        if (r === 'mountain') return tr('bp_r_mountain', 'Ett berg i vägen');
         if (/_range$/.test(r)) return tr('bp_r_range', 'För ojämn mark');
         return tr('bp_r_slope', 'För brant');
     }
@@ -476,6 +479,7 @@
             // why a kept plan is gone: its holes were built in the builder (until the first tap)
             S.dom.detail.textContent = S.dropNote || '';
             S.dom.detail.style.color = '#cbd5e1';
+            S.dom.help.style.visibility = S.dropNote ? 'hidden' : '';
             draw();
             return;
         }
@@ -530,6 +534,7 @@
         S.dom.detail.textContent = detailText;
         S.dom.detail.style.color = failedNow ? '#fca5a5' : shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
         S.dom.detail.title = detailText;
+        S.dom.help.style.visibility = detailText ? 'hidden' : '';
         buildScorecard();
         S.dom.mowBtns.forEach(function (b) {
             const on = b.dataset.mow === S.mow;
@@ -686,8 +691,10 @@
         const token = ++S.findToken;
         // the first hole of an empty course starts at the edge of the map, as from a clubhouse, so the round loops around the
         // plate instead of the first hole taking the middle and leaving no room near its green for the next one
-        const edge = S.half * 0.78, starts = [[-edge, 0], [edge, 0], [0, -edge], [0, edge]][Math.floor(Math.random() * 4)];
-        const pg = prevGreen(i) || (S.holes[i] === 0 ? { x: starts[0], z: starts[1] } : null);
+        const edge = S.half * 0.78, starts = { W: [-edge, 0], E: [edge, 0], N: [0, -edge], S: [0, edge] };
+        // with something to look at round the plate it starts on the open side and plays towards the view (backdrop.js startSide)
+        const openSide = (root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null) || ['W', 'E', 'N', 'S'][Math.floor(Math.random() * 4)];
+        const pg = prevGreen(i) || (S.holes[i] === 0 ? { x: starts[openSide][0], z: starts[openSide][1] } : null);
         let round = 0, step = pg ? -2 : -1;
         let ring = 0, cand = 0, best = null, lastRing = NEAR_RINGS.length - 1, nearShapes = 0, aheadShapes = 0;
         const ahead = lookAhead(i);
@@ -1187,10 +1194,29 @@
             holes: st.holes.slice(), sel: st.sel, mow: st.mow, trees: st.trees, pending: st.pending || null,
             // the player changed the plan (not only the map's own suggestions): the draft guard (draft-guard.js) protects it then
             touched: !!st.touched,
+            // the map was still suggesting holes one by one: it goes on with the rest when it opens again (a look at the other tab, a reload)
+            autoFill: !!st.autoFill,
             // a spot search that was still running is started again when the plan comes back (its sketch has no good spot yet)
             searching: st.busy && st.searchIdx != null ? st.searchIdx : null,
             sketches: st.sketches.map(function (s) { return { par: s.par, seed: s.seed, shape: s.shape, plan: s.plan, origin: s.origin, heading: s.heading, failed: s.failed || null }; })
         };
+    }
+    // Round the edge of the map: what meets the eye on each side (backdrop.js sideInfo), as a coloured edge and a sign. Only to look at; the
+    // tab Omgivning changes it
+    function edgeMarks(wrap) {
+        const BD = root.Backdrop;
+        if (!BD || !BD.sideInfo) return;
+        const at = { N: 'top:2px; left:14px; right:14px; height:5px;', S: 'bottom:2px; left:14px; right:14px; height:5px;', W: 'left:2px; top:14px; bottom:14px; width:5px;', E: 'right:2px; top:14px; bottom:14px; width:5px;' };
+        const sign = { N: 'top:3px; left:50%; transform:translateX(-50%);', S: 'bottom:3px; left:50%; transform:translateX(-50%);', W: 'left:3px; top:50%; transform:translateY(-50%);', E: 'right:3px; top:50%; transform:translateY(-50%);' };
+        ['N', 'E', 'S', 'W'].forEach(function (side) {
+            const i = BD.sideInfo(side), bar = document.createElement('div'), s = document.createElement('div');
+            bar.style.cssText = 'position:absolute; pointer-events:none; border-radius:3px; ' + at[side] + ' background:' + i.color + ';';
+            s.dataset.edge = side;
+            s.style.cssText = 'position:absolute; pointer-events:none; z-index:1; ' + sign[side] + ' padding:1px 6px; border-radius:9px; background:rgba(15,23,42,0.8); border:1px solid ' + i.color + '; font-size:14px; line-height:18px; white-space:nowrap;';
+            s.textContent = i.icons;
+            s.setAttribute('role', 'img'); s.setAttribute('aria-label', side + ': ' + i.label);
+            wrap.appendChild(bar); wrap.appendChild(s);
+        });
     }
     // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy
     // (arcade-save.js): a reload brings it back. null: no plan.
@@ -1220,6 +1246,7 @@
         root._bpKeep = kept ? keepOf(S) : null;
         window.removeEventListener('keydown', S.keyHandler, true);
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
+        S.shell.destroy();
         S = null;
         root._pause3D = false;
         // while it fades out its buttons are still there, with no map behind them
@@ -1248,7 +1275,7 @@
         return {
             holes: holes, sketches: sketches, dropped: keep.sketches.length - sketches.length,
             sel: from[keep.sel] != null ? from[keep.sel] : 0, searching: keep.searching != null && from[keep.searching] != null ? from[keep.searching] : null,
-            mow: keep.mow, trees: keep.trees, pending: keep.pending, touched: !!keep.touched
+            mow: keep.mow, trees: keep.trees, pending: keep.pending, touched: !!keep.touched, autoFill: !!keep.autoFill
         };
     }
     function droppedText(n) { return tr('bp_plan_dropped', '{n} hål i planen har byggts i buildern och togs bort ur planen').replace('{n}', n); }
@@ -1266,54 +1293,53 @@
         const overview = !holes.length;
         const half = (root.TERRAIN_SIZE || 600) / 2;
         const par = overview ? 4 : suggestPar(holes[0], holes, []);
-        // the map plus its 2 px border on each side (+4) fits the screen with the 8 px page padding on each side (+16)
-        const C = Math.max(240, Math.floor(Math.min(window.innerWidth - 20, window.innerHeight - 380, 760)));
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-        const overlay = document.createElement('div');
-        overlay.id = 'bp-overlay';
-        overlay.style.cssText = 'position:fixed; inset:0; z-index:100000; background:#020617; display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px; box-sizing:border-box; overflow-y:auto; transition:opacity .35s, transform .35s; touch-action:pan-y; user-select:none; -webkit-user-select:none;';
+        // the window (course-map.js shell): the map and Bygg always on screen, the choices in a panel under or beside the map
+        const canvas = document.createElement('canvas');
+        const shell = CM.shell({ id: 'bp-overlay', canvas: canvas, cursor: 'grab', onResize: function (c, d) {
+            if (!S) return;
+            S.C = c; S.dpr = d; S.mPerPx = S.size / c;
+            S.zoom.resize(c);
+        } });
+        const C = shell.C, dpr = shell.dpr, overlay = shell.overlay, mapWrap = shell.wrap;
         const head = document.createElement('div');
-        head.style.cssText = 'margin-top:auto; width:' + C + 'px; display:flex; align-items:center; justify-content:space-between; gap:8px; color:#f1f5f9;';
+        head.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; color:#f1f5f9;';
         // the tabs that join this map with the backdrop map (course-map.js); the status gets a row of its own below
         head.appendChild(CM.mapTabs('holes'));
         const status = document.createElement('div');
-        // one fixed-height line: a longer message used to wrap, grow the header and make the whole centred page jump while dragging
+        // one fixed-height line: a longer message used to wrap, grow the header and make the whole page jump while dragging
         status.style.cssText = 'flex:1; min-width:0; height:32px; line-height:20px; box-sizing:border-box; text-align:center; padding:6px 8px; border-radius:8px; font-size:13px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
         const statusRow = document.createElement('div');
-        statusRow.style.cssText = 'width:' + C + 'px; display:flex;';
+        statusRow.style.cssText = 'display:flex;';
         statusRow.appendChild(status);
         const x = btn('✕', function () { close(true, true); }, 'min-width:44px; min-height:44px;');
         x.title = tr('bp_close', 'Stäng (planen sparas)');
+        x.setAttribute('aria-label', x.title);
         head.appendChild(x);
+        // One reserved row says how the map works, or what the builders will do on a yellow site: the page does not move when it changes
+        const infoRow = document.createElement('div');
+        infoRow.style.cssText = 'position:relative; height:32px; overflow:hidden; font-size:12px; line-height:16px;';
         const help = document.createElement('div');
-        help.style.cssText = 'width:' + C + 'px; color:#94a3b8; font-size:12px; line-height:1.35;';
+        help.style.cssText = 'position:absolute; inset:0; color:#94a3b8;';
         help.textContent = overview ? tr('bp_help_overview', 'Hela banan uppifrån. Tryck på ett hål för att ändra det i buildern.')
             : tr('bp_help', 'Dra hålet dit du vill ha det. Dra i flaggan för att vrida. Tryck på kartan för att flytta teen dit.');
-        // what the builders will do on a yellow site; the height is reserved so the page does not move when it appears
         const detail = document.createElement('div');
-        detail.style.cssText = 'width:' + C + 'px; height:32px; box-sizing:border-box; overflow:hidden; color:#fde68a; font-size:12px; line-height:16px;';
+        detail.style.cssText = 'position:absolute; inset:0; overflow:hidden; color:#fde68a;';
+        infoRow.appendChild(help); infoRow.appendChild(detail);
         // the scorecard (hole / par / metres / walk) in a cream card, like the one in a golfer's pocket
         const card = document.createElement('div');
-        card.style.cssText = 'width:' + C + 'px; box-sizing:border-box; border-radius:10px; overflow:hidden; background:#f7f2e3; border:1px solid #d6cfb8; box-shadow:0 2px 0 rgba(0,0,0,0.25);';
-        const canvas = document.createElement('canvas');
-        canvas.width = C * dpr; canvas.height = C * dpr;
-        // arcade.css pins every <canvas> to the viewport with !important, so this one must override it
-        canvas.style.cssText = 'position:relative !important; top:auto !important; left:auto !important; width:' + C + 'px !important; height:' + C + 'px !important; flex:none; border-radius:12px; border:2px solid #334155; touch-action:none; cursor:grab; background:#0f172a !important;';
+        card.style.cssText = 'box-sizing:border-box; border-radius:10px; overflow:hidden; background:#f7f2e3; border:1px solid #d6cfb8; box-shadow:0 2px 0 rgba(0,0,0,0.25);';
         // zoom and pan (course-map.js): pinch / two fingers, the wheel, and +, - and show-all buttons over the map's corner
         const zoom = CM.makeZoom({ half: half, C: C, max: 5, onChange: function () { if (S) { S.dom.zoomUi.sync(); draw(); } } });
-        const mapWrap = document.createElement('div');
-        mapWrap.style.cssText = 'position:relative; width:' + (C + 4) + 'px; height:' + (C + 4) + 'px; flex:none;';
-        mapWrap.appendChild(canvas);
         const zoomUi = CM.zoomButtons(mapWrap, zoom);
         zoomUi.el.style.left = '10px'; zoomUi.el.style.top = '10px';
+        edgeMarks(mapWrap);
         // the card of a built hole that was tapped: its numbers and a way into the builder on that hole
         const builtCard = document.createElement('div');
         builtCard.id = 'bp-built-card';
         builtCard.style.cssText = 'position:absolute; left:10px; right:10px; bottom:12px; z-index:3; display:none; align-items:center; gap:8px; padding:8px 8px 8px 12px; border-radius:12px; background:rgba(15,23,42,0.94); border:1px solid #38bdf8; color:#f1f5f9; font-size:13px; font-weight:bold; box-shadow:0 6px 18px rgba(0,0,0,0.45);';
         const builtText = document.createElement('span');
         builtText.style.cssText = 'flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-        const builtEdit = btn('✏️ ' + (C < 440 ? tr('bp_edit_short', 'Ändra') : tr('bp_edit_built', 'Ändra i buildern')), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
+        const builtEdit = btn(CM.words('✏️', tr('bp_edit_built', 'Ändra i buildern'), tr('bp_edit_short', 'Ändra')), function () { if (S && S.builtSel != null) editBuilt(S.builtSel); }, 'background:#0284c7; color:#fff; min-height:40px;');
         builtEdit.dataset.role = 'edit-built';
         builtEdit.title = tr('bp_edit_built', 'Ändra i buildern');
         const builtSwap = btn('🔄 ' + tr('bp_swap_built', 'Byt ut'), function () { if (S && S.builtSel != null && !S.busy) replaceBuilt(S.builtSel); }, 'background:#7c2d12; color:#fff; min-height:40px;');
@@ -1323,7 +1349,7 @@
         builtX.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
         // trees along the built hole: the card turns into a choice (Inga / Glest / Tätt) and back
         // a phone has no room for the words: the tree alone, the words stay in the tooltip / screen-reader name
-        const builtTrees = btn(C < 440 ? '🌲' : '🌲 ' + tr('bp_trees_built', 'Plantera träd'), function () { if (S && S.builtSel != null && !S.busy) { S.builtTreeChoice = true; refreshUi(); } }, 'background:#166534; color:#fff; min-height:40px;');
+        const builtTrees = btn(CM.words('🌲', tr('bp_trees_built', 'Plantera träd')), function () { if (S && S.builtSel != null && !S.busy) { S.builtTreeChoice = true; refreshUi(); } }, 'background:#166534; color:#fff; min-height:40px;');
         builtTrees.dataset.role = 'trees-built';
         builtTrees.title = tr('bp_trees_built_t', 'Lägg till, byt eller ta bort träden längs det här hålet');
         builtTrees.setAttribute('aria-label', tr('bp_trees_built', 'Plantera träd'));
@@ -1338,7 +1364,7 @@
         [builtText, builtTrees, builtSwap, builtEdit].concat(treePick, [builtBack, builtX]).forEach(function (el) { builtCard.appendChild(el); });
         mapWrap.appendChild(builtCard);
         const row1 = document.createElement('div');
-        row1.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; align-items:center; justify-content:center;';
+        row1.style.cssText = 'display:flex; gap:6px; align-items:center; justify-content:center;';
         const parBtns = [3, 4, 5, 6].map(function (n) {
             const b = btn('Par ' + n, function () { if (!S.busy) setPar(n); }, 'flex:1;');
             b.dataset.par = n;
@@ -1347,10 +1373,9 @@
         });
         // the shape of the selected hole: bend and length (random until a button is chosen)
         const rowShape = document.createElement('div');
-        rowShape.style.cssText = 'width:' + C + 'px; display:flex; gap:4px; align-items:center; justify-content:center;';
+        rowShape.style.cssText = 'display:flex; gap:4px; align-items:center; justify-content:center;';
         // a phone has no room for the words on the bend buttons: the arrows alone, the words stay in the tooltip / screen-reader name
-        const compact = C < 440;
-        const bendLabel = function (arrow, key, fb) { return compact ? arrow : arrow + ' ' + tr(key, fb); };
+        const bendLabel = function (arrow, key, fb) { return CM.words(arrow, tr(key, fb)); };
         const shapeBtns = [
             ['dogleg', 'left', bendLabel('↰', 'bp_dl_left', 'Vänster'), tr('bp_dl_left_t', 'Kurva åt vänster')],
             ['dogleg', 'straight', bendLabel('⬆', 'bp_dl_straight', 'Rak'), tr('bp_dl_straight_t', 'Rakt hål')],
@@ -1363,16 +1388,15 @@
             b.dataset.shapeKey = d[0]; b.dataset.shapeVal = d[1];
             b.title = d[3] + ' · ' + tr('bp_shape_again', 'tryck igen för slump');
             b.setAttribute('aria-label', d[3]);
-            if (compact && d[0] === 'dogleg') b.style.fontSize = '16px';
             b.setAttribute('aria-pressed', 'false');
             rowShape.appendChild(b);
             return b;
         });
         const row2 = document.createElement('div');
-        row2.style.cssText = 'width:' + C + 'px; display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:center;';
+        row2.style.cssText = 'display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:center;';
         const add = btn('➕ ' + tr('bp_add', 'Hål'), addHole);
         // on a phone the row has no room for the words: the die alone, the words stay in the tooltip / screen-reader name
-        const reroll = btn(compact ? '🎲' : '🎲 ' + tr('bp_reroll', 'Annan form'), function () { if (!S.busy) newShape(); }, 'flex:1;' + (compact ? ' font-size:18px;' : ''));
+        const reroll = btn(CM.words('🎲', tr('bp_reroll', 'Annan form')), function () { if (!S.busy) newShape(); }, 'flex:1 0 auto;');
         reroll.title = tr('bp_reroll', 'Annan form');
         reroll.setAttribute('aria-label', tr('bp_reroll', 'Annan form'));
         const left = btn('⟲', function () { if (!S.busy) turn(-Math.PI / 12); });
@@ -1384,18 +1408,18 @@
         earlier.title = tr('bp_earlier', 'Flytta tidigare i banan'); later.title = tr('bp_later', 'Flytta senare i banan');
         remove.title = tr('bp_remove', 'Ta bort hålet från kartan');
         // leave the map with the plan kept and fly to the selected hole's spot, to raise a hill or dig a pond there first
-        const shapeHere = btn(compact ? '⛰️' : '⛰️ ' + tr('bp_shape_here', 'Forma marken här'), function () { if (S && !S.busy) shapeGround(); }, compact ? 'font-size:18px;' : '');
+        const shapeHere = btn(CM.words('⛰️', tr('bp_shape_here', 'Forma marken här')), function () { if (S && !S.busy) shapeGround(); }, 'flex:1 0 auto;');
         shapeHere.title = tr('bp_shape_here_t', 'Stäng kartan och flyg hit för att forma marken (planen sparas)');
         shapeHere.setAttribute('aria-label', shapeHere.title);
         const restart = btn('↺', function () { if (S && !S.busy) restartPlan(); });
         restart.title = tr('bp_restart', 'Börja om: släng planen och föreslå nya hål');
         restart.setAttribute('aria-label', restart.title);
         [add, reroll, left, right, earlier, later, remove, shapeHere, restart].forEach(function (b) { row2.appendChild(b); });
-        const build_ = btn('', build, 'margin-bottom:auto; flex:none; width:' + C + 'px; background:linear-gradient(90deg,#16a34a,#22c55e); color:#fff; font-size:16px; min-height:52px;');
+        const build_ = btn('', build, 'flex:1; background:linear-gradient(90deg,#16a34a,#22c55e); color:#fff; font-size:16px; min-height:52px;');
         build_.dataset.role = 'build';
         // the course style: one mowing pattern for every fairway and green the map builds (the studios change single holes later)
         const rowMow = document.createElement('div');
-        rowMow.style.cssText = 'width:' + C + 'px; display:flex; gap:4px; align-items:center;';
+        rowMow.style.cssText = 'display:flex; gap:4px; align-items:center;';
         const mowLabel = document.createElement('span');
         mowLabel.textContent = tr('bp_mow', 'Klippning');
         mowLabel.style.cssText = 'color:#94a3b8; font-size:12px; font-weight:bold; margin-right:4px; white-space:nowrap;';
@@ -1417,13 +1441,13 @@
             if (pat === 'CHECKERBOARD') for (let a = 0; a < 4; a++) for (let c = 0; c < 6; c++) if ((a + c) % 2 === 0) sctx.fillRect(c * 8, a * 8, 8, 8);
             if (pat === 'DIAMOND') { sctx.save(); sctx.translate(22, 14); sctx.rotate(Math.PI / 4); for (let a = -5; a < 5; a++) for (let c = -5; c < 5; c++) if ((a + c) % 2 === 0) sctx.fillRect(c * 8, a * 8, 8, 8); sctx.restore(); }
             b.appendChild(sw);
-            if (!compact) { const t = document.createElement('span'); t.textContent = mowNames[pat]; t.style.fontSize = '12px'; b.appendChild(t); }
+            const t = document.createElement('span'); t.className = 'cm-word'; t.textContent = mowNames[pat]; t.style.fontSize = '12px'; b.appendChild(t);
             rowMow.appendChild(b);
             return b;
         });
         // trees along the holes: one choice for the whole build, like the mowing
         const rowTrees = document.createElement('div');
-        rowTrees.style.cssText = 'width:' + C + 'px; display:flex; gap:4px; align-items:center;';
+        rowTrees.style.cssText = 'display:flex; gap:4px; align-items:center;';
         const treesLabel = document.createElement('span');
         treesLabel.textContent = '🌲 ' + tr('bp_trees', 'Träd');
         treesLabel.style.cssText = mowLabel.style.cssText;
@@ -1438,19 +1462,30 @@
             rowTrees.appendChild(b);
             return b;
         });
-        [head, statusRow, help, detail, card, mapWrap, row1, rowShape, rowMow, rowTrees, row2, build_].forEach(function (el) { overlay.appendChild(el); });
+        // what one rarely changes is folded away: the bend and length of the hole, the mowing and the trees. Open from the start where there is room
+        const moreBtn = btn('', function () { root._bpMore = more.style.display === 'none'; showMore(root._bpMore); }, 'width:100%; text-align:left; color:#cbd5e1; background:transparent; border:1px solid #334155;');
+        moreBtn.dataset.role = 'more';
+        const more = document.createElement('div');
+        more.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
+        [rowShape, rowMow, rowTrees].forEach(function (el) { more.appendChild(el); });
+        const showMore = function (on) {
+            more.style.display = on ? 'flex' : 'none';
+            moreBtn.textContent = (on ? '▾ ' : '▸ ') + tr('bp_more', 'Fler val: form, klippning, träd');
+            moreBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
+        };
+        showMore(root._bpMore != null ? !!root._bpMore : window.innerHeight >= 640 && overlay.classList.contains('cm-wide'));
+        [head, statusRow].forEach(function (el) { shell.top.appendChild(el); });
+        [infoRow, card, row1, row2, moreBtn, more].forEach(function (el) { shell.panel.appendChild(el); });
+        shell.foot.appendChild(build_);
         // the overview has nothing to plan: no scorecard of planned holes, no planning buttons
-        if (overview) [card, row1, rowShape, rowMow, rowTrees, row2].forEach(function (el) { el.style.display = 'none'; });
-        if (overview) { build_.style.visibility = 'hidden'; build_.style.minHeight = '0'; build_.style.height = '0'; }
-        // every overlay row keeps its height: a page taller than the screen scrolls instead of squeezing the status and summary lines
-        Array.prototype.forEach.call(overlay.children, function (el) { el.style.flexShrink = '0'; });
+        if (overview) [card, row1, row2, moreBtn, more, shell.foot].forEach(function (el) { el.style.display = 'none'; });
         document.body.appendChild(overlay);
         // the map covers the whole screen: the 3D scene behind it stops drawing, so the search for good spots gets the time
         root._pause3D = true;
 
         S = {
-            zoom: zoom,
-            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
+            zoom: zoom, shell: shell,
+            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
@@ -1485,10 +1520,12 @@
             S.mow = keep.mow || S.mow;
             if (TREE_KINDS.indexOf(keep.trees) >= 0) S.trees = keep.trees;
             S.pending = keep.pending;
+            S.autoFill = keep.autoFill && S.sketches.length < S.holes.length;
             S.sketches.forEach(function (sk, k) { evaluate(k); });
             if (dropped) S.dropNote = droppedText(dropped);
             refreshUi();
             if (keep.searching != null && keep.searching < S.sketches.length) suggest(keep.searching);
+            else if (S.autoFill) addHole();   // it was suggesting the holes one by one when the map closed: the rest now
             return;
         }
         if (dropped) S.dropNote = droppedText(dropped);

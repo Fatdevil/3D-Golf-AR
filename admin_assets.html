@@ -1968,7 +1968,14 @@
 
         let courseData = null;
         if (studioSelectedCourse) {
+            // what surrounds the course belongs to the plate too: the four sides and the forest (kept on the holes, which are left out).
+            // Its mountains are ordinary placed objects and come with the trees
+            let srcHoles = studioSelectedCourse.holes || [];
+            try { if (typeof srcHoles === 'string') srcHoles = JSON.parse(srcHoles); } catch (e) { srcHoles = []; }
+            const ofHoles = key => { const h = (srcHoles || []).find(h => h && h[key]); return h ? h[key] : null; };
             courseData = {
+                surroundConfig: ofHoles('surroundConfig'),
+                surroundVeg: ofHoles('surroundVeg'),
                 terrain_heightmap: studioSelectedCourse.terrain_heightmap,
                 terrain_biomemap: studioSelectedCourse.terrain_biomemap,
                 terrain_watermask: studioSelectedCourse.terrain_watermask,

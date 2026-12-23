@@ -33,11 +33,12 @@ check('fits every desert world, not the green, winter or moon world',
   !['GLOBAL', 'WINTER', 'AUTUMN', 'MOON'].some(function (b) { return fits(['DESERT'], b); }));
 
 console.log('The desert mood');
-check('a new desert course gets the ranges too', /if \(\(mood === 'mountain' \|\| mood === 'desert'[^)]*\) && !practice\)/.test(load));
+const SP = require('../surround-presets.js'), dr = SP.get(SP.MOOD.desert).ranges, fr = SP.get(SP.MOOD.sea).ranges;   // the ready-made surroundings the moods use
+check('a new desert course gets the ranges too', !!dr && /surroundWithRanges\(SP\.plan\(presetId/.test(load));
 console.log('The sea mood');
-check('a new course by the sea gets fjord walls on both sea sides', /mood === 'sea'\) \{\s*if \(fits\('toon_range_fjord'\)\) window\.Backdrop\.surroundWithRanges\(\{ E: 'toon_range_fjord', W: 'toon_range_fjord' \}\)/.test(load));
-check('the big mesa on the far horizon, mesa B on both sides', /mood === 'desert' \? \['toon_range_mesa', 'toon_range_mesa-b', 'toon_range_mesa-b'\]/.test(load));
-check('the side behind the tees is left open in the desert', /if \(mood !== 'desert'\) sides\.S = /.test(load));
+check('a new course by the sea gets fjord walls on both sea sides', JSON.stringify(fr) === JSON.stringify({ E: 'toon_range_fjord', W: 'toon_range_fjord' }));
+check('the big mesa on the far horizon, mesa B on both sides', dr.N === 'toon_range_mesa' && dr.E === 'toon_range_mesa-b' && dr.W === 'toon_range_mesa-b');
+check('the side behind the tees is left open in the desert', !dr.S);
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\nAll mesa checks passed');
 process.exit(failed ? 1 : 0);

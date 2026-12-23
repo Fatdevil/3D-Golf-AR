@@ -120,6 +120,8 @@ jobs:
             command: node tests/smoke/catalog-smoke.js
           - name: trust
             command: node tests/smoke/builder-trust-smoke.js
+          - name: surround
+            command: node tests/smoke/surround-presets-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
           - name: keep-1
             command: KEEP_PART=1 node tests/smoke/builder-keep-smoke.js

@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=102"></script>
+<script src="i18n.js?v=103"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -41,7 +41,7 @@
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=9"></script>
-<script src="terrain-chunks.js?v=8"></script>
+<script src="terrain-chunks.js?v=9"></script>
 <script src="arcade-flowers.js?v=1"></script>
 <script src="terrain-shells.js?v=99"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
@@ -62,7 +62,7 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=11"></script>
-<script src="arcade-surround-veg.js?v=15"></script>
+<script src="arcade-surround-veg.js?v=16"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -2129,12 +2129,12 @@
             <div data-i18n="env_surround_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">
                 Välj vad som möter ögat vid banans kanter. Sparas automatiskt med hålet.
             </div>
-            <button type="button" id="env-backdrop-btn" class="env-backdrop-btn" onclick="openBackdropMap()"><span data-i18n="bd_button">🏔️ Bakgrund (berg, hav, båtar)</span></button>
+            <button type="button" id="env-backdrop-btn" class="env-backdrop-btn" onclick="openBackdropMap()"><span data-i18n="bd_button">🏔️ Välj omgivning på kartan</span></button>
 
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:4px;">
                 <div>
                     <div data-i18n="env_surround_north" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Norr (N)</div>
-                    <select id="surr-N" onchange="window.saveUndoState(); window._editRev=(window._editRev||0)+1; window.updateSurroundColors()" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
+                    <select id="surr-N" onchange="window.surroundSideChanged('N', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
                         <option value="NONE" data-i18n="surr_opt_none">❌ Ingen</option>
                         <option value="roughColor" data-i18n="surr_opt_rough">🟢 Rough</option>
                         <option value="wasteColor" data-i18n="surr_opt_waste">🟡 Waste / Sand</option>
@@ -2148,7 +2148,7 @@
                 </div>
                 <div>
                     <div data-i18n="env_surround_east" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Öster (E)</div>
-                    <select id="surr-E" onchange="window.saveUndoState(); window._editRev=(window._editRev||0)+1; window.updateSurroundColors()" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
+                    <select id="surr-E" onchange="window.surroundSideChanged('E', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
                         <option value="NONE" data-i18n="surr_opt_none">❌ Ingen</option>
                         <option value="roughColor" data-i18n="surr_opt_rough">🟢 Rough</option>
                         <option value="wasteColor" data-i18n="surr_opt_waste">🟡 Waste / Sand</option>
@@ -2162,7 +2162,7 @@
                 </div>
                 <div>
                     <div data-i18n="env_surround_south" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Söder (S)</div>
-                    <select id="surr-S" onchange="window.saveUndoState(); window._editRev=(window._editRev||0)+1; window.updateSurroundColors()" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
+                    <select id="surr-S" onchange="window.surroundSideChanged('S', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
                         <option value="NONE" data-i18n="surr_opt_none">❌ Ingen</option>
                         <option value="roughColor" data-i18n="surr_opt_rough">🟢 Rough</option>
                         <option value="wasteColor" data-i18n="surr_opt_waste">🟡 Waste / Sand</option>
@@ -2176,7 +2176,7 @@
                 </div>
                 <div>
                     <div data-i18n="env_surround_west" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Väster (W)</div>
-                    <select id="surr-W" onchange="window.saveUndoState(); window._editRev=(window._editRev||0)+1; window.updateSurroundColors()" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
+                    <select id="surr-W" onchange="window.surroundSideChanged('W', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
                         <option value="NONE" data-i18n="surr_opt_none">❌ Ingen</option>
                         <option value="roughColor" data-i18n="surr_opt_rough">🟢 Rough</option>
                         <option value="wasteColor" data-i18n="surr_opt_waste">🟡 Waste / Sand</option>
@@ -2195,7 +2195,7 @@
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🌲 <span data-i18n="env_veg_header">VEGETATION I OMGIVNINGEN</span></label>
                 </div>
-                <div data-i18n="env_veg_desc" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:2px;">2D-träd utanför banan. "Efter marken": skog på rough, palmer på waste/sand, gles skog vid bergshorisont, inget på vatten.</div>
+                <div data-i18n="env_veg_desc" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:2px;">2D-träd utanför banan. "Efter marken": skog på rough, palmer på waste/sand (kaktusar i öknen), gles skog vid bergshorisont, inget på vatten.</div>
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
                 <div>
                     <div data-i18n="env_surround_north" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Norr (N)</div>
@@ -2270,7 +2270,7 @@
                     <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🔀 <span data-i18n="env_surround_blend">ÖVERGÅNG TILL HORISONT</span></label>
                     <span id="blend-val" class="field-val">1.5</span>
                 </div>
-                <input type="range" id="set-surround-blend" min="1.0" max="6.0" step="0.5" value="1.5" oninput="window.updateSurroundBlend(parseFloat(this.value)); document.getElementById('blend-val').textContent=parseFloat(this.value).toFixed(1)" style="width:100%; cursor:pointer;">
+                <input type="range" id="set-surround-blend" min="1.0" max="6.0" step="0.5" value="1.5" oninput="window.updateSurroundBlend(parseFloat(this.value))" onchange="window.saveSurroundBlend(parseFloat(this.value))" style="width:100%; cursor:pointer;">
                 <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px; margin-top:2px;">
                     <span data-i18n="env_blend_soft">Mjuk toning</span><span data-i18n="env_blend_sharp">Skarp gräns</span>
                 </div>
@@ -8285,8 +8285,19 @@
         );
     };
     
+    // how sharply the four sides meet: shown at once; saved with the sides (surroundConfig.blend, 1.5 when it has none) when the slider is let go
     window.updateSurroundBlend = function(val) {
+        val = Math.max(1, Math.min(6, +val || 1.5));
         window.surroundMat.userData.blendPower.value = val;
+        const el = document.getElementById('set-surround-blend'), lab = document.getElementById('blend-val');
+        if (el) el.value = val;
+        if (lab) lab.textContent = val.toFixed(1);
+    };
+    window.saveSurroundBlend = function (val) {
+        window.saveUndoState();
+        window.surroundConfig.blend = Math.max(1, Math.min(6, +val || 1.5));
+        window._editRev = (window._editRev || 0) + 1;
+        window.updateSurroundColors();
     };
 
     let surroundPlane = new THREE.Mesh(surroundGeo, window.surroundMat);
@@ -8412,6 +8423,23 @@
         }
         window.applySurroundColors();
     };
+    // One side changed by hand (the selects in the panel, the backdrop map): one undo step. The ready-made surrounding it started from
+    // (surroundConfig.set, surround-presets.js) is no longer what is shown
+    window.surroundSideChanged = function (side, key) {
+        window.saveUndoState();
+        const el = document.getElementById('surr-' + side);
+        if (el) el.value = key;
+        window.surroundConfig.set = 'custom';
+        window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+        window._editRev = (window._editRev || 0) + 1;
+        window.updateSurroundColors();
+    };
+    // All four sides at once, saved on every hole. set: the ready-made surrounding they belong to (null: the plate's own start)
+    window.setSurround = function (sides, set) {
+        ['N', 'E', 'S', 'W'].forEach(function (k) { const el = document.getElementById('surr-' + k); if (el && sides[k]) el.value = sides[k]; });
+        if (set) window.surroundConfig.set = set; else delete window.surroundConfig.set;
+        window.updateSurroundColors();
+    };
     // the colours of the four sides from window.surroundConfig and the biome (no saving: updateSurroundColors reads the selects and saves)
     window.applySurroundColors = function () {
         if (!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
@@ -8432,6 +8460,7 @@
             return new THREE.Color(parseInt(hexStr.replace('#', '0x')));
         };
         
+        window.updateSurroundBlend(window.surroundConfig.blend);
         let nK = window.surroundConfig.N;
         let eK = window.surroundConfig.E;
         let sK = window.surroundConfig.S;
@@ -11134,8 +11163,9 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=4"></script>
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
-<script src="arcade-plates.js?v=2"></script>
-<script src="arcade-load.js?v=53"></script>
+<script src="arcade-plates.js?v=3"></script>
+<script src="surround-presets.js?v=1"></script>
+<script src="arcade-load.js?v=54"></script>
 <script>
     
     let isFlying = false;
@@ -13908,6 +13938,13 @@
         }
     }
 
+    // Objects that belong to how the course started but came late (the mountains of a new course wait for their models): they are put into
+    // the steps already taken too, or undoing something done meanwhile would take them away
+    window.addTreesToHistory = function (list) {
+        const recs = function () { return list.map(t => ({type: t.type, x: t.x, z: t.z, scale: t.scale, rot: t.rot, tilt: t.tiltX, roll: t.rollZ, color: t.color, trunkColor: t.trunkColor, yOffset: t.yOffset, brightness: t.brightness})); };
+        undoStack.concat(redoStack, [strokePendingUndo, window._colorizePre]).forEach(s => { if (s && s.trees) s.trees = s.trees.concat(recs()); });
+    };
+
     window.performUndo = function() {
         if (undoStack.length === 0) return;
         window._editRev++;
@@ -15761,6 +15798,7 @@
     
     async function executeClear() {
         window._surroundTouched = false; // the backdrop is back to its defaults
+        if (window.Backdrop && window.Backdrop.cancelJobs) window.Backdrop.cancelJobs();   // mountains still on their way belong to the course being cleared
         window._discardedSplineDraft = null; // a hole-builder draft put aside belongs to the course being cleared
         if (typeof saveUndoState === 'function') saveUndoState(true);
 
@@ -20435,15 +20473,15 @@ window.triggerExplosion = function(x, y, z) {
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=9"></script>
-<script src="hole-generator.js?v=41"></script>
+<script src="hole-generator.js?v=42"></script>
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=10"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=4"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
-<script src="course-map.js?v=6"></script>
-<script src="blueprint.js?v=38"></script>
-<script src="backdrop.js?v=22"></script>
-<script src="guide.js?v=20"></script>
+<script src="course-map.js?v=7"></script>
+<script src="blueprint.js?v=39"></script>
+<script src="backdrop.js?v=24"></script>
+<script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
 
 <script>

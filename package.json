@@ -18,6 +18,7 @@
     "smoke:bricks": "node tests/smoke/brick-smoke.js",
     "smoke:catalog": "node tests/smoke/catalog-smoke.js",
     "smoke:backdrop": "node tests/smoke/backdrop-range-smoke.js",
+    "smoke:surround": "node tests/smoke/surround-presets-smoke.js",
     "smoke:trust": "node tests/smoke/builder-trust-smoke.js",
     "smoke:builder-keep": "node tests/smoke/builder-keep-smoke.js",
     "smoke:osm": "node tests/smoke/osm-import-smoke.js",

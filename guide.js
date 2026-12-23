@@ -48,13 +48,20 @@
         // publishing needs Hole 1 to be playable, so the step is not done before it is
         return { built: built, total: total, partial: partial, first: isPlayable(holes[0]) };
     }
-    // Surroundings count as built when a big figure stands outside the plate, an edge was changed on the backdrop
-    // map, or an edge uses something other than the two start values (rough, deep rough)
+    // Surroundings count as built when a ready-made one was chosen or a side changed (surroundConfig.set), when a big figure stands outside
+    // the plate, or when a side is something else than what a new plate starts with: rough, deep rough, the plate's own ground (waste in
+    // the desert) or the water the plate runs out into
     function hasSurroundings() {
         if (root._surroundTouched) return true;
         if (typeof root.hasOuterScenery === 'function' && root.hasOuterScenery()) return true;
         const c = root.surroundConfig;
-        return !!c && ['N', 'E', 'S', 'W'].some(function (k) { return c[k] && c[k] !== 'roughColor' && c[k] !== 'fescueColor'; });
+        if (!c) return false;
+        if (c.set) return true;
+        const start = typeof root.plateStartKey === 'function' ? root.plateStartKey(root.ACTIVE_BIOME) : 'roughColor';
+        return ['N', 'E', 'S', 'W'].some(function (k) {
+            if (!c[k] || c[k] === 'roughColor' || c[k] === 'fescueColor' || c[k] === start) return false;
+            return !((c[k] === 'waterColor' || c[k] === 'oceanColor') && typeof root.plateEdgeWet === 'function' && root.plateEdgeWet(k));
+        });
     }
     // objects on the plate itself (figures standing outside it belong to the surroundings step)
     function natureCount() {

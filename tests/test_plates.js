@@ -38,6 +38,21 @@ PLATES.forEach(function (p) {
   check(name + ': all water on ground below the water level', dryWater === 0, dryWater + '/' + wet);
   check(name + ': paints palette keys only', keysOk);
   check(name + ': the same every time', same);
+  // the land beyond the plate is flat at height 0: the plate's land meets it at the edge, water keeps its depth, the middle is untouched
+  let edge = 0, sea = 0, step = 0, mid = 0;
+  for (let t = -300; t <= 300; t += 2) [[t, 300], [t, -300], [300, t], [-300, t]].forEach(function (q) {
+    const h = K.heightAt(a, q[0], q[1], 300);
+    if (a.water && a.water(q[0], q[1])) { sea = Math.max(sea, Math.abs(h - a.height(q[0], q[1]))); return; }
+    edge = Math.max(edge, Math.abs(h));
+  });
+  for (let y = -299; y <= 299; y += 6) for (let x = -299; x <= 299; x += 6) {
+    const d = Math.min(300 - Math.abs(x), 300 - Math.abs(y)), h = K.heightAt(a, x, y, 300);
+    if (d >= 100) mid = Math.max(mid, Math.abs(h - a.height(x, y)));
+    else step = Math.max(step, Math.abs(K.heightAt(a, x + (x > 0 ? -1 : 1), y, 300) - h) - Math.abs(a.height(x + (x > 0 ? -1 : 1), y) - a.height(x, y)));
+  }
+  check(name + ': meets the land outside at height 0', edge < 0.01, edge.toFixed(2));
+  check(name + ': water at the edge keeps its depth, the middle its shape', sea === 0 && mid === 0);
+  check(name + ': the slope down to the edge can be walked (adds under 1:1)', step < 1, step.toFixed(2));
 });
 ['lake', 'lake_chain', 'island', 'creek', 'coastal', 'esker', 'oasis'].forEach(function (id) {
   const w = id === 'oasis' ? 'desert' : 'grass', a = K.build(id, w); let wet = 0;

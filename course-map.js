@@ -320,12 +320,52 @@
         ctx.restore();
     }
 
+    // A mountain range (or a single big mountain) on a map: its outline on the ground `poly` ([[x, z], ...] or [{x, z}, ...]) as a shaded foot,
+    // and a row of peaks along its length, as on a printed map. o: { snow: white caps (default), mesa: flat tops, over: it reaches in over
+    // the plate (red), sel: selected (yellow edge) }
+    function drawMountains(ctx, P, poly, o) {
+        o = o || {};
+        const pts = poly.map(function (p) { return { x: P.x(p.x !== undefined ? p.x : p[0]), y: P.z(p.z !== undefined ? p.z : p[1]) }; });
+        let mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+        pts.forEach(function (p) { mx += p.x / pts.length; my += p.y / pts.length; });
+        pts.forEach(function (p) { xx += (p.x - mx) * (p.x - mx); yy += (p.y - my) * (p.y - my); xy += (p.x - mx) * (p.y - my); });
+        const a = 0.5 * Math.atan2(2 * xy, xx - yy), ux = Math.cos(a), uy = Math.sin(a);   // the long way of the outline
+        let l0 = Infinity, l1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+        pts.forEach(function (p) { const l = (p.x - mx) * ux + (p.y - my) * uy, w = -(p.x - mx) * uy + (p.y - my) * ux; l0 = Math.min(l0, l); l1 = Math.max(l1, l); w0 = Math.min(w0, w); w1 = Math.max(w1, w); });
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath();
+        ctx.fillStyle = o.over ? 'rgba(239,68,68,0.45)' : (o.mesa ? 'rgba(154,84,44,0.55)' : 'rgba(87,96,111,0.55)'); ctx.fill();
+        ctx.lineWidth = o.sel ? 3 : 1.2; ctx.strokeStyle = o.sel ? '#facc15' : (o.over ? '#ef4444' : 'rgba(15,23,42,0.55)'); ctx.stroke();
+        const len = l1 - l0, h = clamp((w1 - w0) * 0.8, 9, 46), n = clamp(Math.round(len / (h * 1.05)), 1, 14);
+        const rock = o.mesa ? ['#c2703d', '#8f4a24'] : ['#94a3b8', '#5b6678'];
+        const peaks = [];
+        for (let i = 0; i < n; i++) {
+            const t = l0 + (i + 0.5) / n * len, s = h * (0.78 + 0.22 * Math.sin(i * 2.4 + 1));
+            peaks.push({ x: mx + ux * t, y: my + uy * t + s * 0.4, s: s });
+        }
+        peaks.sort(function (p, q) { return p.y - q.y; }).forEach(function (p) {
+            const w = p.s * 0.72, flat = o.mesa ? w * 0.55 : 0, top = p.y - p.s * (o.mesa ? 0.7 : 1);
+            const tri = function (x0, x1, t0, t1, col) { ctx.beginPath(); ctx.moveTo(x0, p.y); ctx.lineTo(t0, top); ctx.lineTo(t1, top); ctx.lineTo(x1, p.y); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); };
+            tri(p.x - w, p.x + w, p.x - flat, p.x + flat, rock[1]);
+            tri(p.x - w, p.x + w * 0.15, p.x - flat, p.x + flat * 0.3, rock[0]);     // the sunny side
+            if (!o.mesa && o.snow !== false) {
+                ctx.beginPath(); ctx.moveTo(p.x, top); ctx.lineTo(p.x + w * 0.34, top + p.s * 0.34); ctx.lineTo(p.x + w * 0.1, top + p.s * 0.26); ctx.lineTo(p.x - w * 0.08, top + p.s * 0.38); ctx.lineTo(p.x - w * 0.34, top + p.s * 0.34); ctx.closePath();
+                ctx.fillStyle = '#f8fafc'; ctx.fill();
+            }
+            ctx.beginPath(); ctx.moveTo(p.x - w, p.y); ctx.lineTo(p.x - flat, top); ctx.lineTo(p.x + flat, top); ctx.lineTo(p.x + w, p.y);
+            ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(15,23,42,0.6)'; ctx.stroke();
+        });
+        ctx.restore();
+    }
+
     // ---- zoom and pan -----------------------------------------------------------------------------------------
     // A map's view: world point (ox, oz) in the middle of the canvas, magnified `zoom` times over the whole extent (half on each
     // side). Pinch and two-finger drag on a touch screen, the wheel with a mouse, and +, - and "show all" buttons. One finger (or a
     // mouse button) stays the map's own: it still moves holes and figures. opts: { half, C, max (zoom, default 5), onChange }
     function makeZoom(opts) {
-        const half = opts.half, size = half * 2, C = opts.C, max = opts.max || 5;
+        const half = opts.half, size = half * 2, max = opts.max || 5;
+        let C = opts.C;
         const z = { zoom: 1, ox: 0, oz: 0 };
         const pts = {};          // active touch pointers in canvas px
         let pinch = null, suppress = false;
@@ -349,6 +389,8 @@
         };
         z.zoomBy = function (f) { z.zoomAt(f, C / 2, C / 2); };
         z.reset = function () { z.zoom = 1; z.ox = 0; z.oz = 0; changed(); };
+        // the canvas got another size (the window or the phone was turned): the same part of the plate stays in view
+        z.resize = function (c) { C = c; pinch = null; changed(); };
         z.isZoomed = function () { return z.zoom > 1.001; };
         z.wheel = function (e, rect) {
             e.preventDefault();
@@ -440,6 +482,70 @@
         if (typeof root.openBackdropMap === 'function') root.openBackdropMap();
         return true;
     }
+    // ---- the window both maps live in ---------------------------------------------------------------------------
+    // The map and the main button are always on the screen; only the panel with the choices scrolls. A tall window has the panel under the map,
+    // a wide one (a computer, a phone on its side) beside it. It follows the window's size: a turned phone gets the map that fits it.
+    // opts: { id, canvas, onResize(C) (the canvas has its new size; draw it again) }
+    // Put the header into .top, choices into .panel, the main button into .foot; anything laid over the map into .wrap.
+    // Words that only fit in a wide panel are written with words() below.
+    function addShellCss() {
+        if (document.getElementById('cm-shell-css')) return;
+        const st = document.createElement('style');
+        st.id = 'cm-shell-css';
+        st.textContent = '.cm-shell{position:fixed;inset:0;z-index:100000;background:#020617;display:grid;justify-content:center;gap:8px 16px;padding:8px;box-sizing:border-box;overflow:hidden;transition:opacity .35s,transform .35s;user-select:none;-webkit-user-select:none;grid-template-areas:"top" "map" "panel" "foot";grid-template-rows:auto auto minmax(0,1fr) auto;}' +
+            '.cm-shell.cm-wide{grid-template-areas:"map top" "map panel" "map foot";grid-template-rows:auto minmax(0,1fr) auto;padding:10px;}' +
+            '.cm-top{grid-area:top;display:flex;flex-direction:column;gap:6px;min-width:0;}' +
+            '.cm-wrap{grid-area:map;position:relative;justify-self:center;align-self:center;}' +
+            '.cm-panel{grid-area:panel;min-width:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin;scrollbar-color:#475569 transparent;}' +
+            '.cm-panel>*{flex-shrink:0;}' +
+            '.cm-foot{grid-area:foot;display:flex;gap:6px;min-width:0;}' +
+            '.cm-short{display:none;}.cm-compact .cm-word{display:none;}.cm-compact .cm-short{display:inline;}' +
+            '.cm-shell button:focus-visible{outline:2px solid #38bdf8;outline-offset:2px;}';
+        document.head.appendChild(st);
+    }
+    // how big the square map is, and the panel beside it (wide) or under it, in a window of W x H
+    function shellSize(W, H) {
+        const wide = W >= 600 && W > H * 1.1;
+        if (wide) {
+            const panel = clamp(W - (H - 24) - 40, 300, 460), C = Math.floor(clamp(Math.min(W - panel - 40, H - 24), 200, 900));
+            return { wide: true, C: C, panel: Math.floor(Math.min(panel, W - C - 40)) };
+        }
+        const C = Math.floor(clamp(Math.min(W - 20, H - 330), Math.min(220, W - 20), 760));
+        return { wide: false, C: C, panel: Math.min(W - 16, Math.max(C + 4, 560)) };
+    }
+    function shell(opts) {
+        addShellCss();
+        const el = function (cls) { const d = document.createElement('div'); d.className = cls; return d; };
+        const sh = { overlay: el('cm-shell'), top: el('cm-top'), wrap: el('cm-wrap'), panel: el('cm-panel'), foot: el('cm-foot'), C: 0, dpr: 1 };
+        sh.overlay.id = opts.id;
+        const canvas = opts.canvas;
+        [sh.top, sh.wrap, sh.panel, sh.foot].forEach(function (e) { sh.overlay.appendChild(e); });
+        sh.wrap.appendChild(canvas);
+        sh.layout = function () {
+            const z = shellSize(root.innerWidth, root.innerHeight), C = z.C, dpr = Math.min(2, root.devicePixelRatio || 1);
+            const changed = C !== sh.C || dpr !== sh.dpr;
+            sh.C = C; sh.dpr = dpr;
+            sh.overlay.classList.toggle('cm-wide', z.wide);
+            sh.overlay.style.gridTemplateColumns = z.wide ? (C + 4) + 'px ' + z.panel + 'px' : z.panel + 'px';
+            sh.wrap.style.width = sh.wrap.style.height = (C + 4) + 'px';
+            sh.wrap.classList.toggle('cm-compact', C < 440);
+            sh.panel.classList.toggle('cm-compact', z.panel < 440);
+            if (!changed) return;
+            canvas.width = C * dpr; canvas.height = C * dpr;
+            // arcade.css pins every <canvas> to the viewport with !important, so this one must override it
+            canvas.style.cssText = 'position:relative !important; top:auto !important; left:auto !important; width:' + C + 'px !important; height:' + C + 'px !important; display:block; border-radius:12px; border:2px solid #334155; touch-action:none; cursor:' + (opts.cursor || 'grab') + '; background:#0f172a !important;';
+            if (opts.onResize) opts.onResize(C, dpr);
+        };
+        let raf = 0;
+        const onWin = function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(sh.layout); };
+        root.addEventListener('resize', onWin);
+        sh.destroy = function () { root.removeEventListener('resize', onWin); cancelAnimationFrame(raf); };
+        sh.layout();
+        return sh;
+    }
+    // a button's text: `icon word` where there is room, only `icon` (or icon + short) in a narrow panel. The word stays in the tooltip / aria-label
+    function words(icon, word, short) { return icon + ' <span class="cm-word">' + word + '</span>' + (short ? '<span class="cm-short">' + short + '</span>' : ''); }
+
     // A two-button tab strip for a map's header; active: 'holes' | 'surround'. The Hål tab always opens: with every hole built it
     // shows the course to look at, and a tap on a hole takes it to the builder.
     function mapTabs(active) {
@@ -466,7 +572,7 @@
         TURF: TURF, TEE_COLORS: TEE_COLORS, MOW_PATTERNS: MOW_PATTERNS,
         renderTerrain: renderTerrain, polyPath: polyPath, paintMow: paintMow, turf: turf, sand: sand,
         drawFlag: drawFlag, teeMarker: teeMarker, holeAngle: holeAngle, drawBuiltHole: drawBuiltHole, drawBuiltHoles: drawBuiltHoles,
-        drawFurniture: drawFurniture, makeZoom: makeZoom, zoomButtons: zoomButtons, mapTabs: mapTabs, openTab: openTab, firstEmptyHole: firstEmptyHole,
+        drawFurniture: drawFurniture, drawMountains: drawMountains, shell: shell, shellSize: shellSize, words: words, makeZoom: makeZoom, zoomButtons: zoomButtons, mapTabs: mapTabs, openTab: openTab, firstEmptyHole: firstEmptyHole,
         isBuilt: isBuilt, builtHoleAt: builtHoleAt, holeSummary: holeSummary
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.CourseMap;

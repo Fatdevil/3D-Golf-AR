@@ -501,7 +501,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     await wait(600);
     const S = window.HoleBlueprint.state();
     if (!S) return { tabOn: tabOn, opened: false };
-    const out = { tabOn: tabOn, opened: true, sketches: S.sketches.length, status: S.dom.status.textContent, buildHidden: S.dom.build.style.visibility === 'hidden', mapBtn: !!document.getElementById('topbar-btn-map') };
+    const out = { tabOn: tabOn, opened: true, sketches: S.sketches.length, status: S.dom.status.textContent, buildHidden: S.dom.build.offsetHeight === 0, mapBtn: !!document.getElementById('topbar-btn-map') };
     // tap the middle of hole 2's green
     const h = window.courseHoles[1], g = h.greenData.points, c = g.reduce(function (a, p) { return { x: a.x + p.x / g.length, z: a.z + p.z / g.length }; }, { x: 0, z: 0 });
     const r = S.canvas.getBoundingClientRect(), k = r.width / S.C;
