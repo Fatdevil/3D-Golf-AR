@@ -1153,20 +1153,12 @@ window.captureBunkerSnapshot = function(hole, points, margin) {
     };
 };
 
-function sbHexToRgb(h) {
-    if (!h) return [76,125,50];
-    let hex = h.replace('#', '');
-    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
-    let num = parseInt(hex, 16);
-    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-}
-
 // The plain ground to paint where a shape is taken away and no picture of the ground under it is left (a loaded course).
 // poly: the outline that will be filled. The ground (its palette key and its colour) is the ground most common just outside it (rough, deep rough, links fescue, waste);
 // where only fairway lies round it (a hand-painted one), the fairway. Without poly: the ground most common on the plate.
 function getBaseGround(hole, poly) {
     let cfg = window.CURRENT_BIOME_CONFIG || {};
-    let found = window._arcadePCtx && window.SurfaceClassifier ? groundAround(poly, cfg) : null;
+    let found = window._arcadePCtx ? groundAround(poly, cfg) : null;
     if (found) return { key: found, color: cfg[found] };
     let curHole = hole || (window.courseHoles && window.courseHoles[window.currentHoleIndex]);
     let surr = (curHole && curHole.surroundConfig) || window.surroundConfig;
@@ -1189,15 +1181,8 @@ function groundAround(poly, cfg) {
     }
     at = at.filter(function(p) { return p[0] >= 0 && p[1] >= 0 && p[0] < 4096 && p[1] < 4096; });
     if (!at.length) return null;
-    let x0 = 4096, y0 = 4096, x1 = 0, y1 = 0;
-    at.forEach(function(p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
-    let w = x1 - x0 + 1, d;
-    try { d = window._arcadePCtx.getImageData(x0, y0, w, y1 - y0 + 1).data; } catch (e) { return null; }
     let n = {};
-    at.forEach(function(p) {
-        let i = ((p[1] - y0) * w + p[0] - x0) * 4, k = window.SurfaceClassifier.classify(d[i], d[i + 1], d[i + 2], cfg);
-        n[k] = (n[k] || 0) + 1;
-    });
+    at.forEach(function(p) { const k = window.SurfaceMap.typeAt(p[0], p[1]); n[k] = (n[k] || 0) + 1; });
     const most = function(kinds) {
         let best = null;
         Object.keys(kinds).forEach(function(k) { if (n[k] && cfg[kinds[k]] && (!best || n[k] > n[best])) best = k; });
@@ -3265,21 +3250,17 @@ window.cleanGhostFairways = function(holeIndex) {
             h = h.replace('#', '');
             return [parseInt(h.substring(0,2),16), parseInt(h.substring(2,4),16), parseInt(h.substring(4,6),16)];
         }
-        let fwRgb = hexToRgb(cfg.fairwayColor || '#79b84f');
-        let semiRgb = hexToRgb(cfg.semiColor || '#659a3f');
         let ground = getBaseGround(hole), groundCode = window.SurfaceMap.encode(ground.key);
         let baseRgb = hexToRgb(ground.color);
 
-        for (let i = 0; i < d.length; i += 4) {
-            let r = d[i], g = d[i+1], b = d[i+2];
-            let dFw = (r - fwRgb[0])**2 + (g - fwRgb[1])**2 + (b - fwRgb[2])**2;
-            let dSemi = (r - semiRgb[0])**2 + (g - semiRgb[1])**2 + (b - semiRgb[2])**2;
-            if (dFw < 3200 || dSemi < 3200) {
-                d[i] = baseRgb[0];
-                d[i+1] = baseRgb[1];
-                d[i+2] = baseRgb[2];
-                codes[i >> 2] = groundCode;
-            }
+        // the pixels that are fairway or semi-rough, and one or two beside them, where the edge's colour is a blend of both sides
+        const old = window.SurfaceMap.rect(pxMinX, pxMinY, pw, ph), C = window.SurfaceMap.CODE;
+        const grass = old.map(function(v) { v &= 31; return v === C.FAIRWAY || v === C['SEMI-ROUGH'] ? 1 : 0; });
+        const paint = function(i) { d[i * 4] = baseRgb[0]; d[i * 4 + 1] = baseRgb[1]; d[i * 4 + 2] = baseRgb[2]; };
+        for (let y = 0, i = 0; y < ph; y++) for (let x = 0; x < pw; x++, i++) {
+            if (grass[i]) { paint(i); codes[i] = groundCode; continue; }
+            if ((old[i] & 31) !== (groundCode & 31)) continue;
+            if ((x > 1 && (grass[i - 1] || grass[i - 2])) || (x < pw - 2 && (grass[i + 1] || grass[i + 2])) || (y > 1 && (grass[i - pw] || grass[i - 2 * pw])) || (y < ph - 2 && (grass[i + pw] || grass[i + 2 * pw]))) paint(i);
         }
         window.Ground.putEdited(imgData, pxMinX, pxMinY, codes);
     }
@@ -3715,54 +3696,6 @@ window.eraseTeeTexture = function(tb, hole) {
     let ground = getBaseGround(hole, densePts);
     window.Ground.fill(densePts, ground.key, ground.color);
 };
-
-// Heal any orphaned tee grass pixels outside current tee polygon
-function healTeeSurroundings(hole, tb, densePts) {
-    if (!tb || !tb.bbox || !window._arcadePCtx) return;
-    let cfg = window.CURRENT_BIOME_CONFIG || {};
-    let teeHex = cfg.teeColor || '#7cb54c';
-    let ground = getBaseGround(hole, densePts), groundCode = window.SurfaceMap.encode(ground.key);
-
-    let [tR, tG, tB] = sbHexToRgb(teeHex);
-    let [bR, bG, bB] = sbHexToRgb(ground.color);
-
-    let pxMinX = tb.bbox.pxMinX;
-    let pxMinY = tb.bbox.pxMinY;
-    let pw = tb.bbox.pw;
-    let ph = tb.bbox.ph;
-    if (pw <= 0 || ph <= 0) return;
-
-    let liveImg = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
-    let d = liveImg.data, codes = new Uint8Array(pw * ph);
-    let modified = false;
-
-    for (let py = 0; py < ph; py++) {
-        for (let px = 0; px < pw; px++) {
-            let canvasX = pxMinX + px;
-            let canvasY = pxMinY + py;
-            let worldX = (canvasX / 4096) * window.TERRAIN_SIZE - (window.TERRAIN_SIZE / 2);
-            let worldZ = (canvasY / 4096) * window.TERRAIN_SIZE - (window.TERRAIN_SIZE / 2);
-
-            if (densePts && pointInPolygon(worldX, worldZ, densePts)) continue;
-
-            let idx = (py * pw + px) * 4;
-            let r = d[idx], g = d[idx+1], b = d[idx+2];
-            let distTee = (r - tR)**2 + (g - tG)**2 + (b - tB)**2;
-            if (distTee < 3000) {
-                d[idx]   = bR;
-                d[idx+1] = bG;
-                d[idx+2] = bB;
-                codes[idx >> 2] = groundCode;
-                modified = true;
-            }
-        }
-    }
-
-    if (modified) {
-        window.Ground.putEdited(liveImg, pxMinX, pxMinY, codes);
-    }
-}
-window.healTeeSurroundings = healTeeSurroundings;
 
 // Tee edits reach at most polygon + (blend slider max 15 + 2) metres
 const TEE_MAX_REACH = 17;
@@ -4729,81 +4662,6 @@ window.captureGreenSnapshot = function(hole, points, margin) {
     };
 };
 
-// 1.4. Heal any accidental rectangular rough stains created around green by legacy bugs.
-// Samples the ACTUAL canvas color outside the polygon to detect base terrain type.
-// Only runs when base terrain is confirmed to be normal rough (not deep rough, sand, fairway etc.)
-function healGreenSurroundings(hole, gd, densePts) {
-    if (!gd || !gd.bbox || !window._arcadePCtx) return;
-    let cfg = window.CURRENT_BIOME_CONFIG || {};
-    let roughHex = cfg.roughColor || '#4c7d32';
-    let fescueHex = cfg.fescueColor || '#315b2b';
-
-    let [targetFescueR, targetFescueG, targetFescueB] = sbHexToRgb(fescueHex);
-    let [rR, rG, rB] = sbHexToRgb(roughHex);
-    let [tRoughR, tRoughG, tRoughB] = sbHexToRgb(roughHex);
-
-    let pxMinX = gd.bbox.pxMinX;
-    let pxMinY = gd.bbox.pxMinY;
-    let pw = gd.bbox.pw;
-    let ph = gd.bbox.ph;
-    if (pw <= 0 || ph <= 0) return;
-
-    // Sample a pixel OUTSIDE the green polygon to detect actual base terrain color.
-    // Pick the corner of the bbox (which is always outside the polygon since bbox has margin).
-    let samplePx = null;
-    try {
-        samplePx = window._arcadePCtx.getImageData(pxMinX, pxMinY, 1, 1).data;
-    } catch(e) { return; }
-
-    if (!samplePx) return;
-    let sr = samplePx[0], sg = samplePx[1], sb = samplePx[2];
-
-    // If the actual terrain at the corner is deep rough (fescue) → do NOT heal.
-    // Deep rough is the correct base terrain, so "healing" it to regular rough would create the rectangle bug.
-    let distToFescue = (sr - targetFescueR)**2 + (sg - targetFescueG)**2 + (sb - targetFescueB)**2;
-    if (distToFescue < 3000) return; // Base terrain IS deep rough → skip entirely
-
-    // Also skip if base terrain is fairway, bunker, semi-rough or any non-rough color.
-    // Only proceed if the corner pixel is genuinely close to rough color.
-    let distToRough = (sr - tRoughR)**2 + (sg - tRoughG)**2 + (sb - tRoughB)**2;
-    if (distToRough > 3500) return; // Corner is not rough either → ambiguous, skip
-
-    // Base terrain confirmed as normal rough. Heal any accidental fescue pixels outside polygon.
-    // IMPORTANT: Only fix the live canvas — never mutate origCanvasPixels (the snapshot).
-    let liveImg = window._arcadePCtx.getImageData(pxMinX, pxMinY, pw, ph);
-    let d = liveImg.data, codes = new Uint8Array(pw * ph);
-    let modified = false;
-    for (let py = 0; py < ph; py++) {
-        for (let px = 0; px < pw; px++) {
-            let canvasX = pxMinX + px;
-            let canvasY = pxMinY + py;
-            let worldX = (canvasX / 4096) * window.TERRAIN_SIZE - (window.TERRAIN_SIZE / 2);
-            let worldZ = (canvasY / 4096) * window.TERRAIN_SIZE - (window.TERRAIN_SIZE / 2);
-
-            // Do not touch inside the green polygon
-            if (densePts && pointInPolygon(worldX, worldZ, densePts)) continue;
-
-            let idx = (py * pw + px) * 4;
-            let r = d[idx], g = d[idx+1], b = d[idx+2];
-            let distFescue = (r - targetFescueR)**2 + (g - targetFescueG)**2 + (b - targetFescueB)**2;
-            // If this pixel was accidentally painted as deep rough, restore it to pristine rough
-            if (distFescue < 2500) {
-                d[idx]   = rR;
-                d[idx+1] = rG;
-                d[idx+2] = rB;
-                codes[idx >> 2] = window.SurfaceMap.CODE.ROUGH;
-                modified = true;
-            }
-        }
-    }
-    if (modified) {
-        window.Ground.putEdited(liveImg, pxMinX, pxMinY, codes);
-        if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;
-    }
-}
-window.healGreenSurroundings = healGreenSurroundings;
-
-
 // 1.5. Cleanly erase a green's footprint from 2D canvas texture
 window.eraseGreenTexture = function(gd, hole) {
     if (!gd || !gd.points || !window._arcadePCtx) return;
@@ -5605,10 +5463,7 @@ window.adoptExistingGreen = function(holeIndex, immediateSave) {
                 for(let dist = 4; dist <= maxDist; dist += step) {
                     let testX = fx + d.dx * dist;
                     let testZ = fz + d.dz * dist;
-                    let pxX = Math.round(((testX + (window.TERRAIN_SIZE/2)) / window.TERRAIN_SIZE) * 4096);
-                    let pxY = Math.round(((testZ + (window.TERRAIN_SIZE/2)) / window.TERRAIN_SIZE) * 4096);
-                    let pix = window._arcadePCtx.getImageData(pxX, pxY, 1, 1).data;
-                    let isGreen = (pix[1] > pix[0] + 12 && pix[1] > pix[2]);
+                    let type = window.Ground.typeAt(testX, testZ), isGreen = type === 'GREEN' || type === 'FOREGREEN';
                     if (!isGreen) {
                         detectedR += dist;
                         count++;
@@ -5998,17 +5853,7 @@ window.executeSplineSmartGreen = function() {
                 if (pointInPoly(randX, randZ, densePts)) {
                     // Check biomes if respect biomes is checked
                     let canPlace = true;
-                    if (window.forestRespectBiomes && window.terrainBiomeData) {
-                        let pxX = Math.floor(((randX + window.TERRAIN_SIZE/2) / window.TERRAIN_SIZE) * 4096);
-                        let pxZ = Math.floor(((randZ + window.TERRAIN_SIZE/2) / window.TERRAIN_SIZE) * 4096);
-                        pxX = Math.max(0, Math.min(4095, pxX));
-                        pxZ = Math.max(0, Math.min(4095, pxZ));
-                        let idx4 = (pxZ * 4096 + pxX) * 4;
-                        let r = window.terrainBiomeData[idx4];
-                        let g = window.terrainBiomeData[idx4+1];
-                        if(g > 150 && r < 180) canPlace = false; // Green/Fairway/Tee biomes
-                        if(r > 190 && g > 180) canPlace = false; // Bunker/Sand biomes
-                    }
+                    if (window.forestRespectBiomes && window.treesKeptOff(randX, randZ)) canPlace = false;
                     
                     // Check water
                     if (canPlace) {

@@ -185,12 +185,10 @@ console.log('Snö');
 console.log('arcade.html');
 {
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
-  const local = html.slice(html.indexOf('window.localGetTerrainAt = function'), html.indexOf('const greenBeadsGroup'));
-  const phys = html.slice(html.indexOf('function physicsTerrainAt'), html.indexOf('window.calibratePuttSpeed'));
-  const grass = html.slice(html.indexOf('window.rebuildRoughMask = function'), html.indexOf('window.debounceRebuildRoughMask'));
-  check('lien läser kartan', /SurfaceClassifier\.forData\([^)]*\)\.typeAt\(cX, cZ\)/.test(local) && !/SurfaceClassifier\.classify\(/.test(local));
-  check('fysiken läser kartan', /SurfaceClassifier\.forData\([^)]*\)\.typeAt\(cX, cZ\)/.test(phys));
-  check('gräsets klasskarta läser kartan (målningen som den syns, tee och fairway lika)', /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(grass) && /surf\.computeAt\(cx, cz, true\)/.test(grass));
+  const ground = fs.readFileSync(path.join(__dirname, '..', 'ground-paint.js'), 'utf8'), mobile = fs.readFileSync(path.join(__dirname, '..', 'arcade_mobile.html'), 'utf8');
+  // kartan är gissningen för en bana sparad utan nummer (surface-map.js later): en bildpunkt i taget, gräset utan tee/fairway-fönstret
+  check('gissningen läser kartan, gräset utan det stora fönstret', /SurfaceClassifier\.forData\(d, null, cfg\)/.test(ground) && /quick \? guess\.map\.computeAt\(x, y, true\) : guess\.map\.typeAt\(x, y\)/.test(ground));
+  check('mobilsidan gissar med samma karta, inte en färg i taget', /SurfaceClassifier\.forData\(window\.biomeDataCache, null, paletteConfig\)\.typeAt\(x, y\)/.test(mobile) && !/SurfaceClassifier\.classify\(/.test(mobile));
   check('ny målning räknar upp _biomeDataVersion (i set och vid omläsning)', (html.match(/window\._biomeDataVersion = \(window\._biomeDataVersion \|\| 0\) \+ 1;/g) || []).length === 2);
 }
 

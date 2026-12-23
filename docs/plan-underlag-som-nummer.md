@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1 är klar** (numren skrivs, spelet läser fortfarande färgen). Leverans 2–4 är inte påbörjade.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1 och 2 är klara** (numren sparas med banan och spelet läser dem). Leverans 3a, 3b och 4 är inte påbörjade.*
 
 ## Kort
 
@@ -132,7 +132,7 @@ De kan bortses från, och ingen gammal bana i databasen behöver räknas om. Men
 | 2 | Spara och ladda, dator och mobil. Läget, fysiken, gräset, trädpenseln och de andra läsarna går över till numret. | Medel | **Ja: rätt underlag alltid, samma på mobil och dator** |
 | 3a | Säsongsbyte per nummer, och shadern läser kartan. | Medel, mest att granska med ögonen | Färger kan ändras fritt |
 | 3b | Nyanser: färgerna, rutorna i Smart Paint, fri färg och tuvornas färg. Först deep rough, sedan ruff och fescue. | Medel, mest att välja färger | **Ja: flera sorters deep rough, med tuvor i samma färg** |
-| 4 | Städning: färggissningen blir kvar bara för gamla banor. `healTee…`, `healGreen…` och `terrainBiomeData` tas bort. Uppdatera `SYSTEM_MAP.md`. | Liten | Mindre minne |
+| 4 | Städning: färggissningen blir kvar bara för gamla banor. `terrainBiomeData` tas bort (`healTee…` och `healGreen…` togs bort redan i leverans 2). Uppdatera `SYSTEM_MAP.md`. | Liten | Mindre minne |
 
 Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i testet innan något har bytts ut.
 
@@ -146,6 +146,17 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - Ångra, gör om och säsongsbyten ger tillbaka exakt samma nummer.
 - **Minne och tid:** spel tar inget extra minne. I byggaren 17 MB när något målats, och cirka 0,6 s en gång första gången en sparad bana ändras (mätt i testmiljön).
 - Snölagret och de oanvända målarverktygen i `terrain-auto-paint.js` är borttagna. Snödelen i `arcade-surface.js` ligger kvar till leverans 4.
+
+### Leverans 2: hur det gick (2026-12-23)
+
+- **Sparning:** `terrain_heightmap.surface`, exakt och utan ändring på servern. Ett hål tar 16 kB (bilden 179 kB) och packas på cirka 20 ms.
+- **Alla läsare** går på numret: läget, bollfysiken, gräset, greenmasken, trädpenseln och skogsytan, byggarens markval och borttagning, linksfescuen från OpenStreetMap och mobilsidan. Ett test i `npm test` stoppar kod som läser underlaget ur färgen.
+- **Det avgörande testet håller:** varje palettfärg och varje bildpunkt byttes mot en annan färg. Inget av 66 049 lägen ändrades, inte heller gräset eller greenen.
+- **Mobil och dator** ger samma underlag i alla 66 049 punkter, också för en bana utan nummer (mobilen har fått datorns regel).
+- **Så fel var färgen:** samma vinterhål med klippränder och en brunmålad deep rough läst ur färgen gav fel underlag i 2 % av punkterna, mest fairway som foregreen och deep rough som semi-rough.
+- **Minne:** en bana med nummer tar 17 MB mer när den spelas. En bana utan nummer spelas som förut och får sina nummer när den byggs på eller sparas.
+- `healTeeSurroundings` och `healGreenSurroundings` anropades aldrig och är borttagna.
+- **Kvar till 3a:** markens shader gissar fortfarande ur färgen när den ritar. En brun deep rough spelas och får tuvor som deep rough, men markens mönster kan bli ett annat underlags.
 
 ## Tester
 
@@ -175,4 +186,5 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Tuvorna** får markens färg. *Bestämt 2026-12-23.*
 - **Fri färg** ändrar bara färgen. Underlaget är det som var valt innan. *Följer av nyanserna.*
 - **Leverans 1** godkänd och byggd 2026-12-23.
-- **Kvar:** när leverans 2 ska börja.
+- **Leverans 2** godkänd och byggd 2026-12-23.
+- **Kvar:** när leverans 3a ska börja.

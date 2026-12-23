@@ -4,11 +4,12 @@
 //  colours can change without the ball lying differently. One byte per pixel: the surface in the low five bits, its shade (tone) in the
 //  high three. The shade is only looks: nothing in the game rules may read it.
 //
-//  DELIVERY 1 (2026-12): the map is written, but the game still reads the colours (arcade-surface.js). tests/smoke/surface-map-smoke.js
-//  compares the two. All painting goes through ground-paint.js (window.Ground), which writes the colour and the number together.
+//  The lie, the ball physics, the grass, the tree brush and the builder's repairs all read it (typeAt), here and on arcade_mobile.html.
+//  All painting goes through ground-paint.js (window.Ground), which writes the colour and the number together. It is saved with the course
+//  (pack, terrain_heightmap.surface), exactly, while the picture is a JPEG.
 //
-//  The bytes are not made until something needs them: until then the map is either one surface all over (a new plate) or a guess waiting
-//  to be made from the picture (a loaded course: `later`). So playing a course costs no memory for it.
+//  The bytes are not made until something needs them: until then the map is either one surface all over (a new plate) or, for a course
+//  saved without numbers, a guess from the picture (`later`): a pixel at a time while it is only played, all of it once when it is built on.
 //
 //  This file is plain arithmetic on the bytes (no canvas), so the node tests run it. Exposes window.SurfaceMap and module.exports.
 // ================================================================
@@ -16,7 +17,7 @@
     const W = 4096, TONE_SHIFT = 5, TYPE_MASK = 31;
     const Classifier = typeof module !== 'undefined' && module.exports ? require('./arcade-surface.js') : root.SurfaceClassifier;
 
-    // THE NUMBERS ARE SAVED WITH THE COURSES (from delivery 2): one never changes its meaning, a new surface takes the next free one (at
+    // THE NUMBERS ARE SAVED WITH THE COURSES: one never changes its meaning, a new surface takes the next free one (at
     // most 31). 0 is "not set" and reads as rough. The same numbers as SurfaceClassifier.TYPES (tests/test_surface_map.js holds both).
     const CODE = { 'ROUGH': 1, 'SAND': 2, 'WASTE': 3, 'GREEN': 4, 'TEE': 5, 'FOREGREEN': 6, 'OB': 7, 'WATER': 8, 'FAIRWAY': 9, 'SEMI-ROUGH': 10, 'DEEP ROUGH': 11, 'FESCUE': 12 };
     const NAME = ['ROUGH'];
@@ -39,24 +40,82 @@
     function encode(what, tone, cfg) { return CODE[typeOf(what, cfg)] | ((tone || 0) & 7) << TONE_SHIFT; }
 
     // ---- the bytes ----
-    let data = null, uniform = CODE.ROUGH, reader = null;
+    let data = null, uniform = CODE.ROUGH, reader = null, one = null;
     // cfg: the palette the picture is in, when that is not the course's present one (a season change under way)
     function ensure(cfg) {
         if (data) return data;
         data = reader ? reader(cfg) : new Uint8Array(W * W).fill(uniform);
-        reader = null;
+        reader = one = null;
         return data;
     }
-    function fill(code) { data = reader = null; uniform = code; }
+    function fill(code) { data = reader = one = null; uniform = code; }
     // the whole map for an undo step, and back: one number when the plate is one surface, else a copy of the bytes
     function keep() { return data || reader ? ensure().slice() : uniform; }
-    function bring(kept) { if (typeof kept === 'number') fill(kept); else { data = kept.slice(); reader = null; } }
-    // the whole picture was replaced (a loaded course): read(palette or nothing) gives its numbers the first time something needs them
-    function later(read) { data = null; reader = read; }
+    function bring(kept) { if (typeof kept === 'number') fill(kept); else { data = kept.slice(); reader = one = null; } }
+    // the whole picture was replaced (a course saved without numbers): read(palette or nothing) gives all of them, the first time something
+    // needs them all. pixel(x, y, quick) gives the surface of one pixel, so that playing needs no more than the spots the ball touches
+    // (quick: tee or fairway need not be told apart: the grass). It may answer nothing: then all are read.
+    function later(read, pixel) { data = null; reader = read; one = pixel || null; }
 
-    function at(px, py) {
+    function at(px, py, quick) {
         const x = px < 0 ? 0 : px >= W ? W - 1 : Math.floor(px), y = py < 0 ? 0 : py >= W ? W - 1 : Math.floor(py);
-        return data || reader ? ensure()[y * W + x] : uniform;
+        if (data) return data[y * W + x];
+        const guessed = one && one(x, y, quick);
+        if (guessed) return CODE[guessed];
+        return reader ? ensure()[y * W + x] : uniform;
+    }
+
+    // ---- saved with the course: exact, and small ----
+    // Each byte against the one above it (the same almost everywhere: 0), equal ones in a row counted. 's1:<base64>' holds the runs, each a
+    // number (7 bits a byte, low first) = length * 2, + 1 when the difference is not 0, and then the difference. A plate that is one surface
+    // is 's1c:<code>'. One hole 18 kB, a links plate with patchy fescue ~280 kB (docs/plan-underlag-som-nummer.md).
+    const PACKED = 's1:', PACKED_ONE = 's1c:', N = W * W;
+    function base64() { return typeof module !== 'undefined' && module.exports ? require('./heightmap-codec.js') : root.HeightmapCodec; }
+    function pack() {
+        if (!data && !reader) return PACKED_ONE + uniform;
+        const d = ensure();
+        let out = new Uint8Array(1 << 16), o = 0;
+        for (let i = 0; i < N;) {
+            const v = i < W ? d[i] : d[i] ^ d[i - W];
+            let j = i + 1;
+            while (j < N && (j < W ? d[j] : d[j] ^ d[j - W]) === v) j++;
+            if (o + 8 > out.length) { const more = new Uint8Array(out.length * 2); more.set(out); out = more; }
+            let n = (j - i) * 2 + (v ? 1 : 0);
+            while (n > 127) { out[o++] = n & 127 | 128; n >>>= 7; }
+            out[o++] = n;
+            if (v) out[o++] = v;
+            i = j;
+        }
+        return PACKED + base64().toBase64(out.subarray(0, o));
+    }
+    // back again: true, or false (and nothing changed) when s is not a whole map
+    function unpack(s) {
+        if (typeof s !== 'string') return false;
+        if (s.indexOf(PACKED_ONE) === 0) {
+            const c = parseInt(s.slice(PACKED_ONE.length), 10);
+            if (!(c > 0 && c < 256)) return false;
+            fill(c);
+            return true;
+        }
+        if (s.indexOf(PACKED) !== 0) return false;
+        let b;
+        try { b = base64().fromBase64(s.slice(PACKED.length)); } catch (e) { return false; }
+        const d = new Uint8Array(N);
+        let i = 0, o = 0;
+        while (o < b.length) {
+            let n = 0, shift = 0, c;
+            do { c = b[o++]; n += (c & 127) * Math.pow(2, shift); shift += 7; } while (c & 128 && o < b.length && shift < 35);
+            const v = n & 1 ? b[o++] : 0, end = i + Math.floor(n / 2);
+            if (end === i || end > N || v === undefined) return false;
+            if (v) for (; i < end; i++) d[i] = i < W ? v : d[i - W] ^ v;
+            else {
+                if (i < W) i = Math.min(end, W);   // the first row stands against nothing
+                while (i < end) { const k = Math.min(W, end - i); d.copyWithin(i, i - W, i - W + k); i += k; }
+            }
+        }
+        if (i !== N) return false;
+        data = d; reader = one = null;
+        return true;
     }
 
     // ---- shapes: the pixels whose middle lies inside, a row at a time (the same half-covered rule the eye reads an edge by) ----
@@ -126,7 +185,7 @@
     }
 
     // ---- the guess from the colours: once, for a course saved without numbers ----
-    // Exactly what the lie reads today (SurfaceClassifier.createClassMap codeAt: the nearest palette colour, the most common type in the
+    // Exactly what a pixel at a time gives (SurfaceClassifier.createClassMap codeAt: the nearest palette colour, the most common type in the
     // 3 × 3 pixels around, and a 9 × 9 square that tells tee from fairway), for every pixel at once and much faster.
     // rows(y, n) gives the RGBA bytes of n rows from y.
     function guess(rows, size, cfg) {
@@ -177,9 +236,9 @@
         SIZE: W, CODE: CODE, TONE_FREE: TONE_FREE, typeOf: typeOf, encode: encode,
         typeOfCode: function (c) { return NAME[c & TYPE_MASK] || 'ROUGH'; }, toneOfCode: function (c) { return c >> TONE_SHIFT; },
         // by pixel of the painted map
-        typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
+        typeAt: function (px, py, quick) { return api.typeOfCode(at(px, py, quick)); },
         toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
-        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !!reader; }, fill: fill, later: later, keep: keep, bring: bring,
+        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack,
         spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

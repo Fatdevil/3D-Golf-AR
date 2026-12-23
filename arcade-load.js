@@ -168,9 +168,11 @@ window.plateEdgeWet = function (side) {
                     own.surround = data.surroundConfig || (plateHoles.filter(function (h) { return h && h.surroundConfig; })[0] || {}).surroundConfig || null;
                     own.veg = data.surroundVeg || (plateHoles.filter(function (h) { return h && h.surroundVeg; })[0] || {}).surroundVeg || null;
 
+                    let surface = null;   // what the ground is, saved with the picture of it (surface-map.js)
                     if (data.terrain_heightmap) {
                         let mapData = (typeof data.terrain_heightmap === 'string') ? JSON.parse(data.terrain_heightmap) : data.terrain_heightmap;
                         if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
+                        surface = mapData && mapData.surface;
                         let pos = planeGeo.attributes.position;
                         if (window.waterData) {
                             window.waterData.fill(-99);
@@ -222,10 +224,10 @@ window.plateEdgeWet = function (side) {
                         let img = new Image();
                         img.onerror = done;
                         img.onload = () => {
-                            window.Ground.loaded(img);
+                            window.Ground.loaded(img, surface);
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
-                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
@@ -1448,6 +1450,7 @@ window.plateEdgeWet = function (side) {
                 if (isCloud && arr.terrain_heightmap) {
                     let mapData = (typeof arr.terrain_heightmap === 'string') ? JSON.parse(arr.terrain_heightmap) : arr.terrain_heightmap;
                     if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
+                    const surface = mapData && mapData.surface;   // what the ground is, saved with the picture of it (surface-map.js)
                     let pos = planeGeo.attributes.position;
                     // RESET water data to -99 BEFORE loading — prevents ghost water in bunkers
                     if (window.waterData) {
@@ -1518,10 +1521,10 @@ window.plateEdgeWet = function (side) {
                     if(arr.terrain_biomemap) {
                         let img = new Image();
                         img.onload = () => {
-                            window.Ground.loaded(img);
+                            window.Ground.loaded(img, surface);
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
-                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
                             // Fix loading race condition: update biome data and rebuild rough mask once loaded
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();

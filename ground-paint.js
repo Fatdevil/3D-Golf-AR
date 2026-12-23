@@ -1,7 +1,7 @@
 // ================================================================
 //  GROUND — the only way to paint the ground (docs/plan-underlag-som-nummer.md)
 //  Every call paints the colour on the 4096² canvas (window.pCtx, the texture mapTex) AND writes the surface's number in the map
-//  (surface-map.js). A shape drawn on the canvas alone would look right and, once the game reads the numbers, play wrong:
+//  (surface-map.js), which is what the game reads. A shape drawn on the canvas alone would look right and play wrong:
 //  tests/test_surface_map.js fails when a file paints past this one. Reading the canvas (getImageData) is free for all.
 //
 //  Shapes are given in world metres ({x, z}), pictures in canvas pixels. `what` is a surface ('FAIRWAY') or a palette key ('fairwayColor').
@@ -75,14 +75,23 @@
         M.fill(code(what));
         draw(0, function (c) { c.fillStyle = color; c.fillRect(0, 0, W, W); });
     }
-    // a saved picture of the whole ground: its surfaces are guessed from its colours, when something first needs them
-    function loaded(img) {
+    // a saved picture of the whole ground, and its numbers as they were saved with it (SurfaceMap.pack). A course from before the numbers
+    // (or with numbers that can not be read): its surfaces are guessed from its colours, when something needs them
+    function loaded(img, surface) {
         if (!ctx) return;
         ctx.drawImage(img, 0, 0);
-        readColours();
+        if (!M.unpack(surface)) readColours();
     }
     function readColours() {
-        M.later(function (cfg) { return M.guess(function (y, n) { return ctx.getImageData(0, y, W, n).data; }, W, cfg || root.CURRENT_BIOME_CONFIG); });
+        M.later(function (cfg) { return M.guess(function (y, n) { return ctx.getImageData(0, y, W, n).data; }, W, cfg || root.CURRENT_BIOME_CONFIG); }, guessOne);
+    }
+    // one pixel of such a course, as the whole guess would have it (arcade-surface.js forData, kept while the picture is the same)
+    let guess = null;
+    function guessOne(x, y, quick) {
+        const d = root.terrainBiomeData, cfg = root.CURRENT_BIOME_CONFIG;   // (read first: it may be fetched anew, which counts the version up)
+        if (!d) return null;
+        if (!guess || guess.d !== d || guess.v !== root._biomeDataVersion || guess.cfg !== cfg) guess = { d: d, v: root._biomeDataVersion, cfg: cfg, map: root.SurfaceClassifier.forData(d, null, cfg) };
+        return quick ? guess.map.computeAt(x, y, true) : guess.map.typeAt(x, y);
     }
     // a plate drawn small (n × n, a canvas and the number of each of its pixels, 0: leave the ground) and scaled up without smoothing
     function plate(canvas, codes, n) {
@@ -216,7 +225,11 @@
         }
     }
 
+    // the surface at a point of the course in metres (without the water, the roads and the edge of the plate: window.localGetTerrainAt has those)
+    function typeAt(x, z) { return M.typeAt(px(x), px(z)); }
+
     root.Ground = {
+        typeAt: typeAt,
         open: function (canvasCtx) { ctx = canvasCtx; }, isOpen: function () { return !!ctx; },
         fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, loaded: loaded, plate: plate,
         capture: capture, put: put, restore: restore, captureAll: captureAll, restoreAll: restoreAll, bytes: bytes,

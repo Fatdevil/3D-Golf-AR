@@ -30,7 +30,7 @@ check('the ragged edge counts grass as not waste and not sand',
 check('the bunker lip stays off waste (only sand or unknown ground)', /gGreen < 0\.5 && \(gSand > 0\.5 \|\| gType < -0\.5\)/.test(html));
 
 console.log('Grass class map');
-check('waste class (4) from the paint', /'WASTE': \[4, wsR, wsG, wsB, 3000\]/.test(html) && /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
+check('waste class (4) from the paint', /const GRASS_OF = \{[^}]*'WASTE': 4,/.test(html) && /GRASS_OF\[SurfaceMap\.typeAt\(/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
 check('no 4096 rough mask any more (nothing read it): the brush and the polygon paint do not paint one', !/roughMaskCtx|roughMaskCanvas|roughMaskTex/.test(html + smart));
 
 console.log('Wild grass');

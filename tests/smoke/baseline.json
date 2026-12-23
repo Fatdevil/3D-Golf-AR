@@ -414,8 +414,6 @@
   "hasOuterScenery:function",
   "hasPlannedGreen:function",
   "hasUnsavedChanges:boolean",
-  "healGreenSurroundings:function",
-  "healTeeSurroundings:function",
   "heatmapShaderRef:object",
   "hexToRgb:function",
   "hgTogglePart:function",

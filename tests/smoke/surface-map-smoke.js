@@ -1,8 +1,9 @@
-// Browser test for the surface map (surface-map.js, ground-paint.js; docs/plan-underlag-som-nummer.md, delivery 1): the ground is built and
-// painted in the real builder, and the numbers written are compared with what the game reads from the colours, for every pixel. Undo, redo and a
+// Browser test for the surface map (surface-map.js, ground-paint.js; docs/plan-underlag-som-nummer.md): the ground is built and
+// painted in the real builder, and the numbers written are compared with what its colours say, for every pixel. Undo, redo and a
 // season change must leave the numbers exactly as they were. This is what says that no painting tool forgot its number.
+// Then the course is saved and opened on the computer and on the phone's page: the same numbers, whatever colours the ground has.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
-//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play: one part)
+//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play|lie: one part)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -153,8 +154,8 @@ async function hole(browser, base, errors) {
   check('three season changes leave every number as it was', s.same.every(Boolean), s.same);
   check('... and the recoloured ground still reads as its numbers', Object.keys(s.c).every(function (k) { return s.c[k].inside < 5; }), Object.keys(s.c).map(function (k) { return k + ' edge ' + s.c[k].edge + ' inside ' + s.c[k].inside; }).join(', '));
   check('mowing stripes are only looks: no number changes', s.striped);
-  // the fault the numbers are for: the game still reads the colours, so this is what it sees today (plan, table 1)
-  console.log('        winter stripes as the colours read (known, goes away in delivery 2): ' + JSON.stringify(s.winterStripes));
+  // the fault the numbers are for: what the ball lay on when the game read the colours (plan, table 1)
+  console.log('        winter stripes as the colours read (the game reads the numbers): ' + JSON.stringify(s.winterStripes));
   check('an undo step from before the seasons', s.undoneAfterSeasons.inside < 5, { edge: s.undoneAfterSeasons.edge, inside: s.undoneAfterSeasons.inside, pairs: s.undoneAfterSeasons.pairs });
 
   const d = await page.evaluate(async function () {
@@ -239,14 +240,14 @@ async function plates(browser, base, errors) {
   check('everything cleared: one surface', Object.keys(c.m2).length === 1 && c.edge === 0, c);
 }
 
-// a saved course opened again: played without the map, and guessed as the game reads it when the builder first needs it
+// a course saved before the numbers (its save is stripped of them here): played without the map, guessed when the builder first needs it
 async function play(browser, base, errors) {
   const page = await open(browser, base, NEW, errors);
-  await page.evaluate(async function () { changeHoleTo(0); setTool('SMART_BUILDER'); HoleGenerator.generate({ par: 3, seed: 3 }); await T.wait(600); window._biomeDirty = true; await saveLevel(); });
+  await page.evaluate(async function () { changeHoleTo(0); setTool('SMART_BUILDER'); HoleGenerator.generate({ par: 3, seed: 3 }); await T.wait(600); window._biomeDirty = true; SurfaceMap.pack = function () { return undefined; }; await saveLevel(); });
   await go(page, base + '/arcade.html?autorun=setup');
   await page.waitForTimeout(2500);
-  const p = await page.evaluate(function () { return { mode: window.currentMode || (typeof currentMode !== 'undefined' ? currentMode : ''), made: SurfaceMap.isMade(), waiting: SurfaceMap.isWaiting(), green: !!courseHoles[0].greenData }; });
-  check('playing a course never makes the map (no memory for it)', p.green && !p.made && p.waiting, p);
+  const p = await page.evaluate(function () { const g = courseHoles[0].greenData && T.centre(courseHoles[0].greenData); return { lie: g && localGetTerrainAt(g.x, -g.z).type, mode: window.currentMode || (typeof currentMode !== 'undefined' ? currentMode : ''), made: SurfaceMap.isMade(), waiting: SurfaceMap.isWaiting(), green: !!courseHoles[0].greenData }; });
+  check('playing a course never makes the map (no memory for it)', p.green && !p.made && p.waiting && p.lie === 'GREEN', p);
   await go(page, base + '/arcade.html?autorun=edit_build');
   const e = await page.evaluate(function () {
     const o = { waiting: SurfaceMap.isWaiting() }, t = performance.now(); SurfaceMap.ensure(); o.ms = Math.round(performance.now() - t);
@@ -264,12 +265,89 @@ async function play(browser, base, errors) {
   check('opened again and the season changed at once: the same surfaces', s.waiting && s.wrong === 0, s);
 }
 
+// saved with its numbers: the draft and the course on the server, opened on the computer and on the phone's page. The hole is the one the
+// colours got wrong: winter, with mowing stripes, and a deep rough painted brown
+async function lie(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors);
+  const built = await page.evaluate(async function () {
+    setTool('SMART_BUILDER'); changeHoleTo(0); setSeason('WINTER');
+    HoleGenerator.generate({ par: 4, seed: 7 }); await T.wait(600);
+    const h = courseHoles[0];
+    h.fairways.forEach(function (f) { f.mowPattern = 'STRIPES'; }); repaintAllTextures(h);
+    setTool('PAINT'); setSmartPaintSurface('fescue'); document.getElementById('sp-custom-color').value = '#5a3a1e'; setSmartPaintSurface('custom');
+    smartGreenPoints = T.round(-240, -240, 25); executeSmartPaint(); await T.wait(200);
+    let sent = null; ArcadeAPI.saveCourse = async function (p) { sent = JSON.stringify(p); return { success: true, share_code: 'SURFTEST' }; };
+    document.getElementById('course-name-input').value = 'Surface test'; window._bypassCapture = true;
+    await publishCourse({ isDraft: true });
+    window._biomeDirty = true; await saveLevel();
+    const t = performance.now(), s = SurfaceMap.pack(), ms = Math.round(performance.now() - t);
+    return { sum: T.sum(), sent: sent, kb: Math.round(s.length / 1024), ms: ms, jpegKb: Math.round(pCtx.canvas.toDataURL('image/jpeg', 0.8).length / 1024) };
+  });
+  const course = built.sent && JSON.parse(built.sent), map = course && JSON.parse(course.terrain_heightmap);
+  check('the course goes to the server with its numbers, small beside the picture', map && /^s1:/.test(map.surface) && built.kb < 60, { kB: built.kb, picture: built.jpegKb, ms: built.ms });
+  if (!map) return;
+  await go(page, base + '/arcade.html?autorun=edit_build'); await page.waitForTimeout(1500);
+  const again = await page.evaluate(function () { return { made: SurfaceMap.isMade(), sum: T.sum(), tone: T.tone(-240, -240) }; });
+  check('the working copy opened again: every number as it was', again.made && again.sum === built.sum && again.tone === 7, again);
+
+  // the same points on both pages: the lie on the computer (with the ball physics' own reading), the lie on the phone
+  const old = Object.assign({}, map); delete old.surface;
+  const COURSES = { SURFTEST: Object.assign({}, course, { share_code: 'SURFTEST' }), OLDTEST: Object.assign({}, course, { share_code: 'OLDTEST', terrain_heightmap: JSON.stringify(old) }) };
+  await page.context().route(/\/api\/courses\/(SURFTEST|OLDTEST)/, function (r) { r.fulfill({ contentType: 'application/json', body: JSON.stringify(COURSES[/OLDTEST/.test(r.request().url()) ? 'OLDTEST' : 'SURFTEST']) }); });
+  const points = "(function(f){const o=[];for(let x=-295;x<=295;x+=2.3)for(let y=-295;y<=295;y+=2.3)o.push(f(x,y));return o;})";
+  const computer = function () { return page.evaluate(points + "(function(x,y){const a=localGetTerrainAt(x,y).type;return a===physicsTerrainAt(x,y).type?a:'LIE AND PHYSICS DIFFER';})"); };
+  const phone = async function (code) {
+    const m = await page.context().newPage();
+    m.on('pageerror', function (e) { if (!/lucide/.test(e.message)) errors.push('phone: ' + e.message.slice(0, 200)); });
+    await m.goto(base + '/arcade_mobile.html?course=' + code, { waitUntil: 'domcontentloaded' });
+    await m.waitForFunction(function () { return !!window._terrainTypeAt && !!window.biomeDataCache; }, null, { timeout: 60000 });
+    const t = await m.evaluate(points + "(function(x,y){return window._terrainTypeAt(x,y);})"); await m.close();
+    return t;
+  };
+  const differ = function (a, b) { const p = {}; let n = 0; a.forEach(function (v, i) { if (v !== b[i]) { n++; const k = v + ' / ' + b[i]; p[k] = (p[k] || 0) + 1; } }); return { points: a.length, differ: n, pairs: p }; };
+  await go(page, base + '/arcade.html?autorun=setup&course=SURFTEST'); await page.waitForTimeout(2500);
+  const play = await page.evaluate(function () {
+    const f = courseHoles[0].flag, o = { sum: T.sum(), brown: localGetTerrainAt(-240, 240).type };
+    o.flag = localGetTerrainAt(f.x, -f.z).type; return o;
+  });
+  const a = await computer(), kinds = a.filter(function (v, i) { return a.indexOf(v) === i; });
+  check('played on the computer: every number as it was built, the brown deep rough is deep rough', play.sum === built.sum && play.brown === 'DEEP ROUGH' && play.flag === 'GREEN' && kinds.length >= 6 && kinds.indexOf('LIE AND PHYSICS DIFFER') < 0, { play: play, kinds: kinds.join(',') });
+  const m = differ(a, await phone('SURFTEST'));
+  check('the phone\'s page has the same surface at every point', m.differ === 0, m);
+
+  // the test of it all: every colour in the palette and on the ground becomes another. No lie may change, nor the grass
+  const wild = await page.evaluate(function () {
+    const grass = function () { const c = window._terrainShells._cls; let h = 0; for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c[i], 16777619); return h; };
+    window._terrainShells.setFlowers(true); rebuildRoughMask(); rebuildGreenMask();
+    const green = function () { const d = greenCtx.getImageData(0, 0, 1024, 1024).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i]) n++; return n; };
+    const o = { grass: grass(), green: green() }, img = pCtx.getImageData(0, 0, 4096, 4096), u = new Uint32Array(img.data.buffer), was = CURRENT_BIOME_CONFIG;
+    for (let i = 0; i < u.length; i++) u[i] = Math.imul(u[i] ^ (i >> 6), 2654435761) | 0xff000000;
+    Ground.recolour(img); mapTex.needsUpdate = true;
+    const cfg = Object.assign({}, was); Object.keys(cfg).filter(function (k) { return /Color$/.test(k); }).forEach(function (k, i) { cfg[k] = '#' + (0x1000000 + Math.imul(i + 3, 7654321) % 0xffffff & 0xffffff | 0x1000000).toString(16).slice(1); });
+    window.CURRENT_BIOME_CONFIG = cfg; terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data; rebuildRoughMask(); rebuildGreenMask();
+    o.grassSame = grass() === o.grass; o.greenSame = green() === o.green && o.green > 100;
+    return o;
+  });
+  const w = differ(a, await computer());
+  check('every colour replaced by another: the same lie at every point, the same grass, the same green', w.differ === 0 && wild.grassSame && wild.greenSame, { lies: w, grass: wild });
+
+  // the same course as it would have been saved before: both pages guess, and guess alike
+  await go(page, base + '/arcade.html?autorun=setup&course=OLDTEST'); await page.waitForTimeout(2500);
+  const g = await computer(), waiting = await page.evaluate(function () { return SurfaceMap.isWaiting(); }), gm = differ(g, await phone('OLDTEST')), told = differ(a, g);
+  check('a course without numbers: read from its colours, the same on both pages', waiting && gm.differ === 0, gm);
+  check('... and that reading was wrong here (what this is for)', told.differ > 50, told);
+
+  // trees keep off the fairway in winter too
+  const trees = await page.evaluate(function () { const f = T.centre(courseHoles[0].flag ? { points: [courseHoles[0].flag] } : { points: [] }); return { green: treesKeptOff(f.x, f.z), corner: treesKeptOff(-280, 280) }; });
+  check('the tree brush keeps off the green and not off the rough', trees.green === true && trees.corner === false, trees);
+}
+
 (async function () {
   const srv = await serve(), base = 'http://127.0.0.1:' + srv.address().port, errors = [];
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
   catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  const parts = { hole: hole, paint: paint, plates: plates, play: play };
+  const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie };
   try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) { console.log(k); await parts[k](browser, base, errors); } }
   catch (e) { check('the test ran to its end', false, e.message.slice(0, 400)); }
   check('no page errors', errors.length === 0, errors.slice(0, 3));

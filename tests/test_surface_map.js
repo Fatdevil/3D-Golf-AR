@@ -61,7 +61,7 @@ check('... only where it is set', M.typeAt(100, 100) === 'SAND' && M.typeAt(101,
 const edge = M.rect(4090, 4090, 20, 20); M.fill(1); M.putRect(edge, 4090, 4090, 20, 20);
 check('... over the map\'s corner', M.typeAt(4095, 4095) === 'SAND' && M.typeAt(4089, 4095) === 'ROUGH' && all.length === 4096 * 4096);
 
-// ---- 5. the guess reads the picture exactly as the lie does today ----
+// ---- 5. the guess of the whole picture is the guess of a pixel at a time ----
 const N = 160, pal = [[76, 125, 50], [224, 216, 164], [124, 181, 76], [121, 184, 79], [101, 154, 63], [49, 91, 43], [138, 207, 114], [154, 203, 103]];
 [0, 10, 24].forEach(function (noise) {
   const px = new Uint8ClampedArray(N * N * 4);
@@ -71,10 +71,45 @@ const N = 160, pal = [[76, 125, 50], [224, 216, 164], [124, 181, 76], [121, 184,
   }
   const g = M.guess(function (y, n) { return px.subarray(y * N * 4, (y + n) * N * 4); }, N, {}), map = C.createClassMap(px, null, {});
   let bad = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (g[y * N + x] !== map.codeAt(x, y)) bad++;
-  check('the guess is the lie\'s own reading, noise ' + noise, bad === 0, bad + ' pixels');
+  check('both guesses agree, noise ' + noise, bad === 0, bad + ' pixels');
 });
 
-// ---- 6. nobody paints the ground past ground-paint.js: a shape drawn on the picture alone would look right and play wrong ----
+// ---- 6. saved with the course and back ----
+const same = function (a, b) { return Buffer.compare(Buffer.from(a.buffer), Buffer.from(b.buffer)) === 0; };
+const roundTrip = function (name, make, most) {
+  M.fill(1); make(M.ensure()); const was = M.ensure().slice(), s = M.pack(); M.fill(2);
+  const ok = M.unpack(s) && same(M.ensure(), was);
+  check('saved and read back exactly: ' + name, ok && s.length < most, Math.round(s.length / 1024) + ' kB');
+  return s;
+};
+roundTrip('one surface, painted', function (d) { d.fill(9); }, 100);
+const hole = roundTrip('shapes with shades', function () {
+  for (let i = 0; i < 40; i++) { const x = rnd() * 4000, y = rnd() * 4000, r = 20 + rnd() * 200, p = []; for (let k = 0; k < 40; k++) p.push({ x: x + Math.cos(k / 40 * 6.2832) * r, y: y + Math.sin(k / 40 * 6.2832) * r }); M.fillPolygon(p, M.encode(C.TYPES[i % 12], i % 8)); }
+}, 200000);
+roundTrip('the first and the last pixel', function (d) { d[0] = 4; d[4095] = 5; d[4096] = 6; d[d.length - 1] = 7; }, 200);
+roundTrip('nothing alike', function (d) { for (let i = 0; i < d.length; i++) d[i] = i < 3e6 ? 1 + (Math.imul(i, 2654435761) >>> 24) % 255 : 3; }, 1e7);
+M.fill(M.CODE.WASTE); const one = M.pack(); M.fill(1);
+check('a plain plate is saved as one number and takes no memory when it is back', one === 's1c:3' && M.unpack(one) && !M.isMade() && M.typeAt(9, 9) === 'WASTE');
+M.fill(1);
+check('what is not a whole map changes nothing', [undefined, null, '', 'x', 42, 's1:', 's1:%%%', 's1c:0', 's1c:x', 's2:AAAA', hole.slice(0, hole.length >> 1), hole.slice(0, -8)].every(function (s) { return M.unpack(s) === false; }) && !M.isMade() && M.typeAt(5, 5) === 'ROUGH');
+
+// ---- 7. a course saved without numbers: a pixel at a time while it is played, all at once when it is built on ----
+let whole = 0; const asked = [];
+M.later(function () { whole++; return new Uint8Array(M.SIZE * M.SIZE).fill(4); }, function (x, y, quick) { asked.push(x + ',' + y + (quick ? 'q' : '')); return x < 100 ? 'GREEN' : null; });
+check('playing asks for the spots it needs only', M.typeAt(7.9, 3) === 'GREEN' && M.typeAt(8, 3, true) === 'GREEN' && asked.join(' ') === '7,3 8,3q' && whole === 0 && !M.isMade() && M.isWaiting());
+check('... all are read when a spot has no answer', M.typeAt(200, 3) === 'GREEN' && whole === 1 && M.isMade() && !M.isWaiting());
+M.later(function () { whole++; return new Uint8Array(M.SIZE * M.SIZE).fill(4); }, function () { return 'GREEN'; });
+M.fillPolygon([{ x: 0, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 9 }], 2);
+check('... or when something is painted', whole === 2 && M.typeAt(7, 1) === 'SAND' && M.typeAt(50, 50) === 'GREEN');
+
+// ---- 8. nobody reads the ground out of its colours any more, but the guess and what draws it ----
+const reads2 = [];
+fs.readdirSync(ROOT).filter(function (f) { return /\.(js|html)$/.test(f) && !/^(arcade-surface|surface-map|ground-paint)\.js$/.test(f); }).forEach(function (f) {
+  fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').forEach(function (l, i) { if (/SurfaceClassifier\s*\.|terrainBiomeData\s*\[/.test(l.replace(/\/\/.*/, ''))) reads2.push(f + ':' + (i + 1)); });
+});
+check('the game reads the numbers, not the colours (only the phone page\'s guess is left)', reads2.length === 1 && /^arcade_mobile\.html:/.test(reads2[0]), reads2.join(' '));
+
+// ---- 9. nobody paints the ground past ground-paint.js: a shape drawn on the picture alone would look right and play wrong ----
 const WRITE = /(?:\b_?arcadeP|\bp)Ctx\s*\.\s*(?!getImageData\b|canvas\b)\w+/, ALIAS = /=\s*(?:\w+\.)?(?:_arcadePCtx|pCtx)\s*(?:;|,|\|\||$)/;
 const past = [];
 fs.readdirSync(ROOT).filter(function (f) { return /\.(js|html)$/.test(f) && f !== 'ground-paint.js' && f !== 'arcade_mobile.html'; }).forEach(function (f) {

@@ -400,13 +400,8 @@
 
         _hasGreen(gxS, gzS, gxE, gzE) {
             if (this.terrainGrid >= this.greenGrid) return true;
-            let biome = window.terrainBiomeData;
-            if (!biome) return true;
-
-            let cfg = window.CURRENT_BIOME_CONFIG || {};
-            let gh = cfg.greenColor || '#8acf72', fh = cfg.foregreenColor || '#9acb67';
-            let gR = parseInt(gh.slice(1,3),16), gG = parseInt(gh.slice(3,5),16), gB = parseInt(gh.slice(5,7),16);
-            let fR = parseInt(fh.slice(1,3),16), fG = parseInt(fh.slice(3,5),16), fB = parseInt(fh.slice(5,7),16);
+            const M = window.SurfaceMap;
+            if (!M || !window.terrainBiomeData) return true;
 
             let segs = window.TERRAIN_SEGS;
             let pxS = Math.floor((gxS/segs)*4096), pxE = Math.ceil((gxE/segs)*4096);
@@ -415,10 +410,8 @@
 
             for (let pz = pzS; pz < pzE; pz += step) {
                 for (let px = pxS; px < pxE; px += step) {
-                    let idx = (pz * 4096 + px) * 4;
-                    let r = biome[idx], g = biome[idx+1], b = biome[idx+2];
-                    if ((r-gR)*(r-gR)+(g-gG)*(g-gG)+(b-gB)*(b-gB) < 500) return true;
-                    if ((r-fR)*(r-fR)+(g-fG)*(g-fG)+(b-fB)*(b-fB) < 500) return true;
+                    const t = M.typeAt(px, pz, true);
+                    if (t === 'GREEN' || t === 'FOREGREEN') return true;
                 }
             }
             return false;
