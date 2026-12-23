@@ -191,6 +191,19 @@
         return true;
     }
 
+    // The ground outlines ([[x, z], ...]) of the big figures: mountain ranges, and anything as tall as one. The surrounding forest keeps out of
+    // them (arcade-surround-veg.js) and so do the holes of the blueprint where one reaches in over the plate (hole-generator.js siteEnv).
+    // A figure whose model has not loaded has no outline yet; the 2 s timer above notices when it does
+    function obstacles() {
+        const out = [];
+        (root.placedTrees || []).forEach(function (o) {
+            if (!o || !(isRange(o.type) || heightOf(o) >= BACKDROP_MIN)) return;
+            const poly = outlineOf(o);
+            if (poly && poly.length >= 3) out.push(poly);
+        });
+        return out;
+    }
+
     // ---- fog: far figures must stay visible at dawn and dusk -------------------------------------------
     // arcade-scene-engine.js reads this when it sets the fog, so the fog ends beyond the farthest big figure.
     // Fog is measured from the camera, which can stand anywhere on the plate: use the farthest plate corner
@@ -218,11 +231,11 @@
         if (typeof root.setTimeOfDay === 'function' && root.currentTimeOfDay != null) root.setTimeOfDay(root.currentTimeOfDay);
     }
     // courses are loaded by several different paths, so look now and then instead of hooking each one
-    setInterval(function () { (root.placedTrees || []).forEach(function (o) { if (o) remember(o.type); }); refreshFog(); recheckLoaded(); }, 2000);
+    setInterval(function () { (root.placedTrees || []).forEach(function (o) { if (o) remember(o.type); }); refreshFog(); recheckLoaded(); if (root.SurroundVeg && root.SurroundVeg.figuresChanged) root.SurroundVeg.figuresChanged(); }, 2000);
 
     // ---- the picture ---------------------------------------------------------------------------------------
     // The colour a surround choice has in the scene (same lookup as updateSurroundColors)
-    const EDGE_CHOICES = ['roughColor', 'fescueColor', 'wasteColor', 'waterColor', 'oceanColor', 'horizonColor', 'skyColor'];
+    const EDGE_CHOICES = ['roughColor', 'fescueColor', 'linksColor', 'wasteColor', 'waterColor', 'oceanColor', 'horizonColor', 'skyColor', 'NONE'];
     function edgeRgb(key) {
         const biome = root.CURRENT_BIOME_CONFIG || {};
         if (key === 'NONE') key = 'skyColor';
@@ -234,7 +247,20 @@
         const n = parseInt(String(hex).replace('#', ''), 16);
         return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
-    function edgeLabel(key) { return tr('surr_opt_' + String(key).replace('Color', ''), key); }
+    function edgeLabel(key) { return tr('surr_opt_' + String(key).replace('Color', '').toLowerCase(), key); }
+    function presetName(p) { return p ? (root.getGolfLanguage && root.getGolfLanguage() === 'en' ? p.en : p.sv) : ''; }
+    // What meets the eye on a side, for the edge of the Hål map (blueprint.js) and the side buttons here: { icons, label, color }
+    function sideInfo(side) {
+        const key = (root.surroundConfig || {})[side] || 'roughColor', rgb = edgeRgb(key), names = [edgeLabel(key)];
+        const veg = root.SurroundVeg && root.SurroundVeg.vegOf ? root.SurroundVeg.vegOf(side) : 'NONE';
+        const GROUND = { oceanColor: '🌊', waterColor: '💧', horizonColor: '🌫️', skyColor: '⛅', NONE: '⛅', linksColor: '🌾', wasteColor: '🟡' };
+        const moon = root.ACTIVE_BIOME === 'MOON', TREES = { FOREST: moon ? '🪨' : '🌲', SPARSE: '🌲', PALMS: '🌴', DESERT: '🌵', CUSTOM: '🌳' };
+        const water = key === 'oceanColor' || key === 'waterColor';
+        let icons = water || key === 'skyColor' || key === 'NONE' ? GROUND[key] : (TREES[veg] || GROUND[key] || '🟩');
+        if (key === 'linksColor') icons = '🌾';
+        if (rangesOn(side).length) { icons = '🏔️' + (water ? '🌊' : ''); names.push(tr('bd_mountain', 'Berg')); }
+        return { icons: icons, label: names.join(', '), color: 'rgb(' + rgb.join(',') + ')' };
+    }
 
     // The same four-way blend the real surround uses, drawn small and stretched
     function surroundPicture() {
@@ -271,6 +297,23 @@
     }
     function minPickPx() { return 16; }
 
+    // The trees round the plate, one dot each, where they really stand (arcade-surround-veg.js spots)
+    function drawForest(ctx) {
+        const SV = root.SurroundVeg, list = SV && SV.spots ? SV.spots() : [];
+        if (!list.length) return;
+        const r = Math.max(1, mToPx(4)), C = B.C, a = String(root.ACTIVE_BIOME || '');
+        const col = a.indexOf('DESERT') === 0 ? ['#3f5a2c', '#6b8a45'] : a === 'MOON' ? ['#4b5563', '#9ca3af'] : a === 'WINTER' || a === 'SNOW' ? ['#2f4a45', '#a9c4c2'] : a === 'AUTUMN' ? ['#7a3f12', '#d18a2c'] : ['#14421f', '#3f8a45'];
+        [[0, r], [r * 0.3, r * 0.5]].forEach(function (pass, k) {
+            ctx.beginPath();
+            list.forEach(function (p) {
+                const x = cx(p[0]) - pass[0], y = cz(p[1]) - pass[0];
+                if (x < -r || y < -r || x > C + r || y > C + r) return;
+                ctx.moveTo(x + pass[1], y); ctx.arc(x, y, pass[1], 0, 7);
+            });
+            ctx.fillStyle = col[k]; ctx.fill();
+        });
+    }
+
     function draw() {
         if (!B) return;
         const ctx = B.ctx, C = B.C, half = plateHalf();
@@ -281,6 +324,7 @@
         // distance rings every 500 m
         ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1;
         [500, 1000].forEach(function (m) { ctx.beginPath(); ctx.arc(cx(0), cz(0), mToPx(m), 0, 7); ctx.stroke(); });
+        drawForest(ctx);
         // the course plate: the same topographic picture and course-guide holes as the blueprint map (course-map.js)
         const CM = root.CourseMap, P = { x: cx, z: cz, m: mToPx(1) };
         ctx.drawImage(B.plate, cx(-half), cz(-half), mToPx(half * 2), mToPx(half * 2));
@@ -292,6 +336,9 @@
         mapObjects().forEach(function (o) {
             const big = heightOf(o) >= BACKDROP_MIN, sel = o === B.sel, poly = outlineOf(o);
             const rr = Math.max(heightOf(o) >= SHELF_MIN ? 5 : 3, mToPx(radiusOf(o))), over = big && coversPlate(o);
+            const hill = isRange(o.type) || (big && String((reg(o.type) || {}).subcat || '').toUpperCase() === 'MOUNTAINS');
+            if (poly && hill && CM && CM.drawMountains) CM.drawMountains(ctx, P, poly, { over: over, sel: sel, mesa: /mesa/.test(o.type), snow: !/mesa|highland/.test(o.type) });
+            else {
             ctx.beginPath();
             if (poly) poly.forEach(function (p, i) { if (i) ctx.lineTo(cx(p[0]), cz(p[1])); else ctx.moveTo(cx(p[0]), cz(p[1])); });
             else ctx.arc(cx(o.x), cz(o.z), rr, 0, 7);
@@ -300,13 +347,17 @@
             ctx.lineWidth = sel ? 3 : 1.2; ctx.strokeStyle = sel ? '#facc15' : (over ? '#ef4444' : 'rgba(15,23,42,0.8)');
             if (!poly) ctx.setLineDash([4, 3]);
             ctx.stroke(); ctx.setLineDash([]);
+            }
             // a figure too small to see as an outline still gets a dot to grab
             if (poly && mToPx(radiusOf(o)) < 5) { ctx.beginPath(); ctx.arc(cx(o.x), cz(o.z), 4, 0, 7); ctx.fillStyle = 'rgba(56,189,248,0.9)'; ctx.fill(); }
-            // a notch shows which way the figure faces
-            if (sel || big) {
-                const a = -(o.rot || 0), nr = Math.max(4, mToPx(radiusOf(o)));
-                ctx.beginPath(); ctx.moveTo(cx(o.x), cz(o.z)); ctx.lineTo(cx(o.x) + Math.cos(a) * nr, cz(o.z) + Math.sin(a) * nr);
-                ctx.strokeStyle = 'rgba(15,23,42,0.7)'; ctx.lineWidth = 1.5; ctx.stroke();
+            // an arrow shows which way the figure faces (its front, local +z, turned by rot): a range's painted side should look at the plate
+            if (sel || (big && !hill)) {
+                const dx = Math.sin(o.rot || 0), dz = Math.cos(o.rot || 0), fp = footprintOf(o.type);
+                const front = fp ? mToPx(fp.d * (o.scale || 1) / 2) : 0, tip = front + 16;
+                const x1 = cx(o.x) + dx * tip, y1 = cz(o.z) + dz * tip;
+                ctx.beginPath(); ctx.moveTo(cx(o.x) + dx * front, cz(o.z) + dz * front); ctx.lineTo(x1, y1);
+                ctx.moveTo(x1 - dx * 6 - dz * 4, y1 - dz * 6 + dx * 4); ctx.lineTo(x1, y1); ctx.lineTo(x1 - dx * 6 + dz * 4, y1 - dz * 6 - dx * 4);
+                ctx.strokeStyle = sel ? '#facc15' : 'rgba(15,23,42,0.8)'; ctx.lineWidth = 2; ctx.stroke();
             }
             if (sel) {
                 const d = reg(o.type), fp = footprintOf(o.type), sc = o.scale || 1;
@@ -397,7 +448,7 @@
             if (a.def.thumbnail) pic.style.backgroundImage = 'url("' + String(a.def.thumbnail).replace(/"/g, '%22') + '")'; else pic.textContent = a.def.icon || '🏔️';
             const nm = document.createElement('div');
             nm.style.cssText = 'margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-            nm.textContent = a.def.name || a.type;
+            nm.textContent = isRange(a.type) ? rangeName(a.def) : (a.def.name || a.type);
             const hh = document.createElement('div');
             hh.style.cssText = 'color:#94a3b8;';
             hh.textContent = Math.round(a.h) + ' m';
@@ -413,13 +464,43 @@
     function refresh() {
         if (!B) return;
         refreshEdges();
+        buildPresets();
+        B.dom.own.style.display = B.edge ? 'none' : 'flex';
         buildShelf();
         const has = !!B.sel;
         [B.dom.bigger, B.dom.smaller, B.dom.higher, B.dom.lower, B.dom.turnL, B.dom.turnR, B.dom.del].forEach(function (b) { enable(b, has); });
+        const h = root.undoHistoryInfo ? root.undoHistoryInfo() : { undo: 1, redo: 1 };
+        enable(B.dom.undo, h.undo > 0); enable(B.dom.redo, h.redo > 0);
         enable(B.dom.ring, !!(B.shelfType || (B.sel && B.sel.type)));
         B.dom.big.style.background = B.showAll ? '#1e293b' : '#38bdf8'; B.dom.big.style.color = B.showAll ? '#e2e8f0' : '#0f172a';
         B.dom.all.style.background = B.showAll ? '#38bdf8' : '#1e293b'; B.dom.all.style.color = B.showAll ? '#0f172a' : '#e2e8f0';
         draw();
+    }
+    // ---- the ready-made surroundings (surround-presets.js): the same cards as on the new-course page ----
+    // Hidden on a plate made from the real map, whose surroundings are painted from it (arcade-landcover.js)
+    function buildPresets() {
+        const box = B.dom.presets, SP = root.SurroundPresets, on = !!SP && !(root.LandCover && root.LandCover.active && root.LandCover.active());
+        B.dom.presetBox.style.display = on && !B.edge ? 'flex' : 'none';
+        if (!on) return;
+        const set = (root.surroundConfig || {}).set, busy = !!B.loading;
+        const sig = [set, B.loading, root.ACTIVE_BIOME, root.getGolfLanguage ? root.getGolfLanguage() : ''].join();
+        if (box.dataset.sig === sig) return;
+        box.dataset.sig = sig;
+        box.textContent = '';
+        SP.forWorld(SP.worldOf(root.ACTIVE_BIOME)).forEach(function (p) {
+            const b = document.createElement('button'), sel = p.id === set, en = root.getGolfLanguage && root.getGolfLanguage() === 'en';
+            b.type = 'button';
+            b.dataset.preset = p.id;
+            b.title = en ? p.subEn : p.subSv;
+            b.setAttribute('aria-pressed', sel ? 'true' : 'false');
+            b.style.cssText = 'min-height:48px; padding:4px 6px; border-radius:10px; font-size:13px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; color:#f1f5f9; border:2px solid ' + (sel ? '#22c55e' : '#334155') + '; background:' + (sel ? '#14532d' : '#1e293b') + ';' + (busy && B.loading !== p.id ? ' opacity:0.5;' : '');
+            b.disabled = busy;
+            const ic = document.createElement('span'); ic.textContent = B.loading === p.id ? '⏳' : p.icon; ic.style.fontSize = '18px';
+            const nm = document.createElement('span'); nm.textContent = presetName(p);
+            b.appendChild(ic); b.appendChild(nm);
+            b.onclick = function () { say(tr('bd_set_loading', '⏳ Bygger {s}…').replace('{s}', presetName(p))); applyPreset(p.id); };
+            box.appendChild(b);
+        });
     }
     function say(text) { B.dom.status.textContent = text; }
 
@@ -436,32 +517,59 @@
             chip.style.background = 'rgb(' + c.map(Math.round).join(',') + ')';
             chip.style.borderColor = on ? '#facc15' : 'rgba(15,23,42,0.85)';
             chip.style.boxShadow = on ? '0 0 0 2px #facc15' : 'none';
-            chip.textContent = sideName(side) + ' ' + emojiOf(cfg[side]);
+            const inf = sideInfo(side);
+            chip.textContent = sideName(side) + ' ' + inf.icons;
+            chip.setAttribute('aria-label', tr({ N: 'env_surround_north', E: 'env_surround_east', S: 'env_surround_south', W: 'env_surround_west' }[side], side) + ': ' + inf.label);
+            chip.setAttribute('aria-expanded', on ? 'true' : 'false');
         });
         const box = B.dom.choices;
         box.style.display = B.edge ? 'flex' : 'none';
         box.textContent = '';
         if (!B.edge) return;
-        EDGE_CHOICES.forEach(function (key) {
+        // everything about the side in one place: its ground, what grows there and the mountain behind
+        const side = B.edge, group = function (title) {
+            const g = document.createElement('div'), t = document.createElement('div'), row = document.createElement('div');
+            g.style.cssText = 'width:100%;';
+            t.textContent = title; t.style.cssText = 'color:#94a3b8; font-size:12px; font-weight:bold; margin-bottom:4px;';
+            row.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px;';
+            g.appendChild(t); g.appendChild(row); box.appendChild(g);
+            return row;
+        };
+        const choice = function (row, kind, val, text, on, fn, rgb) {
+            const bg = rgb ? 'rgb(' + rgb.map(Math.round).join(',') + ')' : null, light = !!rgb && rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 170;
             const b = document.createElement('button');
-            b.type = 'button';
-            const on = cfg[B.edge] === key, c = edgeRgb(key);
-            b.textContent = edgeLabel(key);
-            b.style.cssText = 'flex:1 1 30%; min-height:36px; padding:0 6px; border-radius:10px; font-size:12px; font-weight:bold; cursor:pointer; color:#f8fafc; text-shadow:0 1px 2px rgba(0,0,0,0.9); border:2px solid ' + (on ? '#facc15' : 'rgba(15,23,42,0.85)') + '; background:rgb(' + c.map(Math.round).join(',') + ');';
-            b.onclick = function () { setEdge(B.edge, key); };
-            box.appendChild(b);
+            b.type = 'button'; b.dataset.kind = kind; b.dataset.val = val || 'NONE'; b.textContent = text;
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!B.loading;
+            b.style.cssText = 'flex:1 1 30%; min-height:40px; padding:2px 6px; border-radius:10px; font-size:12px; font-weight:bold; cursor:pointer; ' + (light ? 'color:#0f172a;' : 'color:#f8fafc; text-shadow:0 1px 2px rgba(0,0,0,0.9);') + ' border:2px solid ' + (on ? '#facc15' : 'rgba(148,163,184,0.25)') + '; background:' + (bg || '#1e293b') + ';';
+            b.onclick = fn;
+            row.appendChild(b);
+        };
+        const top = document.createElement('div'), back = btn('← ' + tr('bd_side_back', 'Hela omgivningen'), function () { B.edge = null; refresh(); }, 'min-height:40px; font-size:13px;'), nm = document.createElement('b');
+        top.style.cssText = 'width:100%; display:flex; align-items:center; gap:10px; color:#f1f5f9;';
+        nm.textContent = tr({ N: 'env_surround_north', E: 'env_surround_east', S: 'env_surround_south', W: 'env_surround_west' }[side], side);
+        top.appendChild(back); top.appendChild(nm); box.appendChild(top);
+        const gr = group(tr('bd_side_ground', 'Mark'));
+        EDGE_CHOICES.forEach(function (key) { choice(gr, 'ground', key, edgeLabel(key), cfg[side] === key, function () { setEdge(side, key); }, edgeRgb(key)); });
+        // the same choices as the select in the panel (its words are translated already)
+        const SV = root.SurroundVeg, sel = document.getElementById('veg-' + side);
+        if (SV && SV.setSide && sel) {
+            const vr = group(tr('bd_side_veg', 'Skog')), now = SV.config().sides[side] || 'AUTO';
+            Array.prototype.forEach.call(sel.options, function (o) { choice(vr, 'veg', o.value, o.textContent, o.value === now, function () { SV.setSide(side, o.value); refresh(); }); });
+        }
+        const mr = group(tr('bd_side_range', 'Berg')), here = rangesOn(side)[0], types = Object.keys(root.ASSET_REGISTRY || {}).filter(function (t) { return isRange(t) && fitsHere(reg(t)); });
+        choice(mr, 'range', '', '❌ ' + tr('bd_none', 'Inget'), !here, function () { setSideRange(side, null); });
+        types.forEach(function (t) {
+            const d = reg(t);
+            choice(mr, 'range', t, (B.loading === 'range:' + t ? '⏳ ' : (d.icon || '🏔️') + ' ') + rangeName(d), !!here && here.type === t, function () { setSideRange(side, t); });
         });
     }
+    // "Bergskedja: Alperna (målad)" is the library's name; the choice under the heading Berg only needs "Alperna"
+    function rangeName(d) { return String(d.name || '').replace(/^[^:]*:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '') || tr('bd_mountain', 'Berg'); }
     function setEdge(side, key) {
-        const sel = document.getElementById('surr-' + side);
-        if (!sel || typeof root.updateSurroundColors !== 'function') return;
-        undoPoint();
-        sel.value = key;
-        root._surroundTouched = true;   // the next-step guide counts the surroundings as started
-        root._editRev = (root._editRev || 0) + 1;   // the next-step guide: an edit, not a restore
-        root.updateSurroundColors();   // reads the four selects, saves on every hole of the plate and recolours the scene
+        if (typeof root.surroundSideChanged !== 'function') return;
+        root.surroundSideChanged(side, key);   // one undo step; saved on every hole of the plate, and the scene recoloured (arcade.html)
         B.surround = surroundPicture();
-        refreshEdges();
         refresh();
     }
 
@@ -475,6 +583,7 @@
     function persist() {
         clearTimeout(saveTimer);
         root._editRev = (root._editRev || 0) + 1;   // the change counts now, not when it is saved: a publish may come between
+        if (root.SurroundVeg && root.SurroundVeg.figuresChanged) root.SurroundVeg.figuresChanged();   // the forest makes room for a mountain (and closes after one)
         saveTimer = setTimeout(function () { if (typeof root.saveLevel === 'function') root.saveLevel(false, true); refreshFog(); }, 400);
     }
     function groundAt(x, z) {
@@ -548,36 +657,115 @@
         }
         return create(type, ux * hi, uz * hi, sc, rot, true);
     }
-    // Ranges round a new course (arcade-load.js, the "Mountains" mood): sides = { N: type, E: type, ... } (a side left out gets none).
-    // Each model is loaded first (its outline decides how far out it stands); a type that does not load within a minute is skipped.
-    // Saved once all are out. done(list of placed figures) is called at the end.
-    function surroundWithRanges(sides, done) {
-        const K = { E: 0, S: 1, W: 2, N: 3 }, jobs = Object.keys(sides || {}).filter(function (k) { return K[k] !== undefined && reg(sides[k]); });
-        const placed = [];
-        let t0 = Date.now();
-        jobs.forEach(function (k) { footprintOf(sides[k]); });   // start every download now, not when its side comes up
-        (function next() {
-            if (!jobs.length) {
-                const types = {};
-                placed.forEach(function (o) { types[o.type] = 1; });
-                Object.keys(types).forEach(rebuild);
-                refreshFog();
-                if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
-                if (done) done(placed);
-                return;
-            }
-            const side = jobs[0], type = sides[side], fp = footprintOf(type);
-            if (!fp) {
-                if (Date.now() - t0 > CHECK_WAIT_MS) { jobs.shift(); t0 = Date.now(); }   // never loaded: leave the side without, next model gets its own wait
-                setTimeout(next, 400);
-                return;
-            }
-            jobs.shift();
-            t0 = Date.now();
-            placed.push(placeRange(type, fp, K[side]));
-            next();
+    // ---- waiting for models ----
+    // Only the last request of its kind counts. set: the whole surrounding (a new course's, or a ready-made one tapped on the map); side: the
+    // mountain of one side. Another surrounding, or the course being cleared, drops both; a side only takes its own place out of a
+    // surrounding still on its way (coming)
+    const jobs = { set: 0, side: 0 };
+    let coming = null;                  // the ranges a new course is still waiting for: { N: type, ... }
+    function cancelJobs() { jobs.set++; jobs.side++; coming = null; if (B) B.loading = null; }
+    // Calls done(ready types as { type: true }) when every type's model has loaded (its outline decides how far out a figure stands), or
+    // after a minute without the ones that did not
+    function whenLoaded(kind, types, done) {
+        const mine = ++jobs[kind], t0 = Date.now();
+        (function look() {
+            if (mine !== jobs[kind]) return;
+            const ready = {};
+            types.forEach(function (t) { if (footprintOf(t)) ready[t] = true; });
+            if (types.every(function (t) { return ready[t]; }) || Date.now() - t0 > CHECK_WAIT_MS) { done(ready); return; }
+            setTimeout(look, 300);
         })();
     }
+    const RANGE_ANGLE = { E: 0, S: 1, W: 2, N: 3 };
+    function putRanges(sides, ready) {
+        const placed = [], types = {};
+        SIDES.forEach(function (k) {
+            const type = sides && sides[k];
+            if (!type || !reg(type) || !ready[type]) return;
+            placed.push(placeRange(type, footprintOf(type), RANGE_ANGLE[k]));
+            types[type] = 1;
+        });
+        Object.keys(types).forEach(rebuild);
+        return placed;
+    }
+    // The ranges standing round the plate: on one side, or all of them
+    function sideOf(o) { return root.SurroundVeg && root.SurroundVeg.sideAt ? root.SurroundVeg.sideAt(o.x, o.z) : null; }
+    function rangesOn(side) { return (root.placedTrees || []).filter(function (o) { return o && isRange(o.type) && outsidePlate(o) && (!side || sideOf(o) === side); }); }
+    function takeAway(list) {
+        const types = {};
+        list.forEach(function (o) { const i = root.placedTrees.indexOf(o); if (i >= 0) { root.placedTrees.splice(i, 1); types[o.type] = 1; } });
+        Object.keys(types).forEach(rebuild);
+        return list.length;
+    }
+    // Ranges round a new course (arcade-load.js, the surrounding picked for it): sides = { N: type, E: type, ... } (a side left out gets none).
+    // They belong to how the course starts: no undo step, and the steps taken while the models loaded get them too. done(placed) at the end.
+    function surroundWithRanges(sides, done) {
+        const types = SIDES.map(function (k) { return sides && sides[k]; }).filter(function (t, i, all) { return t && reg(t) && all.indexOf(t) === i; });
+        cancelJobs();
+        coming = Object.assign({}, sides);
+        const old = rangesOn(null);   // a plate from Admin may bring mountains of its own: the surrounding picked for it replaces them
+        whenLoaded('set', types, function (ready) {
+            takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0; }));
+            const placed = putRanges(coming, ready);
+            coming = null;
+            if (placed.length && typeof root.addTreesToHistory === 'function') root.addTreesToHistory(placed);
+            refreshFog();
+            if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
+            if (B) refresh();
+            if (done) done(placed);
+        });
+    }
+    // A ready-made surrounding (surround-presets.js) on the course: the four sides, what grows there and the mountains, in place of the ones
+    // before, as one undo step. Nothing changes until the models are here, so the step is never taken half-way. Figures of the builder's
+    // own (boats, houses, single peaks) stay. done(true / false)
+    function applyPreset(id, done) {
+        const SP = root.SurroundPresets, plan = SP && SP.plan(id, {});
+        if (!plan) { if (done) done(false); return; }
+        const types = SIDES.map(function (k) { return plan.ranges[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
+        cancelJobs();
+        if (B) { B.loading = id; refresh(); }
+        whenLoaded('set', types, function (ready) {
+            if (B) B.loading = null;
+            undoPoint();
+            root.setSurround(plan.sides, id);
+            if (root.SurroundVeg) root.SurroundVeg.setSides(plan.veg);
+            root._surroundTouched = true;
+            takeAway(rangesOn(null));
+            putRanges(plan.ranges, ready);
+            persist();
+            const missing = types.filter(function (t) { return !ready[t]; }).length, nm = presetName(SP.get(id));
+            const msg = missing ? tr('bd_set_partly', '⚠️ {s} är på plats, men bergen gick inte att ladda. Tryck igen för att försöka på nytt.') : tr('bd_set_done', '✓ {s} är på plats. Ångra tar tillbaka det som var.');
+            if (B) { dropStaleSelection(); B.surround = surroundPicture(); say(msg.replace('{s}', nm)); refresh(); }
+            else toast(msg.replace('{s}', nm), missing ? '#f59e0b' : '#4ade80');
+            if (done) done(!missing);
+        });
+    }
+    // The mountain on one side: `type` in place of whatever range stands there, or none (null). One undo step
+    function setSideRange(side, type, done) {
+        if (B) { B.loading = type ? 'range:' + type : null; refresh(); }
+        if (coming) delete coming[side];
+        whenLoaded('side', type ? [type] : [], function (ready) {
+            if (B) B.loading = null;
+            if (type && !ready[type]) { if (B) { say(tr('bd_load_failed', '⚠️ Figuren gick inte att ladda. Försök igen.')); refresh(); } if (done) done(false); return; }
+            undoPoint();
+            takeAway(rangesOn(side));
+            if (type) { const s = {}; s[side] = type; putRanges(s, ready); }
+            root.surroundConfig.set = 'custom';
+            root._surroundTouched = true;
+            if (typeof root.updateSurroundColors === 'function') root.updateSurroundColors();   // keeps the setting on the holes
+            persist();
+            if (B) { dropStaleSelection(); refresh(); }
+            if (done) done(true);
+        });
+    }
+    // How much there is to look at on each side (0-3): mountains, then the sea or the hazy horizon. startSide: where hole 1 starts from
+    function viewOf() {
+        const c = root.surroundConfig || {}, v = {};
+        SIDES.forEach(function (s) { v[s] = (c[s] === 'oceanColor' || c[s] === 'horizonColor' || c[s] === 'waterColor') ? 1 : 0; });
+        rangesOn(null).forEach(function (o) { const s = sideOf(o); if (s) v[s] = 3; });
+        return v;
+    }
+    function startSide() { return root.SurroundPresets ? root.SurroundPresets.startSide(viewOf()) : null; }
 
     // Place figures evenly around the plate with open ground between plate and figure
     // `job` is only passed by ring's own retries: it pins the figure that was asked for, and B.ringJob lets one request wait at a time
@@ -606,6 +794,10 @@
         // distance from the plate square (not from its centre) to a point at distance t along the direction (ux, uz)
         function gapAt(t, ux, uz) { return Math.hypot(Math.max(0, Math.abs(ux * t) - half), Math.max(0, Math.abs(uz * t) - half)); }
         const placed = [];
+        // laid out in place of the ones already round the plate: every range for a range, else the figures of this kind (a second tap used
+        // to put a new ring on top of the first)
+        if (isRange(type)) coming = coming ? {} : null;   // nor the ones a new course still waits for
+        const before = takeAway(isRange(type) ? rangesOn(null) : root.placedTrees.filter(function (o) { return o && o.type === type && outsidePlate(o); }));
         if (isRange(type) && fp) {
             // ranges: one on each side (N, E, S, W), facing the plate, their foot just beyond the forest; a range is 1.5 km and more long,
             // so four of them close the horizon (eight would pile into each other)
@@ -628,7 +820,9 @@
         if (!fp) placed.forEach(function (o) { warnIfCovering(o); });   // laid out from a guess: check again once the real outline exists
         B.sel = null;
         persist();
-        say(tr('bd_ring_done', '{n} figurer utlagda runt banan. Flytta dem som du vill.').replace('{n}', placed.length));
+        if (isRange(type) && root.surroundConfig) root.surroundConfig.set = 'custom';
+        say((before ? tr('bd_ring_replaced', '{n} figurer utlagda runt banan i stället för de {m} som stod där.').replace('{m}', before)
+            : tr('bd_ring_done', '{n} figurer utlagda runt banan. Flytta dem som du vill.')).replace('{n}', placed.length));
         refresh();
     }
 
@@ -760,6 +954,14 @@
         refresh();
     }
 
+    function history_(redo) {
+        const fn = redo ? root.performRedo : root.performUndo;
+        if (B.loading) cancelJobs();   // a surrounding tapped and still loading its mountains is given up: it would land on top of what was taken back
+        if (typeof fn === 'function') fn();
+        setTimeout(resnap, 500);
+        refresh();
+    }
+
     // ---- open / close --------------------------------------------------------------------------------------
     function btn(label, onclick, extra) {
         const b = document.createElement('button');
@@ -772,40 +974,43 @@
         const el = B.dom.overlay;
         window.removeEventListener('keydown', B.keyHandler, true);
         cancelAnimationFrame(B.raf); clearInterval(B.timer);
+        if (B.shell) B.shell.destroy();
         B = null;
         el.remove();
         root._pause3D = false;
         refreshFog();
     }
     function open() {
-        if (!root.PlacedObjects || !root.ASSET_REGISTRY) return;
+        if (!root.PlacedObjects || !root.ASSET_REGISTRY || !root.CourseMap) return;
         if (B) close();
         if (root.HoleBlueprint && root.HoleBlueprint.close) root.HoleBlueprint.close(false, true, true);   // a plan on the map is kept
-        const C = Math.max(240, Math.floor(Math.min(window.innerWidth - 16, window.innerHeight - 330, 760)));
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-        const overlay = document.createElement('div');
-        overlay.id = 'bd-overlay';
-        overlay.style.cssText = 'position:fixed; inset:0; z-index:100000; background:#020617; display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px; box-sizing:border-box; overflow-y:auto; touch-action:pan-y; user-select:none; -webkit-user-select:none;';
+        // the window (course-map.js shell): the map and Klar always on screen, the choices in a panel under or beside the map
+        const canvas = document.createElement('canvas');
+        const shell = root.CourseMap.shell({ id: 'bd-overlay', canvas: canvas, cursor: 'crosshair', onResize: function (c, d) { if (B) { B.C = c; B.dpr = d; if (B.zoom) B.zoom.resize(c); } } });
+        const C = shell.C, dpr = shell.dpr, overlay = shell.overlay, wrap = shell.wrap;
         const head = document.createElement('div');
-        head.style.cssText = 'margin-top:auto; width:' + C + 'px; display:flex; align-items:center; justify-content:space-between; gap:8px; color:#f1f5f9;';
+        head.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; color:#f1f5f9;';
         // the tabs that join this map with the blueprint map (course-map.js); the help gets a row of its own below
-        const tabs = root.CourseMap ? root.CourseMap.mapTabs('surround') : null;
-        if (tabs) head.appendChild(tabs);
-        else head.innerHTML = '<b style="font-size:16px;">🏔️ ' + tr('bd_title', 'Bakgrund') + '</b>';
+        const tabs = root.CourseMap.mapTabs('surround');
+        head.appendChild(tabs);
         const status = document.createElement('div');
-        status.style.cssText = 'width:' + C + 'px; text-align:left; font-size:12px; color:#94a3b8; line-height:1.35;';
-        status.textContent = tr('bd_help', 'Välj en figur nedan och tryck på kartan utanför banan för att lägga den där. Dra i en figur för att flytta den.');
+        // two lines, always the same height: the map does not move when the message changes
+        status.style.cssText = 'height:32px; overflow:hidden; text-align:left; font-size:12px; color:#94a3b8; line-height:16px;';
+        status.setAttribute('role', 'status');
+        status.textContent = tr('bd_help', 'Välj en omgivning, eller tryck på N, Ö, S eller V på kartan för att ändra en sida.');
         const x = btn('✕', close, 'min-width:44px; min-height:44px;');
+        x.setAttribute('aria-label', tr('bd_done', 'Klar'));
         head.appendChild(x);
 
-        const canvas = document.createElement('canvas');
-        canvas.width = C * dpr; canvas.height = C * dpr;
-        // arcade.css pins every <canvas> to the viewport with !important, so this one must override it
-        canvas.style.cssText = 'position:relative !important; top:auto !important; left:auto !important; width:' + C + 'px !important; height:' + C + 'px !important; flex:none; border-radius:12px; border:2px solid #334155; touch-action:none; cursor:crosshair; background:#0f172a !important;';
+        const heading = function (text) { const h = document.createElement('div'); h.textContent = text; h.style.cssText = 'color:#94a3b8; font-size:12px; font-weight:bold;'; return h; };
+        const presetBox = document.createElement('div');
+        presetBox.style.cssText = 'display:flex; flex-direction:column; gap:4px;';
+        const presets = document.createElement('div');
+        presets.style.cssText = 'display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;';
+        presetBox.appendChild(heading(tr('bd_sets', 'Färdiga omgivningar'))); presetBox.appendChild(presets);
 
         const filters = document.createElement('div');
-        filters.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; align-items:center;';
+        filters.style.cssText = 'display:flex; gap:6px; align-items:center;';
         const bigBtn = btn(tr('bd_big', 'Stora'), function () { B.showAll = false; refresh(); }, 'min-height:32px; font-size:12px;');
         const allBtn = btn(tr('bd_all', 'Alla'), function () { B.showAll = true; refresh(); }, 'min-height:32px; font-size:12px;');
         filters.appendChild(bigBtn); filters.appendChild(allBtn);
@@ -813,10 +1018,10 @@
         filters.appendChild(ring_);
 
         const shelf = document.createElement('div');
-        shelf.style.cssText = 'width:' + C + 'px; display:flex; gap:6px; overflow-x:auto; padding:2px 0 4px; flex:none; touch-action:pan-x;';
+        shelf.style.cssText = 'display:flex; gap:6px; overflow-x:auto; padding:2px 0 4px; flex:none; touch-action:pan-x;';
 
         const row = document.createElement('div');
-        row.style.cssText = 'width:' + C + 'px; display:flex; gap:4px; align-items:center; justify-content:center;';
+        row.style.cssText = 'display:flex; gap:4px; align-items:center; justify-content:center;';
         const smaller = btn('➖', function () { change(function (o) { o.scale = Math.max(0.1, (o.scale || 1) / 1.18); }); });
         const bigger = btn('➕', function () { change(function (o) { o.scale = Math.min(8, (o.scale || 1) * 1.18); }); });
         const turnL = btn('⟲', function () { change(function (o) { o.rot = (o.rot || 0) - Math.PI / 12; }); });
@@ -829,27 +1034,34 @@
         lower.title = tr('bd_lower', 'Sänk ner i marken'); higher.title = tr('bd_higher', 'Höj');
         del.title = tr('bd_delete', 'Ta bort figuren');
         [smaller, bigger, turnL, turnR, lower, higher, del].forEach(function (b) { row.appendChild(b); });
-        const done = btn('✓ ' + tr('bd_done', 'Klar'), close, 'margin-bottom:auto; flex:none; width:' + C + 'px; background:linear-gradient(90deg,#16a34a,#22c55e); color:#fff; font-size:16px; min-height:48px;');
-        const wrap = document.createElement('div');
-        wrap.style.cssText = 'position:relative; width:' + C + 'px; height:' + C + 'px; flex:none;';
-        wrap.appendChild(canvas);
+        // a wrong tap is taken back here: Ctrl+Z needs a keyboard
+        const undo = btn('↶', function () { history_(false); }, 'min-width:52px; min-height:48px; font-size:18px;'), redo = btn('↷', function () { history_(true); }, 'min-width:52px; min-height:48px; font-size:18px;');
+        undo.dataset.role = 'undo'; redo.dataset.role = 'redo';
+        undo.title = tr('bd_undo', 'Ångra'); redo.title = tr('bd_redo', 'Gör om');
+        undo.setAttribute('aria-label', undo.title); redo.setAttribute('aria-label', redo.title);
+        const done = btn('✓ ' + tr('bd_done', 'Klar'), close, 'flex:1; background:linear-gradient(90deg,#16a34a,#22c55e); color:#fff; font-size:16px; min-height:48px;');
         // zoom and pan (course-map.js): pinch / two fingers, the wheel, and +, - and show-all buttons in the corner
-        const zoom = root.CourseMap ? root.CourseMap.makeZoom({ half: VIEW, C: C, max: 8, onChange: function () { if (B) { if (B.dom.zoomUi) B.dom.zoomUi.sync(); draw(); } } }) : null;
-        const zoomUi = zoom ? root.CourseMap.zoomButtons(wrap, zoom) : null;
+        const zoom = root.CourseMap.makeZoom({ half: VIEW, C: C, max: 8, onChange: function () { if (B) { if (B.dom.zoomUi) B.dom.zoomUi.sync(); draw(); } } });
+        const zoomUi = root.CourseMap.zoomButtons(wrap, zoom);
         if (zoomUi) { zoomUi.el.style.left = '10px'; zoomUi.el.style.top = '10px'; }
         const edgeChips = {};
         const pos = { N: 'top:8px; left:50%; transform:translateX(-50%);', S: 'bottom:8px; left:50%; transform:translateX(-50%);', W: 'left:8px; top:50%; transform:translateY(-50%);', E: 'right:8px; top:50%; transform:translateY(-50%);' };
         SIDES.forEach(function (side) {
             const chip = document.createElement('button');
             chip.type = 'button';
-            chip.style.cssText = 'position:absolute; ' + pos[side] + ' min-width:52px; min-height:34px; padding:0 8px; border-radius:17px; font-size:13px; font-weight:bold; color:#f8fafc; text-shadow:0 1px 2px rgba(0,0,0,0.9); border:2px solid rgba(15,23,42,0.85); cursor:pointer;';
-            chip.onclick = function () { B.edge = B.edge === side ? null : side; B.sel = null; B.shelfType = null; refreshEdges(); refresh(); };
+            chip.style.cssText = 'position:absolute; ' + pos[side] + ' min-width:52px; min-height:40px; padding:0 9px; border-radius:20px; white-space:nowrap; font-size:13px; font-weight:bold; color:#f8fafc; text-shadow:0 1px 2px rgba(0,0,0,0.9); border:2px solid rgba(15,23,42,0.85); cursor:pointer;';
+            chip.onclick = function () { B.edge = B.edge === side ? null : side; B.sel = null; B.shelfType = null; refresh(); shell.panel.scrollTop = 0; };
             wrap.appendChild(chip);
             edgeChips[side] = chip;
         });
         const choices = document.createElement('div');
-        choices.style.cssText = 'width:' + C + 'px; display:none; flex-wrap:wrap; gap:6px; flex:none;';
-        [head, status, wrap, choices, filters, shelf, row, done].forEach(function (el) { overlay.appendChild(el); });
+        choices.style.cssText = 'display:none; flex-wrap:wrap; gap:6px; flex:none;';
+        const own = document.createElement('div');   // the builder's own figures: boats, houses, single mountains
+        own.style.cssText = 'display:flex; flex-direction:column; gap:6px; min-width:0;';
+        [heading(tr('bd_own', 'Egna figurer: välj en och tryck på kartan')), filters, shelf, row].forEach(function (el) { own.appendChild(el); });
+        [head, status].forEach(function (el) { shell.top.appendChild(el); });
+        [presetBox, choices, own].forEach(function (el) { shell.panel.appendChild(el); });
+        [undo, redo, done].forEach(function (el) { shell.foot.appendChild(el); });
         // the map covers the whole screen: the 3D scene behind it stops drawing (like the blueprint map)
         root._pause3D = true;
         document.body.appendChild(overlay);
@@ -861,7 +1073,8 @@
         if (Array.isArray(others)) others = { points: others, polygons: [] };
         B = {
             zoom: zoom,
-            dom: { zoomUi: zoomUi, tabs: tabs, edge: edgeChips, choices: choices, overlay: overlay, status: status, shelf: shelf, big: bigBtn, all: allBtn, ring: ring_, bigger: bigger, smaller: smaller, higher: higher, lower: lower, turnL: turnL, turnR: turnR, del: del },
+            shell: shell, loading: null,
+            dom: { presetBox: presetBox, presets: presets, own: own, undo: undo, redo: redo, zoomUi: zoomUi, tabs: tabs, edge: edgeChips, choices: choices, overlay: overlay, status: status, shelf: shelf, big: bigBtn, all: allBtn, ring: ring_, bigger: bigger, smaller: smaller, higher: higher, lower: lower, turnL: turnL, turnR: turnR, del: del },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, sel: null, shelfType: null, edge: null, showAll: false, anyBiome: false, drag: null, raf: 0, others: others
         };
         B.surround = surroundPicture();
@@ -873,9 +1086,7 @@
                 // undo / redo run here so the map can take a fresh picture of the course afterwards
                 if (e.code === 'KeyZ' || e.code === 'KeyY') {
                     e.preventDefault(); e.stopImmediatePropagation();
-                    const redo = e.code === 'KeyY' || e.shiftKey, fn = redo ? root.performRedo : root.performUndo;
-                    if (typeof fn === 'function') fn();
-                    setTimeout(resnap, 500);
+                    history_(e.code === 'KeyY' || e.shiftKey);
                 }
                 return;
             }
@@ -894,5 +1105,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { applyPreset: applyPreset, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);

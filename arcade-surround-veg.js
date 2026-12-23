@@ -3,7 +3,7 @@
  * Each side has a ground colour already (the horizon panel: deep rough, rough, waste / sand, ocean, lake, mountain horizon, sky, none).
  * Each side now also has a vegetation:
  *   AUTO    after the ground: deep rough / rough a forest (a desert biome: sparse desert plants), waste / sand palms, the mountain horizon a
- *           sparse forest, water and sky nothing
+ *           sparse forest, water and sky nothing; in a desert biome every land side grows desert plants
  *   NONE, FOREST, PALMS, DESERT (cacti and shrubs, a few palms), CUSTOM (the types picked in the panel)
  * Each tree has a soft shadow on the ground (cast away from the sun, and a faint patch under the crown; the cards cast nothing into
  * the shadow map).
@@ -37,6 +37,7 @@
     let impostors = {};                  // type -> card (texture, plane, material) of our own, when no prop pool has one
     let timer = null, tries = 0;
     let lastStatus = '';
+    let spots = [], spotsVer = 0;        // where the belt's trees stand ([x, z, type]), for the backdrop map
 
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function reg(t) { return (root.ASSET_REGISTRY && root.ASSET_REGISTRY[t]) || null; }
@@ -57,8 +58,8 @@
     // what a side grows when it is left on AUTO, from its ground colour
     function autoVeg(groundKey) {
         if (groundKey === 'fescueColor' || groundKey === 'roughColor') return desertBiome() ? 'DESERT' : 'FOREST';
-        if (groundKey === 'wasteColor') return 'PALMS';
-        if (groundKey === 'horizonColor' || groundKey === 'linksColor') return 'SPARSE';   // open land: a few trees
+        if (groundKey === 'wasteColor') return desertBiome() ? 'DESERT' : 'PALMS';   // a desert grows cacti, as along its holes; a sandy shore palms
+        if (groundKey === 'horizonColor' || groundKey === 'linksColor') return desertBiome() ? 'DESERT' : 'SPARSE';   // open land: a few trees
         return 'NONE';
     }
     function vegOf(side) {
@@ -199,6 +200,31 @@
         return pool[pool.length - 1].type;
     }
     function rng(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    // Mountains and other big figures standing in the belt (backdrop.js obstacles: their outlines on the ground): no tree grows inside one.
+    // [[x, z], ...] outlines with their bounding boxes, and a signature that tells when they changed (figuresChanged)
+    let figures = [], figureSig = '';
+    function readFigures() {
+        const list = root.Backdrop && root.Backdrop.obstacles ? root.Backdrop.obstacles() : [];
+        const half = ((root.G && root.G.TERRAIN_SIZE) || root.TERRAIN_SIZE || 600) / 2 + GAP, outer = half + Math.max(40, cfg.depth || 250);
+        const out = [];
+        list.forEach(function (poly) {
+            const b = { poly: poly, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+            poly.forEach(function (p) { b.x0 = Math.min(b.x0, p[0]); b.x1 = Math.max(b.x1, p[0]); b.z0 = Math.min(b.z0, p[1]); b.z1 = Math.max(b.z1, p[1]); });
+            if (b.x0 < outer && b.x1 > -outer && b.z0 < outer && b.z1 > -outer) out.push(b);   // the ones the belt reaches
+        });
+        return { list: out, sig: out.map(function (b) { return [b.x0, b.x1, b.z0, b.z1].map(Math.round).join(); }).join('|') };
+    }
+    function inFigure(x, z) {
+        for (let k = 0; k < figures.length; k++) {
+            const b = figures[k], p = b.poly;
+            if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+            let c = false;
+            for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+            if (c) return true;
+        }
+        return false;
+    }
+
     // the side whose weight is largest at x, z (as the surround plane's shader: E is +x, S is +z, W is -x, N is -z)
     function sideAt(x, z) {
         const a = Math.atan2(z, x), c = Math.cos(a), s = Math.sin(a);
@@ -267,6 +293,9 @@
         });
         if (waiting && tries < 20) { tries++; timer = setTimeout(build, 1500); setStatus(tr('veg_status_loading', 'Laddar trädmodeller…')); return; }
         tries = 0;
+        const fg = readFigures();
+        figures = fg.list; figureSig = fg.sig;
+        spots = [];
 
         const half = ((root.G && root.G.TERRAIN_SIZE) || root.TERRAIN_SIZE || 600) / 2 + GAP, outer = half + Math.max(40, cfg.depth || 250);
         const area = 4 * outer * outer - 4 * half * half;
@@ -285,6 +314,7 @@
             const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = grove(seed, x, z, d, v);
             // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
             if (keep > (KEEP[v] || 0.5) * kf * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
+            if (inFigure(x, z)) continue;
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
@@ -306,6 +336,7 @@
             if ((v !== 'FOREST' && v !== 'CUSTOM') || !pools[v] || !pools[v].length) continue;
             const g = grove(seed, x, z, 1e9, v);   // the grove alone (no wall): a little variation along the edge
             if (keep > (KEEP[v] || 0.5) * kf * Math.max(0.55, g) * Math.exp(-d / EDGE)) continue;
+            if (inFigure(x, z)) continue;
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
@@ -325,6 +356,7 @@
                         const x = e === 0 ? a : (e === 1 ? R + j : (e === 2 ? -a : -R - j)), z = e === 0 ? -R - j : (e === 1 ? a : (e === 2 ? R + j : -a));
                         const side = sideAt(x, z), sc = rb(), tint = rb(), mv = mapVeg(x, z);
                         if (mv === undefined ? sideVeg[side] !== 'FOREST' : !(mv && mv.k >= 0.5)) continue;
+                        if (inFigure(x, z)) continue;
                         const byType = per[back] || (per[back] = {});
                         (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, 0]);
                         n++;
@@ -354,6 +386,7 @@
         const THREE = root.THREE, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3();
         let drawn = 0;
         Object.keys(per).forEach(function (t) {
+            SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { spots.push([p[0], p[1], t]); }); });
             const card = cardFor(t);
             if (!card) return;
             SIDES.concat(['OB']).forEach(function (side) {
@@ -443,6 +476,7 @@
                 }
             });
         });
+        spotsVer++;
         const names = { FOREST: tr('veg_forest', 'Skog'), SPARSE: tr('veg_forest', 'Skog'), PALMS: tr('veg_palms', 'Palmer'), DESERT: tr('veg_desert', 'Öken'), CUSTOM: tr('veg_custom', 'Egen') };
         if (missing.length) setStatus(tr('veg_status_missing', 'Inget i biblioteket för') + ': ' + missing.map(function (v) { return names[v] || v; }).join(', ') + ' · ' + drawn + ' ' + tr('veg_status_trees', 'träd'));
         else setStatus(drawn + ' ' + tr('veg_status_trees', 'träd'));
@@ -456,9 +490,18 @@
 
     // ---- settings ----------------------------------------------------------------------------------------------------------------------
     function holes() { return (typeof root.courseHolesRef === 'function' ? root.courseHolesRef() : root.courseHoles) || []; }
-    function save() {
+    // undo: false when the caller has made the undo step itself (a ready-made surrounding is one step for sides, trees and mountains)
+    function save(undo, ob) {
         const hs = holes();
-        hs.forEach(function (h) { if (h) h.surroundVeg = clone(cfg); });   // one setting for the whole plate, like the ground colours
+        // the holes still hold the setting from before this change (a slider only shows it while it is dragged), so the step is taken now
+        if (undo !== false && typeof root.saveUndoState === 'function') root.saveUndoState();
+        const own = undo !== false && !ob;   // a change to the belt itself (not the plate's OB trees): no longer the ready-made surrounding it was
+        if (own && root.surroundConfig) root.surroundConfig.set = 'custom';
+        hs.forEach(function (h) {
+            if (!h) return;
+            h.surroundVeg = clone(cfg);   // one setting for the whole plate, like the ground colours
+            if (own && h.surroundConfig) h.surroundConfig.set = 'custom';
+        });
         root._editRev = (root._editRev || 0) + 1;
         if (typeof root.saveLevel === 'function') root.saveLevel(false, true);
     }
@@ -524,8 +567,16 @@
         setSide: function (side, veg) {
             if ((SIDES.indexOf(side) < 0 && side !== 'OB') || VEG.indexOf(veg) < 0) return;
             if (side === 'OB') cfg.ob = veg; else cfg.sides[side] = veg;
-            save(); renderCustomList(); schedule();
+            save(true, side === 'OB'); renderCustomList(); schedule();
         },
+        // the four sides at once ({ N: 'AUTO', ... }), without an undo step of their own: a ready-made surrounding
+        setSides: function (sides) {
+            SIDES.forEach(function (s) { if (VEG.indexOf(sides[s]) >= 0) cfg.sides[s] = sides[s]; });
+            save(false); syncUI(); schedule();
+        },
+        // a mountain was placed, moved, taken away or has its outline now: the belt is grown again when that touches it (backdrop.js asks)
+        figuresChanged: function () { if (!timer && readFigures().sig !== figureSig) schedule(); },
+        spots: function () { return spots; }, spotsVersion: function () { return spotsVer; },
         // the OB trees show in play and test mode only; entering play also grows them again (the OB paint and the ground may have changed)
         modeChanged: function () {
             const on = playing();

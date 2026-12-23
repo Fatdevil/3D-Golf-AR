@@ -48,8 +48,12 @@ Object.keys(MOODS).forEach(function (k) {
 check('the moon card is shown', !/id="world-card-moon"[^>]*display:\s*none/.test(page));
 
 // the builder: the surroundings of each earthly mood
-const edges = block(load, 'const MOOD_EDGES = {', '};');
-['forest', 'sea', 'mountain', 'desert', 'links', 'winter'].forEach(function (k) { check('builder: surroundings for ' + k, new RegExp('\\b' + k + ':\\s*\\{').test(edges)); });
+// (surround-presets.js, checked in test_surround_presets.js: here that both pages use it)
+const SP = require('../surround-presets.js');
+Object.keys(MOODS).forEach(function (k) { const p = SP.get(SP.MOOD[k]); check('surroundings for the mood ' + k + ', of its world', !!p && p.worlds.indexOf(MOODS[k].world) >= 0); });
+Object.keys(CATALOG).forEach(function (w) { CATALOG[w].forEach(function (v) { const p = SP.get(SP.suggestFor(w, v.id)); check('the plate ' + w + '/' + v.id + ' suggests surroundings of its world', !!p && p.worlds.indexOf(w) >= 0); }); });
+check('the page and the builder load the same surroundings', /surround-presets\.js\?v=\d+/.test(page) && /surround-presets\.js\?v=\d+/.test(arcade) && page.match(/surround-presets\.js\?v=\d+/)[0] === arcade.match(/surround-presets\.js\?v=\d+/)[0]);
+check('the page sends what was picked, and the builder reads it', /&surround=/.test(page) && /&seasonPick=1/.test(page) && /params\.get\('surround'\)/.test(load) && /params\.get\('seasonPick'\)/.test(load));
 check('builder: links land is a surround choice', (arcade.match(/<option value="linksColor"/g) || []).length === 4);
 check('surround-veg: links land grows a few trees', /'linksColor'\) return 'SPARSE'|groundKey === 'linksColor'/.test(read('arcade-surround-veg.js')));
 
@@ -76,7 +80,7 @@ check('painted ground fields are warped off the grid (no square camouflage)', /m
 const psk = (function () { const w = {}; const m = load.match(/window\.plateStartKey = function[\s\S]*?\n\};/); new Function('window', m[0])(w); return w.plateStartKey; })();
 check('the start ground key per world (plain rough, links fescue for Links, snow in winter, waste in every desert, regolith on the moon)', psk('DESERT') === 'wasteColor' && psk('DESERT_COLD') === 'wasteColor' && psk('DESERT_SUNSET') === 'wasteColor' && psk('WINTER') === 'fescueColor' && psk('MOON') === 'roughColor' && psk('GLOBAL') === 'roughColor' && psk('AUTUMN') === 'roughColor' && psk('GLOBAL', 'links') === 'linksColor' && psk('WINTER', 'links') === 'linksColor');
 check('the plate paints its start ground with that key', /const startKey = window\.plateStartKey\(biome, startMood\)/.test(load));
-check('the surround starts on the same key, and a wet plate edge goes on as water', /let key = hasMood \? [^;]+ : startKey;/.test(load) && /if \(edgeWet\(side\)\) key = waterKey;/.test(load));
+check('the surround starts on the same key, and a wet plate edge goes on as water', /const startKey = window\.plateStartKey\(biome, mood\)/.test(load) && /window\.plateEdgeWet\(side\) \? waterKey : startKey/.test(load));
 check('a course without a saved surround falls back to the plate\'s ground, not rough', /window\.plateStartKey\(window\.ACTIVE_BIOME\)/.test(arcade));
 
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll new-course checks passed');

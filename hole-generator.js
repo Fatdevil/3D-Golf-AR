@@ -1093,6 +1093,8 @@
             // and the insides at the water grid's step (a small patch inside a green); the lookup is remembered per square metre.
             if (anyCovered(wp, 6, 12, env.isOB, false) || anyCovered(wp, 1, env.waterStep || 2, env.isOB, false)) return fail('ob');
         }
+        // under a mountain that reaches in over the plate (backdrop.js obstacles): checked like the OB ground, over the whole hole
+        if (env && env.isCovered && (anyCovered(wp, 6, 12, env.isCovered, false) || anyCovered(wp, 2, 4, env.isCovered, false))) return fail('mountain');
         if (env && env.isWater) {
             // coarse pass first (cheap, rejects most wet spots), then a pass at the water grid's resolution
             // so a creek as narrow as one cell cannot slip between samples. Only what is built must be dry:
@@ -1405,6 +1407,16 @@
             walls: collectWalls(),
             parts: normalizeParts(parts)
         };
+        // the mountains and other big figures that reach in over the plate, as outlines: their entry in `objects` is only a post at their middle
+        let hills = root.Backdrop && root.Backdrop.obstacles ? root.Backdrop.obstacles() : [];
+        hills = hills.map(function (poly) { return poly.map(function (p) { return { x: p[0], z: p[1] }; }); }).filter(function (poly) {
+            let xs = poly.map(function (p) { return p.x; }), zs = poly.map(function (p) { return p.z; });
+            return Math.min.apply(null, xs) < env.half && Math.max.apply(null, xs) > -env.half && Math.min.apply(null, zs) < env.half && Math.max.apply(null, zs) > -env.half;
+        });
+        if (hills.length) {
+            env.mountains = hills;
+            env.isCovered = function (x, z) { return hills.some(function (poly) { return inPoly(x, z, poly); }); };
+        }
         if (o && o.diag) env.diag = {};
         if (o && o.allowShaping) {
             env.allowShaping = true;

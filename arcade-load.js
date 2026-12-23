@@ -11,6 +11,17 @@ window.plateStartKey = function (biome, mood) {
     if (biome === 'WINTER' || biome === 'SNOW') return 'fescueColor';
     return 'roughColor';
 };
+// Does the plate itself run out into water along this side (N, E, S, W)? Such a side goes on as that water, not as land and a forest
+window.plateEdgeWet = function (side) {
+    if (typeof window.waterSampleAt !== 'function') return false;
+    const H = ((window.TERRAIN_SIZE || 600) / 2) - 4;
+    let wet = 0, n = 0;
+    for (let t = -H + 10; t <= H - 10; t += 20, n++) {
+        const p = side === 'N' ? [t, -H] : side === 'S' ? [t, H] : side === 'E' ? [H, t] : [-H, t];
+        const w = window.waterSampleAt(p[0], p[1]); if (w && w.wet > 0.5) wet++;
+    }
+    return wet * 2 >= n;
+};
     // === HEIGHTMAP RESAMPLE UTILITY (top-level — used by ALL load paths) ===
     // Bilinear interpolation to convert heightmap between different TERRAIN_SEGS
     window._resampleHeightmap = function(srcArr, srcSegs, dstSegs) {
@@ -128,6 +139,7 @@ window.plateStartKey = function (biome, mood) {
         }
     }
 
+    // Returns, for a plate saved in Admin, what it was built in: { biome, surround, veg } (each null when it has none); null for a built-in one
     window.applyStarterTemplate = async function(template, biome) {
         console.log(`🚀 Applying Starter Template: ${template} with Biome: ${biome}`);
         
@@ -145,9 +157,16 @@ window.plateStartKey = function (biome, mood) {
                     console.log('✅ Loaded handcrafted 3D starter plate:', plate.name);
                     const data = typeof plate.course_data === 'string' ? JSON.parse(plate.course_data) : plate.course_data;
                     
-                    if (data.theme_data && data.theme_data.biome && typeof window.changeBiome === 'function') {
-                        window.changeBiome(data.theme_data.biome);
-                    }
+                    // the world and season the plate was painted in: its picture of the ground is in those colours, so it is drawn in them
+                    // (a winter plate drawn on a summer palette read as sand all over). The builder saves it as biomeId, older rows as biome
+                    const theme = (typeof data.theme_data === 'string' ? JSON.parse(data.theme_data) : data.theme_data) || {};
+                    const own = { biome: theme.biomeId || theme.biome || null, surround: null, veg: null };
+                    if (own.biome === 'CUSTOM' && theme.config && window.CLOUD_BIOMES) window.CLOUD_BIOMES.CUSTOM = Object.assign({}, theme.config);
+                    if (own.biome && typeof window.changeBiome === 'function') window.changeBiome(own.biome);
+                    // the sides and the forest round it: saved with the plate, or on its holes
+                    const plateHoles = (typeof data.holes === 'string' ? JSON.parse(data.holes) : data.holes) || [];
+                    own.surround = data.surroundConfig || (plateHoles.filter(function (h) { return h && h.surroundConfig; })[0] || {}).surroundConfig || null;
+                    own.veg = data.surroundVeg || (plateHoles.filter(function (h) { return h && h.surroundVeg; })[0] || {}).surroundVeg || null;
 
                     if (data.terrain_heightmap) {
                         let mapData = (typeof data.terrain_heightmap === 'string') ? JSON.parse(data.terrain_heightmap) : data.terrain_heightmap;
@@ -175,6 +194,12 @@ window.plateStartKey = function (biome, mood) {
                             let vertCount = (TERRAIN_SEGS + 1) * (TERRAIN_SEGS + 1);
                             for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
                         }
+                        if (waterArr && waterArr.length !== window.waterData.length) {
+                            // another grid: the nearest vertex (a blend between -99, no water, and a water level is no level at all)
+                            const from = Math.round(Math.sqrt(waterArr.length)), to = Math.round(Math.sqrt(window.waterData.length)), src = waterArr;
+                            waterArr = new Array(to * to);
+                            for (let z = 0; z < to; z++) for (let x = 0; x < to; x++) waterArr[z * to + x] = src[Math.round(z * (from - 1) / (to - 1)) * from + Math.round(x * (from - 1) / (to - 1))];
+                        }
                         if (waterArr && window.waterData) {
                             for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                                 window.waterData[i] = waterArr[i];
@@ -192,7 +217,10 @@ window.plateStartKey = function (biome, mood) {
                     }
 
                     if (data.terrain_biomemap && window.pCtx) {
+                        // waited for: a season picked for the plate recolours the ground after this (loadLevelBody)
+                        await new Promise(done => {
                         let img = new Image();
+                        img.onerror = done;
                         img.onload = () => {
                             pCtx.drawImage(img, 0, 0);
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
@@ -201,8 +229,10 @@ window.plateStartKey = function (biome, mood) {
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
+                            done();
                         };
                         img.src = data.terrain_biomemap;
+                        });
                     }
 
                     if (data.trees && Array.isArray(data.trees) && typeof createTree === 'function') {
@@ -217,7 +247,7 @@ window.plateStartKey = function (biome, mood) {
                     }
 
                     setTimeout(() => { if (typeof snapObjectsToGround === 'function') snapObjectsToGround(); }, 150);
-                    return;
+                    return own;
                 }
             }
         } catch(e) {
@@ -248,7 +278,7 @@ window.plateStartKey = function (biome, mood) {
         if (window.pCtx && window.CURRENT_BIOME_CONFIG) {
             // a new plate starts as plain rough (2026-12; it was deep rough, the hardest lie, all over the plate): the course is painted
             // on it. The Links mood starts on links fescue (the dunes' straw grass)
-            const startMood = new URLSearchParams(window.location.search).get('mood');
+            const startMood = new URLSearchParams(window.location.search).get('mood') || (new URLSearchParams(window.location.search).get('surround') === 'links' ? 'links' : null);   // links ground outside asks for the same on the plate
             const FALLBACK = { linksColor: '#a8984e', roughColor: '#4c7d32', wasteColor: '#c2853a', fescueColor: '#fafcff' };
             const startKey = window.plateStartKey(biome, startMood);
             let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
@@ -897,77 +927,50 @@ window.plateStartKey = function (biome, mood) {
                 }, 500);
             }
             
+            let own = null;   // a plate from Admin: the season and the surroundings it was built in
             if (typeof window.applyStarterTemplate === 'function') {
-                await window.applyStarterTemplate(template, biome);
+                own = await window.applyStarterTemplate(template, biome);
             }
-            
-            if (biome && typeof window.changeBiome === 'function') {
+            // a plate from Admin keeps its own season unless one was picked on the page (then its ground is recoloured to it)
+            if (own && own.biome && params.get('seasonPick') !== '1') biome = own.biome;
+            if (biome && !(own && biome === window.ACTIVE_BIOME) && typeof window.changeBiome === 'function') {
                 window.changeBiome(biome);
             }
             
-            // a mood from the new-course page also decides what meets the eye on each side of the plate
-            const mood = params.get('mood');
-            // N is the far horizon, the other three sides share one colour
-            const MOOD_EDGES = {
-                forest:   { N: 'horizonColor', rest: 'fescueColor' },   // not all start values, so the guide still sees the surroundings as done after a reload
-                sea:      { N: 'horizonColor', rest: 'oceanColor' },
-                mountain: { N: 'roughColor', rest: 'roughColor' },     // a forest all round, the mountain ranges behind it (below)
-                desert:   { N: 'horizonColor', rest: 'wasteColor' },
-                links:    { N: 'oceanColor', rest: 'linksColor' },       // the sea on the far side, open fescue land with a few trees round the rest
-                winter:   { N: 'horizonColor', rest: 'fescueColor' }     // like the forest, in snow
-            };
-            // without a mood the land beyond starts on the plate's own ground (plateStartKey): a desert plate in waste, a winter one in
-            // snow, not a green rough ring round them. With or without one, a side where the plate itself runs out into water (the
-            // coastal plate's sea) goes on as that water, not as land and a forest
-            const hasMood = mood && Object.prototype.hasOwnProperty.call(MOOD_EDGES, mood);
+            // What meets the eye round the plate (surround-presets.js, the same ready-made surroundings as on the backdrop map): the one
+            // picked on the new-course page, else the one that belongs to the mood. Without either a plate from Admin has its own, and any
+            // other plate starts on its own ground all round (plateStartKey): a desert plate in waste, a winter one in snow.
+            const mood = params.get('mood'), SP = window.SurroundPresets;
+            const presetId = !practice && SP ? (SP.get(params.get('surround')) ? params.get('surround') : (SP.MOOD[mood] || null)) : null;
             if (!practice && typeof window.updateSurroundColors === 'function') {
-                const startKey = window.plateStartKey(biome, mood), H = ((window.TERRAIN_SIZE || 600) / 2) - 4;
-                const edgeWet = function (side) {
-                    if (typeof window.waterSampleAt !== 'function') return false;
-                    let wet = 0, n = 0;
-                    for (let t = -H + 10; t <= H - 10; t += 20, n++) {
-                        const p = side === 'N' ? [t, -H] : side === 'S' ? [t, H] : side === 'E' ? [H, t] : [-H, t];
-                        const w = window.waterSampleAt(p[0], p[1]); if (w && w.wet > 0.5) wet++;
-                    }
-                    return wet * 2 >= n;
-                };
-                const waterKey = window.currentWaterType === 'OCEAN' ? 'oceanColor' : 'waterColor';
-                ['N', 'E', 'S', 'W'].forEach(function (side) {
-                    const sel = document.getElementById('surr-' + side);
-                    if (!sel) return;
-                    let key = hasMood ? (side === 'N' ? MOOD_EDGES[mood].N : MOOD_EDGES[mood].rest) : startKey;
-                    if (edgeWet(side)) key = waterKey;
-                    sel.value = key;
-                });
-                if (hasMood) window._surroundTouched = true;   // the next-step guide counts the surroundings as started
-                window.updateSurroundColors();
-            }
-            // "Mountains": a range on every side, beyond the forest (backdrop.js surroundWithRanges). The builder's own backdrop mountains
-            // (Admin: Bakgrundsberg) come first, then the painted ones: the Alps on the far horizon (N), the ski resort and the highland;
-            // "Desert": mesas on N, E and W. "By the sea": fjord walls rising out of the sea on both sides (E and W), the far horizon
-            // (N, land) and the side behind the tees (S, open sea) left open
-            if ((mood === 'mountain' || mood === 'desert' || mood === 'sea') && !practice) {
-                const fits = function (t) { const d = window.ASSET_REGISTRY[t]; return !!d && d.backdropRange && (!window.assetFitsBiome || window.assetFitsBiome(d.biomes, window.ACTIVE_BIOME)); };
-                // (waits up to 10 s for the library, whose own mountains come first, and for backdrop.js)
-                (function go(tries) {
-                    if ((window._cloudAssetsState === 'loading' || !(window.Backdrop && window.Backdrop.surroundWithRanges)) && tries < 50) {
-                        setTimeout(function () { go(tries + 1); }, 200);
-                        return;
-                    }
-                    if (!(window.Backdrop && window.Backdrop.surroundWithRanges)) return;
-                    if (mood === 'sea') {
-                        if (fits('toon_range_fjord')) window.Backdrop.surroundWithRanges({ E: 'toon_range_fjord', W: 'toon_range_fjord' });
-                        return;
-                    }
-                    const own = Object.keys(window.ASSET_REGISTRY).filter(function (t) { return window.ASSET_REGISTRY[t].isCloud && fits(t); });
-                    // the desert: mesas on the far horizon and both sides, the side behind the tees left open
-                    const list = own.concat((mood === 'desert' ? ['toon_range_mesa', 'toon_range_mesa-b', 'toon_range_mesa-b']
-                        : ['toon_range_alps', 'toon_range_skiresort', 'toon_range_highland', 'toon_range_highland']).filter(fits));
-                    if (!list.length) return;
-                    const sides = { N: list[0], E: list[1 % list.length], W: list[2 % list.length] };
-                    if (mood !== 'desert') sides.S = list[3 % list.length];
-                    window.Backdrop.surroundWithRanges(sides);
-                })(0);
+                if (presetId) {
+                    const plan = SP.plan(presetId, { biome: biome });
+                    window.setSurround(plan.sides, presetId);
+                    if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
+                    window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                    // its mountains, once their models are here (and the library, whose own backdrop mountains come first: up to 10 s)
+                    (function go(tries) {
+                        if ((window._cloudAssetsState === 'loading' || !(window.Backdrop && window.Backdrop.surroundWithRanges)) && tries < 50) {
+                            setTimeout(function () { go(tries + 1); }, 200);
+                            return;
+                        }
+                        const now = (window.surroundConfig || {}).set;   // another one was picked, or the course cleared, meanwhile
+                        if (!(window.Backdrop && window.Backdrop.surroundWithRanges) || (now !== presetId && now !== 'custom')) return;
+                        window.Backdrop.surroundWithRanges(SP.plan(presetId, { biome: window.ACTIVE_BIOME }).ranges);
+                    })(0);
+                } else if (own && own.surround) {
+                    courseHoles.forEach(function (h) {
+                        if (!h) return;
+                        h.surroundConfig = Object.assign({}, own.surround);
+                        if (own.veg) h.surroundVeg = JSON.parse(JSON.stringify(own.veg));
+                    });
+                    window.restoreSurrounding();
+                } else {
+                    const startKey = window.plateStartKey(biome, mood), sides = {};
+                    const waterKey = window.currentWaterType === 'OCEAN' ? 'oceanColor' : 'waterColor';
+                    ['N', 'E', 'S', 'W'].forEach(function (side) { sides[side] = window.plateEdgeWet(side) ? waterKey : startKey; });
+                    window.setSurround(sides, null);
+                }
             }
 
             // the practice range: its tee and greens, then straight to the range (play) or on in the builder as one's own new range

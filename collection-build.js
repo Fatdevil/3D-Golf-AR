@@ -301,8 +301,10 @@
             root.changeBiome(theme.biomeId);
             took.biome = true;
         }
-        // the horizon and the trees around the plate: not when a mood was picked (the mood decides what meets the eye)
-        if (!query().get('mood')) {
+        // the horizon and the trees around the plate: not when a mood or a surrounding was picked for this plate (that decides what meets
+        // the eye, its mountains too: the earlier plate's would stand on top of them)
+        const picked = !!(query().get('mood') || query().get('surround'));
+        if (!picked) {
             const cfg = firstOf(holes, 'surroundConfig'), veg = firstOf(holes, 'surroundVeg');
             root.courseHoles.forEach(function (h) {
                 if (cfg) h.surroundConfig = JSON.parse(JSON.stringify(cfg));
@@ -316,7 +318,7 @@
             took.weather = true;
         }
         const half = plateHalf();
-        const figures = trees.filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half); });
+        const figures = trees.filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half) && !(picked && ((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange); });
         took.figures = figures.length;
         if (!took.biome && !took.horizon && !took.trees && !took.weather && !figures.length) return null;
         inherited = { before: before, figures: figures };

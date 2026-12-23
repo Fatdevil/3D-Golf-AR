@@ -15,7 +15,8 @@
     <meta name="description" content="Select your world and choose from a rich catalog of terrain layouts to start building.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="i18n.js?v=86"></script>
+    <script src="i18n.js?v=103"></script>
+    <script src="surround-presets.js?v=1"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -158,6 +159,17 @@
         .mood-icon { font-size: 34px; line-height: 1.1; }
         .mood-name { font-weight: 800; font-size: 15px; margin-top: 6px; color: #f8fafc; }
         .mood-sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+        .surround-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 30px; }
+        .surround-card { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 64px; padding: 10px 14px; background: rgba(15,23,42,0.65); border: 2px solid rgba(255,255,255,0.08); border-radius: 14px; color: #f8fafc; font: inherit; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+        .surround-card:hover { border-color: rgba(74,222,128,0.5); }
+        .surround-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+        .surround-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
+        .surround-icon { font-size: 28px; line-height: 1; }
+        .surround-name { display: block; font-weight: 800; font-size: 15px; }
+        .surround-sub { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
+        .surround-tip { display: inline-block; font-size: 11px; font-weight: 700; color: #4ade80; margin-top: 2px; }
+        @media (max-width: 700px) { .section-header { flex-wrap: wrap; gap: 4px 12px; } }
+        @media (max-width: 860px) { .surround-row { grid-template-columns: repeat(2, 1fr); } }
         @media (max-width: 1100px) { .mood-row { grid-template-columns: repeat(4, 1fr); } }
         @media (max-width: 860px) { .mood-row { grid-template-columns: repeat(2, 1fr); } }
 
@@ -579,6 +591,15 @@
             color: #4ade80;
         }
 
+        .summary-surround-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: rgba(74, 222, 128, 0.15);
+            color: #4ade80;
+        }
+
         .summary-season-tag {
             font-size: 11px;
             font-weight: 700;
@@ -750,11 +771,21 @@
         <!-- Rendered dynamically by JavaScript based on active world -->
     </div>
 
-    <!-- 3. SELECT SEASON & ATMOSPHERE -->
+    <!-- 3. SELECT SURROUNDINGS: the same ready-made ones as on the builder's backdrop map (surround-presets.js) -->
+    <div class="section-header">
+        <div class="section-title">
+            <span>🏔️</span>
+            <span data-i18n="nc_step_surround">3. SELECT SURROUNDINGS</span>
+        </div>
+        <div class="section-sub" data-i18n="nc_step_surround_sub">What meets the eye round the plate. The plate suggests one, but any goes with it, and you can change it in the builder.</div>
+    </div>
+    <div class="surround-row" id="surround-gallery"></div>
+
+    <!-- 4. SELECT SEASON & ATMOSPHERE -->
     <div class="section-header" id="season-section-header">
         <div class="section-title">
             <span>⛅</span>
-            <span data-i18n="nc_step3">3. SELECT SEASON & ATMOSPHERE</span>
+            <span data-i18n="nc_step3">4. SELECT SEASON & ATMOSPHERE</span>
         </div>
         <div class="section-sub" id="season-header-sub" data-i18n="nc_step3_sub">Choose seasonal weather and lighting atmosphere</div>
     </div>
@@ -781,6 +812,8 @@
                 <span class="summary-world-tag" id="summary-world-tag">Grassland</span>
                 <span style="color:#64748b;">•</span>
                 <span class="summary-variant-tag" id="summary-variant-tag">Helt plan platta</span>
+                <span style="color:#64748b;">•</span>
+                <span class="summary-surround-tag" id="summary-surround-tag"></span>
                 <span style="color:#64748b;">•</span>
                 <span class="summary-season-tag" id="summary-season-tag">☀️ Sommar</span>
             </div>
@@ -894,6 +927,8 @@
     let activeWorld = 'grass';
     let activeVariant = 'flat';
     let activeSeason = 'GLOBAL';
+    let pickedSurround = null;   // the surrounding chosen by hand (or left from a mood); null: the one the plate suggests
+    let seasonPicked = false;    // a season was chosen by hand: a plate from Admin otherwise keeps the season it was built in
     let activeMood = null;   // set by a mood card; picking another world or terrain plate below clears it (a different season keeps it)
 
     // A mood = world + terrain plate + season (+ icon and name for the summary); the scenery around the plate is applied by the builder (see &mood= in launchBuilder)
@@ -914,14 +949,48 @@
         activeVariant = m.variant;
         activeSeason = m.season;
         activeMood = key;
+        pickedSurround = null;
+        seasonPicked = true;
         document.querySelectorAll('.world-card').forEach(c => c.classList.toggle('active', c.dataset.world === m.world));
         document.querySelectorAll('.mood-card').forEach(c => c.classList.toggle('active', c === el));
         renderVariants();
         renderSeasons();
         updateSummary();
     }
+    // What surrounds the plate now: the one picked, else the mood's, else the plate's suggestion. 'own': a plate from Admin keeps the
+    // surroundings it was built with
+    function surroundNow() {
+        const SP = window.SurroundPresets, p = SP.get(pickedSurround);
+        if (p && p.worlds.includes(activeWorld)) return pickedSurround;
+        if (activeMood) return SP.MOOD[activeMood];
+        return isCloudPlate() ? 'own' : SP.suggestFor(activeWorld, activeVariant);
+    }
+    function isCloudPlate() { const v = (CATALOG[activeWorld] || []).find(v => v.id === activeVariant); return !!(v && v.is_cloud_plate); }
+    function selectSurround(id) {
+        pickedSurround = id === 'own' ? null : id;
+        renderSurrounds();
+        updateSummary();
+    }
+    function surroundCards() {
+        const own = isCloudPlate() ? [{ id: 'own', icon: '📐', sv: 'Plattans egen', en: 'The plate\'s own', subSv: 'Som plattan byggdes', subEn: 'As the plate was built' }] : [];
+        return own.concat(window.SurroundPresets.forWorld(activeWorld));
+    }
+    function renderSurrounds() {
+        const box = document.getElementById('surround-gallery');
+        if (!box) return;
+        const sv = ((window.getGolfLanguage && window.getGolfLanguage()) || 'sv') === 'sv', now = surroundNow();
+        const tip = isCloudPlate() ? 'own' : window.SurroundPresets.suggestFor(activeWorld, activeVariant);
+        const word = (window.t && window.t('nc_surround_tip') !== 'nc_surround_tip') ? window.t('nc_surround_tip') : 'Suits the plate';
+        box.innerHTML = surroundCards().map(p => `
+            <button type="button" class="surround-card ${p.id === now ? 'active' : ''}" data-surround="${p.id}" aria-pressed="${p.id === now}" onclick="selectSurround('${p.id}')">
+                <span class="surround-icon">${p.icon}</span>
+                <span><span class="surround-name">${sv ? p.sv : p.en}</span><span class="surround-sub">${sv ? p.subSv : p.subEn}</span>${p.id === tip ? `<span class="surround-tip">✓ ${word}</span>` : ''}</span>
+            </button>`).join('');
+    }
     function clearMood() {
         if (!activeMood) return;
+        // the mood's surrounding stays when only the plate is changed: the plate suggests, it does not decide
+        if (!pickedSurround) pickedSurround = window.SurroundPresets.MOOD[activeMood];
         activeMood = null;
         document.querySelectorAll('.mood-card').forEach(c => c.classList.remove('active'));
         updateVariantBadge();
@@ -929,6 +998,7 @@
 
     function selectWorld(worldKey, el) {
         clearMood();
+        if (worldKey !== activeWorld) { pickedSurround = null; seasonPicked = false; }
         activeWorld = worldKey;
         document.querySelectorAll('.world-card').forEach(c => c.classList.remove('active'));
         if (el) el.classList.add('active');
@@ -960,6 +1030,7 @@
     function selectSeason(seasonId, el) {
         // a different season keeps the mood: the mood is the world, the terrain and the scenery, the season is only a starting value
         activeSeason = seasonId;
+        seasonPicked = true;
         document.querySelectorAll('.season-card').forEach(c => c.classList.remove('active'));
         if (el) el.classList.add('active');
         updateSummary();
@@ -1070,6 +1141,9 @@
 
     function updateSummary() {
         const lang = (window.getGolfLanguage && window.getGolfLanguage()) || 'sv';
+        const sNow = surroundNow(), sCard = surroundCards().find(p => p.id === sNow), sEl = document.getElementById('summary-surround-tag');
+        if (sEl && sCard) sEl.textContent = sCard.icon + ' ' + (lang === 'sv' ? sCard.sv : sCard.en);
+        renderSurrounds();
         const worldNames = {
             grass: lang === 'sv' ? 'Gräsmark' : 'Grassland',
             desert: lang === 'sv' ? 'Öken' : 'Desert',
@@ -1119,7 +1193,10 @@
         // a plate built for a place in a collection (build page, "Bygg ny"): the builder numbers its holes for that place and puts it there on publish
         const q = new URLSearchParams(window.location.search), colId = q.get('collection'), colSlot = q.get('slot');
         const forCollection = colId && /^[A-Za-z0-9_-]{1,32}$/.test(colId) && /^[0-9]{1,2}$/.test(colSlot || '') ? '&collection=' + encodeURIComponent(colId) + '&slot=' + colSlot : '';
-        const url = `arcade.html?v=${Date.now()}&autorun=new_build&world=${activeWorld}&variant=${activeVariant}&template_id=${activeVariant}&template=${activeVariant}&biome=${biome}&season=${activeSeason}${activeMood ? '&mood=' + activeMood : ''}${forCollection}`;
+        // the surroundings: the ones shown. A plate for a collection takes over the earlier plates' (collection-build.js) unless one was picked here
+        const sNow = surroundNow();
+        const surround = sNow !== 'own' && (pickedSurround || activeMood || !forCollection) ? '&surround=' + sNow : '';
+        const url = `arcade.html?v=${Date.now()}&autorun=new_build&world=${activeWorld}&variant=${activeVariant}&template_id=${activeVariant}&template=${activeVariant}&biome=${biome}&season=${activeSeason}${seasonPicked ? '&seasonPick=1' : ''}${activeMood ? '&mood=' + activeMood : ''}${surround}${forCollection}`;
         window.location.href = url;
     }
 

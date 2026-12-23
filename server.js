@@ -2216,7 +2216,13 @@ app.post('/api/starter-plates', requireAdmin, async (req, res) => {
             }
             if (course) {
                 if (!course_data) {
+                    // the sides and the forest round the course are kept on its holes, which the plate leaves out
+                    let srcHoles = course.holes || [];
+                    try { if (typeof srcHoles === 'string') srcHoles = JSON.parse(srcHoles); } catch (e) { srcHoles = []; }
+                    const ofHoles = (key) => { const h = (Array.isArray(srcHoles) ? srcHoles : []).find((x) => x && x[key]); return h ? h[key] : null; };
                     course_data = {
+                        surroundConfig: ofHoles('surroundConfig'),
+                        surroundVeg: ofHoles('surroundVeg'),
                         terrain_heightmap: course.terrain_heightmap,
                         terrain_biomemap: course.terrain_biomemap,
                         terrain_watermask: course.terrain_watermask,
