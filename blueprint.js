@@ -1154,7 +1154,7 @@
         const worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; });
         // and are of the kinds the course has now: the trees of one hole do not change the mix for the next, and the 3D view shows the same ones
         const mix = root.HoleGenerator.treePool();
-        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }), ponds: pondOutlines(), mix: mix }; });
+        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }), ponds: pondOutlines(), mix: mix, at: treesOf(i) }; });
         const parts = root._hgParts || null;
         // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
         const plan = keepOf(S);

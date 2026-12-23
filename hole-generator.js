@@ -901,10 +901,12 @@
     // plate grows (arcade-surround-veg.js holeTreePool), 0.85-1.2 in size, turned at random. Returns how many.
     // ponds: outlines of the ponds still to be dug (the dug ones are known)
     // mix: the kinds of tree to choose from (treePool); a build of several holes fixes it before the first one
-    function plantTrees(idx, wp, density, seed, planned, ponds, mix) {
+    // at: the spots the blueprint map showed. They are planted as they are: worked out again here they would come out differently, as the trees of
+    // the holes built before this one are in the way of its first ones by then
+    function plantTrees(idx, wp, density, seed, planned, ponds, mix, at) {
         const make = root.PlacedObjects && root.PlacedObjects.create;
         if (!make || !(mix || treePool()).length) return 0;
-        const spots = holeTrees(wp, {
+        const spots = at || holeTrees(wp, {
             density: density, seed: seed, half: (root.TERRAIN_SIZE || 600) / 2,
             isWater: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return !!s && s.type === 'WATER'; },
             others: treeOthers(idx, planned), objects: collectObjects(), ponds: (ponds || []).concat(root.HolePond ? root.HolePond.built() : [])
@@ -1625,7 +1627,7 @@
             // the pond the map drew beside the hole, on the finished ground; the hole is built without it when it no longer fits
             if (opts.pond && root.HolePond && !root.HolePond.dig(hole, opts.pond.points, opts.pond.kind)) pondMissed = true;
             // the blueprint's trees along the hole, in the same undo step; clear of the other holes the same build plans (opts.trees.planned)
-            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds, opts.trees.mix);
+            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds, opts.trees.mix, opts.trees.at);
         } catch (e) {
             // keep the single undo step so the user can remove whatever was built before the failure
             root.saveUndoState = realSave;

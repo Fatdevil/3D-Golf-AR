@@ -102,8 +102,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return __shown.map(function (a, i) { const b = placedTrees.filter(function (t) { return t.bp === i; }).map(__tree); return { shown: a.length, built: b.length, same: a.filter(function (x) { return b.indexOf(x) >= 0; }).length }; });
       });
       const sum = function (k) { return built.reduce(function (n, h) { return n + h[k]; }, 0); };
-      // a hole built first can move the ground or a tree a little: one spot in twenty may differ
-      check('the trees that were shown are the ones the build plants', built.length === 3 && sum('shown') > 10 && sum('same') >= 0.95 * Math.max(sum('shown'), sum('built')), JSON.stringify(built));
+      check('the trees that were shown are the ones the build plants', built.length === 3 && sum('shown') > 10 && sum('same') === sum('shown') && sum('built') === sum('shown'), JSON.stringify(built));
     }),
     () => game(srv, 'phone', { width: 320, height: 568 }, 'flat', async function (page) {
       const foot = await page.evaluate(function () {
