@@ -758,13 +758,13 @@
     // ---- trees along a hole (the blueprint's 🌲 choice) -------------------------------------------------------------------
     // Where the trees of a hole stand: rows along both sides outside the fairway and its rough, a few behind the green and a group
     // in the inside corner of a dogleg. Pure and seeded (the sketch's seed): the map shows the same trees the build plants.
-    // o: { density: 'SPARSE' | 'DENSE', seed, half (half the plate), isWater(x, z), others: { polygons, lines } (other holes, built
+    // o: { density: 'SPARSE' | 'DENSE', seed, half (half the plate), isWater(x, z), ponds: [outlines of dug and planned ponds], others: { polygons, lines } (other holes, built
     // or planned: their parts and lines of play), objects: [{ x, z, r }] (placed objects) }. Returns [{ x, z }].
     const TREE_STYLE = {
         SPARSE: { step: 26, rows: 1, rowGap: 0, gap: 14, cap: 40, back: 3, corner: 2 },
         DENSE: { step: 14, rows: 2, rowGap: 9, gap: 12, cap: 120, back: 7, corner: 4 }
     };
-    const TREE_GAP = { green: 16, line: 20, tee: 8, bunker: 6, other: 16, otherLine: 24, edge: 8, object: 2.5, walk: 9, walkReach: 200 };
+    const TREE_GAP = { pond: 5, green: 16, line: 20, tee: 8, bunker: 6, other: 16, otherLine: 24, edge: 8, object: 2.5, walk: 9, walkReach: 200 };
     function distToPoly(x, z, poly) {
         if (inPoly(x, z, poly)) return 0;
         let d = Infinity;
@@ -806,6 +806,7 @@
             if (otherLines.some(function (l) { return distToLine(x, z, l) < TREE_GAP.otherLine; })) return false;
             if (walks.some(function (l) { return distToLine(x, z, l) < TREE_GAP.walk; })) return false;
             if (o.isWater && o.isWater(x, z)) return false;
+            if ((o.ponds || []).some(function (p) { return distToPoly(x, z, p) < TREE_GAP.pond; })) return false;
             if (objects.some(function (b) { return Math.hypot(b.x - x, b.z - z) < b.r + TREE_GAP.object; })) return false;
             return !out.some(function (t) { return Math.hypot(t.x - x, t.z - z) < minSpace; });
         };
@@ -880,14 +881,15 @@
     }
     // Plants a hole's trees (holeTrees) as placed objects marked with the hole (bp: its index), of the kinds the forest around the
     // plate grows (arcade-surround-veg.js holeTreePool), 0.85-1.2 in size, turned at random. Returns how many.
-    function plantTrees(idx, wp, density, seed, planned) {
+    // ponds: outlines of the ponds still to be dug (the dug ones are known)
+    function plantTrees(idx, wp, density, seed, planned, ponds) {
         const make = root.PlacedObjects && root.PlacedObjects.create;
         const pool = root.SurroundVeg && typeof root.SurroundVeg.holeTreePool === 'function' ? root.SurroundVeg.holeTreePool() : [];
         if (!make || !pool.length) return 0;
         const spots = holeTrees(wp, {
             density: density, seed: seed, half: (root.TERRAIN_SIZE || 600) / 2,
             isWater: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return !!s && s.type === 'WATER'; },
-            others: treeOthers(idx, planned), objects: collectObjects()
+            others: treeOthers(idx, planned), objects: collectObjects(), ponds: (ponds || []).concat(root.HolePond ? root.HolePond.built() : [])
         });
         const rng = mulberry32(((seed || 1) ^ 0x9e3779b9) >>> 0), total = pool.reduce(function (a, p) { return a + p.w; }, 0), types = {};
         spots.forEach(function (sp) {
@@ -935,12 +937,12 @@
     // Trees for built hole idx, after it was built (the blueprint card's "🌲 Träd"): its old blueprint trees go and new ones of
     // `density` ('NONE': none) are planted, in one undo step. planned: world plans of holes still to be built, kept clear of.
     // Returns how many trees it has now, or null when the hole has no green and tee to plant along.
-    function replantTrees(idx, density, planned, seed) {
+    function replantTrees(idx, density, planned, seed, ponds) {
         const wp = builtPlan(idx);
         if (!wp) return null;
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
         removeTrees(idx);
-        const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned) : 0;
+        const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned, ponds) : 0;
         if (typeof root.saveLevel === 'function') root.saveLevel();
         return n;
     }
@@ -1226,6 +1228,7 @@
             if (hole.aimMesh && root._arcadeScene) root._arcadeScene.remove(hole.aimMesh);
             hole.aimMesh = null; hole.aimPoint = null; hole.plannedGreen = null;
             removeTrees(idx);   // the trees the blueprint planted along it
+            if (root.HolePond) root.HolePond.fill(hole);   // and its pond, once the parts have given back their ground
             const ctx = root._arcadePCtx, T = root.TERRAIN_SIZE;
             if (greenBand && greenBand.length >= 3 && ctx && T && typeof root.getBaseGroundColor === 'function') {
                 ctx.save();
@@ -1465,7 +1468,7 @@
         env.others = neighbourOthers(env.others, root.currentHoleIndex);
         if (opts.placement && opts.seed != null) env.others.slack = BUILD_SLACK;   // a blueprint spot: see tooCloseToOthers
         let res;
-        let shaped = null, shapeWork = {}, capMissed = false, cappedFairway = null;
+        let shaped = null, shapeWork = {}, capMissed = false, cappedFairway = null, pondMissed = false;
         if (opts.placement && opts.seed != null) {
             // a blueprint sketch: the user already chose the spot, we only re-check it
             let plan = planFor(par, opts.seed, opts.shape);
@@ -1577,8 +1580,10 @@
             }
             // green left out: remember where it was planned so the user can build it there
             hole.plannedGreen = parts.green ? null : { x: wp.greenCenter.x, z: wp.greenCenter.z, r: Math.max(12, wp.greenReach || 15) };
+            // the pond the map drew beside the hole, on the finished ground; the hole is built without it when it no longer fits
+            if (opts.pond && root.HolePond && !root.HolePond.dig(hole, opts.pond.points, opts.pond.kind)) pondMissed = true;
             // the blueprint's trees along the hole, in the same undo step; clear of the other holes the same build plans (opts.trees.planned)
-            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned);
+            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds);
         } catch (e) {
             // keep the single undo step so the user can remove whatever was built before the failure
             root.saveUndoState = realSave;
@@ -1595,12 +1600,12 @@
         refreshPlannedGreenMarker();
         focusCamera(wp);
         toast(t('hg_done', '🎲 Hål slumpat! Ändra fritt – Ångra tar bort hela hålet.') + ' (#' + res.seed + ')' + (shaped ? ' ' + t('hg_shaped', '⛰️ Marken formades för att hålet ska gå att spela.') : '') + (capMissed ? ' ' + t('hg_cap_missed', '⚠️ Fairwayns lutningstak nåddes inte helt – höj taket i Fairway Studio.') : ''), capMissed ? '#f59e0b' : '#4ade80');
-        return { seed: res.seed, plan: res.plan, world: wp };
+        return { seed: res.seed, plan: res.plan, world: wp, pondMissed: pondMissed };
     }
 
     root.HoleGenerator = {
         RULES: RULES, CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)

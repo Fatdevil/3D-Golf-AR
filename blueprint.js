@@ -81,6 +81,35 @@
     function revalidateOthers(except) {
         S.sketches.forEach(function (s, j) { if (j !== except && s.ev) evaluate(j); });
     }
+    // ---- ponds (hole-pond.js) ----
+    // The pond of each sketch that asks for one (sketch.shape.pond: 'GREEN' | 'SIDE'), as { kind, points }, or null where there is no room.
+    // Found together, in order: each keeps clear of every hole and of the ponds before it, so a pond never makes a hole's spot bad; it
+    // moves instead. Cached by everything it depends on. While a hole is dragged its pond just follows along.
+    function pondsNow() {
+        const HP = root.HolePond, HG = root.HoleGenerator;
+        if (!HP || !S.sketches.some(function (s) { return s.shape && s.shape.pond; })) return [];
+        if (S.drag && S.ponds) return S.ponds.list.map(function (p, i) {
+            const s = S.sketches[i], a = S.ponds.at[i];
+            if (!p || !s || !a || (a.x === s.origin.x && a.z === s.origin.z && a.h === s.heading)) return p;
+            const c = Math.cos(s.heading - a.h), n = Math.sin(s.heading - a.h);
+            return { kind: p.kind, points: p.points.map(function (q) { const x = q.x - a.x, z = q.z - a.z; return { x: s.origin.x + x * c - z * n, z: s.origin.z + x * n + z * c }; }) };
+        });
+        const key = S.sketches.map(function (s, i) { return [S.holes[i], s.seed, s.par, s.origin.x, s.origin.z, s.heading, JSON.stringify(s.shape), !!(s.ev && s.ev.ok)].join(','); }).join('|') + '|' + (S.baseEnv.objects || []).length;
+        if (S.ponds && S.ponds.key === key) return S.ponds.list;
+        const env = S.baseEnv, worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }), done = [];
+        const list = S.sketches.map(function (s, i) {
+            if (!worlds[i] || !s.shape || !s.shape.pond) return null;
+            const pts = HP.find(worlds[i], s.shape.pond, {
+                seed: s.seed, half: S.half, others: HG.treeOthers(S.holes[i], worlds.filter(function (w, k) { return k !== i && w; })), ponds: done, objects: env.objects,
+                walls: env.walls, isWater: env.isWater, isOB: env.isOB, isCovered: env.isCovered, heightAt: env.heightAt, greenBlend: HP.greenBlend(s.ev)
+            });
+            if (pts) done.push(pts);
+            return pts ? { kind: s.shape.pond, points: pts } : null;
+        });
+        S.ponds = { key: key, list: list, at: S.sketches.map(function (s) { return { x: s.origin.x, z: s.origin.z, h: s.heading }; }) };
+        return list;
+    }
+    function pondOutlines() { return pondsNow().filter(Boolean).map(function (p) { return p.points; }); }
     const TREE_KINDS = ['NONE', 'SPARSE', 'DENSE'];
     // Where the build will plant sketch i's trees (HoleGenerator.holeTrees), for the map: the same seed, the same spots, clear of the
     // other sketches and the built holes. Cached by everything it depends on; none while a hole is being dragged (too slow per frame).
@@ -88,14 +117,15 @@
         const sk = S.sketches[i], HG = root.HoleGenerator;
         if (S.trees === 'NONE' || !sk || !sk.ev || !sk.ev.ok || !HG.holeTrees) return [];
         const planned = S.sketches.map(function (o, j) { return j !== i && o.ev && o.ev.ok ? o.ev.world : null; });
+        const ponds = pondOutlines().concat(root.HolePond ? root.HolePond.built() : []);
         const key = [S.trees, sk.seed, sk.par, sk.origin.x, sk.origin.z, sk.heading, JSON.stringify(sk.shape)].join('|') + '|' +
-            planned.map(function (w, j) { return w ? [S.sketches[j].origin.x, S.sketches[j].origin.z, S.sketches[j].heading, S.sketches[j].seed].join(',') : ''; }).join(';');
+            JSON.stringify(ponds) + '|' + planned.map(function (w, j) { return w ? [S.sketches[j].origin.x, S.sketches[j].origin.z, S.sketches[j].heading, S.sketches[j].seed].join(',') : ''; }).join(';');
         const c = S.treeCache[i];
         if (c && c.key === key) return c.spots;
         if (S.drag) return c ? c.spots : [];
         const spots = HG.holeTrees(sk.ev.world, {
             density: S.trees, seed: sk.seed, half: S.half, isWater: S.baseEnv.isWater,
-            others: HG.treeOthers(S.holes[i], planned), objects: S.baseEnv.objects || []
+            others: HG.treeOthers(S.holes[i], planned), objects: S.baseEnv.objects || [], ponds: ponds
         });
         S.treeCache[i] = { key: key, spots: spots };
         return spots;
@@ -278,6 +308,8 @@
             labels.push({ x: gx + (tx - gx) * 0.35 + nx * 14, y: gy + (ty - gy) * 0.35 + ny * 14, text: '🚶 ' + d + ' m', long: long });
         }
         ctx.setLineDash([]);
+        // the ponds the build will dig
+        pondsNow().forEach(function (p) { if (p) CM.pond(ctx, proj(), p.points); });
         // the trees the build will plant along each hole: small canopies, drawn under the holes
         for (let i = 0; i < S.sketches.length; i++) {
             const rr = Math.max(1.6, 3.2 * pxPerM());
@@ -512,6 +544,13 @@
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
             b.disabled = !!S.busy;
         });
+        S.dom.pondBtns.forEach(function (b) {
+            const on = (sh.pond || 'NONE') === b.dataset.pond;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!S.busy;
+        });
         enable(S.dom.add, S.sketches.length < S.holes.length && !S.busy);
         S.dom.add.title = S.sketches.length < S.holes.length ? '' : tr('bp_no_more', 'Inga fler tomma hål');
         enable(S.dom.remove, S.sketches.length > 1 && !S.busy);
@@ -528,11 +567,14 @@
         if (shapedNow) detailText = (cutOff ? stEl.textContent + ': ' : '') + shapeBits(ev);
         else if (cutOff) detailText = stEl.textContent;
         if (carryNow) detailText = (detailText ? detailText + ' · ' : '') + carryText(ev);
+        // the chosen pond has no room beside this hole (the hole itself is fine: it is built without one)
+        const noPond = !S.busy && !S.drag && ev && ev.ok && sh.pond && !pondsNow()[S.sel];
+        if (noPond) detailText = tr('bp_pond_none', '💧 Dammen får inte plats här. Flytta eller vrid hålet, eller välj en annan plats för den.') + (detailText ? ' · ' + detailText : '');
         const failedNow = !S.busy && !S.note && cur().failed;
         if (failedNow) detailText = (cutOff ? stEl.textContent + '. ' : '') + tr('bp_failed_help', 'Flytta eller vrid hålet, eller välj 🎲 Ny form, och bygg igen. De andra hålen är redan byggda.');
         if (!detailText && S.dropNote) detailText = S.dropNote;   // see open(): a kept plan whose holes were built meanwhile
         S.dom.detail.textContent = detailText;
-        S.dom.detail.style.color = failedNow ? '#fca5a5' : shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
+        S.dom.detail.style.color = failedNow ? '#fca5a5' : (shapedNow || noPond) ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
         S.dom.detail.title = detailText;
         S.dom.help.style.visibility = detailText ? 'hidden' : '';
         buildScorecard();
@@ -597,6 +639,14 @@
         const s = cur();
         s.shape[key] = s.shape[key] === val ? null : val;
         newShape();
+    }
+    // A pond beside the selected hole: 'GREEN', 'SIDE' or none. The hole keeps its form and its place
+    function setPond(kind) {
+        const s = cur(), val = kind === 'NONE' ? null : kind;
+        if ((s.shape.pond || null) === val) return;
+        s.shape = Object.assign({}, s.shape, { pond: val });
+        S.touched = true; s.failed = null; S.note = null; S.noteBad = false;
+        refreshUi();
     }
     function setPar(par) {
         const s = cur();
@@ -959,9 +1009,11 @@
         const jobs = S.sketches.map(function (s, i) {
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
-        // the trees along each hole keep clear of the other holes this build plans, built or still to come
+        const ponds = pondsNow();
+        jobs.forEach(function (j, i) { if (S.sketches[i].shape.pond) j.pond = ponds[i] || null; });
+        // the trees along each hole keep clear of the other holes and ponds this build plans, built or still to come
         const worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; });
-        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }) }; });
+        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }), ponds: pondOutlines() }; });
         const parts = root._hgParts || null;
         // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
         const plan = keepOf(S);
@@ -1004,7 +1056,8 @@
         const HG = root.HoleGenerator;
         failed = failed || [];
         if (k >= jobs.length) {
-            root._bpLastBuild = { jobs: jobs.length, failed: failed };   // read by the smoke test and when debugging a report
+            const dry = jobs.filter(function (j) { return j.dry; }).map(function (j) { return holeNumberOf(j.idx); });
+            root._bpLastBuild = { jobs: jobs.length, failed: failed, noPond: dry };   // read by the smoke test and when debugging a report
             // the device's working copy at once: the autosave runs once a minute, and a page closed before that lost the last holes built
             if (!(failed.length && plan) && typeof root.saveQuickDraft === 'function') root.saveQuickDraft(true);
             if (jobs.length > 1 || failed.length) {
@@ -1014,6 +1067,7 @@
                     toast(tr('bp_done_some_n', '⚠️ {b} av {n} hål byggda. Kartan visar det som inte gick.').replace('{b}', jobs.length - failed.length).replace('{n}', jobs.length) + ' (' + list + ')', '#f59e0b');
                 } else toast(tr('bp_done_all', '🗺️ Alla hål byggda! Ångra tar bort ett hål i taget.'), '#4ade80');
             }
+            if (dry.length && !failed.length) toast(tr('bp_pond_missed', '💧 Dammen fick inte plats vid hål {h}. Resten är byggt.').replace('{h}', dry.join(', ')), '#f59e0b');
             if (failed.length && plan) {
                 // the holes that failed stay in the plan, marked with why, and the map opens on the first of them: move it, turn it
                 // or pick a new shape, and build again (the holes that were built drop out of the plan, see restorePlan)
@@ -1039,7 +1093,8 @@
         toast(jobs.length > 1 ? tr('bp_busy_n', '⏳ Bygger hål {i} av {n}…').replace('{i}', k + 1).replace('{n}', jobs.length) : tr('hg_busy', '⏳ Bygger hålet…'), '#a855f7');
         setTimeout(function () {
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
-            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null });
+            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null, pond: job.pond || null });
+            job.dry = !!r && (job.pond === null || r.pondMissed);   // it asked for a pond and got none
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
             runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
@@ -1078,7 +1133,7 @@
         const HG = root.HoleGenerator;
         if (!HG || typeof HG.replantTrees !== 'function') return;
         const planned = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }).filter(Boolean);
-        const n = HG.replantTrees(i, density, planned);
+        const n = HG.replantTrees(i, density, planned, null, pondOutlines());
         if (n === null) { toast(tr('bp_trees_no_hole', '⚠️ Hålet behöver en green och en tee för att få träd.'), '#f59e0b'); return; }
         S.baseEnv.objects = HG.collectObjects();
         S.treeCache = {};
@@ -1096,8 +1151,10 @@
         const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
         if (!h || !sum || typeof HG.clearHole !== 'function') return;
         const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, trees: S.trees, pending: null, searching: null, sketches: [] };
+        const pondWas = ((h.ponds || [])[0] || {}).kind;   // it goes with the hole; the new plan asks for the same kind
         if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra och försök igen.'), '#ef4444'); return; }
         const sk = makeSketch(clamp(h.par || 4, 3, 6));
+        if (pondWas) sk.shape.pond = pondWas;
         if (sum.tee && sum.green) {
             const gc = sk.plan.greenCenter;
             sk.origin = { x: sum.tee.x, z: sum.tee.z };
@@ -1462,15 +1519,32 @@
             rowTrees.appendChild(b);
             return b;
         });
-        // what one rarely changes is folded away: the bend and length of the hole, the mowing and the trees. Open from the start where there is room
+        // a pond beside the selected hole
+        const rowPond = document.createElement('div');
+        rowPond.style.cssText = rowTrees.style.cssText;
+        const pondLabel = document.createElement('span');
+        pondLabel.textContent = '💧 ' + tr('bp_pond', 'Damm');
+        pondLabel.style.cssText = mowLabel.style.cssText;
+        rowPond.appendChild(pondLabel);
+        const pondNames = { NONE: tr('bp_pond_no', 'Ingen'), GREEN: tr('bp_pond_green', 'Vid green'), SIDE: tr('bp_pond_side', 'Längs hålet') };
+        const pondTips = { NONE: tr('bp_pond_no_t', 'Ingen damm vid det här hålet'), GREEN: tr('bp_pond_green_t', 'En damm bredvid eller bakom greenen på det här hålet'), SIDE: tr('bp_pond_side_t', 'En damm längs det här hålet, där utslagen landar') };
+        const pondBtns = ['NONE', 'GREEN', 'SIDE'].map(function (k) {
+            const b = btn(pondNames[k], function () { if (S && !S.busy && S.sketches.length) setPond(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.pond = k;
+            b.title = pondTips[k];
+            b.setAttribute('aria-label', '💧 ' + tr('bp_pond', 'Damm') + ': ' + pondTips[k]);
+            rowPond.appendChild(b);
+            return b;
+        });
+        // what one rarely changes is folded away: the bend and length of the hole, its pond, the mowing and the trees. Open from the start where there is room
         const moreBtn = btn('', function () { root._bpMore = more.style.display === 'none'; showMore(root._bpMore); }, 'width:100%; text-align:left; color:#cbd5e1; background:transparent; border:1px solid #334155;');
         moreBtn.dataset.role = 'more';
         const more = document.createElement('div');
         more.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
-        [rowShape, rowMow, rowTrees].forEach(function (el) { more.appendChild(el); });
+        [rowShape, rowPond, rowMow, rowTrees].forEach(function (el) { more.appendChild(el); });
         const showMore = function (on) {
             more.style.display = on ? 'flex' : 'none';
-            moreBtn.textContent = (on ? '▾ ' : '▸ ') + tr('bp_more', 'Fler val: form, klippning, träd');
+            moreBtn.textContent = (on ? '▾ ' : '▸ ') + tr('bp_more', 'Fler val: form, damm, klippning, träd');
             moreBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
         };
         showMore(root._bpMore != null ? !!root._bpMore : window.innerHeight >= 640 && overlay.classList.contains('cm-wide'));
@@ -1485,7 +1559,7 @@
 
         S = {
             zoom: zoom, shell: shell,
-            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
+            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
@@ -1535,5 +1609,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

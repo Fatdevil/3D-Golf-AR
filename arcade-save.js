@@ -29,6 +29,7 @@
             flag: h.flag ? {x: h.flag.x, y: h.flag.y, z: h.flag.z} : null,
             aimPoint: h.aimPoint ? {x: h.aimPoint.x, y: h.aimPoint.y, z: h.aimPoint.z} : null,
             plannedGreen: h.plannedGreen ? {x: h.plannedGreen.x, z: h.plannedGreen.z, r: h.plannedGreen.r} : null,
+            ponds: h.ponds || null,   // the ponds the blueprint dug beside it (hole-pond.js)
             panorama: h.panorama || null,
             surrounding: h.surrounding || null,
             surroundConfig: h.surroundConfig || null,

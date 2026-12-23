@@ -181,6 +181,11 @@
         ctx.restore();
         polyPath(ctx, P, pts); ctx.strokeStyle = 'rgba(60,45,20,0.35)'; ctx.lineWidth = 0.8; ctx.stroke();
     }
+    // A planned pond: water with a light shore line, as renderTerrain draws the water that is there
+    function pond(ctx, P, pts) {
+        polyPath(ctx, P, pts); ctx.fillStyle = 'rgb(46,118,206)'; ctx.fill();
+        ctx.strokeStyle = 'rgb(150,205,240)'; ctx.lineWidth = Math.max(1.5, 2 * P.m); ctx.stroke();
+    }
     // A pin with a pennant at canvas point g; size in px
     function drawFlag(ctx, g, size, color) {
         ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = Math.max(1.5, size * 0.12); ctx.lineCap = 'round';
@@ -571,7 +576,7 @@
     root.CourseMap = {
         TURF: TURF, TEE_COLORS: TEE_COLORS, MOW_PATTERNS: MOW_PATTERNS,
         renderTerrain: renderTerrain, polyPath: polyPath, paintMow: paintMow, turf: turf, sand: sand,
-        drawFlag: drawFlag, teeMarker: teeMarker, holeAngle: holeAngle, drawBuiltHole: drawBuiltHole, drawBuiltHoles: drawBuiltHoles,
+        pond: pond, drawFlag: drawFlag, teeMarker: teeMarker, holeAngle: holeAngle, drawBuiltHole: drawBuiltHole, drawBuiltHoles: drawBuiltHoles,
         drawFurniture: drawFurniture, drawMountains: drawMountains, shell: shell, shellSize: shellSize, words: words, makeZoom: makeZoom, zoomButtons: zoomButtons, mapTabs: mapTabs, openTab: openTab, firstEmptyHole: firstEmptyHole,
         isBuilt: isBuilt, builtHoleAt: builtHoleAt, holeSummary: holeSummary
     };

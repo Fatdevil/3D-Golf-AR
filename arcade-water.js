@@ -32,6 +32,7 @@
             }
         }
 
+        const dry = new Uint8Array((wSegs + 1) * (wSegs + 1));
         for (let wz = 0; wz <= wSegs; wz++) {
             for (let wx = 0; wx <= wSegs; wx++) {
                 let worldX = -half + wx * wStep;
@@ -43,11 +44,27 @@
                 let val = window.waterData[tIdx];
                 if (val <= -90) {
                     val = defaultWaterLevel;
+                    dry[wz * (wSegs + 1) + wx] = 1;
                 }
                 
                 let vIdx = (wz * (wSegs + 1) + wx) * 3 + 2;
                 vPos[vIdx] = val;
             }
+        }
+        // A dry point beside a pond takes the pond's level (two steps out, 6 m each): the pieces of the mesh that cross the shore stay flat
+        // when the plate has ponds at different heights, instead of leaning toward the default level.
+        for (let pass = 0; pass < 2; pass++) {
+            const found = [];
+            for (let wz = 0; wz <= wSegs; wz++) for (let wx = 0; wx <= wSegs; wx++) {
+                if (!dry[wz * (wSegs + 1) + wx]) continue;
+                let sum = 0, n = 0;
+                for (let a = Math.max(0, wz - 1); a <= Math.min(wSegs, wz + 1); a++) for (let b = Math.max(0, wx - 1); b <= Math.min(wSegs, wx + 1); b++) {
+                    const j = a * (wSegs + 1) + b;
+                    if (!dry[j]) { sum += vPos[j * 3 + 2]; n++; }
+                }
+                if (n) found.push([wz * (wSegs + 1) + wx, sum / n]);
+            }
+            found.forEach(function (f) { vPos[f[0] * 3 + 2] = f[1]; dry[f[0]] = 0; });
         }
         waterGeo.attributes.position.needsUpdate = true;
     };
