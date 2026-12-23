@@ -3,7 +3,7 @@
 // mountains, holes laid out under them, the blend not saved, the guide ticking the step off by itself, suggestions cut short by a tab.
 //     CHROMIUM_PATH=... node tests/smoke/surround-presets-smoke.js
 const C = require('../../tools/reference-hole/common.js');
-const results = [];
+const results = [], T = process.env.CI ? 180000 : 90000;   // ms to wait for a page, or for the mountains
 function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (detail ? '  ' + detail : '')); }
 const IN_POLY = 'window.__in = function (x, z, p) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };' +
   'window.__ranges = function () { return placedTrees.filter(function (t) { return ASSET_REGISTRY[t.type] && ASSET_REGISTRY[t.type].backdropRange; }).length; };' +
@@ -14,21 +14,21 @@ async function game(srv, query, vp, fn, before) {
   const B = await C.browserPage(vp || { width: 1280, height: 800 }), page = B.page;
   try {
     if (before) await before(page);
-    await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?' + query, { waitUntil: 'load', timeout: 90000 });
-    await page.waitForFunction(function () { return window._levelLoadedAt && window.Backdrop && window.SurroundVeg; }, null, { timeout: 90000 });
+    await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?' + query, { waitUntil: 'load', timeout: T });
+    await page.waitForFunction(function () { return window._levelLoadedAt && window.Backdrop && window.SurroundVeg; }, null, { timeout: T });
     await page.evaluate(IN_POLY);
     await fn(page);
   } catch (e) { check('ran without an exception (' + query.slice(0, 60) + ')', false, e.message.split('\n')[0]); }
   check('no page errors (' + query.replace('autorun=new_build&', '').slice(0, 50) + ')', B.errors.length === 0, B.errors.slice(0, 3).join(' | '));
   await B.browser.close();
 }
-const nRanges = function (page, n) { return page.waitForFunction(function (k) { return __ranges() === k; }, n, { timeout: 60000 }).then(function () { return true; }, function () { return false; }); };
+const nRanges = function (page, n) { return page.waitForFunction(function (k) { return __ranges() === k; }, n, { timeout: T }).then(function () { return true; }, function () { return false; }); };
 
 (async function () {
   const srv = await C.serve();
   const jobs = [
     // 1. the plate and the surrounding are picked apart: a flat plate with the alps
-    game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
+    () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
       // an undo point taken before the mountains arrive must not lose them
       await page.evaluate(function () { window.saveUndoState(); });
       check('a new course gets the mountains of the surrounding picked for it', await nRanges(page, 4));
@@ -40,7 +40,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
       check('as one undo step, which brings the mountains back too', a[1].undo === a[0].undo + 1 && a[2].r === 4 && a[2].cfg === a[0].cfg && a[2].veg === a[0].veg, JSON.stringify([a[0], a[2]]));
       const ring = await page.evaluate(async function () {
         const out = [];
-        for (let k = 0; k < 2; k++) { Backdrop.state().shelfType = 'toon_range_highland'; Backdrop.ring(); for (let i = 0; i < 60 && Backdrop.state().ringJob; i++) await new Promise(function (r) { setTimeout(r, 200); }); out.push(__ranges()); }
+        for (let k = 0; k < 2; k++) { Backdrop.state().shelfType = 'toon_range_highland'; Backdrop.ring(); for (let i = 0; i < 300 && Backdrop.state().ringJob; i++) await new Promise(function (r) { setTimeout(r, 200); }); out.push(__ranges()); }
         return out;
       });
       check('"Runt om hela" replaces the mountains instead of piling them up', ring.join() === '4,4', ring.join());
@@ -50,7 +50,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
         await __preset('alps');
         SurroundVeg.setDepth && SurroundVeg.setDepth(700);
         const v = SurroundVeg.spotsVersion();
-        for (let i = 0; i < 100 && (SurroundVeg.spotsVersion() === v || !SurroundVeg.spots().length); i++) await new Promise(function (r) { setTimeout(r, 200); });
+        for (let i = 0; i < 300 && (SurroundVeg.spotsVersion() === v || !SurroundVeg.spots().length); i++) await new Promise(function (r) { setTimeout(r, 200); });
         await new Promise(function (r) { setTimeout(r, 2500); });
         const s = SurroundVeg.spots(), o = Backdrop.obstacles();
         return { trees: s.length, hills: o.length, inside: s.filter(function (t) { return o.some(function (p) { return __in(t[0], t[1], p); }); }).length };
@@ -72,7 +72,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
       check('no hole is accepted under a mountain that reaches in over the plate', under.inside > 20 && under.bad === 0, JSON.stringify(under));
     }),
     // 2. the desert, and what is left alone when nothing is picked
-    game(srv, 'autorun=new_build&world=desert&template=flat_sand&biome=DESERT', { width: 390, height: 844 }, async function (page) {
+    () => game(srv, 'autorun=new_build&world=desert&template=flat_sand&biome=DESERT', { width: 390, height: 844 }, async function (page) {
       const s = await page.evaluate(function () { return { cfg: surroundConfig, veg: ['N', 'E', 'S', 'W'].map(SurroundVeg.vegOf).join(), guide: NextStepGuide.steps().filter(function (x) { return x.id === 'surround'; })[0].done }; });
       check('a desert course grows desert plants round it, not palms', s.veg === 'DESERT,DESERT,DESERT,DESERT', JSON.stringify(s));
       check('the guide does not tick the surroundings off before anything is done', s.guide === false && !s.cfg.set, JSON.stringify(s));
@@ -92,7 +92,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
       check('a tapped side has its ground, trees and mountains in one place', side.join() === 'linksColor,NONE,custom,3', side.join());
     }),
     // 3. the blueprint: suggestions over a tab switch, the open side, a turned phone
-    game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=links', { width: 390, height: 844 }, async function (page) {
+    () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=links', { width: 390, height: 844 }, async function (page) {
       const fits = function () {
         return page.evaluate(function () {
           const o = document.querySelector('.cm-shell'), b = (o.querySelector('[data-role="build"]') || o.querySelector('.cm-foot')).getBoundingClientRect(), m = o.querySelector('canvas').getBoundingClientRect();
@@ -103,7 +103,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
       const early = await page.evaluate(function () { const n = HoleBlueprint.state().sketches.length; CourseMap.openTab('surround'); return n; });
       await page.waitForTimeout(300);
       await page.evaluate(function () { CourseMap.openTab('holes'); });
-      await page.waitForFunction(function () { const S = HoleBlueprint.state(); return S && !S.busy && !S.autoFill; }, null, { timeout: 90000 });
+      await page.waitForFunction(function () { const S = HoleBlueprint.state(); return S && !S.busy && !S.autoFill; }, null, { timeout: T });
       const pl = await page.evaluate(function () { const S = HoleBlueprint.state(); return { n: S.sketches.length, holes: S.holes.length, tee: S.sketches[0].origin, side: Backdrop.startSide(), marks: Array.from(document.querySelectorAll('#bp-overlay [data-edge]')).map(function (e) { return e.dataset.edge + e.textContent; }).join() }; });
       check('the suggestions go on after a look at the other tab', early === 1 && pl.n === pl.holes && pl.n > 1, JSON.stringify(pl));
       check('hole 1 starts on the side away from the sea and plays towards it', pl.side === 'S' && pl.tee.z > 60, JSON.stringify(pl));
@@ -116,7 +116,7 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
       check('the map and Bygg are on the screen at every size, also after the phone is turned', sizes.every(function (f) { return f.build && f.map && f.x; }) && sizes[1].C > 340 && sizes[2].C > 800, JSON.stringify(sizes));
     }),
     // 4. a plate from Admin: opened in the season it was painted in, with its own surroundings
-    game(srv, 'autorun=new_build&world=grass&template=my_plate&biome=GLOBAL', null, async function (page) {
+    () => game(srv, 'autorun=new_build&world=grass&template=my_plate&biome=GLOBAL', null, async function (page) {
       const s = await page.evaluate(function () { return { biome: ACTIVE_BIOME, N: surroundConfig.N, E: surroundConfig.E, veg: SurroundVeg.config().sides.E, blend: surroundMat.userData.blendPower.value, hole: courseHoles[1].surroundConfig.N }; });
       check('a plate from Admin opens in its own season with its own surroundings', JSON.stringify(s) === JSON.stringify({ biome: 'WINTER', N: 'oceanColor', E: 'fescueColor', veg: 'NONE', blend: 3, hole: 'oceanColor' }), JSON.stringify(s));
     }, function (page) {
@@ -125,11 +125,36 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
           surroundConfig: { N: 'oceanColor', E: 'fescueColor', S: 'fescueColor', W: 'fescueColor', blend: 3 }, surroundVeg: { sides: { N: 'NONE', E: 'NONE', S: 'NONE', W: 'NONE' } } } }) });
       });
     }),
-    // 5. the new-course page
-    (async function () {
+    // 5. a side changed by hand while the library (and so the new course's own mountains) is still on its way
+    () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
+      const early = await page.evaluate(async function () {
+        const waiting = window._cloudAssetsState === 'loading' && __ranges() === 0;
+        await new Promise(function (r) { Backdrop.setSideRange('E', 'toon_range_fjord', r); });
+        await new Promise(function (r) { Backdrop.setSideRange('W', null, r); });
+        const still = window._cloudAssetsState === 'loading';
+        window.__letAssets = true;
+        return { waiting: waiting, still: still };
+      });
+      const came = await nRanges(page, 3);
+      await page.waitForTimeout(1500);
+      const s = await page.evaluate(function () { return ['N', 'E', 'S', 'W'].map(function (k) { return Backdrop.rangesOn(k).map(function (o) { return o.type.replace('toon_range_', ''); }).join('+'); }).join(); });
+      check('mountains chosen by hand before a new course has got its own are left alone, the other sides get theirs', early.waiting && early.still && came && s === 'alps,fjord,highland,', JSON.stringify([early, s]));
+    }, function (page) {
+      // hold the library until the test has made its changes
+      return page.addInitScript(function () {
+        const f = window.fetch;
+        window.fetch = function (u) {
+          const me = this, args = arguments;
+          if (!/\/api\/assets/.test(String(u && u.url || u))) return f.apply(me, args);
+          return new Promise(function (ok) { const t = setInterval(function () { if (window.__letAssets) { clearInterval(t); ok(new Response('[]', { headers: { 'Content-Type': 'application/json' } })); } }, 50); });
+        };
+      });
+    }),
+    // 6. the new-course page
+    async function () {
       const B = await C.browserPage({ width: 1280, height: 900 }), page = B.page;
       try {
-        await page.goto('http://127.0.0.1:' + srv.address().port + '/new_course.html', { waitUntil: 'load', timeout: 60000 });
+        await page.goto('http://127.0.0.1:' + srv.address().port + '/new_course.html', { waitUntil: 'load', timeout: T });
         await page.waitForTimeout(500);
         const now = function () { return page.evaluate(function () { return surroundNow() + '/' + activeVariant; }); };
         const s0 = await now();
@@ -149,9 +174,11 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
         check('and is sent to the builder', /surround=open/.test(page.url()) && !/mood=/.test(page.url()), page.url().replace(/^[^?]*/, ''));
       } catch (e) { check('the new-course page ran without an exception', false, e.message.split('\n')[0]); }
       await B.browser.close();
-    })()
+    }
   ];
-  await Promise.all(jobs);
+  // a few pages at a time; one on a CI runner, where the software renderer needs the whole machine
+  const next = async function () { while (jobs.length) await jobs.shift()(); };
+  await Promise.all(Array.from({ length: process.env.CI ? 1 : 4 }, next));
   srv.close();
   const bad = results.filter(function (x) { return !x; }).length;
   console.log(bad ? '\n' + bad + ' FAILED of ' + results.length : '\nAll ' + results.length + ' checks passed.');

@@ -615,6 +615,7 @@
         undoPoint();
         const o = create(B.shelfType, x, z, 1, isRange(B.shelfType) ? faceIn(x, z) : Math.random() * Math.PI * 2, false);
         B.sel = o;
+        rangeByHand(o);
         persist();
         return o;
     }
@@ -622,6 +623,7 @@
         const i = root.placedTrees.indexOf(o);
         if (i < 0) return;
         undoPoint();
+        rangeByHand(o);
         root.placedTrees.splice(i, 1);
         rebuild(o.type);
         if (B.sel === o) B.sel = null;
@@ -660,10 +662,14 @@
     // ---- waiting for models ----
     // Only the last request of its kind counts. set: the whole surrounding (a new course's, or a ready-made one tapped on the map); side: the
     // mountain of one side. Another surrounding, or the course being cleared, drops both; a side only takes its own place out of a
-    // surrounding still on its way (coming)
+    // surrounding still on its way (byHand)
     const jobs = { set: 0, side: 0 };
-    let coming = null;                  // the ranges a new course is still waiting for: { N: type, ... }
-    function cancelJobs() { jobs.set++; jobs.side++; coming = null; if (B) B.loading = null; }
+    // The sides whose mountain was chosen, placed, moved or removed by hand since the page opened. A new course's own mountains come late (the
+    // library can take 10 s, their models longer) and leave these sides alone, also when the change came before they were asked for
+    const byHand = {};
+    function handsOn(sides) { sides.forEach(function (k) { if (k) byHand[k] = true; }); }
+    function rangeByHand(o) { if (o && isRange(o.type) && outsidePlate(o)) handsOn([sideOf(o)]); }
+    function cancelJobs() { jobs.set++; jobs.side++; if (B) B.loading = null; }
     // Calls done(ready types as { type: true }) when every type's model has loaded (its outline decides how far out a figure stands), or
     // after a minute without the ones that did not
     function whenLoaded(kind, types, done) {
@@ -700,14 +706,15 @@
     // Ranges round a new course (arcade-load.js, the surrounding picked for it): sides = { N: type, E: type, ... } (a side left out gets none).
     // They belong to how the course starts: no undo step, and the steps taken while the models loaded get them too. done(placed) at the end.
     function surroundWithRanges(sides, done) {
-        const types = SIDES.map(function (k) { return sides && sides[k]; }).filter(function (t, i, all) { return t && reg(t) && all.indexOf(t) === i; });
-        cancelJobs();
-        coming = Object.assign({}, sides);
+        const free = function (k) { return !byHand[k]; };
+        if (!SIDES.some(free)) { if (done) done([]); return; }   // all chosen by hand already, or a ready-made surrounding tapped on the map
+        const types = SIDES.filter(free).map(function (k) { return sides && sides[k]; }).filter(function (t, i, all) { return t && reg(t) && all.indexOf(t) === i; });
         const old = rangesOn(null);   // a plate from Admin may bring mountains of its own: the surrounding picked for it replaces them
         whenLoaded('set', types, function (ready) {
-            takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0; }));
-            const placed = putRanges(coming, ready);
-            coming = null;
+            const now = {};
+            SIDES.filter(free).forEach(function (k) { if (sides && sides[k]) now[k] = sides[k]; });
+            takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0 && free(sideOf(o)); }));
+            const placed = putRanges(now, ready);
             if (placed.length && typeof root.addTreesToHistory === 'function') root.addTreesToHistory(placed);
             refreshFog();
             if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
@@ -723,6 +730,7 @@
         if (!plan) { if (done) done(false); return; }
         const types = SIDES.map(function (k) { return plan.ranges[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
         cancelJobs();
+        handsOn(SIDES);
         if (B) { B.loading = id; refresh(); }
         whenLoaded('set', types, function (ready) {
             if (B) B.loading = null;
@@ -743,7 +751,7 @@
     // The mountain on one side: `type` in place of whatever range stands there, or none (null). One undo step
     function setSideRange(side, type, done) {
         if (B) { B.loading = type ? 'range:' + type : null; refresh(); }
-        if (coming) delete coming[side];
+        handsOn([side]);
         whenLoaded('side', type ? [type] : [], function (ready) {
             if (B) B.loading = null;
             if (type && !ready[type]) { if (B) { say(tr('bd_load_failed', '⚠️ Figuren gick inte att ladda. Försök igen.')); refresh(); } if (done) done(false); return; }
@@ -796,7 +804,7 @@
         const placed = [];
         // laid out in place of the ones already round the plate: every range for a range, else the figures of this kind (a second tap used
         // to put a new ring on top of the first)
-        if (isRange(type)) coming = coming ? {} : null;   // nor the ones a new course still waits for
+        if (isRange(type)) handsOn(SIDES);
         const before = takeAway(isRange(type) ? rangesOn(null) : root.placedTrees.filter(function (o) { return o && o.type === type && outsidePlate(o); }));
         if (isRange(type) && fp) {
             // ranges: one on each side (N, E, S, W), facing the plate, their foot just beyond the forest; a range is 1.5 km and more long,
@@ -923,7 +931,7 @@
         if (!B || !B.drag) return;
         const moved = B.drag.snapped;
         B.drag = null;
-        if (moved && B.sel) { rebuild(B.sel.type); persist(); }
+        if (moved && B.sel) { rangeByHand(B.sel); rebuild(B.sel.type); persist(); }
         warnIfCovering(B.sel);
         refresh();
     }
