@@ -156,6 +156,7 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Så fel var färgen:** samma vinterhål med klippränder och en brunmålad deep rough läst ur färgen gav fel underlag i 2 % av punkterna, mest fairway som foregreen och deep rough som semi-rough.
 - **Minne:** en bana med nummer tar 17 MB mer när den spelas. En bana utan nummer spelas som förut och får sina nummer när den byggs på eller sparas.
 - `healTeeSurroundings` och `healGreenSurroundings` anropades aldrig och är borttagna.
+- **Ett gammalt fel rättat på vägen:** en borttagen green målades tillbaka när fairwayn lades om, så den låg kvar på marken utan flagga. Kvar är ett ovanligt läge: har en bunker flyttats in över greenen innan greenen tas bort, blir en kant av green kvar runt bunkern (bunkerns sparade bild av marken).
 - **Kvar till 3a:** markens shader gissar fortfarande ur färgen när den ritar. En brun deep rough spelas och får tuvor som deep rough, men markens mönster kan bli ett annat underlags.
 
 ## Tester

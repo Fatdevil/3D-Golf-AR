@@ -3253,9 +3253,9 @@ window.cleanGhostFairways = function(holeIndex) {
         let ground = getBaseGround(hole), groundCode = window.SurfaceMap.encode(ground.key);
         let baseRgb = hexToRgb(ground.color);
 
-        // the pixels that are fairway or semi-rough, and one or two beside them, where the edge's colour is a blend of both sides
+        // the pixels that are mown grass (the hole's own is painted again below), and one or two beside them, where the edge's colour is a blend of both sides
         const old = window.SurfaceMap.rect(pxMinX, pxMinY, pw, ph), C = window.SurfaceMap.CODE;
-        const grass = old.map(function(v) { v &= 31; return v === C.FAIRWAY || v === C['SEMI-ROUGH'] ? 1 : 0; });
+        const grass = old.map(function(v) { v &= 31; return v === C.FAIRWAY || v === C['SEMI-ROUGH'] || v === C.GREEN || v === C.FOREGREEN || v === C.TEE ? 1 : 0; });
         const paint = function(i) { d[i * 4] = baseRgb[0]; d[i * 4 + 1] = baseRgb[1]; d[i * 4 + 2] = baseRgb[2]; };
         for (let y = 0, i = 0; y < ph; y++) for (let x = 0; x < pw; x++, i++) {
             if (grass[i]) { paint(i); codes[i] = groundCode; continue; }
@@ -4735,6 +4735,9 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
 
         // Re-layer underlying fairway and bunker ONLY when green is explicitly deleted or redrawn (isDeleting === true)
         if (isDeleting && !window._isApplyingGreenPipeline) {
+            // the green is still the hole's own here: taken off meanwhile, or the fairway's repaint of what lies on it paints the green back
+            const going = hole.greenData;
+            hole.greenData = null;
             if (hole.fairways && hole.fairways.length > 0 && typeof window.applyFairwayPipeline === 'function') {
                 window.applyFairwayPipeline(hole, false, true);
             }
@@ -4746,6 +4749,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
                     bunkerLayers(hole).reverse().forEach(function(bd) { if (bd && bd.origHeights && bd.bbox) window.restoreBunkerBase(hole, false, bd); });
                 }
             }
+            hole.greenData = going;
         }
 
         if (window._arcadeMapTex) window._arcadeMapTex.needsUpdate = true;

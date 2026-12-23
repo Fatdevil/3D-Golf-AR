@@ -122,6 +122,7 @@ async function hole(browser, base, errors) {
     const o = { fresh: SurfaceMap.isMade() };
     setTool('SMART_BUILDER'); changeHoleTo(0);
     HoleGenerator.generate({ par: 4, seed: 7 }); await T.wait(600);
+    const first = T.sum(); deleteSmartGreen(0); await T.wait(200); o.greenGone = T.compare().m2; performUndo(); await T.wait(200); o.greenBack = T.sum() === first;
     const h = courseHoles[0];
     o.built = T.compare(); o.sumBuilt = T.sum();
     const b = T.centre(h.bunkers[0]); moveSmartBunker(0, b.x + 9, b.z + 5, 0);
@@ -159,15 +160,17 @@ async function hole(browser, base, errors) {
   check('an undo step from before the seasons', s.undoneAfterSeasons.inside < 5, { edge: s.undoneAfterSeasons.edge, inside: s.undoneAfterSeasons.inside, pairs: s.undoneAfterSeasons.pairs });
 
   const d = await page.evaluate(async function () {
-    const o = {}, h = courseHoles[0];
+    const o = {};
+    const h = courseHoles[0];
     h.fairways.forEach(function (f) { f.mowPattern = 'SOLID'; }); h.greenData.mowPattern = 'SOLID'; h.teeBoxes.forEach(function (t) { t.mowPattern = 'SOLID'; }); repaintAllTextures(h);
     // without the kept pictures (a course opened again): the shapes are painted over with the plain ground
     h.bunkers.concat(h.teeBoxes, h.fairways, [h.greenData]).forEach(function (s) { s.origCanvasPixels = null; });
     deleteAllSmartBunkers(0); o.noBunkers = T.compare();
-    deleteAllSmartTeeBoxes(); deleteSmartGreen(0); cleanGhostFairways(0); o.fairwayOnly = T.compare();
+    deleteAllSmartTeeBoxes(); deleteSmartGreen(0); o.greenGone2 = T.compare().m2; cleanGhostFairways(0); o.fairwayOnly = T.compare();
     deleteAllSmartFairways(0); await T.wait(200); o.empty = T.compare();
     return o;
   });
+  check('a deleted green is not painted back with the fairway: with its kept picture and without; Undo gives it back exactly', !r.greenGone.GREEN && !r.greenGone.FOREGREEN && !d.greenGone2.GREEN && r.greenBack, [r.greenGone, r.greenBack, d.greenGone2]);
   check('bunkers deleted without their pictures', !d.noBunkers.m2.SAND && d.noBunkers.inside === 0, { m2: d.noBunkers.m2, pairs: d.noBunkers.pairs });
   check('tees and green deleted, ghosts cleaned', !d.fairwayOnly.m2.GREEN && !d.fairwayOnly.m2.TEE && d.fairwayOnly.inside === 0, { m2: d.fairwayOnly.m2, pairs: d.fairwayOnly.pairs });
   check('everything deleted: nothing but the ground is left', !d.empty.m2.FAIRWAY && d.empty.inside === 0, { m2: d.empty.m2, pairs: d.empty.pairs });
