@@ -30,6 +30,7 @@
         5: { len: [450, 540], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.6, doubleChance: 0.35 },
         6: { len: [545, 600], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.85, doubleChance: 0.6 }
     };
+    const SAND_MANY = { green: 4, fairway: 3 };   // bunkers a hole with "many" gets at least (where there is room)
     // Where a good drive comes down (m from the back tee): doglegs bend here and the first fairway bunker guards it
     const DRIVE = [210, 255];
     // A typical drive and lay-up for the approach length (m), and the green radius it gets: GREEN_R.min for an approach of
@@ -135,9 +136,15 @@
     // shape (optional, from the blueprint's buttons): { dogleg: 'left' | 'straight' | 'right', len: 'short' | 'mid' | 'long' }.
     // Anything missing stays random. The random numbers are drawn the same way either way, so a seed keeps the rest of its shape.
     // 'left' / 'right' as the player sees it from the tee: +l is to the right of the line of play (x forward, y up, z right).
+    const PLAN_DRAWS = 6;   // the streams a plan with shape.keep draws from, in this order: see `draw`; the third is the fairway's
     function buildPlan(par, rng, shape) {
         par = clampPar(par);
         shape = shape || {};
+        // shape.keep (the blueprint map): each part of the hole draws from a seed of its own, so another length or bend leaves the green, the
+        // width and the bunkers as they were. Without it they share one row of numbers, as holes planned before this did.
+        const own = function () { return shape.keep ? mulberry32((rng() * 4294967296) >>> 0) : rng; };
+        const draw = { path: own(), green: own(), fairway: own(), greenBunkers: own(), zones: own(), fairwayBunkers: own() };
+        rng = draw.path;
         let R = RULES[par];
         let third = (R.len[1] - R.len[0]) / 3, lenAt = { short: 0, mid: 1, long: 2 }[shape.len];
         let lo = lenAt === undefined ? R.len[0] : R.len[0] + third * lenAt, hi = lenAt === undefined ? R.len[1] : lo + third;
@@ -173,12 +180,14 @@
         // Green: sized for the shot that comes in. A long par 3 or a long second shot needs a big target, a wedge into a par 5 a small one.
         // Approach = the tee shot on a par 3, what is left after a drive on a par 4, after two shots on a par 5 / 6.
         let approachLen = par === 3 ? L : Math.max(40, L - DRIVE_CARRY * (par === 4 ? 1 : 2));
+        rng = draw.green;
         let rg = GREEN_R.min + (GREEN_R.max - GREEN_R.min) * smoothstep(GREEN_R.near, GREEN_R.far, approachLen) + range(rng, -1, 1);
         let stretch = range(rng, 1.0, 1.25);
         let green = blob(rng, end.f, end.l, rg, 9, stretch, approachAngle + range(rng, -0.5, 0.5), 0.1);
         let greenReach = rg * stretch * 1.12;
 
         // Fairway (par 4-5)
+        rng = draw.fairway;
         let fairway = null, fwHalf = null, fwS0 = 0, fwS1 = 0;
         if (par === 3) {
             // the approach in front of a par 3 green: a short, slightly widening strip (built with the fairway tool), so the
@@ -240,9 +249,13 @@
 
         // Bunkers
         let bunkers = [];
+        rng = draw.greenBunkers;
         let nGreen = Math.round(range(rng, R.greenSide[0] - 0.49, R.greenSide[1] + 0.49));
         let angles = [-2.4, -1.5, -0.8, 0.8, 1.5, 2.4, Math.PI];   // around the approach axis (0 = in front of the green)
         let usedAngles = [];
+        // shape.sand (the blueprint's Bunkrar): FEW keeps the first one by the green, MANY goes on after the usual ones
+        if (shape.sand === 'FEW') nGreen = 1;
+        if (shape.sand === 'MANY') nGreen = Math.max(nGreen + 1, SAND_MANY.green);
         for (let k = 0; k < nGreen; k++) {
             for (let tries = 0; tries < 12; tries++) {
                 let ang = pick(rng, angles) + range(rng, -0.25, 0.25);
@@ -260,8 +273,12 @@
             }
         }
         if (R.fairway) {
+            rng = draw.fairwayBunkers;
             let nFw = Math.round(range(rng, R.fwBunkers[0] - 0.49, R.fwBunkers[1] + 0.49));
+            if (shape.sand === 'FEW') nFw = 0;
+            if (shape.sand === 'MANY') nFw = Math.max(nFw + 1, SAND_MANY.fairway);
             let sMin = fwS0 + 40, sMax = fwS1 - 50;
+            rng = draw.zones;
             // Aimed spots first: the drive's landing zone (on a dogleg the inside of the corner, which punishes cutting it),
             // then the lay-up zone on a par 5 / 6 or the far side of the landing zone on a par 4. Anything left is random.
             let zones = [];
@@ -274,6 +291,7 @@
             } else {
                 zones.push({ s: zones[0].s + range(rng, 15, 30), spread: 8, sd: -zones[0].sd });
             }
+            rng = draw.fairwayBunkers;
             for (let k = 0; k < nFw; k++) {
                 let zone = zones[k];
                 for (let tries = 0; tries < 12; tries++) {
@@ -1137,6 +1155,17 @@
         let rng = mulberry32(seed);
         let plan = null;
         for (let k = 0; k < 30; k++) {
+            if (shape && shape.keep) {
+                // an outline that crosses itself (a sharp bend) gets another fairway edge first, with the rest of the hole kept
+                const nums = [];
+                for (let i = 0; i < PLAN_DRAWS; i++) nums.push(rng());
+                for (let j = 0; j < 8; j++) {
+                    let i = 0;
+                    plan = buildPlan(par, function () { const v = nums[i++]; return i === 3 ? (v + j * 0.6180339887) % 1 : v; }, shape);
+                    if (!validatePlan(plan).length) return plan;
+                }
+                continue;
+            }
             plan = buildPlan(par, rng, shape);
             if (!validatePlan(plan).length) return plan;
         }

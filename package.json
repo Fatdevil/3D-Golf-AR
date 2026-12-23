@@ -10,6 +10,7 @@
     "smoke": "node tests/smoke/arcade-smoke.js",
     "smoke:shape": "node tests/smoke/shot-shape-smoke.js",
     "smoke:builder": "node tests/smoke/blueprint-builder-smoke.js",
+    "smoke:plan": "node tests/smoke/blueprint-plan-smoke.js",
     "smoke:pond": "node tests/smoke/hole-pond-smoke.js",
     "smoke:dock": "node tests/smoke/builder-ui-smoke.js",
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
