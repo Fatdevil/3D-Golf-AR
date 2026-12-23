@@ -31,10 +31,18 @@ function paintMowingPattern(ctx, densePts, baseColor, patternType, stripeAngle) 
     var px = tc.getImageData(0, 0, 1, 1).data;
     var r = px[0], g = px[1], b = px[2];
 
-    // Lighter stripe color (+12 brightness, slight saturation shift)
-    var lightR = Math.min(255, r + 14);
-    var lightG = Math.min(255, g + 16);
-    var lightB = Math.min(255, b + 8);
+    // Lighter stripe color (+12 brightness, slight saturation shift), as strong as the palette's surface can carry and still play as
+    // itself (arcade-surface.js mowRange: the winter fairway's full light stripe played as foregreen, there the stripes are darker)
+    var mowK = 1, SCm = window.SurfaceClassifier, mowCfg = window.CURRENT_BIOME_CONFIG;
+    if (SCm && SCm.mowRange && mowCfg) {
+        ['fairway', 'green', 'tee'].forEach(function (k) {
+            if (String(mowCfg[k + 'Color']).toLowerCase() === String(baseColor).toLowerCase()) mowK = SCm.mowRange(mowCfg, k).stripe;
+        });
+    }
+    var mowC = function (v) { return Math.max(0, Math.min(255, Math.round(v))); };
+    var lightR = mowC(r + 14 * mowK);
+    var lightG = mowC(g + 16 * mowK);
+    var lightB = mowC(b + 8 * mowK);
     var lightColor = 'rgb(' + lightR + ',' + lightG + ',' + lightB + ')';
     // Darker stripe color (base is already painted, so we only paint light stripes)
 

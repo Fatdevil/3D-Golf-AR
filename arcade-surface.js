@@ -73,6 +73,42 @@
         return 'ROUGH';
     }
 
+    // ================================================================
+    //  MOWING STRIPES — a mown surface (fairway, green, tee) is painted in its palette colour and, in its stripes, in that colour plus
+    //  MOW_STEP times a strength (smart-builder.js paintMowingPattern). Not every palette can carry the full step: the winter fairway's
+    //  light stripe is the winter foregreen, and played as it. mowRange gives the strengths whose colours, and every blend between them
+    //  and the palette colour, still read as the surface itself: { lo, hi, stripe }, stripe the
+    //  strength to paint with (1 where it holds, else the strongest that does, darker stripes instead of lighter if need be).
+    // ================================================================
+    const MOW_STEP = [14, 16, 8];
+    const MOW_READS = { fairway: ['FAIRWAY', 'TEE'], tee: ['TEE', 'FAIRWAY'], green: ['GREEN'] };   // (tee and fairway: teeOrFairway below)
+    const _mowRanges = new Map();
+    function mowRange(cfg, key) {
+        const reads = MOW_READS[key];
+        if (!reads) return { lo: 0, hi: 0, stripe: 0 };
+        const sig = key + '|' + paletteSig(cfg);
+        let m = _mowRanges.get(sig);
+        if (m) return m;
+        const base = hexToRgb((cfg || {})[CFG_KEY[key]]) || DEFAULTS[key];
+        const holds = function (t) {
+            const q = base.map(function (v, k) { return Math.max(0, Math.min(255, Math.round(v + MOW_STEP[k] * t))); });
+            return reads.indexOf(classify(q[0], q[1], q[2], cfg)) >= 0;
+        };
+        const reach = function (sign) { let n = 0; while (n < 10 && holds(sign * (n + 1) / 10)) n++; return sign * n / 10; };
+        const hi = reach(1), lo = reach(-1);
+        m = { lo: lo, hi: hi, stripe: hi >= 0.6 || hi >= -lo ? hi : lo };
+        if (_mowRanges.size > 60) _mowRanges.clear();
+        _mowRanges.set(sig, m);
+        return m;
+    }
+    // where a colour lies along a mown surface's stripes: { t, d2 }, the strength (-1..1) and the squared distance that is left
+    function mowAt(r, g, b, base) {
+        const d0 = r - base[0], d1 = g - base[1], d2 = b - base[2];
+        const t = Math.max(-1, Math.min(1, (d0 * MOW_STEP[0] + d1 * MOW_STEP[1] + d2 * MOW_STEP[2]) / 516));
+        const e0 = d0 - t * MOW_STEP[0], e1 = d1 - t * MOW_STEP[1], e2 = d2 - t * MOW_STEP[2];
+        return { t: t, d2: e0 * e0 + e1 * e1 + e2 * e2 };
+    }
+
     // Snow colours of applySnowLayer in terrain-auto-paint.js: a pixel becomes lerp(pixel, lerp(SNOW_SHADOW, SNOW, t), amount)
     const SNOW_SHADOW = [210, 220, 235], SNOW_DELTA = [40, 32, 20];   // SNOW - SNOW_SHADOW
     const SNOW_TOLERANCE_SQ = 16;                                      // rounding of the blend, in colour units squared
@@ -262,7 +298,7 @@
     }
 
     const api = { classify: classify, pixelAt: pixelAt, isSnowBlend: isSnowBlend, isPaletteColor: isPaletteColor, isSnowColour: isSnowColour,
-        createClassMap: createClassMap, forData: forData, TYPES: TYPES };
+        MOW_STEP: MOW_STEP, mowRange: mowRange, mowAt: mowAt, createClassMap: createClassMap, forData: forData, TYPES: TYPES };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.SurfaceClassifier = api;
 

@@ -208,5 +208,22 @@ console.log('\n4. arcade.html använder klassificeraren på båda ställena');
   check('arcade.html laddar arcade-surface.js före användningen', /<script src="arcade-surface\.js[^"]*"><\/script>/.test(html));
 }
 
+console.log('\n5. Klippränder: varje palett målar sina ränder så att de läses som ytan själv');
+{
+  const wrong = [];
+  for (const n of BIOME_NAMES) for (const [k, reads] of [['fairway', ['FAIRWAY', 'TEE']], ['green', ['GREEN']], ['tee', ['TEE', 'FAIRWAY']]]) {
+    const m = S.mowRange(BIOMES[n], k), base = rgbOf(BIOMES[n][k + 'Color']);
+    if (Math.abs(m.stripe) < 0.5) wrong.push(n + ' ' + k + ' svag rand ' + m.stripe);
+    for (let i = 0; i <= 20; i++) {
+      const q = base.map((v, c) => Math.max(0, Math.min(255, Math.round(v + S.MOW_STEP[c] * m.stripe * i / 20))));
+      if (!reads.includes(S.classify(q[0], q[1], q[2], BIOMES[n]))) { wrong.push(n + ' ' + k + ' ' + i / 20); break; }
+    }
+  }
+  check('alla paletter: ränderna, och övergången till dem, läses som ytan', wrong.length === 0, wrong.join('; '));
+  check('sommaren målar som förut (full ljus rand)', S.mowRange(BIOMES.GLOBAL, 'fairway').stripe === 1 && S.mowRange(BIOMES.GLOBAL, 'green').stripe === 1);
+  const a = S.mowAt(137, 201, 91, rgbOf(BIOMES.GLOBAL.fairwayColor)), g = S.mowAt(137, 201, 91, rgbOf(BIOMES.GLOBAL.greenColor));
+  check('skarven mellan två ränder ligger närmast fairwayens ränder, inte greenen', a.d2 < 30 && g.d2 > a.d2 * 5, a.d2.toFixed(0) + ' mot ' + g.d2.toFixed(0));
+}
+
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
 process.exit(failed ? 1 : 0);

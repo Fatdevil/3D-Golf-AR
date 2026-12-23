@@ -34,16 +34,16 @@
 <script src="arcade-preload.js?v=1"></script>   <!-- a collection's next plate fetched while this one is played -->
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
-<script src="arcade-surface.js?v=4"></script>
+<script src="arcade-surface.js?v=5"></script>
 <script src="water-core.js?v=3"></script>
 <script src="heightmap-codec.js?v=2"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
-<script src="terrain-auto-paint.js?v=9"></script>
+<script src="terrain-auto-paint.js?v=10"></script>
 <script src="terrain-chunks.js?v=9"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=99"></script>
+<script src="terrain-shells.js?v=100"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -62,7 +62,7 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=11"></script>
-<script src="arcade-surround-veg.js?v=16"></script>
+<script src="arcade-surround-veg.js?v=17"></script>
 <script src="arcade-leaves.js?v=2"></script>
 </head>
 <body>
@@ -5218,6 +5218,41 @@
                 }
             }
         });
+        // THE MOWING STRIPES follow into the new palette (arcade-surface.js mowRange, mowAt). A stripe was taken for whichever palette
+        // colour lay nearest, often another surface's (the foregreen, the tee, a mountain's rock), and the fairway came out of a change of
+        // season without its stripes and with blocks of other colours. Now a mown surface is met along its whole range of stripes, and
+        // a pixel keeps its place in it. (Not with the organic noise: there the shade is the noise's.)
+        const SCm = window.SurfaceClassifier, mown = colorMap.map(function () { return null; });
+        if (SCm && SCm.mowRange && !oldNoiseEnabled) {
+            colorMap.forEach(function (c, j) {
+                if (c.key !== 'fairway' && c.key !== 'green' && c.key !== 'tee') return;
+                const from = SCm.mowRange(oldConfig, c.key), to = SCm.mowRange(newConfig, c.key);
+                mown[j] = { base: [c.old.r, c.old.g, c.old.b], k: from.stripe ? to.stripe / from.stripe : 0, lo: to.lo, hi: to.hi };
+            });
+        }
+        // Tee and fairway are a few units apart in the green world and the saved picture drifts as much: read a pixel at a time, a striped
+        // fairway came out of the change with specks of tee. The larger share of the 9 x 9 pixels round it decides, as for the lie
+        // (arcade-surface.js teeOrFairway). near: 1 fairway, 2 tee, 0 neither
+        const jF = colorMap.findIndex(function (c) { return c.key === 'fairway'; }), jT = colorMap.findIndex(function (c) { return c.key === 'tee'; });
+        let near = null;
+        if (jF >= 0 && jT >= 0 && mown[jF] && mown[jT] && SCm.mowAt(mown[jT].base[0], mown[jT].base[1], mown[jT].base[2], mown[jF].base).d2 < 400) {
+            const F = mown[jF].base, T = mown[jT].base;
+            near = new Uint8Array(data.length / 4);
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                const dr = data[i] - F[0], dg = data[i + 1] - F[1], db = data[i + 2] - F[2];
+                if (dr * dr + dg * dg + db * db > 2500) continue;
+                near[p] = SCm.mowAt(data[i], data[i + 1], data[i + 2], T).d2 < SCm.mowAt(data[i], data[i + 1], data[i + 2], F).d2 ? 2 : 1;
+            }
+        }
+        const teeOrFairway = function (p) {
+            const imgH = near.length / imgW, cx = p % imgW, cy = (p - cx) / imgW;
+            const xa = Math.max(0, cx - 4), xb = Math.min(imgW - 1, cx + 4), ya = Math.max(0, cy - 4), yb = Math.min(imgH - 1, cy + 4);
+            const c = near[p];
+            if (c && near[ya * imgW + xa] === c && near[ya * imgW + xb] === c && near[yb * imgW + xa] === c && near[yb * imgW + xb] === c && near[ya * imgW + cx] === c && near[yb * imgW + cx] === c) return c === 2 ? jT : jF;
+            let tee = 0, fw = 0;
+            for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) { const v = near[y * imgW + x]; if (v === 2) tee++; else if (v === 1) fw++; }
+            return tee > fw ? jT : jF;
+        };
         
         if (colorMap.length === 0) return false;
         
@@ -5299,6 +5334,7 @@
                 let dg = g - colorMap[j].old.g;
                 let db = b - colorMap[j].old.b;
                 let distFlat = dr*dr + dg*dg + db*db;
+                if (mown[j] && distFlat < 2500) distFlat = SCm.mowAt(r, g, b, mown[j].base).d2;
                 flatDists.push(distFlat);
                 
                 if (distFlat < best1Dist) {
@@ -5307,6 +5343,11 @@
                 } else if (distFlat < best2Dist) {
                     best2 = j; best2Dist = distFlat;
                 }
+            }
+            
+            if (near && (best1 === jT || best1 === jF)) {
+                const j = teeOrFairway(i / 4);
+                if (j !== best1) { best2 = best1; best2Dist = best1Dist; best1 = j; best1Dist = flatDists[j]; }
             }
             
             // Lokala variabler för brusberäkning per pixel
@@ -5454,9 +5495,11 @@
             
             if (best2 < 0 || best2Dist > maxDistSq || best1Dist < 1500 || preventBlend) {
                 // Single closest color (exact or near-exact match)
-                data[i]   = colorMap[best1].new.r;
-                data[i+1] = colorMap[best1].new.g;
-                data[i+2] = colorMap[best1].new.b;
+                const mw = mown[best1], N = colorMap[best1].new;
+                const mt = mw && best1Dist < 2500 ? Math.max(mw.lo, Math.min(mw.hi, SCm.mowAt(r, g, b, mw.base).t * mw.k)) : 0;   // its place in the stripes
+                data[i]   = Math.max(0, Math.min(255, Math.round(N.r + 14 * mt)));
+                data[i+1] = Math.max(0, Math.min(255, Math.round(N.g + 16 * mt)));
+                data[i+2] = Math.max(0, Math.min(255, Math.round(N.b + 8 * mt)));
             } else {
                 // Blended pixel — interpolate based on distance ratio
                 let d1 = Math.sqrt(best1Dist);
@@ -6156,7 +6199,10 @@
         // 0.6 of the colour with a touch of sky blue (the reference hole, 2026-12; it was 0.34 and neutral)
         float tS = max(floor(tL * 3.0 + 0.5) / 3.0, 0.6);
         #ifdef TOON_GROUND
-        tS = min(tS, 1.0);   // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it)
+        // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it). And its lit step comes
+        // on softly over a band of light: cut hard, the side of a smooth round hill showed as a large flat disc with a sharp edge (worst
+        // on snow). A tree's shadow crosses the band within its own penumbra, so it stays as crisp as before.
+        tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
         #ifdef TOON_GRASS_EDGE
         // Keep the two painted endpoints, soften the switch only on rough terrain. The blend is held to the band round the step
         // (tL 0.833): from tL 0.95 the rough in full sun keeps the lit step, untouched by the marks' noise.
@@ -7150,10 +7196,18 @@
                                min(dot(c - uGdCols[2], c - uGdCols[2]), min(dot(c - uGdCols[4], c - uGdCols[4]), dot(c - uGdCols[7], c - uGdCols[7]))));
                 return dS < dO ? 1.0 : 0.0;
             }
+            // MOWING STRIPES: the squared distance from a map colour to a mown surface of colour b, counted to the nearest shade its stripes
+            // can have (smart-builder.js paintMowingPattern: from b - 0.7 to b + 1 times the stripe's step 14, 16, 8), not to b alone
+            float mownDist(vec3 c, vec3 b) {
+                const vec3 st = vec3(14.0, 16.0, 8.0) / 255.0;
+                vec3 d = c - b;
+                vec3 e = d - st * clamp(dot(d, st) / dot(st, st), -0.7, 1.0);
+                return dot(e, e);
+            }
             // ... and is it nearest the green (of the green, the fairway, the foregreen and the rough kinds)
             float mapGreen(vec3 c) {
-                float dG = dot(c - uGdCols[5], c - uGdCols[5]);
-                float dO = min(min(dot(c - uGdCols[6], c - uGdCols[6]), dot(c - uGdCols[3], c - uGdCols[3])),
+                float dG = mownDist(c, uGdCols[5]);
+                float dO = min(min(mownDist(c, uGdCols[6]), dot(c - uGdCols[3], c - uGdCols[3])),
                                min(dot(c - uGdCols[0], c - uGdCols[0]), dot(c - uGdCols[2], c - uGdCols[2])));
                 return dG < dO ? 1.0 : 0.0;
             }
@@ -7249,10 +7303,50 @@
                 if (uDetail > 0.0) {
                     vec2 gp = vec2((vUv.x - 0.5) * 600.0, (0.5 - vUv.y) * 600.0);
                     vec3 gc = rawColor.rgb;
+                    // THE BUNKER'S CONTOUR: the painted map's edge between sand and grass is 15 cm texels, with stray pixels of the one in the
+                    // other on older courses. Near the camera the edge is drawn as one smooth line instead: 16 samples on a ring of 0.9 m
+                    // round the pixel, each a soft "how grassy"; under half grassy it is sand, over half it is the grass beside it (bkG, bkNrm:
+                    // the lip below uses them too). A green keeps its own edge. Only the look: the lie is read from the map.
+                    float bkPx = length(fwidth(gp)), bkG = 0.0;
+                    vec2 bkNrm = vec2(0.0);
+                    vec3 bkGrassCol = vec3(0.0);
+                    if (uToonWorld > 0.5 && uMapMode < 0.5 && bkPx < 0.7) {
+                        float bkOwn = 1.0 - smoothstep(0.035, 0.07, dot(gc - uGdCols[4], gc - uGdCols[4]));
+                        bool bkLook = bkOwn > 0.03;
+                        for (int k = 0; k < 4; k++) {   // grass: a quick look for sand close by
+                            if (bkLook) break;
+                            vec2 q = k == 0 ? vec2(0.45, 0.0) : k == 1 ? vec2(-0.45, 0.0) : k == 2 ? vec2(0.0, 0.45) : vec2(0.0, -0.45);
+                            vec3 qc = texture2D(map, vUv + q / 600.0).rgb - uGdCols[4];
+                            if (dot(qc, qc) < 0.05) bkLook = true;
+                        }
+                        if (bkLook) {
+                            float bkGw = 0.0;
+                            for (int k = 0; k < 16; k++) {
+                                vec2 bkD = vec2(cos(float(k) * 0.3926991), sin(float(k) * 0.3926991));   // world x, z
+                                vec3 bkC = texture2D(map, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0), 1.5).rgb;   // (a coarser mipmap: stray pixels even out)
+                                float bkGd = dot(bkC - uGdCols[4], bkC - uGdCols[4]);
+                                float bkGr = dot(bkC - uGdCols[7], bkC - uGdCols[7]) < bkGd ? 1.0 : smoothstep(0.035, 0.07, bkGd);   // waste is not sand
+                                bkG += bkGr;
+                                bkNrm += bkD * bkGr;
+                                float bkW2 = smoothstep(0.08, 0.2, bkGd) + 0.001 * bkGr;   // the grass itself, not its blend with the sand
+                                bkGrassCol += bkC * bkW2;
+                                bkGw += bkW2;
+                            }
+                            bkG /= 16.0;
+                            bkGrassCol = bkGw > 0.0 ? bkGrassCol / bkGw : uGdCols[0];
+                            if (mownDist(gc, uGdCols[5]) > 0.012) {
+                                if (bkG < 0.5) { if (bkOwn < 0.97) { gc = uGdCols[4]; diffuseColor.rgb = gc; } }
+                                else if (dot(gc - bkGrassCol, gc - bkGrassCol) > 0.004 && (bkOwn > 0.0 || bkG < 0.8)) { gc = bkGrassCol; diffuseColor.rgb = gc; }
+                            }
+                        }
+                    }
                     float gd0 = dot(gc - uGdCols[0], gc - uGdCols[0]), gd1 = dot(gc - uGdCols[1], gc - uGdCols[1]);
                     float gd2 = dot(gc - uGdCols[2], gc - uGdCols[2]), gd3 = dot(gc - uGdCols[3], gc - uGdCols[3]);
                     float gd4 = dot(gc - uGdCols[4], gc - uGdCols[4]);
-                    float gNo = min(dot(gc - uGdCols[5], gc - uGdCols[5]), dot(gc - uGdCols[6], gc - uGdCols[6]));
+                    // the mown grass by its whole range of stripes (mownDist): the blend between two stripes used to lie nearer the green's
+                    // colour than the fairway's, and drew neon specks along every seam
+                    float gMg = mownDist(gc, uGdCols[5]), gMf = mownDist(gc, uGdCols[6]);
+                    float gNo = min(gMg, gMf);
                     float gBest = 1e9, gType = -1.0;
                     if (gd0 < 0.0538 && gd0 < gBest && gd0 < gNo) { gBest = gd0; gType = 0.0; }
                     if (gd1 < 0.0538 && gd1 < gBest && gd1 < gNo) { gBest = gd1; gType = 1.0; }
@@ -7295,8 +7389,12 @@
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
                     // between a warmer and a cooler green (the same drift as the painted tufts in terrain-shells.js, so tufts and ground
                     // match), brush dabs in the rough near the camera, a little more saturation. The green stays clean.
-                    float gGreen = (dot(gc - uGdCols[5], gc - uGdCols[5]) < 0.0384 && dot(gc - uGdCols[5], gc - uGdCols[5]) <= dot(gc - uGdCols[6], gc - uGdCols[6])) ? 1.0 : 0.0;
+                    float gGreen = (gMg < 0.0384 && gMg <= gMf) ? 1.0 : 0.0;
                     float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                    // SNOW (the winter's deep rough is painted nearly white): none of the grass's warm drift and dry patches, which lay on it as
+                    // yellow snow; its patches are blue-white (below)
+                    float gSnow = gRough * smoothstep(0.75, 0.88, min(gc.r, min(gc.g, gc.b)));
+                    hue *= 1.0 - gSnow;
                     // the painted fields (2026-12): large, rounded and soft. The old ones (one grid noise at 9 m, two hard steps) read as a
                     // square camouflage from above; now the noise is turned off the grid's axes and bent by a slow warp, so the fields are
                     // round blobs of 15-40 m, and their edges are wider and the step smaller
@@ -7346,7 +7444,7 @@
                     }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
                     // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
-                    float dFw = dot(gc - uGdCols[6], gc - uGdCols[6]);
+                    float dFw = gMf;
                     float gFair = (1.0 - smoothstep(0.012, 0.05, dFw)) * (1.0 - gGreen) * (1.0 - gSand);
                     float isShort = max(gFair, gGreen);
                     float shortL = dot(mix(uGdCols[6], uGdCols[5], gGreen), vec3(0.299, 0.587, 0.114));
@@ -7370,8 +7468,8 @@
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
                         float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                         float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround));
-                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround) * (1.0 - gSnow));
+                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -7446,6 +7544,7 @@
                         sd *= 1.0 + (smoothstep(0.66, 0.7, sg) * 0.03 - smoothstep(0.34, 0.3, sg) * 0.035) * gF;
                         diffuseColor.rgb = sd;
                     }
+                    // (the ring: THE BUNKER'S CONTOUR above, bkG and bkNrm)
                     // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
                     // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
                     // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:
@@ -7453,20 +7552,8 @@
                     // share of the ring gives the distance to a straight edge (d = R cos(pi share)) and its centre of mass the way to the grass,
                     // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. (Tufts
                     // leaning out over the sand were tried and dropped: from above they seemed to float in the air.)
-                    float bkS = 1.0 - smoothstep(0.035, 0.07, gd4);   // the pixel's own sandiness (filtered: soft at the edge)
-                    if (bkS > 0.03 && gGreen < 0.5 && (gSand > 0.5 || gType < -0.5) && pxm < 0.7) {
-                        float bkG = 0.0;
-                        vec2 bkNrm = vec2(0.0);
-                        for (int k = 0; k < 16; k++) {
-                            vec2 bkD = vec2(cos(float(k) * 0.3926991), sin(float(k) * 0.3926991));   // world x, z
-                            vec3 bkC = texture2D(map, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0)).rgb;
-                            float bkGr = smoothstep(0.035, 0.07, dot(bkC - uGdCols[4], bkC - uGdCols[4]));
-                            bkG += bkGr;
-                            bkNrm += bkD * bkGr;
-                        }
-                        bkG /= 16.0;
-                        // not sand itself (the filtered seam between sand and grass): part of the face; sand: its distance to the edge
-                        float bkDist = gSand > 0.5 ? 0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5)) : 0.0;
+                    if (gSand > 0.5 && gGreen < 0.5 && pxm < 0.7) {
+                        float bkDist = 0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5));   // its distance to the edge
                         if (bkG > 0.01) {
                             vec2 bkN = bkNrm / max(length(bkNrm), 1e-4);   // towards the grass
                             vec3 bkSun = normalize(uBkSun);
@@ -7478,12 +7565,14 @@
                             float bkCut = (1.0 - smoothstep(0.17 - bkAA, 0.17 + bkAA, bkDist)) * bkFar;
                             float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
                             float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
-                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.74, 0.6, 0.45), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.64, 0.5, 0.37), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
                             // the moon: grey regolith in the cut, not brown earth (its pale crater ice also reads as sand here: no orange ring round it)
                             bkEarth = mix(bkEarth, vec3(dot(bkEarth, vec3(0.299, 0.587, 0.114))) * vec3(0.92, 0.95, 1.0), uMoonGround);
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
                             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                            // one pixel of the grass into the cut, so the contour is not a staircase
+                            diffuseColor.rgb = mix(bkGrassCol * vec3(0.88, 0.95, 1.0), diffuseColor.rgb, smoothstep(0.0, min(bkAA * 1.2, 0.05), bkDist));
                             // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the sand meets the grass,
                             // about 7 cm wide close up and never thinner than a pixel and a bit, the sand's own colour much darkened
                             if (uInk > 0.5 && uToonWorld > 0.5) {
@@ -8212,6 +8301,8 @@
                  vec2 gp = vSurroundWorldPos.xz;
                  float pxm = length(fwidth(gp));
                  float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                 float gSnow = smoothstep(0.75, 0.88, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));   // SNOW, as on the plate: no warm patches
+                 hue *= 1.0 - gSnow;
                  vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
                  vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
                  pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
@@ -8223,8 +8314,8 @@
                  float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
                  float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                  float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry);
-                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush);
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * (1.0 - gSnow));
+                 tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush);
                  float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
                  vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                  float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -9962,6 +10053,7 @@
     // (updatePropLod); building and the minimap always draw the models. The models stay in place (hidden), so a click still picks the tree.
     const PROP_IMPOSTOR_FAR = 150, PROP_IMPOSTOR_NEAR = 130;   // hysteresis: a square goes to cards beyond 150 m and back to models within 130 m
     const PROP_IMPOSTOR_RES = 256;   // per view
+    const PROP_IMPOSTOR_PAD = 0.04;  // of the tile, kept empty below the tree's foot (about 10 pixels: holds down to the 1/8 mipmap)
     // photographed from 8 sides (45 degrees apart), 4 views a row: the card shows the side of the model the camera is on, so a tree that is
     // not round (a leaning trunk, a lopsided crown) keeps its shape as the camera goes round it, and each tree shows its own turn
     const PROP_IMPOSTOR_VIEWS = 8, PROP_IMPOSTOR_COLS = 4;
@@ -10127,7 +10219,9 @@
         const size = box.getSize(new THREE.Vector3());
         const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
         // the frame holds the model from every side: its width seen from any angle is at most the diagonal of its footprint
-        const S = Math.max(Math.hypot(size.x, size.z), size.y) * 1.02, midY = box.min.y + S / 2;
+        // PROP_IMPOSTOR_PAD: empty rows under the foot (and a few over the crown). The views share one picture: with the foot on the tile's
+        // very edge the filtering drew the upper row's trunks into the top of the lower row's cards, small dark dashes in the sky over the trees
+        const S = Math.max(Math.hypot(size.x, size.z), size.y) * (1.02 + PROP_IMPOSTOR_PAD * 1.6), midY = box.min.y + S * (0.5 - PROP_IMPOSTOR_PAD);
         // photographs: orthographic, from PROP_IMPOSTOR_VIEWS sides around the model (view k from angle k * 360 / VIEWS, view 0 from +z),
         // plain white light (the card is lit in the scene), transparent background, side by side in one picture (PROP_IMPOSTOR_COLS wide)
         const V = PROP_IMPOSTOR_VIEWS, C = PROP_IMPOSTOR_COLS, R = PROP_IMPOSTOR_RES, D = S * 1.5 + 5;
@@ -20460,7 +20554,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=88"></script>
+<script src="smart-builder.js?v=89"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->

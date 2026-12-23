@@ -35,6 +35,8 @@ const deep = [52, 92, 40], bunker = [230, 214, 170], nordicRock = [0x7A, 0x7A, 0
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, deep);
 for (let y = 16; y < 48; y++) for (let x = 16; x < 48; x++) put(x, y, (x + y) % 2 ? nordicRock : [0x65, 0x60, 0x59]);
 put(30, 30, bunker);
+// the soft edge of a shape elsewhere (a bunker's rim blending into the grass), in the same tones but a pixel or two wide: not paint
+for (let y = 16; y < 48; y++) { put(54, y, nordicRock); if (y % 3) put(55, y, [0xA0, 0x90, 0x60]); }
 const ctx = { console: { log: function () {} }, Math: Math };
 ctx.window = {
     pCtx: { canvas: { width: W, height: H }, getImageData: function (x, y, w, h) {
@@ -55,6 +57,7 @@ function at(x, y) { const o = (y * W + x) * 4; return [px[o], px[o + 1], px[o + 
 check('the old rock is converted', n > 900, String(n));
 check('to the grass it borders on (deep rough), not plain rough', at(20, 20) === '52,92,40' && at(40, 41) === '52,92,40', at(20, 20));
 check('a bunker pixel on the mountain is left alone', at(30, 30) === bunker.join(','));
+check('a line of the same tones (a bunker\'s soft rim) is left alone', at(54, 30) === nordicRock.join(',') && at(55, 31) === '160,144,96', at(54, 30) + ' ' + at(55, 31));
 check('the texture is marked for upload', ctx.window.mapTex.needsUpdate === true);
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\nAll mountain paint checks passed');

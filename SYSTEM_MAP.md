@@ -801,9 +801,9 @@ Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Inge
 
 ### Bunkerns kant (markshadern i `arcade.html`, 2026-12)
 Bunkern ser grävd ut i gräset: innanför kanten ligger en smal jordkant och en skugga som följer solen. Gräs som lutade ut över sanden (tuvor från `terrain-shells.js`) provades men togs bort, eftersom tuvorna uppifrån såg ut att sväva i luften.
-- **Kantens läge:** toon-markshadern läser den filtrerade målade kartan i 16 punkter på en ring med 0,9 m radie runt varje sandpixel nära kameran. Varje punkt ger en mjuk "hur mycket gräs". Gräsandelen ger avståndet till en rak kant (d = R·cos(π·andel)), och punkternas tyngdpunkt ger riktningen mot gräset. Konturen följer därför bunkerns kurva och inte kartans rutor på 15 cm, så den blir inte trappstegad.
+- **Kantens läge:** toon-markshadern läser den filtrerade målade kartan i 16 punkter på en ring med 0,9 m radie runt varje sandpixel nära kameran. Varje punkt ger en mjuk "hur mycket gräs". Gräsandelen ger avståndet till en rak kant (d = R·cos(π·andel)), och punkternas tyngdpunkt ger riktningen mot gräset. Konturen följer därför bunkerns kurva och inte kartans rutor på 15 cm, så den blir inte trappstegad. Under hälften gräs ritas som sand, över hälften som gräset bredvid (THE BUNKER'S CONTOUR), så lösa pixlar i en äldre banas kant syns inte. Bara utseendet: läget läses ur kartan.
 - **Målningen:** platta steg, som fasas ut mellan 0,35 och 0,7 m per pixel.
-  - En jordkant på ca 17 cm, mörk på skuggsidan och varmare och ljusare där solen lyser på den. Sömmen mellan sand och gräs räknas till jordkanten, så det blir ingen ljus gloria.
+  - En jordkant på ca 17 cm, mörk på skuggsidan och varmare och ljusare där solen lyser på den. Den ligger bara på sandsidan av konturen.
   - En sval skugga på 30 cm runt hela kanten.
   - En starkare skugga på sidan där solen står bakom kanten. Den är så bred som en 30 cm hög kant kastar vid solens höjd, upp till 0,9 m. Solens riktning kommer från `updateShadowFocus` via `uBkSun`.
 - **Sandens form** (djup, kanthöjd) styrs av bunkerverktyget (`applyBunkerPipeline`, `lipHeight`). Det här är bara målningen.
@@ -1687,3 +1687,14 @@ En riktig bana byggs från OpenStreetMap (OSM) i två steg: ett verktyg gör om 
 - **Träffen avgörs innan bollen flyger:** `executeArcadeShot` lämnar hela banan till spelet (`MiniGameShell.flight(token, resultat)`). Banan läggs mot alla fem, mot bilarna även efter studsen. Kommer bollens mitt inom 0,75 m × skalan från en bit är det en träff (det första målet på vägen räknas), inom 2,6 m × skalan nära. Vid en träff byts resten av banan (`PlaneCore.glance`): bollen studsar av och faller. När bollen är där på skärmen (`MiniGameShell.moving(token, punkt)`, också vid ett överhoppat slag) går målet i bitar. Bara det som det senaste slaget slog sönder ligger kvar (upp till 45 ritanrop, 81 när det föll på lastbilen). Målen gungar lite, men bedöms och står still på sin plats medan bollen flyger, så att det inte spelar någon roll när ett LM-slag kommer fram.
 - **Kameran** (`arcade-flight-cam.js`, `room`): så många meter på tvären hålls i bild runt bollen, så att hela målet syns också på en stående telefon. Kameran backar aldrig bakom sin plats, och slow motion är av. Slag utan `room` är som förut.
 - Test: `npm run smoke:plane` (`tests/smoke/plane-smoke.js`): hubbens länk, målens lägen, Byt och tryck, ett LM-slag genom helikoptern som faller på bilen, ett lågt slag in i lastbilen, en miss med besked om riktningen, överhoppade slag, ett resultat per slag, resultatkortet och returmatchen.
+
+## Klippränder, årstidsbyte och gammal bergsfärg (2026-12)
+- **Klippränderna** är ytans palettfärg plus `MOW_STEP` (14, 16, 8) gånger en styrka. `SurfaceClassifier.mowRange(cfg, 'fairway' | 'green' | 'tee')` ger den styrka paletten klarar utan att randen läses som en annan yta (vintern: mörkare ränder, den ljusa lästes som foregreen). `paintMowingPattern` målar med den.
+- **Årstidsbytet** (`recolorPixels` i `arcade.html`) möter en klippt yta längs hela dess ränder (`mowAt`), så pixeln behåller sin plats i randen. Tee eller fairway avgörs av 9 × 9 pixlar, som läget.
+- **Markshadern** mäter avståndet till fairway och green på samma sätt (`mownDist`). Skarven mellan två ränder låg annars närmast greenens färg och blev neongröna prickar.
+- **`convertOldMountains`** (vid laddning) gör bara om sammanhängande ytor av gammal bergsfärg (`keepAreas`). Förut togs också den mjuka kanten på bunkrar och andra former för bergsfärg och fick hål av gräs, även i bollens läge. Banor som sparats med hålen har dem kvar i kartan.
+- **Ljusets steg på marken** är mjukt över ljuset 0,667–0,833. Med hård gräns blev sidan av en rund kulle en stor mörk ellips.
+- **Snö** (en klassfärg som är nästan vit) får ingen varm drift, inga torra fläckar och inga strån.
+- **Trädkorten** (`PROP_IMPOSTOR_PAD`): 4 % tom kant under foten i bilden, annars läckte stammarna in överst på kortet under som streck i himlen.
+- **Undervegetation** (`arcade-surround-veg.js`, `UNDER_ROWS`): tre rader buskkort vid skogens fot, på målade skogssidor.
+- Testas av `test_surface.js`, `test_mountain_paint.js`, `test_bunker_lip.js`.
