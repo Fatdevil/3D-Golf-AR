@@ -112,11 +112,11 @@
         float surfMin(vec4 k) { return min(k.g, min(k.b, k.a)); }
         bool surfIsOb(vec4 k) { return k.r > 0.5 && surfMin(k) < 0.3 * k.r; }
         // what the ground is at uv: x the share of sand, yzw where in the cube the rest is. OB is the rough in play and nothing in the builder
-        vec4 surfAt(vec2 uv) {
-            vec4 k = texture2D(uSurfMap, uv);
+        vec4 surfOf(vec4 k) {
             if (surfMin(k) < 0.3 * k.r) return vec4(0.0, k.r > 0.5 ? vec3(uPlayMode > 0.5 ? 0.0 : SURF_H) : min(k.gba / (1.0 - k.r), 1.0));
             return vec4(k.r, k.r > 0.9 ? vec3(SURF_H) : clamp((k.gba - SURF_H * k.r) / (1.0 - k.r), 0.0, 1.0));
         }
+        vec4 surfAt(vec2 uv) { return surfOf(texture2D(uSurfMap, uv)); }
         float surfNone(vec3 c) { vec3 d = abs(c - SURF_H); return max(d.x, max(d.y, d.z)) < 0.16 ? 1.0 : 0.0; }
         // 0 rough, 1 deep rough, 2 semi, 3 foregreen, 4 sand, 5 waste, 6 fescue, 7 fairway and tee, 8 green, -1 nothing
         float surfType(vec4 k) {

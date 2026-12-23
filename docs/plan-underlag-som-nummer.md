@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1 och 2 är klara** (numren sparas med banan och spelet läser dem). Leverans 3a, 3b och 4 är inte påbörjade.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1, 2 och 3a är klara** (numren sparas med banan, spelet läser dem, och säsongsbytet och markens shader går på dem). Leverans 3b och 4 är inte påbörjade.*
 
 ## Kort
 
@@ -40,7 +40,7 @@ Gissningen görs dessutom på **19 ställen med olika regler**, inte ett:
 | Löven, markens detaljnivå, omgivningens gräs vid plattans kant | `arcade-leaves.js`, `terrain-chunks.js`, `arcade.html` |
 | Byggarens lagningar: `groundAround`, `healTeeSurroundings`, `healGreenSurroundings`, `cleanGhostFairways`, `adoptExistingGreen` | `smart-builder.js` |
 | Linksbanans fescue | `arcade-osm-import.js` |
-| Byte av säsong (`recolorPixels`) | `arcade.html` |
+| Byte av säsong (`recolorPixels`, borta sedan leverans 3a) | `arcade.html` |
 | Markens skuggning (vad som ritas som ruff, sand, waste) | `arcade.html`, shadern (`uGdCols`) |
 
 ## Lösningen
@@ -159,6 +159,16 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Ett gammalt fel rättat på vägen:** en borttagen green målades tillbaka när fairwayn lades om, så den låg kvar på marken utan flagga. Kvar är ett ovanligt läge: har en bunker flyttats in över greenen innan greenen tas bort, blir en kant av green kvar runt bunkern (bunkerns sparade bild av marken).
 - **Kvar till 3a:** markens shader gissar fortfarande ur färgen när den ritar. En brun deep rough spelas och får tuvor som deep rough, men markens mönster kan bli ett annat underlags.
 
+### Leverans 3a: hur det gick (2026-12-23)
+
+- **Säsongsbytet** (`surface-look.js` `recolour`): varje punkt går från sitt underlags gamla färg till den nya. Avvikelsen följer med, så klippränder, brus och en egen färg behålls. En kantpunkt som är en blandning av två underlag blir samma blandning i de nya färgerna. Tar 0,26 s mot 2,6 s förut (uppmätt på samma maskin). Fram och tillbaka genom höst, vinter, öken och måne skiljer högst 0,003 % av punkterna mer än två färgsteg, och numren ändras aldrig. Borttaget: gissningen, det särskilda skyddet för bergfärger och brusberäkningen.
+- **Shadern** läser en egen textur av numren (`uSurfMap`, 2048², fyra bitar per kanal). Ett nummer kan inte filtreras (mellan 4 och 6 ligger 5), så varje underlag har en kod som kan det. Bara två underlag vars koder ligger mitt emot varandra kan få ett tredje mellan sig, högst 4 cm brett (intill målad OB 14 cm).
+- **Samma utseende:** ett helt hål och sex målade ytor i sommar, höst, vinter, öken och måne, gammal mot ny bild. 0–3,5 % av bildpunkterna skiljer sig synligt, nästan alla i kanter: bunkerkanten är jämnare och den röda ringen runt OB i spelläge är nästan borta.
+- **Färgen är fri:** med hela marken i en enda grå färg ritas bunkern ändå som bunker (`SURF_PART=look`).
+- **Banor utan nummer** gissas nu när de först ritas (~0,2 s, 17 MB), även i spel, eftersom shadern behöver numren. Mobilsidan gör som förut.
+- **Kostnad:** nummertexturen tar 8 MB och ~11 MB på grafikkortet. Shadern gör lika många läsningar som förut. I programvarugrafik tar en bild ~15 % längre, men det beror på formatet (med åtta bitar per kanal är det 3 %); riktiga grafikkort läser det direkt. **Inte uppmätt på en riktig telefon.**
+- **Kvar:** en inbyggd palettfärg måste fortfarande gå att skilja från de andra (`test_biome_palettes.js`), för banor utan nummer och startplattorna. Tuvorna tar fortfarande färgen från paletten (3b).
+
 ## Tester
 
 - **Ren kod:** packning fram och tillbaka på tom, enfärgad, fläckig och slumpad karta; numren är låsta; ingen ritar utanför `Ground`.
@@ -188,4 +198,5 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Fri färg** ändrar bara färgen. Underlaget är det som var valt innan. *Följer av nyanserna.*
 - **Leverans 1** godkänd och byggd 2026-12-23.
 - **Leverans 2** godkänd och byggd 2026-12-23.
+- **Leverans 3a** godkänd och byggd 2026-12-23.
 - **Kvar:** när leverans 3a ska börja.

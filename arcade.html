@@ -6851,9 +6851,9 @@
             float gWaveOn = 0.0;     // WIND WAVES below: rough, deep rough and fescue 1, semi-rough 0.6, cut grass and sand 0
             #ifdef USE_MAP
                 vec4 rawColor = texture2D( map, vUv );
-                vec4 gK = surfAt(vUv);           // what the ground is here: its number, not its colour
+                vec4 gRaw = texture2D(uSurfMap, vUv), gK = surfOf(gRaw);   // what the ground is here: its number, not its colour
                 float sType = surfType(gK);
-                if (uPlayMode > 0.5 && surfIsOb(texture2D(uSurfMap, vUv))) rawColor.rgb = uRoughColor;   // the red OB is the builder's: rough in play
+                if (uPlayMode > 0.5 && surfIsOb(gRaw)) rawColor.rgb = uRoughColor;   // the red OB is the builder's: rough in play
                 vec4 texelColor = mapTexelToLinear( rawColor );
                 diffuseColor *= texelColor;
 

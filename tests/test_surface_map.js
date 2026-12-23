@@ -124,7 +124,7 @@ check('the game reads the numbers, not the colours (only the phone page\'s guess
 // the ground shader draws with the surfaces' colours but never asks a colour what it lies on
 const page = fs.readFileSync(path.join(ROOT, 'arcade.html'), 'utf8'), gi = page.indexOf('planeMat.onBeforeCompile'), ground = page.slice(gi, page.indexOf('customProgramCacheKey', gi) > 0 ? page.indexOf('customProgramCacheKey', gi) : gi + 90000);
 const byColour = ground.split('\n').filter(function (l) { return /(?:-|distance\([^;]*,)\s*(?:uGdCols\[|uRoughCol|uObCol)/.test(l.replace(/\/\/.*/, '')); });
-check('the ground shader reads the numbers, not the colours', gi > 0 && /vec4 gK = surfAt\(vUv\);/.test(ground) && byColour.length === 0, byColour.join(' | ').slice(0, 300));
+check('the ground shader reads the numbers, not the colours', gi > 0 && /gK = surfOf\(gRaw\);/.test(ground) && byColour.length === 0, byColour.join(' | ').slice(0, 300));
 
 // ---- 9. nobody paints the ground past ground-paint.js: a shape drawn on the picture alone would look right and play wrong ----
 const WRITE = /(?:\b_?arcadeP|\bp)Ctx\s*\.\s*(?!getImageData\b|canvas\b)\w+/, ALIAS = /=\s*(?:\w+\.)?(?:_arcadePCtx|pCtx)\s*(?:;|,|\|\||$)/;
