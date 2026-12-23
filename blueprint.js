@@ -684,12 +684,19 @@
             }
             S.base = now;
         }
-        enable(S.dom.undo, planMoving() ? !!S.base : S.undo.length > 0);
-        enable(S.dom.redo, !planMoving() && S.redo.length > 0);
+        enable(S.dom.undo, planMoving() || S.viewLoading ? !!S.base : S.undo.length > 0);
+        enable(S.dom.redo, !planMoving() && !S.viewLoading && S.redo.length > 0);
     }
     // One step back or forward. While the map is still looking for a spot, back means: never mind, the plan as it was before the search
     function stepPlan(redo) {
         if (!S || S.drag || !S.base) return;
+        // a surrounding still on its way: back means never mind, and nothing it would land on top of is stepped meanwhile
+        if (S.viewLoading) {
+            if (redo) return;
+            S.viewLoading = null; root.Backdrop.cancelPick();
+            redoSigns(); refreshUi();
+            return;
+        }
         let to = S.base;
         if (planMoving()) { if (redo) return; }
         else {

@@ -496,7 +496,7 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
   - *Byggarens verktyg och hjälplinjer* döljs med `window.CleanView` (`arcade-save.js`, samma som i fotoläget).
   - *Skiljer sig från bygget:* marken visas som den är. Utjämningen, bunkrarnas djup och vattenytan i en damm kommer först när hålet byggs.
 - **Omgivningen från hålkartan** (2026-12): raden *Omgivning* under "Hela banan" och knappen i 3D-vyn visar samma färdiga omgivningar som fliken Omgivning (`Backdrop.presetCards`, `Backdrop.applyPreset`). Hålen flyttas inte.
-  - *Ångra:* varje steg i planen har med sig hela omgivningen (`Backdrop.view` / `setView`). Ändras den utanför planen (fliken Omgivning, en ny banas berg som just laddats) får stegen den nya (`rebaseView`), så att ångra av ett hål inte tar bort bergen. I byggarens egen ångra är varje byte ett steg.
+  - *Ångra:* varje steg i planen har med sig hela omgivningen (`Backdrop.view` / `setView`). Ångra medan bergen laddas avbryter bara bytet (`cancelPick`). Ändras den utanför planen (fliken Omgivning, en ny banas berg som just laddats) får stegen den nya (`rebaseView`), så att ångra av ett hål inte tar bort bergen. I byggarens egen ångra är varje byte ett steg.
   - *Berg på väg:* `window._rangesComing` säger på vilka sidor en ny bana får berg innan modellerna har laddats. `sideInfo`, `viewOf` och därmed `startSide` räknar dem direkt, så att kartan ser likadan ut och hål 1 pekar åt samma håll när den än öppnas.
   - *Vänd hål 1:* spelar hål 1 bort från utsikten efter ett byte visas ett förslag på kartan (`betterWay`, `turnHole1`): samma form, vänd mot utsikten, där de andra hålen lämnar plats.
 - **Bunkrar, höjd och kantmärken** (`blueprint.js`, 2026-12):

@@ -35,6 +35,9 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       await page.evaluate(function () { return __rest(); });
       const d = await page.evaluate(function () { return __dir(); });
       check('hole 1 plays north, towards them', d.z < -0.3, JSON.stringify(d));
+      // another one tapped and given up while the course's own mountains were on their way: they still come
+      const g = await page.evaluate(function () { const s = __S(); __q('[data-role="surround"]').click(); __q('[data-preset="fjord"]').click(); const on = s.viewLoading; s.dom.undo.click(); return { on: on, off: s.viewLoading, there: __view().ranges, signs: __signs() }; });
+      check('a surrounding given up leaves the mountains on their way', (g.on === 'fjord' && g.off === null && g.signs === 'N🏔️ E🏔️ S🏔️ W🏔️'), JSON.stringify(g));
       await page.evaluate(function () { __q('[data-trees="NONE"]').click(); });
       await page.waitForFunction(function () { return __view().ranges === '1111'; }, null, { timeout: T });
       const b = await page.evaluate(function () { const s = __S(), n = s.undo.length; __S().dom.undo.click(); const v = __view(); return { steps: n, trees: s.trees, left: s.undo.length, ranges: v.ranges, signs: __signs(), offer: s.dom.turnCard.style.display }; });
@@ -57,6 +60,21 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return { undo: JSON.stringify(u) === JSON.stringify(__v0), signs: us, plan: up, redo: JSON.stringify(r) === JSON.stringify(__v1), rsigns: __signs() };
       });
       check('undo takes the surrounding back and redo brings the same mountains', p2.undo && p2.signs === 'N🌲 E🌲 S🌲 W🌲' && p2.plan && p2.redo && p2.rsigns === 'N🏔️ E🏔️ S🏔️ W🏔️', JSON.stringify(p2));
+
+      // undo while the mountains load: never mind the surrounding, and only that
+      const p3 = await page.evaluate(async function () {
+        const s = __S(), v = __view(); __q('[data-trees="NONE"]').click();
+        const n = s.undo.length, wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+        __q('[data-preset="fjord"]').click();
+        const on = s.viewLoading, can = !s.dom.undo.disabled;
+        s.dom.undo.click();
+        const off = s.viewLoading, left = s.undo.length, trees = s.trees;
+        await wait(5000);
+        const same = JSON.stringify(__view()) === JSON.stringify(v), kept = s.undo.length;
+        s.dom.undo.click(); const redo = !s.dom.redo.disabled; s.dom.redo.click();
+        return { on: on, can: can, off: off, steps: [n, left, kept], trees: [trees, s.trees], same: same, redo: redo };
+      });
+      check('undo while a surrounding loads gives it up and nothing else', p3.on === 'fjord' && p3.can && p3.off === null && p3.steps[0] === p3.steps[1] && p3.steps[1] === p3.steps[2] && p3.trees.join() === 'NONE,NONE' && p3.same && p3.redo, JSON.stringify(p3));
 
       // the offer: hole 1 alone on the plate, playing south; the sea and heath of Links lie to the north
       await page.evaluate(function () {

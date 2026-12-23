@@ -674,7 +674,8 @@
     const byHand = {};
     function handsOn(sides) { sides.forEach(function (k) { if (k) byHand[k] = true; }); }
     function rangeByHand(o) { if (o && isRange(o.type) && outsidePlate(o)) handsOn([sideOf(o)]); }
-    function cancelJobs() { jobs.set++; jobs.side++; root._rangesComing = null; if (B) B.loading = null; }
+    let pick = null;   // the ready-made surrounding on its way: { lost: the mountains it took the place of, hands: byHand before it }
+    function cancelJobs() { jobs.set++; jobs.side++; pick = null; root._rangesComing = null; if (B) B.loading = null; }
     // root._rangesComing: the sides ({ N: type, ... }) a new course gets its mountains on, from when it is made until they stand there
     // (arcade-load.js). The map of the holes counts them already: what it shows, and where hole 1 starts, does not depend on when it opens
     function comingOn(side) { return !!(root._rangesComing && root._rangesComing[side] && !byHand[side]); }
@@ -741,10 +742,13 @@
         const SP = root.SurroundPresets, plan = SP && SP.plan(id, {});
         if (!plan) { if (done) done(false); return; }
         const types = SIDES.map(function (k) { return plan.ranges[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
+        const lost = root._rangesComing || (pick && pick.lost) || null, hands = pick ? pick.hands : Object.assign({}, byHand);
         cancelJobs();
+        pick = { lost: lost, hands: hands };
         handsOn(SIDES);
         if (B) { B.loading = id; refresh(); }
         whenLoaded('set', types, function (ready) {
+            pick = null;
             if (B) B.loading = null;
             undoPoint();
             root.setSurround(plan.sides, id);
@@ -760,6 +764,15 @@
             tellMap('pick');
             if (done) done(!missing);
         });
+    }
+    // Never mind the ready-made surrounding whose mountains are still loading: what is there stays. The mountains a new course was waiting for
+    // when it was tapped are asked for again
+    function cancelPick() {
+        const p = pick;
+        if (!p) return;
+        cancelJobs();
+        SIDES.forEach(function (k) { if (p.hands[k]) byHand[k] = true; else delete byHand[k]; });
+        if (p.lost) { root._rangesComing = p.lost; surroundWithRanges(p.lost); }
     }
     // The whole surrounding as it is now, to bring back later (the undo of the map of the holes): the four sides, what grows there and the
     // ranges. sig tells two of them apart
@@ -1151,5 +1164,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, cancelPick: cancelPick, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);
