@@ -112,6 +112,19 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         const s = __S(), n = s.undo.length, p = __plan(); CourseMap.openTab('surround'); await new Promise(function (r) { setTimeout(r, 300); }); CourseMap.openTab('holes'); await __rest();
         const s2 = __S(), same = __plan() === p, m = s2.undo.length; s2.dom.undo.click(); return { n: n, m: m, same: same, moved: __plan() !== p };
       });
+      const away = await page.evaluate(async function () {
+        const p = __plan(), wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, out = [];
+        for (const early of [false, true]) {
+          __S().dom.restart.click(); await wait(60);
+          const searching = __S().busy || __S().autoFill;
+          CourseMap.openTab('surround'); await wait(200); CourseMap.openTab('holes');
+          if (early) await wait(20); else await __rest();
+          const can = !__S().dom.undo.disabled, still = __S().busy || __S().autoFill; __S().dom.undo.click(); await __rest();
+          out.push({ searching: searching, still: still, can: can, back: __plan() === p });
+        }
+        return out;
+      });
+      check('a look at Omgivning while a new course is being suggested: the plan before it can still be brought back', away.every(function (a) { return a.searching && a.can && a.back; }) && !away[0].still, JSON.stringify(away));
       check('the steps are still there after a look at Omgivning', tabs.n > 0 && tabs.m === tabs.n && tabs.same && tabs.moved, JSON.stringify(tabs));
     }),
     () => game(srv, 'phone', { width: 390, height: 844 }, async function (page) {

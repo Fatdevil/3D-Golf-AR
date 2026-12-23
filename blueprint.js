@@ -1363,7 +1363,8 @@
         const kept = !!(keepPlan && S.sketches.length);
         if (kept && !quiet) toast(tr('bp_plan_kept', '🗺️ Planen är sparad på den här enheten ({n} hål). Öppna kartan för att fortsätta.').replace('{n}', S.sketches.length), '#38bdf8');
         root._bpKeep = kept ? keepOf(S) : null;
-        lastSteps = kept && S.base && !planMoving() ? { sig: S.base.sig, holes: S.holes.join(), undo: S.undo, redo: S.redo } : null;
+        // also in the middle of a search: S.base is then the plan before it, which is what undo brings back
+        lastSteps = kept && S.base ? { sig: planState().sig, holes: S.holes.join(), base: S.base, undo: S.undo, redo: S.redo } : null;
         window.removeEventListener('keydown', S.keyHandler, true);
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
         S.shell.destroy();
@@ -1722,8 +1723,8 @@
             if (dropped) S.dropNote = droppedText(dropped);
             const goOn = keep.searching != null && keep.searching < S.sketches.length;
             S.busy = goOn;   // the plan is not at rest yet (trackPlan)
+            if (steps && steps.sig === planState().sig && steps.holes === S.holes.join()) { S.base = steps.base; S.undo = steps.undo; S.redo = steps.redo; }
             refreshUi();
-            if (steps && S.base && steps.sig === S.base.sig && steps.holes === S.holes.join()) { S.undo = steps.undo; S.redo = steps.redo; trackPlan(); }
             if (goOn) suggest(keep.searching);
             else if (S.autoFill) addHole();   // it was suggesting the holes one by one when the map closed: the rest now
             return;
