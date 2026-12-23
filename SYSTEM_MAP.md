@@ -38,6 +38,7 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `surface-map.js` | Underlagskartan (`window.SurfaceMap`): ett nummer per bildpunkt (4096², fem bitar underlag, tre bitar nyans), linjerna som sätter dem, och gissningen ur färgerna för en sparad bana. **Spelet läser den inte än** (leverans 1 i `docs/plan-underlag-som-nummer.md`) |
 | `ground-paint.js` | **Enda vägen att måla marken** (`window.Ground`): varje anrop lägger färgen på `pCtx` och numret i underlagskartan. Rita aldrig direkt på `pCtx`; `tests/test_surface_map.js` stoppar det |
 | `hole-pond.js` | Dammen vid ett hål, Blueprints 💧-val (`window.HolePond`): var den får plats (`find`, ren och med frö), hur den grävs (`dig`) och fylls igen (`fill`) |
+| `hole-preview.js` | Ett planerat hål i 3D innan det byggs, Blueprints 👁️-knapp (`window.HolePreview`) |
 | `water-core.js` | Det ritade vattnets regler utan webbläsare (`window.WaterCore`): vilken punkt som är vatten, vattenbildens celler, dammarnas nivåer för spegeln; delas av `arcade-water.js` och `arcade_mobile.html` |
 | `gspro-bridge/protocol.js` | GSPro Open Connect-protokollet utan nätverk: ramning av TCP-strömmen, normalisering av slag (BackSpin/SideSpin, heartbeat), kvitton; används av `gspro-bridge/bridge.js` |
 | `arcade-swing-engine.js` | Swing meter UI + timing-logik |
@@ -491,6 +492,11 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
   - *Minnet:* `hole.ponds = [{ kind, points }]` sparas med hålet (`serializeHolesFull`) och följer med i ångra. `clearHole` ("Byt ut") fyller igen dem (`HolePond.fill`) och den nya planen ber om samma sort. En damm som dränerats för hand glöms bara bort.
   - *Vattenytans nät* (`syncWaterVisual`, 6 m mellan punkterna): torra punkter intill en damm får dammens nivå, så att ytan är plan ut till stranden även när plattan har dammar på olika höjd.
   - Test: `tests/test_hole_pond.js`, `tests/smoke/hole-pond-smoke.js` (`npm run smoke:pond`).
+- **Se i 3D** (`hole-preview.js`, `window.HolePreview`, 2026-12): 👁️ bredvid Bygg visar de planerade hålen från tee (*Från tee*) eller 50 m före greenen (*Vid green*), ◀ ▶ byter hål, drag vrider blicken, Esc går tillbaka. `look3D` i `blueprint.js` skickar in hålen; kartan ligger kvar osynlig under tiden, så planen och ångra-stegen är orörda.
+  - *Banan ändras inte:* hålen målas på ett skinn av terrängens egna trianglar (4 cm över marken, `skin`), med samma mjuka former som byggena (`soft`). Färgerna är palettens gånger `GRADE`, uppmätta mot byggda hål, eftersom terrängens shader färgjusterar. Ruffens tuvor hålls borta från det målade så länge vyn är öppen (`_terrainShells.mown`).
+  - *Träden* ligger i `window.previewTrees`, som `rebuildInstancePool` ritar efter `placedTrees`: de sparas inte, träffas inte och går inte att markera. `HoleGenerator.treeProps` ger sort, storlek och vridning av hålets frö och trädets plats, och trädblandningen (`treePool`) bestäms en gång per bygge, så att de träd som visas är de som planteras.
+  - *Byggarens verktyg och hjälplinjer* döljs med `window.CleanView` (`arcade-save.js`, samma som i fotoläget).
+  - *Skiljer sig från bygget:* marken visas som den är. Utjämningen, bunkrarnas djup och vattenytan i en damm kommer först när hålet byggs.
 - **Bunkrar, höjd och kantmärken** (`blueprint.js`, 2026-12):
   - *🏖️ Bunkrar:* Få / Normalt / Många för det valda hålet (`sketch.shape.sand` = `'FEW'`, null eller `'MANY'`, `setSand`). `buildPlan` drar samma bunkrar i samma ordning: Få är den första av de vanliga (en vid greenen), Många är de vanliga och fler, minst `SAND_MANY` (4 vid greenen, 3 längs fairwayn) där de får plats. Resten av hålet är oförändrat. "Byt ut" på ett byggt hål läser valet från antalet bunkrar (en = Få, fler än de vanliga = Många).
   - *⛰️ Höjd i scorekortet:* greenens medelhöjd minus bakre tee-lådans, i hela meter, på marken som den är nu (`riseOf`).

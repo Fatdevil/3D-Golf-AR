@@ -148,9 +148,9 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         window.__shown = shown; window.__inPanel = inPanel;
         const foot = Array.from(d.querySelectorAll('.cm-foot button')).map(function (b) { return b.getBoundingClientRect(); });
         return { tabs: Array.from(d.querySelectorAll('.bp-tabs button')).map(function (b) { return inPanel(b) && b.scrollWidth <= b.clientWidth + 1; }), hole: shown(d.querySelector('[data-part="hole"]')), course: shown(d.querySelector('[data-part="course"]')), more: inPanel(__S().dom.more),
-          foot: foot.length === 3 && foot.every(function (r) { return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44; }), wide: Array.from(d.querySelectorAll('button')).filter(shown).every(function (b) { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }) };
+          foot: foot.length === 4 && foot.every(function (r) { return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44; }), wide: Array.from(d.querySelectorAll('button')).filter(shown).every(function (b) { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }) };
       });
-      check('on a phone the two groups are tabs, and the hole\'s controls, undo, redo and Bygg fit on the screen', view.tabs.join() === 'true,true' && view.hole && !view.course && view.more && view.foot && view.wide, JSON.stringify(view));
+      check('on a phone the two groups are tabs, and the hole\'s controls, undo, redo, 👁️ and Bygg fit on the screen', view.tabs.join() === 'true,true' && view.hole && !view.course && view.more && view.foot && view.wide, JSON.stringify(view));
       await page.click('#bp-overlay [data-role="more"]');
       const more = await page.evaluate(function () { const d = __S().dom; return { shape: d.shapeBtns.filter(__shown).every(__inPanel), sand: d.sandBtns.every(__inPanel), pond: d.pondBtns.every(__inPanel), ground: __inPanel(d.shapeHere) }; });
       await shot(page, 'phone_more');

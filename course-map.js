@@ -575,7 +575,7 @@
     }
 
     root.CourseMap = {
-        TURF: TURF, TEE_COLORS: TEE_COLORS, MOW_PATTERNS: MOW_PATTERNS,
+        TURF: TURF, palette: palRgb, TEE_COLORS: TEE_COLORS, MOW_PATTERNS: MOW_PATTERNS,
         renderTerrain: renderTerrain, polyPath: polyPath, paintMow: paintMow, turf: turf, sand: sand,
         pond: pond, drawFlag: drawFlag, teeMarker: teeMarker, holeAngle: holeAngle, drawBuiltHole: drawBuiltHole, drawBuiltHoles: drawBuiltHoles,
         drawFurniture: drawFurniture, drawMountains: drawMountains, shell: shell, shellSize: shellSize, words: words, makeZoom: makeZoom, zoomButtons: zoomButtons, mapTabs: mapTabs, openTab: openTab, firstEmptyHole: firstEmptyHole,

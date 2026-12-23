@@ -1123,6 +1123,21 @@
             return out;
         }
 
+        // No tufts inside `polys` ([{x, z}, ...] in world metres) until the returned function is called: a planned hole looked at in 3D is
+        // painted over the ground there (hole-preview.js). Only the grid the tufts are placed by is changed, and it comes back as it was
+        mown(polys) {
+            const cls = this._cls, n = 1024;
+            if (!cls || !polys.length) return function () { };
+            const was = cls.slice(), can = document.createElement('canvas'), k = n / (window.TERRAIN_SIZE || 600);
+            can.width = can.height = n;
+            const ctx = can.getContext('2d');
+            polys.forEach(function (q) { ctx.beginPath(); q.forEach(function (p, i) { const x = p.x * k + n / 2, z = p.z * k + n / 2; if (i) ctx.lineTo(x, z); else ctx.moveTo(x, z); }); ctx.closePath(); ctx.fill(); });
+            const px = ctx.getImageData(0, 0, n, n).data;
+            for (let i = 0; i < n * n; i++) if (px[i * 4 + 3] > 127) cls[i] = 0;
+            if (this.cards) this._clearCards();
+            return () => { if (this._cls === cls) cls.set(was); if (this.cards) this._clearCards(); };
+        }
+
         rocksChanged() {
             if (this.cards) this._clearCards();   // the flowers with them
         }

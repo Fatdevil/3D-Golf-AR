@@ -542,6 +542,14 @@
             hidden.forEach(function (o) { o.visible = true; });
         };
     }
+    // The scene without the builder's tools and drawings, for a while: enter() hides them and returns what puts them back (hole-preview.js)
+    window.CleanView = {
+        gfx: captureGfx,
+        enter: function () {
+            const chrome = hideBuilderChrome(), look = photoLook(captureGfx());
+            return function () { look(); showBuilderChrome(chrome); };
+        }
+    };
     function studioView() {
         const pts = [];
         (typeof courseHoles !== 'undefined' ? courseHoles : []).forEach(function (h) {
