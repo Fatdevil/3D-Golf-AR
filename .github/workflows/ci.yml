@@ -135,6 +135,8 @@ jobs:
             command: KEEP_PART=3 node tests/smoke/builder-keep-smoke.js
           - name: keep-4
             command: KEEP_PART=4 node tests/smoke/builder-keep-smoke.js
+          - name: surface
+            command: node tests/smoke/surface-map-smoke.js
           - name: osm
             command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e

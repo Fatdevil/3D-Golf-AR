@@ -222,7 +222,7 @@ window.plateEdgeWet = function (side) {
                         let img = new Image();
                         img.onerror = done;
                         img.onload = () => {
-                            pCtx.drawImage(img, 0, 0);
+                            window.Ground.loaded(img);
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
@@ -283,8 +283,7 @@ window.plateEdgeWet = function (side) {
             const startKey = window.plateStartKey(biome, startMood);
             let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
             
-            pCtx.fillStyle = baseColor;
-            pCtx.fillRect(0, 0, 4096, 4096);
+            window.Ground.fillAll(startKey, baseColor);
         }
 
         // Helper to add water
@@ -301,23 +300,6 @@ window.plateEdgeWet = function (side) {
                     }
                 }
             }
-        }
-
-        // Helper to draw colored ellipses on ground canvas
-        function drawCanvasFeature(worldX, worldY, rx, ry, color, rotation = 0) {
-            if (!window.pCtx) return;
-            let cx = 2048 + (worldX / half) * 2048;
-            let cy = 2048 - (worldY / half) * 2048;
-            let prx = (rx / half) * 2048;
-            let pry = (ry / half) * 2048;
-            pCtx.save();
-            pCtx.translate(cx, cy);
-            pCtx.rotate(rotation);
-            pCtx.fillStyle = color;
-            pCtx.beginPath();
-            pCtx.ellipse(0, 0, Math.max(1, prx), Math.max(1, pry), 0, 0, Math.PI * 2);
-            pCtx.fill();
-            pCtx.restore();
         }
 
         // Helper to add water oval
@@ -342,8 +324,8 @@ window.plateEdgeWet = function (side) {
 
             let bunkerColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#e0d8a4';
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            drawCanvasFeature(worldX, worldY, rx * 1.08, ry * 1.08, bunkerColor);
-            drawCanvasFeature(worldX, worldY, rx * 0.95, ry * 0.95, waterColor);
+            window.Ground.ellipse(worldX, -worldY, rx * 1.08, ry * 1.08, 'SAND', bunkerColor);
+            window.Ground.ellipse(worldX, -worldY, rx * 0.95, ry * 0.95, 'WATER', waterColor);
         }
 
         function applyCraters(craters) {
@@ -372,7 +354,7 @@ window.plateEdgeWet = function (side) {
         const kitPlate = window.PlateKit && window.PlateKit.build(template, plateWorld);
         if (kitPlate) {
             window.PlateKit.apply(kitPlate, { pos: pos, half: half, segs: tSegs, waterData: window.waterData, waterBaseZ: window.waterBaseZ,
-                pCtx: window.pCtx, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
+                ground: window.Ground, map: window.SurfaceMap, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
             // a plate whose water is the sea (the coast): an ocean, so it meets the sea beyond the plate without a seam (a lake is lighter)
             if (window.setWaterType) window.setWaterType(kitPlate.ocean ? 'OCEAN' : 'LAKE');
         }
@@ -382,14 +364,14 @@ window.plateEdgeWet = function (side) {
         
         // 2. Grid Studio
         else if (template === 'grid_guide') {
-            if (window.pCtx) {
-                pCtx.strokeStyle = 'rgba(255,255,255,0.15)';
-                pCtx.lineWidth = 4;
+            window.Ground.decorate(function (c) {
+                c.strokeStyle = 'rgba(255,255,255,0.15)';
+                c.lineWidth = 4;
                 for (let x = 0; x <= 4096; x += 256) {
-                    pCtx.beginPath(); pCtx.moveTo(x, 0); pCtx.lineTo(x, 4096); pCtx.stroke();
-                    pCtx.beginPath(); pCtx.moveTo(0, x); pCtx.lineTo(4096, x); pCtx.stroke();
+                    c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 4096); c.stroke();
+                    c.beginPath(); c.moveTo(0, x); c.lineTo(4096, x); c.stroke();
                 }
-            }
+            });
         }
 
         // 3. Central Lake
@@ -441,21 +423,9 @@ window.plateEdgeWet = function (side) {
                 return Math.abs(wx - riverFunc(wy)) < riverW * 0.85;
             }, -0.5);
 
-            if (window.pCtx) {
-                let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-                pCtx.strokeStyle = waterColor;
-                pCtx.lineWidth = (riverW * 1.7 / half) * 2048;
-                pCtx.lineCap = 'round';
-                pCtx.beginPath();
-                for (let y = -half; y <= half; y += 10) {
-                    let rx = riverFunc(y);
-                    let cx = 2048 + (rx / half) * 2048;
-                    let cy = 2048 - (y / half) * 2048;
-                    if (y === -half) pCtx.moveTo(cx, cy);
-                    else pCtx.lineTo(cx, cy);
-                }
-                pCtx.stroke();
-            }
+            let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8', river = [];
+            for (let y = -half; y <= half; y += 10) river.push({ x: riverFunc(y), z: -y });
+            window.Ground.line(river, riverW * 1.7, 'WATER', waterColor);
         }
 
         // 6. Highland Cliff
@@ -519,11 +489,8 @@ window.plateEdgeWet = function (side) {
                 return wx > (cliffEdge + 12);
             }, -0.5);
 
-            if (window.pCtx) {
-                let oceanColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#1e3a5f';
-                pCtx.fillStyle = oceanColor;
-                pCtx.fillRect(2048 + ((dropX + 15) / half) * 2048, 0, 2048, 4096);
-            }
+            let oceanColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#1e3a5f', shore = dropX + 15;
+            window.Ground.fill([{ x: shore, z: -half }, { x: half, z: -half }, { x: half, z: half }, { x: shore, z: half }], 'WATER', oceanColor);
         }
 
         // 10. Twin Lakes
@@ -702,20 +669,9 @@ window.plateEdgeWet = function (side) {
                     pos.setZ(i, dip);
                 }
             }
-            if (window.pCtx) {
-                let sandColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#fde047';
-                pCtx.strokeStyle = sandColor;
-                pCtx.lineWidth = (w * 1.8 / half) * 2048;
-                pCtx.lineCap = 'round';
-                pCtx.beginPath();
-                for (let y = -half; y <= half; y += 15) {
-                    let cx = 2048 + (arroyoX(y) / half) * 2048;
-                    let cy = 2048 - (y / half) * 2048;
-                    if (y === -half) pCtx.moveTo(cx, cy);
-                    else pCtx.lineTo(cx, cy);
-                }
-                pCtx.stroke();
-            }
+            let sandColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#fde047', bed = [];
+            for (let y = -half; y <= half; y += 15) bed.push({ x: arroyoX(y), z: -y });
+            window.Ground.line(bed, w * 1.8, 'SAND', sandColor);
         }
 
         // 22. Twin Butte Gateway
@@ -770,12 +726,7 @@ window.plateEdgeWet = function (side) {
 
         // 25. Salt Flats
         else if (template === 'salt_flats') {
-            if (window.pCtx) {
-                pCtx.fillStyle = '#f8fafc';
-                pCtx.beginPath();
-                pCtx.ellipse(2048, 2048, 1400, 1100, 0, 0, Math.PI * 2);
-                pCtx.fill();
-            }
+            window.Ground.ellipse(0, 0, 1400 / 2048 * half, 1100 / 2048 * half, '#f8fafc', '#f8fafc');   // the salt: what its colour is nearest
         }
 
         // 26. Horseshoe Canyon
@@ -1567,7 +1518,7 @@ window.plateEdgeWet = function (side) {
                     if(arr.terrain_biomemap) {
                         let img = new Image();
                         img.onload = () => {
-                            pCtx.drawImage(img, 0, 0);
+                            window.Ground.loaded(img);
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();

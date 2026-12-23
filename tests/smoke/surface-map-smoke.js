@@ -1,0 +1,280 @@
+// Browser test for the surface map (surface-map.js, ground-paint.js; docs/plan-underlag-som-nummer.md, delivery 1): the ground is built and
+// painted in the real builder, and the numbers written are compared with what the game reads from the colours, for every pixel. Undo, redo and a
+// season change must leave the numbers exactly as they were. This is what says that no painting tool forgot its number.
+//   npm --prefix tests install && npm --prefix tests run setup    (once)
+//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play: one part)
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const TESTS = path.join(__dirname, '..');
+function need(mod) {
+  try { return require(path.join(TESTS, 'node_modules', mod)); }
+  catch (e) { console.error('Missing "' + mod + '". Run: npm --prefix tests install'); process.exit(2); }
+}
+const { chromium } = need('playwright-core');
+const NM = path.join(TESTS, 'node_modules') + '/';
+const CDN = {
+  'three.min.js': NM + 'three/build/three.min.js',
+  'OrbitControls.js': NM + 'three/examples/js/controls/OrbitControls.js',
+  'GLTFLoader.js': NM + 'three/examples/js/loaders/GLTFLoader.js',
+  'DRACOLoader.js': NM + 'three/examples/js/loaders/DRACOLoader.js',
+  'pako.min.js': NM + 'pako/dist/pako.min.js',
+};
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary' };
+function chromePath() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  try {
+    const base = '/opt/pw-browsers';
+    const d = fs.readdirSync(base).filter(function (n) { return /^chromium-\d+$/.test(n); }).sort().pop();
+    const p = d && ['chrome-linux', 'chrome-linux64'].map(function (sub) { return path.join(base, d, sub, 'chrome'); }).filter(fs.existsSync)[0];
+    if (p) return p;
+  } catch (e) { /* none */ }
+  return undefined;
+}
+function serve() {
+  return new Promise(function (resolve) {
+    const srv = http.createServer(function (req, res) {
+      const p = decodeURIComponent(req.url.split('?')[0]);
+      const f = path.join(ROOT, p === '/' ? 'hub.html' : p);
+      if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+      fs.createReadStream(f).pipe(res);
+    }).listen(0, '127.0.0.1', function () { resolve(srv); });
+  });
+}
+
+const results = [];
+function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS  ' : '  FAIL  ') + name + (detail === undefined ? '' : '  ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)))); }
+
+// in the page
+function tools() {
+  window.confirm = function () { return true; };
+  const W = 4096, M2 = (600 / W) * (600 / W);
+  window.T = {
+    wait: function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); },
+    round: function (x, z, rx, rz) { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * Math.PI; o.push(new THREE.Vector3(x + Math.cos(a) * rx, 0, z + Math.sin(a) * (rz || rx))); } return o; },
+    // the numbers in one word: the same word, the same numbers
+    sum: function () { const u = new Uint32Array(SurfaceMap.ensure().buffer); let h = 2166136261; for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); },
+    // the surface's number at a point in metres, and what the game reads from the colour there
+    at: function (x, z) { const p = function (v) { return Math.floor((v + 300) / 600 * W); }; return SurfaceMap.typeAt(p(x), p(z)); },
+    tone: function (x, z) { const p = function (v) { return Math.floor((v + 300) / 600 * W); }; return SurfaceMap.toneAt(p(x), p(z)); },
+    // every pixel: the number against what the lie reads in the colours. inside: more than 5 pixels (0.7 m) from any other number
+    compare: function () {
+      const n = SurfaceMap.ensure(), g = SurfaceMap.guess(function (y, k) { return pCtx.getImageData(0, y, W, k).data; }, W, CURRENT_BIOME_CONFIG);
+      const t = {}, pairs = {}; let all = 0, inside = 0;
+      for (let i = 0; i < n.length; i++) {
+        const a = n[i] & 31; t[a] = (t[a] || 0) + 1;
+        if (a === g[i]) continue;
+        all++;
+        const x = i % W, y = (i - x) / W, same = function (dx, dy) { const u = x + dx, v = y + dy; return u < 0 || v < 0 || u >= W || v >= W || (n[v * W + u] & 31) === a; };
+        if (!(same(-5, 0) && same(5, 0) && same(0, -5) && same(0, 5) && same(-4, -4) && same(4, 4) && same(-4, 4) && same(4, -4))) continue;
+        inside++;
+        const k = SurfaceMap.typeOfCode(a) + ' read as ' + SurfaceMap.typeOfCode(g[i]); pairs[k] = (pairs[k] || 0) + 1;
+      }
+      const m2 = {}; Object.keys(t).forEach(function (k) { m2[SurfaceMap.typeOfCode(+k)] = Math.round(t[k] * M2); });
+      return { edge: +((all - inside) * M2).toFixed(1), inside: +(inside * M2).toFixed(2), pairs: pairs, m2: m2 };
+    },
+    // deep rough painted on rough: where number and colour disagree, how far the colour is from halfway between the two (0: right on it)
+    offHalf: function () {
+      const rgb = function (h) { const v = parseInt(h.slice(1), 16); return [v >> 16, v >> 8 & 255, v & 255]; }, a = rgb(CURRENT_BIOME_CONFIG.roughColor), b = rgb(CURRENT_BIOME_CONFIG.fescueColor);
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], n = SurfaceMap.ensure(), px = pCtx.getImageData(0, 0, W, W).data;
+      let far = 0;
+      for (let y = 2100; y < W; y++) for (let x = 0; x < W; x++) {   // the lower half: clear of the shapes painted before
+        const i = y * W + x, t = ((px[i * 4] - a[0]) * d[0] + (px[i * 4 + 1] - a[1]) * d[1] + (px[i * 4 + 2] - a[2]) * d[2]) / l;
+        if ((n[i] === SurfaceMap.CODE['DEEP ROUGH']) !== t > 0.5) far = Math.max(far, Math.abs(t - 0.5));
+      }
+      return +far.toFixed(3);
+    },
+    centre: function (o) { const c = { x: 0, z: 0 }; o.points.forEach(function (p) { c.x += p.x / o.points.length; c.z += p.z / o.points.length; }); return c; }
+  };
+}
+async function open(browser, base, url, errors) {
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: 'block' });
+  ctx.setDefaultTimeout(120000);
+  await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_builder_tips_seen', '1'); localStorage.setItem('golf_test_pixel_cap', '0.3'); } catch (e) { /* blocked */ } });
+  await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
+    const k = Object.keys(CDN).find(function (n) { return r.request().url().endsWith(n); });
+    if (k) r.fulfill({ body: fs.readFileSync(CDN[k]), contentType: 'application/javascript' }); else r.abort();
+  });
+  await ctx.route(/^https:\/\/(?!cdn)/, function (r) { r.abort(); });
+  await ctx.route(/\/api\/assets$/, function (r) { r.fulfill({ contentType: 'application/json', body: '[]' }); });
+  const page = await ctx.newPage();
+  page.on('pageerror', function (e) { errors.push(e.message.slice(0, 200)); });
+  await go(page, base + url);
+  return page;
+}
+async function go(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForFunction(function () { return window._courseLoading === false && typeof window.setTool === 'function'; }, null);
+  await page.waitForTimeout(1500);
+  await page.evaluate(tools);
+}
+const NEW = '/arcade.html?autorun=new_build&template=blank';
+const close = function (c, edge) { return c.inside === 0 && c.edge < edge; };
+
+// a whole hole: built, moved, undone, through the seasons, deleted
+async function hole(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors);
+  const r = await page.evaluate(async function () {
+    const o = { fresh: SurfaceMap.isMade() };
+    setTool('SMART_BUILDER'); changeHoleTo(0);
+    HoleGenerator.generate({ par: 4, seed: 7 }); await T.wait(600);
+    const h = courseHoles[0];
+    o.built = T.compare(); o.sumBuilt = T.sum();
+    const b = T.centre(h.bunkers[0]); moveSmartBunker(0, b.x + 9, b.z + 5, 0);
+    const g = T.centre(h.greenData); moveSmartGreen(0, g.x + 6, g.z - 4);
+    await T.wait(200);
+    o.moved = T.compare(); o.sumMoved = T.sum();
+    performUndo(); performUndo(); await T.wait(200); o.undone = T.sum(); o.undoneLook = T.compare();
+    performRedo(); performRedo(); await T.wait(200); o.redone = T.sum();
+    return o;
+  });
+  check('a new plate makes no map until it is painted', r.fresh === false);
+  check('a built hole: every surface is there', ['GREEN', 'FOREGREEN', 'TEE', 'FAIRWAY', 'SEMI-ROUGH', 'ROUGH', 'SAND'].every(function (k) { return r.built.m2[k] > 5; }), r.built.m2);
+  check('... and the numbers are what the game reads, except in the edges', close(r.built, 120), { edge: r.built.edge, inside: r.built.inside, pairs: r.built.pairs });
+  check('a bunker and the green moved', close(r.moved, 120), { edge: r.moved.edge, inside: r.moved.inside, pairs: r.moved.pairs });
+  check('undo gives back exactly the numbers from before', r.undone === r.sumBuilt && close(r.undoneLook, 120) && r.sumMoved !== r.sumBuilt, [r.sumBuilt, r.sumMoved, r.undone]);
+  check('... and redo those from after', r.redone === r.sumMoved, r.redone);
+
+  const s = await page.evaluate(async function () {
+    const o = { same: [], c: {} }, h = courseHoles[0], sum = T.sum();
+    for (const k of ['AUTUMN', 'WINTER', 'GLOBAL']) { setSeason(k); await T.wait(300); o.same.push(T.sum() === sum); o.c[k] = T.compare(); }
+    setSeason('WINTER'); await T.wait(300);
+    repaintAllTextures(h); const plain = T.sum();
+    h.fairways.forEach(function (f) { f.mowPattern = 'STRIPES'; }); h.greenData.mowPattern = 'CHECKERBOARD'; h.teeBoxes.forEach(function (t) { t.mowPattern = 'DIAGONAL'; });
+    repaintAllTextures(h);
+    o.striped = T.sum() === plain; o.winterStripes = T.compare().pairs;
+    setSeason('GLOBAL'); await T.wait(300);
+    performUndo(); await T.wait(200); o.undoneAfterSeasons = T.compare();
+    return o;
+  });
+  check('three season changes leave every number as it was', s.same.every(Boolean), s.same);
+  check('... and the recoloured ground still reads as its numbers', Object.keys(s.c).every(function (k) { return s.c[k].inside < 5; }), Object.keys(s.c).map(function (k) { return k + ' edge ' + s.c[k].edge + ' inside ' + s.c[k].inside; }).join(', '));
+  check('mowing stripes are only looks: no number changes', s.striped);
+  // the fault the numbers are for: the game still reads the colours, so this is what it sees today (plan, table 1)
+  console.log('        winter stripes as the colours read (known, goes away in delivery 2): ' + JSON.stringify(s.winterStripes));
+  check('an undo step from before the seasons', s.undoneAfterSeasons.inside < 5, { edge: s.undoneAfterSeasons.edge, inside: s.undoneAfterSeasons.inside, pairs: s.undoneAfterSeasons.pairs });
+
+  const d = await page.evaluate(async function () {
+    const o = {}, h = courseHoles[0];
+    h.fairways.forEach(function (f) { f.mowPattern = 'SOLID'; }); h.greenData.mowPattern = 'SOLID'; h.teeBoxes.forEach(function (t) { t.mowPattern = 'SOLID'; }); repaintAllTextures(h);
+    // without the kept pictures (a course opened again): the shapes are painted over with the plain ground
+    h.bunkers.concat(h.teeBoxes, h.fairways, [h.greenData]).forEach(function (s) { s.origCanvasPixels = null; });
+    deleteAllSmartBunkers(0); o.noBunkers = T.compare();
+    deleteAllSmartTeeBoxes(); deleteSmartGreen(0); cleanGhostFairways(0); o.fairwayOnly = T.compare();
+    deleteAllSmartFairways(0); await T.wait(200); o.empty = T.compare();
+    return o;
+  });
+  check('bunkers deleted without their pictures', !d.noBunkers.m2.SAND && d.noBunkers.inside === 0, { m2: d.noBunkers.m2, pairs: d.noBunkers.pairs });
+  check('tees and green deleted, ghosts cleaned', !d.fairwayOnly.m2.GREEN && !d.fairwayOnly.m2.TEE && d.fairwayOnly.inside === 0, { m2: d.fairwayOnly.m2, pairs: d.fairwayOnly.pairs });
+  check('everything deleted: nothing but the ground is left', !d.empty.m2.FAIRWAY && d.empty.inside === 0, { m2: d.empty.m2, pairs: d.empty.pairs });
+}
+
+// the paint tool: every button, a colour of one's own, soft edges, the brush
+async function paint(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors);
+  const NAMES = { foregreen: 'FOREGREEN', fairway: 'FAIRWAY', semi: 'SEMI-ROUGH', rough: 'ROUGH', fescue: 'DEEP ROUGH', links: 'FESCUE', green: 'GREEN', bunker: 'SAND', waste: 'WASTE', water: 'WATER', ob: 'OB' };
+  const r = await page.evaluate(async function (names) {
+    const o = { wrong: [] }; setTool('PAINT');
+    Object.keys(names).forEach(function (s, i) {
+      setSmartPaintSurface(s); smartGreenPoints = T.round(-210 + i * 40, -200, 16); executeSmartPaint();
+      if (T.at(-210 + i * 40, -200) !== names[s]) o.wrong.push(s);
+    });
+    o.all = T.compare(); o.before = T.sum();
+    setSmartPaintSurface('fescue'); document.getElementById('sp-custom-color').value = '#5a3a1e'; setSmartPaintSurface('custom');
+    smartGreenPoints = T.round(0, -100, 20); executeSmartPaint();
+    o.custom = [T.at(0, -100), T.tone(0, -100)];
+    performUndo(); await T.wait(200); o.undone = T.sum();
+    document.getElementById('sg-edge-sharpness').value = 20;
+    setSmartPaintSurface('fairway'); smartGreenPoints = T.round(0, 0, 40); executeSmartPaint();
+    document.getElementById('sg-edge-sharpness').value = 100; o.soft = T.compare(); performUndo(); await T.wait(200); o.undoneSoft = T.sum() === o.before;
+    return o;
+  }, NAMES);
+  check('each surface of Smart Paint writes its own number', r.wrong.length === 0, r.wrong);
+  check('... the same as its colour reads', close(r.all, 60), { edge: r.all.edge, inside: r.all.inside, pairs: r.all.pairs });
+  check('a colour of one\'s own is only a colour: brown deep rough is deep rough', r.custom[0] === 'DEEP ROUGH' && r.custom[1] === 7, r.custom);
+  check('undo of a painted shape', r.undone === r.before && r.undoneSoft);
+  // the blurred edge passes the semi-rough's colour on its way from fairway to rough, so the colours read a narrow ring of semi-rough there; the numbers do not
+  check('a soft edge: the number follows the outline', close(r.soft, 220), { edge: r.soft.edge, inside: r.soft.inside, pairs: r.soft.pairs });
+
+  const b = await page.evaluate(async function () {
+    // a stroke as the pointer makes it (pointerdown keeps the tiles, applySculpting paints from point to point)
+    const stroke = function (pts, size, shape, hard) {
+      currentBrushSize = size; currentBrushShape = shape; window.currentBrushHardness = hard; sculptDirection = 1;
+      strokePendingUndo = captureEditorState(false, null, { strokeTiles: true }); strokePaintTiles = strokePendingUndo.texTiles; Ground.beginStroke();
+      strokeHasModified = false; isSculpting = true; previousFrameHitPoint = null;
+      pts.forEach(function (p) { lastHitPoint = new THREE.Vector3(p[0], 0, p[1]); applySculpting(0.016); previousFrameHitPoint = lastHitPoint.clone(); });
+      isSculpting = false; strokePaintTiles = null; undoStack.push(strokePendingUndo); strokePendingUndo = null; invalidateBiomeData(true);
+    };
+    const line = function (x, z) { const o = []; for (let i = 0; i <= 12; i++) o.push([x + i * 5, z + Math.sin(i / 2) * 8]); return o; };
+    const o = {}, step = function (k, f) { const was = T.sum(); f(); o[k] = T.compare(); o[k].off = T.offHalf(); o[k].changed = T.sum() !== was; performUndo(); o[k].undone = T.sum() === was; };
+    currentTool = 'PAINT'; window._paintToolMode = 'FREEHAND'; setSmartPaintSurface('fescue');
+    step('round', function () { stroke(line(-200, 120), 6, 'ROUND', 1); });
+    step('square', function () { stroke(line(-200, 180), 6, 'SQUARE', 1); });
+    step('dot', function () { stroke([[60, 150]], 12, 'SQUARE', 1); });
+    step('soft', function () { stroke(line(60, 120), 6, 'ROUND', 0.4); });
+    step('bigsoft', function () { stroke([[150, 150], [170, 160]], 60, 'ROUND', 0.5); });
+    step('huge', function () { const t = performance.now(); stroke([[0, 0], [10, 0]], 200, 'ROUND', 1); o.ms = Math.round(performance.now() - t); });
+    return o;
+  });
+  // a soft brush: the number changes where the brush has laid on half its colour. The colours can only tell that to a step or two of the 27 between
+  // rough and deep rough, which is metres on a very soft edge: so what is measured is how far from half the colour is where the two disagree
+  // (0.5: one says all and the other nothing)
+  ['round', 'square', 'dot', 'huge'].forEach(function (k) { check('the brush, ' + k, b[k].changed && b[k].undone && close(b[k], 160), { edge: b[k].edge, inside: b[k].inside, pairs: b[k].pairs, undone: b[k].undone }); });
+  ['soft', 'bigsoft'].forEach(function (k) { check('the brush, ' + k, b[k].changed && b[k].undone && b[k].off < 0.25, { fromHalf: b[k].off, edge: b[k].edge, inside: b[k].inside, pairs: b[k].pairs, undone: b[k].undone }); });
+  check('the widest brush is quick enough to paint with', b.ms < 400, b.ms + ' ms');
+}
+
+// the plates a new course starts from, and clearing everything
+async function plates(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors);
+  for (const p of [['lake', 'GLOBAL'], ['oasis', 'DESERT'], ['salt_flats', 'DESERT'], ['double_lake', 'GLOBAL'], ['grid_guide', 'GLOBAL']]) {
+    const c = await page.evaluate(async function (p) { window.saveLevel = function () { }; await applyStarterTemplate(p[0], p[1]); return T.compare(); }, p);
+    // the guide lines are pale rough, which the colours read as green: 66 m² of putting green in a grid. The numbers say rough
+    check('plate ' + p[0] + ' (' + p[1] + ')', p[0] === 'grid_guide' ? Object.keys(c.m2).join() === 'ROUGH' : c.inside < 1 && Object.keys(c.m2).length > 1, { m2: c.m2, edge: c.edge, inside: c.inside, pairs: c.pairs });
+  }
+  const c = await page.evaluate(async function () { await executeClear(); await T.wait(300); return T.compare(); });
+  check('everything cleared: one surface', Object.keys(c.m2).length === 1 && c.edge === 0, c);
+}
+
+// a saved course opened again: played without the map, and guessed as the game reads it when the builder first needs it
+async function play(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors);
+  await page.evaluate(async function () { changeHoleTo(0); setTool('SMART_BUILDER'); HoleGenerator.generate({ par: 3, seed: 3 }); await T.wait(600); window._biomeDirty = true; await saveLevel(); });
+  await go(page, base + '/arcade.html?autorun=setup');
+  await page.waitForTimeout(2500);
+  const p = await page.evaluate(function () { return { mode: window.currentMode || (typeof currentMode !== 'undefined' ? currentMode : ''), made: SurfaceMap.isMade(), waiting: SurfaceMap.isWaiting(), green: !!courseHoles[0].greenData }; });
+  check('playing a course never makes the map (no memory for it)', p.green && !p.made && p.waiting, p);
+  await go(page, base + '/arcade.html?autorun=edit_build');
+  const e = await page.evaluate(function () {
+    const o = { waiting: SurfaceMap.isWaiting() }, t = performance.now(); SurfaceMap.ensure(); o.ms = Math.round(performance.now() - t);
+    o.c = T.compare(); return o;
+  });
+  check('opened again: the first guess is the game\'s own reading, pixel for pixel', e.waiting && e.c.edge === 0 && e.c.inside === 0 && e.c.m2.GREEN > 50, { ms: e.ms, m2: e.c.m2, edge: e.c.edge });
+  // the season changed as the first thing: the surfaces are guessed from the colours the course was saved with, by the palette it was saved with
+  await go(page, base + '/arcade.html?autorun=edit_build');
+  const s = await page.evaluate(async function () {
+    const o = { waiting: SurfaceMap.isWaiting() }, was = SurfaceMap.guess(function (y, k) { return pCtx.getImageData(0, y, 4096, k).data; }, 4096, CURRENT_BIOME_CONFIG);
+    setSeason('WINTER'); await T.wait(500);
+    const now = SurfaceMap.ensure(); o.wrong = 0; for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) o.wrong++;
+    return o;
+  });
+  check('opened again and the season changed at once: the same surfaces', s.waiting && s.wrong === 0, s);
+}
+
+(async function () {
+  const srv = await serve(), base = 'http://127.0.0.1:' + srv.address().port, errors = [];
+  let browser;
+  try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
+  catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
+  const parts = { hole: hole, paint: paint, plates: plates, play: play };
+  try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) { console.log(k); await parts[k](browser, base, errors); } }
+  catch (e) { check('the test ran to its end', false, e.message.slice(0, 400)); }
+  check('no page errors', errors.length === 0, errors.slice(0, 3));
+  await browser.close(); srv.close();
+  const bad = results.filter(function (r) { return !r; }).length;
+  console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll ' + results.length + ' surface map checks passed');
+  process.exit(bad ? 1 : 0);
+})();

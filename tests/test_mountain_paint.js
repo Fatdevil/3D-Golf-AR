@@ -49,6 +49,7 @@ ctx.window = {
     CURRENT_BIOME_CONFIG: { roughColor: '#4c7d32', fescueColor: '#345c28', bunkerColor: '#e6d6aa', fairwayColor: '#6fa84a', greenColor: '#7cc456' },
     mapTex: {},
 };
+ctx.window.Ground = { recolour: function (im, x, y) { ctx.window.pCtx.putImageData(im, x, y); } };   // ground-paint.js: the only way to paint
 vm.runInNewContext(paintSrc, ctx);
 const n = ctx.window.terrainAutoPaint.convertOldMountains();
 function at(x, y) { const o = (y * W + x) * 4; return [px[o], px[o + 1], px[o + 2]].join(','); }

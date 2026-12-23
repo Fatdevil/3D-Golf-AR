@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: förslag, ingen spelkod är ändrad.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1 är klar** (numren skrivs, spelet läser fortfarande färgen). Leverans 2–4 är inte påbörjade.*
 
 ## Kort
 
@@ -66,7 +66,7 @@ Det här är planens viktigaste del. I dag ritar sju filer direkt på markens bi
 | `Ground.capture(ruta)` / `Ground.restore(...)` | marken under en form (`origCanvasPixels`), Ångra och Gör om |
 | `Ground.fillAll('ROUGH')` | ny platta, mallarna, "rensa allt" |
 
-**Hur numret sätts:** formen ritas en gång till, osynligt, på en liten hjälpyta. Där den täcker minst hälften av bildpunkten sätts numret. Då följer numret exakt samma form som färgen, även för runda hörn och mjuka kanter. Provat: 14 målningar för ett helt hål tog 53 ms.
+**Hur numret sätts:** formens kant räknas ut rad för rad, och en bildpunkt får numret när dess mitt ligger innanför. En suddad kant följer formens egen linje. (Planen var först att rita formen en gång till på en hjälpyta, men penseln kan ha 250 m radie och det blev för tungt.) Den mjuka penseln räknar ihop hur mycket färg varje punkt har fått under draget och byter nummer vid hälften.
 
 Ett test i `npm test` ska slå larm om någon fil ritar på markens bild utanför `Ground`.
 
@@ -136,7 +136,16 @@ De kan bortses från, och ingen gammal bana i databasen behöver räknas om. Men
 
 Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i testet innan något har bytts ut.
 
-**Kan göras direkt:** snölagret, `paintNaturalTerrain` och `paintNoisyBrush` i `terrain-auto-paint.js` anropas aldrig (`window.applySnowLayer` finns inte). De och snödelen i `arcade-surface.js` kan tas bort först, så att de inte behöver byggas om.
+**Gjort i leverans 1:** snölagret, `paintNaturalTerrain` och `paintNoisyBrush` i `terrain-auto-paint.js` anropades aldrig (`window.applySnowLayer` finns inte). De togs bort i stället för att byggas om. Snödelen i `arcade-surface.js` är kvar till leverans 4.
+
+### Leverans 1: hur det gick (2026-12-23)
+
+- 106 rader i sju filer ritade direkt på marken. Alla går nu genom `Ground`, och ett test i `npm test` stoppar nya.
+- **Bilden är oförändrad:** marken jämfördes med den gamla koden efter varje steg (bygga, flytta, ta bort, ångra, byta säsong, Smart Paint, penseln, startplattorna) och var identisk i varje bildpunkt.
+- **Numren stämmer med färgerna** i allt utom kanterna: 33 m² skiljer på ett helt hål, 0 m² mer än 0,7 m från en kant. Undantagen är färgens fel: vinterns klippränder (fairway läses som foregreen), rutnätet i Grid Studio (66 m² ruff läses som green) och mitten av en mycket mjuk pensels kant.
+- Ångra, gör om och säsongsbyten ger tillbaka exakt samma nummer.
+- **Minne och tid:** spel tar inget extra minne. I byggaren 17 MB när något målats, och cirka 0,6 s en gång första gången en sparad bana ändras (mätt i testmiljön).
+- Snölagret och de oanvända målarverktygen i `terrain-auto-paint.js` är borttagna. Snödelen i `arcade-surface.js` ligger kvar till leverans 4.
 
 ## Tester
 
@@ -165,4 +174,5 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Nyanser:** färdiga nyanser är huvudvalet och fri färg finns som extra. *Bestämt 2026-12-23.*
 - **Tuvorna** får markens färg. *Bestämt 2026-12-23.*
 - **Fri färg** ändrar bara färgen. Underlaget är det som var valt innan. *Följer av nyanserna.*
-- **Kvar:** när leverans 1 ska börja.
+- **Leverans 1** godkänd och byggd 2026-12-23.
+- **Kvar:** när leverans 2 ska börja.

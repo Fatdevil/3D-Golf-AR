@@ -35,12 +35,14 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
+<script src="surface-map.js?v=1"></script>   <!-- the ground's surfaces as numbers -->
+<script src="ground-paint.js?v=1"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="water-core.js?v=3"></script>
 <script src="heightmap-codec.js?v=2"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
-<script src="terrain-auto-paint.js?v=9"></script>
+<script src="terrain-auto-paint.js?v=10"></script>
 <script src="terrain-chunks.js?v=9"></script>
 <script src="arcade-flowers.js?v=1"></script>
 <script src="terrain-shells.js?v=99"></script>
@@ -5163,11 +5165,12 @@
 
     window.recolorTerrain = function(oldConfig, newConfig) {
         if (!window.pCtx || !window.mapTex) return;
+        if (window.SurfaceMap.isWaiting()) window.SurfaceMap.ensure(oldConfig);   // a loaded course's surfaces are guessed from the colours it was saved with, before they change
         let imgData = window.pCtx.getImageData(0, 0, 4096, 4096);
         let oldNoiseEnabled = !!window.lastRecolorHadNoise;
         window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
         if (!recolorPixels(imgData, 0, 0, oldConfig, newConfig, oldNoiseEnabled, window.lastRecolorHadNoise)) return;
-        window.pCtx.putImageData(imgData, 0, 0);
+        window.Ground.recolour(imgData);
         window.mapTex.needsUpdate = true;
         window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
         if(window.rebuildGreenMask) window.rebuildGreenMask();
@@ -5636,19 +5639,9 @@
             
             // Uppdatera terrängens canvas pixlar i realtid
             if(window.recolorTerrain) {
-                // Ta bort ev. gammal snö FÖRE vi omfärgar canvasen
-                if (window._snowLayerActive && typeof window.removeSnowLayer === 'function') {
-                    window.removeSnowLayer();
-                }
-                
                 window.recolorTerrain(oldConfig, window.CURRENT_BIOME_CONFIG);
                 
                 // (the mountains' rock follows the biome by itself: THE MOUNTAINS in the terrain shader, window.syncMountainLook)
-                
-                // Lägg till snö EFTER vi har färgat om basen om temat är WINTER
-                if (val === 'WINTER' && typeof window.applySnowLayer === 'function') {
-                    window.applySnowLayer(1.0);
-                }
             }
             
             // Uppdatera vatten
@@ -6718,8 +6711,8 @@
     const pCtx = paintCanvas.getContext('2d', { willReadFrequently: true });
     window.pCtx = pCtx;
     
-    pCtx.fillStyle = '#4c7d32';
-    pCtx.fillRect(0, 0, 4096, 4096);
+    window.Ground.open(pCtx);   // all painting goes through ground-paint.js: the colour and the surface's number together
+    window.Ground.fillAll('ROUGH', '#4c7d32');
     
     const mapTex = new THREE.CanvasTexture(paintCanvas);
     mapTex.magFilter = THREE.LinearFilter;
@@ -11163,9 +11156,9 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=4"></script>
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
-<script src="arcade-plates.js?v=3"></script>
+<script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=55"></script>
+<script src="arcade-load.js?v=56"></script>
 <script>
     
     let isFlying = false;
@@ -13077,6 +13070,7 @@
     // Extend Game Context with controls + interaction
     Object.assign(window.G, { controls, raycaster, mouse, CAM });
     let currentBuildColor = 0xef4444; 
+    let currentBuildSurface = { what: 'OB', tone: 0 };   // what that colour is on the ground (ground-paint.js), set together with it
     
     const ghostGeo = new THREE.BoxGeometry(3, 4, 3);
     const ghostMat = new THREE.MeshBasicMaterial({ color: currentBuildColor, opacity: 0.5, transparent: true, wireframe: false });
@@ -13574,9 +13568,9 @@
         let b = 0;
         if (s.heightsZ) b += s.heightsZ.byteLength; else if (s.heights) b += s.heights.byteLength;
         if (s.wHeights) b += s.wHeights.byteLength;
-        if (s.colorCanvas) b += s.colorCanvas.width * s.colorCanvas.height * 4;
-        if (s.texPatch && s.texPatch.img) b += s.texPatch.img.data.length;
-        if (s.texTiles) s.texTiles.forEach(function (t) { if (t && t.img) b += t.img.data.length; });
+        if (s.colorCanvas) b += s.colorCanvas.width * s.colorCanvas.height * 4 + window.Ground.bytes(s.colorCanvas);
+        if (s.texPatch && s.texPatch.img) b += s.texPatch.img.data.length + window.Ground.bytes(s.texPatch.img);
+        if (s.texTiles) s.texTiles.forEach(function (t) { if (t && t.img) b += t.img.data.length + window.Ground.bytes(t.img); });
         return b + 4096;   // objects, holes and the rest: small
     }
     function trimUndoHistory() {
@@ -13670,14 +13664,14 @@
             for (let tx = tx0; tx <= tx1; tx++) {
                 const key = ty * n + tx;
                 if (strokePaintTiles.has(key)) continue;
-                try { strokePaintTiles.set(key, { x: tx * PAINT_TILE, y: ty * PAINT_TILE, img: pCtx.getImageData(tx * PAINT_TILE, ty * PAINT_TILE, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* a canvas that cannot be read: this tile is not undone */ }
+                try { strokePaintTiles.set(key, { x: tx * PAINT_TILE, y: ty * PAINT_TILE, img: window.Ground.capture(tx * PAINT_TILE, ty * PAINT_TILE, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* a canvas that cannot be read: this tile is not undone */ }
             }
         }
     }
     // the same tiles as they are now: what undo / redo keeps of the opposite state
     function copyPaintTiles(tiles) {
         const out = new Map();
-        tiles.forEach((t, key) => { try { out.set(key, { x: t.x, y: t.y, img: pCtx.getImageData(t.x, t.y, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* not readable */ } });
+        tiles.forEach((t, key) => { try { out.set(key, { x: t.x, y: t.y, img: window.Ground.capture(t.x, t.y, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* not readable */ } });
         return out;
     }
     // after pixels of the painted map were put back: the texture, the surface data and the grass masks follow
@@ -13699,12 +13693,7 @@
         // Only clone the heavy 4K picture when the current tool repaints it as a whole (PAINT outside a brush stroke),
         // or if forceFull is true (e.g. before destructive operations like NUKE).
         let needsColorCanvas = forceFull || (like ? !!like.colorCanvas : (currentTool === 'PAINT' && !(opts && opts.strokeTiles)));
-        let cCopy = null;
-        if (needsColorCanvas && typeof paintCanvas !== 'undefined') {
-            cCopy = document.createElement('canvas');
-            cCopy.width = 4096; cCopy.height = 4096;
-            cCopy.getContext('2d', {willReadFrequently:true}).drawImage(paintCanvas, 0, 0);
-        }
+        let cCopy = needsColorCanvas && typeof paintCanvas !== 'undefined' ? window.Ground.captureAll() : null;
         
         let texPatch = null;
         // texRect is set when undo/redo captures the opposite state of one that carries a patch: capture
@@ -13713,7 +13702,7 @@
         if (!cCopy && (currentTool === 'SMART_BUILDER' || texRect || (opts && opts.patch))) {
             let r = computeSmartTextureRect(texRect);
             if (r) {
-                try { texPatch = Object.assign({ img: pCtx.getImageData(r.x, r.y, r.w, r.h) }, r); } catch (e) { texPatch = null; }
+                try { texPatch = Object.assign({ img: window.Ground.capture(r.x, r.y, r.w, r.h) }, r); } catch (e) { texPatch = null; }
             }
         }
 
@@ -13807,16 +13796,15 @@
         if (state.wHeights && window.waterData && typeof rebuildWaterMask === 'function') rebuildWaterMask(true);
 
         if (state.colorCanvas) {
-            pCtx.clearRect(0,0,4096,4096);
-            pCtx.drawImage(state.colorCanvas, 0, 0);
+            window.Ground.restoreAll(state.colorCanvas);
             // a step from before a season change: the season stays, so the picture is recoloured to it
             if (state.palette && state.palette.sig !== window.groundPalette().sig) {
-                pCtx.putImageData(window.recolorToNow(pCtx.getImageData(0, 0, 4096, 4096), 0, 0, state.palette), 0, 0);
+                window.Ground.recolour(window.recolorToNow(pCtx.getImageData(0, 0, 4096, 4096), 0, 0, state.palette));
             }
             afterPaintRestored();
         } else if (state.texPatch || (state.texTiles && state.texTiles.size > 0)) {
-            if (state.texPatch) pCtx.putImageData(window.recolorToNow(state.texPatch.img, state.texPatch.x, state.texPatch.y, state.palette), state.texPatch.x, state.texPatch.y);
-            if (state.texTiles) state.texTiles.forEach(t => pCtx.putImageData(window.recolorToNow(t.img, t.x, t.y, state.palette), t.x, t.y));
+            if (state.texPatch) window.Ground.put(window.recolorToNow(state.texPatch.img, state.texPatch.x, state.texPatch.y, state.palette), state.texPatch.x, state.texPatch.y);
+            if (state.texTiles) state.texTiles.forEach(t => window.Ground.put(window.recolorToNow(t.img, t.x, t.y, state.palette), t.x, t.y));
             afterPaintRestored();
         }
         
@@ -14708,6 +14696,7 @@
             const paintStroke = currentTool === 'PAINT';   // (the polygon mode of the paint tool never comes here)
             strokePendingUndo = captureEditorState(false, null, paintStroke ? { strokeTiles: true } : null);
             strokePaintTiles = paintStroke ? strokePendingUndo.texTiles : null;
+            if (paintStroke) window.Ground.beginStroke();
             window._strokePreHeights = strokePendingUndo.heights; // the undo state is committed on the first mutation, keep the terrain-before copy
             strokeHasModified = false;
             
@@ -15555,6 +15544,7 @@
             // Sync currentBuildColor from the smart paint surface (set by initPaintToolPanel above)
             if (window._smartPaintColor) {
                 currentBuildColor = parseInt(window._smartPaintColor.replace('#', '0x'));
+                currentBuildSurface = window.smartPaintChoice ? window.smartPaintChoice() : null;
             }
             safeSetCursorColor(currentBuildColor);
         } else if(toolName === 'WATER') {
@@ -15749,6 +15739,7 @@
         let hexStr = window.CURRENT_BIOME_CONFIG[type + 'Color'] || '#ffffff';
         let hexCol = parseInt(hexStr.replace('#', '0x'));
         setBlockColor(hexCol, btnEl);
+        currentBuildSurface = { what: type, tone: 0 };
     };
 
     function setBlockColor(hexCol, btnEl) {
@@ -15767,6 +15758,7 @@
     window.setBrushColor = function(hexStr) {
         let hexCol = parseInt(hexStr.replace('#', '0x'));
         currentBuildColor = hexCol;
+        currentBuildSurface = window.smartPaintChoice ? window.smartPaintChoice() : null;   // (only the paint tool's panel sets it)
         if(typeof sculptBrushCursor !== 'undefined' && sculptBrushCursor && sculptBrushCursor.material && sculptBrushCursor.material.color) {
             sculptBrushCursor.material.color.setHex(hexCol);
         }
@@ -15940,8 +15932,7 @@
         if (window.syncWaterVisual) window.syncWaterVisual();
         
         let deepRoughColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fescueColor) || '#315b2b';
-        pCtx.fillStyle = deepRoughColor;
-        pCtx.fillRect(0,0,4096,4096);
+        window.Ground.fillAll('DEEP ROUGH', deepRoughColor);
         mapTex.needsUpdate = true;
         
         window.terrainBiomeData = pCtx.getImageData(0,0,4096,4096).data;
@@ -17286,48 +17277,13 @@
             let pCtx2Z = ((p2.z + (TERRAIN_SIZE/2)) / TERRAIN_SIZE) * 4096;
             let cRad = (radius / TERRAIN_SIZE) * 4096;
             
-            pCtx.globalCompositeOperation = 'source-over'; 
-            pCtx.lineCap = 'round';
-            pCtx.lineJoin = 'round';
-            
-            let brushColor = '#' + targetPaintColor.getHexString();
             let hardness = window.currentBrushHardness !== undefined ? window.currentBrushHardness : 1.0;
-            
-            if (hardness < 1.0) {
-                pCtx.shadowBlur = cRad * (1.0 - hardness) * 2;
-                pCtx.shadowColor = brushColor;
-            } else {
-                pCtx.shadowBlur = 0;
-            }
-            
-            pCtx.strokeStyle = brushColor;
-            pCtx.fillStyle = brushColor;
-            pCtx.lineWidth = cRad * 2;
             // undo: keep the tiles under this stamp as they were (the soft edge of the brush reaches a little further than its radius)
-            const tileReach = cRad + pCtx.shadowBlur * 2 + 4;
+            const tileReach = cRad + (hardness < 1.0 ? cRad * (1.0 - hardness) * 4 : 0) + 4;
             notePaintTiles(Math.min(pCtx1X, pCtx2X) - tileReach, Math.min(pCtx1Z, pCtx2Z) - tileReach, Math.max(pCtx1X, pCtx2X) + tileReach, Math.max(pCtx1Z, pCtx2Z) + tileReach);
-            
-            pCtx.beginPath();
-            if (p1.distanceTo(p2) < 0.1) {
-                if(currentBrushShape === 'SQUARE') {
-                    let cr = cRad * 0.15; // rounded corner
-                    pCtx.roundRect(pCtx2X - cRad, pCtx2Z - cRad, cRad*2, cRad*2, cr);
-                } else {
-                    pCtx.arc(pCtx2X, pCtx2Z, cRad, 0, Math.PI*2);
-                }
-                pCtx.fill();
-            } else {
-                if(currentBrushShape === 'SQUARE') {
-                    pCtx.lineCap = 'butt';
-                } else {
-                    pCtx.lineCap = 'round';
-                }
-                pCtx.moveTo(pCtx1X, pCtx1Z);
-                pCtx.lineTo(pCtx2X, pCtx2Z);
-                pCtx.stroke();
-                pCtx.lineCap = 'round'; // reset
-            }
-            pCtx.shadowBlur = 0; // Reset
+            const brushColor = '#' + targetPaintColor.getHexString(), surf = currentBuildSurface || { what: brushColor, tone: 0 };
+            window.Ground.stroke({ x: pCtx1X, y: pCtx1Z }, { x: pCtx2X, y: pCtx2Z }, { r: cRad, hardness: hardness, square: currentBrushShape === 'SQUARE',
+                dot: p1.distanceTo(p2) < 0.1, color: brushColor, what: surf.what, tone: surf.tone });
             if(mapTex) mapTex.needsUpdate = true;
 
 
@@ -19741,6 +19697,7 @@ window.triggerExplosion = function(x, y, z) {
 
         function setSmartPaintSurface(surface) {
             window._smartPaintSurface = surface;
+            if (surface !== 'custom') window._smartPaintBase = surface;   // a colour of one's own is only a colour: the surface stays the one chosen last
             var grassLink = document.getElementById('sp-grass-link');   // the tall grasses: a link to their height and amount
             if (grassLink) grassLink.style.display = (surface === 'fescue' || surface === 'links') ? 'block' : 'none';
             var cfg = window.CURRENT_BIOME_CONFIG || {};
@@ -20463,7 +20420,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=88"></script>
+<script src="smart-builder.js?v=89"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20476,9 +20433,9 @@ window.triggerExplosion = function(x, y, z) {
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
-<script src="hole-generator.js?v=45"></script>
+<script src="hole-generator.js?v=46"></script>
 <script src="hole-pond.js?v=1"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=12"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=4"></script>   <!-- a real course built and published in one go (osm_courses.html) -->

@@ -1,0 +1,187 @@
+// ================================================================
+//  SURFACE MAP — what the painted ground IS, as a number per pixel (docs/plan-underlag-som-nummer.md)
+//  The painted canvas (4096², pCtx) is only how the ground looks. This map has the same grid and says which surface each pixel is, so the
+//  colours can change without the ball lying differently. One byte per pixel: the surface in the low five bits, its shade (tone) in the
+//  high three. The shade is only looks: nothing in the game rules may read it.
+//
+//  DELIVERY 1 (2026-12): the map is written, but the game still reads the colours (arcade-surface.js). tests/smoke/surface-map-smoke.js
+//  compares the two. All painting goes through ground-paint.js (window.Ground), which writes the colour and the number together.
+//
+//  The bytes are not made until something needs them: until then the map is either one surface all over (a new plate) or a guess waiting
+//  to be made from the picture (a loaded course: `later`). So playing a course costs no memory for it.
+//
+//  This file is plain arithmetic on the bytes (no canvas), so the node tests run it. Exposes window.SurfaceMap and module.exports.
+// ================================================================
+(function (root) {
+    const W = 4096, TONE_SHIFT = 5, TYPE_MASK = 31;
+    const Classifier = typeof module !== 'undefined' && module.exports ? require('./arcade-surface.js') : root.SurfaceClassifier;
+
+    // THE NUMBERS ARE SAVED WITH THE COURSES (from delivery 2): one never changes its meaning, a new surface takes the next free one (at
+    // most 31). 0 is "not set" and reads as rough. The same numbers as SurfaceClassifier.TYPES (tests/test_surface_map.js holds both).
+    const CODE = { 'ROUGH': 1, 'SAND': 2, 'WASTE': 3, 'GREEN': 4, 'TEE': 5, 'FOREGREEN': 6, 'OB': 7, 'WATER': 8, 'FAIRWAY': 9, 'SEMI-ROUGH': 10, 'DEEP ROUGH': 11, 'FESCUE': 12 };
+    const NAME = ['ROUGH'];
+    for (const k in CODE) NAME[CODE[k]] = k;
+    // the palette's keys (arcade-biomes.js) and the paint tool's names: 'fescue' is the DEEP ROUGH, 'links' the links FESCUE
+    const KEY = { ob: 'OB', bunker: 'SAND', waste: 'WASTE', tee: 'TEE', green: 'GREEN', foregreen: 'FOREGREEN', fairway: 'FAIRWAY', semi: 'SEMI-ROUGH',
+        rough: 'ROUGH', fescue: 'DEEP ROUGH', links: 'FESCUE', water: 'WATER', ocean: 'WATER' };
+    const TONE_FREE = 7;   // a colour of the builder's own (1-5: the ready-made shades of delivery 3b)
+
+    // The surface meant by a name ('FAIRWAY'), a palette key ('fairwayColor', 'fairway') or, when nothing better is known, a colour ('#79b84f')
+    function typeOf(what, cfg) {
+        if (CODE[what]) return what;
+        const k = String(what || '').replace(/Color$/, '');
+        if (KEY[k]) return KEY[k];
+        const m = /^#?([0-9a-f]{6})$/i.exec(k);
+        if (!m) return 'ROUGH';
+        const v = parseInt(m[1], 16);
+        return Classifier.classify(v >> 16 & 255, v >> 8 & 255, v & 255, cfg);
+    }
+    function encode(what, tone, cfg) { return CODE[typeOf(what, cfg)] | ((tone || 0) & 7) << TONE_SHIFT; }
+
+    // ---- the bytes ----
+    let data = null, uniform = CODE.ROUGH, reader = null;
+    // cfg: the palette the picture is in, when that is not the course's present one (a season change under way)
+    function ensure(cfg) {
+        if (data) return data;
+        data = reader ? reader(cfg) : new Uint8Array(W * W).fill(uniform);
+        reader = null;
+        return data;
+    }
+    function fill(code) { data = reader = null; uniform = code; }
+    // the whole map for an undo step, and back: one number when the plate is one surface, else a copy of the bytes
+    function keep() { return data || reader ? ensure().slice() : uniform; }
+    function bring(kept) { if (typeof kept === 'number') fill(kept); else { data = kept.slice(); reader = null; } }
+    // the whole picture was replaced (a loaded course): read(palette or nothing) gives its numbers the first time something needs them
+    function later(read) { data = null; reader = read; }
+
+    function at(px, py) {
+        const x = px < 0 ? 0 : px >= W ? W - 1 : Math.floor(px), y = py < 0 ? 0 : py >= W ? W - 1 : Math.floor(py);
+        return data || reader ? ensure()[y * W + x] : uniform;
+    }
+
+    // ---- shapes: the pixels whose middle lies inside, a row at a time (the same half-covered rule the eye reads an edge by) ----
+    // pts: [{x, y}] in pixels, closed by itself. emit(y, from, to) gets each run of pixels, `to` not included. Winding as canvas fill().
+    function spans(pts, emit) {
+        let lo = Infinity, hi = -Infinity;
+        for (let i = 0; i < pts.length; i++) { const y = pts[i].y; if (y < lo) lo = y; if (y > hi) hi = y; }
+        const y0 = Math.max(0, Math.ceil(lo - 0.5)), y1 = Math.min(W, Math.ceil(hi - 0.5));
+        if (!(y1 > y0)) return;
+        const rows = [];
+        for (let i = 0; i < pts.length; i++) {
+            const a = pts[i], b = pts[(i + 1) % pts.length];
+            if (a.y === b.y) continue;
+            const down = a.y < b.y, t = down ? a : b, u = down ? b : a, k = (u.x - t.x) / (u.y - t.y);
+            const e = Math.min(y1, Math.ceil(u.y - 0.5));
+            for (let y = Math.max(y0, Math.ceil(t.y - 0.5)); y < e; y++) (rows[y - y0] || (rows[y - y0] = [])).push([t.x + (y + 0.5 - t.y) * k, down ? 1 : -1]);
+        }
+        for (let r = 0; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row) continue;
+            row.sort(function (p, q) { return p[0] - q[0]; });
+            let wind = 0, from = 0;
+            for (let i = 0; i < row.length; i++) {
+                const was = wind;
+                wind += row[i][1];
+                if (!was && wind) from = row[i][0];
+                else if (was && !wind) {
+                    const x0 = Math.max(0, Math.ceil(from - 0.5)), x1 = Math.min(W, Math.ceil(row[i][0] - 0.5));
+                    if (x1 > x0) emit(y0 + r, x0, x1);
+                }
+            }
+        }
+    }
+    // a thick line with round ends (canvas stroke, lineCap round), r: half its width
+    function capsule(ax, ay, bx, by, r) {
+        const n = Math.max(16, Math.min(256, Math.ceil(r * 2))), dir = Math.atan2(by - ay, bx - ax), pts = [];
+        for (let i = 0; i <= n; i++) { const t = dir + Math.PI / 2 + i / n * Math.PI; pts.push({ x: ax + Math.cos(t) * r, y: ay + Math.sin(t) * r }); }
+        for (let i = 0; i <= n; i++) { const t = dir - Math.PI / 2 + i / n * Math.PI; pts.push({ x: bx + Math.cos(t) * r, y: by + Math.sin(t) * r }); }
+        return pts;
+    }
+    function fillPolygon(pts, code) { const d = ensure(); spans(pts, function (y, a, b) { d.fill(code, y * W + a, y * W + b); }); }
+    // a thick line through the points with round joins; closed: back to the first one
+    function strokePath(pts, r, code, closed) {
+        const n = pts.length;
+        for (let i = 0; i < (closed ? n : n - 1); i++) { const a = pts[i], b = pts[(i + 1) % n]; fillPolygon(capsule(a.x, a.y, b.x, b.y, r), code); }
+    }
+
+    // ---- rectangles of numbers (kept with the pictures of the ground: undo, the ground under a shape) ----
+    function rect(x, y, w, h) {
+        const d = ensure(), out = new Uint8Array(w * h);
+        const x0 = Math.max(0, x), x1 = Math.min(W, x + w);
+        if (x1 > x0) for (let r = Math.max(0, -y); r < h && y + r < W; r++) out.set(d.subarray((y + r) * W + x0, (y + r) * W + x1), r * w + x0 - x);
+        return out;
+    }
+    // put a rectangle back: whole, only where src is set (0 = leave it: `sparse`), or only inside a shape (pts, in map pixels)
+    function putRect(src, x, y, w, h, opts) {
+        const d = ensure(), pts = opts && opts.inside, sparse = opts && opts.sparse;
+        const run = function (py, a, b) {
+            if (py < y || py >= y + h) return;
+            a = Math.max(a, x, 0); b = Math.min(b, x + w, W);
+            if (b <= a) return;
+            const o = (py - y) * w - x;
+            if (sparse) { for (let i = a; i < b; i++) if (src[o + i]) d[py * W + i] = src[o + i]; }
+            else d.set(src.subarray(o + a, o + b), py * W + a);
+        };
+        if (pts) spans(pts, run); else for (let py = Math.max(0, y); py < Math.min(W, y + h); py++) run(py, 0, W);
+    }
+
+    // ---- the guess from the colours: once, for a course saved without numbers ----
+    // Exactly what the lie reads today (SurfaceClassifier.createClassMap codeAt: the nearest palette colour, the most common type in the
+    // 3 × 3 pixels around, and a 9 × 9 square that tells tee from fairway), for every pixel at once and much faster.
+    // rows(y, n) gives the RGBA bytes of n rows from y.
+    function guess(rows, size, cfg) {
+        const raw = new Uint8Array(size * size), known = new Map(), STEP = Math.min(256, size);
+        for (let y = 0; y < size; y += STEP) {
+            const n = Math.min(STEP, size - y), px = rows(y, n);
+            let lastKey = -1, last = 0;
+            for (let i = 0, o = y * size, e = o + n * size; o < e; i += 4, o++) {
+                const key = px[i] << 16 | px[i + 1] << 8 | px[i + 2];
+                if (key !== lastKey) {
+                    lastKey = key; last = known.get(key);
+                    if (last === undefined) { last = CODE[Classifier.classify(px[i], px[i + 1], px[i + 2], cfg)]; known.set(key, last); }
+                }
+                raw[o] = last;
+            }
+        }
+        return smooth(raw, size);
+    }
+    function smooth(raw, size) {
+        const TEE = CODE.TEE, FAIRWAY = CODE.FAIRWAY, REACH = 4;
+        const out = new Uint8Array(raw), counts = new Uint8Array(32), win = new Uint8Array(9);
+        const teeOrFairway = function (cx, cy) {
+            const xa = Math.max(0, cx - REACH), xb = Math.min(size - 1, cx + REACH), ya = Math.max(0, cy - REACH), yb = Math.min(size - 1, cy + REACH);
+            let tee = 0, fw = 0;
+            for (let y = ya; y <= yb; y++) for (let o = y * size + xa, e = y * size + xb; o <= e; o++) { if (raw[o] === TEE) tee++; else if (raw[o] === FAIRWAY) fw++; }
+            return tee > fw ? TEE : FAIRWAY;
+        };
+        for (let y = 0; y < size; y++) {
+            const r1 = y * size, r0 = y > 0 ? r1 - size : r1, r2 = y < size - 1 ? r1 + size : r1;
+            for (let x = 0; x < size; x++) {
+                const a = x > 0 ? x - 1 : 0, b = x < size - 1 ? x + 1 : x, c = raw[r1 + x];
+                if (raw[r0 + a] === c && raw[r0 + x] === c && raw[r0 + b] === c && raw[r1 + a] === c && raw[r1 + b] === c && raw[r2 + a] === c && raw[r2 + x] === c && raw[r2 + b] === c) {
+                    if (c === TEE) out[r1 + x] = teeOrFairway(x, y);
+                    continue;
+                }
+                win[0] = raw[r0 + a]; win[1] = raw[r0 + x]; win[2] = raw[r0 + b]; win[3] = raw[r1 + a]; win[4] = c; win[5] = raw[r1 + b]; win[6] = raw[r2 + a]; win[7] = raw[r2 + x]; win[8] = raw[r2 + b];
+                counts.fill(0);
+                let max = 0, best = c;
+                for (let k = 0; k < 9; k++) { const v = ++counts[win[k]]; if (v > max) max = v; }
+                for (let k = 0; k < 9; k++) if (k !== 4 && win[k] !== c && counts[win[k]] === max) { best = win[k]; break; }   // a tie goes to a neighbour
+                out[r1 + x] = best === TEE || (best === FAIRWAY && counts[TEE] > 0) ? teeOrFairway(x, y) : best;
+            }
+        }
+        return out;
+    }
+
+    const api = {
+        SIZE: W, CODE: CODE, TONE_FREE: TONE_FREE, typeOf: typeOf, encode: encode,
+        typeOfCode: function (c) { return NAME[c & TYPE_MASK] || 'ROUGH'; }, toneOfCode: function (c) { return c >> TONE_SHIFT; },
+        // by pixel of the painted map
+        typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
+        toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
+        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !!reader; }, fill: fill, later: later, keep: keep, bring: bring,
+        spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    if (root) root.SurfaceMap = api;
+})(typeof window !== 'undefined' ? window : null);
