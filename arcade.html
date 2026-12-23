@@ -6523,7 +6523,7 @@
                 window.updateMemoryBudget(); // Uppdatera mätaren!
                 
                 // Rebuild instance pool now that GLTF is loaded
-                if ((window.placedTrees && window.placedTrees.some(t => t.type === type)) || (window.shoreDecor && window.shoreDecor.some(t => t.type === type))) {
+                if ((window.placedTrees && window.placedTrees.some(t => t.type === type)) || (window.shoreDecor && window.shoreDecor.some(t => t.type === type)) || (window.previewTrees && window.previewTrees.some(t => t.type === type))) {
                     buildInstancePool(type);
                     rebuildInstancePool(type);
                     // Wind sway: re-patch new materials
@@ -10522,7 +10522,7 @@
 
     function rebuildAllPools() {
         let types = new Set(window.placedTrees.map(t => t.type));
-        (window.shoreDecor || []).forEach(t => types.add(t.type));
+        (window.shoreDecor || []).concat(window.previewTrees || []).forEach(t => types.add(t.type));
         // Also rebuild existing pools that may now be empty
         Object.keys(window.instancePools).forEach(t => types.add(t));
         types.forEach(type => rebuildInstancePool(type));

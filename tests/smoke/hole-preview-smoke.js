@@ -110,7 +110,16 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         const d = __S().dom; return [d.undo, d.redo, d.look, d.build].map(function (b) { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && b.scrollWidth <= b.clientWidth + 1; });
       });
       check('on a small phone undo, redo, 👁️ and Bygg fit beside each other', foot.every(Boolean), JSON.stringify(foot));
-      await page.evaluate(function () { __S().dom.look.click(); });
+      // as on a course where no such tree stands yet: the models load while one looks
+      const fresh = await page.evaluate(function () {
+        const nw = function () { return window.previewTrees.map(function (t) { return t.type; }).filter(function (t, i, a) { return a.indexOf(t) === i; }); };
+        __S().dom.look.click(); const types = nw(); HolePreview.close();
+        types.forEach(function (t) { delete customModels[t]; delete instancePools[t]; });
+        __S().dom.look.click();
+        return { types: types, waiting: types.every(function (t) { return customModels[t] === 'LOADING'; }) };
+      });
+      const grown = await page.waitForFunction(function (ts) { return ts.every(function (t) { return customModels[t] && customModels[t] !== 'LOADING' && instancePools[t]; }); }, fresh.types, { timeout: 30000 }).then(function () { return true; }, function () { return false; });
+      check('trees whose models were not loaded yet show up as soon as they are', fresh.types.length > 0 && fresh.waiting && grown, JSON.stringify([fresh, grown]));
       await page.waitForTimeout(SHOTS ? 6000 : 500);
       const fit = await page.evaluate(function () {
         const d = HolePreview.state().dom, bs = [d.title, d.prev, d.next, d.back, d.tee, d.green], r = bs.map(function (b) { return b.getBoundingClientRect(); });
