@@ -9,7 +9,8 @@
 //  (pack, terrain_heightmap.surface), exactly, while the picture is a JPEG.
 //
 //  The bytes are not made until something needs them: until then the map is either one surface all over (a new plate) or, for a course
-//  saved without numbers, a guess from the picture (`later`): a pixel at a time while it is only played, all of it once when it is built on.
+//  saved without numbers, a guess from the picture (`later`), made once when it is first drawn (arcade.html) or a pixel at a time
+//  (arcade_mobile.html, which only needs the spots the ball touches).
 //
 //  This file is plain arithmetic on the bytes (no canvas), so the node tests run it. Exposes window.SurfaceMap and module.exports.
 // ================================================================
@@ -41,26 +42,36 @@
 
     // ---- the bytes ----
     let data = null, uniform = CODE.ROUGH, reader = null, one = null;
+    // the box of pixels changed since it was last asked for (surface-look.js keeps the shader's texture up to date with it)
+    let cx0 = 0, cy0 = 0, cx1 = W, cy1 = W;
+    function touch(x0, y0, x1, y1) { if (x0 < cx0) cx0 = Math.max(0, x0); if (y0 < cy0) cy0 = Math.max(0, y0); if (x1 > cx1) cx1 = Math.min(W, x1); if (y1 > cy1) cy1 = Math.min(W, y1); }
+    function touchAll() { cx0 = cy0 = 0; cx1 = cy1 = W; }
+    function takeChanges() {
+        if (cx1 <= cx0 || cy1 <= cy0) return null;
+        const c = { x0: cx0, y0: cy0, x1: cx1, y1: cy1 };
+        cx0 = cy0 = W; cx1 = cy1 = 0;
+        return c;
+    }
     // cfg: the palette the picture is in, when that is not the course's present one (a season change under way)
     function ensure(cfg) {
         if (data) return data;
         data = reader ? reader(cfg) : new Uint8Array(W * W).fill(uniform);
-        reader = one = null;
+        reader = one = null; touchAll();
         return data;
     }
-    function fill(code) { data = reader = one = null; uniform = code; }
+    function fill(code) { data = reader = one = null; uniform = code; touchAll(); }
     // the whole map for an undo step, and back: one number when the plate is one surface, else a copy of the bytes
     function keep() { return data || reader ? ensure().slice() : uniform; }
-    function bring(kept) { if (typeof kept === 'number') fill(kept); else { data = kept.slice(); reader = one = null; } }
+    function bring(kept) { if (typeof kept === 'number') fill(kept); else { data = kept.slice(); reader = one = null; touchAll(); } }
     // the whole picture was replaced (a course saved without numbers): read(palette or nothing) gives all of them, the first time something
-    // needs them all. pixel(x, y, quick) gives the surface of one pixel, so that playing needs no more than the spots the ball touches
-    // (quick: tee or fairway need not be told apart: the grass). It may answer nothing: then all are read.
-    function later(read, pixel) { data = null; reader = read; one = pixel || null; }
+    // needs them all. pixel(x, y) gives the surface of one pixel, for a page that needs no more than the spots the ball touches
+    // (arcade_mobile.html). It may answer nothing: then all are read.
+    function later(read, pixel) { data = null; reader = read; one = pixel || null; touchAll(); }
 
-    function at(px, py, quick) {
+    function at(px, py) {
         const x = px < 0 ? 0 : px >= W ? W - 1 : Math.floor(px), y = py < 0 ? 0 : py >= W ? W - 1 : Math.floor(py);
         if (data) return data[y * W + x];
-        const guessed = one && one(x, y, quick);
+        const guessed = one && one(x, y);
         if (guessed) return CODE[guessed];
         return reader ? ensure()[y * W + x] : uniform;
     }
@@ -114,7 +125,7 @@
             }
         }
         if (i !== N) return false;
-        data = d; reader = one = null;
+        data = d; reader = one = null; touchAll();
         return true;
     }
 
@@ -156,7 +167,7 @@
         for (let i = 0; i <= n; i++) { const t = dir - Math.PI / 2 + i / n * Math.PI; pts.push({ x: bx + Math.cos(t) * r, y: by + Math.sin(t) * r }); }
         return pts;
     }
-    function fillPolygon(pts, code) { const d = ensure(); spans(pts, function (y, a, b) { d.fill(code, y * W + a, y * W + b); }); }
+    function fillPolygon(pts, code) { const d = ensure(); spans(pts, function (y, a, b) { d.fill(code, y * W + a, y * W + b); touch(a, y, b, y + 1); }); }
     // a thick line through the points with round joins; closed: back to the first one
     function strokePath(pts, r, code, closed) {
         const n = pts.length;
@@ -177,6 +188,7 @@
             if (py < y || py >= y + h) return;
             a = Math.max(a, x, 0); b = Math.min(b, x + w, W);
             if (b <= a) return;
+            touch(a, py, b, py + 1);
             const o = (py - y) * w - x;
             if (sparse) { for (let i = a; i < b; i++) if (src[o + i]) d[py * W + i] = src[o + i]; }
             else d.set(src.subarray(o + a, o + b), py * W + a);
@@ -236,9 +248,9 @@
         SIZE: W, CODE: CODE, TONE_FREE: TONE_FREE, typeOf: typeOf, encode: encode,
         typeOfCode: function (c) { return NAME[c & TYPE_MASK] || 'ROUGH'; }, toneOfCode: function (c) { return c >> TONE_SHIFT; },
         // by pixel of the painted map
-        typeAt: function (px, py, quick) { return api.typeOfCode(at(px, py, quick)); },
+        at: at, typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
         toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
-        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack,
+        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, touch: touch, takeChanges: takeChanges,
         spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

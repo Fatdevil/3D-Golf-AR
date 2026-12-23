@@ -410,7 +410,7 @@
 
             for (let pz = pzS; pz < pzE; pz += step) {
                 for (let px = pxS; px < pxE; px += step) {
-                    const t = M.typeAt(px, pz, true);
+                    const t = M.typeAt(px, pz);
                     if (t === 'GREEN' || t === 'FOREGREEN') return true;
                 }
             }

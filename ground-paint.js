@@ -83,20 +83,13 @@
         if (!M.unpack(surface)) readColours();
     }
     function readColours() {
-        M.later(function (cfg) { return M.guess(function (y, n) { return ctx.getImageData(0, y, W, n).data; }, W, cfg || root.CURRENT_BIOME_CONFIG); }, guessOne);
-    }
-    // one pixel of such a course, as the whole guess would have it (arcade-surface.js forData, kept while the picture is the same)
-    let guess = null;
-    function guessOne(x, y, quick) {
-        const d = root.terrainBiomeData, cfg = root.CURRENT_BIOME_CONFIG;   // (read first: it may be fetched anew, which counts the version up)
-        if (!d) return null;
-        if (!guess || guess.d !== d || guess.v !== root._biomeDataVersion || guess.cfg !== cfg) guess = { d: d, v: root._biomeDataVersion, cfg: cfg, map: root.SurfaceClassifier.forData(d, null, cfg) };
-        return quick ? guess.map.computeAt(x, y, true) : guess.map.typeAt(x, y);
+        M.later(function (cfg) { return M.guess(function (y, n) { return ctx.getImageData(0, y, W, n).data; }, W, cfg || root.CURRENT_BIOME_CONFIG); });
     }
     // a plate drawn small (n × n, a canvas and the number of each of its pixels, 0: leave the ground) and scaled up without smoothing
     function plate(canvas, codes, n) {
         if (!ctx) return;
         const k = W / n, d = M.ensure();
+        M.touch(0, 0, W, W);
         draw(0, function (c) { c.imageSmoothingEnabled = false; c.drawImage(canvas, 0, 0, W, W); });
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
             const v = codes[y * n + x];
@@ -156,8 +149,22 @@
         M.putRect(codes, x, y, img.width, img.height, { sparse: true });
         ctx.putImageData(img, x, y);
     }
-    // another season's colours on the same ground
+    // other colours on the same ground
     function recolour(img, x, y) { ctx.putImageData(img, x || 0, y || 0); }
+    // the whole ground from one palette to another (a season change), by its numbers (surface-look.js). False when no colour differs
+    function toPalette(from, to) {
+        if (!ctx) return false;
+        const whole = M.isMade() || M.isWaiting(), codes = whole ? M.ensure(from) : M.at(0, 0);   // (a course without numbers: guessed from the colours it is in)
+        const STEP = 512;
+        for (let y = 0; y < W; y += STEP) {
+            const img = ctx.getImageData(0, y, W, STEP);
+            if (!root.SurfaceLook.recolour(img.data, whole ? codes.subarray(y * W, (y + STEP) * W) : codes, from, to)) return false;
+            ctx.putImageData(img, 0, y);
+        }
+        return true;
+    }
+    // ... and a kept picture, in place
+    function pictureToPalette(img, from, to) { root.SurfaceLook.recolour(img.data, numbersOf(img), from, to); return img; }
 
     // ---- the brush ----
     // A soft brush lays its edge on again with every step, so the edge the eye sees grows during a stroke. Its number follows the same sum:
@@ -216,6 +223,7 @@
         mask.shadowBlur = blur / k; mask.shadowColor = '#000';   // (a shadow's blur does not follow the transform)
         shape(mask);
         const a = mask.getImageData(0, 0, mw, mh).data, d = M.ensure();
+        M.touch(x0 * k, y0 * k, x1 * k, y1 * k);
         for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
             const add = a[(y * mw + x) * 4 + 3];
             if (!add) continue;
@@ -233,6 +241,6 @@
         open: function (canvasCtx) { ctx = canvasCtx; }, isOpen: function () { return !!ctx; },
         fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, loaded: loaded, plate: plate,
         capture: capture, put: put, restore: restore, captureAll: captureAll, restoreAll: restoreAll, bytes: bytes,
-        putEdited: putEdited, recolour: recolour, beginStroke: beginStroke, stroke: stroke
+        putEdited: putEdited, recolour: recolour, toPalette: toPalette, pictureToPalette: pictureToPalette, beginStroke: beginStroke, stroke: stroke
     };
 })(window);

@@ -1259,12 +1259,10 @@ window.plateEdgeWet = function (side) {
                             window.ENABLE_ORGANIC_NOISE = !!td.enableOrganicNoise;
                             let hdCb = document.getElementById('hd-checkbox');
                             if (hdCb) hdCb.checked = window.ENABLE_ORGANIC_NOISE;
-                            window.lastRecolorHadNoise = window.ENABLE_ORGANIC_NOISE;
                         } else {
                             window.ENABLE_ORGANIC_NOISE = false;
                             let hdCb = document.getElementById('hd-checkbox');
                             if (hdCb) hdCb.checked = false;
-                            window.lastRecolorHadNoise = false;
                         }
                         
                         // Uppdatera sky och vatten

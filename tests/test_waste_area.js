@@ -22,12 +22,12 @@ function check(name, ok, detail) {
 
 console.log('Ground shader');
 check('nine detail colours, the waste eighth (the links fescue last)', /uniform vec3 uGdCols\[9\];/.test(html) && /cfg\.fairwayColor \|\| '#79b84f', cfg\.wasteColor \|\| '#c2af7c',\s*cfg\.linksColor \|\| '#a8984e'\]/.test(html));
-check('waste is its own type, nearest colour, not on green or fairway', /if \(gd7 < 0\.04 && gd7 < gBest && gd7 < gNo\) \{ gBest = gd7; gType = 5\.0; \}/.test(html));
+check('waste is told by its number', /float gType = sType > 6\.5 \? -1\.0 : sType;/.test(html) && /return s\.y < 0\.5 \? \(s\.z < 0\.5 \? 5\.0 : 8\.0\)/.test(fs.readFileSync(path.join(root, 'surface-look.js'), 'utf8')));
 check('no square colour fields on waste', /pAmp \*= 1\.0 - gWaste;/.test(html));
 check('the waste look: fields, grit, pebbles with a shadow', /if \(gWaste > 0\.5\) \{/.test(html) && /float pSh = /.test(html) && /wc = mix\(wc, pCol, pIn \* far\);/.test(html));
 check('the ragged edge counts grass as not waste and not sand',
-  /float isG = smoothstep\(0\.02, 0\.04, g7\) \* smoothstep\(0\.035, 0\.07, dot\(sc - uGdCols\[4\], sc - uGdCols\[4\]\)\);/.test(html));
-check('the bunker lip stays off waste (only sand or unknown ground)', /gGreen < 0\.5 && \(gSand > 0\.5 \|\| gType < -0\.5\)/.test(html));
+  /float isG = \(1\.0 - smoothstep\(0\.35, 0\.65, surfMix\(wK, vec4\(0\.0\), vec4\(1\.0, 0\.0, 0\.0, 0\.0\)\)\)\) \* \(1\.0 - smoothstep\(0\.35, 0\.65, wK\.x\)\);/.test(html));
+check('the bunker lip stays off waste (only sand and its seam)', /if \(bkS > 0\.2 && gGreen < 0\.5/.test(html));
 
 console.log('Grass class map');
 check('waste class (4) from the paint', /const GRASS_OF = \{[^}]*'WASTE': 4,/.test(html) && /GRASS_OF\[SurfaceMap\.typeAt\(/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));

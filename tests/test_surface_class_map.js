@@ -186,8 +186,8 @@ console.log('arcade.html');
 {
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const ground = fs.readFileSync(path.join(__dirname, '..', 'ground-paint.js'), 'utf8'), mobile = fs.readFileSync(path.join(__dirname, '..', 'arcade_mobile.html'), 'utf8');
-  // kartan är gissningen för en bana sparad utan nummer (surface-map.js later): en bildpunkt i taget, gräset utan tee/fairway-fönstret
-  check('gissningen läser kartan, gräset utan det stora fönstret', /SurfaceClassifier\.forData\(d, null, cfg\)/.test(ground) && /quick \? guess\.map\.computeAt\(x, y, true\) : guess\.map\.typeAt\(x, y\)/.test(ground));
+  // kartan är gissningen för en bana sparad utan nummer (surface-map.js later)
+  check('gissningen görs en gång för hela marken (surface-map.js guess)', /M\.later\(function \(cfg\) \{ return M\.guess\(/.test(ground) && !/forData/.test(ground));
   check('mobilsidan gissar med samma karta, inte en färg i taget', /SurfaceClassifier\.forData\(window\.biomeDataCache, null, paletteConfig\)\.typeAt\(x, y\)/.test(mobile) && !/SurfaceClassifier\.classify\(/.test(mobile));
   check('ny målning räknar upp _biomeDataVersion (i set och vid omläsning)', (html.match(/window\._biomeDataVersion = \(window\._biomeDataVersion \|\| 0\) \+ 1;/g) || []).length === 2);
 }

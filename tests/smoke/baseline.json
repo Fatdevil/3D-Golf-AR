@@ -435,7 +435,6 @@
   "isTouchDevice:function",
   "isTouchUI:function",
   "keepAllTraces:boolean",
-  "lastRecolorHadNoise:boolean",
   "lbFilter:function",
   "limitHeightSlope:function",
   "lmConnected:boolean",

@@ -1057,7 +1057,7 @@ function softEdgeMargin(sharpness) {
 // Puts the original pixels back under the whole painted footprint. Returns true when exact.
 // The kept picture of the ground under a shape, in the colours of the season it is now (arcade.html groundNow)
 function groundUnder(o) {
-    return window.groundNow ? window.groundNow(o.origCanvasPixels, o.bbox.pxMinX, o.bbox.pxMinY) : o.origCanvasPixels;
+    return window.groundNow ? window.groundNow(o.origCanvasPixels) : o.origCanvasPixels;
 }
 function restoreSurfaceFootprint(obj, hole, fallbackPoly) {
     if (!obj || !window._arcadePCtx) return false;

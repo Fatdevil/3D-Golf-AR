@@ -3,7 +3,7 @@
 // season change must leave the numbers exactly as they were. This is what says that no painting tool forgot its number.
 // Then the course is saved and opened on the computer and on the phone's page: the same numbers, whatever colours the ground has.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
-//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play|lie: one part)
+//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play|lie|look: one part)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -243,29 +243,29 @@ async function plates(browser, base, errors) {
   check('everything cleared: one surface', Object.keys(c.m2).length === 1 && c.edge === 0, c);
 }
 
-// a course saved before the numbers (its save is stripped of them here): played without the map, guessed when the builder first needs it
+// a course saved before the numbers (its save is stripped of them here): guessed once from its colours, when it is first drawn (the ground shader asks the numbers)
 async function play(browser, base, errors) {
   const page = await open(browser, base, NEW, errors);
   await page.evaluate(async function () { changeHoleTo(0); setTool('SMART_BUILDER'); HoleGenerator.generate({ par: 3, seed: 3 }); await T.wait(600); window._biomeDirty = true; SurfaceMap.pack = function () { return undefined; }; await saveLevel(); });
   await go(page, base + '/arcade.html?autorun=setup');
   await page.waitForTimeout(2500);
   const p = await page.evaluate(function () { const g = courseHoles[0].greenData && T.centre(courseHoles[0].greenData); return { lie: g && localGetTerrainAt(g.x, -g.z).type, mode: window.currentMode || (typeof currentMode !== 'undefined' ? currentMode : ''), made: SurfaceMap.isMade(), waiting: SurfaceMap.isWaiting(), green: !!courseHoles[0].greenData }; });
-  check('playing a course never makes the map (no memory for it)', p.green && !p.made && p.waiting && p.lie === 'GREEN', p);
+  check('a course without numbers is guessed when it is first drawn, and lies as it did', p.green && p.made && !p.waiting && p.lie === 'GREEN', p);
   await go(page, base + '/arcade.html?autorun=edit_build');
   const e = await page.evaluate(function () {
-    const o = { waiting: SurfaceMap.isWaiting() }, t = performance.now(); SurfaceMap.ensure(); o.ms = Math.round(performance.now() - t);
+    const o = {}, t = performance.now(); SurfaceMap.guess(function (y, n) { return pCtx.getImageData(0, y, 4096, n).data; }, 4096, CURRENT_BIOME_CONFIG); o.ms = Math.round(performance.now() - t);
     o.c = T.compare(); return o;
   });
-  check('opened again: the first guess is the game\'s own reading, pixel for pixel', e.waiting && e.c.edge === 0 && e.c.inside === 0 && e.c.m2.GREEN > 50, { ms: e.ms, m2: e.c.m2, edge: e.c.edge });
+  check('opened again: the first guess is the game\'s own reading, pixel for pixel', e.c.edge === 0 && e.c.inside === 0 && e.c.m2.GREEN > 50, { ms: e.ms, m2: e.c.m2, edge: e.c.edge });
   // the season changed as the first thing: the surfaces are guessed from the colours the course was saved with, by the palette it was saved with
   await go(page, base + '/arcade.html?autorun=edit_build');
   const s = await page.evaluate(async function () {
-    const o = { waiting: SurfaceMap.isWaiting() }, was = SurfaceMap.guess(function (y, k) { return pCtx.getImageData(0, y, 4096, k).data; }, 4096, CURRENT_BIOME_CONFIG);
+    const o = {}, was = SurfaceMap.guess(function (y, k) { return pCtx.getImageData(0, y, 4096, k).data; }, 4096, CURRENT_BIOME_CONFIG);
     setSeason('WINTER'); await T.wait(500);
     const now = SurfaceMap.ensure(); o.wrong = 0; for (let i = 0; i < now.length; i++) if (now[i] !== was[i]) o.wrong++;
     return o;
   });
-  check('opened again and the season changed at once: the same surfaces', s.waiting && s.wrong === 0, s);
+  check('opened again and the season changed at once: the same surfaces', s.wrong === 0, s);
 }
 
 // saved with its numbers: the draft and the course on the server, opened on the computer and on the phone's page. The hole is the one the
@@ -336,8 +336,8 @@ async function lie(browser, base, errors) {
 
   // the same course as it would have been saved before: both pages guess, and guess alike
   await go(page, base + '/arcade.html?autorun=setup&course=OLDTEST'); await page.waitForTimeout(2500);
-  const g = await computer(), waiting = await page.evaluate(function () { return SurfaceMap.isWaiting(); }), gm = differ(g, await phone('OLDTEST')), told = differ(a, g);
-  check('a course without numbers: read from its colours, the same on both pages', waiting && gm.differ === 0, gm);
+  const g = await computer(), guessed = await page.evaluate(function () { return SurfaceMap.isMade(); }), gm = differ(g, await phone('OLDTEST')), told = differ(a, g);
+  check('a course without numbers: read from its colours once, the same on both pages', guessed && gm.differ === 0, gm);
   check('... and that reading was wrong here (what this is for)', told.differ > 50, told);
 
   // trees keep off the fairway in winter too
@@ -345,12 +345,64 @@ async function lie(browser, base, errors) {
   check('the tree brush keeps off the green and not off the rough', trees.green === true && trees.corner === false, trees);
 }
 
+// the numbers as the ground shader sees them (surface-look.js): the texture on the card is the map, also after a brush, and with every
+// colour the same grey the ground is still drawn as what it is. Seasons there and back
+async function look(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors), bad = [];
+  page.on('console', function (m) { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) bad.push(m.text().slice(0, 300)); });
+  const r = await page.evaluate(async function () {
+    const o = {}, N = SurfaceLook.SIZE;
+    // the texture read back from the card, the finest level, against the whole map built anew
+    const rt = new THREE.WebGLRenderTarget(N, N, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    const quad = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), back = new Uint8Array(N * N * 4);
+    const mat = new THREE.ShaderMaterial({ uniforms: { t: SurfaceLook.uniforms.uSurfMap }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; varying vec2 u; void main() { gl_FragColor = texture2D(t, u); }', depthTest: false, blending: THREE.NoBlending });
+    quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    const card = function () {
+      SurfaceLook.sync(renderer);
+      renderer.setRenderTarget(rt); renderer.render(quad, cam); renderer.readRenderTargetPixels(rt, 0, 0, N, N, back); renderer.setRenderTarget(null);
+      const w = SurfaceLook.build(SurfaceMap.ensure(), 0, 0, N, N); let wrong = 0;
+      for (let i = 0; i < w.length; i++) if (Math.round(back[i * 4] / 17) !== w[i] >> 12 || Math.round(back[i * 4 + 1] / 17) !== (w[i] >> 8 & 15) || Math.round(back[i * 4 + 2] / 17) !== (w[i] >> 4 & 15) || Math.round(back[i * 4 + 3] / 17) !== (w[i] & 15)) wrong++;
+      return wrong;
+    };
+    o.plain = SurfaceLook.uniforms.uSurfMap.value.image.width;
+    setTool('SMART_BUILDER'); changeHoleTo(0); HoleGenerator.generate({ par: 4, seed: 7 }); await T.wait(500);
+    o.hole = card();
+    const spot = async function (k, x, z, r) { setTool('PAINT'); setSmartPaintSurface(k); smartGreenPoints = T.round(x, z, r); executeSmartPaint(); await T.wait(60); };
+    await spot('waste', 150, 190, 9); o.spot = card();
+    await spot('fescue', -296, -296, 9); await spot('green', 296, 296, 9); o.corners = card();
+    performUndo(); await T.wait(200); o.undone = card();
+
+    // one grey for everything: the map as it is, and the same ground with only rough on it
+    const eye = new THREE.PerspectiveCamera(55, 1, 0.1, 2000), pic = new THREE.WebGLRenderTarget(256, 256), b = T.centre(courseHoles[0].bunkers[0]);
+    eye.position.set(b.x + 9, getTerrainSurfaceHeight(b.x + 9, b.z + 9) + 5, b.z + 9); eye.lookAt(b.x, getTerrainSurfaceHeight(b.x, b.z), b.z); eye.updateMatrixWorld();
+    const shot = function () { SurfaceLook.sync(renderer); renderer.setRenderTarget(pic); renderer.render(scene, eye); const d = new Uint8Array(256 * 256 * 4); renderer.readRenderTargetPixels(pic, 0, 0, 256, 256, d); renderer.setRenderTarget(null); return d; };
+    const kept = pCtx.getImageData(0, 0, 4096, 4096), grey = new ImageData(4096, 4096); new Uint32Array(grey.data.buffer).fill(0xff707070);
+    Ground.recolour(grey); mapTex.needsUpdate = true;
+    const one = shot(), numbers = SurfaceMap.keep(); SurfaceMap.fill(1); const two = shot(); SurfaceMap.bring(numbers);
+    let n = 0; for (let i = 0; i < one.length; i += 4) if (Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]) > 30) n++;
+    o.grey = +(n / 65536).toFixed(3);
+    Ground.recolour(kept); mapTex.needsUpdate = true;
+
+    // there and back through the seasons, each surface by its number
+    const far = function (a, b) { let m = 0, c = 0; for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); if (d > 2) c++; if (d > m) m = d; } return { worst: m, share: +(c / a.length * 4 * 100).toFixed(3) }; };
+    const was = CURRENT_BIOME_CONFIG, sum = T.sum(); o.back = {};
+    ['AUTUMN', 'WINTER', 'DESERT', 'MOON'].forEach(function (id) { Ground.toPalette(was, CLOUD_BIOMES[id]); Ground.toPalette(CLOUD_BIOMES[id], was); o.back[id] = far(pCtx.getImageData(0, 0, 4096, 4096).data, kept.data); Ground.recolour(kept); });
+    o.sum = T.sum() === sum;
+    return o;
+  });
+  check('a plate of one surface is a single pixel on the card', r.plain === 1, r.plain);
+  check('the texture on the card is the map: the hole, a painted spot, two corners, undone', r.hole === 0 && r.spot === 0 && r.corners === 0 && r.undone === 0, r);
+  check('all the ground one grey: the bunker is still drawn', r.grey > 0.05, r.grey);
+  check('the seasons there and back give the colours back, and the numbers never move', r.sum && Object.keys(r.back).every(function (k) { return r.back[k].share < 0.3; }), r.back);
+  check('the shaders compile', bad.length === 0, bad.slice(0, 2));
+}
+
 (async function () {
   const srv = await serve(), base = 'http://127.0.0.1:' + srv.address().port, errors = [];
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
   catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie };
+  const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie, look: look };
   try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) { console.log(k); await parts[k](browser, base, errors); } }
   catch (e) { check('the test ran to its end', false, e.message.slice(0, 400)); }
   check('no page errors', errors.length === 0, errors.slice(0, 3));

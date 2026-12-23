@@ -1,5 +1,5 @@
 // ================================================================
-// terrain-auto-paint.js — the old mountain paint's colours (PRESETS: a season change leaves them alone, arcade.html recolorPixels) and
+// terrain-auto-paint.js — the old mountain paint's colours (PRESETS) and
 // their way back to rough when a course painted with them is loaded (convertOldMountains). The ground shader paints the rock itself now.
 // The painting tools, the noisy brush and the snow layer that lived here were never called and were taken out 2026-12.
 // Exposes: window.terrainAutoPaint

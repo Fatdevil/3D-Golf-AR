@@ -93,7 +93,7 @@ check('every desert plate starts as waste (not fescue: the winter desert came up
   /if \(biome\.indexOf\('DESERT'\) === 0\) return 'wasteColor';/.test(load) && /const startKey = window\.plateStartKey\(biome, startMood\)/.test(load));
 const cw = rgb(all.DESERT_COLD.wasteColor), lum = 0.2126 * cw[0] + 0.7152 * cw[1] + 0.0722 * cw[2];
 check('the cold and winter desert\'s waste is a pale frosted sand', lum > 150 && all.DESERT_WINTER.wasteColor === all.DESERT_COLD.wasteColor, all.DESERT_COLD.wasteColor + ' ' + Math.round(lum));
-check('a course saved with the old desert palette is still known', /if \(rCol === '#b45309'\) return 'DESERT';/.test(html) && /if \(rCol === '#9a3412'\) return 'DESERT_SUNSET';/.test(html));
+check('a season change goes by the course\'s own colours, also the old desert palettes (no biome is guessed from them)', /window\.Ground\.toPalette\(oldConfig, newConfig\)/.test(html) && !/getBiomeId/.test(html));
 
 // MOON REGOLITH: on the moon stones lie in the rough and deep rough too (boulders only in deep rough and waste); elsewhere only on waste
 (function () {
