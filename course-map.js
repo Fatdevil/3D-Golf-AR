@@ -509,13 +509,14 @@
         document.head.appendChild(st);
     }
     // how big the square map is, and the panel beside it (wide) or under it, in a window of W x H
-    function shellSize(W, H) {
+    // under: the height in px that the controls under the map would like (a tall window gives it to them, the map keeps at least 300)
+    function shellSize(W, H, under) {
         const wide = W >= 600 && W > H * 1.1;
         if (wide) {
             const panel = clamp(W - (H - 24) - 40, 300, 460), C = Math.floor(clamp(Math.min(W - panel - 40, H - 24), 200, 900));
             return { wide: true, C: C, panel: Math.floor(Math.min(panel, W - C - 40)) };
         }
-        const C = Math.floor(clamp(Math.min(W - 20, H - 330), Math.min(220, W - 20), 760));
+        const C = Math.floor(clamp(Math.min(W - 20, H - 330, under ? Math.max(300, H - under) : Infinity), Math.min(220, W - 20), 760));
         return { wide: false, C: C, panel: Math.min(W - 16, Math.max(C + 4, 560)) };
     }
     function shell(opts) {
@@ -527,7 +528,7 @@
         [sh.top, sh.wrap, sh.panel, sh.foot].forEach(function (e) { sh.overlay.appendChild(e); });
         sh.wrap.appendChild(canvas);
         sh.layout = function () {
-            const z = shellSize(root.innerWidth, root.innerHeight), C = z.C, dpr = Math.min(2, root.devicePixelRatio || 1);
+            const z = shellSize(root.innerWidth, root.innerHeight, opts.under), C = z.C, dpr = Math.min(2, root.devicePixelRatio || 1);
             const changed = C !== sh.C || dpr !== sh.dpr;
             sh.C = C; sh.dpr = dpr;
             sh.overlay.classList.toggle('cm-wide', z.wide);

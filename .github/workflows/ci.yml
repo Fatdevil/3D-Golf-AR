@@ -122,6 +122,8 @@ jobs:
             command: node tests/smoke/builder-trust-smoke.js
           - name: surround
             command: node tests/smoke/surround-presets-smoke.js
+          - name: plan
+            command: node tests/smoke/blueprint-plan-smoke.js
           - name: pond
             command: node tests/smoke/hole-pond-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
