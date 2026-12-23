@@ -871,6 +871,7 @@ window.plateEdgeWet = function (side) {
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
         window._restoredServerDirty = undefined;
+        if (window.GroundHills) window.GroundHills.reset();   // what was known about the ground is the last course's (ground-hills.js)
         window._draftEdited = false;   // the working copy's own flag comes back with it (below); a new course or a server copy starts untouched
         window._bpKeep = null;   // a plan belongs to the course it was made on: only that course's working copy brings it back
         try {
@@ -930,6 +931,7 @@ window.plateEdgeWet = function (side) {
             let own = null;   // a plate from Admin: the season and the surroundings it was built in
             if (typeof window.applyStarterTemplate === 'function') {
                 own = await window.applyStarterTemplate(template, biome);
+                if (window.GroundHills) window.GroundHills.fresh();   // nobody has shaped this ground yet: the map may put hills on all of it
             }
             // a plate from Admin keeps its own season unless one was picked on the page (then its ground is recoloured to it)
             if (own && own.biome && params.get('seasonPick') !== '1') biome = own.biome;

@@ -102,7 +102,7 @@
             const c = Math.cos(s.heading - a.h), n = Math.sin(s.heading - a.h);
             return { kind: p.kind, points: p.points.map(function (q) { const x = q.x - a.x, z = q.z - a.z; return { x: s.origin.x + x * c - z * n, z: s.origin.z + x * n + z * c }; }) };
         });
-        const key = S.sketches.map(function (s, i) { return [S.holes[i], s.seed, s.par, s.origin.x, s.origin.z, s.heading, JSON.stringify(s.shape), !!(s.ev && s.ev.ok)].join(','); }).join('|') + '|' + (S.baseEnv.objects || []).length;
+        const key = S.sketches.map(function (s, i) { return [S.holes[i], s.seed, s.par, s.origin.x, s.origin.z, s.heading, JSON.stringify(s.shape), !!(s.ev && s.ev.ok)].join(','); }).join('|') + '|' + (S.baseEnv.objects || []).length + '|' + (S.groundRev || 0);
         if (S.ponds && S.ponds.key === key) return S.ponds.list;
         const env = S.baseEnv, worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }), done = [];
         const list = S.sketches.map(function (s, i) {
@@ -644,6 +644,7 @@
             b.disabled = !!S.busy;
         });
         refreshSurround();
+        refreshHills();
         refreshTurn();
         const mine = tr('bp_part_hole', 'Det här hålet') + ' (' + holeNo(S.sel) + ')';
         S.dom.holeHead.textContent = mine;
@@ -662,16 +663,23 @@
         const BD = root.Backdrop, view = BD && BD.view ? BD.view() : null;
         return {
             view: view,   // what stands round the plate: a step brings it back too
+            hills: root.GroundHills ? root.GroundHills.state() : null,   // and the hills on it (ground-hills.js)
             sig: JSON.stringify([S.mow, S.trees, S.sketches.map(function (s) { return [s.par, s.seed, s.shape, s.origin.x, s.origin.z, s.heading]; })]),
             sketches: S.sketches.map(copySketch), sel: S.sel, mow: S.mow, trees: S.trees, pending: S.pending ? Object.assign({}, S.pending) : null
         };
     }
-    function sameState(a, b) { return a.sig === b.sig && (a.view ? a.view.sig : '') === (b.view ? b.view.sig : ''); }
+    function hillSig(st) { return st && st.hills ? st.hills.sig : ''; }
+    function sameState(a, b) { return a.sig === b.sig && (a.view ? a.view.sig : '') === (b.view ? b.view.sig : '') && hillSig(a) === hillSig(b); }
     // The surrounding changed outside the plan's own steps (a new course's mountains came, the tab Omgivning): the steps that had the one
     // before get the new one, so undoing a hole does not take the mountains away
     function rebaseView(was) {
         const now = root.Backdrop && root.Backdrop.view ? root.Backdrop.view() : null;
         if (now) [S.base].concat(S.undo, S.redo).forEach(function (st) { if (st && st.view && st.view.sig === was) st.view = now; });
+    }
+    // the same for the hills: the builder's own undo took them back while the map was closed
+    function rebaseHills(was) {
+        const now = root.GroundHills ? root.GroundHills.state() : null;
+        if (now) [S.base].concat(S.undo, S.redo).forEach(function (st) { if (st && hillSig(st) === was) st.hills = now; });
     }
     function planMoving() { return !!(S.busy || S.autoFill || S.drag); }
     function trackPlan() {
@@ -716,6 +724,7 @@
         S.base = to;
         S.turnAsk = false;
         if (to.view && root.Backdrop.viewSig() !== to.view.sig) { S.viewLoading = null; root.Backdrop.setView(to.view); S.baseEnv = makeEnv(); redoSigns(); }
+        if (to.hills && root.GroundHills && root.GroundHills.state().sig !== to.hills.sig) { root.GroundHills.set(to.hills.level, to.hills.seed); groundMoved(); }
         S.sketches.forEach(function (s, i) { evaluate(i); });
         S.sketches.forEach(function (s, i) { evaluate(i); });   // again: the first ones were checked before the later ones stood there
         refreshUi();
@@ -1326,6 +1335,56 @@
         flyTo(wp.tee, wp.greenCenter);
         toast(tr('bp_shaping', '⛰️ Forma marken vid hål {h}. Den blå konturen visar planen. 🗺️ öppnar kartan igen.').replace('{h}', no), '#38bdf8');
     }
+    // ---- hills over the whole plate (ground-hills.js) ------------------------------------------------------------
+    // The holes stay where they are. Without a seed a few kinds of hills are tried, and those where the planned holes keep their spots are taken
+    function groundMoved() {
+        S.groundRev = (S.groundRev || 0) + 1;
+        S.baseEnv = makeEnv();
+        S.terrain = renderTerrain(S.half);
+        S.treeCache = {};
+    }
+    function setHills(level) {
+        const GH = root.GroundHills, st = S;
+        if (!GH || S.busy || S.viewLoading || (level === 'NONE' && GH.state().level === 'NONE')) return;
+        S.busy = true; S.searchIdx = null; S.note = '⏳ ' + tr('bp_ground_wait', 'Formar marken…'); S.noteBad = false;
+        refreshUi();
+        const token = ++S.snapToken;   // undo meanwhile means never mind
+        setTimeout(function () {
+            if (S !== st || token !== S.snapToken) return;
+            const was = S.sketches.map(function (s) { return !!(s.ev && s.ev.ok); });
+            const res = GH.set(level, null, {
+                misfits: function (heightAt) {
+                    const real = S.baseEnv;
+                    S.baseEnv = Object.assign({}, real, { heightAt: heightAt });
+                    const n = S.sketches.filter(function (s, i) { return was[i] && !root.HoleGenerator.evaluateSite(s.plan, s.origin, s.heading, envFor(i)).ok; }).length;
+                    S.baseEnv = real;
+                    return n;
+                }
+            });
+            S.busy = false; S.note = null; S.touched = true;
+            if (!res.ok) flashNote(res.why === 'hilly' ? tr('bp_ground_hilly', 'Marken är redan minst så kuperad') : tr('bp_ground_room', 'Det finns för lite fri mark för kullar'), true);
+            else {
+                groundMoved();
+                S.sketches.forEach(function (s, i) { if (s.ev) evaluate(i); });
+                const out = S.sketches.map(function (s, i) { return was[i] && !s.ev.ok ? holeNo(i) : 0; }).filter(Boolean);
+                if (out.length) flashNote(tr('bp_ground_misfit', 'Hål {h} får inte plats på kullarna. Dra det, eller tryck 🎲 Nya kullar').replace('{h}', out.join(', ')), true);
+                else if (level !== 'NONE') flashNote(tr('bp_ground_done', '⛰️ Kullarna är på plats, och hålen ligger kvar'));
+            }
+            refreshUi();
+        }, 40);
+    }
+    function refreshHills() {
+        const level = root.GroundHills ? root.GroundHills.state().level : 'NONE', off = !!(S.busy || S.viewLoading);
+        S.dom.hillBtns.forEach(function (b) {
+            const on = b.dataset.hills === level;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = off;
+        });
+        S.dom.hillNew.style.display = level === 'NONE' ? 'none' : '';
+        enable(S.dom.hillNew, !off);
+    }
     // ---- the surrounding, from here (backdrop.js) ---------------------------------------------------------------
     function surroundLabel() {
         const SP = root.SurroundPresets, p = SP && SP.get((root.surroundConfig || {}).set), loading = S && S.viewLoading && SP.get(S.viewLoading);
@@ -1557,7 +1616,7 @@
         root._bpKeep = kept ? keepOf(S) : null;
         // also in the middle of a search: S.base is then the plan before it, which is what undo brings back
         const end = kept && S.base ? planState() : null;
-        lastSteps = end ? { sig: end.sig, view: end.view ? end.view.sig : '', holes: S.holes.join(), base: S.base, undo: S.undo, redo: S.redo } : null;
+        lastSteps = end ? { sig: end.sig, view: end.view ? end.view.sig : '', hills: hillSig(end), holes: S.holes.join(), base: S.base, undo: S.undo, redo: S.redo } : null;
         window.removeEventListener('keydown', S.keyHandler, true);
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
         S.shell.destroy();
@@ -1795,6 +1854,27 @@
             rowTrees.appendChild(b);
             return b;
         });
+        // hills over the whole plate
+        const rowHills = document.createElement('div');
+        rowHills.style.cssText = rowTrees.style.cssText + ' flex-wrap:wrap;';
+        const hillsLabel = document.createElement('span');
+        hillsLabel.textContent = '⛰️ ' + tr('bp_ground', 'Mark');
+        hillsLabel.style.cssText = mowLabel.style.cssText;
+        rowHills.appendChild(hillsLabel);
+        const hillNames = { NONE: tr('bp_ground_none', 'Som den är'), SOFT: tr('bp_ground_soft', 'Mjuka kullar'), HILLY: tr('bp_ground_hills', 'Kuperat') };
+        const hillTips = { NONE: tr('bp_ground_none_t', 'Marken utan extra kullar'), SOFT: tr('bp_ground_soft_t', 'Upp till 9 meter mellan lägsta och högsta punkten'), HILLY: tr('bp_ground_hills_t', 'Upp till 18 meter mellan lägsta och högsta punkten') };
+        const hillBtns = ['NONE', 'SOFT', 'HILLY'].map(function (k) {
+            const b = btn(hillNames[k], function () { if (S && !(root.GroundHills.state().level === k)) setHills(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.hills = k;
+            b.title = hillTips[k];
+            b.setAttribute('aria-label', '⛰️ ' + tr('bp_ground', 'Mark') + ': ' + hillNames[k] + '. ' + hillTips[k]);
+            rowHills.appendChild(b);
+            return b;
+        });
+        const hillNew = btn('🎲 ' + tr('bp_ground_new', 'Nya kullar'), function () { if (S) setHills(root.GroundHills.state().level); }, 'flex:1 0 100%; border:2px solid #334155; font-size:12px;');
+        hillNew.dataset.role = 'new-hills';
+        hillNew.title = tr('bp_ground_new_t', 'Andra kullar, lika höga. Hålen ligger kvar');
+        rowHills.appendChild(hillNew);
         // a pond beside the selected hole
         const rowPond = document.createElement('div');
         rowPond.style.cssText = rowTrees.style.cssText;
@@ -1903,7 +1983,8 @@
         }, 'min-height:44px; border:2px solid #334155; text-align:left; padding:0 12px;');
         surrBtn.dataset.role = 'surround';
         surrBox.appendChild(surrBtn); surrBox.appendChild(surrCards);
-        [rowCourse, surrBox, rowTrees, rowMow].forEach(function (el) { parts[1].appendChild(el); });
+        if (!canSurround || !root.GroundHills) rowHills.style.display = 'none';   // a real course keeps its real ground
+        [rowCourse, surrBox, rowHills, rowTrees, rowMow].forEach(function (el) { parts[1].appendChild(el); });
         [infoRow, card, tabRow].concat(parts).forEach(function (el) { shell.panel.appendChild(el); });
         const look = btn(CM.words('👁️', tr('bp_look', 'Se i 3D'), '3D'), function () { if (S) look3D(); }, 'min-height:52px; background:#0369a1; color:#fff;');
         look.title = tr('bp_look_t', 'Se hålen från tee innan du bygger'); look.setAttribute('aria-label', look.title);
@@ -1917,7 +1998,7 @@
 
         S = {
             zoom: zoom, shell: shell, signs: signs, mapWrap: mapWrap, viewLoading: null, turnAsk: false,
-            dom: { surrBox: surrBox, surrBtn: surrBtn, surrCards: surrCards, turnCard: turnCard, turnText: turnText, turnGo: turnGo, zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, sandBtns: sandBtns, shapeBtns: shapeBtns, build: build_, look: look, parBtns: parBtns, undo: undo, redo: redo, holeHead: heads[0], partBtns: partBtns, add: add, remove: remove, earlier: earlier, later: later,
+            dom: { hillBtns: hillBtns, hillNew: hillNew, surrBox: surrBox, surrBtn: surrBtn, surrCards: surrCards, turnCard: turnCard, turnText: turnText, turnGo: turnGo, zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, sandBtns: sandBtns, shapeBtns: shapeBtns, build: build_, look: look, parBtns: parBtns, undo: undo, redo: redo, holeHead: heads[0], partBtns: partBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
@@ -1959,6 +2040,7 @@
             if (steps && steps.sig === planState().sig && steps.holes === S.holes.join()) {
                 S.base = steps.base; S.undo = steps.undo; S.redo = steps.redo;
                 if (root.Backdrop && root.Backdrop.viewSig && root.Backdrop.viewSig() !== steps.view) { rebaseView(steps.view); S.turnAsk = true; }
+                if (root.GroundHills && root.GroundHills.state().sig !== steps.hills) rebaseHills(steps.hills);
             }
             refreshUi();
             if (goOn) suggest(keep.searching);
