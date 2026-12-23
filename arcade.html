@@ -35,6 +35,7 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=5"></script>
+<script src="arcade-colour-plan.js?v=1"></script>
 <script src="water-core.js?v=3"></script>
 <script src="heightmap-codec.js?v=2"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
@@ -5604,7 +5605,7 @@
         
         // Update tree tint for this biome
         let tint = window.BIOME_TREE_TINTS[val] || window.BIOME_TREE_TINTS['GLOBAL'];
-        window._currentBiomeTint = tint;
+        window._currentBiomeTint = window.ColourPlan.tint(val, tint);   // THE COLOUR PLAN's crowns for the season
         window.buildNatureUI();
 
         // === PARTICLE ENGINE: Auto-activate for biome ===
@@ -6187,7 +6188,7 @@
     // stepped (w), so a low evening sun still puts the sunlit ground on the lit step and the shadows read long and cool, instead of the
     // whole course falling into the shade step (arcade-scene-engine.js sets them with the time of day)
     window.toonLightUniforms = window.toonLightUniforms || { uToonLit: { value: new THREE.Vector4(1, 1, 1, 1) }, uToonShade: { value: new THREE.Vector3(0.86, 0.94, 1.12) } };
-    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\n';
+    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\nuniform vec4 uPlanCrown;\n';
     const TOON_LIGHT_GLSL = `
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
@@ -6218,7 +6219,12 @@
         #ifdef TOON_CARD
         if (uPropToon > 0.5) tS = min(tS, 1.0);   // a painted tree's far card, lit as facing the sun (TOON_CARD_SUN_GLSL): no glowing top step
         #endif
-        vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
+        #ifdef TOON_GROUND
+        vec3 tShade = uToonShade * gPlanShade;   // THE COLOUR PLAN: a warm shade on sand, a blue one on snow
+        #else
+        vec3 tShade = uToonShade;
+        #endif
+        vec3 tTint = mix(tShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
         #ifndef TOON_GROUND
         float tFl = dot(gl_FragColor.rgb, tLw);
@@ -6228,6 +6234,8 @@
     #include <tonemapping_fragment>`;
     function toonUniforms(shader, type) {
         const r = type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        const pc = window.ColourPlan.crown(type);
+        shader.uniforms.uPlanCrown = { value: new THREE.Vector4(pc[0], pc[1], pc[2], pc[3]) };   // THE COLOUR PLAN: the crown's factor, how much its light and dark spread
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? 1.0 : 0.0 };
         shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
@@ -6241,6 +6249,10 @@
         if (remember !== false) { try { localStorage.setItem('golf_style', on ? 'toon' : 'real'); } catch (e) { /* storage blocked: not remembered */ } }
         if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);   // the painted air follows the style
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // the forest round the course is grown from the style's own trees
+        // THE COLOUR PLAN is the painted style's: the ground, the tufts and the surroundings take their colours again
+        if (typeof window.syncGroundDetailColors === 'function' && window.terrainShaderUniforms) window.syncGroundDetailColors();
+        if (window._terrainShells && window._terrainShells.updateColors) window._terrainShells.updateColors();
+        if (typeof window.applySurroundColors === 'function') window.applySurroundColors();
         return !!on;
     };
     (function () {
@@ -6257,6 +6269,7 @@
     bool isGrey = !isGreenish && abs(texC.r - texC.g) < 0.1 && abs(texC.g - texC.b) < 0.1 && texC.r < 0.6;
     bool isSnow = (texC.r > 0.85 && texC.g > 0.85 && texC.b > 0.85) && abs(texC.r - texC.g) < 0.04 && abs(texC.g - texC.b) < 0.04;
     vec3 targetColor = (!isBrown && !isGrey) ? vColor.rgb : vInstanceTrunkColor;
+    if (uKeepColors < 0.5) {${window.ColourPlan.CROWN_GLSL}}
     if (uKeepColors > 0.5) {
         // a painted rock (registry keepColors): its own colours stay in every biome (grey stone is not trunk-brown, moss is not
         // autumn-red); only the prop's own small tone (propVariation, near white) is multiplied in, so neighbouring rocks differ a little
@@ -6274,7 +6287,7 @@
             if (uPropToon > 0.5) {
                 tinted = targetColor * (lum / 0.42);
                 float tg = dot(tinted, vec3(0.299, 0.587, 0.114));
-                tinted = max(vec3(0.0), vec3(tg) + (tinted - vec3(tg)) * 1.35);
+                tinted = max(vec3(0.0), vec3(tg) + (tinted - vec3(tg)) * (uPlanCrown.w > 0.0 && uToonWorld > 0.5 ? 1.0 : 1.35));
             }
             diffuseColor.rgb = mix(texC, tinted, 0.99);
         }
@@ -6958,6 +6971,7 @@
         // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
         // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
+        uGdLook: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Vector3(1, 1, 1); }) },
         uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
         // THE MOUNTAINS (window.syncMountainLook): steep high rough is painted as rock in the biome's rock colour, snow in a winter world
         uMtnOn: { value: 1 },
@@ -6988,9 +7002,12 @@
         const hex = [cfg.roughColor || '#4c7d32', cfg.fescueColor || '#315b2b', cfg.semiColor || '#659a3f', cfg.foregreenColor || '#9acb67',
                      cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c',
                      cfg.linksColor || '#a8984e'];
-        const key = hex.join(',');
+        const key = hex.join(',') + window.ColourPlan.active();
         if (key === _gdColsKey) return;
         _gdColsKey = key;
+        ['roughColor', 'fescueColor', 'semiColor', 'foregreenColor', 'bunkerColor', 'greenColor', 'fairwayColor', 'wasteColor', 'linksColor'].forEach(function (k, i) {
+            window.terrainShaderUniforms.uGdLook.value[i].fromArray(window.ColourPlan.factor(k, hex[i]));
+        });
         hex.forEach(function (h, i) { window.terrainShaderUniforms.uGdCols.value[i].set(h); });
     };
     // The outline on the painted trees' trunks (oak, birch, spruces) and the painted rocks (their "…_ink" part) on / off. Off by
@@ -7118,6 +7135,7 @@
         if (window.updateFescueLinks) window.updateFescueLinks();
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
+        shader.uniforms.uGdLook = window.terrainShaderUniforms.uGdLook;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
         shader.uniforms.uMtnOn = window.terrainShaderUniforms.uMtnOn;
@@ -7163,6 +7181,8 @@
             uniform vec4 uBallC;       // the ball's contact spot: x, z, its height off the ground, on
             uniform float uMapMode;    // the minimap (MAP MODE): calm ground, clean colours, outlines round the fairway and the green
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
+            uniform vec3 uGdLook[9];   // THE COLOUR PLAN (arcade-colour-plan.js): the factor from the palette's colour to the one shown, same order
+            vec3 gPlanShade = vec3(1.0);
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -7198,6 +7218,7 @@
             }
             // MOWING STRIPES: the squared distance from a map colour to a mown surface of colour b, counted to the nearest shade its stripes
             // can have (smart-builder.js paintMowingPattern: from b - 0.7 to b + 1 times the stripe's step 14, 16, 8), not to b alone
+            float gRoughOf(float t) { return t == 0.0 || t == 1.0 ? 1.0 : 0.0; }
             float mownDist(vec3 c, vec3 b) {
                 const vec3 st = vec3(14.0, 16.0, 8.0) / 255.0;
                 vec3 d = c - b;
@@ -7358,6 +7379,13 @@
                     float gd8 = dot(gc - uGdCols[8], gc - uGdCols[8]);
                     if (gd8 < 0.0538 && gd8 < gBest && gd8 < gNo) { gBest = gd8; gType = 6.0; }   // the links fescue (LINKS FESCUE below)
                     bankMaterial = gType;
+                    if (uToonWorld > 0.5 && uMapMode < 0.5) {   // THE COLOUR PLAN: from here on the colour shown, not the map's (gc stays the map's)
+                        diffuseColor.rgb *= gType == 0.0 ? uGdLook[0] : gType == 1.0 ? uGdLook[1] : gType == 2.0 ? uGdLook[2] : gType == 3.0 ? uGdLook[3] :
+                            gType == 4.0 ? uGdLook[4] : gType == 5.0 ? uGdLook[7] : gType == 6.0 ? uGdLook[8] :
+                            gNo < 0.0384 ? (gMg <= gMf ? uGdLook[5] : uGdLook[6]) : vec3(1.0);
+                        float gPs = gRoughOf(gType) * smoothstep(0.75, 0.88, min(gc.r, min(gc.g, gc.b)));
+                        gPlanShade = mix(gType == 4.0 || gType == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), vec3(1.04, 1.12, 1.2), gPs);
+                    }
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     gWaveOn = gRough + 0.6 * gSemi;
@@ -8245,6 +8273,7 @@
             ${window.CLOUD_SHADOW_GLSL}
             ${window.GROUND_WAVE_GLSL}
             float sOceanW;
+            vec3 gPlanShade = vec3(1.0);
         ` + shader.fragmentShader;
         
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -8303,6 +8332,7 @@
                  float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
                  float gSnow = smoothstep(0.75, 0.88, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));   // SNOW, as on the plate: no warm patches
                  hue *= 1.0 - gSnow;
+                 gPlanShade = mix(vec3(1.0), vec3(1.04, 1.12, 1.2), gSnow);
                  vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
                  vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
                  pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
@@ -8536,7 +8566,7 @@
         if (!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         let getCol = (key) => {
             if (key === 'NONE') key = 'skyColor'; // 'Ingen' blends directly into sky
-            let hexStr = window.CURRENT_BIOME_CONFIG[key];
+            let hexStr = window.ColourPlan.look(key, window.CURRENT_BIOME_CONFIG[key]);
             if (!hexStr && key === 'oceanColor') {
                 // Fallback for old saves missing oceanColor
                 let wHexStr = window.CURRENT_BIOME_CONFIG.waterColor || '#38bdf8';
@@ -20558,11 +20588,11 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
-<script src="arcade-landcover.js?v=2"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-landcover.js?v=3"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=1"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
-<script src="arcade-horizon.js?v=2"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-horizon.js?v=3"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>

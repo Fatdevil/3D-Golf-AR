@@ -187,7 +187,8 @@
         vec3 fescueField(vec3 c, vec2 p) {
             float field = gpField(p);
             vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-            return c * mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            c *= mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
         // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) the ground map holds close by,
         // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join; faded out from 12 to
@@ -493,7 +494,7 @@
                 vec3 lw = vec3(0.299, 0.587, 0.114);
                 float tL = dot(uAmbColor + uDirColor * max(0.0, dot(vNrm, uLightDir)) * lit, lw) * uToonLit.w;
                 float tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
-                vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
+                vec3 tTint = mix(uToonShade * mix(vec3(1.04, 1.12, 1.2), vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
@@ -569,7 +570,7 @@
     function updateFescueLinks() {
         const f = fescueLinksFor(window.ACTIVE_BIOME), v = window.fescueLinksUniform.value;
         if (!f) { v.w = 0; return; }
-        const n = parseInt(f[0].slice(1), 16);
+        const n = parseInt((window.ColourPlan ? window.ColourPlan.straw(window.ACTIVE_BIOME, f[0]) : f[0]).slice(1), 16);
         v.x = ((n >> 16) & 255) / 255; v.y = ((n >> 8) & 255) / 255; v.z = (n & 255) / 255; v.w = f[1];
     }
     window.updateFescueLinks = updateFescueLinks;
@@ -1614,9 +1615,10 @@
         _updateColors() {
             updateFescueLinks();
             let cfg = window.CURRENT_BIOME_CONFIG || {};
-            this._hexToVec(cfg.roughColor || '#4c7d32', this._roughCol);
-            this._hexToVec(cfg.fescueColor || '#315b2b', this._deepCol);
-            this._hexToVec(cfg.semiColor || '#659a3f', this._semiCol);
+            const look = window.ColourPlan ? window.ColourPlan.look : function (k, h) { return h; };   // THE COLOUR PLAN: the tufts in the colour the ground is shown in
+            this._hexToVec(look('roughColor', cfg.roughColor || '#4c7d32'), this._roughCol);
+            this._hexToVec(look('fescueColor', cfg.fescueColor || '#315b2b'), this._deepCol);
+            this._hexToVec(look('semiColor', cfg.semiColor || '#659a3f'), this._semiCol);
             this._hexToVec(cfg.linksColor || '#a8984e', this._linksCol);
             // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;

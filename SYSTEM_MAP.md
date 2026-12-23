@@ -1698,3 +1698,13 @@ En riktig bana byggs från OpenStreetMap (OSM) i två steg: ett verktyg gör om 
 - **Trädkorten** (`PROP_IMPOSTOR_PAD`): 4 % tom kant under foten i bilden, annars läckte stammarna in överst på kortet under som streck i himlen.
 - **Undervegetation** (`arcade-surround-veg.js`, `UNDER_ROWS`): tre rader buskkort vid skogens fot, på målade skogssidor.
 - Testas av `test_surface.js`, `test_mountain_paint.js`, `test_bunker_lip.js`.
+
+## Färgplanen (`arcade-colour-plan.js`, 2026-12)
+En gemensam plan för hur ljus, stark och varm varje yta och krona är i den målade stilen. **Bara utseendet:** paletten i `arcade-biomes.js` och den målade kartan avgör bollens läge och är orörda. Ändras en palettfärg ska nyckeln i `LOOK` följa med (testet säger till).
+- **`LOOK`** (palettfärg → visad färg): jämna ljussteg fairway, semi, ruff, deep rough. Markshadern multiplicerar med `uGdLook` först när ytan är avgjord (`gType`), inte på minikartan. Tuvorna, omgivningen, landkartan och horisonten tar samma färg (`look`, `shown`). En bana med egna färger behåller dem.
+- **`CROWN`**: varje målat träd förs till samma ljusspann och gröna ton (`CROWN_GLSL` i `PROP_TINT_GLSL`), med mindre avstånd mellan ljust och mörkt (`CROWN_FLAT`). Barken blir gråbrun. En ny trädmodell läggs till med sin uppmätta mellanton, annars behåller den sitt gröna.
+- **`CANOPY`**: kronornas färger per årstid, i stället för `BIOME_TREE_TINTS` i samma värld.
+- **`STRAW`** och `fescueField`: fescuen är torrt strå, inte guld.
+- **Skuggan** (`gPlanShade`): varm på sand och waste, blå på snö.
+- `?plan=0` visar världen utan planen, för jämförelser. Den realistiska stilen tar bara kronornas årstidsfärger därifrån.
+- Testas av `tests/test_colour_plan.js`.

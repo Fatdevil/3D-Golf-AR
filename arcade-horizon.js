@@ -45,7 +45,7 @@
     function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
     function colorOf(key, fallback) {
-        const cfg = root.CURRENT_BIOME_CONFIG || {}, THREE = root.THREE;
+        const cfg = (root.ColourPlan ? root.ColourPlan.shown(root.CURRENT_BIOME_CONFIG) : root.CURRENT_BIOME_CONFIG) || {}, THREE = root.THREE;
         const v = cfg[key];
         return new THREE.Color(v ? parseInt(String(v).replace('#', '0x')) : fallback);
     }
