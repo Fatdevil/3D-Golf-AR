@@ -69,7 +69,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         const s = __S(), d = s.dom, press = function (code, shift) { window.dispatchEvent(new KeyboardEvent('keydown', { code: code, key: code.slice(3).toLowerCase(), ctrlKey: true, shiftKey: !!shift, bubbles: true, cancelable: true })); };
         const does = {
           par: function () { __by(d.parBtns, 'par', s.sketches[s.sel].par === 5 ? '3' : '5').click(); }, form: function () { document.querySelector('[data-part="hole"] button[title*="lump"], [data-part="hole"] button[title*="random shape"]').click(); },
-          length: function () { __by(d.shapeBtns, 'shapeVal', 'short').click(); }, bunkers: function () { __by(d.sandBtns, 'sand', 'MANY').click(); }, pond: function () { __by(d.pondBtns, 'pond', 'GREEN').click(); }, trees: function () { __by(d.treeBtns, 'trees', 'DENSE').click(); },
+          length: function () { __by(d.shapeBtns, 'shapeVal', 'short').click(); }, bunkers: function () { __by(d.sandBtns, 'sand', 'MANY').click(); }, pond: function () { const k = __S().sketches[__S().sel]; __by(d.pondBtns, 'pond', k.shape.pond === 'GREEN' ? 'SIDE' : 'GREEN').click(); }, trees: function () { __by(d.treeBtns, 'trees', 'DENSE').click(); },
           mowing: function () { __by(d.mowBtns, 'mow', 'DIAMOND').click(); }, order: function () { d.later.click(); }, remove: function () { d.remove.click(); }, add: function () { d.add.click(); }, 'new course': function () { d.restart.click(); }
         };
         const courseUndo = undoHistoryInfo().undo, plans = [__plan()], names = Object.keys(does), out = { silent: [], wrongBack: [], wrongAgain: [] };

@@ -87,6 +87,7 @@
         if (!state()) return;
         // 2. in its place in the collection (a plate out of order has none)
         const ctx = await until(function () { const c = root.CollectionBuild && root.CollectionBuild.get(); return c && c.card && c.slot === slot ? c : null; }, 60000);
+        if (!state()) return;   // Avbryt pressed during that wait: the bar has said so, and what follows must not write over it
         if (!ctx) return fail('Plattan för ' + label + ' fick ingen plats i banan (plattorna före saknas).');
         // a moment for the page: the build kept it busy, and an Avbryt pressed meanwhile is only handled now
         show('⚡ ' + label + ' byggt. Publicerar strax…');

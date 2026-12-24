@@ -824,6 +824,7 @@ window.plateEdgeWet = function (side) {
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
         window._restoredServerDirty = undefined;
+        if (window.GroundHills) window.GroundHills.reset();   // what was known about the ground is the last course's (ground-hills.js)
         window._draftEdited = false;   // the working copy's own flag comes back with it (below); a new course or a server copy starts untouched
         window._bpKeep = null;   // a plan belongs to the course it was made on: only that course's working copy brings it back
         try {
@@ -883,6 +884,7 @@ window.plateEdgeWet = function (side) {
             let own = null;   // a plate from Admin: the season and the surroundings it was built in
             if (typeof window.applyStarterTemplate === 'function') {
                 own = await window.applyStarterTemplate(template, biome);
+                if (window.GroundHills) window.GroundHills.fresh();   // nobody has shaped this ground yet: the map may put hills on all of it
             }
             // a plate from Admin keeps its own season unless one was picked on the page (then its ground is recoloured to it)
             if (own && own.biome && params.get('seasonPick') !== '1') biome = own.biome;
@@ -901,6 +903,7 @@ window.plateEdgeWet = function (side) {
                     window.setSurround(plan.sides, presetId);
                     if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
                     window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                    window._rangesComing = Object.keys(plan.ranges).length ? plan.ranges : null;   // the map of the holes counts them before they stand there (backdrop.js)
                     // its mountains, once their models are here (and the library, whose own backdrop mountains come first: up to 10 s)
                     (function go(tries) {
                         if ((window._cloudAssetsState === 'loading' || !(window.Backdrop && window.Backdrop.surroundWithRanges)) && tries < 50) {
@@ -908,7 +911,7 @@ window.plateEdgeWet = function (side) {
                             return;
                         }
                         const now = (window.surroundConfig || {}).set;   // another one was picked, or the course cleared, meanwhile
-                        if (!(window.Backdrop && window.Backdrop.surroundWithRanges) || (now !== presetId && now !== 'custom')) return;
+                        if (!(window.Backdrop && window.Backdrop.surroundWithRanges) || (now !== presetId && now !== 'custom')) { window._rangesComing = null; return; }
                         window.Backdrop.surroundWithRanges(SP.plan(presetId, { biome: window.ACTIVE_BIOME }).ranges);
                     })(0);
                 } else if (own && own.surround) {

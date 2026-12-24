@@ -1,9 +1,10 @@
 /**
  * hole-preview.js: a planned hole seen in 3D before it is built (window.HolePreview), the blueprint's 👁️ button.
  *
- *   open({ holes, sel, mow, ponds, onClose })   holes: [{ no, par, length, rise, world (HoleGenerator.worldPlan), trees (HoleGenerator.treeProps) }]
+ *   open({ holes, sel, mow, ponds, surround, onClose })   holes: [{ no, par, length, rise, world (HoleGenerator.worldPlan), trees (HoleGenerator.treeProps) }]
  *   close()    everything is taken away again and the camera stands where it stood; onClose(sel) gets the hole looked at last
- *   isOpen(), key(e), state()
+ *   surround: { label(), cards(box) } the surrounding there is, and the cards to pick another (blueprint.js); null: no button for it
+ *   isOpen(), key(e), state(), refresh() (the surrounding changed)
  *
  * Nothing on the course changes. The holes are painted on a skin of the terrain's own triangles, the trees are drawn from
  * window.previewTrees (arcade.html rebuildInstancePool: never saved, never hit, never picked), and the builder's tools are out of reach
@@ -250,6 +251,16 @@
             p[0].style.borderColor = on ? '#38bdf8' : 'transparent'; p[0].setAttribute('aria-pressed', on ? 'true' : 'false');
         });
     }
+    // the surrounding: which one it is, and while its button is open the cards to pick another. It changes on the course itself, behind this view
+    function refreshSurround(toggle) {
+        const d = P.dom, o = P.o.surround;
+        if (!o) return;
+        if (toggle) d.cards.style.display = d.cards.style.display === 'none' ? 'grid' : 'none';
+        const open = d.cards.style.display !== 'none';
+        d.surr.textContent = o.label() + (open ? ' ▾' : ' ▴');
+        d.surr.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open && (toggle || d.cards.dataset.sig !== o.label())) { d.cards.dataset.sig = o.label(); o.cards(d.cards); }
+    }
     function step(n) { const to = P.sel + n; if (to < 0 || to >= P.o.holes.length) return; P.sel = to; goTo('TEE', true); }
     function layer() {
         const box = document.createElement('div');
@@ -269,8 +280,14 @@
         const back = button('🗺️ ' + tr('hp_back', 'Till kartan'), function () { close(); }, 'background:#0369a1; color:#fff;');
         const tee = button('🏌️ ' + tr('hp_tee', 'Från tee'), function () { goTo('TEE'); }), green = button('🚩 ' + tr('hp_green', 'Vid green'), function () { goTo('GREEN'); });
         [prev, title, next].forEach(function (e) { top.appendChild(e); });
-        [note, back, tee, green].forEach(function (e) { bottom.appendChild(e); });
-        [prev, next, back, tee, green].forEach(function (b) { b.style.pointerEvents = 'auto'; b.addEventListener('pointerdown', function (e) { e.stopPropagation(); }); });
+        const surr = button('', function () { refreshSurround(true); }), cards = document.createElement('div');
+        surr.dataset.role = 'surround'; surr.title = tr('hp_surround', 'Byt omgivning');
+        surr.style.display = P.o.surround ? '' : 'none';
+        cards.dataset.role = 'surround-cards';
+        cards.style.cssText = 'display:none; width:min(560px,100%); min-width:0; margin:0 max(0px,calc(50% - 280px)); box-sizing:border-box; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:6px; padding:8px; border-radius:14px; background:rgba(15,23,42,0.88); pointer-events:auto; cursor:default;';
+        cards.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+        [note, cards, back, tee, green, surr].forEach(function (e) { bottom.appendChild(e); });
+        [prev, next, back, tee, green, surr].forEach(function (b) { b.style.pointerEvents = 'auto'; b.addEventListener('pointerdown', function (e) { e.stopPropagation(); }); });
         box.insertBefore(flag, box.firstChild);
         box.addEventListener('pointerdown', function (e) { if (P.drag) return; P.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { box.setPointerCapture(e.pointerId); } catch (er) { /* a made-up pointer */ } box.style.cursor = 'grabbing'; });
         box.addEventListener('pointermove', function (e) {
@@ -284,7 +301,7 @@
         const up = function (e) { if (P && P.drag && P.drag.id === e.pointerId) { P.drag = null; box.style.cursor = 'grab'; } };
         box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
         box.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
-        return { box: box, title: title, flag: flag, prev: prev, next: next, back: back, tee: tee, green: green };
+        return { box: box, title: title, flag: flag, prev: prev, next: next, back: back, tee: tee, green: green, surr: surr, cards: cards };
     }
 
     // ---- open / close ----------------------------------------------------------------------------------------------
@@ -311,6 +328,7 @@
             P.dom = layer();
             document.body.appendChild(P.dom.box);
             goTo('TEE', true);
+            refreshSurround();
         } catch (e) { console.warn('hole preview:', e); close(); return false; }
         root._pause3D = false;
         tick();
@@ -339,14 +357,14 @@
     // Keys while it is open (the map's key handler passes them on): Escape back, arrows to the hole before or after. Everything else stops here,
     // except what moves between the buttons and presses them
     function key(e) {
-        if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); }
+        if (e.key === 'Escape') { e.preventDefault(); if (P && P.dom.cards.style.display !== 'none') refreshSurround(true); else close(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); }
         else if (e.key === 'Tab' && P) {
-            const d = P.dom, all = [d.prev, d.next, d.back, d.tee, d.green].filter(function (b) { return !b.disabled && b.style.display !== 'none'; }), i = all.indexOf(document.activeElement);
+            const d = P.dom, all = [d.prev, d.next].concat(d.cards.style.display === 'none' ? [] : Array.from(d.cards.children), [d.back, d.tee, d.green, d.surr]).filter(function (b) { return !b.disabled && b.style.display !== 'none'; }), i = all.indexOf(document.activeElement);
             e.preventDefault(); all[(i + (e.shiftKey ? all.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % all.length].focus();
         }
         e.stopImmediatePropagation();
     }
 
-    root.HolePreview = { open: open, close: close, key: key, isOpen: function () { return !!P; }, state: function () { return P; }, viewOf: viewOf };
+    root.HolePreview = { open: open, close: close, key: key, isOpen: function () { return !!P; }, state: function () { return P; }, refresh: function () { if (P && P.dom) refreshSurround(); }, viewOf: viewOf };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.HolePreview;
 })(typeof window !== 'undefined' ? window : globalThis);

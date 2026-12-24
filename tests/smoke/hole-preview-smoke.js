@@ -16,8 +16,9 @@ const HELP = `
     for (let i = 2; i < p.length; i += 3) h = (h * 31 + Math.round(p[i] * 1000)) | 0;
     const cls = window._terrainShells && _terrainShells._cls; let c = 0; if (cls) for (let i = 0; i < cls.length; i++) c = (c * 31 + cls[i]) | 0;
     return { h: h, tufts: c, trees: placedTrees.length, holes: JSON.stringify(serializeHolesFull()).length, undo: (window.undoStack || []).length, 
-      // (the grass and flower tiles follow the camera, whoever moves it)
-      scene: g.scene.children.filter(function (o) { const t = window._terrainShells; return !t || !o.material || (o.material !== t._cardMat && o.material !== t._flowerMat); }).length, max: g.controls.maxPolarAngle, damp: g.controls.enableDamping,
+      // (the grass and flower tiles follow the camera, whoever moves it, and the forest round the plate is planted when its trees have loaded,
+      // which can be after the map has its holes)
+      scene: g.scene.children.filter(function (o) { const t = window._terrainShells; if (o.userData && o.userData.surroundVeg) return false; return !t || !o.material || (o.material !== t._cardMat && o.material !== t._flowerMat); }).length, max: g.controls.maxPolarAngle, damp: g.controls.enableDamping,
       cam: [g.camera.position, g.controls.target].map(function (v) { return v.toArray().map(function (n) { return n.toFixed(2); }).join(); }).join(' '), chrome: Array.from(document.getElementById('ui-layer').children).map(function (e) { return e.style.display; }).join() };
   };`;
 async function game(srv, name, vp, plate, fn) {
@@ -102,8 +103,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return __shown.map(function (a, i) { const b = placedTrees.filter(function (t) { return t.bp === i; }).map(__tree); return { shown: a.length, built: b.length, same: a.filter(function (x) { return b.indexOf(x) >= 0; }).length }; });
       });
       const sum = function (k) { return built.reduce(function (n, h) { return n + h[k]; }, 0); };
-      // a hole built first can move the ground or a tree a little: one spot in twenty may differ
-      check('the trees that were shown are the ones the build plants', built.length === 3 && sum('shown') > 10 && sum('same') >= 0.95 * Math.max(sum('shown'), sum('built')), JSON.stringify(built));
+      check('the trees that were shown are the ones the build plants', built.length === 3 && sum('shown') > 10 && sum('same') === sum('shown') && sum('built') === sum('shown'), JSON.stringify(built));
     }),
     () => game(srv, 'phone', { width: 320, height: 568 }, 'flat', async function (page) {
       const foot = await page.evaluate(function () {

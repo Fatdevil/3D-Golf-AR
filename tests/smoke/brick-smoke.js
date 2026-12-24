@@ -136,9 +136,11 @@ function serve() {
     const home = await until(function (l) { return !l.s.camera && l.swing !== 'none' && l.cam > 38; }, 6);
     check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && home.s.broken > hit.s.broken, home);
 
+    // the camera goes home while a few bricks still move (brick-play.js: fewer than five), and one of them can fall after that: count when they lie still
+    const still = await until(function (l) { return l.s.moving === 0; }, 6);
     await fire({ ballSpeedMph: 90, launchAngleDeg: 28, totalSpinRpm: 6000, azimDeg: 14 });
     const miss = await until(function (l) { return !l.fly; }, 6);
-    check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && miss.s.broken === home.s.broken, miss);
+    check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && still.s.moving === 0 && miss.s.broken === still.s.broken, { before: still.s.broken, after: miss });
 
     // the button under the aim arrows: the house stands at once for the rules, and in the picture a couple of seconds later
     const up = await page.evaluate(function () { window.__adv(8); document.getElementById('mg-next').click(); const a = window.BrickPlay.state(); window.__adv(70); return { a: a, b: window.BrickPlay.state() }; });
