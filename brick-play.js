@@ -186,6 +186,7 @@
             });
             group.add(mesh); sets.push(mesh);
         });
+        if (house.roads) group.add(streets(house.roads));
         // the stone it stands on where the ground slopes
         pads.forEach(function (q) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(q.hx * 2, q.hy * 2, q.hz * 2), new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9, metalness: 0 }));
@@ -194,6 +195,32 @@
         });
         S.sceneRef().add(group);
         placeAll();
+    }
+    // The town's streets in one mesh: strips side by side that follow the ground, never one on top of another (they would flicker far away): a light edge,
+    // the grey, and a dash down the middle
+    const ROAD = { up: 0.03, edge: 0.14, line: 0.12, dash: 1, grey: '#77736d', kerb: '#c2b59c', paint: '#e6dfcc' };
+    function streets(roads) {
+        const THREE = root.THREE, pos = [], col = [], c = new THREE.Color();
+        const spot = function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return [x, S.groundY(p.x, p.z, at.y) - at.y + ROAD.up, z]; };
+        const strip = function (x0, x1, z0, z1, color) {
+            const a = spot(x0, z0), b = spot(x1, z0), d = spot(x1, z1), e = spot(x0, z1);
+            [a, e, b, b, e, d].forEach(function (p) { pos.push(p[0], p[1], p[2]); }); c.set(color); for (let i = 0; i < 6; i++) col.push(c.r, c.g, c.b);
+        };
+        roads.forEach(function (r) {
+            const x0 = (r.x - house.w / 2) * C.UNIT, z0 = (r.z - house.d / 2) * C.UNIT, z1 = z0 + r.d * C.UNIT, m = (z0 + z1) / 2, n = Math.round(r.w * C.UNIT / ROAD.dash), l = r.w * C.UNIT / n, e = ROAD.edge, h = ROAD.line / 2;
+            for (let i = 0; i < n; i++) {
+                const a = x0 + i * l, b = a + l;
+                strip(a, b, z0, z0 + e, ROAD.kerb); strip(a, b, z0 + e, m - h, ROAD.grey); strip(a, b, m - h, m + h, i % 2 ? ROAD.paint : ROAD.grey); strip(a, b, m + h, z1 - e, ROAD.grey); strip(a, b, z1 - e, z1, ROAD.kerb);
+            }
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        mesh.name = 'brick-streets'; mesh.receiveShadow = true;
+        mesh.renderOrder = -1;   // over the range's white marks (arcade-range-markers.js, -2), under everything else see-through (the ball's trail, the dust)
+        return mesh;
     }
     function clearMeshes() { if (group) S.discard(group); group = null; sets = []; slots = []; puffs = []; }
     let M = null;

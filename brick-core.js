@@ -249,7 +249,9 @@
         const far = Math.floor(r() * 3);
         [0, 1, 2].forEach(function (i) { lot(i === far ? 'block' : pick(['house', 'house', 'shop', 'tower']), i * LOT, 2); });
         [0, 1, 2].forEach(function (row) { if (row === 0 || r() < 0.7) put(car(pick(PAINTS)), 2 * Math.floor(r() * 29), row * ROW); });
-        return { id: 'city', w: 3 * LOT, d: 3 * ROW, whole: 0.3, yaw: 0.2, ahead: 10, groups: groups, bricks: bricks };
+        // a street in front of each row, under its car: paint on the ground (brick-play.js), nothing the ball or the bricks meet. The front one has room for two lanes
+        const roads = [0, 1, 2].map(function (row) { return row ? { x: -6, z: row * ROW - 1, w: 3 * LOT + 12, d: 8 } : { x: -6, z: -7, w: 3 * LOT + 12, d: 14 }; });
+        return { id: 'city', roads: roads, w: 3 * LOT, d: 3 * ROW, whole: 0.3, yaw: 0.2, ahead: 10, groups: groups, bricks: bricks };
     }
     const FIGURES = { house: house, tree: tree, car: car, street: street, city: city }, FIGURE_KEYS = ['house', 'tree', 'car', 'street', 'city'];
 

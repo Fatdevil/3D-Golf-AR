@@ -174,6 +174,10 @@ console.log('\n4. De lösa klossarna (Rapier)');
   }
   check('150 städer: ingen kloss krockar, allt står, och i varje finns något högt att fälla', wrong.length === 0, wrong.slice(0, 3));
   check('högst 2 100 klossar per stad, och över 800 olika hus', least > 1000 && most1 <= 2100 && looks.size > 800, { least: least, most: most1, looks: looks.size });
+  const jam = [];   // (a gable's eaves reach over the street, its walls do not)
+  for (let seed = 1; seed <= 150; seed++) { const m = C.city(seed), over = (b, q) => b.x < q.x + q.w && b.x + b.w > q.x && b.z < q.z + q.d && b.z + b.d > q.z;
+    m.groups.forEach((g, k) => { const foot = m.bricks.filter(b => b.group === k && b.y === 0), on = m.roads.filter(q => foot.some(b => over(b, q))); if (g.id === 'car' ? on.length !== 1 || foot.some(b => !(b.x >= on[0].x && b.x + b.w <= on[0].x + on[0].w && b.z >= on[0].z && b.z + b.d <= on[0].z + on[0].d)) : on.length) jam.push([seed, g.id]); }); }
+  check('en gata framför varje husrad: bilarna står på den, husen och granarna bredvid', C.city(1).roads.length === 3 && jam.length === 0, jam.slice(0, 4));
   check('samma nummer ger samma stad, ett annat en annan', JSON.stringify(C.city(7)) === JSON.stringify(C.city(7)) && JSON.stringify(C.city(7)) !== JSON.stringify(C.city(8)));
   const cy = C.structure(C.city(7)), part = (n) => new Array(cy.n).fill(true).map((v, i) => i >= cy.n * n);
   check('staden är krossad när 70 % ligger ner, inte förr', C.score(part(0.71), cy).down && !C.score(part(0.68), cy).down);

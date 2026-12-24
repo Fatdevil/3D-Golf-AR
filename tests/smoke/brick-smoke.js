@@ -220,6 +220,13 @@ function serve() {
       return { dice: dice, s: B.state(), i: i, along: f.along, bar: by('#mg-bar').textContent, seed: B.seed(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, greens: courseHoles.filter(function (h) { return h && h.greenData; }).length };
     });
     check('staden: slumpknapp på kortet, en stad av hus på platt mark utan greener, och raden räknar husen', town.dice && town.s.figure === 'city' && town.i.bricks > 1000 && town.i.sets < 45 && town.i.pads === 0 && town.greens === 0 && /0 %.*0\/8/.test(town.bar), town);
+    const roads = await page.evaluate(function () {
+      const g = scene.getObjectByName('brick-game'), m = g.getObjectByName('brick-streets'), marks = [];
+      scene.traverse(function (o) { if (o.isMesh && o.userData.rangeDistance && o.material.polygonOffset) marks.push(o.renderOrder); });
+      m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox;
+      return { w: b.max.x - b.min.x, low: b.min.y, high: b.max.y, order: m.renderOrder, marks: marks };
+    });
+    check('stadens gator ligger på marken, över rangens vita linjer', roads.w > 30 && roads.low > 0 && roads.high < 0.1 && roads.marks.length > 3 && roads.marks.every(function (n) { return n < roads.order; }), roads);
     await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
     const smash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     check('ett slag river en bit av staden, som står kvar', smash.s.broken > 40 && !smash.s.down && smash.s.shots === 1, { broken: smash.s.broken, share: smash.s.share, word: smash.word });
