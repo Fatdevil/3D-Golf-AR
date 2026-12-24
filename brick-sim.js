@@ -17,7 +17,7 @@
 
     const DT = 1 / 60, MAX_STEPS = 3;       // a slow machine shows the fall slower, never in ever longer frames
     const GAP = 0.006;                      // the bodies are this much smaller than the bricks, so that neighbours do not start inside each other
-    const KNOCK = 9;                        // a strike this hard (the speed it takes from a 2 x 4 brick, m/s) knocks a standing brick out
+    const KNOCK = 9;                        // a strike this hard (the speed it takes from a 2 x 4 brick, m/s) knocks a standing brick out (a firm figure's: so many times as hard)
     const FAR = 70, CELL = 2;               // the ground: a grid of this half size and cell, metres
     const SEAT = 0.25;                      // a loose brick this near its place still sits there, metres (settle)
     const HOLD_MIN = 156, HOLD_MAX = 420;   // a shot is over when so many steps have gone since its last hit and the bricks lie (nearly) still, or at the latest here
@@ -36,7 +36,7 @@
         let rnd = free;
         let gone = [], queue = [], ticks = 0, lastHit = -1, closed = true;   // gone: diamonds that are broken; queue: the ball's hits to come, each on its step; closed: no shot is being worked out
         const gems = s.model.bricks.map(function (b, i) { return b.gem ? i : -1; }).filter(function (i) { return i >= 0; });
-        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 };   // push: the way the last hit went
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, tops = [], push = { x: 0, z: 1 };   // push: the way the last hit went; tops: where bricks have gone since the rules were last asked (BrickCore.falling)
         const api = {};
 
         function shape(b, q) {
@@ -64,6 +64,7 @@
             for (let a = 0; a < cells; a++) for (let b = 0; b < cells; b++) { const k = a * row + b; ix.push(k, k + 1, k + row, k + row, k + 1, k + row + 1); }
             world.createCollider(R.ColliderDesc.trimesh(vs, new Uint32Array(ix)).setFriction(0.9).setRestitution(0.15));
             standing = new Array(s.n).fill(true); gone = new Array(s.n).fill(false);
+            tops = s.units.map(function () { return 0; });
             queue = []; ticks = 0; lastHit = -1; closed = true;
             bodies = s.model.bricks.map(function (b, i) {
                 const q = s.boxes[i], body = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(q.cx, q.cy, q.cz).setLinearDamping(0.05).setAngularDamping(0.35));
@@ -73,10 +74,11 @@
                 return body;
             });
         }
+        function changed(i) { const b = s.model.bricks[i], u = s.unit[i]; tops[u] = Math.max(tops[u], b.y + b.h); }
         // one brick lets go, with a speed and a tumble (turn: the turning it shares with the others, when all of a figure tips over)
         function release(i, v, spin, turn) {
             if (!standing[i]) return false;
-            standing[i] = false;
+            standing[i] = false; changed(i);
             const b = bodies[i];
             b.setBodyType(R.RigidBodyType.Dynamic, true);
             b.setLinvel(v, true);
@@ -88,7 +90,7 @@
         function crush(i, out) {
             if (gone[i]) return;
             const p = bodies[i].translation();
-            gone[i] = true; standing[i] = false;
+            gone[i] = true; standing[i] = false; changed(i);
             bodies[i].setEnabled(false);
             checkAt = Math.min(checkAt, time + FALL_WAIT);
             out.crushed.push({ i: i, at: { x: p.x, y: p.y, z: p.z } });
@@ -151,14 +153,15 @@
                 [a, b].forEach(function (i) { if (i !== undefined && s.model.bricks[i].gem && !standing[i] && !gone[i] && bodies[i].translation().y < s.boxes[i].cy * (1 - GEM_DROP)) crush(i, out); });
                 if (f < KNOCK) return;
                 [[a, b], [b, a]].forEach(function (q) {
-                    if (q[0] === undefined || q[1] === undefined || !standing[q[0]] || standing[q[1]] || gone[q[1]] || s.model.bricks[q[0]].hard) return;
+                    if (q[0] === undefined || q[1] === undefined || !standing[q[0]] || standing[q[1]] || gone[q[1]] || s.model.bricks[q[0]].hard || f < KNOCK * s.groups[s.of[q[0]]].firm) return;
                     const v = bodies[q[1]].linvel();
                     release(q[0], { x: v.x * 0.4, y: v.y * 0.4 + 0.5, z: v.z * 0.4 }, 5);
                 });
             });
             if (time >= checkAt) {
                 checkAt = Infinity;
-                C.falling(s, standing).forEach(function (q) {
+                const fell = C.falling(s, standing, tops);
+                fell.forEach(function (q) {
                     // down, and a little out from the middle of the figure and the way it topples, so that a wall comes apart as it goes
                     const g = s.groups[s.of[q.i]], p = s.boxes[q.i], ox = p.cx - g.cx, oz = p.cz - g.cz, r = Math.hypot(ox, oz) || 1, up = p.cy / (g.top || 1);
                     out.fell++; out.group = s.of[q.i];
@@ -169,6 +172,7 @@
                     }
                     release(q.i, { x: ox / r * 0.8 + q.tx * 2.5 * up + (rnd() - 0.5) * 1.6, y: -0.5, z: oz / r * 0.8 + q.tz * 2.5 * up + (rnd() - 0.5) * 1.6 }, 2.5);
                 });
+                tops.fill(0);   // (what is left holds: the rules have just said so)
             }
             moved = 0;
             for (let i = 0; i < s.n; i++) {
@@ -206,7 +210,7 @@
             let n = 0;
             held.forEach(function (h, i) { if (h) todo.push(i); });
             while (todo.length) s.links[todo.pop()].forEach(function (j) { if (home[j] && !held[j]) { held[j] = true; todo.push(j); } });
-            held.forEach(function (h, i) { if (h && !standing[i]) { standing[i] = true; bodies[i].setBodyType(R.RigidBodyType.Fixed, false); n++; } });
+            held.forEach(function (h, i) { if (h && !standing[i]) { standing[i] = true; tops[s.unit[i]] = s.layers; bodies[i].setBodyType(R.RigidBodyType.Fixed, false); n++; } });
             return n;
         };
         api.standing = function () { return standing; };

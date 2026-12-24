@@ -25,12 +25,13 @@
                   b2: { name: 'Skroten', intro: 'Skrota taxibilarna: {n} klossar ska bort. Akta guldpokalen mellan dem.' },
                   b3: { name: 'Bron', intro: 'Två diamanter ligger på bron. Slå undan pelarna, så rasar den.' },
                   b4: { name: 'Tornen', intro: 'Fäll de tre tornen, så krossas diamanterna i fallet. Se upp så att inget torn tar pokalen med sig.' },
-                  b5: { name: 'Gatan', intro: 'Riv huset, fäll trädet och skrota bilen. En diamant följer med var och en.' }
+                  b5: { name: 'Gatan', intro: 'Riv huset, fäll trädet och skrota bilen. En diamant följer med var och en.' },
+                  b6: { name: 'Skyline', intro: 'Fäll skyskrapan, 51 meter hög, med diamanten på toppen. Den tål flera träffar. Gjord för långa slag.' }
               },
               rules: ['⭐ Klara målet på {balls} slag', '⭐ Klara det på högst {par} slag', '⭐ Pokalen står kvar'], stars: '{n} av 3 stjärnor',
               gem: 'Diamant! 💎 {n} av {m}', gems: 'Alla diamanter! 💎', smashed: 'Målet är nått! 💥', cupGone: 'Oj! Pokalen föll 💔', again: '🔄 Börja om', shotOf: 'slag {n} av {m}',
               won: 'Klarat!', lost: 'Inte riktigt!', lostSub: 'Bollarna är slut. Försök igen!', best: 'Bäst här: {s}',
-              falls: { bridge: 'Bron rasar!', tower: 'Tornet faller!' }, hard: 'Diamanten håller! Krossa det den står på', goalGems: 'Alla diamanter', goalSmash: 'Krossa {n} klossar', goalPar: 'Högst {n} slag', goalCup: 'Pokalen står kvar', shots: '{n} slag', next: 'Nästa bana ▶',
+              falls: { bridge: 'Bron rasar!', tower: 'Tornet faller!', sky: 'Skyskrapan faller!', block: 'Huset rasar!' }, hard: 'Diamanten håller! Krossa det den står på', goalGems: 'Alla diamanter', goalSmash: 'Krossa {n} klossar', goalPar: 'Högst {n} slag', goalCup: 'Pokalen står kvar', shots: '{n} slag', next: 'Nästa bana ▶',
               figure: {
                   house: { pick: '🏠 Hus', name: 'Huset', intro: 'Slå sönder huset. Ju hårdare du slår, desto mer flyger. Träffar du lågt på en vägg kan allt rasa.', down: 'Huset är nere på {n} slag! 🎉', down1: 'Huset är nere på ett slag! 🤯', fall: 'Det rasar!', gone: 'Huset är nere!' },
                   tree: { pick: '🌳 Träd', name: 'Trädet', intro: 'Fäll äppelträdet. Träffar du kronan flyger löven. Träffar du stammen välter hela trädet.', down: 'Trädet är nere på {n} slag! 🎉', down1: 'Trädet är nere på ett slag! 🤯', fall: 'Trädet faller!', gone: 'Trädet är fällt!' },
@@ -47,12 +48,13 @@
                   b2: { name: 'The scrapyard', intro: 'Scrap the taxis: {n} bricks have to go. Mind the golden cup between them.' },
                   b3: { name: 'The bridge', intro: 'Two diamonds lie on the bridge. Knock the pillars away, and it comes down.' },
                   b4: { name: 'The towers', intro: 'Fell the three towers, and the diamonds break in the fall. Mind that no tower takes the cup along.' },
-                  b5: { name: 'The street', intro: 'Knock the house down, fell the tree and scrap the car. A diamond comes along with each.' }
+                  b5: { name: 'The street', intro: 'Knock the house down, fell the tree and scrap the car. A diamond comes along with each.' },
+                  b6: { name: 'Skyline', intro: 'Fell the skyscraper, 51 metres tall, with the diamond on its top. It stands several hits. Made for long shots.' }
               },
               rules: ['⭐ Reach the goal in {balls} shots', '⭐ Reach it in {par} at most', '⭐ The cup still stands'], stars: '{n} of 3 stars',
               gem: 'Diamond! 💎 {n} of {m}', gems: 'All the diamonds! 💎', smashed: 'Goal reached! 💥', cupGone: 'Oh no! The cup fell 💔', again: '🔄 Start over', shotOf: 'shot {n} of {m}',
               won: 'Cleared!', lost: 'Not quite!', lostSub: 'Out of balls. Try again!', best: 'Best here: {s}',
-              falls: { bridge: 'The bridge comes down!', tower: 'The tower falls!' }, hard: 'The diamond holds! Smash what it stands on', goalGems: 'All the diamonds', goalSmash: 'Smash {n} bricks', goalPar: '{n} shots at most', goalCup: 'The cup still stands', shots: '{n} shots', next: 'Next level ▶',
+              falls: { bridge: 'The bridge comes down!', tower: 'The tower falls!', sky: 'The skyscraper falls!', block: 'The house comes down!' }, hard: 'The diamond holds! Smash what it stands on', goalGems: 'All the diamonds', goalSmash: 'Smash {n} bricks', goalPar: '{n} shots at most', goalCup: 'The cup still stands', shots: '{n} shots', next: 'Next level ▶',
               figure: {
                   house: { pick: '🏠 House', name: 'The house', intro: 'Knock the house down. The harder you hit, the more flies. Hit a wall low and all of it may fall.', down: 'The house is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'It\'s coming down!', gone: 'The house is down!' },
                   tree: { pick: '🌳 Tree', name: 'The tree', intro: 'Fell the apple tree. Hit the crown and the leaves fly. Hit the trunk and the whole tree goes over.', down: 'The tree is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'Timber!', gone: 'The tree is down!' },
@@ -331,7 +333,7 @@
     // the aim: the middle of the figure, or on a level the next thing to break
     function aim() {
         const t = state.course && V.target(state.course, structure, sim.standing());
-        if (!t || state.goal.done) S.aimAt(tee, C.LEVELS[state.level], 0); else aimTo(t);
+        if (!t || state.goal.done) S.aimAt(tee, V.along(state.course, state.level), 0); else aimTo(t);
     }
     // At a point in the scene (local metres). The ball is on its way down when it gets there, so the aim lies behind it, the more the higher it is and the
     // shorter the shot (measured with the game's own clubs: a wedge comes down flatter from 25 m than an iron from 120)
@@ -357,7 +359,7 @@
     // which way a miss went, and how far from the house's walls (on a level: from where a ball that hits the next target would have come down) it landed
     function missed(out) {
         const t = L().miss, f = S.frame(tee, out.landX, out.landZ), goal = state.course && V.target(state.course, structure, sim.standing());
-        const to = goal ? aimPoint(goal) : { along: C.LEVELS[state.level], across: 0 }, da = f.along - to.along, dc = f.across - to.across, half = function (a) { return goal ? 1.5 : (structure.max[a] - structure.min[a]) / 2; };
+        const to = goal ? aimPoint(goal) : { along: V.along(state.course, state.level), across: 0 }, da = f.along - to.along, dc = f.across - to.across, half = function (a) { return goal ? 1.5 : (structure.max[a] - structure.min[a]) / 2; };
         const pa = Math.max(0, Math.abs(da) - half(2)), pc = Math.max(0, Math.abs(dc) - half(0));
         if (Math.max(pa, pc) < 1) return t.near;
         return pa >= pc ? fill(da < 0 ? t.short : t.long, { d: S.dist(pa) }) : fill(dc < 0 ? t.left : t.right, { d: S.dist(pc) });
@@ -401,7 +403,7 @@
         const c = state.course, r = state.result, t = L(), from = state.level, next = r.goal ? V.next(c.key) : null, best = bestStars(c.key, from);
         const row = function (ok, name, value) { return { color: ok ? '#fde047' : '#94a3b8', name: (ok ? '⭐ ' : '☆ ') + name, value: value }; };
         leave(); S.hideBar(); S.aimButton(null);
-        S.resultCard({ title: starText(r.stars) + ' ' + (r.goal ? t.won : t.lost), sub: V.KEYS.indexOf(c.key) + 1 + '. ' + t.course[c.key].name + ' · ' + S.dist(C.LEVELS[from]) + ' · ' + (r.goal ? fill(t.best, { s: starText(best) }) : t.lostSub),
+        S.resultCard({ title: starText(r.stars) + ' ' + (r.goal ? t.won : t.lost), sub: V.KEYS.indexOf(c.key) + 1 + '. ' + t.course[c.key].name + ' · ' + S.dist(V.along(c, from)) + ' · ' + (r.goal ? fill(t.best, { s: starText(best) }) : t.lostSub),
             rows: [
                 row(r.goal, c.smash ? fill(t.goalSmash, { n: c.smash.n }) : t.goalGems, c.smash ? Math.min(state.goal.smashed, c.smash.n) + '/' + c.smash.n : state.goal.taken + '/' + state.goal.gems),
                 row(r.par, fill(t.goalPar, { n: state.rules.par }), fill(t.shots, { n: state.shots })),
@@ -491,7 +493,7 @@
         if (shot.next > 0) cam.turn += dt * 0.07;
         // in front of what is hit, towards the tee and a little to the side, farther away on a tall narrow screen so that all of it is seen
         const back = Math.atan2(tee.x - cam.x, tee.z - cam.z) + 0.5 + cam.turn, d = cam.d * Math.min(1.9, Math.max(1, 1.25 / camera.aspect)), x = cam.x + Math.sin(back) * d, z = cam.z + Math.cos(back) * d;
-        const y = Math.max(S.groundY(x, z, at.y) + 1.5, at.y + 4.6 + d * 0.08), look = new THREE.Vector3(cam.x, at.y + cam.y, cam.z);
+        const y = Math.max(S.groundY(x, z, at.y) + 1.5, at.y + 4.6 + d * 0.08 + cam.up), look = new THREE.Vector3(cam.x, at.y + cam.y, cam.z);
         const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
         const was = camera.position.clone().addScaledVector(dir, camera.position.distanceTo(look));
         camera.position.lerp(new THREE.Vector3(x, y, z), k);
@@ -504,7 +506,8 @@
         const hit = structure.groups.filter(function (g, k) { return shot.hits.some(function (h) { return h.loose.some(function (q) { return structure.of[q.i] === k; }); }); }), n = hit.length;
         const m = hit.reduce(function (a, g) { return { x: a.x + g.cx / n, z: a.z + g.cz / n, y: a.y + g.top * g.look / n }; }, { x: 0, y: 0, z: 0 }), p = toScene({ x: m.x, y: 0, z: m.z });
         const wide = hit.reduce(function (a, g) { return Math.max(a, Math.hypot(g.cx - m.x, g.cz - m.z)); }, 0);
-        return { x: p.x, z: p.z, y: m.y, d: structure.groups.length > 1 ? 21 + wide * 0.6 : hit[0].id === 'car' ? 13 : 17.5 };   // (a street: its neighbours in the picture too)
+        const top = hit.reduce(function (a, g) { return Math.max(a, g.top); }, 0), tall = Math.max(0, top - 12);   // a skyscraper: from so far away that all of it is seen, and over the roofs in front of it
+        return { x: p.x, z: p.z, y: m.y, up: tall * 0.45, d: Math.max(top * 0.95, structure.groups.length > 1 ? 21 + wide * 0.6 : hit[0].id === 'car' ? 13 : 17.5) };   // (a street: its neighbours in the picture too)
     }
     // the camera goes home: the range's own takes over from where it is
     function leave() { if (cam) leftAt = performance.now(); cam = null; if (shot) shot.left = true; }
@@ -533,7 +536,7 @@
                     return { key: c.key, label: c.icon, sub: starText(n), say: i + 1 + '. ' + L().course[c.key].name + ', ' + fill(L().stars, { n: n }) };
                 }) }, { label: L().pick, on: figure, set: set, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }];
             }, solo: true, shared: true, sharedLabel: t.dist, onStart: start,
-            levels: C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(C.LEVELS[k]) }; }) });
+            levels: function () { return C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(V.along(V.get(figure), k)) }; }); } });
     }
     function bar() {
         if (!api.active()) { S.hideBar(); S.aimButton(null); return; }
@@ -566,7 +569,7 @@
             tee = S.tee();
             if (!tee) return;
             clear();
-            const course = V.get(figure), a = C.LEVELS[setup.levels[0]];
+            const course = V.get(figure), a = V.along(course, setup.levels[0]);
             if (!house || house.id !== figure) { house = course ? course.build() : C.FIGURES[figure](); structure = C.structure(house); }
             const w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
             at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + (course ? house.yaw : YAW) };

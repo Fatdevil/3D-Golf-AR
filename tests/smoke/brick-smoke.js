@@ -104,7 +104,7 @@ function serve() {
       const first = document.querySelector('#mg-card [data-pick].sel').dataset.pick, lines = document.querySelector('#mg-card .mg-lines').textContent; document.querySelector('#mg-card [data-pick="house"]').click(); const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
       return { n: document.querySelectorAll('#mg-card [data-pick]').length, first: first, lines: lines, a: a, b: b, c: read() };
     });
-    check('startkortet: fem banor med vad stjärnorna är för, och hus, träd, bil eller gatan fritt; texten följer valet', picks.n === 9 && picks.first === 'b1' && /slag.*Pokalen/.test(picks.lines) && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    check('startkortet: sex banor med vad stjärnorna är för, och hus, träd, bil eller gatan fritt; texten följer valet', picks.n === 10 && picks.first === 'b1' && /slag.*Pokalen/.test(picks.lines) && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
     // a free round's dice come from its id, which has the time in it: ids of the test's own, or one house in ten is down at the first shot
     await page.evaluate(function () { let n = 0; window.MiniGameShell.newId = function (prefix) { return prefix + 'test' + (++n); }; });
     await tap(page, '#mg-card [data-level="middle"]');
@@ -219,14 +219,14 @@ function serve() {
     }
     if (part !== '1') {
       // every level from near, low balls at where the game aims, till it is over: each figure falls and has its words
-      for (const key of ['b1', 'b2', 'b3', 'b4', 'b5']) {
+      for (const key of ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']) {
         await page.evaluate(function (key) {
           window.__adv(4); document.querySelector('#mg-bar .mg-quit').click();
           document.querySelector('#mg-card [data-level="near"]').click(); document.querySelector('#mg-card [data-pick="' + key + '"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3);
         }, key);
         let l = null;
         for (let k = 0; k < 10 && !(l && l.s.over); k++) {
-          await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+          await fire(key === 'b6' ? { ballSpeedMph: 150, launchAngleDeg: 9 } : { ballSpeedMph: 110, launchAngleDeg: 3 });
           l = await until(function (q) { return q.s.over || (!q.fly && !q.s.camera && q.s.moving < 5 && q.swing !== 'none'); }, 8);
         }
         const st = l.s, won = st.goal.done;

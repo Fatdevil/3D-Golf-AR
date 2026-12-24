@@ -18,9 +18,27 @@ function straight(s, standing, t, speed, seed, reach) {
 }
 
 console.log('\n1. Banorna');
-check('fem banor, var och en går att bygga och står av sig själv', scenes.length === 5 && scenes.every(q => C.falling(q.s, all(q.s)).length === 0));
+check('sex banor, var och en går att bygga och står av sig själv', scenes.length === 6 && scenes.every(q => C.falling(q.s, all(q.s)).length === 0));
 check('varje bana har ett mål och en guldpokal', scenes.every(q => q.m.bricks.filter(b => b.keep).length === 1 && (q.level.smash ? q.level.smash.n < q.m.bricks.filter(b => q.m.groups[b.group].id === q.level.smash.id).length : q.m.bricks.some(b => b.gem))));
 check('par är färre än antalet bollar, och fler längre bort', scenes.every(q => C.LEVEL_KEYS.map(k => L.rules(q.level, k)).every((r, i, a) => r.par < r.balls && (!i || r.balls >= a[i - 1].balls && r.par >= a[i - 1].par))));
+
+const sky = scenes[5];
+check('Skyline: en skyskrapa på drygt 50 m, med egna avstånd för fulla slag', sky.level.key === 'b6' && Math.abs(sky.s.groups[0].top - 52) < 3 && L.along(sky.level, 'full') === 180 && L.along(scenes[0].level, 'full') === C.LEVELS.full && L.along(null, 'near') === C.LEVELS.near);
+check('varje hus i en scen räknas för sig', sky.s.units.length === sky.s.groups.length && sky.s.units.reduce((a, u) => a + u.bricks.length, 0) === sky.s.n);
+{
+  // hole after hole anywhere in a scene: looking only at what a hole can have changed finds the same bricks as looking at it all
+  const same = scenes.every((q, k) => { const dice = C.random(k + 1); return [1, 2, 3, 4, 5, 6].every(() => {
+    const u = all(q.s);
+    return [1, 2, 3, 4].every(() => {
+      const tops = q.s.units.map(() => 0), c = q.s.boxes[Math.floor(dice() * q.s.n)], r = 0.6 + 2 * dice();
+      q.s.boxes.forEach((b, i) => { if (u[i] && Math.hypot(b.cx - c.cx, b.cy - c.cy, b.cz - c.cz) < r) { u[i] = false; tops[q.s.unit[i]] = Math.max(tops[q.s.unit[i]], q.m.bricks[i].y + q.m.bricks[i].h); } });
+      const part = C.falling(q.s, u, tops), whole = C.falling(q.s, u), ids = (l) => l.map(x => x.i).sort((a, b) => a - b).join();
+      part.forEach(x => { u[x.i] = false; });
+      return ids(part) === ids(whole);
+    });
+  }); });
+  check('den snabba raskollen hittar samma klossar som den fulla', same);
+}
 
 console.log('\n2. Målet och stjärnorna');
 const v = scenes[0], up = all(v.s), gem = v.m.bricks.findIndex(b => b.gem), cup = v.m.bricks.findIndex(b => b.keep), rules = L.rules(v.level, 'near');
@@ -28,7 +46,7 @@ const st = (g, c) => { const u = up.slice(); u[gem] = !g; u[cup] = c; return L.s
 check('tre stjärnor: målet, inom par, och pokalen står', L.result(rules, st(true, true), rules.par).stars === 3 && L.result(rules, st(true, true), rules.par + 1).stars === 2 && L.result(rules, st(true, false), rules.par + 1).stars === 1);
 check('utan målet: inga stjärnor, även om pokalen står', L.result(rules, st(false, true), 1).stars === 0);
 check('banan är slut när målet är nått eller bollarna är slut', L.over(rules, st(true, true), 1) && L.over(rules, st(false, true), rules.balls) && !L.over(rules, st(false, true), rules.balls - 1));
-check('siktet är lågt på byggnaden, inte på diamanten', scenes.every(q => { const t = L.target(q.level, q.s, all(q.s)); return t.y < 2.7 && q.s.groups[t.group].id !== 'cup'; }));
+check('siktet är lågt på byggnaden (på skyskrapan strax över stenfoten), inte på diamanten', scenes.every(q => { const t = L.target(q.level, q.s, all(q.s)); return t.y < 2.7 + q.s.groups[t.group].aim && q.s.groups[t.group].id !== 'cup'; }));
 
 (async function () {
   const R = await B.rapier();
@@ -61,6 +79,12 @@ check('siktet är lågt på byggnaden, inte på diamanten', scenes.every(q => { 
   };
   const base = run(60);
   check('på en skärm med 24, 60 och 144 bilder i sekunden, och när resten räknas ut på en gång', /0/.test(base) && !/false/.test(base) && [run(144), run(24), run(60, true)].every(x => x === base));
+
+  {
+    // Skyline is made for several good hits: a hard ball straight into the tower takes it at once now and then, not as a rule
+    let once = 0; for (let k = 0; k < 6; k++) { const sim = Sim.create(R, sky.s, {}), g = sky.s.groups[0], x = g.cx + (k - 2.5) * 0.9; sim.seed(k); sim.shoot(straight(sky.s, sim.standing(), { x: x, y: 8 + 2 * k, z: g.cz }, 60, k, L.rules(sky.level, 'middle').reach)); sim.finish(); if (L.status(sky.level, sky.s, sim.standing()).done) once++; sim.free(); }
+    check('Skyline: ett enda hårt slag fäller för det mesta inte skyskrapan', once <= 1, once);
+  }
 
   console.log('\n5. Roboten');
   // a good golfer clears every level from near and from middle in one of two rounds

@@ -270,7 +270,7 @@
         // a level each, or (o.shared: one field for everyone) one level for the round under o.sharedLabel
         for (let i = 0; i < (o.shared ? 1 : setup.count); i++) {
             h += (many && !o.shared ? '<div class="mg-who">' + field(i) + '</div>' : '<div class="mg-lbl">' + e(o.shared ? o.sharedLabel : t.level) + '</div>') + '<div class="mg-row">';
-            o.levels.forEach(function (l) {
+            (typeof o.levels === 'function' ? o.levels() : o.levels).forEach(function (l) {   // (a function: they follow the game's own choice)
                 h += '<button data-p="' + i + '" data-level="' + l.key + '" class="' + (setup.levels[i] === l.key ? 'sel' : '') + '">' + e(l.label) + '<small>' + e(l.sub) + '</small></button>';
             });
             h += '</div>';

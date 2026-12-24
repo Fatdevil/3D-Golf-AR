@@ -192,33 +192,42 @@
         s.of = model.bricks.map(function (b) { return b.group || 0; });
         s.groups = (model.groups || [model]).map(function (m, k) {
             const q = boxes.filter(function (b, i) { return s.of[i] === k; }), lo = function (a) { return Math.min.apply(null, q.map(function (b) { return b['c' + a] - b['h' + a]; })); }, hi = function (a) { return Math.max.apply(null, q.map(function (b) { return b['c' + a] + b['h' + a]; })); };
-            return { id: m.id, n: q.length, load: 0, cx: (lo('x') + hi('x')) / 2, cz: (lo('z') + hi('z')) / 2, top: hi('y'), margin: m.margin || LOAD_MARGIN, lean: m.lean || 0, brake: m.brake || 0, topples: m.topples || 0, kick: m.kick || 1, give: m.give || 1, look: m.look || 0.33 };
+            return { id: m.id, n: q.length, load: 0, cx: (lo('x') + hi('x')) / 2, cz: (lo('z') + hi('z')) / 2, top: hi('y'), margin: m.margin || LOAD_MARGIN, lean: m.lean || 0, brake: m.brake || 0, topples: m.topples || 0, firm: m.firm || 1, aim: m.aim || 0, kick: m.kick || 1, give: m.give || 1, look: m.look || 0.33 };
         });
+        // what stands by itself: a unit for each figure (all of it one, should one figure stand on another): { bricks, layers, over: the joints that carry something
+        // over each layer }; unit: which one each brick is in. work: marks for the ways through the links
+        const one = joints.some(function (q) { return s.of[q.lo] !== s.of[q.hi]; });
+        s.unit = s.of.map(function (k) { return one ? 0 : k; });
+        s.units = (one ? [0] : s.groups).map(function () { return { bricks: [], layers: 0, over: [] }; });
+        s.work = { stamp: 0, seen: new Int32Array(n), part: new Int32Array(n) };
+        model.bricks.forEach(function (b, i) { const u = s.units[s.unit[i]]; u.bricks.push(i); u.layers = Math.max(u.layers, b.y + b.h); });
+        joints.forEach(function (q) { const over = s.units[s.unit[q.lo]].over; for (let y = model.bricks[q.lo].y + 1; y <= q.y; y++) (over[y] = over[y] || []).push(q); });
         const all = new Array(n).fill(true);
-        for (let y = 1; y < layers; y++) above(s, all, y).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.studs) g.load = Math.max(g.load, p.weight / p.studs); });
+        s.units.forEach(function (u) { for (let y = 1; y < u.layers; y++) above(s, all, y, u).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.studs) g.load = Math.max(g.load, p.weight / p.studs); }); });
         s.groups.forEach(function (g) { g.load *= g.margin; });
         return s;
     }
 
     // The parts of the building above the joint at layer y that hang together (a brick that passes y belongs below it), each with its
-    // weight (studs), its centre of mass (stud grid), the studs it stands on there and their corners
-    function above(s, standing, y) {
-        const B = s.model.bricks, seen = new Array(s.n).fill(false), part = new Array(s.n).fill(-1), out = [];
-        for (let i = 0; i < s.n; i++) {
-            if (!standing[i] || seen[i] || B[i].y < y) continue;
+    // weight (studs), its centre of mass (stud grid), the studs it stands on there and their corners. u: the unit looked at (structure)
+    function above(s, standing, y, u) {
+        const B = s.model.bricks, W = s.work, seen = ++W.stamp, out = [];   // (W.seen, W.part: which part each brick is in, for this call only)
+        u.bricks.forEach(function (i) {
+            if (!standing[i] || W.seen[i] === seen || B[i].y < y) return;
             const p = { bricks: [], weight: 0, x: 0, z: 0, studs: 0, corners: [] }, todo = [i];
-            seen[i] = true;
+            W.seen[i] = seen;
             while (todo.length) {
                 const k = todo.pop(), b = B[k], m = s.size[k];
-                part[k] = out.length; p.bricks.push(k); p.weight += m; p.x += m * (b.x + b.w / 2); p.z += m * (b.z + b.d / 2);
-                s.links[k].forEach(function (j) { if (standing[j] && !seen[j] && B[j].y >= y) { seen[j] = true; todo.push(j); } });
+                W.part[k] = out.length; p.bricks.push(k); p.weight += m; p.x += m * (b.x + b.w / 2); p.z += m * (b.z + b.d / 2);
+                s.links[k].forEach(function (j) { if (standing[j] && W.seen[j] !== seen && B[j].y >= y) { W.seen[j] = seen; todo.push(j); } });
             }
             p.x /= p.weight; p.z /= p.weight;
             out.push(p);
-        }
-        s.joints.forEach(function (q) {
-            if (part[q.hi] < 0 || !standing[q.lo] || B[q.lo].y >= y) return;
-            const p = out[part[q.hi]];
+        });
+        // (only what passes y or ends there can carry anything over it)
+        (u.over[y] || []).forEach(function (q) {
+            if (W.seen[q.hi] !== seen || !standing[q.lo]) return;
+            const p = out[W.part[q.hi]];
             p.studs += q.cells.length;
             q.cells.forEach(function (c) { p.corners.push([c[0], c[1]], [c[0] + 1, c[1]], [c[0], c[1] + 1], [c[0] + 1, c[1] + 1]); });
         });
@@ -235,36 +244,39 @@
     }
 
     // The bricks still standing that do not hold any longer: [{ i, tx, tz }] with the way each part topples (a unit vector in the building's
-    // plan, 0 when it comes straight down). standing is not changed.
-    function falling(s, standing) {
-        const up = standing.slice(), out = [], B = s.model.bricks;
-        const drop = function (list, tx, tz) { list.forEach(function (i) { if (up[i]) { up[i] = false; out.push({ i: i, tx: tx, tz: tz }); } }); };
-        for (let again = true; again;) {
-            again = false;
-            // no way down to the ground
-            const held = new Array(s.n).fill(false), todo = [];
-            for (let i = 0; i < s.n; i++) if (up[i] && B[i].y === 0) { held[i] = true; todo.push(i); }
-            while (todo.length) s.links[todo.pop()].forEach(function (j) { if (up[j] && !held[j]) { held[j] = true; todo.push(j); } });
-            const loose = [];
-            for (let i = 0; i < s.n; i++) if (up[i] && !held[i]) loose.push(i);
-            drop(loose, 0, 0);
-            // too little to stand on, or standing beside it: from the bottom up, and all over again after each fall
-            for (let y = 1; y < s.layers && !again; y++) {
-                above(s, up, y).forEach(function (p) {
-                    // (a part held from the side only, such as a brick hanging down from one above, has nothing under it at this layer: the way to the ground above decides)
-                    if (!p.studs) return;
-                    const g = s.groups[s.of[p.bricks[0]]];
-                    let mx = 0, mz = 0;
-                    p.corners.forEach(function (c) { mx += c[0] / p.corners.length; mz += c[1] / p.corners.length; });
-                    // (lean: so many studs further out than its support a tough figure may lean before it goes over)
-                    const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - g.lean / len) : 0;
-                    const topples = !inHull(p.corners, mx + dx * in1, mz + dz * in1);
-                    if (!topples && p.weight / p.studs <= g.load) return;
-                    drop(p.bricks, len > 0.5 ? dx / len : 0, len > 0.5 ? dz / len : 0);
-                    again = true;
-                });
+    // plan, 0 when it comes straight down). standing is not changed. Each unit (a building that touches no other) is looked at by itself.
+    // tops: for each unit the highest layer where a brick has gone since the last time (0: none, it still holds and is not looked at): higher up than that
+    // nothing has changed. Without it all is looked at. A whole block of buildings took 0.3 s, and one low hit in it takes a few ms
+    function falling(s, standing, tops) {
+        const up = standing.slice(), out = [], B = s.model.bricks, W = s.work;
+        s.units.forEach(function (u, n) {
+            let top = tops ? tops[n] : u.layers;
+            const drop = function (list, tx, tz) { list.forEach(function (i) { if (up[i]) { up[i] = false; top = Math.max(top, B[i].y + B[i].h); out.push({ i: i, tx: tx, tz: tz }); } }); };
+            for (let again = top > 0; again;) {
+                again = false;
+                // no way down to the ground
+                const held = ++W.stamp, todo = [];
+                u.bricks.forEach(function (i) { if (up[i] && B[i].y === 0) { W.seen[i] = held; todo.push(i); } });
+                while (todo.length) s.links[todo.pop()].forEach(function (j) { if (up[j] && W.seen[j] !== held) { W.seen[j] = held; todo.push(j); } });
+                drop(u.bricks.filter(function (i) { return up[i] && W.seen[i] !== held; }), 0, 0);
+                // too little to stand on, or standing beside it: from the bottom up, and all over again after each fall
+                for (let y = 1; y < u.layers && y <= top && !again; y++) {
+                    above(s, up, y, u).forEach(function (p) {
+                        // (a part held from the side only, such as a brick hanging down from one above, has nothing under it at this layer: the way to the ground above decides)
+                        if (!p.studs) return;
+                        const g = s.groups[s.of[p.bricks[0]]];
+                        let mx = 0, mz = 0;
+                        p.corners.forEach(function (c) { mx += c[0] / p.corners.length; mz += c[1] / p.corners.length; });
+                        // (lean: so many studs further out than its support a tough figure may lean before it goes over)
+                        const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - g.lean / len) : 0;
+                        const topples = !inHull(p.corners, mx + dx * in1, mz + dz * in1);
+                        if (!topples && p.weight / p.studs <= g.load) return;
+                        drop(p.bricks, len > 0.5 ? dx / len : 0, len > 0.5 ? dz / len : 0);
+                        again = true;
+                    });
+                }
             }
-        }
+        });
         return out;
     }
 
@@ -302,13 +314,13 @@
     function radius(p) { return Math.min(4, 0.95 + 0.034 * p); }
 
     // The bricks a hit knocks loose: [{ i, v: { x, y, z } }], the hit one always. at: where, dir: the way the ball went (unit vector), rnd: 0..1,
-    // reach: { times, most } so many times as far round the hit as usual, and at most so many metres (a level: a child's ball does more, a driver less). A figure's give: the share of it that reaches its bricks (stone)
+    // reach: { times, most } so many times as far round the hit as usual, and at most so many metres (a level: a child's ball does more, a driver less). A figure's give: the share of it that reaches its bricks (stone), and a brick's own (tough)
     function blast(s, standing, hit, dir, p, rnd, reach) {
         const all = reach ? Math.min(reach.most, radius(p) * reach.times) : radius(p), out = [], random = rnd || Math.random;
         for (let i = 0; i < s.n; i++) {
             if (!standing[i]) continue;
             if (s.model.bricks[i].hard) continue;   // (a diamond and what carries it: only the fall of the building takes them)
-            const R = all * s.groups[s.of[i]].give, q = s.boxes[i], dx = Math.max(0, Math.abs(hit.at.x - q.cx) - q.hx), dy = Math.max(0, Math.abs(hit.at.y - q.cy) - q.hy), dz = Math.max(0, Math.abs(hit.at.z - q.cz) - q.hz);
+            const R = all * s.groups[s.of[i]].give * (s.model.bricks[i].tough || 1), q = s.boxes[i], dx = Math.max(0, Math.abs(hit.at.x - q.cx) - q.hx), dy = Math.max(0, Math.abs(hit.at.y - q.cy) - q.hy), dz = Math.max(0, Math.abs(hit.at.z - q.cz) - q.hz);
             const dist = Math.hypot(dx, dy, dz);
             if (i !== hit.i && dist > R) continue;
             // onward with the ball, out from the hit and up; the nearest fastest, a big brick slower than a small one. Of a ball's way down only a

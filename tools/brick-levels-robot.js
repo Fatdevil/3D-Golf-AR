@@ -5,7 +5,8 @@
 //  node tools/brick-levels-robot.js [--level b1] [--from near,middle] [--rounds 12]
 //
 //  Its players: kid (soft and scattered), club (an ordinary golfer), good (a low handicap), all three with a high ball down on the
-//  front of the next building, and hammer, who hits every ball as hard as it can, low and straight at the same place. Run it after every change of a scene, balls or par; tests/test_brick_levels.js keeps a small part of it.
+//  front of the next building, and hammer, who hits every ball as hard as it can, low and straight at the same place. On a level for full shots also driver:
+//  as hard, on a drive's usual way through the air. Run it after every change of a scene, balls or par; tests/test_brick_levels.js keeps a small part of it.
 // ================================================================
 const path = require('path'), url = require('url');
 global.window = global.window || { performance: performance,   // (Rapier asks a window for its clock, and stops without one)
@@ -47,20 +48,21 @@ function straightAt(d, h, mph) {
 }
 const PLAYERS = {
   kid: { side: 4, long: 0.09, top: 62, high: true }, club: { side: 2.6, long: 0.06, top: 150, high: true }, good: { side: 1.4, long: 0.035, top: 165, high: true },
-  hammer: { side: 2.6, long: 0.06, top: 150, high: false }
+  hammer: { side: 2.6, long: 0.06, top: 150, high: false },
+  driver: { side: 2.6, long: 0.06, top: 150, high: false, launch: 9 }   // an ordinary full drive, into the middle of a skyscraper (a level with distances of its own)
 };
 function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r()); }
 
 // one round of a level from a distance: { stars, shots, goal, cup }
 function play(R, level, from, who, seed) {
-  const along = C.LEVELS[from], rules = L.rules(level, from);
+  const along = L.along(level, from), rules = L.rules(level, from);
   const m = level.build(), s = C.structure(m), sim = Sim.create(R, s, {}), dice = C.random(seed), P = PLAYERS[who], rot = m.yaw, co = Math.cos(rot), si = Math.sin(rot);
   const local = function (x, f, z) { const dz = f - along; return { x: x * co - dz * si, y: z, z: x * si + dz * co }; };   // the range (across, forward, up) to the scene's metres
   let shots = 0, st = L.status(level, s, sim.standing());
   while (!L.over(rules, st, shots)) {
     const t = L.target(level, s, sim.standing()), tx = t.x * co + t.z * si, tf = along - t.x * si + t.z * co, d = Math.hypot(tx, tf);
     // a high ball down on it (a lower one at a car); the hammer: all it has, low into what it stands on
-    const spin = 5500, launch = P.high ? (level.smash ? 18 : d > 90 ? 22 : 30) : straightAt(d, Math.min(t.y, 2), P.top), want = P.high ? solve(d, t.y, launch, spin) : P.top;
+    const spin = 5500, launch = P.launch ? P.launch : P.high ? (level.smash ? 18 : d > 90 ? 22 : 30) : straightAt(d, Math.min(t.y, 2), P.top), want = P.high ? solve(d, t.y, launch, spin) : P.top;
     const cfg = { ballSpeedMph: Math.min(P.top, want) * (1 + P.long * 0.6 * gauss(dice)), launchAngleDeg: launch * (1 + 0.05 * gauss(dice)), totalSpinRpm: P.high ? spin : 3000, azimDeg: Math.atan2(tx, tf) * 180 / Math.PI + P.side * gauss(dice) };
     sim.seed(C.hash(level.key + seed, shots));
     const f = C.flight(s, sim.standing(), cfg.ballSpeedMph * 0.44704, C.random(C.hash(level.key + seed + 'ball', shots)), rules.reach);
@@ -87,7 +89,8 @@ if (require.main === module) (async function () {
   const R = await rapier(), rounds = Number(arg('rounds', 12)), pct = function (v) { return (Math.round(v * 100) + ' %').padStart(5); };
   for (const level of L.LEVELS.filter(function (l) { return !arg('level') || l.key === arg('level'); })) for (const from of arg('from', C.LEVEL_KEYS.join()).split(',')) {
     for (const who of Object.keys(PLAYERS)) {
-      if (who === 'kid' && C.LEVELS[from] > 60) continue;   // (further than a child's ball goes)
+      if (who === 'kid' && L.along(level, from) > 60) continue;   // (further than a child's ball goes)
+      if (PLAYERS[who].launch && !level.at) continue;
       const o = []; for (let k = 0; k < rounds; k++) o.push(play(R, level, from, who, C.hash(who, k)));
       const q = sum(o);
       console.log([level.key, from.padEnd(6), who.padEnd(6), 'cleared' + pct(q.goal), 'par' + pct(q.par), 'cup' + pct(q.cup), 'stars ' + q.stars.toFixed(1), 'shots ' + q.shots.toFixed(1)].join('  '));
