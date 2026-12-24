@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=109"></script>
+<script src="i18n.js?v=110"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -9051,6 +9051,12 @@
         }
         
         return { z: height, normal: normal, type: biomeType };
+    };
+    // Only the height (z) of the above, for the hole planner, which asks for it tens of thousands of times: no slope, no surface
+    window.localGroundHeight = function(x, z) {
+        if (!window.terrainBiomeData) return 0;
+        const h = window.getTerrainSurfaceHeight(x, z), w = window.waterSampleAt ? window.waterSampleAt(x, z) : null;
+        return WaterCore.isWaterAt(w, h) ? w.level : h;
     };
 
     const greenBeadsGroup = new THREE.Group();
@@ -20480,16 +20486,16 @@ window.triggerExplosion = function(x, y, z) {
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
-<script src="hole-generator.js?v=47"></script>
+<script src="hole-generator.js?v=49"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="osm-batch.js?v=4"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
+<script src="osm-batch.js?v=5"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
-<script src="blueprint.js?v=47"></script>
+<script src="blueprint.js?v=48"></script>
 <script src="backdrop.js?v=25"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>

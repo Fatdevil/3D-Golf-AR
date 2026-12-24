@@ -138,11 +138,49 @@
         S.treeCache[i] = { key: key, spots: spots };
         return spots;
     }
+    // ---- hole types (HoleGenerator.TYPES): what a hole is about -------------------------------------------------
+    // A type for a new hole: one no other hole on the plate has, planned or built; not: one more to stay clear of. null for a par without types
+    function dealType(par, me, not) {
+        const HG = root.HoleGenerator, all = HG.typesFor(par), used = {};
+        if (S) {
+            S.sketches.forEach(function (s) { if (s !== me && s.shape && s.shape.type) used[s.shape.type] = 1; });
+            Object.keys(S.pending || {}).forEach(function (k) { const p = S.pending[k]; if (p && p !== me && p.shape && p.shape.type) used[p.shape.type] = 1; });
+        }
+        (root.courseHoles || []).forEach(function (h) { if (h && h._bpType && !HG.holeIsEmpty(h)) used[h._bpType] = 1; });
+        const other = all.filter(function (t) { return t !== not; }), free = other.filter(function (t) { return !used[t]; }), from = free.length ? free : other;
+        return from.length ? from[Math.floor(Math.random() * from.length)] : null;
+    }
+    // The shape with another type, with the pond that belongs to it. pondAuto: the type asked for the pond, not the player
+    function withType(shape, type) {
+        const T = root.HoleGenerator.TYPES[type], to = Object.assign({}, shape, { keep: true, type: type || null });
+        if (to.pondAuto) { delete to.pond; delete to.pondAuto; }
+        if (T && T.pond && !to.pond) { to.pond = T.pond; to.pondAuto = true; }
+        return to;
+    }
+    const TYPE_NAMES = { SHORT3: 'Kort par 3', LONG3: 'Lång par 3', WIDE3: 'Bred green', DRIVE4: 'Kort par 4', ELBOW4: 'Skarp sväng', TREES4: 'Smalt mellan träden', MIDDLE4: 'Bunker mitt i', S5: 'S-kurvan', ARC5: 'Långa bågen', POND5: 'Dammen vid green' };
+    // What the hole is about, in words; '' when it is no longer that (another length, no trees on the course)
+    function typeName(shape) {
+        const HG = root.HoleGenerator;
+        if (!HG.typeHolds(shape) || (HG.TYPES[shape.type].trees && S && S.trees === 'NONE')) return '';
+        return tr('bp_type_' + shape.type, TYPE_NAMES[shape.type]);
+    }
+    // Another form where there was no room: the same type a few times, then one without a type (an ordinary hole asks for less)
+    function redraw(o, n) {
+        o.seed = Math.floor(Math.random() * 1e9);
+        if (n >= 2 && o.shape && o.shape.type) o.shape = withType(o.shape, null);
+        o.plan = root.HoleGenerator.planFor(o.par, o.seed, o.shape);
+    }
+    // The pond that belongs to the type has no room at the hole's spot: nobody asked for it, so it is just not there and the hole is an
+    // ordinary one. The plan keeps it: it is back when the hole or the ground gives it room again
+    function pondRests(i) {
+        const s = S.sketches[i];
+        return !!(s && s.shape && s.shape.pondAuto && s.ev && s.ev.ok && !pondsNow()[i]);
+    }
     function makeSketch(par) {
         const seed = Math.floor(Math.random() * 1e9);
         // shape: what the player asked for with the bend / length buttons (null = random), see HoleGenerator.buildPlan
         // keep: another bend or length leaves the rest of the hole as it is
-        const shape = { dogleg: null, len: null, keep: true };
+        const shape = withType({ dogleg: null, len: null, keep: true }, dealType(par));
         return { par: par, seed: seed, shape: shape, plan: root.HoleGenerator.planFor(par, seed, shape), origin: { x: 0, z: 0 }, heading: 0, ev: null };
     }
 
@@ -597,7 +635,7 @@
             b.disabled = !!S.busy;
         });
         S.dom.pondBtns.forEach(function (b) {
-            const on = (sh.pond || 'NONE') === b.dataset.pond;
+            const on = ((!pondRests(S.sel) && sh.pond) || 'NONE') === b.dataset.pond;
             b.style.borderColor = on ? '#38bdf8' : '#334155';
             b.style.background = on ? '#0c4a6e' : '#1e293b';
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -620,7 +658,7 @@
         else if (cutOff) detailText = stEl.textContent;
         if (carryNow) detailText = (detailText ? detailText + ' · ' : '') + carryText(ev);
         // the chosen pond has no room beside this hole (the hole itself is fine: it is built without one)
-        const noPond = !S.busy && !S.drag && ev && ev.ok && sh.pond && !pondsNow()[S.sel];
+        const noPond = !S.busy && !S.drag && ev && ev.ok && sh.pond && !sh.pondAuto && !pondsNow()[S.sel];
         if (noPond) detailText = tr('bp_pond_none', '💧 Dammen får inte plats här. Flytta eller vrid hålet, eller välj en annan plats för den.') + (detailText ? ' · ' + detailText : '');
         const failedNow = !S.busy && !S.note && cur().failed;
         if (failedNow) detailText = (cutOff ? stEl.textContent + '. ' : '') + tr('bp_failed_help', 'Flytta eller vrid hålet, eller välj 🎲 Ny form, och bygg igen. De andra hålen är redan byggda.');
@@ -647,7 +685,8 @@
         refreshHills();
         refreshTurn();
         const mine = tr('bp_part_hole', 'Det här hålet') + ' (' + holeNo(S.sel) + ')';
-        S.dom.holeHead.textContent = mine;
+        const what = pondRests(S.sel) ? '' : typeName(cur().shape);
+        S.dom.holeHead.textContent = mine + (what ? ' · ' + what : '');
         S.dom.partBtns[0].textContent = mine;
         trackPlan();
         draw();
@@ -766,10 +805,12 @@
     }
     function newShape() {
         const s = cur();
-        s.seed = Math.floor(Math.random() * 1e9);
-        s.shape = Object.assign({}, s.shape, { keep: true });
-        s.plan = root.HoleGenerator.planFor(s.par, s.seed, s.shape);
+        s.shape = withType(s.shape, dealType(s.par, s, s.shape.type));
+        redraw(s, 0);
+        const name = typeName(s.shape);
+        if (name) flashNote('🎲 ' + name);
         settle(S.sel);
+        if (!S.busy && pondRests(S.sel) && S.note) { S.note = null; refreshUi(); }   // no room for the pond it is named after
     }
     // Bend (left / straight / right) and length (short / mid / long) buttons: only that changes, the green, the bunkers and the tee's place
     // stay (shape.keep, HoleGenerator.buildPlan). Tapping the active one takes the choice away: the hole is as it was drawn at first
@@ -783,8 +824,9 @@
     // A pond beside the selected hole: 'GREEN', 'SIDE' or none. The hole keeps its form and its place
     function setPond(kind) {
         const s = cur(), val = kind === 'NONE' ? null : kind;
-        if ((s.shape.pond || null) === val) return;
+        if ((pondRests(S.sel) ? null : s.shape.pond || null) === val) return;
         s.shape = Object.assign({}, s.shape, { pond: val });
+        delete s.shape.pondAuto;   // the player's own choice from here on
         S.touched = true; s.failed = null; S.note = null; S.noteBad = false;
         refreshUi();
     }
@@ -840,8 +882,9 @@
             const par = suggestPar(next, S.holes, S.sketches);
             S.pending = S.pending || {};
             if (!S.pending[next] || S.pending[next].par !== par) {
-                const seed = Math.floor(Math.random() * 1e9);
-                S.pending[next] = { par: par, seed: seed, shape: { dogleg: null, len: null, keep: true }, plan: HG.planFor(par, seed, { keep: true }) };
+                const pend = { par: par, shape: withType({ dogleg: null, len: null, keep: true }, dealType(par, S.pending[next])) };
+                redraw(pend, 0);
+                S.pending[next] = pend;
             }
             return { plan: S.pending[next].plan };
         }
@@ -965,8 +1008,7 @@
                     aheadShapes++;
                     const nextIdx = S.holes[i] + 1, pend = S.pending && S.pending[nextIdx];
                     if (pend) {
-                        pend.seed = Math.floor(Math.random() * 1e9);
-                        pend.plan = HG.planFor(pend.par, pend.seed, pend.shape);
+                        redraw(pend, aheadShapes);
                         pend.spot = null;
                         ahead.plan = pend.plan;
                         // keep the spot found so far (it may be the only legal one, e.g. the hint), scored against the new shape
@@ -990,8 +1032,7 @@
                 if (ring >= NEAR_RINGS.length) {
                     ring = 0;
                     if (++nearShapes < 5 && Date.now() < deadline) {
-                        s.seed = Math.floor(Math.random() * 1e9);
-                        s.plan = HG.planFor(s.par, s.seed, s.shape);
+                        redraw(s, nearShapes);
                     } else step = -1;
                 }
                 if (Date.now() > deadline) step = -1;
@@ -1013,8 +1054,7 @@
             if (step >= anchors.length) {
                 if (++round >= 3) return finish(null);
                 step = -1;   // the ring search near the previous green is not repeated: a new shape rarely changes the answer there
-                s.seed = Math.floor(Math.random() * 1e9);
-                s.plan = HG.planFor(s.par, s.seed, s.shape);
+                redraw(s, 2);
             }
             setTimeout(tick, 0);
         };
@@ -1158,7 +1198,11 @@
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
         const ponds = pondsNow();
-        jobs.forEach(function (j, i) { if (S.sketches[i].shape.pond) j.pond = ponds[i] || null; });
+        jobs.forEach(function (j, i) {
+            const s = S.sketches[i], rests = pondRests(i);
+            if (s.shape.pond && !rests) j.pond = ponds[i] || null;
+            if (!rests && root.HoleGenerator.typeHolds(s.shape)) j.type = s.shape.type;
+        });
         // the trees along each hole keep clear of the other holes and ponds this build plans, built or still to come
         const worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; });
         // and are of the kinds the course has now: the trees of one hole do not change the mix for the next, and the 3D view shows the same ones
@@ -1245,6 +1289,7 @@
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
             const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null, pond: job.pond || null });
             job.dry = !!r && (job.pond === null || r.pondMissed);   // it asked for a pond and got none
+            if (r) root.courseHoles[job.idx]._bpType = job.type || null;   // the next hole planned here gets another
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
             runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
