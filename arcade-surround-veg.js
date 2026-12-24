@@ -473,7 +473,8 @@
                     meshes.push(tm);
                 }
                 // the soft shadow on the ground under each tree (arcade.html makePropImpostor: the cards cast none into the shadow map)
-                if (card.shadowGeometry) {
+                // (not the undergrowth's: low bushes, and a draw call per side)
+                if (card.shadowGeometry && t !== under) {
                     const sg = new THREE.BufferGeometry();
                     sg.setIndex(card.shadowGeometry.index);
                     for (const k in card.shadowGeometry.attributes) sg.setAttribute(k, card.shadowGeometry.attributes[k]);
