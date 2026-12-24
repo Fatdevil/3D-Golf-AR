@@ -289,6 +289,6 @@
         return out;
     }
 
-    root.HolePond = { KINDS: KINDS, GAP: GAP, BANK: BANK, FLAT: FLAT, find: find, greenBlend: greenBlend, dig: dig, fill: fill, built: built, polyGap: polyGap, lineGap: lineGap };
+    root.HolePond = { KINDS: KINDS, GAP: GAP, BANK: BANK, FLAT: FLAT, find: find, greenBlend: greenBlend, dig: dig, fill: fill, built: built, groundChanged: groundChanged, bake: bake, polyGap: polyGap, lineGap: lineGap };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.HolePond;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=108"></script>
+<script src="i18n.js?v=109"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -11166,7 +11166,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=3"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=56"></script>
+<script src="arcade-load.js?v=57"></script>
 <script>
     
     let isFlying = false;
@@ -13759,6 +13759,7 @@
             currentHoleIndex: currentHoleIndex,
             heights: posCopy, 
             wHeights: wPosCopy, 
+            hills: window.GroundHills ? window.GroundHills.keep() : null,   // which hills the ground has, and what is under them (ground-hills.js)
             colorCanvas: cCopy, 
             texPatch: texPatch,
             texTiles: texTiles,
@@ -13794,6 +13795,7 @@
         
         let posArr = planeGeo.attributes.position.array;
         for(let i=0; i<posArr.length; i++) posArr[i] = state.heights[i];
+        if ('hills' in state && window.GroundHills) window.GroundHills.restore(state.hills);
         planeGeo.attributes.position.needsUpdate = true;
         planeGeo.computeVertexNormals();
         if (window._terrainChunks) window._terrainChunks.syncAll();
@@ -15925,6 +15927,7 @@
         
         let pos = planeGeo.attributes.position;
         for(let i=0; i<pos.count; i++) { pos.setZ(i, 0); }
+        if (window.GroundHills) window.GroundHills.fresh();   // flat and empty: no hills left, and nobody has shaped it (the undo step above has the old ones)
         pos.needsUpdate = true;
         planeGeo.computeVertexNormals();
         if (window._terrainChunks) {
@@ -20478,14 +20481,15 @@ window.triggerExplosion = function(x, y, z) {
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
 <script src="hole-generator.js?v=47"></script>
-<script src="hole-pond.js?v=1"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
+<script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
+<script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=4"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
-<script src="blueprint.js?v=46"></script>
+<script src="blueprint.js?v=47"></script>
 <script src="backdrop.js?v=25"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
