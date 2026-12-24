@@ -22,8 +22,10 @@ function el(tag) {
   return e;
 }
 
-async function scenario(pressDuringPublish, publishOk) {
+// slotGate: the plate is built, but its place in the collection is not known until Avbryt has been pressed ('found' or 'never')
+async function scenario(pressDuringPublish, publishOk, slotGate) {
   const store = {};
+  let asked = 0, pressed = false;
   const body = el('body');
   let release;
   const publishGate = new Promise(function (r) { release = r; });
@@ -33,15 +35,25 @@ async function scenario(pressDuringPublish, publishOk) {
     localStorage: { getItem: function () { return 'Golfer'; } },
     document: { readyState: 'complete', body: body, createElement: el, getElementById: function () { return null; }, addEventListener: function () {} },
     _osmImportSummary: { failed: [] },
-    CollectionBuild: { get: function () { return { card: {}, slot: 1 }; }, navTargets: function () { return { next: { kind: 'build', url: 'arcade.html?next' } }; } },
+    CollectionBuild: { get: function () { asked++; return slotGate && !(pressed && slotGate === 'found') ? null : { card: {}, slot: 1 }; }, navTargets: function () { return { next: { kind: 'build', url: 'arcade.html?next' } }; } },
     publishCourse: async function () { win._publishing = true; await publishGate; win.currentEditCode = 'P2'; return publishOk; },
     ArcadeAPI: { _headers: function () { return {}; } }
   };
   store.osm_batch = JSON.stringify({ osm: '123', col: 'COL', total: 18 });
   const fakeTimeout = function (f) { return setTimeout(f, 0); };   // the page's waits (1.5 s) at once
-  const sandbox = { window: win, globalThis: win, URLSearchParams: URLSearchParams, setTimeout: fakeTimeout,
+  let clock = 0;
+  const sandbox = { Date: { now: function () { return Date.now() + clock; } }, window: win, globalThis: win, URLSearchParams: URLSearchParams, setTimeout: fakeTimeout,
     fetch: async function () { return { ok: true, json: async function () { return { plates: [{ code: 'P1' }, { code: 'P2' }], filled: 2, room: 18 }; } }; } };
   vm.runInNewContext(src, sandbox);
+  if (slotGate) {
+    for (let i = 0; i < 200 && !asked; i++) await new Promise(function (r) { setTimeout(r, 1); });
+    const line = body.children[0];
+    line.querySelector('#osm-batch-stop').click(); pressed = true;
+    const after = line.children[0].textContent;
+    clock += slotGate === 'never' ? 120000 : 0;   // (the wait for its place gives up)
+    for (let i = 0; i < 100; i++) await new Promise(function (r) { setTimeout(r, 1); });
+    return { after: after, end: line.children[0].textContent, published: !!win._publishing, state: store.osm_batch };
+  }
   // wait until the publish is under way
   for (let i = 0; i < 200 && !win._publishing; i++) await new Promise(function (r) { setTimeout(r, 1); });
   const bar = body.children[0], btn = bar && bar.querySelector('#osm-batch-stop');
@@ -62,6 +74,10 @@ async function scenario(pressDuringPublish, publishOk) {
   check('if that publish failed, the bar says so (not that it was stopped cleanly)', /Publiceringen av hål 2 av 18 gick inte/.test(b.end), b.end);
   const c = await scenario(false, true);
   check('not pressed: the run goes on to the next hole', c.href === 'arcade.html?next&osm_batch=1', JSON.stringify(c));
+  const d = await scenario(false, true, 'found');
+  check('pressed when the plate is built but its place is not known yet: the bar still says Avbrutet afterwards, and nothing is published', /^Avbrutet/.test(d.after) && d.end === d.after && !d.published && !d.state, JSON.stringify(d));
+  const e = await scenario(false, true, 'never');
+  check('and when its place never turns up it is still Avbrutet, not an error', /^Avbrutet/.test(e.end) && !e.published, JSON.stringify(e));
 
   const mobile = fs.readFileSync(path.join(ROOT, 'arcade_mobile.html'), 'utf8');
   check('the phone player sends a real course (its theme_data.mapSource, or a collection of one-hole plates) to the shared player, with its collection and plate',
