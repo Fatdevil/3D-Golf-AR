@@ -187,9 +187,44 @@
             });
             group.add(mesh); sets.push(mesh);
         });
+        if (house.paved) group.add(pavement(house.paved));
         markers();
         S.sceneRef().add(group);
         placeAll();
+    }
+    // The ground of a city (brick-levels.js pave): pavement of slabs, roads with a dashed line in the middle, zebra crossings; one picture, laid on the ground
+    function pavement(p) {
+        const THREE = root.THREE, PX = 14, cv = document.createElement('canvas'), x = cv.getContext('2d');
+        cv.width = p.w * PX; cv.height = p.d * PX;
+        const box = function (r, color, pad) { const e = pad || 0; x.fillStyle = color; x.fillRect((r.x - p.x - e) * PX, (r.z - p.z - e) * PX, (r.w + 2 * e) * PX, (r.d + 2 * e) * PX); };
+        box(p, '#8b929c'); box(p, '#cdd1d4', -0.4);
+        for (let i = 0; i * 3 < p.w; i++) for (let j = 0; j * 3 < p.d; j++) {   // slabs, each a shade of its own
+            x.fillStyle = 'rgba(' + ((i * 7 + j * 13) % 5 < 2 ? '255,255,255' : '70,80,95') + ',' + (0.04 + (i * 5 + j * 3) % 4 * 0.02) + ')';
+            x.fillRect(i * 3 * PX + 1, j * 3 * PX + 1, 3 * PX - 2, 3 * PX - 2);
+        }
+        p.roads.forEach(function (r) { box(r, '#9aa1ab', 0.45); });   // the kerbs first: none across a junction
+        p.roads.forEach(function (r) { box(r, '#4b5360'); });
+        const inside = function (q, r) { return q.x < r.x + r.w && r.x < q.x + q.w && q.z < r.z + r.d && r.z < q.z + q.d; };
+        p.roads.forEach(function (r) {
+            const down = r.d > r.w, len = down ? r.d : r.w;
+            for (let k = 0.8; k + 2 <= len; k += 3.6) {
+                const q = down ? { x: r.x + r.w / 2 - 0.2, z: r.z + k, w: 0.4, d: 2 } : { x: r.x + k, z: r.z + r.d / 2 - 0.2, w: 2, d: 0.4 };
+                if (!p.crossings.some(function (c) { return inside(q, c); }) && !p.roads.some(function (o) { return o !== r && inside(q, o); })) box(q, '#f4c542');
+            }
+        });
+        p.crossings.forEach(function (c) { for (let k = 0.5; k + 1 <= c.w; k += 2) box({ x: c.x + k, z: c.z, w: 1, d: c.d }, '#eef1f4'); });
+        const tex = new THREE.CanvasTexture(cv), w = p.w * C.STUD, d = p.d * C.STUD, geo = new THREE.PlaneGeometry(w, d, Math.ceil(w), Math.ceil(d));
+        tex.anisotropy = 8;
+        geo.rotateX(-Math.PI / 2);
+        const cx = (p.x + p.w / 2 - house.w / 2) * C.STUD, cz = (p.z + p.d / 2 - house.d / 2) * C.STUD, v = geo.attributes.position;
+        for (let i = 0; i < v.count; i++) {   // above the range's own lines on the grass (arcade-range-markers.js)
+            const lx = v.getX(i) + cx, lz = v.getZ(i) + cz, q = toScene({ x: lx, y: 0, z: lz });
+            v.setXYZ(i, lx, S.groundY(q.x, q.z, at.y) - at.y + 0.1, lz);
+        }
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+        mesh.receiveShadow = true; mesh.name = 'brick-street';
+        return mesh;
     }
     function clearMeshes() { if (group) S.discard(group); group = null; sets = []; slots = []; puffs = []; marks = []; }
     let M = null;
@@ -594,6 +629,6 @@
     api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;
-    S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing, pick: api.pick,
+    S.register('bricks', { icon: '🧱', bare: true, start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing, pick: api.pick,
         refresh: function () { if (api.active()) bar(); } });
 })(typeof window !== 'undefined' ? window : globalThis);

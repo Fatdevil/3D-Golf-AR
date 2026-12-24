@@ -24,6 +24,10 @@ check('par är färre än antalet bollar, och fler längre bort', scenes.every(q
 
 const sky = scenes[5];
 check('Skyline: en skyskrapa på drygt 50 m, med egna avstånd för fulla slag', sky.level.key === 'b6' && Math.abs(sky.s.groups[0].top - 52) < 3 && L.along(sky.level, 'full') === 180 && L.along(scenes[0].level, 'full') === C.LEVELS.full && L.along(null, 'near') === C.LEVELS.near);
+const paved = sky.s.model.paved, cross = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.z < b.z + b.d && b.z < a.z + a.d;
+const onRoad = new Set(sky.s.model.bricks.filter(b => paved.roads.some(r => cross(b, r))).map(b => sky.s.model.groups[b.group].id));
+check('Skyline: staden står på sin mark, och bara taxibilarna på gatorna', onRoad.size === 1 && onRoad.has('car') &&
+      sky.s.model.bricks.every(b => b.x >= paved.x && b.z >= paved.z && b.x + b.w <= paved.x + paved.w && b.z + b.d <= paved.z + paved.d), [...onRoad]);
 check('varje hus i en scen räknas för sig', sky.s.units.length === sky.s.groups.length && sky.s.units.reduce((a, u) => a + u.bricks.length, 0) === sky.s.n);
 {
   // hole after hole anywhere in a scene: looking only at what a hole can have changed finds the same bricks as looking at it all

@@ -4468,7 +4468,7 @@
 </script>
 <script src="arcade-aim.js?v=1"></script>
 <script src="arcade-shot-plan.js?v=1"></script>
-<script src="arcade-range-markers.js?v=4"></script>
+<script src="arcade-range-markers.js?v=5"></script>
 <script src="lm-shot-quality.js?v=2"></script>   <!-- what a launch-monitor shot really measured: refused, measured, estimated, missing -->
 <script src="lm-shot-review.js?v=3"></script>   <!-- a range shot before the bag: standard distances, mishit, misread, wrong club, the raw message -->
 <script src="arcade-bag.js?v=5"></script>
@@ -4477,7 +4477,7 @@
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=9"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="minigame-shell.js?v=10"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
 <script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
 <script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
@@ -4491,9 +4491,9 @@
 <script src="plane-play.js?v=4"></script>   <!-- Flygjakten on the practice range (?game=plane) -->
 <script src="brick-core.js?v=5"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
 <script src="brick-sim.js?v=5"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
-<script src="brick-levels.js?v=2"></script>   <!-- Klosskrossen: the levels, their goals and stars -->
-<script src="brick-play.js?v=5"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
-<script src="arcade-range-template.js?v=1"></script>
+<script src="brick-levels.js?v=3"></script>   <!-- Klosskrossen: the levels, their goals and stars -->
+<script src="brick-play.js?v=6"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
+<script src="arcade-range-template.js?v=2"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
 <script src="arcade-relief.js?v=4"></script>
 <script src="arcade-rules.js?v=5"></script>
@@ -10564,7 +10564,8 @@
         return (s && typeof s.z === 'number') ? s.z : null;
     }
     function createRangeTeeObject(x, y, z, rot) {
-        let group = window.RangeMarkers.build({ THREE: THREE, x: x, y: y, z: z, rot: rot || 0, useMeters: !!window.useMeters, groundAt: rangeGroundAt, teeGeo: teeGeo });
+        let group = window.RangeMarkers.build({ THREE: THREE, x: x, y: y, z: z, rot: rot || 0, useMeters: !!window.useMeters, groundAt: rangeGroundAt, teeGeo: teeGeo,
+                                                targets: !(window.MiniGameShell && window.MiniGameShell.bare()) });
         scene.add(group);
         return group;
     }

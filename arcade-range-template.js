@@ -50,8 +50,10 @@
         if (first.teeMeshes.range && root._arcadeScene) root._arcadeScene.remove(first.teeMeshes.range);
         first.tees.range = { x: L.tee.x, y: ty, z: L.tee.z, rot: L.tee.rot };
         first.teeMeshes.range = root.createRangeTeeObject(L.tee.x, ty, L.tee.z, L.tee.rot);
+        // a mini game that has the range to itself: the tee only (minigame-shell.js bare)
+        const greens = root.MiniGameShell && root.MiniGameShell.bare() ? [] : L.greens;
         // a green on each hole, as the green builder makes one (painted, shaped, its flag placed)
-        L.greens.forEach(function (g, i) {
+        greens.forEach(function (g, i) {
             const hole = holes[i];
             if (!hole) return;
             if (root.changeHoleTo) root.changeHoleTo(i);
@@ -67,6 +69,8 @@
             root.applyGreenPipeline(hole, true);
         });
         if (root.changeHoleTo) root.changeHoleTo(0);
+        // a green's painting has the grass read the ground again; without one the tufts would stand as on the ground before it was painted
+        if (!greens.length) { if (root.invalidateBiomeData) root.invalidateBiomeData(true); if (root.debounceRebuildRoughMask) root.debounceRebuildRoughMask(500); }
         if (typeof root.rebuildRangeMarkers === 'function') root.rebuildRangeMarkers();
         if (root.RangePractice && root.RangePractice.refresh) root.RangePractice.refresh();
         return true;

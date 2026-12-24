@@ -117,6 +117,16 @@ function serve() {
       const i = window.BrickPlay.info(), f = window.MiniGameShell.frame(window.MiniGameShell.tee(), i.at.x, i.at.z), a = window.MiniGameShell.frame(window.MiniGameShell.tee(), window.aimTarget.x, window.aimTarget.z);
       return { f: f, aim: Math.hypot(a.along - f.along, a.across - f.across), i: i, s: window.BrickPlay.state(), bar: document.getElementById('mg-bar').textContent, again: document.getElementById('mg-next').textContent };
     });
+    // the range is the game's own: no greens and no flags, also after its marks are drawn again (the unit); the signs stay
+    const bare = await page.evaluate(function () {
+      window.rebuildRangeMarkers();
+      const n = { flags: 0, rings: 0, signs: 0 }, tee = window.courseHoles.find(function (h) { return h.tees.range; }).teeMeshes.range;
+      window.courseHoles.forEach(function (h) { if (h.flag || h.flagMesh || h.greenData) n.flags++; });
+      tee.traverse(function (o) { if (o.geometry && o.geometry.type === 'RingGeometry') n.rings++; if (o.userData.rangeSign) n.signs++; });
+      n.street = !!window._arcadeScene.getObjectByName('brick-street');
+      return n;
+    });
+    check('inga greener, flaggor eller målringar på rangen, men avståndsskyltarna står kvar', bare.flags === 0 && bare.rings === 0 && bare.signs === 12 && !bare.street, bare);
     check('huset står 42 m ut, siktet är på det, och raden visar 0 av alla klossar', Math.abs(placed.f.along - 42) < 0.01 && placed.aim < 0.05 && placed.i.visible && placed.i.sets < 40 && placed.s.broken === 0 && placed.bar.indexOf('0 av ' + placed.s.total) >= 0 && /Bygg upp/.test(placed.again), placed);
 
     // a shot, played until until(state) holds or the ball has stopped (n pictures at a time)
@@ -230,6 +240,7 @@ function serve() {
           l = await until(function (q) { return q.s.over || (!q.fly && !q.s.camera && q.s.moving < 5 && q.swing !== 'none'); }, 8);
         }
         const st = l.s, won = st.goal.done;
+        if (key === 'b6') check('Skyline har sin gata', await page.evaluate(function () { return !!window._arcadeScene.getObjectByName('brick-street'); }));
         check('bana ' + key + ' går att spela till slut från nära håll', st.course === key && st.over && st.result.goal === won && (won || st.shots === st.rules.balls) && errors.length === 0, { s: st, errors: errors });
         await page.waitForTimeout(1900);
         await page.evaluate(function () { document.querySelector('#mg-card [data-act="again"]').click(); });

@@ -21,18 +21,23 @@
     // add(figure, x, z, own): puts a figure on the scene's grid as a group of its own; own: its measures on this level
     function scene(id, yaw) {
         const bricks = [], groups = [];
+        let paved = null;
         const add = function (m, x, z, own) {
             groups.push(Object.assign({}, m, { bricks: null }, own));
             m.bricks.forEach(function (b) { bricks.push(Object.assign({}, b, { x: b.x + x, z: b.z + z, group: groups.length - 1 })); });
         };
+        // the ground it stands on (studs, brick-play.js draws it): { x, z, w, d } paved, with roads and crossings, each { x, z, w, d }
+        const pave = function (p) { paved = p; };
         // the grid starts at 0 whatever the figures' places were
         const done = function () {
             const lo = function (a) { return Math.min.apply(null, bricks.map(function (b) { return b[a]; })); }, x0 = lo('x'), z0 = lo('z');
             bricks.forEach(function (b) { b.x -= x0; b.z -= z0; });
             const hi = function (a, w) { return Math.max.apply(null, bricks.map(function (b) { return b[a] + b[w]; })); };
-            return { id: id, yaw: yaw || 0, w: hi('x', 'w'), d: hi('z', 'd'), groups: groups, bricks: bricks };
+            const m = { id: id, yaw: yaw || 0, w: hi('x', 'w'), d: hi('z', 'd'), groups: groups, bricks: bricks }, at = function (r) { return { x: r.x - x0, z: r.z - z0, w: r.w, d: r.d }; };
+            if (paved) m.paved = Object.assign(at(paved), { roads: paved.roads.map(at), crossings: paved.crossings.map(at) });
+            return m;
         };
-        return { add: add, done: done };
+        return { add: add, pave: pave, done: done };
     }
     // a diamond on a figure, at x, z on its layer y (4 x 4 studs, or size x size): it belongs to the figure it stands on. What carries it, from layer firm up, is as hard as
     // the diamond itself: a hole in a roof is not enough, the walls have to go
@@ -185,7 +190,10 @@
             s.add(skyscraper('block', [{ w: 12, d: 12, n: 3 }], 1, paint('#c98bdb', '#fbeaff', '#a869bd'), H), 29, 2);
             s.add(skyscraper('block', [{ w: 14, d: 14, n: 8 }], 1, paint('#f4efe4', '#c9b58c', '#d8cdb6'), H), -20, 50);
             s.add(skyscraper('block', [{ w: 12, d: 12, n: 7 }], 1, paint('#ef8f3c', '#fff0dc', '#cf7426'), H), 30, 48);
-            s.add(taxi(), -5, 1); s.add(taxi(), 13, 20);
+            // the avenue up to the tower, and two streets across it with a taxi in each
+            s.add(taxi(), -21, -7); s.add(taxi(), 13, 15);
+            s.pave({ x: -27, z: -19, w: 75, d: 88, roads: [{ x: 0, z: -19, w: 20, d: 44 }, { x: -27, z: -8, w: 75, d: 8 }, { x: -27, z: 14, w: 75, d: 8 }],
+                     crossings: [{ x: 0, z: -12, w: 20, d: 3 }, { x: 0, z: 1, w: 20, d: 3 }, { x: 0, z: 23, w: 20, d: 2 }] });
             return s.done();
         } }
     ];

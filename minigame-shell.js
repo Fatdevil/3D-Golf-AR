@@ -378,6 +378,8 @@
     };
     S.on = function () { return !!current; };
     S.ready = function () { return ready; };
+    // the game has no use for the range's greens, flags and targets: they are not built (arcade-range-template.js, arcade-range-markers.js)
+    S.bare = function () { return !!(current && current.bare); };
     S.game = function () { return current; };
     // arcade.html: the token a shot started now carries (the turn it was hit for), null when no round is being played
     S.token = function () { return current && ready ? current.token() : null; };

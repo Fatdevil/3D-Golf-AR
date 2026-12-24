@@ -155,7 +155,8 @@
                                                  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
         }
 
-        // opts: { THREE, x, y, z, rot, useMeters, groundAt(x, z) -> height or null, teeGeo (the tee marker ball) }
+        // opts: { THREE, x, y, z, rot, useMeters, groundAt(x, z) -> height or null, teeGeo (the tee marker ball), targets (false: no rings and flags
+        // on the centre line, only the lines and the signs) }
         api.build = function (opts) {
             const THREE = opts.THREE, tee = { x: opts.x, y: opts.y, z: opts.z, rot: opts.rot || 0 };
             const groundAt = opts.groundAt || function () { return null; };
@@ -215,7 +216,7 @@
                 const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.set(0, gy + 1.3, m.metres); pole.castShadow = true;
                 const flag = new THREE.Mesh(pennantGeo, new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide }));
                 flag.position.set(0, gy + 2.55, m.metres);   // flies across the range, its face to the tee
-                [ring, disc, pole, flag].forEach(function (o) { o.userData.rangeDistance = true; group.add(o); });
+                if (opts.targets !== false) [ring, disc, pole, flag].forEach(function (o) { o.userData.rangeDistance = true; group.add(o); });
 
                 const tex = signTexture(THREE, m.label, unit, m.color), half = arcHalfAngle(m.metres);
                 [-1, 1].forEach(function (side) {
