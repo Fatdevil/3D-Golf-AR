@@ -558,7 +558,7 @@
                 poly.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
                 for (let x = x0 + fillStep / 2; x < x1; x += fillStep)
                     for (let z = z0 + fillStep / 2; z < z1; z += fillStep)
-                        if (inPoly(x, z, poly) && pred(x, z)) return true;
+                        if (pred(x, z) && inPoly(x, z, poly)) return true;   // the lookup first: it is remembered per square metre, and nearly always no
             }
         }
         return false;
@@ -1394,6 +1394,7 @@
     }
 
     function surfaceY(x, z) {
+        if (root.localGroundHeight) return root.localGroundHeight(x, z);   // the same height without working out slope and surface
         let s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null;
         return s && typeof s.z === 'number' ? s.z : 0;
     }
