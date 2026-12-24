@@ -58,6 +58,24 @@
     // ±18), on ground above 1.5 m (the paint never went lower), becomes grass: the grass the painted area borders on most (rough,
     // deep rough, semi-rough or links fescue, counted on the pixels just outside it), else the biome's rough. Only the 8 x 8 px
     // blocks over high ground are read. Returns the number of pixels changed.
+    const MARK_R = 3, MARK_SHARE = 30, MARK_REACH = 5;   // of the 49 pixels in 7 x 7
+    function keepAreas(mark, iw, ih) {
+        // running sums (integral picture) of a mask, and the sum over a square of radius r round x, y
+        const sums = function (m) {
+            const s = new Uint32Array((iw + 1) * (ih + 1));
+            for (let y = 0; y < ih; y++) { let row = 0; for (let x = 0; x < iw; x++) { row += m[y * iw + x]; s[(y + 1) * (iw + 1) + x + 1] = s[y * (iw + 1) + x + 1] + row; } }
+            return function (x, y, r) {
+                const xa = Math.max(0, x - r), xb = Math.min(iw, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(ih, y + r + 1), w = iw + 1;
+                return s[yb * w + xb] - s[ya * w + xb] - s[yb * w + xa] + s[ya * w + xa];
+            };
+        };
+        const heart = new Uint8Array(mark.length), nMark = sums(mark);
+        for (let i = 0; i < mark.length; i++) if (mark[i]) { const x = i % iw; if (nMark(x, (i - x) / iw, MARK_R) >= MARK_SHARE) heart[i] = 1; }
+        const nHeart = sums(heart);
+        let kept = 0;
+        for (let i = 0; i < mark.length; i++) if (mark[i]) { const x = i % iw; if (nHeart(x, (i - x) / iw, MARK_REACH) > 0) kept++; else mark[i] = 0; }
+        return kept;
+    }
     function convertOldMountains() {
         const getHeight = window.getTerrainHeight;
         if (!window.pCtx || !getHeight) return 0;
@@ -108,6 +126,10 @@
                 }
             }
         }
+        // The old paint lay in areas metres across. The soft edge of any shape (a bunker's rim, a fairway's or a green's) blends through
+        // the same tones in a line a pixel or two wide, and was taken for paint: every load set grass-coloured holes in the rim of the
+        // sand, and the ball's lie with them. Only a marked pixel within MARK_REACH of the heart of an area (a 7 x 7 square mostly marked) is paint.
+        changed = keepAreas(mark, iw, ih);
         if (!changed) return 0;
         // the grass round the painted area: its border pixels' nearest grass colour, the most common one wins
         const votes = new Array(grass.length).fill(0);
