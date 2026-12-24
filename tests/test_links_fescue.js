@@ -42,7 +42,7 @@ const near = Object.keys(B).map(id => {
 check('the fescue colour stands well apart from the other ground colours in every world', near.length === 0, JSON.stringify(near));
 check('the lie: fescue on its colour, deep rough on its own', Object.keys(B).every(id => S.classify(...rgb(B[id].linksColor), B[id]) === 'FESCUE' && (id === 'WINTER' || id === 'SNOW' || S.classify(...rgb(B[id].fescueColor), B[id]) === 'DEEP ROUGH')));
 check('the grass class map gives it its own class (5) from the paint',
-  /'FESCUE': \[5, lkR, lkG, lkB, 3500\]/.test(html) && /SurfaceClassifier\.forData\(tData, null, cfg\)/.test(html));
+  /const GRASS_OF = \{[^}]*'FESCUE': 5 \}/.test(html) && /GRASS_OF\[SurfaceMap\.typeAt\(/.test(html));
 check('a palette button and a smart-paint button', /id="pal-links"/.test(html) && /id="sp-links"/.test(html));
 
 console.log('Milder than the deep rough');
@@ -81,7 +81,7 @@ check('the straw is light and warm (not red, not grey)', Object.values(table).ev
 console.log('Shaders');
 check('one shared uniform, also in the ground shader', /window\.fescueLinksUniform = window\.fescueLinksUniform \|\|/.test(shells) && /shader\.uniforms\.uFesLinks = window\.fescueLinksUniform;/.test(html) && /uniform vec4 uFesLinks;/.test(html));
 check('the tussock and the ground use the same noise', /float fesN = gdNoise\(iBase\.xz \* 0\.09\) \* 0\.6 \+ gdNoise\(iBase\.xz \* 0\.31 \+ 7\.0\) \* 0\.4;/.test(shells) && /float fesN = gdNoise\(gp \* 0\.09\) \* 0\.6 \+ gdNoise\(gp \* 0\.31 \+ 7\.0\) \* 0\.4;/.test(html));
-check('the ground changes only on the fescue (its own detail colour, the ninth)', /if \(gType == 6\.0 && uFesLinks\.w > 0\.0\) \{/.test(html) && /if \(gd8 < 0\.0538 && gd8 < gBest && gd8 < gNo\) \{ gBest = gd8; gType = 6\.0; \}/.test(html));
+check('the ground changes only on the fescue (by its number)', /if \(gType == 6\.0 && uFesLinks\.w > 0\.0\) \{/.test(html) && /float gType = sType > 6\.5 \? -1\.0 : sType;/.test(html));
 check('the straw follows the biome also with the cards off', /update\(time, camera\) \{[\s\S]{0,500}if \(hex !== this\._lastHex\)[\s\S]{0,120}if \(!this\.cardsOn && !this\.flowersOn\) return;/.test(shells));
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ links fescue OK');

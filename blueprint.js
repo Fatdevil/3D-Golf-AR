@@ -6,7 +6,8 @@
  * left invalid. Sketch k belongs to the k-th empty hole from the current one onward.
  * The map opens from any hole: with every hole built it is an overview of the course. A tap on a built hole offers to edit it in
  * the builder (the camera flies there). A plan that is not built yet is kept when the map closes (✕, a built hole, "Forma marken
- * här") and comes back when it opens again; its outlines show in the 3D view meanwhile (planMarkers). "Börja om" throws it away.
+ * här") and comes back when it opens again; its outlines show in the 3D view meanwhile (planMarkers). "Ny bana" suggests another
+ * one. Every change of the plan can be undone on the map (trackPlan, stepPlan).
  */
 (function (root) {
     'use strict';
@@ -59,6 +60,13 @@
     // Neighbours in the round (by hole number, built or sketched) are softer: the previous hole's green may lie
     // HoleGenerator.TEE_NEAR (not CLEARANCE) from this hole's tee boxes, and the next hole's tee boxes that close to this green,
     // so the walk between them can be short
+    function makeEnv() {
+        const HG = root.HoleGenerator, env = HG.siteEnv(root._hgParts || null, { allowShaping: true });
+        // siteEnv leaves out the hole the builder stands on (the one being built); here that hole may be a built one, and is in the way too
+        env.others = HG.otherHoles(root.courseHoles, -1);
+        env.others = Array.isArray(env.others) ? { points: env.others, polygons: [] } : (env.others || { points: [], polygons: [] });
+        return env;
+    }
     function envFor(i) {
         const HG = root.HoleGenerator, base = S.baseEnv, idx = S.holes[i];
         const others = HG.neighbourOthers(base.others, idx);
@@ -81,6 +89,35 @@
     function revalidateOthers(except) {
         S.sketches.forEach(function (s, j) { if (j !== except && s.ev) evaluate(j); });
     }
+    // ---- ponds (hole-pond.js) ----
+    // The pond of each sketch that asks for one (sketch.shape.pond: 'GREEN' | 'SIDE'), as { kind, points }, or null where there is no room.
+    // Found together, in order: each keeps clear of every hole and of the ponds before it, so a pond never makes a hole's spot bad; it
+    // moves instead. Cached by everything it depends on. While a hole is dragged its pond just follows along.
+    function pondsNow() {
+        const HP = root.HolePond, HG = root.HoleGenerator;
+        if (!HP || !S.sketches.some(function (s) { return s.shape && s.shape.pond; })) return [];
+        if (S.drag && S.ponds) return S.ponds.list.map(function (p, i) {
+            const s = S.sketches[i], a = S.ponds.at[i];
+            if (!p || !s || !a || (a.x === s.origin.x && a.z === s.origin.z && a.h === s.heading)) return p;
+            const c = Math.cos(s.heading - a.h), n = Math.sin(s.heading - a.h);
+            return { kind: p.kind, points: p.points.map(function (q) { const x = q.x - a.x, z = q.z - a.z; return { x: s.origin.x + x * c - z * n, z: s.origin.z + x * n + z * c }; }) };
+        });
+        const key = S.sketches.map(function (s, i) { return [S.holes[i], s.seed, s.par, s.origin.x, s.origin.z, s.heading, JSON.stringify(s.shape), !!(s.ev && s.ev.ok)].join(','); }).join('|') + '|' + (S.baseEnv.objects || []).length + '|' + (S.groundRev || 0);
+        if (S.ponds && S.ponds.key === key) return S.ponds.list;
+        const env = S.baseEnv, worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }), done = [];
+        const list = S.sketches.map(function (s, i) {
+            if (!worlds[i] || !s.shape || !s.shape.pond) return null;
+            const pts = HP.find(worlds[i], s.shape.pond, {
+                seed: s.seed, half: S.half, others: HG.treeOthers(S.holes[i], worlds.filter(function (w, k) { return k !== i && w; })), ponds: done, objects: env.objects,
+                walls: env.walls, isWater: env.isWater, isOB: env.isOB, isCovered: env.isCovered, heightAt: env.heightAt, greenBlend: HP.greenBlend(s.ev)
+            });
+            if (pts) done.push(pts);
+            return pts ? { kind: s.shape.pond, points: pts } : null;
+        });
+        S.ponds = { key: key, list: list, at: S.sketches.map(function (s) { return { x: s.origin.x, z: s.origin.z, h: s.heading }; }) };
+        return list;
+    }
+    function pondOutlines() { return pondsNow().filter(Boolean).map(function (p) { return p.points; }); }
     const TREE_KINDS = ['NONE', 'SPARSE', 'DENSE'];
     // Where the build will plant sketch i's trees (HoleGenerator.holeTrees), for the map: the same seed, the same spots, clear of the
     // other sketches and the built holes. Cached by everything it depends on; none while a hole is being dragged (too slow per frame).
@@ -88,22 +125,63 @@
         const sk = S.sketches[i], HG = root.HoleGenerator;
         if (S.trees === 'NONE' || !sk || !sk.ev || !sk.ev.ok || !HG.holeTrees) return [];
         const planned = S.sketches.map(function (o, j) { return j !== i && o.ev && o.ev.ok ? o.ev.world : null; });
+        const ponds = pondOutlines().concat(root.HolePond ? root.HolePond.built() : []);
         const key = [S.trees, sk.seed, sk.par, sk.origin.x, sk.origin.z, sk.heading, JSON.stringify(sk.shape)].join('|') + '|' +
-            planned.map(function (w, j) { return w ? [S.sketches[j].origin.x, S.sketches[j].origin.z, S.sketches[j].heading, S.sketches[j].seed].join(',') : ''; }).join(';');
+            JSON.stringify(ponds) + '|' + planned.map(function (w, j) { return w ? [S.sketches[j].origin.x, S.sketches[j].origin.z, S.sketches[j].heading, S.sketches[j].seed].join(',') : ''; }).join(';');
         const c = S.treeCache[i];
         if (c && c.key === key) return c.spots;
         if (S.drag) return c ? c.spots : [];
         const spots = HG.holeTrees(sk.ev.world, {
             density: S.trees, seed: sk.seed, half: S.half, isWater: S.baseEnv.isWater,
-            others: HG.treeOthers(S.holes[i], planned), objects: S.baseEnv.objects || []
+            others: HG.treeOthers(S.holes[i], planned), objects: S.baseEnv.objects || [], ponds: ponds
         });
         S.treeCache[i] = { key: key, spots: spots };
         return spots;
     }
+    // ---- hole types (HoleGenerator.TYPES): what a hole is about -------------------------------------------------
+    // A type for a new hole: one no other hole on the plate has, planned or built; not: one more to stay clear of. null for a par without types
+    function dealType(par, me, not) {
+        const HG = root.HoleGenerator, all = HG.typesFor(par), used = {};
+        if (S) {
+            S.sketches.forEach(function (s) { if (s !== me && s.shape && s.shape.type) used[s.shape.type] = 1; });
+            Object.keys(S.pending || {}).forEach(function (k) { const p = S.pending[k]; if (p && p !== me && p.shape && p.shape.type) used[p.shape.type] = 1; });
+        }
+        (root.courseHoles || []).forEach(function (h) { if (h && h._bpType && !HG.holeIsEmpty(h)) used[h._bpType] = 1; });
+        const other = all.filter(function (t) { return t !== not; }), free = other.filter(function (t) { return !used[t]; }), from = free.length ? free : other;
+        return from.length ? from[Math.floor(Math.random() * from.length)] : null;
+    }
+    // The shape with another type, with the pond that belongs to it. pondAuto: the type asked for the pond, not the player
+    function withType(shape, type) {
+        const T = root.HoleGenerator.TYPES[type], to = Object.assign({}, shape, { keep: true, type: type || null });
+        if (to.pondAuto) { delete to.pond; delete to.pondAuto; }
+        if (T && T.pond && !to.pond) { to.pond = T.pond; to.pondAuto = true; }
+        return to;
+    }
+    const TYPE_NAMES = { SHORT3: 'Kort par 3', LONG3: 'Lång par 3', WIDE3: 'Bred green', DRIVE4: 'Kort par 4', ELBOW4: 'Skarp sväng', TREES4: 'Smalt mellan träden', MIDDLE4: 'Bunker mitt i', S5: 'S-kurvan', ARC5: 'Långa bågen', POND5: 'Dammen vid green' };
+    // What the hole is about, in words; '' when it is no longer that (another length, no trees on the course)
+    function typeName(shape) {
+        const HG = root.HoleGenerator;
+        if (!HG.typeHolds(shape) || (HG.TYPES[shape.type].trees && S && S.trees === 'NONE')) return '';
+        return tr('bp_type_' + shape.type, TYPE_NAMES[shape.type]);
+    }
+    // Another form where there was no room: the same type a few times, then one without a type (an ordinary hole asks for less)
+    function redraw(o, n) {
+        o.seed = Math.floor(Math.random() * 1e9);
+        if (n >= 2 && o.shape && o.shape.type) o.shape = withType(o.shape, null);
+        o.plan = root.HoleGenerator.planFor(o.par, o.seed, o.shape);
+    }
+    // The pond that belongs to the type has no room at the hole's spot: nobody asked for it, so it is just not there and the hole is an
+    // ordinary one. The plan keeps it: it is back when the hole or the ground gives it room again
+    function pondRests(i) {
+        const s = S.sketches[i];
+        return !!(s && s.shape && s.shape.pondAuto && s.ev && s.ev.ok && !pondsNow()[i]);
+    }
     function makeSketch(par) {
         const seed = Math.floor(Math.random() * 1e9);
         // shape: what the player asked for with the bend / length buttons (null = random), see HoleGenerator.buildPlan
-        return { par: par, seed: seed, shape: { dogleg: null, len: null }, plan: root.HoleGenerator.planFor(par, seed), origin: { x: 0, z: 0 }, heading: 0, ev: null };
+        // keep: another bend or length leaves the rest of the hole as it is
+        const shape = withType({ dogleg: null, len: null, keep: true }, dealType(par));
+        return { par: par, seed: seed, shape: shape, plan: root.HoleGenerator.planFor(par, seed, shape), origin: { x: 0, z: 0 }, heading: 0, ev: null };
     }
 
     // Where the player walks from to reach sketch i's tee: the green of the hole numbered just before it, a sketch or a built hole.
@@ -123,6 +201,15 @@
         }
         return null;
     }
+    // How much higher (or lower) sketch i's green lies than its tee, in whole metres, on the ground as it is now. null: not known
+    function riseOf(i) {
+        const wp = S.sketches[i].ev && S.sketches[i].ev.world, h = S.baseEnv && S.baseEnv.heightAt;
+        if (!wp || !h) return null;
+        const mean = function (pts) { return pts.reduce(function (a, p) { return a + h(p.x, p.z); }, 0) / pts.length; };
+        const d = Math.round(mean(wp.green.concat([wp.greenCenter])) - mean(wp.teeBoxes && wp.teeBoxes[0] ? wp.teeBoxes[0] : [wp.tee]));
+        return isFinite(d) ? d + 0 : null;
+    }
+    function riseText(up) { return up === null ? '–' : (up > 0 ? '+' + up : (up < 0 ? '−' + -up : '0')); }
     function walkOf(i) {
         const g = prevGreen(i), o = S.sketches[i].origin;
         return g && S.sketches[i].ev ? Math.round(Math.hypot(o.x - g.x, o.z - g.z)) : null;
@@ -278,6 +365,8 @@
             labels.push({ x: gx + (tx - gx) * 0.35 + nx * 14, y: gy + (ty - gy) * 0.35 + ny * 14, text: '🚶 ' + d + ' m', long: long });
         }
         ctx.setLineDash([]);
+        // the ponds the build will dig
+        pondsNow().forEach(function (p) { if (p) CM.pond(ctx, proj(), p.points); });
         // the trees the build will plant along each hole: small canopies, drawn under the holes
         for (let i = 0; i < S.sketches.length; i++) {
             const rr = Math.max(1.6, 3.2 * pxPerM());
@@ -292,13 +381,35 @@
         // walk labels on top, so a hole drawn over the line cannot hide them
         ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         labels.forEach(function (l) {
-            const w = ctx.measureText(l.text).width + 12;
+            const w = l.w = ctx.measureText(l.text).width + 12;
             ctx.fillStyle = l.long ? 'rgba(127,29,29,0.92)' : 'rgba(15,23,42,0.82)';
             ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(l.x - w / 2, l.y - 9, w, 18, 9); else ctx.rect(l.x - w / 2, l.y - 9, w, 18); ctx.fill();
             ctx.fillStyle = l.long ? '#fecaca' : '#fef3c7';
             ctx.fillText(l.text, l.x, l.y + 1);
         });
         drawMapFurniture(ctx, C);
+        placeSigns(labels);
+    }
+    // The signs at the map's edges (edgeMarks) stand in the middle of their side, and step aside along it for whatever is drawn there: the
+    // number and the flag of a hole, a walk label, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
+    const SIGN_AT = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
+    function placeSigns(labels) {
+        const C = S.C, taken = [[0, 0, 50, 132], [C - 40, 0, C, 40], [0, C - 34, 190, C]];
+        const dot = function (p, r) { if (p) taken.push([cx(p.x) - r, cz(p.z) - r, cx(p.x) + r, cz(p.z) + r]); };
+        S.sketches.forEach(function (sk, i) { const w = sk.ev && sk.ev.world; dot(sk.origin, i === S.sel ? 18 : 14); if (w) dot(w.greenCenter, i === S.sel ? 18 : 14); });
+        (root.courseHoles || []).forEach(function (h, i) { if (S.holes.indexOf(i) >= 0) return; const sum = CM.holeSummary(i); if (sum) { dot(sum.tee, 13); dot(sum.green, 13); } });
+        labels.forEach(function (l) { taken.push([l.x - l.w / 2, l.y - 9, l.x + l.w / 2, l.y + 9]); });
+        S.signs.forEach(function (s) {
+            if (!s.w) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
+            const w = s.w || 32, h = s.h || 22, flat = s.side === 'N' || s.side === 'S';
+            const free = function (f) {
+                const x = flat ? f * C : (s.side === 'W' ? 1 + w / 2 : C - 1 - w / 2), y = flat ? (s.side === 'N' ? 1 + h / 2 : C - 1 - h / 2) : f * C;
+                return taken.every(function (t) { return x + w / 2 <= t[0] || x - w / 2 >= t[2] || y + h / 2 <= t[1] || y - h / 2 >= t[3]; });
+            };
+            const at = SIGN_AT.filter(free)[0];
+            s.el.style.visibility = at === undefined ? 'hidden' : '';
+            if (at !== undefined) s.el.style[flat ? 'left' : 'top'] = at * 100 + '%';
+        });
     }
 
     // ---- status chip & buttons ---------------------------------------------------------------------------
@@ -357,15 +468,16 @@
         const cell = function (row, text, opts) {
             const c = document.createElement(opts && opts.head ? 'th' : 'td');
             c.textContent = text;
-            c.style.cssText = 'padding:4px 2px; text-align:center; border-left:1px solid ' + (opts && opts.head ? 'rgba(255,255,255,0.15)' : '#ddd5bd') + ';' + (opts && opts.style || '');
+            c.style.cssText = 'padding:' + pad + 'px 2px; text-align:center; border-left:1px solid ' + (opts && opts.head ? 'rgba(255,255,255,0.15)' : '#ddd5bd') + ';' + (opts && opts.style || '');
             row.appendChild(c);
             return c;
         };
         const select = function (i) { if (!S.busy) { S.sel = i; S.note = null; S.noteBad = false; refreshUi(); } };
         const rows = [
             { label: tr('bp_card_hole', 'Hål'), head: true },
-            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }
+            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
         ];
+        const pad = S.shell.overlay.classList.contains('cm-wide') ? 4 : 2;   // under the map the rows stand closer: the buttons need the room
         let par = 0, len = 0, walk = 0;
         // a plate built for a place in a collection: the holes of the plates before and after it as one grey column each, and the whole
         // course (the other plates, this plate's built holes and the planned ones) in a last column
@@ -413,15 +525,17 @@
                 }
                 if (ri === 1) { text = String(sk.par); par += sk.par; }
                 else if (ri === 2) { const m = Math.round(sk.plan.length); text = String(m); len += m; }   // the total adds the numbers shown
+                else if (ri === 4) { text = riseText(riseOf(i)); }
                 else { text = d === null ? '–' : String(d); if (d !== null) { walk += d; if (d > WALK_LONG) style += 'color:#b91c1c; font-weight:bold;'; } }
                 const td = cell(tr_, text, { style: style + 'cursor:pointer; color:' + (style.indexOf('color:#b91c1c') >= 0 ? '#b91c1c' : '#1f2d1f') + ';' });
                 td.onclick = function () { select(i); };
+                if (ri === 4) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
             });
             if (co) greyCol(tr_, r, ri, co.after);
-            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (walk ? String(walk) : '–')));
+            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (ri === 4 ? '' : (walk ? String(walk) : '–'))));
             cell(tr_, tot, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'background:#ece5cf; color:#1f2d1f;') });
             if (course) {
-                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : '–'));
+                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : (ri === 4 ? '' : '–')));
                 const c = cell(tr_, ct, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#fde68a;' : 'background:#e4dcc0; color:#1f2d1f;') });
                 if (r.head) c.title = tr('bp_card_course_t', 'Hela banan: {n} ({h} hål)').replace('{n}', co.name).replace('{h}', co.size);
             }
@@ -495,6 +609,7 @@
         const n = S.sketches.length;
         S.dom.build.textContent = '⛳ ' + (n > 1 ? tr('bp_build_n', 'Bygg {n} hål').replace('{n}', n) : tr('bp_build', 'Bygg hålet'));
         enable(S.dom.build, allOk);
+        enable(S.dom.look, !S.busy && !!(ev && ev.world));
         const hasPar6 = S.sketches.some(function (s) { return s.par === 6; });
         S.dom.parBtns.forEach(function (b) {
             if (b.dataset.par === '6') b.style.display = hasPar6 ? '' : 'none';   // par 6 is only offered when a hole already has it
@@ -503,12 +618,26 @@
             b.style.color = on ? '#0f172a' : '#e2e8f0';
         });
         const sh = cur().shape || {};
+        S.dom.sandBtns.forEach(function (b) {
+            const on = (sh.sand || 'NORMAL') === b.dataset.sand;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!S.busy;
+        });
         S.dom.shapeBtns.forEach(function (b) {
             const isBend = b.dataset.shapeKey === 'dogleg';
             b.style.display = (isBend && cur().par === 3) ? 'none' : '';   // a par 3 never bends
             const on = sh[b.dataset.shapeKey] === b.dataset.shapeVal;
             b.style.background = on ? '#38bdf8' : '#1e293b';
             b.style.color = on ? '#0f172a' : '#e2e8f0';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = !!S.busy;
+        });
+        S.dom.pondBtns.forEach(function (b) {
+            const on = ((!pondRests(S.sel) && sh.pond) || 'NONE') === b.dataset.pond;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
             b.disabled = !!S.busy;
         });
@@ -528,11 +657,14 @@
         if (shapedNow) detailText = (cutOff ? stEl.textContent + ': ' : '') + shapeBits(ev);
         else if (cutOff) detailText = stEl.textContent;
         if (carryNow) detailText = (detailText ? detailText + ' · ' : '') + carryText(ev);
+        // the chosen pond has no room beside this hole (the hole itself is fine: it is built without one)
+        const noPond = !S.busy && !S.drag && ev && ev.ok && sh.pond && !sh.pondAuto && !pondsNow()[S.sel];
+        if (noPond) detailText = tr('bp_pond_none', '💧 Dammen får inte plats här. Flytta eller vrid hålet, eller välj en annan plats för den.') + (detailText ? ' · ' + detailText : '');
         const failedNow = !S.busy && !S.note && cur().failed;
         if (failedNow) detailText = (cutOff ? stEl.textContent + '. ' : '') + tr('bp_failed_help', 'Flytta eller vrid hålet, eller välj 🎲 Ny form, och bygg igen. De andra hålen är redan byggda.');
         if (!detailText && S.dropNote) detailText = S.dropNote;   // see open(): a kept plan whose holes were built meanwhile
         S.dom.detail.textContent = detailText;
-        S.dom.detail.style.color = failedNow ? '#fca5a5' : shapedNow ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
+        S.dom.detail.style.color = failedNow ? '#fca5a5' : (shapedNow || noPond) ? '#fde68a' : (carryNow ? '#7dd3fc' : (ev && !ev.ok && !S.busy ? '#fca5a5' : '#cbd5e1'));
         S.dom.detail.title = detailText;
         S.dom.help.style.visibility = detailText ? 'hidden' : '';
         buildScorecard();
@@ -549,7 +681,92 @@
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
             b.disabled = !!S.busy;
         });
+        refreshSurround();
+        refreshHills();
+        refreshTurn();
+        const mine = tr('bp_part_hole', 'Det här hålet') + ' (' + holeNo(S.sel) + ')';
+        const what = pondRests(S.sel) ? '' : typeName(cur().shape);
+        S.dom.holeHead.textContent = mine + (what ? ' · ' + what : '');
+        S.dom.partBtns[0].textContent = mine;
+        trackPlan();
         draw();
+    }
+
+    // ---- undo and redo of the plan (the course's own undo works on what is built) ----------------------------
+    // Every time the plan has come to rest (no search, no drag) it is compared with the plan before: a change is one step, with whatever
+    // followed from it (a hole that slid to a free spot, a whole new suggestion). S.base is the plan the next change is measured from.
+    const PLAN_STEPS = 60;
+    let lastSteps = null;   // the steps of the map that was closed with its plan kept: they come back with it
+    function copySketch(s) { return { par: s.par, seed: s.seed, shape: Object.assign({}, s.shape), plan: s.plan, origin: { x: s.origin.x, z: s.origin.z }, heading: s.heading, failed: s.failed || null }; }
+    function planState() {
+        const BD = root.Backdrop, view = BD && BD.view ? BD.view() : null;
+        return {
+            view: view,   // what stands round the plate: a step brings it back too
+            hills: root.GroundHills ? root.GroundHills.state() : null,   // and the hills on it (ground-hills.js)
+            sig: JSON.stringify([S.mow, S.trees, S.sketches.map(function (s) { return [s.par, s.seed, s.shape, s.origin.x, s.origin.z, s.heading]; })]),
+            sketches: S.sketches.map(copySketch), sel: S.sel, mow: S.mow, trees: S.trees, pending: S.pending ? Object.assign({}, S.pending) : null
+        };
+    }
+    function hillSig(st) { return st && st.hills ? st.hills.sig : ''; }
+    function sameState(a, b) { return a.sig === b.sig && (a.view ? a.view.sig : '') === (b.view ? b.view.sig : '') && hillSig(a) === hillSig(b); }
+    // The surrounding changed outside the plan's own steps (a new course's mountains came, the tab Omgivning): the steps that had the one
+    // before get the new one, so undoing a hole does not take the mountains away
+    function rebaseView(was) {
+        const now = root.Backdrop && root.Backdrop.view ? root.Backdrop.view() : null;
+        if (now) [S.base].concat(S.undo, S.redo).forEach(function (st) { if (st && st.view && st.view.sig === was) st.view = now; });
+    }
+    // the same for the hills: the builder's own undo took them back while the map was closed
+    function rebaseHills(was) {
+        const now = root.GroundHills ? root.GroundHills.state() : null;
+        if (now) [S.base].concat(S.undo, S.redo).forEach(function (st) { if (st && hillSig(st) === was) st.hills = now; });
+    }
+    function planMoving() { return !!(S.busy || S.autoFill || S.drag); }
+    function trackPlan() {
+        if (!S.sketches.length) return;
+        if (!planMoving()) {
+            const now = planState();
+            if (S.base && !sameState(S.base, now)) {
+                S.undo.push(S.base); S.redo = [];
+                if (S.undo.length > PLAN_STEPS) S.undo.shift();
+            }
+            S.base = now;
+        }
+        enable(S.dom.undo, planMoving() || S.viewLoading ? !!S.base : S.undo.length > 0);
+        enable(S.dom.redo, !planMoving() && !S.viewLoading && S.redo.length > 0);
+    }
+    // One step back or forward. While the map is still looking for a spot, back means: never mind, the plan as it was before the search
+    function stepPlan(redo) {
+        if (!S || S.drag || !S.base) return;
+        // a surrounding still on its way: back means never mind, and nothing it would land on top of is stepped meanwhile
+        if (S.viewLoading) {
+            if (redo) return;
+            S.viewLoading = null; root.Backdrop.cancelPick();
+            redoSigns(); refreshUi();
+            return;
+        }
+        let to = S.base;
+        if (planMoving()) { if (redo) return; }
+        else {
+            const from = redo ? S.redo : S.undo;
+            if (!from.length) return;
+            (redo ? S.undo : S.redo).push(S.base);
+            to = from.pop();
+        }
+        S.findToken++; S.snapToken++;
+        S.busy = false; S.searchIdx = null; S.autoFill = false;
+        S.note = null; S.noteBad = false; S.builtSel = null; S.dropNote = null;
+        S.sketches = to.sketches.map(function (s) { return Object.assign(copySketch(s), { ev: null }); });
+        S.sel = clamp(to.sel, 0, S.sketches.length - 1);
+        S.mow = root._bpMow = to.mow; S.trees = root._bpTrees = to.trees;
+        S.pending = to.pending ? Object.assign({}, to.pending) : null;
+        S.touched = true;
+        S.base = to;
+        S.turnAsk = false;
+        if (to.view && root.Backdrop.viewSig() !== to.view.sig) { S.viewLoading = null; root.Backdrop.setView(to.view); S.baseEnv = makeEnv(); redoSigns(); }
+        if (to.hills && root.GroundHills && root.GroundHills.state().sig !== to.hills.sig) { root.GroundHills.set(to.hills.level, to.hills.seed); groundMoved(); }
+        S.sketches.forEach(function (s, i) { evaluate(i); });
+        S.sketches.forEach(function (s, i) { evaluate(i); });   // again: the first ones were checked before the later ones stood there
+        refreshUi();
     }
 
     // ---- state changes -----------------------------------------------------------------------------------
@@ -588,15 +805,38 @@
     }
     function newShape() {
         const s = cur();
-        s.seed = Math.floor(Math.random() * 1e9);
+        s.shape = withType(s.shape, dealType(s.par, s, s.shape.type));
+        redraw(s, 0);
+        const name = typeName(s.shape);
+        if (name) flashNote('🎲 ' + name);
+        settle(S.sel);
+        if (!S.busy && pondRests(S.sel) && S.note) { S.note = null; refreshUi(); }   // no room for the pond it is named after
+    }
+    // Bend (left / straight / right) and length (short / mid / long) buttons: only that changes, the green, the bunkers and the tee's place
+    // stay (shape.keep, HoleGenerator.buildPlan). Tapping the active one takes the choice away: the hole is as it was drawn at first
+    function setShape(key, val) {
+        const s = cur(), to = { keep: true };
+        to[key] = s.shape[key] === val ? null : val;
+        s.shape = Object.assign({}, s.shape, to);
         s.plan = root.HoleGenerator.planFor(s.par, s.seed, s.shape);
         settle(S.sel);
     }
-    // Bend (left / straight / right) and length (short / mid / long) buttons: tapping the active one goes back to random
-    function setShape(key, val) {
-        const s = cur();
-        s.shape[key] = s.shape[key] === val ? null : val;
-        newShape();
+    // A pond beside the selected hole: 'GREEN', 'SIDE' or none. The hole keeps its form and its place
+    function setPond(kind) {
+        const s = cur(), val = kind === 'NONE' ? null : kind;
+        if ((pondRests(S.sel) ? null : s.shape.pond || null) === val) return;
+        s.shape = Object.assign({}, s.shape, { pond: val });
+        delete s.shape.pondAuto;   // the player's own choice from here on
+        S.touched = true; s.failed = null; S.note = null; S.noteBad = false;
+        refreshUi();
+    }
+    // Few, normal or many bunkers on the selected hole: 'FEW', 'MANY' or none. The rest of the hole stays (shape.keep)
+    function setSand(kind) {
+        const s = cur(), val = kind === 'NORMAL' ? null : kind;
+        if ((s.shape.sand || null) === val) return;
+        s.shape = Object.assign({}, s.shape, { keep: true, sand: val });
+        s.plan = root.HoleGenerator.planFor(s.par, s.seed, s.shape);
+        settle(S.sel);
     }
     function setPar(par) {
         const s = cur();
@@ -642,8 +882,9 @@
             const par = suggestPar(next, S.holes, S.sketches);
             S.pending = S.pending || {};
             if (!S.pending[next] || S.pending[next].par !== par) {
-                const seed = Math.floor(Math.random() * 1e9);
-                S.pending[next] = { par: par, seed: seed, plan: HG.planFor(par, seed) };
+                const pend = { par: par, shape: withType({ dogleg: null, len: null, keep: true }, dealType(par, S.pending[next])) };
+                redraw(pend, 0);
+                S.pending[next] = pend;
             }
             return { plan: S.pending[next].plan };
         }
@@ -767,8 +1008,7 @@
                     aheadShapes++;
                     const nextIdx = S.holes[i] + 1, pend = S.pending && S.pending[nextIdx];
                     if (pend) {
-                        pend.seed = Math.floor(Math.random() * 1e9);
-                        pend.plan = HG.planFor(pend.par, pend.seed);
+                        redraw(pend, aheadShapes);
                         pend.spot = null;
                         ahead.plan = pend.plan;
                         // keep the spot found so far (it may be the only legal one, e.g. the hint), scored against the new shape
@@ -792,8 +1032,7 @@
                 if (ring >= NEAR_RINGS.length) {
                     ring = 0;
                     if (++nearShapes < 5 && Date.now() < deadline) {
-                        s.seed = Math.floor(Math.random() * 1e9);
-                        s.plan = HG.planFor(s.par, s.seed, s.shape);
+                        redraw(s, nearShapes);
                     } else step = -1;
                 }
                 if (Date.now() > deadline) step = -1;
@@ -815,8 +1054,7 @@
             if (step >= anchors.length) {
                 if (++round >= 3) return finish(null);
                 step = -1;   // the ring search near the previous green is not repeated: a new shape rarely changes the answer there
-                s.seed = Math.floor(Math.random() * 1e9);
-                s.plan = HG.planFor(s.par, s.seed, s.shape);
+                redraw(s, 2);
             }
             setTimeout(tick, 0);
         };
@@ -830,7 +1068,7 @@
         const par = suggestPar(idx, S.holes, S.sketches), sk = makeSketch(par);
         // the shape the previous hole's placement already made room for
         const pend = S.pending && S.pending[idx];
-        if (pend && pend.par === par) { sk.seed = pend.seed; sk.plan = pend.plan; sk.hint = pend.spot || null; }
+        if (pend && pend.par === par) { sk.seed = pend.seed; sk.plan = pend.plan; sk.shape = Object.assign({}, pend.shape || { dogleg: null, len: null }); sk.hint = pend.spot || null; }
         if (S.pending) delete S.pending[idx];
         S.sketches.push(sk);
         S.sel = S.sketches.length - 1;
@@ -846,8 +1084,8 @@
         if (found && S.sketches.length > 1) {
             S.sel = 0;
             flashNote(tr('bp_filled', '{n} hål föreslagna. Tryck på ett hål för att ändra det.').replace('{n}', S.sketches.length), false);
-            refreshUi();
         }
+        refreshUi();
     }
     function removeHole() {
         if (!S.busy && S.sketches.length >= 2) S.touched = true;
@@ -908,7 +1146,7 @@
         S.snapToken++; S.note = null; S.noteBad = false;
         const near = function (h) { return h && Math.hypot(p.px - h.x, p.py - h.y) < 24; };
         let s = cur();
-        // what to put back if this turns into a pinch: the tap may move the selected hole, or select and drag another one
+        // what to put back if this turns into a pinch: the finger may have moved the selected hole, or selected and moved another one
         const undo = { sel: S.sel, placements: S.sketches.map(function (sk) { return { origin: sk.origin, heading: sk.heading }; }) };
         if (near(S.handles && S.handles.green)) S.drag = { mode: 'rotate' };
         else if (near(S.handles && S.handles.tee) || hitSketch(s, p.x, p.z)) S.drag = { mode: 'move', dx: s.origin.x - p.x, dz: s.origin.z - p.z };
@@ -917,10 +1155,10 @@
             let hit = -1;
             for (let i = S.sketches.length - 1; i >= 0; i--) if (i !== S.sel && hitSketch(S.sketches[i], p.x, p.z)) { hit = i; break; }
             if (hit >= 0) { S.sel = hit; s = cur(); S.drag = { mode: 'move', dx: s.origin.x - p.x, dz: s.origin.z - p.z }; }
-            else { S.drag = { mode: 'move', dx: 0, dz: 0 }; s.origin = { x: p.x, z: p.z }; }
+            // beside every hole: nothing moves (a tap there used to send the selected hole across the map)
         }
         if (S.drag) S.drag.undo = undo;
-        try { S.canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+        if (S.drag) try { S.canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
         queueEval();
     }
     function onMove(e) {
@@ -959,9 +1197,17 @@
         const jobs = S.sketches.map(function (s, i) {
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
-        // the trees along each hole keep clear of the other holes this build plans, built or still to come
+        const ponds = pondsNow();
+        jobs.forEach(function (j, i) {
+            const s = S.sketches[i], rests = pondRests(i);
+            if (s.shape.pond && !rests) j.pond = ponds[i] || null;
+            if (!rests && root.HoleGenerator.typeHolds(s.shape)) j.type = s.shape.type;
+        });
+        // the trees along each hole keep clear of the other holes and ponds this build plans, built or still to come
         const worlds = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; });
-        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }) }; });
+        // and are of the kinds the course has now: the trees of one hole do not change the mix for the next, and the 3D view shows the same ones
+        const mix = root.HoleGenerator.treePool();
+        if (S.trees !== 'NONE') jobs.forEach(function (j, i) { j.trees = { density: S.trees, planned: worlds.filter(function (w, k) { return k !== i && w; }), ponds: pondOutlines(), mix: mix, at: treesOf(i) }; });
         const parts = root._hgParts || null;
         // the plan as it is now: the holes that cannot be built come back in it, where they were (see runJobs)
         const plan = keepOf(S);
@@ -1004,7 +1250,8 @@
         const HG = root.HoleGenerator;
         failed = failed || [];
         if (k >= jobs.length) {
-            root._bpLastBuild = { jobs: jobs.length, failed: failed };   // read by the smoke test and when debugging a report
+            const dry = jobs.filter(function (j) { return j.dry; }).map(function (j) { return holeNumberOf(j.idx); });
+            root._bpLastBuild = { jobs: jobs.length, failed: failed, noPond: dry };   // read by the smoke test and when debugging a report
             // the device's working copy at once: the autosave runs once a minute, and a page closed before that lost the last holes built
             if (!(failed.length && plan) && typeof root.saveQuickDraft === 'function') root.saveQuickDraft(true);
             if (jobs.length > 1 || failed.length) {
@@ -1014,6 +1261,7 @@
                     toast(tr('bp_done_some_n', '⚠️ {b} av {n} hål byggda. Kartan visar det som inte gick.').replace('{b}', jobs.length - failed.length).replace('{n}', jobs.length) + ' (' + list + ')', '#f59e0b');
                 } else toast(tr('bp_done_all', '🗺️ Alla hål byggda! Ångra tar bort ett hål i taget.'), '#4ade80');
             }
+            if (dry.length && !failed.length) toast(tr('bp_pond_missed', '💧 Dammen fick inte plats vid hål {h}. Resten är byggt.').replace('{h}', dry.join(', ')), '#f59e0b');
             if (failed.length && plan) {
                 // the holes that failed stay in the plan, marked with why, and the map opens on the first of them: move it, turn it
                 // or pick a new shape, and build again (the holes that were built drop out of the plan, see restorePlan)
@@ -1039,7 +1287,9 @@
         toast(jobs.length > 1 ? tr('bp_busy_n', '⏳ Bygger hål {i} av {n}…').replace('{i}', k + 1).replace('{n}', jobs.length) : tr('hg_busy', '⏳ Bygger hålet…'), '#a855f7');
         setTimeout(function () {
             if (typeof root.changeHoleTo === 'function') root.changeHoleTo(job.idx);
-            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null });
+            const r = HG.generate({ par: job.par, seed: job.seed, shape: job.shape, mow: job.mow, parts: parts, placement: job.placement, syncPar: true, trees: job.trees || null, pond: job.pond || null });
+            job.dry = !!r && (job.pond === null || r.pondMissed);   // it asked for a pond and got none
+            if (r) root.courseHoles[job.idx]._bpType = job.type || null;   // the next hole planned here gets another
             if (!r) failed.push({ no: job.idx + 1, why: failText(HG.lastFailure && HG.lastFailure()), detail: HG.lastFailure && HG.lastFailure() });
             runJobs(jobs, parts, k + 1, failed, plan);
         }, 80);
@@ -1078,15 +1328,15 @@
         const HG = root.HoleGenerator;
         if (!HG || typeof HG.replantTrees !== 'function') return;
         const planned = S.sketches.map(function (s) { return s.ev && s.ev.ok ? s.ev.world : null; }).filter(Boolean);
-        const n = HG.replantTrees(i, density, planned);
+        const n = HG.replantTrees(i, density, planned, null, pondOutlines());
         if (n === null) { toast(tr('bp_trees_no_hole', '⚠️ Hålet behöver en green och en tee för att få träd.'), '#f59e0b'); return; }
         S.baseEnv.objects = HG.collectObjects();
         S.treeCache = {};
         S.sketches.forEach(function (sk, k) { if (sk.ev) evaluate(k); });
         S.builtTreeChoice = false;
         const no = (CM.holeSummary(i) || {}).number || i + 1;
-        toast(n ? tr('bp_trees_planted', '🌲 {n} träd längs hål {h}. Ångra tar bort dem.').replace('{n}', n).replace('{h}', no)
-            : tr('bp_trees_removed', '🌲 Träden längs hål {h} är borttagna. Ångra tar tillbaka dem.').replace('{h}', no), '#4ade80');
+        toast(n ? tr('bp_trees_planted', '🌲 {n} träd längs hål {h}. Ångra i buildern tar bort dem.').replace('{n}', n).replace('{h}', no)
+            : tr('bp_trees_removed', '🌲 Träden längs hål {h} är borttagna. Ångra i buildern tar tillbaka dem.').replace('{h}', no), '#4ade80');
         refreshUi();
     }
     // "Byt ut": built hole i is emptied (HoleGenerator.clearHole, one undo step) and planned again where it stood: a new sketch
@@ -1096,8 +1346,13 @@
         const HG = root.HoleGenerator, h = (root.courseHoles || [])[i], sum = CM.holeSummary(i);
         if (!h || !sum || typeof HG.clearHole !== 'function') return;
         const keep = S.sketches.length ? keepOf(S) : { holes: S.holes.slice(), sel: 0, mow: S.mow, trees: S.trees, pending: null, searching: null, sketches: [] };
-        if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra och försök igen.'), '#ef4444'); return; }
+        // so do its bunkers: one is few, more than a hole usually gets (3 on a par 3, else 5) is many
+        const nSand = (h.bunkers || []).length, sandWas = nSand === 1 ? 'FEW' : (nSand > ((h.par || 4) === 3 ? 3 : 5) ? 'MANY' : null);
+        const pondWas = ((h.ponds || [])[0] || {}).kind;   // it goes with the hole; the new plan asks for the same kind
+        if (!HG.clearHole(i)) { toast(tr('bp_swap_failed', '⚠️ Hålet kunde inte tas bort helt. Ångra i buildern och försök igen.'), '#ef4444'); return; }
         const sk = makeSketch(clamp(h.par || 4, 3, 6));
+        if (pondWas) sk.shape.pond = pondWas;
+        if (sandWas) { sk.shape = Object.assign({}, sk.shape, { keep: true, sand: sandWas }); sk.plan = HG.planFor(sk.par, sk.seed, sk.shape); }
         if (sum.tee && sum.green) {
             const gc = sk.plan.greenCenter;
             sk.origin = { x: sum.tee.x, z: sum.tee.z };
@@ -1112,7 +1367,7 @@
         root._bpKeep = keep;
         open();
         if (!S) return;
-        toast(tr('bp_swapped', '🔄 Hål {h} är borttaget och planeras på nytt. Välj par eller 🎲 Ny form och bygg. Ångra tar tillbaka det.').replace('{h}', sum.number), '#38bdf8');
+        toast(tr('bp_swapped', '🔄 Hål {h} är borttaget och planeras på nytt. Välj par eller 🎲 Ny form och bygg. Ångra i buildern tar tillbaka det.').replace('{h}', sum.number), '#38bdf8');
         if (!(cur().ev && cur().ev.ok)) settle(S.sel);   // the new shape does not fit the old spot: the nearest one that works
     }
     // "Forma marken här": the map closes with the plan kept and the camera flies to the selected hole's spot; its outline stays in
@@ -1125,7 +1380,160 @@
         flyTo(wp.tee, wp.greenCenter);
         toast(tr('bp_shaping', '⛰️ Forma marken vid hål {h}. Den blå konturen visar planen. 🗺️ öppnar kartan igen.').replace('{h}', no), '#38bdf8');
     }
-    // "Börja om": the plan is thrown away and the first empty hole gets a new suggestion
+    // ---- hills over the whole plate (ground-hills.js) ------------------------------------------------------------
+    // The holes stay where they are. Without a seed a few kinds of hills are tried, and those where the planned holes keep their spots are taken
+    function groundMoved() {
+        S.groundRev = (S.groundRev || 0) + 1;
+        S.baseEnv = makeEnv();
+        S.terrain = renderTerrain(S.half);
+        S.treeCache = {};
+    }
+    function setHills(level) {
+        const GH = root.GroundHills, st = S;
+        if (!GH || S.busy || S.viewLoading || (level === 'NONE' && GH.state().level === 'NONE')) return;
+        S.busy = true; S.searchIdx = null; S.note = '⏳ ' + tr('bp_ground_wait', 'Formar marken…'); S.noteBad = false;
+        refreshUi();
+        const token = ++S.snapToken;   // undo meanwhile means never mind
+        setTimeout(function () {
+            if (S !== st || token !== S.snapToken) return;
+            const was = S.sketches.map(function (s) { return !!(s.ev && s.ev.ok); });
+            const res = GH.set(level, null, {
+                misfits: function (heightAt) {
+                    const real = S.baseEnv;
+                    S.baseEnv = Object.assign({}, real, { heightAt: heightAt });
+                    const n = S.sketches.filter(function (s, i) { return was[i] && !root.HoleGenerator.evaluateSite(s.plan, s.origin, s.heading, envFor(i)).ok; }).length;
+                    S.baseEnv = real;
+                    return n;
+                }
+            });
+            S.busy = false; S.note = null; S.touched = true;
+            if (!res.ok) flashNote(res.why === 'hilly' ? tr('bp_ground_hilly', 'Marken är redan minst så kuperad') : tr('bp_ground_room', 'Det finns för lite fri mark för kullar'), true);
+            else {
+                groundMoved();
+                S.sketches.forEach(function (s, i) { if (s.ev) evaluate(i); });
+                const out = S.sketches.map(function (s, i) { return was[i] && !s.ev.ok ? holeNo(i) : 0; }).filter(Boolean);
+                if (out.length) flashNote(tr('bp_ground_misfit', 'Hål {h} får inte plats på kullarna. Dra det, eller tryck 🎲 Nya kullar').replace('{h}', out.join(', ')), true);
+                else if (level !== 'NONE') flashNote(tr('bp_ground_done', '⛰️ Kullarna är på plats, och hålen ligger kvar'));
+            }
+            refreshUi();
+        }, 40);
+    }
+    function refreshHills() {
+        const level = root.GroundHills ? root.GroundHills.state().level : 'NONE', off = !!(S.busy || S.viewLoading);
+        S.dom.hillBtns.forEach(function (b) {
+            const on = b.dataset.hills === level;
+            b.style.borderColor = on ? '#38bdf8' : '#334155';
+            b.style.background = on ? '#0c4a6e' : '#1e293b';
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.disabled = off;
+        });
+        S.dom.hillNew.style.display = level === 'NONE' ? 'none' : '';
+        enable(S.dom.hillNew, !off);
+    }
+    // ---- the surrounding, from here (backdrop.js) ---------------------------------------------------------------
+    function surroundLabel() {
+        const SP = root.SurroundPresets, p = SP && SP.get((root.surroundConfig || {}).set), loading = S && S.viewLoading && SP.get(S.viewLoading);
+        return loading ? '⏳ ' + root.Backdrop.presetName(loading) : (p ? p.icon + ' ' + root.Backdrop.presetName(p) : '🖼️ ' + tr('bp_surround_own', 'Egen'));
+    }
+    function refreshSurround() {
+        const d = S.dom, open = d.surrCards.style.display !== 'none';
+        d.surrBtn.textContent = tr('bp_surround', 'Omgivning') + ': ' + surroundLabel() + (open ? ' ▾' : ' ▸');
+        d.surrBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            const sig = [(root.surroundConfig || {}).set, S.viewLoading].join();
+            if (d.surrCards.dataset.sig !== sig) { d.surrCards.dataset.sig = sig; root.Backdrop.presetCards(d.surrCards, S.viewLoading, pickSurround); }
+        }
+        if (root.HolePreview && root.HolePreview.isOpen()) root.HolePreview.refresh();
+    }
+    // The holes stay where they are; what is planned and what is round it go back together with undo
+    function pickSurround(p) {
+        const st = S;
+        if (!st || st.viewLoading) return;
+        st.viewLoading = p.id;
+        refreshUi();
+        root.Backdrop.applyPreset(p.id, function (ok) {
+            if (S !== st) return;
+            if (!ok) flashNote(tr('bd_set_partly', '⚠️ {s} är på plats, men bergen gick inte att ladda. Tryck igen för att försöka på nytt.').replace('{s}', root.Backdrop.presetName(p)), true);
+            refreshUi();
+        }, true);
+    }
+    // backdrop.js: the surrounding is another one now ('pick'), or a new course's mountains are in place ('start')
+    function surroundChanged(how, was) {
+        if (!S) return;
+        if (how === 'start') rebaseView(was);
+        else { S.viewLoading = null; S.turnAsk = true; }
+        S.baseEnv = makeEnv();   // a mountain can reach in over the plate
+        S.sketches.forEach(function (s, i) { if (s.ev) evaluate(i); });
+        redoSigns();
+        refreshUi();
+    }
+    // Where hole 1 should play for the best view, as a unit vector with how much there is to see; null when it already does, or there is nothing
+    const TOWARDS = { S: { x: 0, z: -1, to: 'N' }, N: { x: 0, z: 1, to: 'S' }, W: { x: 1, z: 0, to: 'E' }, E: { x: -1, z: 0, to: 'W' } };
+    function betterWay() {
+        const s = S.sketches[0], w = S.holes[0] === 0 && s && s.ev && s.ev.world, BD = root.Backdrop, side = w && BD && BD.startSide ? BD.startSide() : null;
+        if (!side) return null;
+        const t = TOWARDS[side], view = BD.viewOf(), dx = w.greenCenter.x - w.tee.x, dz = w.greenCenter.z - w.tee.z, L = Math.hypot(dx, dz) || 1;
+        const ahead = Object.keys(TOWARDS).filter(function (k) { return (TOWARDS[k].x * dx + TOWARDS[k].z * dz) / L >= 0.5; }).map(function (k) { return view[TOWARDS[k].to]; });
+        if ((t.x * dx + t.z * dz) / L >= 0.35 || Math.max.apply(null, ahead.concat(0)) >= view[t.to]) return null;
+        return { x: t.x, z: t.z, much: view[t.to] };
+    }
+    function refreshTurn() {
+        const way = S.turnAsk && !planMoving() && !S.viewLoading && S.builtSel == null ? betterWay() : null, d = S.dom;
+        d.turnCard.style.display = way ? 'flex' : 'none';
+        if (!way) return;
+        d.turnText.textContent = tr('bp_turn_t', 'Hål 1 spelar bort från utsikten.');
+        d.turnGo.textContent = way.much >= 3 ? tr('bp_turn_mtn', '🏔️ Vänd hål 1 mot bergen') : tr('bp_turn', '🔄 Vänd hål 1 mot utsikten');
+    }
+    // Hole 1 with the same shape, turned towards the view, where the other holes leave room: the shortest walk to hole 2 wins
+    function turnHole1() {
+        const way = betterWay(), s = S.sketches[0], HG = root.HoleGenerator;
+        S.turnAsk = false;
+        if (!way) { refreshUi(); return; }
+        S.sel = 0; S.busy = true; S.searchIdx = 0; S.touched = true; refreshUi();
+        const token = ++S.snapToken;
+        setTimeout(function () {
+            if (!S || token !== S.snapToken) return;
+            const env = envFor(0), gc = s.plan.greenCenter, face = Math.atan2(way.z, way.x) - Math.atan2(gc.l, gc.f), next = S.holes[1] === 1 && S.sketches[1] ? S.sketches[1].origin : null;
+            const t0 = Date.now(), spots = [], STEP = 20;
+            for (let x = -S.half + 20; x <= S.half - 20; x += STEP) for (let z = -S.half + 20; z <= S.half - 20; z += STEP) [0, 0.35, -0.35, 0.7, -0.7].forEach(function (a) {
+                const h = face + a, c = Math.cos(h), n = Math.sin(h), g = { x: x + gc.f * c - gc.l * n, z: z + gc.f * n + gc.l * c };
+                if (Math.abs(g.x) > S.half - 15 || Math.abs(g.z) > S.half - 15) return;
+                spots.push({ o: { x: x, z: z }, h: h, cost: (next ? Math.hypot(next.x - g.x, next.z - g.z) : 0) + Math.abs(a) * 60 });
+            });
+            spots.sort(function (a, b) { return a.cost - b.cost; });
+            let hit = null;
+            for (let i = 0; i < spots.length && !hit && Date.now() - t0 < 1500; i++) if (HG.evaluateSite(s.plan, spots[i].o, spots[i].h, env).ok) hit = spots[i];
+            S.busy = false; S.searchIdx = null;
+            if (hit) { s.origin = hit.o; s.heading = hit.h; s.failed = null; }
+            evaluate(0);
+            if (hit) flashNote(tr('bp_turned', '🔄 Hål 1 är vänt. Ångra tar tillbaka det.'));
+            else flashNote(tr('bp_turn_none', 'Hål 1 får inte plats åt det hållet. 🎲 Ny bana lägger ut alla hål mot utsikten.'), true);
+            revalidateOthers(0);
+            refreshUi();
+        }, 30);
+    }
+    // The holes as the build would make them, for the 3D view: those that fit where they stand, and the selected one in any case
+    function look3D() {
+        const HV = root.HolePreview, HG = root.HoleGenerator, st = S;
+        if (!HV || S.busy || !cur() || !cur().ev || !cur().ev.world) return;
+        const at = [], holes = [];
+        S.sketches.forEach(function (sk, i) {
+            if (!sk.ev || !sk.ev.world || (!sk.ev.ok && i !== S.sel)) return;
+            at.push(i);
+            holes.push({ no: holeNo(i), par: sk.par, length: Math.round(sk.plan.length), rise: riseText(riseOf(i)), world: sk.ev.world, trees: HG.treeProps(treesOf(i), sk.seed) });
+        });
+        // the map stays as it is underneath, out of sight: nothing in the plan changes
+        const opened = HV.open({ holes: holes, sel: at.indexOf(S.sel), mow: S.mow, ponds: pondOutlines(), surround: S.dom.surrBox.style.display === 'none' ? null : { label: surroundLabel, cards: function (box) { root.Backdrop.presetCards(box, S && S.viewLoading, pickSurround); } }, onClose: function (k) {
+            if (S !== st) return;
+            st.dom.overlay.style.visibility = '';
+            if (at[k] !== undefined) st.sel = at[k];
+            refreshUi();
+            st.dom.look.focus({ preventScroll: true });
+        } });
+        if (opened) S.dom.overlay.style.visibility = 'hidden';
+        else toast(tr('hp_failed', '⚠️ 3D-vyn kunde inte öppnas. Planen är kvar.'), '#f59e0b');
+    }
+    // "Ny bana": every planned hole is suggested anew (one undo step)
     function restartPlan() {
         S.findToken++; S.snapToken++;
         S.pending = null; S.note = null; S.noteBad = false; S.builtSel = null;
@@ -1188,7 +1596,7 @@
         return b;
     }
     // keepPlan: the holes planned but not built yet are kept (root._bpKeep) and come back when the map opens again (✕, a tab
-    // switch, editing a built hole, "Forma marken här"); building or "Börja om" end the plan. quiet: no toast about the kept plan.
+    // switch, editing a built hole, "Forma marken här"); building ends the plan. quiet: no toast about the kept plan.
     function keepOf(st) {
         return {
             holes: st.holes.slice(), sel: st.sel, mow: st.mow, trees: st.trees, pending: st.pending || null,
@@ -1203,9 +1611,13 @@
     }
     // Round the edge of the map: what meets the eye on each side (backdrop.js sideInfo), as a coloured edge and a sign. Only to look at; the
     // tab Omgivning changes it
+    function redoSigns() {
+        S.signs.forEach(function (s) { s.el.remove(); s.bar.remove(); });
+        S.signs = edgeMarks(S.mapWrap);
+    }
     function edgeMarks(wrap) {
-        const BD = root.Backdrop;
-        if (!BD || !BD.sideInfo) return;
+        const BD = root.Backdrop, signs = [];
+        if (!BD || !BD.sideInfo) return signs;
         const at = { N: 'top:2px; left:14px; right:14px; height:5px;', S: 'bottom:2px; left:14px; right:14px; height:5px;', W: 'left:2px; top:14px; bottom:14px; width:5px;', E: 'right:2px; top:14px; bottom:14px; width:5px;' };
         const sign = { N: 'top:3px; left:50%; transform:translateX(-50%);', S: 'bottom:3px; left:50%; transform:translateX(-50%);', W: 'left:3px; top:50%; transform:translateY(-50%);', E: 'right:3px; top:50%; transform:translateY(-50%);' };
         ['N', 'E', 'S', 'W'].forEach(function (side) {
@@ -1216,7 +1628,9 @@
             s.textContent = i.icons;
             s.setAttribute('role', 'img'); s.setAttribute('aria-label', side + ': ' + i.label);
             wrap.appendChild(bar); wrap.appendChild(s);
+            signs.push({ side: side, el: s, bar: bar });
         });
+        return signs;
     }
     // The plan as it would be kept now (the open map's, or the one kept while it is closed), for the device's working copy
     // (arcade-save.js): a reload brings it back. null: no plan.
@@ -1240,10 +1654,14 @@
     if (typeof setInterval === 'function') setInterval(savePlanSoon, 700);
     function close(fade, keepPlan, quiet) {
         if (!S) return;
+        if (root.HolePreview && root.HolePreview.isOpen()) root.HolePreview.close();
         const el = S.dom.overlay;
         const kept = !!(keepPlan && S.sketches.length);
         if (kept && !quiet) toast(tr('bp_plan_kept', '🗺️ Planen är sparad på den här enheten ({n} hål). Öppna kartan för att fortsätta.').replace('{n}', S.sketches.length), '#38bdf8');
         root._bpKeep = kept ? keepOf(S) : null;
+        // also in the middle of a search: S.base is then the plan before it, which is what undo brings back
+        const end = kept && S.base ? planState() : null;
+        lastSteps = end ? { sig: end.sig, view: end.view ? end.view.sig : '', hills: hillSig(end), holes: S.holes.join(), base: S.base, undo: S.undo, redo: S.redo } : null;
         window.removeEventListener('keydown', S.keyHandler, true);
         cancelAnimationFrame(S.raf); clearTimeout(S.noteTimer);
         S.shell.destroy();
@@ -1283,6 +1701,8 @@
         const HG = root.HoleGenerator, all = root.courseHoles;
         if (!HG || !all || !all.length) return;   // (the top bar's map button is hidden on a range, see planMarkers)
         if (S) close(false, true, true);
+        const steps = lastSteps;
+        lastSteps = null;
         let keep = root._bpKeep ? restorePlan(root._bpKeep) : null;
         root._bpKeep = null;
         const dropped = keep ? keep.dropped : 0;
@@ -1295,7 +1715,7 @@
         const par = overview ? 4 : suggestPar(holes[0], holes, []);
         // the window (course-map.js shell): the map and Bygg always on screen, the choices in a panel under or beside the map
         const canvas = document.createElement('canvas');
-        const shell = CM.shell({ id: 'bp-overlay', canvas: canvas, cursor: 'grab', onResize: function (c, d) {
+        const shell = CM.shell({ id: 'bp-overlay', canvas: canvas, cursor: 'grab', under: 476, onResize: function (c, d) {
             if (!S) return;
             S.C = c; S.dpr = d; S.mPerPx = S.size / c;
             S.zoom.resize(c);
@@ -1321,7 +1741,7 @@
         const help = document.createElement('div');
         help.style.cssText = 'position:absolute; inset:0; color:#94a3b8;';
         help.textContent = overview ? tr('bp_help_overview', 'Hela banan uppifrån. Tryck på ett hål för att ändra det i buildern.')
-            : tr('bp_help', 'Dra hålet dit du vill ha det. Dra i flaggan för att vrida. Tryck på kartan för att flytta teen dit.');
+            : tr('bp_help', 'Dra hålet dit du vill ha det. Dra i flaggan för att vrida.');
         const detail = document.createElement('div');
         detail.style.cssText = 'position:absolute; inset:0; overflow:hidden; color:#fde68a;';
         infoRow.appendChild(help); infoRow.appendChild(detail);
@@ -1332,7 +1752,16 @@
         const zoom = CM.makeZoom({ half: half, C: C, max: 5, onChange: function () { if (S) { S.dom.zoomUi.sync(); draw(); } } });
         const zoomUi = CM.zoomButtons(mapWrap, zoom);
         zoomUi.el.style.left = '10px'; zoomUi.el.style.top = '10px';
-        edgeMarks(mapWrap);
+        const signs = edgeMarks(mapWrap);
+        // another surrounding was picked and hole 1 plays away from what there is to see: an offer, the holes never move on their own
+        const turnCard = document.createElement('div');
+        turnCard.dataset.role = 'turn-card';
+        turnCard.style.cssText = 'position:absolute; left:10px; right:10px; bottom:12px; z-index:3; display:none; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:12px; background:rgba(15,23,42,0.94); border:1px solid #38bdf8; color:#f1f5f9; font-size:13px;';
+        const turnText = document.createElement('span'), turnGo = btn('', function () { if (S && !S.busy) turnHole1(); }, 'background:#0284c7; color:#fff; min-height:44px; padding:0 12px;');
+        const turnNo = btn(tr('bp_turn_no', 'Låt vara'), function () { if (S) { S.turnAsk = false; refreshUi(); } }, 'min-height:44px; padding:0 12px;');
+        turnGo.dataset.role = 'turn';
+        [turnText, turnGo, turnNo].forEach(function (e) { turnCard.appendChild(e); });
+        mapWrap.appendChild(turnCard);
         // the card of a built hole that was tapped: its numbers and a way into the builder on that hole
         const builtCard = document.createElement('div');
         builtCard.id = 'bp-built-card';
@@ -1344,7 +1773,7 @@
         builtEdit.title = tr('bp_edit_built', 'Ändra i buildern');
         const builtSwap = btn('🔄 ' + tr('bp_swap_built', 'Byt ut'), function () { if (S && S.builtSel != null && !S.busy) replaceBuilt(S.builtSel); }, 'background:#7c2d12; color:#fff; min-height:40px;');
         builtSwap.dataset.role = 'swap-built';
-        builtSwap.title = tr('bp_swap_built_t', 'Ta bort det byggda hålet och planera ett nytt på samma plats. Ångra tar tillbaka det.');
+        builtSwap.title = tr('bp_swap_built_t', 'Ta bort det byggda hålet och planera ett nytt på samma plats. Ångra i buildern tar tillbaka det.');
         const builtX = btn('✕', function () { if (S) { S.builtSel = null; refreshUi(); } }, 'min-width:40px;');
         builtX.setAttribute('aria-label', tr('bp_cancel', 'Stäng'));
         // trees along the built hole: the card turns into a choice (Inga / Glest / Tätt) and back
@@ -1386,7 +1815,7 @@
         ].map(function (d, k) {
             const b = btn(d[2], function () { if (!S.busy) setShape(d[0], d[1]); }, 'flex:1; padding:0 4px; font-size:12px;' + (k === 3 ? ' margin-left:8px;' : ''));
             b.dataset.shapeKey = d[0]; b.dataset.shapeVal = d[1];
-            b.title = d[3] + ' · ' + tr('bp_shape_again', 'tryck igen för slump');
+            b.title = d[3] + ' · ' + tr('bp_shape_again', 'tryck igen för att ta bort valet');
             b.setAttribute('aria-label', d[3]);
             b.setAttribute('aria-pressed', 'false');
             rowShape.appendChild(b);
@@ -1395,10 +1824,8 @@
         const row2 = document.createElement('div');
         row2.style.cssText = 'display:flex; flex-wrap:wrap; gap:4px; align-items:center; justify-content:center;';
         const add = btn('➕ ' + tr('bp_add', 'Hål'), addHole);
-        // on a phone the row has no room for the words: the die alone, the words stay in the tooltip / screen-reader name
-        const reroll = btn(CM.words('🎲', tr('bp_reroll', 'Annan form')), function () { if (!S.busy) newShape(); }, 'flex:1 0 auto;');
-        reroll.title = tr('bp_reroll', 'Annan form');
-        reroll.setAttribute('aria-label', tr('bp_reroll', 'Annan form'));
+        const reroll = btn('🎲 ' + tr('bp_reroll', 'Ny form'), function () { if (!S.busy) newShape(); }, 'flex:1 0 auto;');
+        reroll.title = tr('bp_reroll_t', 'En ny slumpad form på det här hålet');
         const left = btn('⟲', function () { if (!S.busy) turn(-Math.PI / 12); });
         const right = btn('⟳', function () { if (!S.busy) turn(Math.PI / 12); });
         const earlier = btn('◀', function () { moveHole(-1); });
@@ -1408,13 +1835,23 @@
         earlier.title = tr('bp_earlier', 'Flytta tidigare i banan'); later.title = tr('bp_later', 'Flytta senare i banan');
         remove.title = tr('bp_remove', 'Ta bort hålet från kartan');
         // leave the map with the plan kept and fly to the selected hole's spot, to raise a hill or dig a pond there first
-        const shapeHere = btn(CM.words('⛰️', tr('bp_shape_here', 'Forma marken här')), function () { if (S && !S.busy) shapeGround(); }, 'flex:1 0 auto;');
+        const shapeHere = btn('⛰️ ' + tr('bp_shape_here', 'Forma marken här'), function () { if (S && !S.busy) shapeGround(); });
         shapeHere.title = tr('bp_shape_here_t', 'Stäng kartan och flyg hit för att forma marken (planen sparas)');
         shapeHere.setAttribute('aria-label', shapeHere.title);
-        const restart = btn('↺', function () { if (S && !S.busy) restartPlan(); });
-        restart.title = tr('bp_restart', 'Börja om: släng planen och föreslå nya hål');
-        restart.setAttribute('aria-label', restart.title);
-        [add, reroll, left, right, earlier, later, remove, shapeHere, restart].forEach(function (b) { row2.appendChild(b); });
+        [reroll, left, right, earlier, later, remove].forEach(function (b) { row2.appendChild(b); });
+        // the whole course: a new suggestion for every planned hole, and one more hole
+        const rowCourse = document.createElement('div');
+        rowCourse.style.cssText = 'display:flex; gap:6px;';
+        const restart = btn('🎲 ' + tr('bp_new_course', 'Ny bana'), function () { if (S && !S.busy) restartPlan(); }, 'flex:2;');
+        restart.dataset.role = 'new-course';
+        restart.title = tr('bp_restart', 'Föreslå nya hål på hela banan. Byggda hål rörs inte, och Ångra tar tillbaka planen');
+        add.style.flex = '1';
+        [restart, add].forEach(function (b) { rowCourse.appendChild(b); });
+        // back and forward in the plan, beside Bygg as on the Omgivning map
+        const undo = btn('↶', function () { stepPlan(false); }, 'min-width:44px; min-height:52px; font-size:18px;'), redo = btn('↷', function () { stepPlan(true); }, 'min-width:44px; min-height:52px; font-size:18px;');
+        undo.dataset.role = 'undo'; redo.dataset.role = 'redo';
+        undo.title = tr('bp_undo', 'Ångra ändringen i planen'); redo.title = tr('bp_redo', 'Gör om ändringen i planen');
+        undo.setAttribute('aria-label', undo.title); redo.setAttribute('aria-label', redo.title);
         const build_ = btn('', build, 'flex:1; background:linear-gradient(90deg,#16a34a,#22c55e); color:#fff; font-size:16px; min-height:52px;');
         build_.dataset.role = 'build';
         // the course style: one mowing pattern for every fairway and green the map builds (the studios change single holes later)
@@ -1462,47 +1899,167 @@
             rowTrees.appendChild(b);
             return b;
         });
-        // what one rarely changes is folded away: the bend and length of the hole, the mowing and the trees. Open from the start where there is room
-        const moreBtn = btn('', function () { root._bpMore = more.style.display === 'none'; showMore(root._bpMore); }, 'width:100%; text-align:left; color:#cbd5e1; background:transparent; border:1px solid #334155;');
+        // hills over the whole plate
+        const rowHills = document.createElement('div');
+        rowHills.style.cssText = rowTrees.style.cssText + ' flex-wrap:wrap;';
+        const hillsLabel = document.createElement('span');
+        hillsLabel.textContent = '⛰️ ' + tr('bp_ground', 'Mark');
+        hillsLabel.style.cssText = mowLabel.style.cssText;
+        rowHills.appendChild(hillsLabel);
+        const hillNames = { NONE: tr('bp_ground_none', 'Som den är'), SOFT: tr('bp_ground_soft', 'Mjuka kullar'), HILLY: tr('bp_ground_hills', 'Kuperat') };
+        const hillTips = { NONE: tr('bp_ground_none_t', 'Marken utan extra kullar'), SOFT: tr('bp_ground_soft_t', 'Upp till 9 meter mellan lägsta och högsta punkten'), HILLY: tr('bp_ground_hills_t', 'Upp till 18 meter mellan lägsta och högsta punkten') };
+        const hillBtns = ['NONE', 'SOFT', 'HILLY'].map(function (k) {
+            const b = btn(hillNames[k], function () { if (S && !(root.GroundHills.state().level === k)) setHills(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.hills = k;
+            b.title = hillTips[k];
+            b.setAttribute('aria-label', '⛰️ ' + tr('bp_ground', 'Mark') + ': ' + hillNames[k] + '. ' + hillTips[k]);
+            rowHills.appendChild(b);
+            return b;
+        });
+        const hillNew = btn('🎲 ' + tr('bp_ground_new', 'Nya kullar'), function () { if (S) setHills(root.GroundHills.state().level); }, 'flex:1 0 100%; border:2px solid #334155; font-size:12px;');
+        hillNew.dataset.role = 'new-hills';
+        hillNew.title = tr('bp_ground_new_t', 'Andra kullar, lika höga. Hålen ligger kvar');
+        rowHills.appendChild(hillNew);
+        // a pond beside the selected hole
+        const rowPond = document.createElement('div');
+        rowPond.style.cssText = rowTrees.style.cssText;
+        const pondLabel = document.createElement('span');
+        pondLabel.textContent = '💧 ' + tr('bp_pond', 'Damm');
+        pondLabel.style.cssText = mowLabel.style.cssText;
+        rowPond.appendChild(pondLabel);
+        const pondNames = { NONE: tr('bp_pond_no', 'Ingen'), GREEN: tr('bp_pond_green', 'Vid green'), SIDE: tr('bp_pond_side', 'Längs hålet') };
+        const pondTips = { NONE: tr('bp_pond_no_t', 'Ingen damm vid det här hålet'), GREEN: tr('bp_pond_green_t', 'En damm bredvid eller bakom greenen på det här hålet'), SIDE: tr('bp_pond_side_t', 'En damm längs det här hålet, där utslagen landar') };
+        const pondBtns = ['NONE', 'GREEN', 'SIDE'].map(function (k) {
+            const b = btn(pondNames[k], function () { if (S && !S.busy && S.sketches.length) setPond(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.pond = k;
+            b.title = pondTips[k];
+            b.setAttribute('aria-label', '💧 ' + tr('bp_pond', 'Damm') + ': ' + pondTips[k]);
+            rowPond.appendChild(b);
+            return b;
+        });
+        // few, normal or many bunkers on the selected hole
+        const rowSand = document.createElement('div');
+        rowSand.style.cssText = rowTrees.style.cssText;
+        const sandLabel = document.createElement('span');
+        sandLabel.textContent = '🏖️ ' + tr('bp_sand', 'Bunkrar');
+        sandLabel.style.cssText = mowLabel.style.cssText;
+        rowSand.appendChild(sandLabel);
+        const sandNames = { FEW: tr('bp_sand_few', 'Få'), NORMAL: tr('bp_sand_normal', 'Normalt'), MANY: tr('bp_sand_many', 'Många') };
+        const sandTips = { FEW: tr('bp_sand_few_t', 'En bunker vid greenen'), NORMAL: tr('bp_sand_normal_t', 'Några bunkrar vid greenen och där utslagen landar'), MANY: tr('bp_sand_many_t', 'Många bunkrar runt greenen och längs fairwayn') };
+        const sandBtns = ['FEW', 'NORMAL', 'MANY'].map(function (k) {
+            const b = btn(sandNames[k], function () { if (S && !S.busy && S.sketches.length) setSand(k); }, 'flex:1; border:2px solid #334155; padding:0 4px; font-size:12px;');
+            b.dataset.sand = k;
+            b.title = sandTips[k];
+            b.setAttribute('aria-label', '🏖️ ' + tr('bp_sand', 'Bunkrar') + ': ' + sandTips[k]);
+            rowSand.appendChild(b);
+            return b;
+        });
+        // what one rarely changes is folded away: the bend and length of the hole, its bunkers and its pond. Open from the start where there is room
+        const moreBtn = btn('', function () {
+            root._bpMore = more.style.display === 'none'; showMore(root._bpMore);
+            // on a phone the choices open below the edge of the panel: bring them into view
+            if (root._bpMore) {
+                const p = shell.panel.getBoundingClientRect(), over = more.getBoundingClientRect().bottom - p.bottom;
+                if (over > 0) shell.panel.scrollTop += Math.min(over + 2, moreBtn.getBoundingClientRect().top - p.top);
+            }
+        }, 'flex:1 0 auto; padding:0 5px; color:#cbd5e1; background:transparent; border:1px solid #334155;');
         moreBtn.dataset.role = 'more';
+        moreBtn.title = tr('bp_more_t', 'Kurva, längd, bunkrar, damm och Forma marken här');
+        moreBtn.setAttribute('aria-label', tr('bp_more', 'Fler val') + ': ' + moreBtn.title);
+        row2.appendChild(moreBtn);
         const more = document.createElement('div');
         more.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
-        [rowShape, rowMow, rowTrees].forEach(function (el) { more.appendChild(el); });
+        [rowShape, rowSand, rowPond, shapeHere].forEach(function (el) { more.appendChild(el); });
         const showMore = function (on) {
             more.style.display = on ? 'flex' : 'none';
-            moreBtn.textContent = (on ? '▾ ' : '▸ ') + tr('bp_more', 'Fler val: form, klippning, träd');
+            moreBtn.innerHTML = CM.words(on ? '▾' : '▸', tr('bp_more', 'Fler val'), tr('bp_more_short', 'Fler'));
             moreBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
         };
         showMore(root._bpMore != null ? !!root._bpMore : window.innerHeight >= 640 && overlay.classList.contains('cm-wide'));
         [head, statusRow].forEach(function (el) { shell.top.appendChild(el); });
-        [infoRow, card, row1, row2, moreBtn, more].forEach(function (el) { shell.panel.appendChild(el); });
-        shell.foot.appendChild(build_);
+        // what belongs to the selected hole and what belongs to the whole course, apart: under each other with a heading where the panel stands
+        // beside the map, and as two tabs on an upright phone, where only one of them fits
+        if (!document.getElementById('bp-parts-css')) {
+            const st = document.createElement('style');
+            st.id = 'bp-parts-css';
+            st.textContent = '.bp-part{display:none;flex-direction:column;gap:8px;}.bp-part.on{display:flex;}.bp-head{display:none;margin:6px 0 0;color:#cbd5e1;font-size:13px;font-weight:bold;}.bp-tabs{display:flex;gap:6px;border-bottom:1px solid #334155;}' +
+                '.cm-wide .bp-part{display:flex;}.cm-wide .bp-head{display:block;}.cm-wide .bp-tabs{display:none;}';
+            document.head.appendChild(st);
+        }
+        const tabRow = document.createElement('div');
+        tabRow.className = 'bp-tabs';
+        tabRow.setAttribute('role', 'tablist');
+        const heads = [], parts = ['hole', 'course'].map(function (k) {
+            const p = document.createElement('div'), h = document.createElement('div');
+            p.className = 'bp-part'; p.dataset.part = k;
+            h.className = 'bp-head'; h.setAttribute('role', 'heading'); h.setAttribute('aria-level', '3');
+            h.textContent = k === 'hole' ? tr('bp_part_hole', 'Det här hålet') : tr('bp_part_course', 'Hela banan');
+            p.appendChild(h); heads.push(h);
+            return p;
+        });
+        const partBtns = parts.map(function (p, k) {
+            const b = btn(heads[k].textContent, function () { showPart(k); }, 'flex:1; background:transparent; border-radius:0;');
+            b.setAttribute('role', 'tab');
+            b.dataset.showPart = p.dataset.part;
+            tabRow.appendChild(b);
+            return b;
+        });
+        const showPart = function (k) {
+            parts.forEach(function (p, i) {
+                p.classList.toggle('on', i === k);
+                partBtns[i].setAttribute('aria-selected', i === k ? 'true' : 'false');
+                partBtns[i].style.color = i === k ? '#f8fafc' : '#94a3b8';
+                partBtns[i].style.boxShadow = i === k ? 'inset 0 -3px 0 #38bdf8' : 'none';
+            });
+        };
+        showPart(0);
+        [row1, row2, more].forEach(function (el) { parts[0].appendChild(el); });
+        // the surrounding: the same ready-made ones as on the tab Omgivning, folded away under a button that says which one it is
+        const BD = root.Backdrop, canSurround = !!(BD && BD.presetCards && root.SurroundPresets) && !(root.LandCover && root.LandCover.active && root.LandCover.active());
+        const surrBox = document.createElement('div'), surrCards = document.createElement('div');
+        surrBox.style.cssText = 'display:' + (canSurround ? 'flex' : 'none') + '; flex-direction:column; gap:6px;';
+        surrCards.dataset.role = 'surround-cards';
+        surrCards.style.cssText = 'display:none; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:6px;';
+        const surrBtn = btn('', function () {
+            const on = surrCards.style.display === 'none';
+            surrCards.style.display = on ? 'grid' : 'none';
+            refreshSurround();
+            if (on) surrCards.scrollIntoView({ block: 'nearest' });
+        }, 'min-height:44px; border:2px solid #334155; text-align:left; padding:0 12px;');
+        surrBtn.dataset.role = 'surround';
+        surrBox.appendChild(surrBtn); surrBox.appendChild(surrCards);
+        if (!canSurround || !root.GroundHills) rowHills.style.display = 'none';   // a real course keeps its real ground
+        [rowCourse, surrBox, rowHills, rowTrees, rowMow].forEach(function (el) { parts[1].appendChild(el); });
+        [infoRow, card, tabRow].concat(parts).forEach(function (el) { shell.panel.appendChild(el); });
+        const look = btn(CM.words('👁️', tr('bp_look', 'Se i 3D'), '3D'), function () { if (S) look3D(); }, 'min-height:52px; background:#0369a1; color:#fff;');
+        look.title = tr('bp_look_t', 'Se hålen från tee innan du bygger'); look.setAttribute('aria-label', look.title);
+        look.dataset.role = 'look';
+        [undo, redo, look, build_].forEach(function (el) { shell.foot.appendChild(el); });
         // the overview has nothing to plan: no scorecard of planned holes, no planning buttons
-        if (overview) [card, row1, row2, moreBtn, more, shell.foot].forEach(function (el) { el.style.display = 'none'; });
+        if (overview) [card, tabRow, parts[0], parts[1], shell.foot].forEach(function (el) { el.style.display = 'none'; });
         document.body.appendChild(overlay);
         // the map covers the whole screen: the 3D scene behind it stops drawing, so the search for good spots gets the time
         root._pause3D = true;
 
         S = {
-            zoom: zoom, shell: shell,
-            dom: { zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, shapeBtns: shapeBtns, build: build_, parBtns: parBtns, add: add, remove: remove, earlier: earlier, later: later,
+            zoom: zoom, shell: shell, signs: signs, mapWrap: mapWrap, viewLoading: null, turnAsk: false,
+            dom: { hillBtns: hillBtns, hillNew: hillNew, surrBox: surrBox, surrBtn: surrBtn, surrCards: surrCards, turnCard: turnCard, turnText: turnText, turnGo: turnGo, zoomUi: zoomUi, overlay: overlay, status: status, detail: detail, help: help, more: moreBtn, card: card, mowBtns: mowBtns, treeBtns: treeBtns, pondBtns: pondBtns, sandBtns: sandBtns, shapeBtns: shapeBtns, build: build_, look: look, parBtns: parBtns, undo: undo, redo: redo, holeHead: heads[0], partBtns: partBtns, add: add, remove: remove, earlier: earlier, later: later,
                 shapeHere: shapeHere, restart: restart, builtCard: builtCard, builtText: builtText, builtEdit: builtEdit, builtSwap: builtSwap, builtTrees: builtTrees, treePick: treePick, builtBack: builtBack },
             canvas: canvas, ctx: canvas.getContext('2d'), C: C, dpr: dpr, half: half, size: half * 2, mPerPx: half * 2 / C,
             baseEnv: null, holes: holes, sketches: overview ? [] : [makeSketch(par)], sel: 0, builtSel: null,
             mow: MOW_PATTERNS.indexOf(root._bpMow) >= 0 ? root._bpMow : 'STRIPES',
             // trees along the holes: none, a sparse row or a dense one (hole-generator.js holeTrees); the last choice is kept
             trees: TREE_KINDS.indexOf(root._bpTrees) >= 0 ? root._bpTrees : 'SPARSE', treeCache: {},
+            undo: [], redo: [], base: null,   // see trackPlan
             drag: null, busy: false, snapToken: 0, findToken: 0, raf: 0, note: null, noteBad: false, handles: null
         };
-        const env = HG.siteEnv(root._hgParts || null, { allowShaping: true });
-        // siteEnv leaves out the hole the builder stands on (the one being built); here that hole may be a built one, and is in the way too
-        env.others = HG.otherHoles(root.courseHoles, -1);
-        env.others = Array.isArray(env.others) ? { points: env.others, polygons: [] } : (env.others || { points: [], polygons: [] });
-        S.baseEnv = env;
+        S.baseEnv = makeEnv();
         S.terrain = renderTerrain(half);
         S.keyHandler = function (e) {
+            if (root.HolePreview && root.HolePreview.isOpen()) { root.HolePreview.key(e); return; }
             // undo / redo work on the course behind the map, which would then show holes that are gone
-            if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+            // so here they work on the plan
+            if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); e.stopImmediatePropagation(); stepPlan(e.code === 'KeyY' || e.shiftKey); return; }
             if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') close(true, true);
             e.stopImmediatePropagation();
         };
@@ -1523,17 +2080,25 @@
             S.autoFill = keep.autoFill && S.sketches.length < S.holes.length;
             S.sketches.forEach(function (sk, k) { evaluate(k); });
             if (dropped) S.dropNote = droppedText(dropped);
+            const goOn = keep.searching != null && keep.searching < S.sketches.length;
+            S.busy = goOn;   // the plan is not at rest yet (trackPlan)
+            if (steps && steps.sig === planState().sig && steps.holes === S.holes.join()) {
+                S.base = steps.base; S.undo = steps.undo; S.redo = steps.redo;
+                if (root.Backdrop && root.Backdrop.viewSig && root.Backdrop.viewSig() !== steps.view) { rebaseView(steps.view); S.turnAsk = true; }
+                if (root.GroundHills && root.GroundHills.state().sig !== steps.hills) rebaseHills(steps.hills);
+            }
             refreshUi();
-            if (keep.searching != null && keep.searching < S.sketches.length) suggest(keep.searching);
+            if (goOn) suggest(keep.searching);
             else if (S.autoFill) addHole();   // it was suggesting the holes one by one when the map closed: the rest now
             return;
         }
         if (dropped) S.dropNote = droppedText(dropped);
+        S.busy = !overview;   // the first suggestion is where the steps to undo begin (trackPlan)
         refreshUi();
         // a fresh plan suggests every empty hole on the plate, one after the other (see autoFillNext); each can then be changed
         if (!overview) { S.autoFill = S.holes.length > 1; suggest(0); }
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

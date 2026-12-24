@@ -113,7 +113,7 @@
         return out;
     }
 
-    const api = { encode: encode, decode: decode, decodeMap: decodeMap, isCompact: isCompact };
+    const api = { encode: encode, decode: decode, decodeMap: decodeMap, isCompact: isCompact, toBase64: toBase64, fromBase64: fromBase64 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeightmapCodec = api;
 })(typeof window !== 'undefined' ? window : globalThis);

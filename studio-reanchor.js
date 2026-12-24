@@ -101,6 +101,8 @@
     // Returns the number of green/tee boxes that were re-flattened.
     // opts.bakeFairwaysOnly: only add the stroke to the fairway and bunker baselines (no re-run, green and tee untouched) - used for the water tool
     //   (bake-only is always consistent: terrain = baseline + dig-out + stroke, and the baseline gets the stroke too)
+    // opts.bakeAll (with bakeFairwaysOnly): the green's and tees' baselines too, still nothing re-run: a pond dug beside the hole (hole-pond.js),
+    //   which only touches the ground around them
     window.reanchorStudiosAfterSculpt = function (pre, opts) {
         opts = opts || {};
         var geo = window._arcadePlaneGeo;
@@ -114,7 +116,7 @@
         var jobs = [];
         holes.forEach(function (hole) {
             studiosOf(hole).forEach(function (st) {
-                if (opts.bakeFairwaysOnly && st.kind !== 'fairway' && st.kind !== 'bunker') return;
+                if (opts.bakeFairwaysOnly && !opts.bakeAll && st.kind !== 'fairway' && st.kind !== 'bunker') return;
                 var bb = st.sd.bbox, dense = st.dense;
                 var delta = null, relevant = false;
                 // cheap scan first: most strokes touch no green/tee at all

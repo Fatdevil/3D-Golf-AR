@@ -255,9 +255,10 @@
     <script src="collection-round.js?v=1"></script>
     <script src="arcade-round-config.js?v=4"></script>
     <script src="arcade-game-core.js"></script>
-    <script src="arcade-surface.js?v=6"></script>
+    <script src="arcade-surface.js?v=4"></script>
     <script src="water-core.js?v=3"></script>
-    <script src="heightmap-codec.js?v=2"></script>
+    <script src="heightmap-codec.js?v=3"></script>
+    <script src="surface-map.js?v=3"></script>
     <script src="map-attribution.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
@@ -471,11 +472,13 @@
                 return [-dx / len, -dy / len, 1 / len];
             };
 
-            // The surface under a point in physics coordinates (x, y; physics Y is -Z in the scene), read from the painted map of the course
-            // with the course's own palette (theme_data.config; the standard palette when it has none): the same class map as arcade.html (forData:
-            // the nearest palette colour, a 3 × 3 majority, tee or fairway by the larger area), not one pixel's colour alone.
-            // Without a painted map everything is fairway. A page can replace window._terrainTypeAt.
+            // The surface under a point in physics coordinates (x, y; physics Y is -Z in the scene): the course's saved numbers
+            // (surface-map.js, terrain_heightmap.surface), the same as arcade.html reads. A course saved without them is read from its
+            // picture with its own palette (theme_data.config; the standard palette when it has none), a pixel at a time, by the same rule
+            // as arcade.html (arcade-surface.js forData). Without a painted map everything is fairway. A page can replace window._terrainTypeAt.
             let paletteConfig = {};
+            const surfaceSaved = !!courseHeightmap && window.SurfaceMap.unpack(courseHeightmap.surface);
+            if (!surfaceSaved) window.SurfaceMap.later(null, (x, y) => window.SurfaceClassifier.forData(window.biomeDataCache, null, paletteConfig).typeAt(x, y));
             // The drawn water (terrain_heightmap.water): its own layer, not painted into the map, so it is read here with the same rule as
             // arcade.html (water-core.js). Without it a ball in a lake played from the lake bed as rough, with no penalty.
             // water: { arr: the surfaces, segs, wet: a flag per grid point }, set when the course has water
@@ -488,12 +491,10 @@
             };
             window._terrainTypeAt = function (x, y) {
                 if (waterGrid && window._waterLevelAt(x, -y) !== null) return 'WATER';
-                if (!window.biomeDataCache) return 'FAIRWAY';
+                if (!surfaceSaved && !window.biomeDataCache) return 'FAIRWAY';
                 const gx = (x + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096;
                 const gy = (-y + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096;
-                const ix = Math.max(0, Math.min(4095, Math.floor(gx)));
-                const iy = Math.max(0, Math.min(4095, Math.floor(gy)));
-                return window.SurfaceClassifier.forData(window.biomeDataCache, null, paletteConfig).typeAt(ix, iy);
+                return window.SurfaceMap.typeAt(gx, gy);
             };
 
             // The water as arcade.html draws it, simpler: a flat surface per pond (100 × 100 points over the plate) whose picture shows it only

@@ -10,7 +10,7 @@ const html = read('arcade.html'), mobile = read('arcade_mobile.html');
 console.log('1. Greenmasken (minikartans lutningsfärger)');
 check('1024 × 1024, inte 4096', /const GREEN_MASK_PX = 1024, GREEN_MASK_STEP = 4096 \/ GREEN_MASK_PX;/.test(html) && /window\.greenMaskCanvas\.width = GREEN_MASK_PX; window\.greenMaskCanvas\.height = GREEN_MASK_PX;/.test(html) && !/greenMaskCanvas\.width = 4096/.test(html));
 check('en bild återanvänds vid varje ombyggnad (ingen ny 64 MB-bild)', /if \(!greenMaskData\) greenMaskData = window\.greenCtx\.createImageData\(GREEN_MASK_PX, GREEN_MASK_PX\);/.test(html) && !/greenCtx\.createImageData\(4096/.test(html));
-check('läser mitten av varje 4 × 4-block av den målade marken', /const row = \(y \* GREEN_MASK_STEP \+ half\) \* 4096;/.test(html) && /\(row \+ x \* GREEN_MASK_STEP \+ half\) \* 4/.test(html));
+check('läser mitten av varje 4 × 4-block av marken', /SurfaceMap\.typeAt\(x \* GREEN_MASK_STEP \+ half, y \* GREEN_MASK_STEP \+ half\)/.test(html));
 
 console.log('2. Mobilsidan: marken en gång');
 check('marken ritas från kopian som underlaget läses ur (DataTexture), och canvasen släpps', /new THREE\.DataTexture\(new Uint8Array\(window\.biomeDataCache\.buffer\), 4096, 4096, THREE\.RGBAFormat\)/.test(mobile) && /pCanvas\.width = 1; pCanvas\.height = 1;/.test(mobile) && /mapTex\.dispose\(\);/.test(mobile));

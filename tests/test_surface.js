@@ -195,38 +195,16 @@ console.log('\n3. Nymålad yta över snö tolkas inte som snö');
   check('orörd pixel (samma som före snön) läses som den är', (() => { const d = Uint8ClampedArray.from([10, 20, 30, 255]); const px = S.pixelAt(d, 0, d, DEF); return px[0] === 10 && px[1] === 20 && px[2] === 30; })());
 }
 
-console.log('\n4. arcade.html använder klassificeraren på båda ställena');
+console.log('\n4. arcade.html läser underlagets nummer på båda ställena (surface-map.js), aldrig färgen');
 {
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const local = html.slice(html.indexOf('window.localGetTerrainAt = function'), html.indexOf('const greenBeadsGroup'));
   const phys = html.slice(html.indexOf('function physicsTerrainAt'), html.indexOf('window.calibratePuttSpeed'));
-  // båda läser samma klasskarta (3 × 3-filtret, test_surface_class_map.js), med snön borttagen
-  const viaMap = /SurfaceClassifier\.forData\(window\.terrainBiomeData, window\._snowLayerActive \? window\._preSnowSurfaceData : null, window\.CURRENT_BIOME_CONFIG\)\.typeAt\(cX, cZ\)/;
-  check('localGetTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(local));
-  check('physicsTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(phys));
-  const mob = fs.readFileSync(path.join(__dirname, '..', 'arcade_mobile.html'), 'utf8');
-  check('telefonsidan läser samma klasskarta (inte en ensam pixel), och samma version av filen', /SurfaceClassifier\.forData\(window\.biomeDataCache, null, paletteConfig\)\.typeAt\(ix, iy\)/.test(mob) &&
-    !/SurfaceClassifier\.classify\(/.test(mob) && (mob.match(/arcade-surface\.js\?v=\d+/) || [1])[0] === (html.match(/arcade-surface\.js\?v=\d+/) || [2])[0]);
+  const viaMap = /let biomeType = SurfaceMap\.typeAt\(cX, cZ\);/, viaColour = /SurfaceClassifier\./;
+  check('localGetTerrainAt läser underlagskartan', viaMap.test(local) && !viaColour.test(local));
+  check('physicsTerrainAt läser underlagskartan', viaMap.test(phys) && !viaColour.test(phys));
   check('physicsTerrainAt har ingen egen färgtabell kvar', !/surfaceMap/.test(phys));
   check('arcade.html laddar arcade-surface.js före användningen', /<script src="arcade-surface\.js[^"]*"><\/script>/.test(html));
-}
-
-console.log('\n5. Klippränder: varje palett målar sina ränder så att de läses som ytan själv');
-{
-  const wrong = [];
-  for (const n of BIOME_NAMES) for (const [k, reads] of [['fairway', ['FAIRWAY', 'TEE']], ['green', ['GREEN']], ['tee', ['TEE', 'FAIRWAY']]]) {
-    const m = S.mowRange(BIOMES[n], k), base = rgbOf(BIOMES[n][k + 'Color']);
-    // (the winter's fairway: 0.3, all its palette holds after a save, test_surface_saved.js; faint but seen on the course)
-    if (Math.abs(m.stripe) < 0.3) wrong.push(n + ' ' + k + ' svag rand ' + m.stripe);
-    for (let i = 0; i <= 20; i++) {
-      const q = base.map((v, c) => Math.max(0, Math.min(255, Math.round(v + S.MOW_STEP[c] * m.stripe * i / 20))));
-      if (!reads.includes(S.classify(q[0], q[1], q[2], BIOMES[n]))) { wrong.push(n + ' ' + k + ' ' + i / 20); break; }
-    }
-  }
-  check('alla paletter: ränderna, och övergången till dem, läses som ytan', wrong.length === 0, wrong.join('; '));
-  check('sommaren målar som förut (full ljus rand)', S.mowRange(BIOMES.GLOBAL, 'fairway').stripe === 1 && S.mowRange(BIOMES.GLOBAL, 'green').stripe === 1);
-  const a = S.mowAt(137, 201, 91, rgbOf(BIOMES.GLOBAL.fairwayColor)), g = S.mowAt(137, 201, 91, rgbOf(BIOMES.GLOBAL.greenColor));
-  check('skarven mellan två ränder ligger närmast fairwayens ränder, inte greenen', a.d2 < 30 && g.d2 > a.d2 * 5, a.d2.toFixed(0) + ' mot ' + g.d2.toFixed(0));
 }
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');

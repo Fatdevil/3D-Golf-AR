@@ -377,7 +377,7 @@ async function rest(browser, base, errors) {
   await page.evaluate(async function () {
     changeHoleTo(0);
     setSeason('AUTUMN');
-    _arcadePCtx.fillStyle = CURRENT_BIOME_CONFIG.fairwayColor; _arcadePCtx.fillRect(0, 0, 60, 60);
+    Ground.fill([{ x: -300, z: -300 }, { x: -291, z: -300 }, { x: -291, z: -291 }, { x: -300, z: -291 }], 'FAIRWAY', CURRENT_BIOME_CONFIG.fairwayColor);
     _biomeDirty = true; invalidateBiomeData(true);
     await saveLevel();
   });

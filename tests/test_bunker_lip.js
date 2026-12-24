@@ -54,42 +54,48 @@ for (let d = 0.02; d < 0.85; d += 0.01) {   // a round bunker of 6 m: the point 
   worstRound = Math.max(worstRound, Math.abs(e.d - d));
   if (e.nx < 0.9) wrongWay++;
 }
-// the shader's edge itself, on real texels (15 cm): a round and a cornered bunker, the lie read as the game reads it
+// the drawn edge itself: the surfaces' texture (surface-look.js build) read through the shader's cubic B-spline, against the lie's own numbers
 {
-  const S = require('../arcade-surface.js'), N = 128, P = 600 / 4096;
-  const cfg = { bunkerColor: '#e0d8a4', roughColor: '#4c7d32', fescueColor: '#315b2b', fairwayColor: '#79b84f', greenColor: '#8acf72' };
+  const M = require('../surface-map.js'), L = require('../surface-look.js'), W = M.SIZE, P = 600 / W, N = 64;
+  const share = function (tex, X, Z) {   // X, Z in the map's pixels: the share of sand there, as THE BUNKER'S CONTOUR reads it
+    const u = X / 2 - 0.5, v = Z / 2 - 0.5, i = Math.floor(u), j = Math.floor(v);
+    const w = function (f) { const r = 1 - f; return [r * r * r / 6, 2 / 3 - 0.5 * f * f * (2 - f), 2 / 3 - 0.5 * r * r * (1 + f), f * f * f / 6]; };
+    const a = w(u - i), b = w(v - j); let s = 0;
+    for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) s += a[p] * b[q] * (tex[(N - 1 - (j - 1 + q)) * N + i - 1 + p] >> 12) / 15;
+    return s;
+  };
+  let worst = 0, slope = [];
   [['round', function (x, z) { return Math.hypot(x, z) - 5; }], ['cornered', function (x, z) { return Math.max(Math.abs(x + z * 0.3), Math.abs(z)) - 4; }]].forEach(function (shape) {
-    const d = new Uint8ClampedArray(N * N * 4), sd = shape[1], m = function (v) { return (v - N / 2) * P; };
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) d.set(sd(m(x + 0.5), m(z + 0.5)) < 0 ? [224, 216, 164, 255] : [76, 125, 50, 255], (z * N + x) * 4);
-    const map = S.createClassMap(d, null, cfg);
+    const map = new Uint8Array(W * N * 2), sd = shape[1], m = function (v) { return (v - N) * P; };
+    for (let z = 0; z < N * 2; z++) for (let x = 0; x < N * 2; x++) map[z * W + x] = sd(m(x + 0.5), m(z + 0.5)) < 0 ? M.CODE.SAND : M.CODE.ROUGH;
+    const tex = L.build(map, 0, 0, N, N);
     let off = 0, edge = 0;
-    for (let Z = 20; Z < 108; Z += 0.25) { let last = null; for (let X = 20; X < 108; X += 0.25) {
-      const i = Math.floor(X), j = Math.floor(Z), lie = map.computeAt(i, j) === 'SAND';
+    for (let Z = 20.125; Z < 108; Z += 0.25) { let last = null; for (let X = 20.125; X < 108; X += 0.25) {
+      const lie = map[Math.floor(Z) * W + Math.floor(X)] === M.CODE.SAND, s = share(tex, X, Z), d = -sd(m(X), m(Z));
       if (last !== null && last !== lie) edge++;
       last = lie;
-      let g = 0, w = 0;
-      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
-        const r = 1 - (Math.pow(i + a + 0.5 - X, 2) + Math.pow(j + b + 0.5 - Z, 2)) / 6.25;
-        if (r > 0) { w += r * r; if (S.classify(d[((j + b) * N + i + a) * 4], d[((j + b) * N + i + a) * 4 + 1], d[((j + b) * N + i + a) * 4 + 2], cfg) !== 'SAND') g += r * r; }
-      }
-      if ((g / w < 0.5) !== lie) off++;
+      if ((s > 0.5) !== lie) off++;
+      if (shape[0] === 'round' && d > 0.05 && d < 0.15) slope.push(d / (s - 0.5));
     } }
     const cm = off * 0.0625 / (edge * 0.25 * 1.57) * P * 100;
-    check('the drawn edge is the lie\'s edge, a ' + shape[0] + ' bunker (mean distance under 6 cm)', cm < 6, cm.toFixed(1) + ' cm');
+    worst = Math.max(worst, cm);
+    check('the drawn edge is the lie\'s edge, a ' + shape[0] + ' bunker (mean distance under 5 cm)', cm < 5, cm.toFixed(1) + ' cm');
   });
+  slope.sort(function (a, b) { return a - b; });
+  const k = slope[slope.length >> 1];
+  check('... and its share gives the distance to it (0.5 m per share)', Math.abs(k - 0.5) < 0.06, k.toFixed(3));
+  console.log('     ' + worst.toFixed(1) + ' cm, ' + k.toFixed(3) + ' m per share');
 }
 check('the ring estimate: within 12 cm of a straight edge at any angle', worstStraight < 0.12, worstStraight.toFixed(3));
 check('the ring estimate: within 20 cm inside a round 6 m bunker', worstRound < 0.2, worstRound.toFixed(3));
 check('the ring estimate is smooth (no step: under 5 cm per cm moved), so the painted bands follow the curve', worstJump < 0.05, worstJump.toFixed(3));
 check('the ring estimate points to the grass', wrongWay === 0, wrongWay + ' wrong');
-check('the drawn edge is the lie\'s: 5 x 5 whole texels round the pixel, each by the nearest palette colour (notSand), half grassy',
-  /float notSand\(vec3 c\)/.test(html) && /for \(int a = -2; a <= 2; a\+\+\) for \(int b = -2; b <= 2; b\+\+\)/.test(html) &&
-  /notSand\(BK_MAP\(bkQ \/ 4096\.0, 1\.0\)\)/.test(html) && /gBest && !bkNoSand\) \{ gBest = gd4; gType = 4\.0; \}/.test(html));
-check('the ground shader finds the edge\'s neighbourhood and distance (16 samples of 0.9 m), and draws the lip on its sand side only',
-  /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7\)/.test(html) &&
-  /for \(int k = 0; k < 16; k\+\+\)/.test(html) && /BK_MAP\(vUv \+ vec2\(bkD\.x, -bkD\.y\) \* \(0\.9 \/ 600\.0\), 2\.83\)/.test(html) &&
-  /if \(bkE < 0\.5\) \{ if \(bkOwn < 0\.97 \|\| notSand\(gc\) > 0\.05\) \{ gc = uGdCols\[4\]/.test(html) &&
-  /float bkDist = max\(0\.9 \* cos\(3\.14159 \* clamp\(bkG, 0\.0, 0\.5\)\), 0\.36 \* \(0\.5 - bkE\)\);/.test(html));
+check('the drawn edge: the surfaces\' texture through a cubic B-spline in four reads, only where it holds sand, and half sand is the line',
+  /bkPx < 0\.3 && gK\.x > 0\.02\) \{/.test(html) && (html.match(/surfOf\(BK_TEX\(uSurfMap, (bkP0|bkP1|vec2\(bkP\d\.x, bkP\d\.y\)), 0\.0\)\)\.x/g) || []).length === 4 &&
+  /if \(bkE < 0\.5\) \{[^\n]*sType = 4\.0;/.test(html) && /else \{[^\n]*sType = surfType\(bkK\);/.test(html));
+check('the lip is on the sand\'s side only, by the ring (16 samples of 0.9 m) and the contour\'s own share',
+  /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7 && surfOf\(BK_TEX\(uSurfMap, vUv, 3\.0\)\)\.x < 0\.97\)/.test(html) && /for \(int k = 0; k < 16; k\+\+\)/.test(html) &&
+  /float bkDist = max\(0\.9 \* cos\(3\.14159 \* clamp\(bkG, 0\.0, 0\.5\)\), 0\.5 \* \(0\.5 - bkE\)\);/.test(html));
 check('the ground shader paints the cut, the shadow all round and the sun\'s shadow',
   /float bkCut = /.test(html) && /float bkAo = /.test(html) && /float bkSh = [^;]*smoothstep\(0\.0, 0\.3, bkFace\)/.test(html) &&
   /mix\(diffuseColor\.rgb, uGdCols\[4\] \* bkEarth, bkCut\)/.test(html));

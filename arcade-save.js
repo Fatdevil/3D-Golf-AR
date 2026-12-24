@@ -29,6 +29,7 @@
             flag: h.flag ? {x: h.flag.x, y: h.flag.y, z: h.flag.z} : null,
             aimPoint: h.aimPoint ? {x: h.aimPoint.x, y: h.aimPoint.y, z: h.aimPoint.z} : null,
             plannedGreen: h.plannedGreen ? {x: h.plannedGreen.x, z: h.plannedGreen.z, r: h.plannedGreen.r} : null,
+            ponds: h.ponds || null,   // the ponds the blueprint dug beside it (hole-pond.js)
             panorama: h.panorama || null,
             surrounding: h.surrounding || null,
             surroundConfig: h.surroundConfig || null,
@@ -398,8 +399,9 @@
         if (window._cachedBiomeDataUrl === undefined || window._biomeDirty) {
             if (typeof pCtx !== 'undefined' && pCtx.canvas) {
                 window._cachedBiomeDataUrl = pCtx.canvas.toDataURL('image/jpeg', 0.8);
+                window._cachedSurface = window.SurfaceMap.pack();   // what the ground is, exactly (surface-map.js): the two always go together
             } else {
-                window._cachedBiomeDataUrl = null;
+                window._cachedBiomeDataUrl = window._cachedSurface = null;
             }
             window._biomeDirty = false;
         }
@@ -428,6 +430,7 @@
             terrain_heightmap: {
                 ground: hm,
                 water: w_hm,
+                surface: window._cachedSurface || undefined,
                 segs: window.TERRAIN_SEGS || 600,
                 size: window.TERRAIN_SIZE || 600,   // metres: the grid and the picture have no size of their own
                 terrainGrid: window._terrainGridSegs || window.TERRAIN_SEGS || 600,
@@ -541,6 +544,14 @@
             hidden.forEach(function (o) { o.visible = true; });
         };
     }
+    // The scene without the builder's tools and drawings, for a while: enter() hides them and returns what puts them back (hole-preview.js)
+    window.CleanView = {
+        gfx: captureGfx,
+        enter: function () {
+            const chrome = hideBuilderChrome(), look = photoLook(captureGfx());
+            return function () { look(); showBuilderChrome(chrome); };
+        }
+    };
     function studioView() {
         const pts = [];
         (typeof courseHoles !== 'undefined' ? courseHoles : []).forEach(function (h) {
@@ -936,7 +947,7 @@
         const codec = window.HeightmapCodec;
         let hm = codec ? codec.encode(hmF) : Array.from(hmF);
         let w_hm = window.waterData ? (codec ? codec.encode(window.waterData) : Array.from(window.waterData)) : [];
-        let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8);
+        let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8), surface = window.SurfaceMap.pack();   // the picture, and what it is
 
         try {
             // Count playable holes (have at least one tee + flag)
@@ -952,7 +963,7 @@
                 total_par: totalPar,
                 targets: dumpTargets,
                 trees: dumpTrees,
-                terrain_heightmap: JSON.stringify({ground: hm, water: w_hm, segs: TERRAIN_SEGS, size: window.TERRAIN_SIZE || 600, terrainGrid: window._terrainGridSegs || TERRAIN_SEGS, waterTableLevel: window.waterTableLevel, waterType: window.currentWaterType}),
+                terrain_heightmap: JSON.stringify({ground: hm, water: w_hm, surface: surface, segs: TERRAIN_SEGS, size: window.TERRAIN_SIZE || 600, terrainGrid: window._terrainGridSegs || TERRAIN_SEGS, waterTableLevel: window.waterTableLevel, waterType: window.currentWaterType}),
                 terrain_biomemap: biome,
                 is_draft: options.isDraft,
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner

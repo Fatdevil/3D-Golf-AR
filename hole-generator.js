@@ -30,6 +30,7 @@
         5: { len: [450, 540], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.6, doubleChance: 0.35 },
         6: { len: [545, 600], fairway: true, greenSide: [1, 3], fwBunkers: [1, 2], doglegChance: 0.85, doubleChance: 0.6 }
     };
+    const SAND_MANY = { green: 4, fairway: 3 };   // bunkers a hole with "many" gets at least (where there is room)
     // Where a good drive comes down (m from the back tee): doglegs bend here and the first fairway bunker guards it
     const DRIVE = [210, 255];
     // A typical drive and lay-up for the approach length (m), and the green radius it gets: GREEN_R.min for an approach of
@@ -131,14 +132,76 @@
         return { f: seg.a.f + seg.dir.f * t, l: seg.a.l + seg.dir.l * t, dir: seg.dir };
     }
 
+    // ---- hole types -----------------------------------------------------------
+    // What a hole is about (shape.type, from the blueprint map). A type sets some of the measures; the rest is drawn as for any other hole.
+    // (always two bunkers or more, and at most what a hole usually has: one is "few" and more is "many", blueprint.js replaceBuilt)
+    // len, green (radius), width (fairway), bend (degrees): ranges. bends: 0 straight, 1 one bend at the drive, 'S' two against each other,
+    // 'ARC' two the same way. forms: which greens suit it. sand: [by the green, along the fairway]. middle: a bunker in the middle of the
+    // fairway where the drives land. trees: dense rows close to the fairway. pond: the pond the map gives it.
+    const TYPES = {
+        SHORT3:  { par: 3, len: [105, 124], green: [9, 10.5], forms: ['KIDNEY', 'HOURGLASS', 'ROUND'], sand: [2, 3] },
+        LONG3:   { par: 3, len: [156, 175], green: [15, 17], forms: ['ROUND', 'NARROW', 'KIDNEY'], sand: [2, 2] },
+        WIDE3:   { par: 3, len: [126, 154], green: [12.5, 14], forms: ['WIDE'], sand: [2, 3] },
+        DRIVE4:  { par: 4, len: [245, 268], green: [9.5, 11], forms: ['NARROW', 'HOURGLASS'], sand: [2, 3], bends: 0 },
+        ELBOW4:  { par: 4, len: [325, 385], forms: ['ROUND', 'KIDNEY'], bends: 1, bend: [48, 62] },
+        TREES4:  { par: 4, len: [305, 365], width: [23, 27], forms: ['ROUND', 'NARROW'], sand: [2, 2], noFairwaySand: true, trees: true },
+        MIDDLE4: { par: 4, len: [345, 400], width: [46, 52], forms: ['WIDE', 'KIDNEY'], bends: 0, middle: true },
+        S5:      { par: 5, len: [470, 540], forms: ['ROUND', 'KIDNEY'], bends: 'S', bend: [22, 32] },
+        ARC5:    { par: 5, len: [480, 540], forms: ['NARROW', 'ROUND'], bends: 'ARC', bend: [22, 30] },
+        POND5:   { par: 5, len: [450, 510], forms: ['WIDE', 'HOURGLASS'], sand: [1, 2], pond: 'GREEN' }
+    };
+    function typesFor(par) { return Object.keys(TYPES).filter(function (k) { return TYPES[k].par === par; }); }
+    // Is a hole still what its type says? Another length or bend picked by hand, or the pond taken away, makes it an ordinary hole
+    function typeHolds(shape) {
+        const T = shape && TYPES[shape.type];
+        if (!T || shape.len || (shape.dogleg && (T.bends !== undefined)) || (T.pond && shape.pond !== T.pond)) return false;
+        return !(T.middle && shape.sand === 'FEW');
+    }
+
+    // ---- green forms ------------------------------------------------------------
+    // The edge of a green as a distance from its middle, by the angle from the line in (0 = the back, pi = the front). Star shaped, so an
+    // outline never crosses itself and the middle is always on the green. k: a few numbers of the green's own
+    const GREEN_FORMS = {
+        ROUND: function (a, k) { return ellipse(a - k[0] * 0.5, 1 + 0.25 * Math.abs(k[1]), 1); },
+        NARROW: function (a, k) { return ellipse(a - k[0] * 0.25, 1.62, 0.92); },
+        WIDE: function (a, k) { return ellipse(a - k[0] * 0.3, 0.9, 1.6); },
+        KIDNEY: function (a, k) { return ellipse(a - k[0] * 0.4, 1.0, 1.5) * (1 - 0.3 * dent(a, (k[1] < 0 ? Math.PI : 0) + k[0] * 0.4, 0.62)); },
+        HOURGLASS: function (a, k) { const t = k[0] * 0.5; return ellipse(a - t, 1.6, 1.12) * (1 - 0.3 * (dent(a, t + Math.PI / 2, 0.5) + dent(a, t - Math.PI / 2, 0.5))); }
+    };
+    function ellipse(a, along, across) { return 1 / Math.hypot(Math.cos(a) / along, Math.sin(a) / across); }
+    function dent(a, at, w) { const d = Math.atan2(Math.sin(a - at), Math.cos(a - at)) / w; return Math.exp(-d * d); }
+    // { pts, at(angle in the plan), reach }: as big as a round green of radius r
+    function formGreen(rng, form, center, r, approachAngle) {
+        const k = [range(rng, -1, 1), range(rng, -1, 1)], wob = [range(rng, -0.035, 0.035), range(rng, -0.035, 0.035), range(rng, 0, 6.28)], n = 18, F = GREEN_FORMS[form];
+        const raw = function (a) { return F(a, k) * (1 + wob[0] * Math.sin(2 * a + wob[2]) + wob[1] * Math.sin(3 * a - wob[2])); };
+        let sum = 0;
+        for (let i = 0; i < 72; i++) sum += Math.pow(raw(i * Math.PI / 36), 2) / 72;
+        const scale = r / Math.sqrt(sum), at = function (world) { return scale * raw(world - approachAngle); }, pts = [];
+        let reach = 0;
+        for (let i = 0; i < n; i++) {
+            const a = approachAngle + i * Math.PI * 2 / n, d = at(a);
+            reach = Math.max(reach, d);
+            pts.push({ f: center.f + Math.cos(a) * d, l: center.l + Math.sin(a) * d });
+        }
+        return { pts: pts, at: at, reach: reach };
+    }
+
     // ---- plan ---------------------------------------------------------------
     // shape (optional, from the blueprint's buttons): { dogleg: 'left' | 'straight' | 'right', len: 'short' | 'mid' | 'long' }.
     // Anything missing stays random. The random numbers are drawn the same way either way, so a seed keeps the rest of its shape.
     // 'left' / 'right' as the player sees it from the tee: +l is to the right of the line of play (x forward, y up, z right).
+    const PLAN_DRAWS = 6;   // the streams a plan with shape.keep draws from, in this order: see `draw`; the third is the fairway's
+    function lenFree(shape) { return !shape.len; }
     function buildPlan(par, rng, shape) {
         par = clampPar(par);
         shape = shape || {};
-        let R = RULES[par];
+        // shape.keep (the blueprint map): each part of the hole draws from a seed of its own, so another length or bend leaves the green, the
+        // width and the bunkers as they were. Without it they share one row of numbers, as holes planned before this did.
+        const own = function () { return shape.keep ? mulberry32((rng() * 4294967296) >>> 0) : rng; };
+        const draw = { path: own(), green: own(), fairway: own(), greenBunkers: own(), zones: own(), fairwayBunkers: own() };
+        rng = draw.path;
+        const T = shape.keep && TYPES[shape.type] && TYPES[shape.type].par === par ? TYPES[shape.type] : null;
+        let R = T ? Object.assign({}, RULES[par], T.len && lenFree(shape) ? { len: T.len } : null) : RULES[par];
         let third = (R.len[1] - R.len[0]) / 3, lenAt = { short: 0, mid: 1, long: 2 }[shape.len];
         let lo = lenAt === undefined ? R.len[0] : R.len[0] + third * lenAt, hi = lenAt === undefined ? R.len[1] : lo + third;
         let L = range(rng, lo, hi);
@@ -147,6 +210,9 @@
         if (par > 3 && (shape.dogleg === 'left' || shape.dogleg === 'right')) { dogleg = true; side = shape.dogleg === 'right' ? 1 : -1; }
         if (shape.dogleg === 'straight') dogleg = false;
         let bend = range(rng, 15, 38);
+        const typeBends = T && !shape.dogleg ? T.bends : undefined;
+        if (typeBends === 0) dogleg = false;
+        if (typeBends) { dogleg = true; bend = range(rng, T.bend[0], T.bend[1]); }
         // The bend sits where the tee shot comes down (a par 4 knee at 165 m was driven straight through); par 5 / 6 may bend at
         // the lay-up instead, or twice (S-shape or a long sweep)
         let bends = [];
@@ -154,9 +220,11 @@
             let driveS = Math.min(L - 90, range(rng, DRIVE[0], DRIVE[1]));
             let layupS = L - range(rng, LAYUP[0], LAYUP[1]);
             let double = rng() < (R.doubleChance || 0) && layupS - driveS >= 100;
+            if (typeBends) double = typeBends !== 1;
             if (double) {
                 let side2 = rng() < 0.55 ? -side : side;
                 let deg1 = range(rng, 14, 28), deg2 = range(rng, 14, 28);
+                if (typeBends) { side2 = typeBends === 'S' ? -side : side; deg1 = bend; deg2 = range(rng, T.bend[0], T.bend[1]); }
                 if (side2 === side) deg2 = Math.min(deg2, 60 - deg1);   // a long sweep, not a hairpin
                 bends = [{ s: driveS, side: side, deg: deg1 }, { s: layupS, side: side2, deg: deg2 }];
                 bend = deg1;
@@ -173,17 +241,27 @@
         // Green: sized for the shot that comes in. A long par 3 or a long second shot needs a big target, a wedge into a par 5 a small one.
         // Approach = the tee shot on a par 3, what is left after a drive on a par 4, after two shots on a par 5 / 6.
         let approachLen = par === 3 ? L : Math.max(40, L - DRIVE_CARRY * (par === 4 ? 1 : 2));
+        rng = draw.green;
         let rg = GREEN_R.min + (GREEN_R.max - GREEN_R.min) * smoothstep(GREEN_R.near, GREEN_R.far, approachLen) + range(rng, -1, 1);
         let stretch = range(rng, 1.0, 1.25);
         let green = blob(rng, end.f, end.l, rg, 9, stretch, approachAngle + range(rng, -0.5, 0.5), 0.1);
         let greenReach = rg * stretch * 1.12;
+        // how far the green goes from its middle in a direction, and towards the tee
+        let greenAt = function () { return greenReach; }, front = rg, form = null;
+        if (T) {
+            if (T.green) rg = range(rng, T.green[0], T.green[1]);
+            form = pick(rng, T.forms);
+            const G = formGreen(rng, form, { f: end.f, l: end.l }, rg, approachAngle);
+            green = G.pts; greenReach = G.reach; greenAt = G.at; front = G.at(approachAngle + Math.PI);
+        }
 
         // Fairway (par 4-5)
+        rng = draw.fairway;
         let fairway = null, fwHalf = null, fwS0 = 0, fwS1 = 0;
         if (par === 3) {
             // the approach in front of a par 3 green: a short, slightly widening strip (built with the fairway tool), so the
             // green does not sit straight in the rough
-            let s0 = L - greenReach - range(rng, APRON.len[0], APRON.len[1]), s1 = L - rg * 0.4;
+            let s0 = L - greenReach - range(rng, APRON.len[0], APRON.len[1]), s1 = L - front * 0.4;
             let left = [], right = [], n = 5;
             for (let i = 0; i <= n; i++) {
                 let u = i / n, sAt = s0 + (s1 - s0) * u;
@@ -195,9 +273,10 @@
         }
         if (R.fairway) {
             fwS0 = FAIRWAY_START;
-            fwS1 = L - rg - 4;
+            fwS1 = L - front - 4;
             // fairway width (m) before the landing-zone bulge: real fairways are about 25-40 m; a little wider here for the arcade
             let w0 = range(rng, par >= 5 ? FAIRWAY_W[5][0] : FAIRWAY_W[4][0], par >= 5 ? FAIRWAY_W[5][1] : FAIRWAY_W[4][1]);
+            if (T && T.width) w0 = range(rng, T.width[0], T.width[1]);
             let samples = [];
             let n = Math.max(6, Math.round((fwS1 - fwS0) / 25));
             for (let i = 0; i <= n; i++) samples.push(fwS0 + (fwS1 - fwS0) * i / n);
@@ -240,19 +319,25 @@
 
         // Bunkers
         let bunkers = [];
-        let nGreen = Math.round(range(rng, R.greenSide[0] - 0.49, R.greenSide[1] + 0.49));
+        rng = draw.greenBunkers;
+        const sideSand = T && T.sand ? T.sand : R.greenSide;
+        let nGreen = Math.round(range(rng, sideSand[0] - 0.49, sideSand[1] + 0.49));
         let angles = [-2.4, -1.5, -0.8, 0.8, 1.5, 2.4, Math.PI];   // around the approach axis (0 = in front of the green)
         let usedAngles = [];
+        // shape.sand (the blueprint's Bunkrar): FEW keeps the first one by the green, MANY goes on after the usual ones
+        if (shape.sand === 'FEW') nGreen = 1;
+        if (shape.sand === 'MANY') nGreen = Math.max(nGreen + 1, SAND_MANY.green);
         for (let k = 0; k < nGreen; k++) {
             for (let tries = 0; tries < 12; tries++) {
                 let ang = pick(rng, angles) + range(rng, -0.25, 0.25);
                 if (usedAngles.some(function (u) { return Math.abs(u - ang) < 0.7; })) continue;
                 let rb = range(rng, 4, 7);
                 let world = approachAngle + Math.PI + ang;   // measured from the direction pointing back toward the tee
-                let d = greenReach + rb + range(rng, 2.5, 5);
+                let d = greenAt(world) + rb + range(rng, 2.5, 5);
                 let cf = end.f + Math.cos(world) * d, cl = end.l + Math.sin(world) * d;
                 let poly = blob(rng, cf, cl, rb, 7, range(rng, 1.0, 1.5), world + Math.PI / 2, 0.15);
                 if (!polygonSimple(poly)) continue;
+                if (T && gapOf(poly, green) < 2) continue;   // beside a long or a bent green the edge turns away: measured, not guessed
                 if (bunkers.some(function (b) { return dist(b.center, { f: cf, l: cl }) < b.r + rb + 3; })) continue;
                 usedAngles.push(ang);
                 bunkers.push({ pts: poly, center: { f: cf, l: cl }, r: rb * 1.5, kind: 'green' });
@@ -260,8 +345,13 @@
             }
         }
         if (R.fairway) {
+            rng = draw.fairwayBunkers;
             let nFw = Math.round(range(rng, R.fwBunkers[0] - 0.49, R.fwBunkers[1] + 0.49));
+            if (T && T.noFairwaySand) nFw = 0;
+            if (shape.sand === 'FEW') nFw = 0;
+            if (shape.sand === 'MANY') nFw = Math.max(nFw + 1, SAND_MANY.fairway);
             let sMin = fwS0 + 40, sMax = fwS1 - 50;
+            rng = draw.zones;
             // Aimed spots first: the drive's landing zone (on a dogleg the inside of the corner, which punishes cutting it),
             // then the lay-up zone on a par 5 / 6 or the far side of the landing zone on a par 4. Anything left is random.
             let zones = [];
@@ -273,6 +363,14 @@
                 zones.push(lb ? { s: lb.s - 6, spread: 8, sd: lb.side } : { s: L - range(rng, LAYUP[0] + 10, LAYUP[1]), spread: 10, sd: -zones[0].sd });
             } else {
                 zones.push({ s: zones[0].s + range(rng, 15, 30), spread: 8, sd: -zones[0].sd });
+            }
+            rng = draw.fairwayBunkers;
+            // the bunker in the middle: a little off the line of play, with room to pass it on both sides
+            if (T && T.middle && shape.sand !== 'FEW') {
+                const s = range(rng, DRIVE[0] + 12, DRIVE[1] - 8), c = pathAt(path, s), off = range(rng, -4, 4), rb = range(rng, 4.5, 5.5);
+                const at = { f: c.f - c.dir.l * off, l: c.l + c.dir.f * off }, poly = blob(rng, at.f, at.l, rb, 8, 1.3, Math.atan2(c.dir.l, c.dir.f), 0.1);
+                if (polygonSimple(poly)) bunkers.push({ pts: poly, center: at, r: rb * 1.5, kind: 'fairway' });
+                nFw = Math.max(1, nFw - 1);
             }
             for (let k = 0; k < nFw; k++) {
                 let zone = zones[k];
@@ -299,15 +397,24 @@
         return {
             par: par, length: L, dogleg: dogleg, side: side, bend: bend, path: path, bends: path.bends.length,
             tee: { f: 0, l: 0 }, green: green, greenCenter: { f: end.f, l: end.l }, greenReach: greenReach,
-            fairway: fairway, bunkers: bunkers,
+            fairway: fairway, bunkers: bunkers, len: R.len, form: form, type: T ? shape.type : null, tight: !!(T && T.trees),
             aim: path.knee ? { f: path.knee.f, l: path.knee.l } : null
         };
+    }
+
+    // the smallest distance between the corners of one outline and the edges of the other, both ways (plan coordinates)
+    function gapOf(a, b) {
+        const W = function (p) { return p.map(function (q) { return { x: q.f, z: q.l }; }); }, A = W(a), B = W(b);
+        let m = Infinity;
+        A.forEach(function (p) { m = Math.min(m, distToPoly(p.x, p.z, B)); });
+        B.forEach(function (p) { m = Math.min(m, distToPoly(p.x, p.z, A)); });
+        return m;
     }
 
     // The rules every plan must satisfy (also used by the bulk test)
     function validatePlan(plan) {
         let problems = [];
-        let R = RULES[plan.par];
+        let R = Object.assign({}, RULES[plan.par], plan.len ? { len: plan.len } : null);
         if (plan.length < R.len[0] - 0.01 || plan.length > R.len[1] + 0.01) problems.push('length');
         if (!polygonSimple(plan.green)) problems.push('green-crossing');
         if (plan.fairway && !polygonSimple(plan.fairway)) problems.push('fairway-crossing');
@@ -318,7 +425,7 @@
             b.pts.forEach(function (p) {
                 plan.green.forEach(function (g) { minD = Math.min(minD, dist(p, g)); });
             });
-            if (dist(b.center, plan.greenCenter) < plan.greenReach * 0.9) problems.push('bunker-on-green');
+            if (plan.type ? gapOf(b.pts, plan.green) < 1.5 : dist(b.center, plan.greenCenter) < plan.greenReach * 0.9) problems.push('bunker-on-green');
             if (minD < 1.5) problems.push('bunker-touches-green');
             if (dist(b.center, plan.tee) < 70) problems.push('bunker-at-tee');
         });
@@ -362,7 +469,7 @@
     function worldPlan(plan, origin, heading) {
         let W = function (p) { return toWorld(p, origin, heading); };
         return {
-            par: plan.par, length: plan.length, dogleg: plan.dogleg,
+            par: plan.par, length: plan.length, dogleg: plan.dogleg, tight: !!plan.tight,
             tee: W(plan.tee), green: plan.green.map(W), greenCenter: W(plan.greenCenter),
             fairway: plan.fairway ? plan.fairway.map(W) : null,
             bunkers: plan.bunkers.map(function (b) { return b.pts.map(W); }),
@@ -451,7 +558,7 @@
                 poly.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
                 for (let x = x0 + fillStep / 2; x < x1; x += fillStep)
                     for (let z = z0 + fillStep / 2; z < z1; z += fillStep)
-                        if (inPoly(x, z, poly) && pred(x, z)) return true;
+                        if (pred(x, z) && inPoly(x, z, poly)) return true;   // the lookup first: it is remembered per square metre, and nearly always no
             }
         }
         return false;
@@ -758,13 +865,14 @@
     // ---- trees along a hole (the blueprint's 🌲 choice) -------------------------------------------------------------------
     // Where the trees of a hole stand: rows along both sides outside the fairway and its rough, a few behind the green and a group
     // in the inside corner of a dogleg. Pure and seeded (the sketch's seed): the map shows the same trees the build plants.
-    // o: { density: 'SPARSE' | 'DENSE', seed, half (half the plate), isWater(x, z), others: { polygons, lines } (other holes, built
+    // o: { density: 'SPARSE' | 'DENSE', seed, half (half the plate), isWater(x, z), ponds: [outlines of dug and planned ponds], others: { polygons, lines } (other holes, built
     // or planned: their parts and lines of play), objects: [{ x, z, r }] (placed objects) }. Returns [{ x, z }].
     const TREE_STYLE = {
         SPARSE: { step: 26, rows: 1, rowGap: 0, gap: 14, cap: 40, back: 3, corner: 2 },
-        DENSE: { step: 14, rows: 2, rowGap: 9, gap: 12, cap: 120, back: 7, corner: 4 }
+        DENSE: { step: 14, rows: 2, rowGap: 9, gap: 12, cap: 120, back: 7, corner: 4 },
+        TIGHT: { step: 12, rows: 2, rowGap: 8, gap: 6, cap: 140, back: 7, corner: 4 }   // not a choice: a hole that plays between its trees
     };
-    const TREE_GAP = { green: 16, line: 20, tee: 8, bunker: 6, other: 16, otherLine: 24, edge: 8, object: 2.5, walk: 9, walkReach: 200 };
+    const TREE_GAP = { pond: 5, green: 16, line: 20, tee: 8, bunker: 6, other: 16, otherLine: 24, edge: 8, object: 2.5, walk: 9, walkReach: 200 };
     function distToPoly(x, z, poly) {
         if (inPoly(x, z, poly)) return 0;
         let d = Infinity;
@@ -777,7 +885,8 @@
         return d;
     }
     function holeTrees(wp, o) {
-        const st = TREE_STYLE[o && o.density];
+        // a hole that is about its trees (TYPES trees) has the dense rows as soon as the course has trees at all
+        const st = TREE_STYLE[o && o.density] && wp && wp.tight ? TREE_STYLE.TIGHT : TREE_STYLE[o && o.density];
         if (!st || !wp || !wp.centerline || wp.centerline.length < 2) return [];
         const rng = mulberry32(((o.seed || 1) ^ 0x2545f491) >>> 0);
         const half = o.half || 300, others = o.others || {}, objects = o.objects || [];
@@ -806,6 +915,7 @@
             if (otherLines.some(function (l) { return distToLine(x, z, l) < TREE_GAP.otherLine; })) return false;
             if (walks.some(function (l) { return distToLine(x, z, l) < TREE_GAP.walk; })) return false;
             if (o.isWater && o.isWater(x, z)) return false;
+            if ((o.ponds || []).some(function (p) { return distToPoly(x, z, p) < TREE_GAP.pond; })) return false;
             if (objects.some(function (b) { return Math.hypot(b.x - x, b.z - z) < b.r + TREE_GAP.object; })) return false;
             return !out.some(function (t) { return Math.hypot(t.x - x, t.z - z) < minSpace; });
         };
@@ -880,17 +990,37 @@
     }
     // Plants a hole's trees (holeTrees) as placed objects marked with the hole (bp: its index), of the kinds the forest around the
     // plate grows (arcade-surround-veg.js holeTreePool), 0.85-1.2 in size, turned at random. Returns how many.
-    function plantTrees(idx, wp, density, seed, planned) {
+    // ponds: outlines of the ponds still to be dug (the dug ones are known)
+    // mix: the kinds of tree to choose from (treePool); a build of several holes fixes it before the first one
+    // at: the spots the blueprint map showed. They are planted as they are: worked out again here they would come out differently, as the trees of
+    // the holes built before this one are in the way of its first ones by then
+    function plantTrees(idx, wp, density, seed, planned, ponds, mix, at) {
         const make = root.PlacedObjects && root.PlacedObjects.create;
-        const pool = root.SurroundVeg && typeof root.SurroundVeg.holeTreePool === 'function' ? root.SurroundVeg.holeTreePool() : [];
-        if (!make || !pool.length) return 0;
-        const spots = holeTrees(wp, {
+        if (!make || !(mix || treePool()).length) return 0;
+        const spots = at || holeTrees(wp, {
             density: density, seed: seed, half: (root.TERRAIN_SIZE || 600) / 2,
             isWater: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return !!s && s.type === 'WATER'; },
-            others: treeOthers(idx, planned), objects: collectObjects()
+            others: treeOthers(idx, planned), objects: collectObjects(), ponds: (ponds || []).concat(root.HolePond ? root.HolePond.built() : [])
         });
-        const rng = mulberry32(((seed || 1) ^ 0x9e3779b9) >>> 0), total = pool.reduce(function (a, p) { return a + p.w; }, 0), types = {};
-        spots.forEach(function (sp) {
+        const types = {};
+        treeProps(spots, seed, mix).forEach(function (p) {
+            make(p.type, p.x, p.z, p.scale, p.rot, '#ffffff', '#ffffff', p.yOffset, p.brightness, true, 0, 0);
+            const t = root.placedTrees[root.placedTrees.length - 1];
+            if (t) t.bp = idx;
+            types[p.type] = true;
+        });
+        Object.keys(types).forEach(function (k) { if (root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
+        return spots.length;
+    }
+    function treePool() { return root.SurroundVeg && typeof root.SurroundVeg.holeTreePool === 'function' ? root.SurroundVeg.holeTreePool() : []; }
+    // The tree on each spot: kind, size and turn, by the hole's seed and the spot itself, so one tree more or less changes none of the others.
+    // The build plants these and the 3D preview (hole-preview.js) shows them
+    function treeProps(spots, seed, mix) {
+        const pool = mix || treePool();
+        if (!pool.length) return [];
+        const total = pool.reduce(function (a, p) { return a + p.w; }, 0);
+        return spots.map(function (sp) {
+            const rng = mulberry32(((seed || 1) ^ 0x9e3779b9 ^ Math.imul(Math.round(sp.x * 10), 73856093) ^ Math.imul(Math.round(sp.z * 10), 19349663)) >>> 0);
             let r = rng() * total, type = pool[0].type;
             for (let k = 0; k < pool.length; k++) { r -= pool[k].w; if (r <= 0) { type = pool[k].type; break; } }
             const reg = root.ASSET_REGISTRY && root.ASSET_REGISTRY[type];
@@ -901,13 +1031,9 @@
             }
             const def = root.ASSET_REGISTRY && root.ASSET_REGISTRY[type];
             const bright = typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : 1;
-            make(type, sp.x, sp.z, 0.85 + 0.35 * rng(), rng() * Math.PI * 2, '#ffffff', '#ffffff', def && def.yOffset !== undefined ? def.yOffset : 0, bright, true, 0, 0);
-            const t = root.placedTrees[root.placedTrees.length - 1];
-            if (t) t.bp = idx;
-            types[type] = true;
+            const scale = 0.85 + 0.35 * rng(), rot = rng() * Math.PI * 2;
+            return { type: type, x: sp.x, z: sp.z, scale: scale, rot: rot, yOffset: def && def.yOffset !== undefined ? def.yOffset : 0, brightness: bright };
         });
-        Object.keys(types).forEach(function (k) { if (root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
-        return spots.length;
     }
     // A built hole as the tree planner needs it (holeTrees' wp): its green, fairways, tee boxes and bunkers, the back tee (the box
     // farthest from the green), and the line of play from it over the aim point (a dogleg's knee) to the green. null: no green or tee.
@@ -935,12 +1061,12 @@
     // Trees for built hole idx, after it was built (the blueprint card's "🌲 Träd"): its old blueprint trees go and new ones of
     // `density` ('NONE': none) are planted, in one undo step. planned: world plans of holes still to be built, kept clear of.
     // Returns how many trees it has now, or null when the hole has no green and tee to plant along.
-    function replantTrees(idx, density, planned, seed) {
+    function replantTrees(idx, density, planned, seed, ponds) {
         const wp = builtPlan(idx);
         if (!wp) return null;
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
         removeTrees(idx);
-        const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned) : 0;
+        const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned, ponds) : 0;
         if (typeof root.saveLevel === 'function') root.saveLevel();
         return n;
     }
@@ -1135,6 +1261,17 @@
         let rng = mulberry32(seed);
         let plan = null;
         for (let k = 0; k < 30; k++) {
+            if (shape && shape.keep) {
+                // an outline that crosses itself (a sharp bend) gets another fairway edge first, with the rest of the hole kept
+                const nums = [];
+                for (let i = 0; i < PLAN_DRAWS; i++) nums.push(rng());
+                for (let j = 0; j < 8; j++) {
+                    let i = 0;
+                    plan = buildPlan(par, function () { const v = nums[i++]; return i === 3 ? (v + j * 0.6180339887) % 1 : v; }, shape);
+                    if (!validatePlan(plan).length) return plan;
+                }
+                continue;
+            }
             plan = buildPlan(par, rng, shape);
             if (!validatePlan(plan).length) return plan;
         }
@@ -1226,19 +1363,10 @@
             if (hole.aimMesh && root._arcadeScene) root._arcadeScene.remove(hole.aimMesh);
             hole.aimMesh = null; hole.aimPoint = null; hole.plannedGreen = null;
             removeTrees(idx);   // the trees the blueprint planted along it
-            const ctx = root._arcadePCtx, T = root.TERRAIN_SIZE;
-            if (greenBand && greenBand.length >= 3 && ctx && T && typeof root.getBaseGroundColor === 'function') {
-                ctx.save();
-                ctx.filter = 'none';
-                ctx.beginPath();
-                greenBand.forEach(function (p, k) {
-                    const x = (p.x + T / 2) / T * 4096, y = (p.z + T / 2) / T * 4096;
-                    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-                });
-                ctx.closePath();
-                ctx.fillStyle = root.getBaseGroundColor(hole, greenBand);
-                ctx.fill();
-                ctx.restore();
+            if (root.HolePond) root.HolePond.fill(hole);   // and its pond, once the parts have given back their ground
+            if (greenBand && greenBand.length >= 3 && root._arcadePCtx && root.Ground && typeof root.getBaseGround === 'function') {
+                const ground = root.getBaseGround(hole, greenBand);
+                root.Ground.fill(greenBand, ground.key, ground.color);
                 if (root._arcadeMapTex) root._arcadeMapTex.needsUpdate = true;
                 if (typeof root.invalidateBiomeData === 'function') root.invalidateBiomeData(true);
             }
@@ -1256,6 +1384,7 @@
     }
 
     function surfaceY(x, z) {
+        if (root.localGroundHeight) return root.localGroundHeight(x, z);   // the same height without working out slope and surface
         let s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null;
         return s && typeof s.z === 'number' ? s.z : 0;
     }
@@ -1465,7 +1594,7 @@
         env.others = neighbourOthers(env.others, root.currentHoleIndex);
         if (opts.placement && opts.seed != null) env.others.slack = BUILD_SLACK;   // a blueprint spot: see tooCloseToOthers
         let res;
-        let shaped = null, shapeWork = {}, capMissed = false, cappedFairway = null;
+        let shaped = null, shapeWork = {}, capMissed = false, cappedFairway = null, pondMissed = false;
         if (opts.placement && opts.seed != null) {
             // a blueprint sketch: the user already chose the spot, we only re-check it
             let plan = planFor(par, opts.seed, opts.shape);
@@ -1577,8 +1706,10 @@
             }
             // green left out: remember where it was planned so the user can build it there
             hole.plannedGreen = parts.green ? null : { x: wp.greenCenter.x, z: wp.greenCenter.z, r: Math.max(12, wp.greenReach || 15) };
+            // the pond the map drew beside the hole, on the finished ground; the hole is built without it when it no longer fits
+            if (opts.pond && root.HolePond && !root.HolePond.dig(hole, opts.pond.points, opts.pond.kind)) pondMissed = true;
             // the blueprint's trees along the hole, in the same undo step; clear of the other holes the same build plans (opts.trees.planned)
-            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned);
+            if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds, opts.trees.mix, opts.trees.at);
         } catch (e) {
             // keep the single undo step so the user can remove whatever was built before the failure
             root.saveUndoState = realSave;
@@ -1595,12 +1726,12 @@
         refreshPlannedGreenMarker();
         focusCamera(wp);
         toast(t('hg_done', '🎲 Hål slumpat! Ändra fritt – Ångra tar bort hela hålet.') + ' (#' + res.seed + ')' + (shaped ? ' ' + t('hg_shaped', '⛰️ Marken formades för att hålet ska gå att spela.') : '') + (capMissed ? ' ' + t('hg_cap_missed', '⚠️ Fairwayns lutningstak nåddes inte helt – höj taket i Fairway Studio.') : ''), capMissed ? '#f59e0b' : '#4ade80');
-        return { seed: res.seed, plan: res.plan, world: wp };
+        return { seed: res.seed, plan: res.plan, world: wp, pondMissed: pondMissed };
     }
 
     root.HoleGenerator = {
-        RULES: RULES, CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        RULES: RULES, TYPES: TYPES, typesFor: typesFor, typeHolds: typeHolds, GREEN_FORMS: Object.keys(GREEN_FORMS), CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
+        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)

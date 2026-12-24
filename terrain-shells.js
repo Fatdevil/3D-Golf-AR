@@ -190,20 +190,22 @@
             c *= mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
             return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
-        // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) the ground map holds close by,
+    `;
+    // (the ground shader only: it asks the surfaces, surface-look.js surfAt and surfMix)
+    window.GRASS_SEAM_GLSL = `
+        // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) lies close by,
         // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join; faded out from 12 to
-        // 22 m and not looked for beyond (8 reads of the ground map a pixel)
-        vec3 grassSeam(vec3 tc, sampler2D tex, vec2 uv, vec2 gp, vec3 otherGrass, float dist) {
+        // 22 m and not looked for beyond (8 reads of the surfaces a pixel)
+        vec3 grassSeam(vec3 tc, vec2 uv, vec2 gp, bool deep, float dist) {
             if (dist >= 22.0) return tc;
             float edgeMix = 0.0;
+            vec4 lo = deep ? vec4(0.0) : vec4(0.0, 0.0, 1.0, 0.0), hi = deep ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0);   // the other grass
             float reach = 0.20 + 0.40 * gpNoise(gp * 1.35 + 9.0);
             for (int k = 0; k < 4; k++) {
                 vec2 axis = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
                 vec2 dd = axis * (reach / 600.0);
-                vec3 closeCol = texture2D(tex, uv + dd * 0.42).rgb - otherGrass;
-                vec3 farCol = texture2D(tex, uv + dd * 1.16).rgb - otherGrass;
-                edgeMix += 0.38 * (1.0 - smoothstep(0.002, 0.030, dot(closeCol, closeCol)))
-                         + 0.16 * (1.0 - smoothstep(0.002, 0.030, dot(farCol, farCol)));
+                edgeMix += 0.38 * smoothstep(0.55, 0.9, surfMix(surfAt(uv + dd * 0.42), lo, hi))
+                         + 0.16 * smoothstep(0.55, 0.9, surfMix(surfAt(uv + dd * 1.16), lo, hi));
             }
             if (edgeMix <= 0.0) return tc;
             vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, gpNoise(gp * 1.65)));
@@ -1129,6 +1131,21 @@
                 out.push(t.x, t.z, r * r);
             }
             return out;
+        }
+
+        // No tufts inside `polys` ([{x, z}, ...] in world metres) until the returned function is called: a planned hole looked at in 3D is
+        // painted over the ground there (hole-preview.js). Only the grid the tufts are placed by is changed, and it comes back as it was
+        mown(polys) {
+            const cls = this._cls, n = 1024;
+            if (!cls || !polys.length) return function () { };
+            const was = cls.slice(), can = document.createElement('canvas'), k = n / (window.TERRAIN_SIZE || 600);
+            can.width = can.height = n;
+            const ctx = can.getContext('2d');
+            polys.forEach(function (q) { ctx.beginPath(); q.forEach(function (p, i) { const x = p.x * k + n / 2, z = p.z * k + n / 2; if (i) ctx.lineTo(x, z); else ctx.moveTo(x, z); }); ctx.closePath(); ctx.fill(); });
+            const px = ctx.getImageData(0, 0, n, n).data;
+            for (let i = 0; i < n * n; i++) if (px[i * 4 + 3] > 127) cls[i] = 0;
+            if (this.cards) this._clearCards();
+            return () => { if (this._cls === cls) cls.set(was); if (this.cards) this._clearCards(); };
         }
 
         rocksChanged() {
