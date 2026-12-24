@@ -195,15 +195,14 @@ console.log('\n3. Nymålad yta över snö tolkas inte som snö');
   check('orörd pixel (samma som före snön) läses som den är', (() => { const d = Uint8ClampedArray.from([10, 20, 30, 255]); const px = S.pixelAt(d, 0, d, DEF); return px[0] === 10 && px[1] === 20 && px[2] === 30; })());
 }
 
-console.log('\n4. arcade.html använder klassificeraren på båda ställena');
+console.log('\n4. arcade.html läser underlagets nummer på båda ställena (surface-map.js), aldrig färgen');
 {
   const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
   const local = html.slice(html.indexOf('window.localGetTerrainAt = function'), html.indexOf('const greenBeadsGroup'));
   const phys = html.slice(html.indexOf('function physicsTerrainAt'), html.indexOf('window.calibratePuttSpeed'));
-  // båda läser samma klasskarta (3 × 3-filtret, test_surface_class_map.js), med snön borttagen
-  const viaMap = /SurfaceClassifier\.forData\(window\.terrainBiomeData, window\._snowLayerActive \? window\._preSnowSurfaceData : null, window\.CURRENT_BIOME_CONFIG\)\.typeAt\(cX, cZ\)/;
-  check('localGetTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(local));
-  check('physicsTerrainAt läser klasskartan (SurfaceClassifier.forData)', viaMap.test(phys));
+  const viaMap = /let biomeType = SurfaceMap\.typeAt\(cX, cZ\);/, viaColour = /SurfaceClassifier\./;
+  check('localGetTerrainAt läser underlagskartan', viaMap.test(local) && !viaColour.test(local));
+  check('physicsTerrainAt läser underlagskartan', viaMap.test(phys) && !viaColour.test(phys));
   check('physicsTerrainAt har ingen egen färgtabell kvar', !/surfaceMap/.test(phys));
   check('arcade.html laddar arcade-surface.js före användningen', /<script src="arcade-surface\.js[^"]*"><\/script>/.test(html));
 }

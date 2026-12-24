@@ -59,8 +59,8 @@ check('the ring estimate: within 20 cm inside a round 6 m bunker', worstRound < 
 check('the ring estimate is smooth (no step: under 5 cm per cm moved), so the painted bands follow the curve', worstJump < 0.05, worstJump.toFixed(3));
 check('the ring estimate points to the grass', wrongWay === 0, wrongWay + ' wrong');
 check('the ground shader reads the ring (16 samples of 0.9 m) on sand and on the seam next to it',
-  /if \(bkS > 0\.03 && gGreen < 0\.5 && \(gSand > 0\.5 \|\| gType < -0\.5\) && pxm < 0\.7\)/.test(html) &&
-  /for \(int k = 0; k < 16; k\+\+\)/.test(html) && /vUv \+ vec2\(bkD\.x, -bkD\.y\) \* \(0\.9 \/ 600\.0\)/.test(html) &&
+  /float bkS = gK\.x;/.test(html) && /if \(bkS > 0\.2 && gGreen < 0\.5 && pxm < 0\.7\)/.test(html) &&
+  /for \(int k = 0; k < 16; k\+\+\)/.test(html) && /surfAt\(vUv \+ vec2\(bkD\.x, -bkD\.y\) \* \(0\.9 \/ 600\.0\)\)\.x/.test(html) &&
   /float bkDist = gSand > 0\.5 \? 0\.9 \* cos\(3\.14159 \* clamp\(bkG, 0\.0, 0\.5\)\) : 0\.0;/.test(html));
 check('the ground shader paints the cut, the shadow all round and the sun\'s shadow',
   /float bkCut = /.test(html) && /float bkAo = /.test(html) && /float bkSh = [^;]*smoothstep\(0\.0, 0\.3, bkFace\)/.test(html) &&

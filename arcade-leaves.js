@@ -166,21 +166,8 @@
         if (!_groundMesh || !_camera) return;
 
         // Get terrain data to check surface type
-        let terrainData = window.terrainBiomeData; // RGBA pixel data of 4096x4096 canvas
         let TERRAIN_SIZE = window.TERRAIN_SIZE || 200;
-        let biomeConfig = window.CURRENT_BIOME_CONFIG;
-
-        // Build list of "leafy" surface colors (rough, semi, fescue, OB)
-        let leafySurfaces = [];
-        if (biomeConfig) {
-            ['rough', 'semi', 'fescue', 'ob'].forEach(k => {
-                let hex = biomeConfig[k + 'Color'];
-                if (hex) {
-                    let rgb = _hexToRgb(hex);
-                    if (rgb) leafySurfaces.push(rgb);
-                }
-            });
-        }
+        const leafy = { 'ROUGH': 1, 'SEMI-ROUGH': 1, 'DEEP ROUGH': 1, 'OB': 1 };
 
         let cx = _camera.position.x;
         let cz = _camera.position.z;
@@ -196,31 +183,7 @@
             let z = (Math.random() - 0.5) * TERRAIN_SIZE * 0.9;
 
             // Check terrain type at this position
-            if (terrainData && leafySurfaces.length > 0) {
-                let px = Math.floor(((x + TERRAIN_SIZE / 2) / TERRAIN_SIZE) * 4096);
-                let pz = Math.floor(((z + TERRAIN_SIZE / 2) / TERRAIN_SIZE) * 4096);
-                px = Math.max(0, Math.min(4095, px));
-                pz = Math.max(0, Math.min(4095, pz));
-
-                let idx = (pz * 4096 + px) * 4;
-                let pr = terrainData[idx];
-                let pg = terrainData[idx + 1];
-                let pb = terrainData[idx + 2];
-
-                // Check if this pixel is close to a "leafy" surface
-                let isLeafy = false;
-                for (let s = 0; s < leafySurfaces.length; s++) {
-                    let dr = pr - leafySurfaces[s].r;
-                    let dg = pg - leafySurfaces[s].g;
-                    let db = pb - leafySurfaces[s].b;
-                    if (dr * dr + dg * dg + db * db < 3000) {
-                        isLeafy = true;
-                        break;
-                    }
-                }
-
-                if (!isLeafy) continue; // Skip fairway/green/bunker/water
-            }
+            if (window.Ground && !leafy[window.Ground.typeAt(x, z)]) continue; // Skip fairway/green/bunker/water
 
             if (typeof window.localGetTerrainAt === 'function') {
                 let surf = window.localGetTerrainAt(x, -z);
@@ -263,16 +226,6 @@
 
         _groundMesh.instanceMatrix.needsUpdate = true;
         _groundMesh.instanceColor.needsUpdate = true;
-    }
-
-    function _hexToRgb(hex) {
-        hex = hex.replace('#', '');
-        if (hex.length !== 6) return null;
-        return {
-            r: parseInt(hex.substr(0, 2), 16),
-            g: parseInt(hex.substr(2, 2), 16),
-            b: parseInt(hex.substr(4, 2), 16)
-        };
     }
 
     // ---------------------------------------------------------------

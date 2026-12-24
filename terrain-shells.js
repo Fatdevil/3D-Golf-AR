@@ -189,20 +189,22 @@
             vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
             return c * mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
         }
-        // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) the ground map holds close by,
+    `;
+    // (the ground shader only: it asks the surfaces, surface-look.js surfAt and surfMix)
+    window.GRASS_SEAM_GLSL = `
+        // the seam: how much of the other grass (deep rough beside fescue, or fescue beside deep rough) lies close by,
         // at two reaches (a single neighbour must not paint a solid stripe), mixed toward a green-to-straw join; faded out from 12 to
-        // 22 m and not looked for beyond (8 reads of the ground map a pixel)
-        vec3 grassSeam(vec3 tc, sampler2D tex, vec2 uv, vec2 gp, vec3 otherGrass, float dist) {
+        // 22 m and not looked for beyond (8 reads of the surfaces a pixel)
+        vec3 grassSeam(vec3 tc, vec2 uv, vec2 gp, bool deep, float dist) {
             if (dist >= 22.0) return tc;
             float edgeMix = 0.0;
+            vec4 lo = deep ? vec4(0.0) : vec4(0.0, 0.0, 1.0, 0.0), hi = deep ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0);   // the other grass
             float reach = 0.20 + 0.40 * gpNoise(gp * 1.35 + 9.0);
             for (int k = 0; k < 4; k++) {
                 vec2 axis = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
                 vec2 dd = axis * (reach / 600.0);
-                vec3 closeCol = texture2D(tex, uv + dd * 0.42).rgb - otherGrass;
-                vec3 farCol = texture2D(tex, uv + dd * 1.16).rgb - otherGrass;
-                edgeMix += 0.38 * (1.0 - smoothstep(0.002, 0.030, dot(closeCol, closeCol)))
-                         + 0.16 * (1.0 - smoothstep(0.002, 0.030, dot(farCol, farCol)));
+                edgeMix += 0.38 * smoothstep(0.55, 0.9, surfMix(surfAt(uv + dd * 0.42), lo, hi))
+                         + 0.16 * smoothstep(0.55, 0.9, surfMix(surfAt(uv + dd * 1.16), lo, hi));
             }
             if (edgeMix <= 0.0) return tc;
             vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, gpNoise(gp * 1.65)));

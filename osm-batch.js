@@ -83,8 +83,8 @@
         show('⚡ Bygger ' + label + '…');
         // 1. the plate built from the map
         const built = await until(function () { return root._osmImportSummary || root._osmImportError ? true : null; }, 6 * 60000);
+        if (!state()) return;   // Avbryt pressed while it was built: the bar has said so, and a build that failed or took too long must not write over it
         if (!built || root._osmImportError) return fail('Plattan för ' + label + ' kunde inte byggas (' + (root._osmImportError || 'tog för lång tid') + ').');
-        if (!state()) return;
         // 2. in its place in the collection (a plate out of order has none)
         const ctx = await until(function () { const c = root.CollectionBuild && root.CollectionBuild.get(); return c && c.card && c.slot === slot ? c : null; }, 60000);
         if (!state()) return;   // Avbryt pressed during that wait: the bar has said so, and what follows must not write over it

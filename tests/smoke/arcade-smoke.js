@@ -563,12 +563,10 @@ function serve() {
       // the OB areas on the plate: a painted OB block filled with the oak; the trees stand on OB ground at least 10 m in from its line,
       // and show in play and test mode only
       const obCheck = await (async function () {
-        const hex = window.CURRENT_BIOME_CONFIG.obColor || '#ef4444', cr = parseInt(hex.slice(1, 3), 16), cg = parseInt(hex.slice(3, 5), 16), cb = parseInt(hex.slice(5, 7), 16);
-        const d = window.terrainBiomeData, saved = [];
-        for (let z = -200; z < -100; z += 0.146) for (let x = -100; x < 100; x += 0.146) {
-          const i = (Math.floor((z + 300) / 600 * 4096) * 4096 + Math.floor((x + 300) / 600 * 4096)) * 4;
-          saved.push([i, d[i], d[i + 1], d[i + 2]]); d[i] = cr; d[i + 1] = cg; d[i + 2] = cb;
-        }
+        // (the surface's numbers only: the picture is left alone)
+        const M = window.SurfaceMap, px = function (v) { return Math.floor((v + 300) / 600 * 4096); }, ox = px(-100), oz = px(-200), ow = px(100) - ox, oh = px(-100) - oz;
+        const saved = M.rect(ox, oz, ow, oh);
+        M.putRect(new Uint8Array(ow * oh).fill(M.CODE.OB), ox, oz, ow, oh);
         const customWas = window.SurroundVeg.config().custom.slice();
         if (customWas.indexOf('zz_oak2') < 0) window.SurroundVeg.toggleCustom('zz_oak2');
         window.SurroundVeg.setSide('OB', 'CUSTOM');
@@ -580,7 +578,7 @@ function serve() {
         const visOk = obMeshes.length > 0 && obMeshes.every(function (m) { return m.visible === play; });
         window.SurroundVeg.setSide('OB', 'NONE');
         if (customWas.indexOf('zz_oak2') < 0) window.SurroundVeg.toggleCustom('zz_oak2');
-        saved.forEach(function (e) { d[e[0]] = e[1]; d[e[0] + 1] = e[2]; d[e[0] + 2] = e[3]; });
+        M.putRect(saved, ox, oz, ow, oh);
         window.SurroundVeg.build();
         return { n: n, inside: inside, visOk: visOk, mode: mode, left: window.SurroundVeg.meshes().filter(function (m) { return m.userData.surroundVeg.side === 'OB'; }).length };
       })();
@@ -646,9 +644,8 @@ function serve() {
       check('shader programs are compiled ahead: the ball\'s dot is made (hidden) and a second pass compiles nothing new',
             typeof first === 'number' && again === 0 && !!b && b.visible === false && b.parent === scene, 'first ' + first + ', again ' + again);
     })();
-    // the whole map is putting green, in the green of the active palette (not a fixed colour: the palette changes)
-    const gc = window.CURRENT_BIOME_CONFIG.greenColor, gr = parseInt(gc.slice(1, 3), 16), gg = parseInt(gc.slice(3, 5), 16), gb = parseInt(gc.slice(5, 7), 16);
-    const d = window.terrainBiomeData; for (let i = 0; i < d.length; i += 4) { d[i] = gr; d[i + 1] = gg; d[i + 2] = gb; }
+    // the whole map is putting green (the surface's numbers; the picture is left alone)
+    window.SurfaceMap.fill(window.SurfaceMap.CODE.GREEN);
     const pos = planeGeo.attributes.position.array; for (let i = 0; i < planeGeo.attributes.position.count; i++) pos[i * 3 + 2] = 0;
     const h = courseHoles[0]; h.flag = { x: 0, z: -8 };
     if (!h.flagMesh) { h.flagMesh = new THREE.Object3D(); scene.add(h.flagMesh); }
@@ -1173,15 +1170,14 @@ function serve() {
         let resid = 0; gpts.forEach(function (q) { resid = Math.max(resid, Math.abs(mh + ga * (q[0] - mx) + gb * (q[1] - mz) - q[2])); });
         const gSlope = Math.hypot(ga, gb), gTilt = hole.greenData ? hole.greenData.tiltPct : -1;
         check('yellow site builds: the green is a plateau on its tilt, fairway has the slope cap', !!built && hole.greenData && resid < 0.05 && Math.abs(gSlope - gTilt) < 0.005 && hole.fairways[0] && hole.fairways[0].maxSlopePct === 10, 'off plane ' + resid.toFixed(3) + ' slope ' + (gSlope * 100).toFixed(2) + ' % (tilt ' + (gTilt * 100).toFixed(1) + ' %) cap ' + (hole.fairways[0] && hole.fairways[0].maxSlopePct));
-        // the look never changes the lie: the paint canvas is the only source of the surface (arcade-surface.js), and the painted style
-        // only changes how it is drawn. The surface over the built hole, read from a fresh copy of the canvas, with the painted style
+        // the look never changes the lie: the ground's numbers are the only source of the surface (surface-map.js), and the painted style
+        // only changes how it is drawn. The surface over the built hole with the painted style
         // on and off, must be the same at every point (and the hole must give several surfaces, so the check means something)
         (function () {
           const tee0 = hole.tees && (hole.tees.yellow || Object.values(hole.tees).filter(Boolean)[0]);
           if (!tee0 || !window.pCtx) { check('the painted style does not change the lie', false, 'no tee or canvas'); return; }
           const x0 = Math.min(tee0.x, gc.x) - 40, x1 = Math.max(tee0.x, gc.x) + 40, z0 = Math.min(tee0.z, gc.z) - 40, z1 = Math.max(tee0.z, gc.z) + 40;
           const read = function () {
-            window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
             const t = []; for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) t.push((localGetTerrainAt(x, -z) || {}).type);
             return t;
           };
@@ -1788,8 +1784,8 @@ function serve() {
       const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
       const flowersWas = sh.flowersOn, cardsWas = sh.cardsOn; sh.setFlowers(false); sh.setCards(false);
       const cfg = window.CURRENT_BIOME_CONFIG || {};
-      window.pCtx.fillStyle = cfg.roughColor || '#4c7d32'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = cfg.fairwayColor || '#79b84f'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
+      window.Ground.fillAll('ROUGH', cfg.roughColor || '#4c7d32');
+      window.Ground.fill([{ x: -300, z: -300 }, { x: 0, z: -300 }, { x: 0, z: 300 }, { x: -300, z: 300 }], 'FAIRWAY', cfg.fairwayColor || '#79b84f');   // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       sh._cls = null; window.rebuildRoughMask();
       const skipped = sh._cls === null && window._roughMaskDirty === true;
@@ -1835,8 +1831,8 @@ function serve() {
       const out = { defaultOn: sh.cardsOn === true };
       window.setGrassExtra('cards', '0');
       const px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
-      window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
+      window.Ground.fillAll('ROUGH', '#4a782b');
+      window.Ground.fill([{ x: -300, z: -300 }, { x: 0, z: -300 }, { x: 0, z: 300 }, { x: -300, z: 300 }], 'FAIRWAY', '#7db952');   // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       window._roughMaskDirty = false; window.rebuildRoughMask();
       const cam = new THREE.PerspectiveCamera(55, 1.5, 0.05, 2000); cam.position.set(6, 2, 0); cam.lookAt(12, 0, -6); cam.updateMatrixWorld(true);
