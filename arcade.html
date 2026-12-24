@@ -6813,6 +6813,10 @@
                 vec3 hi = mix(mix(uGdPlan[7], uGdPlan[5], k.w), mix(uGdPlan[8], uGdPlan[3], k.w), k.z);
                 return mix(mix(lo, hi, k.y) * (1.0 - surfNone(k.yzw)), uGdPlan[4], k.x);
             }
+            // ... and its shade: warm on sand and waste, blue on snow (rough painted nearly white)
+            vec3 gPlanShadeOf(float t, vec3 c) {
+                return mix(t == 4.0 || t == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), vec3(1.04, 1.12, 1.2), gRoughOf(t) * smoothstep(0.75, 0.88, min(c.r, min(c.g, c.b))));
+            }
             // a texture read inside a branch: at a given level of its mipmaps (inside, the GPU's own guess is undefined at the branch's
             // border and drew light hairlines there), and cheaper than the filtered read
             #if __VERSION__ >= 300
@@ -6952,8 +6956,7 @@
                     bankMaterial = gType;
                     if (uToonWorld > 0.5 && uMapMode < 0.5) {   // THE COLOUR PLAN: from here on the colour shown, not the map's (gc stays the map's)
                         diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
-                        float gPs = gRoughOf(gType) * smoothstep(0.75, 0.88, min(gc.r, min(gc.g, gc.b)));
-                        gPlanShade = mix(gType == 4.0 || gType == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), vec3(1.04, 1.12, 1.2), gPs);
+                        gPlanShade = gPlanShadeOf(gType, gc);
                     }
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
@@ -7326,6 +7329,9 @@
                         }
                         diffuseColor.rgb = wc;
                     }
+                } else if (uToonWorld > 0.5 && uMapMode < 0.5) {   // no ground detail (the lowest quality levels turn it off): THE COLOUR PLAN all the same, or the ground parts from the tufts and the surroundings
+                    diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
+                    gPlanShade = gPlanShadeOf(sType, rawColor.rgb);
                 }
                 
                 // --- THE MOUNTAINS (2026-12): the ground paints its own rock ---
