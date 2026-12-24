@@ -52,7 +52,7 @@
 
     let RAPIER = null, loading = null;
     let state = null, setup = S.loadSetup('bricks', C.LEVEL_KEYS), tee = null, at = null;   // at: where the house stands ({ x, y, z, rot }, scene)
-    let figure = storedFigure(), house = null, structure = null, sim = null, group = null, sets = [], slots = [], puffs = [], rising = null;
+    let figure = storedFigure(), house = null, structure = null, sim = null, pads = [], group = null, sets = [], slots = [], puffs = [], rising = null;
     // house: the figure that stands on the range (brick-core.js's FIGURES), figure: the one chosen on the start card, kept on this device
     function storedFigure() { let k = null; try { k = localStorage.getItem('golf_brick_figure_v1'); } catch (e) { /* blocked: the first one */ } return C.FIGURE_KEYS.indexOf(k) >= 0 ? k : C.FIGURE_KEYS[0]; }
     function F() { return L().figure[house ? house.id : figure]; }
@@ -66,7 +66,7 @@
     api.active = function () { return !!(api.on() && state && sim); };
     api.token = function () { return api.active() ? state.id + ':' + state.turn : null; };
     api.ready = function () { return S.ready(); };
-    api.state = function () { return state ? Object.assign({ id: state.id, shots: state.shots, level: state.level, figure: house.id, moving: sim ? sim.moving() : 0, camera: !!cam, rising: !!rising }, sim ? C.score(sim.standing(), structure) : {}, sim ? { figures: C.scores(structure, sim.standing()) } : {}) : null; };
+    api.state = function () { return state ? Object.assign({ id: state.id, shots: state.shots, level: state.level, figure: house.id, moving: sim ? sim.moving() : 0, camera: !!cam, rising: !!rising, still: still }, sim ? C.score(sim.standing(), structure) : {}, sim ? { figures: C.scores(structure, sim.standing()) } : {}) : null; };
 
     function load() {
         if (RAPIER) return Promise.resolve(RAPIER);
@@ -159,6 +159,12 @@
             });
             group.add(mesh); sets.push(mesh);
         });
+        // the stone it stands on where the ground slopes
+        pads.forEach(function (q) {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(q.hx * 2, q.hy * 2, q.hz * 2), new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9, metalness: 0 }));
+            m.position.set(q.cx, q.cy, q.cz); m.castShadow = true; m.receiveShadow = true;
+            group.add(m);
+        });
         S.sceneRef().add(group);
         placeAll();
     }
@@ -213,9 +219,9 @@
         if (!api.active()) return null;
         if (rising) finishRising();
         if (sim.moving() < 5) sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
-        if (state.down || C.score(sim.standing(), structure).down) rebuild(true, true);
+        if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); rebuild(true, true); }   // (down, but this shot came before it was said)
         leave(); settle = null; clearTimeout(state.timer);
-        const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704);
+        const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704, null, pads);
         shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing(), structure).broken, fell: 0, said: false };
         return function (p0, p1, v) {   // physics.js: [x, forward, up]; the scene: x, up, -forward
             const r = f.step(toLocal(p0[0], p0[2], -p0[1]), toLocal(p1[0], p1[2], -p1[1]), dirLocal(v[0], v[2], -v[1]));
@@ -253,10 +259,17 @@
     };
     // which way a miss went, and how far from the house's walls the ball came down
     function missed(out) {
-        const t = L().miss, f = S.frame(tee, out.landX, out.landZ), da = f.along - C.LEVELS[state.level], dc = f.across, half = function (a) { return (structure.max[a] - structure.min[a]) / 2; };
-        const pa = Math.max(0, Math.abs(da) - half(2)), pc = Math.max(0, Math.abs(dc) - half(0));
+        // (the way from the nearest point of its walls, which stand turned to the range, to the ball)
+        const t = L().miss, l = toLocal(out.landX, at.y, out.landZ), off = function (v, a) { return v - Math.max(structure.min[a], Math.min(structure.max[a], v)); };
+        const w = dirScene({ x: off(l.x, 0), y: 0, z: off(l.z, 2) }), f = S.frame(tee, at.x + w.x, at.z + w.z), da = f.along - C.LEVELS[state.level], dc = f.across, pa = Math.abs(da), pc = Math.abs(dc);
         if (Math.max(pa, pc) < 1) return t.near;
         return pa >= pc ? fill(da < 0 ? t.short : t.long, { d: S.dist(pa) }) : fill(dc < 0 ? t.left : t.right, { d: S.dist(pc) });
+    }
+    function won() {
+        state.down = true;
+        const shots = Math.max(1, state.shots);
+        S.word(shots === 1 ? F().down1 : fill(F().down, { n: shots }), '#ffffff', 3200);
+        S.cheer();
     }
     // The bricks have come to rest (or long enough has gone): what the shot did, and a house that is down is built up again by itself
     // (a player with a launch monitor stands far from the screen)
@@ -266,10 +279,7 @@
         gone.forEach(function (g) { state.gone[g.id] = true; });
         bar();
         if (s.down && !state.down) {
-            state.down = true;
-            const shots = Math.max(1, state.shots);
-            S.word(shots === 1 ? F().down1 : fill(F().down, { n: shots }), '#ffffff', 3200);
-            S.cheer();
+            won();
             const id = state.id;
             state.timer = setTimeout(function () { if (state && state.id === id && state.down) rebuild(); }, 5000);
         } else if (!state.down && gone.length) S.word(gone.map(function (g) { return L().figure[g.id].gone; }).join(' '), '#ffffff', 2200);
@@ -332,7 +342,7 @@
                 if (shot) { shot.fell += o.fell; if (shot.fell >= Math.min(40, g.n * 0.3) && !shot.said) { shot.said = true; S.word(L().figure[g.id].fall, COLOR, 1400); } }
             }
             if (o.hits || o.fell) bar();
-            if (sim.asleep()) { still = true; placeAll(); }
+            if (sim.asleep()) { still = true; if (!settle && sim.settle()) bar(); placeAll(); }   // (a last brick that came to rest in its place counts now, not at the next shot)
         }
         if (puffs.length) movePuffs(dt * slow);
         if (settle) {
@@ -412,8 +422,10 @@
             const a = C.LEVELS[setup.levels[0]], w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
             at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + YAW };
             if (!house || house.id !== figure) { house = C.FIGURES[figure](); structure = C.structure(house); }
+            const foot = C.footing(structure, function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, tee.y); });   // level on the highest ground under it
+            at.y = foot.y; pads = foot.pads;
             try { localStorage.setItem('golf_brick_figure_v1', figure); } catch (e) { /* not kept */ }
-            sim = Sim.create(RAPIER, structure, { budget: STEP_MS, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
+            sim = Sim.create(RAPIER, structure, { budget: STEP_MS, pads: pads, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
             state = { id: S.newId('kk'), shots: 0, turn: 0, gone: {}, level: setup.levels[0], down: false, timer: 0, bar: '' };
             still = true;
             S.saveSetup('bricks', setup);
@@ -429,7 +441,7 @@
     }
     api.start = function (level, fig) { if (C.FIGURES[fig]) figure = fig; if (!S.ready()) return Promise.resolve(false); if (C.LEVELS[level]) setup.levels[0] = level; return start(); };   // for tests
     api.rebuild = rebuild;
-    api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
+    api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, pads: pads.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;
     S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing,

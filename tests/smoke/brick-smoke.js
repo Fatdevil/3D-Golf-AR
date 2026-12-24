@@ -137,7 +137,7 @@ function serve() {
     check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && home.s.broken > hit.s.broken, home);
 
     // the camera goes home while a few bricks still move (brick-play.js: fewer than five), and one of them can fall after that: count when they lie still
-    const still = await until(function (l) { return l.s.moving === 0; }, 6);
+    const still = await until(function (l) { return l.s.still; }, 6);
     await fire({ ballSpeedMph: 90, launchAngleDeg: 28, totalSpinRpm: 6000, azimDeg: 14 });
     const miss = await until(function (l) { return !l.fly; }, 6);
     check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && still.s.moving === 0 && miss.s.broken === still.s.broken, { before: still.s.broken, after: miss });
@@ -193,6 +193,14 @@ function serve() {
     const crash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     const chips = await page.evaluate(function () { return document.getElementById('mg-bar').textContent; });
     check('bilen är skrot: ordet och rutan säger det, och gatan är inte nere', crash.s.figures[2].down && /🚗 ✅/.test(chips) && /skrot/.test(crash.word) && !crash.s.down, { crash: crash, chips: chips });
+    // 79 m out the ground rises towards a green, 25 cm across the street: the street stands level on a foundation, no brick in the ground
+    const foot = await page.evaluate(async function () {
+      await window.BrickPlay.start('far', 'street');
+      const i = window.BrickPlay.info(), s = BrickCore.structure(BrickCore.street()), c = Math.cos(i.at.rot), n = Math.sin(i.at.rot); let dug = 0;
+      s.model.bricks.forEach(function (b, k) { if (b.y !== 0) return; const q = s.boxes[k]; if (window.MiniGameShell.groundY(i.at.x + q.cx * c + q.cz * n, i.at.z - q.cx * n + q.cz * c, 0) > i.at.y + 0.01) dug++; });
+      return { pads: i.pads, dug: dug };
+    });
+    check('gatan står på en grund där marken sluttar, och ingen kloss är nedgrävd', foot.pads > 0 && foot.dug === 0, foot);
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();

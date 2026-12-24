@@ -20,6 +20,8 @@
 
     const STUD = 0.4, LAYER = 0.48;
     const BALL_R = 0.12;      // the ball is given a little size: a graze counts as a hit
+    const PAD_EDGE = 0.1;     // a foundation reaches this far outside the bricks on it, metres
+    const RESTS = 12;         // a ball that has touched down this many times on top of the bricks without breaking any lies still there
     const LOAD_MARGIN = 1.35;  // a layer gives way when each stud left in it has to carry this many times what the hardest loaded one did from the start
 
     const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35',
@@ -220,6 +222,33 @@
         return hull.every(function (a, i) { return cross(a, hull[(i + 1) % hull.length], [x, z]) >= -1e-9; });
     }
 
+    // Where a figure stands on ground that is not flat (ground(x, z): the ground's height at a point of the building's plan, metres): { y, pads }.
+    // y is the highest ground under its bottom bricks, so that no brick is dug into the hill, and pads is a stone foundation for each figure whose
+    // ground falls away under it, from there down into the ground: boxes like box(), with y as their zero. None on flat ground
+    function footing(s, ground) {
+        const plans = s.groups.map(function () { return null; });
+        s.model.bricks.forEach(function (b, i) {
+            if (b.y !== 0) return;
+            const q = s.boxes[i], p = plans[s.of[i]] || (plans[s.of[i]] = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+            p.x0 = Math.min(p.x0, q.cx - q.hx); p.x1 = Math.max(p.x1, q.cx + q.hx); p.z0 = Math.min(p.z0, q.cz - q.hz); p.z1 = Math.max(p.z1, q.cz + q.hz);
+        });
+        let y = -Infinity;
+        plans.forEach(function (p) {
+            if (!p) return;
+            p.lo = Infinity; p.x0 -= PAD_EDGE; p.x1 += PAD_EDGE; p.z0 -= PAD_EDGE; p.z1 += PAD_EDGE;
+            const nx = Math.ceil((p.x1 - p.x0) / STUD), nz = Math.ceil((p.z1 - p.z0) / STUD);
+            for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
+                const g = ground(p.x0 + (p.x1 - p.x0) * i / nx, p.z0 + (p.z1 - p.z0) * k / nz);
+                p.lo = Math.min(p.lo, g); y = Math.max(y, g);
+            }
+        });
+        const pads = plans.filter(function (p) { return p && y - p.lo > 0.03; }).map(function (p) {
+            const h = y - p.lo + 0.3;   // (a little into the ground)
+            return { cx: (p.x0 + p.x1) / 2, cy: -h / 2, cz: (p.z0 + p.z1) / 2, hx: (p.x1 - p.x0) / 2, hy: h / 2, hz: (p.z1 - p.z0) / 2 };
+        });
+        return { y: y, pads: pads };
+    }
+
     // The bricks still standing that do not hold any longer: [{ i, tx, tz }] with the way each part topples (a unit vector in the building's
     // plan, 0 when it comes straight down). standing is not changed.
     function falling(s, standing) {
@@ -281,6 +310,21 @@
         return best;
     }
 
+    // the same for a foundation (footing()): its sides only, and not for a ball that is already inside its box
+    function padHit(pads, p0, p1) {
+        for (let j = 0; j < pads.length; j++) {
+            const q = pads[j], dx = p1.x - p0.x, dz = p1.z - p0.z, ax = p0.x - q.cx, az = p0.z - q.cz, hx = q.hx + BALL_R, hz = q.hz + BALL_R;
+            if (Math.abs(ax) < hx && Math.abs(az) < hz) continue;
+            const ux = Math.abs(dx) < 1e-9 ? (Math.abs(ax) < hx ? -Infinity : Infinity) : ((dx > 0 ? -hx : hx) - ax) / dx, uz = Math.abs(dz) < 1e-9 ? (Math.abs(az) < hz ? -Infinity : Infinity) : ((dz > 0 ? -hz : hz) - az) / dz;
+            const t = Math.max(ux, uz), y = p0.y + (p1.y - p0.y) * t;
+            if (!(t >= 0 && t <= 1) || y > q.cy + q.hy - 0.02 || y < q.cy - q.hy) continue;
+            const x = p0.x + dx * t, z = p0.z + dz * t;
+            if (Math.abs(x - q.cx) > hx + 1e-6 || Math.abs(z - q.cz) > hz + 1e-6) continue;
+            return { t: t, at: { x: x, y: y, z: z }, n: ux > uz ? { x: dx > 0 ? -1 : 1, y: 0, z: 0 } : { x: 0, y: 0, z: dz > 0 ? -1 : 1 } };
+        }
+        return null;
+    }
+
     // How hard a hit is: the ball's speed into the brick, and a part of the speed it left the club with. A high shot comes down at much the
     // same speed whoever hit it (the air brakes it), so with the first alone a full shot would do no more than a child's pitch. m/s
     function power(impact, launch) { return Math.max(0, impact) + 0.3 * Math.max(0, launch || 0); }
@@ -306,22 +350,30 @@
 
     // One shot's flight through the building as it stood when the ball was hit (standing is copied). step(p0, p1, v) is asked for each step of the flight
     // (local metres and m/s): null when the ball flies on, else { pos, vel }: where the ball is now and how it goes on. hits: what it did,
-    // [{ step, i, at, dir, power, loose }], step counted from 1; the page shows each when the ball gets there.
-    function flight(s, standing, launch, rnd) {
-        const up = standing.slice(), hits = [];
-        let steps = 0;
+    // [{ step, i, at, dir, power, loose }], step counted from 1; the page shows each when the ball gets there. pads: the foundations (footing()),
+    // which no ball moves.
+    function flight(s, standing, launch, rnd, pads) {
+        const up = standing.slice(), hits = [], caught = {};   // caught: the figures it has hit
+        let steps = 0, rests = 0, through = false;
         return {
             hits: hits,
             step: function (p0, p1, v) {
                 steps++;
-                const hit = sweep(s, up, p0, p1);
+                if (through) return null;
+                const brick = sweep(s, up, p0, p1), pad = pads && pads.length ? padHit(pads, p0, p1) : null, hit = pad && (!brick || pad.t < brick.t) ? pad : brick;
                 if (!hit) return null;
                 const speed = Math.hypot(v.x, v.y, v.z), n = hit.n, into = -(v.x * n.x + v.y * n.y + v.z * n.z);
                 const pos = { x: hit.at.x + n.x * 0.02, y: hit.at.y + n.y * 0.02, z: hit.at.z + n.z * 0.02 };
                 if (into <= 0) return null;                                           // on its way out already
                 const back = function (e, keep) { return { x: (v.x + (1 + e) * into * n.x) * keep, y: (v.y + (1 + e) * into * n.y) * keep, z: (v.z + (1 + e) * into * n.z) * keep }; };
-                const brake = s.groups[s.of[hit.i]].brake;
-                if (speed < (hits.length && brake ? 12 : 4)) return { pos: pos, vel: back(0.3, 0.7) };   // rolling into a wall, or caught by the leaves: it only stops
+                if (hit === pad) return { pos: pos, vel: back(0.25, 0.6) };
+                const of = s.of[hit.i], brake = s.groups[of].brake;
+                if (speed < (caught[of] && brake ? 12 : 4)) {   // rolling into a wall, or caught by the leaves: it only stops
+                    // lying on top of the bricks: it slips down between them to the ground (else the flight, and the game with it, went on for 25 s)
+                    if (n.y > 0 && ++rests > RESTS) { through = true; return null; }
+                    return { pos: pos, vel: back(0.3, 0.7) };
+                }
+                caught[of] = true;
                 const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }, p = power(speed, launch), loose = blast(s, up, hit, dir, p, rnd);
                 loose.forEach(function (q) { up[q.i] = false; });
                 hits.push({ step: steps, i: hit.i, at: hit.at, dir: dir, power: p, loose: loose });
@@ -347,7 +399,7 @@
         return s.groups.map(function (g, k) { return Object.assign({ id: g.id }, score(standing.filter(function (v, i) { return s.of[i] === k; }))); });
     }
 
-    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, box: box, structure: structure, falling: falling,
+    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, box: box, structure: structure, footing: footing, falling: falling,
         sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score, scores: scores };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;

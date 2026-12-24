@@ -122,6 +122,45 @@ console.log('\n4. De lösa klossarna (Rapier)');
   const y0 = slow.pose(0).p; for (let k = 0; k < 30; k++) slow.step(1 / 20);
   check('en långsam telefon räknar högst det den hinner per bild, men raset går framåt', isFinite(y0.x) && slow.moving() > 0);
   slow.free();
+
+  console.log('\n7. På en sluttning');
+  const names = ['house', 'tree', 'car', 'street'], hill = (g, dir) => (x, z) => 3 + g * (dir === 'x' ? x : z);
+  check('på platt mark: ingen grund, och figuren står på marken', names.every(k => { const f = C.footing(C.structure(C.FIGURES[k]()), () => 3); return f.y === 3 && f.pads.length === 0; }));
+  const slopes = [];
+  names.forEach(k => { const q = C.structure(C.FIGURES[k]()); [0.1, 0.25, -0.25, 0.5].forEach(g => ['x', 'z'].forEach(dir => {
+    const up = hill(g, dir), f = C.footing(q, up); let dug = 0, air = 0;
+    q.model.bricks.forEach((b, i) => { if (b.y !== 0) return; const c = q.boxes[i]; [-1, 1].forEach(sx => [-1, 1].forEach(sz => {
+      const x = c.cx + sx * c.hx, z = c.cz + sz * c.hz, h = up(x, z) - f.y, p = f.pads.find(p => Math.abs(x - p.cx) <= p.hx && Math.abs(z - p.cz) <= p.hz);
+      if (h > 1e-9) dug++; if (h < -0.03 && !(p && Math.abs(p.cy + p.hy) < 1e-9 && p.cy - p.hy < h)) air++; })); });
+    if (dug || air) slopes.push([k, g, dir, dug, air]);
+  })); });
+  check('hus, träd, bil och gata på en kulle: ingen kloss är nedgrävd, och under var och en finns mark eller grund', slopes.length === 0, slopes);
+  const steep = hill(0.3, 'x'), foot = C.footing(ts, steep), ts1 = Sim.create(R, ts, { ground: (x, z) => steep(x, z) - foot.y, pads: foot.pads, random: random(5) });
+  for (let k = 0; k < 300; k++) ts1.step(1 / 60);
+  check('trädet står på en kulle med 30 % lutning utan att falla', ts1.standing().every(Boolean) && ts1.asleep() && foot.pads.length === 1);
+  const hf = C.flight(ts, ts1.standing(), 40, random(5), foot.pads); let hp = { x: 0, y: 2, z: -5 };
+  for (let i = 0, v = { x: 0, y: 0, z: 30 }; i < 200 && !hf.hits.length; i++) { const q = { x: hp.x, y: hp.y, z: hp.z + 0.15 }; hf.step(hp, q, v); hp = q; }
+  hf.hits.forEach(h => ts1.hit(h)); for (let k = 0; k < 480; k++) ts1.step(1 / 60);
+  let under = 0; for (let i = 0; i < ts.n; i++) { const p = ts1.pose(i).p; if (!ts1.standing()[i] && p.y < steep(p.x, p.z) - foot.y - 0.15) under++; }
+  check('och en träff i stammen fäller det där också, ovanpå marken', C.score(ts1.standing()).down && under === 0, { under: under });
+  ts1.free();
+  const low = C.flight(ts, whole(), 20, random(1), foot.pads), pad = foot.pads[0], face = pad.cz - pad.hz;
+  const wall = low.step({ x: pad.cx, y: -0.2, z: face - 0.3 }, { x: pad.cx, y: -0.2, z: face + 0.1 }, { x: 0, y: 0, z: 20 });
+  check('en boll som rullar in i grunden studsar tillbaka och river inget', wall && wall.vel.z < 0 && low.hits.length === 0, wall);
+
+  console.log('\n8. Rättade fel');
+  // a ball that has come to rest in the crown: how long until it is on the ground (it lay there until the flight's 25 s were up)
+  const lie = C.flight(ts, whole(), 30, random(2)); let lp = { x: 0.3, y: 12, z: 0.2 }, lv = { x: 0, y: -14, z: 0 }, ticks = 0;
+  for (; ticks < 5000 && lp.y > 0; ticks++) { lv = { x: lv.x, y: lv.y - 9.81 * 0.005, z: lv.z }; const q = { x: lp.x + lv.x * 0.005, y: lp.y + lv.y * 0.005, z: lp.z + lv.z * 0.005 }, h = lie.step(lp, q, lv); if (h) { lp = h.pos; lv = h.vel; } else lp = q; }
+  check('en boll som fastnar i kronan ramlar ner till marken inom några sekunder', lie.hits.length > 0 && ticks * 0.005 < 6, ticks * 0.005);
+  // a full shot into the car: no part of it stops in the air at the edge of the ground
+  const cr = Sim.create(R, cs, { random: random(4) }); fly(cr.standing(), 50, 60, 0, 1.2, 0, 4, cs).hits.forEach(h => cr.hit(h));
+  let jump = 0, far = 0, was = null;
+  for (let k = 0; k < 480; k++) { cr.step(1 / 60); const now = cs.boxes.map((b, i) => Object.assign({}, cr.pose(i).p)); if (was) now.forEach((p, i) => { if (Math.hypot(p.x - was[i].x, p.y - was[i].y, p.z - was[i].z) > 1.5) jump++; far = Math.max(far, Math.abs(p.x), Math.abs(p.z)); }); was = now; }
+  check('bilens delar flyger långt men stannar inte i luften vid markens kant', jump === 0 && far > 30, { jump: jump, far: far });
+  for (let k = 0; k < 1200 && !cr.asleep(); k++) cr.step(1 / 60);
+  check('hjulen rullar iväg och stannar sedan', cr.asleep());
+  cr.free();
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();
