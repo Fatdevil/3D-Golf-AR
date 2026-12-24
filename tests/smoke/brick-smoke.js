@@ -223,8 +223,16 @@ function serve() {
     await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
     const smash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     check('ett slag river en bit av staden, som står kvar', smash.s.broken > 40 && !smash.s.down && smash.s.shots === 1, { broken: smash.s.broken, share: smash.s.share, word: smash.word });
-    const next1 = await page.evaluate(function () { window.__adv(3); const b = document.getElementById('mg-next'), t = b.textContent; b.click(); const a = window.BrickPlay.state(); window.__adv(70); return { text: t, a: a, b: window.BrickPlay.state(), seed: window.BrickPlay.seed() }; });
-    check('🎲 ger en ny stad som faller på plats, och räkningen börjar om', /ny stad/.test(next1.text) && next1.seed !== 7 && next1.a.rising && !next1.b.rising && next1.b.broken === 0 && next1.b.shots === 0, next1);
+    const next1 = await page.evaluate(function () { window.__adv(3); const b = document.getElementById('mg-next'), t = b.textContent, dice = Math.random; Math.random = function () { return 7.5 / 999999; }; b.click(); Math.random = dice;   /* town 8: a few towns have a gap where the next shot goes */ const a = window.BrickPlay.state(); window.__adv(70); return { text: t, a: a, b: window.BrickPlay.state(), seed: window.BrickPlay.seed() }; });
+    check('🎲 ger en ny stad som faller på plats, och räkningen börjar om', /ny stad/.test(next1.text) && next1.seed === 8 && next1.a.rising && !next1.b.rising && next1.b.broken === 0 && next1.b.shots === 0, next1);
+    // the town counts as smashed (the rules say so for this one shot), and the next shot comes before a new one has been built: it is a new one all the same
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    await page.evaluate(function () { const C = window.BrickCore, score = C.score; C.score = function () { return Object.assign(score.apply(C, arguments), { down: true }); }; window.__score = function () { C.score = score; }; });
+    const razed = await until(function (l) { return !l.fly && /krossad|ett slag/.test(l.word); }, 8);
+    const was = await page.evaluate(function () { const s = window.BrickPlay.state(); window.__score(); return { seed: window.BrickPlay.seed(), s: s }; });
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    const quick = await until(function (l) { return !l.fly; }, 6), seed2 = await page.evaluate(function () { return window.BrickPlay.seed(); });
+    check('ett slag direkt efter att staden krossats: en ny stad, och slaget räknas', was.s.down && was.seed === next1.seed && seed2 !== was.seed && quick.s.shots === 1, { was: was, seed: seed2, s: quick.s, hits: quick.hits.length, word: razed.word });
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();

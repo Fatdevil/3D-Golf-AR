@@ -246,7 +246,7 @@
         if (!api.active()) return null;
         if (rising) finishRising();
         if (sim.moving() < 5) sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
-        if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); rebuild(true, true); }   // (down, but this shot came before it was said)
+        if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); if (house.id === 'city') newTown(true, true); else rebuild(true, true); }   // (down, but this shot came before it was said)
         leave(); settle = null; clearTimeout(state.timer);
         const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704, null, pads);
         shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing(), structure).broken, fell: 0, said: false };
@@ -329,16 +329,17 @@
         rising = { t0: performance.now(), from: from, wait: structure.boxes.map(function (b, i) { return b.cy / top * BUILD_SPREAD + (i * 53 % 17) * 8; }) };
     }
     // the town is smashed, or the player wants another: a new one comes down from the sky, brick by brick, on the same place
-    function newTown() {
+    // (now, onWay: as rebuild()'s now and shot)
+    function newTown(now, onWay) {
         if (!api.active() || house.id !== 'city' || rising) return;
         clearTimeout(state.timer);
         newSeed(); leave(); shot = null;
         sim.free();
         stand();
-        state = { id: S.newId('kk'), shots: 0, turn: 0, gone: {}, level: state.level, down: false, timer: 0, bar: '' };
+        state = { id: onWay ? state.id : S.newId('kk'), shots: 0, turn: onWay ? state.turn : 0, gone: {}, level: state.level, down: false, timer: 0, bar: '' };
         settle = null; still = true;
         buildMeshes(); bar();
-        if (!calm) {
+        if (!now && !calm) {
             const top = structure.max[1];
             rising = { t0: performance.now(), from: structure.boxes.map(function (b) { return { p: { x: b.cx, y: b.cy + 25, z: b.cz }, q: { x: 0, y: 0, z: 0, w: 1 } }; }), wait: structure.boxes.map(function (b, i) { return b.cy / top * BUILD_SPREAD + (i * 53 % 17) * 8; }) };
             moveRising(performance.now());
