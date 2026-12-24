@@ -183,7 +183,7 @@ function serve() {
     check('en träff i stammen: trädet är nere på ett slag', felled.s.down && felled.s.shots === 1 && /Trädet är nere/.test(felled.word), felled);
     // a launch monitor shot before the tree has been built up again: it stands for that shot, which counts and hits it like any other
     const soon = await page.evaluate(function () { return window.BrickPlay.state(); });
-    await fire({ ballSpeedMph: 62, launchAngleDeg: 30, totalSpinRpm: 6000 });
+    await fire({ ballSpeedMph: 62, launchAngleDeg: 24, totalSpinRpm: 6000 });
     const next = await until(function (l) { return !l.fly; }, 6);
     check('ett slag direkt efter att allt rasat: nybyggt, räknat och träffar', soon.down && !next.s.down && next.s.shots === 1 && next.hits.length > 0 && next.s.broken > 5, next);   // (fewer than the hit let go: some of them still sit in their place)
 
@@ -206,6 +206,10 @@ function serve() {
     });
     check('gatan står på en grund där marken sluttar, och ingen kloss är nedgrävd', foot.pads > 0 && foot.dug === 0, foot);
     // the town: chosen on the card, with a button for another one; what is left of it in per cent, and its houses counted
+    const plain = await page.evaluate(function () { const l = []; scene.getObjectByName('brick-game').traverse(function (m) { if (m.isInstancedMesh) l.push(m.geometry.attributes.position.count / 3); }); return l; });
+    check('klossarna är släta träklossar utan knoppar: ingen form har fler trianglar än hjulet', plain.length > 5 && plain.every(function (n) { return n === 12 || n === 16 || n < 260; }) && plain.filter(function (n) { return n === 12; }).length > 3, plain);
+    const paint = await page.evaluate(async function () { await window.BrickPlay.start('near', 'car'); const C = window.BrickCore, want = new THREE.Color(C.COLORS.paint), c = new THREE.Color(); let n = 0; scene.getObjectByName('brick-game').traverse(function (m) { if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getColorAt(i, c); if (Math.abs(c.r - want.r) + Math.abs(c.g - want.g) + Math.abs(c.b - want.b) < 0.12) n++; } }); return n; });
+    check('bilen har sin egen lack', paint > 15, paint);
     const town = await page.evaluate(function () {
       const B = window.BrickPlay, by = function (q) { return document.querySelector(q); };
       B.seed(7); window.confirm = function () { return true; };

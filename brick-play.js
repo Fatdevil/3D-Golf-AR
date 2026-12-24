@@ -96,11 +96,10 @@
     function toScene(p) { const d = dirScene(p); return { x: at.x + d.x, y: at.y + d.y, z: at.z + d.z }; }
 
     // ---- the bricks in 3D ---------------------------------------------------------------------------------------------------------------
-    // One shape's geometry, round its own middle: flat faces with a bevel, and low six-sided knobs on its flat top. Every face is turned
-    // outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
-    // lite: no bevel, and square knobs
-    function geometry(b, lite) {
-        const THREE = root.THREE, hx = b.w * C.STUD / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.STUD / 2 - 0.006, pos = [], nor = [], col = [];
+    // One shape's geometry, round its own middle, in flat faces: a block of wood is twelve triangles, and wood() rounds its edges. Every face is
+    // turned outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
+    function geometry(b) {
+        const THREE = root.THREE, hx = b.w * C.UNIT / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.UNIT / 2 - 0.006, pos = [], nor = [], col = [];
         const face = function (pts, o) {
             const u = [0, 1, 2].map(function (k) { return pts[1][k] - pts[0][k]; }), v = [0, 1, 2].map(function (k) { return pts[2][k] - pts[0][k]; });
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -121,37 +120,49 @@
                 const lo = at(r * 0.56, s * hz), hi = at(r * 0.46, s * (hz + 0.05));
                 face(hi, O); for (let j = 0; j < N; j++) face([lo[j], lo[(j + 1) % N], hi[(j + 1) % N], hi[j]], [0, 0, 0]);
             });
-            for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col.push(i < dark ? 1 : 16);
+            for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col.push(i < dark ? 1 : [2.9, 3.5, 3.6][k]);   // (from the tyre's brown to bare wood)
         } else if (profile) {
             const side = function (x) { return profile.map(function (p) { return [x, p[1] * hy, p[0] * hz]; }); };
             face(side(-hx), O); face(side(hx), O);
             profile.forEach(function (p, i) { const q = profile[(i + 1) % profile.length]; face([[-hx, p[1] * hy, p[0] * hz], [hx, p[1] * hy, p[0] * hz], [hx, q[1] * hy, q[0] * hz], [-hx, q[1] * hy, q[0] * hz]], O); });
         } else {
-            const h = [hx, hy, hz], c = lite ? 0 : 0.028, sg = [-1, 1];
-            for (let a = 0; a < 3; a++) sg.forEach(function (s) {   // the sides
+            const h = [hx, hy, hz];
+            for (let a = 0; a < 3; a++) [-1, 1].forEach(function (s) {
                 const u = (a + 1) % 3, v = (a + 2) % 3;
-                face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { const p = []; p[a] = s * h[a]; p[u] = q[0] * (h[u] - c); p[v] = q[1] * (h[v] - c); return p; }), O);
+                face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { const p = []; p[a] = s * h[a]; p[u] = q[0] * h[u]; p[v] = q[1] * h[v]; return p; }), O);
             });
-            if (!lite) for (let a = 0; a < 3; a++) sg.forEach(function (s) { sg.forEach(function (t) {   // the bevels along the edges
-                const u = (a + 1) % 3, v = (a + 2) % 3, pt = function (e, onU) { const p = []; p[a] = e * (h[a] - c); p[u] = s * (h[u] - (onU ? 0 : c)); p[v] = t * (h[v] - (onU ? c : 0)); return p; };
-                face([pt(-1, true), pt(1, true), pt(1, false), pt(-1, false)], O);
-            }); });
-            if (!lite) sg.forEach(function (x) { sg.forEach(function (y) { sg.forEach(function (z) { face([[x * h[0], y * (h[1] - c), z * (h[2] - c)], [x * (h[0] - c), y * h[1], z * (h[2] - c)], [x * (h[0] - c), y * (h[1] - c), z * h[2]]], O); }); }); });
-        }
-        // the knobs: on a slope only on its flat half, none on a ridge, a pane or a wheel
-        if (['ridge', 'pane', 'wheel'].indexOf(b.shape) < 0) for (let i = 0; i < b.w; i++) for (let k = 0; k < b.d; k++) {
-            if ((b.shape === 'slopeF' && k < b.d / 2) || (b.shape === 'slopeB' && k >= b.d / 2)) continue;
-            const x = (i + 0.5 - b.w / 2) * C.STUD, z = (k + 0.5 - b.d / 2) * C.STUD, r = 0.125, y0 = hy, y1 = hy + 0.075, o = [x, (y0 + y1) / 2, z];
-            const N = lite ? 4 : 6, ring = function (y, q) { return [0, 1, 2, 3, 4, 5].slice(0, N).map(function (j) { const a = j / N * Math.PI * 2 + (lite ? Math.PI / 4 : 0.26); return [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; }); };
-            const lo = ring(y0, r), hi = ring(y1, r * 0.86);
-            face(hi, o);
-            for (let j = 0; j < N; j++) face([lo[j], lo[(j + 1) % N], hi[(j + 1) % N], hi[j]], o);
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
         if (col.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         return geo;
+    }
+    // Painted wood, drawn by the material so that it costs no triangles: a grain along the longest side, its place different in each brick (woodSeed), and for a
+    // straight block rounded edges where the paint has worn thin. The side away from the sun keeps some of its own colour too (the range's shade is
+    // dark, and that is the side the player sees).
+    function wood(material, b) {
+        const half = [b.w * C.UNIT / 2 - 0.006, b.h * C.LAYER / 2 - 0.004, b.d * C.UNIT / 2 - 0.006], straight = b.shape === 'brick' || b.shape === 'pane';
+        material.onBeforeCompile = function (sh) {
+            sh.uniforms.woodHalf = { value: new root.THREE.Vector3(half[0], half[1], half[2]) };
+            sh.uniforms.woodEdge = { value: straight ? 0.055 : 0 };
+            sh.uniforms.woodGrain = { value: b.shape === 'pane' ? 0.03 : 0.065 };
+            sh.uniforms.woodLong = { value: half.indexOf(Math.max.apply(null, half)) };
+            const vary = 'varying vec3 vWood, vWoodX, vWoodY, vWoodZ;\nvarying float vWoodSeed;\n';
+            sh.vertexShader = 'attribute float woodSeed;\n' + vary + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' +
+                '\tvWood = position; vWoodSeed = woodSeed;\n\tmat3 woodTurn = normalMatrix * mat3(instanceMatrix);\n\tvWoodX = woodTurn[0]; vWoodY = woodTurn[1]; vWoodZ = woodTurn[2];');
+            sh.fragmentShader = 'uniform vec3 woodHalf;\nuniform float woodEdge, woodLong, woodGrain;\n' + vary + sh.fragmentShader
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+                    '\tvec3 woodAt = woodLong < 0.5 ? vWood.xyz : woodLong < 1.5 ? vWood.yzx : vWood.zxy;\n' +
+                    '\tfloat woodLine = woodAt.y + woodAt.z * 0.7 + 0.05 * sin(woodAt.x * 2.3 + vWoodSeed * 20.0) + 0.02 * sin(woodAt.x * 5.1 + woodAt.y * 9.0);\n' +
+                    '\tdiffuseColor.rgb *= 1.0 + woodGrain * sin(woodLine * 42.0 + vWoodSeed * 40.0) * (1.0 - smoothstep(14.0, 42.0, length(vViewPosition)));\n' +
+                    '\tvec3 woodOver = max(abs(vWood) - (woodHalf - woodEdge), 0.0);\n' +
+                    '\tfloat woodWorn = woodEdge > 0.0 ? smoothstep(0.35, 0.9, (woodOver.x + woodOver.y + woodOver.z) / woodEdge - 1.0) : 0.0;\n' +
+                    '\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.65, 0.46, 0.24), woodWorn * 0.45);')
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' +
+                    '\tif (woodEdge > 0.0) { vec3 woodN = sign(vWood) * woodOver; normal = normalize(vWoodX * woodN.x + vWoodY * woodN.y + vWoodZ * woodN.z); }')
+                .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.26;');
+        };
     }
     // one draw call for each shape and size of brick, whatever the number of bricks
     function buildMeshes() {
@@ -161,12 +172,11 @@
         group.position.set(at.x, at.y, at.z); group.rotation.y = at.rot;
         house.bricks.forEach(function (b, i) { const k = [b.shape, b.w, b.h, b.d].join(); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(i); });
         slots = [];
-        const lite = house.bricks.length > 900;   // (a town: simpler bricks, or a phone has several hundred thousand triangles to draw)
         kinds.forEach(function (list) {
-            const b = house.bricks[list[0]], pane = b.shape === 'pane';
-            const mesh = new THREE.InstancedMesh(geometry(b, lite), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: pane ? 0.18 : 0.42, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
-            // the side away from the sun keeps some of its own colour (the range's shade is dark, and that is the side the player sees)
-            mesh.material.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.26;'); };
+            const b = house.bricks[list[0]], geo = geometry(b);
+            geo.setAttribute('woodSeed', new THREE.InstancedBufferAttribute(new Float32Array(list.map(function (i) { return (i * 0.618) % 1; })), 1));
+            const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
+            wood(mesh.material, b);
             mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;   // (its bricks are anywhere; three.js would only look round the first place)
             list.forEach(function (i, n) {
                 slots[i] = { mesh: mesh, n: n };
@@ -452,7 +462,7 @@
     function quit() { clear(); bar(); setupCard(); }
     // the figure on its place: its list of bricks, where it stands and its physics
     function stand() {
-        if (!house || house.id !== figure || figure === 'city') { house = C.FIGURES[figure](seed); structure = C.structure(house); }
+        if (!house || house.id !== figure || figure === 'city') { house = figure === 'city' ? C.city(seed) : C.FIGURES[figure](); structure = C.structure(house); }
         const a = C.LEVELS[setup.levels[0]] + (house.ahead || 0), w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
         at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + (house.yaw || YAW) };
         const foot = C.footing(structure, function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, tee.y); });   // level on the highest ground under it

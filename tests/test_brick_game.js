@@ -28,7 +28,7 @@ check('ett par hundra klossar, inga två på samma plats, och allt håller ihop 
 let twice = false;
 try { C.structure({ w: 4, d: 4, bricks: [{ x: 0, y: 0, z: 0, w: 4, d: 2, h: 1 }, { x: 2, y: 0, z: 1, w: 2, d: 2, h: 1 }] }); } catch (e) { twice = true; }
 check('två klossar på samma plats går inte att bygga', twice);
-check('storleken: cirka 11 x 8 x 8 m med tak och skorsten', Math.abs(s.max[0] - s.min[0] - 11.2) < 1e-9 && Math.abs(s.max[2] - s.min[2] - 8) < 1e-9 && s.max[1] > 7 && s.max[1] < 9, { min: s.min, max: s.max });
+check('storleken: cirka 11 x 8 x 7 m med tak och skorsten', Math.abs(s.max[0] - s.min[0] - 11.2) < 1e-9 && Math.abs(s.max[2] - s.min[2] - 8) < 1e-9 && s.max[1] > 6 && s.max[1] < 8, { min: s.min, max: s.max });
 
 console.log('\n2. Träffen');
 const before = all(), soft = fly(before, 15, 18, 0.5, 2, 0.3), hard = fly(before, 60, 70, 0.5, 2, 0);
@@ -83,7 +83,7 @@ console.log('\n4. De lösa klossarna (Rapier)');
 
   console.log('\n5. Trädet');
   const tree = C.tree(), ts = C.structure(tree), whole = () => new Array(ts.n).fill(true);
-  check('en egen klosslista med samma regler: allt håller ihop ner till marken', ts.n > 200 && ts.n < 350 && C.falling(ts, whole()).length === 0 && ts.max[1] > 8 && ts.max[1] < 10, ts.n);
+  check('en egen klosslista med samma regler: allt håller ihop ner till marken', ts.n > 200 && ts.n < 350 && C.falling(ts, whole()).length === 0 && ts.max[1] > 7 && ts.max[1] < 9, ts.n);
   check('en enda kloss borta fäller aldrig trädet', tree.bricks.every((b, i) => { const u = whole(); u[i] = false; return C.falling(ts, u).length < 6; }));
   // one shot at a whole tree, five seconds of it: how much of the tree came down, and which way it went
   const shoot = (speed, launch, x, y, dy) => {
@@ -161,6 +161,8 @@ console.log('\n4. De lösa klossarna (Rapier)');
   for (let k = 0; k < 1200 && !cr.asleep(); k++) cr.step(1 / 60);
   check('hjulen rullar iväg och stannar sedan', cr.asleep());
   cr.free();
+
+  check('egna träklossar: proportionerna 4 : 2 : 1, inte plastklossens 1,2 på höjden', C.LAYER === C.UNIT);
 
   console.log('\n9. Staden');
   const wrong = []; let least = Infinity, most1 = 0; const looks = new Set();

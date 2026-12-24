@@ -61,7 +61,7 @@
             standing = new Array(s.n).fill(true);
             bodies = s.model.bricks.map(function (b, i) {
                 const q = s.boxes[i], body = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(q.cx, q.cy, q.cz).setLinearDamping(0.05).setAngularDamping(0.35));
-                // a brick's mass is its studs; a light material, so the forces below are in studs x m/s per step
+                // a brick's mass is its units; a light material, so the forces below are in units x m/s per step
                 const col = world.createCollider(shape(b, q).setMass(s.size[i]).setFriction(0.55).setRestitution(0.25).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(8 * KNOCK * 0.35 / DT), body);
                 byCollider.set(col.handle, i);
                 return body;
@@ -86,7 +86,7 @@
             let best = null, near = 16;
             s.groups.forEach(function (o, j) {
                 const x = o.cx - g.cx, z = o.cz - g.cz, d = Math.hypot(x, z);
-                if (j !== k && d < near && up[j] > o.n * 0.3 && o.top > 3.5 && (x * push.x + z * push.z) / d > 0.5) { near = d; best = { x: x / d, z: z / d }; }
+                if (j !== k && d < near && up[j] > o.n * 0.3 && o.top > 2.9 && (x * push.x + z * push.z) / d > 0.5) { near = d; best = { x: x / d, z: z / d }; }
             });
             return best;
         }

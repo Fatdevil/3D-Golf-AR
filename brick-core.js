@@ -1,7 +1,7 @@
 // ================================================================
 //  KLOSSKROSSEN / BRICK SMASH (window.BrickCore) — the rules of a building of bricks that a golf ball knocks down, no page needed.
 //
-//  A building is a list of bricks on a grid, never a model: { x, y, z, w, d, h, shape, color }. x, z, w and d are counted in studs (STUD
+//  A building is a list of bricks on a grid, never a model: { x, y, z, w, d, h, shape, color }. x, z, w and d are counted in units (UNIT
 //  metres), y and h in layers (LAYER metres); x is along the building's front, z goes into it from the front, y up from the ground. So a
 //  building made by a player later on is the same kind of list. The figures so far: house(), tree() and car(),
 //  and street(), which is all three in one list. city(seed) is a town of nine lots, each building made by a recipe (building()) with its own size,
@@ -19,17 +19,19 @@
 (function (root) {
     'use strict';
 
-    const STUD = 0.4, LAYER = 0.48;
+    const UNIT = 0.4, LAYER = 0.4;   // a wooden building block's proportions: the common one is 4 : 2 : 1
+    const BEECH = '#d3b487';          // bare wood
     const BALL_R = 0.12;      // the ball is given a little size: a graze counts as a hit
     const PAD_EDGE = 0.1;     // a foundation reaches this far outside the bricks on it, metres
     const RESTS = 12;         // a ball that has touched down this many times on top of the bricks without breaking any lies still there
-    const LOAD_MARGIN = 1.35;  // a layer gives way when each stud left in it has to carry this many times what the hardest loaded one did from the start
+    const LOAD_MARGIN = 1.35;  // a layer gives way when each unit left in it has to carry this many times what the hardest loaded one did from the start
 
-    const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35',
-        trunk: '#8b5a34', trunk2: '#7a4d2b', leaf: ['#4caf3f', '#3f9c38', '#5fbf49', '#378f35'], apple: '#e03127',
-        paint: '#2f7de1', paint2: '#2870cd', tyre: '#2a2e35', under: '#4b5563', chrome: '#c9d1db', lamp: '#ffe27a', tail: '#e5383b' };
+    // milk paint on wood: dull colours, and bare wood in between
+    const COLORS = { base: '#a98a63', wall: '#e6d5b1', wall2: '#dccaa2', roof: '#a8533f', roof2: '#9a4937', ridge: '#843c2e', glass: '#93b3b8', door: '#3f6c6c', chimney: '#8f6249',
+        trunk: '#8a633f', trunk2: '#795535', leaf: ['#6d8c55', '#5f7c4a', '#7c9961', '#546f43'], apple: '#b4483a',
+        paint: '#4f7294', paint2: '#456684', tyre: '#4a3426', under: '#7b6853', chrome: BEECH, lamp: '#ead69a', tail: '#a5452f' };
 
-    // the cuts of a wall from a to b (studs): bricks of four, their joints at phase (mod 4), so that two layers never share a joint
+    // the cuts of a wall from a to b (units): bricks of four, their joints at phase (mod 4), so that two layers never share a joint
     function cuts(a, b, phase) {
         const out = [];
         let s = a;
@@ -42,7 +44,7 @@
         return out;
     }
 
-    // The house: 24 x 16 studs (9.6 x 6.4 m), nine layers of wall with a door and windows, a roof of sloped bricks and a chimney
+    // The house: 24 x 16 units (9.6 x 6.4 m), nine layers of wall with a door and windows, a roof of sloped bricks and a chimney
     function house() {
         const W = 24, D = 16, WALL = 9, bricks = [];
         const add = function (x, y, z, w, d, color, shape, h) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: h || 1, shape: shape || 'brick', color: color }); };
@@ -87,7 +89,7 @@
     // The apple tree: a trunk of two bricks in each layer, crossed, and a solid round crown of leaves with apples round its outside. All of the
     // crown rests on the trunk, so a hit there brings the whole tree down
     function tree() {
-        const N = 10, TRUNK = 9, CROWN = [2.2, 3.5, 4.3, 4.7, 4.7, 4.5, 4.1, 3.5, 2.7, 1.7], bricks = [], C2 = N / 2;   // N: cells of 2 x 2 studs, CROWN: each layer's radius in cells
+        const N = 10, TRUNK = 9, CROWN = [2.2, 3.5, 4.3, 4.7, 4.7, 4.5, 4.1, 3.5, 2.7, 1.7], bricks = [], C2 = N / 2;   // N: cells of 2 x 2 units, CROWN: each layer's radius in cells
         const add = function (x, y, z, w, d, color) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: 1, shape: 'brick', color: color }); };
         for (let y = 0; y < TRUNK; y++) [0, 1].forEach(function (k) {
             const c = (y + k) % 3 ? COLORS.trunk : COLORS.trunk2, a = N - 2;
@@ -107,12 +109,12 @@
                 });
             }
         });
-        // tougher than a house: margin (instead of LOAD_MARGIN), lean (studs its crown may hang outside the trunk), brake (m/s the ball loses in the
+        // tougher than a house: margin (instead of LOAD_MARGIN), lean (units its crown may hang outside the trunk), brake (m/s the ball loses in the
         // leaves; it is caught in them instead of digging its way down to the trunk). topples: all that falls tips over, away from the hit (radians/s).
         // look: where the game's camera looks, share of the height (0.33)
         return { id: 'tree', w: 2 * N, d: 2 * N, topples: 1, lean: 2.5, margin: 3, brake: 10, look: 0.56, bricks: bricks };
     }
-    // The car: 14 x 6 studs (5.6 x 2.4 m), seen from its side. It stands on its four wheels, which are round and roll away. Light: its bricks fly
+    // The car: 14 x 6 units (5.6 x 2.4 m), seen from its side. It stands on its four wheels, which are round and roll away. Light: its bricks fly
     // further than others (kick), and it stays up on three wheels (margin, lean)
     function car(paint) {   // paint: [body, lower body], or the blue one
         const bricks = [], C1 = Object.assign({}, COLORS, paint ? { paint: paint[0], paint2: paint[1] } : null);
@@ -146,19 +148,19 @@
 
     // ---- the town ---------------------------------------------------------------------------------------------------------------------------
     const FLOOR = 5;          // layers in a storey: four of wall, and the floor above it
-    // the windows along a wall of L studs: four wide with two between them, in the middle of it; a narrow wall has one of two
+    // the windows along a wall of L units: four wide with two between them, in the middle of it; a narrow wall has one of two
     function windows(L) {
         const n = Math.floor((L - 6) / 6), out = [];
         if (n < 1) return [{ a: L / 2 - 1, b: L / 2 + 1 }];
         for (let i = 0, a = (L - 6 * n + 2) / 2; i < n; i++, a += 6) out.push({ a: a, b: a + 4 });
         return out;
     }
-    // A building by recipe. o: { id, w, d (studs, even; d a multiple of four under a gable), floors, roof: 'gable' | 'flat' | 'point', wall, wall2, band (the floors
+    // A building by recipe. o: { id, w, d (units, even; d a multiple of four under a gable), floors, roof: 'gable' | 'flat' | 'point', wall, wall2, band (the floors
     // between the storeys), top (the roof), door, chimney, sign (a colour: a sign on a flat roof), and the figure's own measures }
     function building(o) {
         const W = o.w, D = o.d, H = o.floors * FLOOR, bricks = [];
         const add = function (x, y, z, w, d, color, shape, h) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: h || 1, shape: shape || 'brick', color: color }); };
-        // a ring of wall in layer y, two studs thick, round the openings of its front and back (fr, bk) and its sides (sd); the corners change sides every other layer
+        // a ring of wall in layer y, two units thick, round the openings of its front and back (fr, bk) and its sides (sd); the corners change sides every other layer
         const ring = function (y, color, fr, bk, sd) {
             const even = y % 2 === 0, run = function (holes, a, b, phase, put) {
                 let s = a;
@@ -214,12 +216,12 @@
         });
         return { id: 'tree', w: N, d: N, topples: 1, lean: 2, margin: 3, brake: 8, look: 0.5, bricks: bricks };
     }
-    const WALLS = [['#f6dfae', '#f1d293'], ['#f3b8a5', '#eeaa95'], ['#a9d3ea', '#98c7e2'], ['#bfe0b4', '#afd6a3'], ['#c4694f', '#b85d44'], ['#eef0f2', '#dfe3e7'], ['#f4c95d', '#eebd45'], ['#c9b6e4', '#bca6dc']],
-        ROOFS = ['#d8432b', '#3f5f7d', '#4f7f52', '#7a4d2b', '#6b4c8a', '#c9772b'], DOORS = ['#1c7c8c', '#a33227', '#2f5d3a', '#5b3b8c', '#d9952b'], PAINTS = [['#2f7de1', '#2870cd'], ['#e0392e', '#c93026'], ['#f2b92f', '#dfa71f'], ['#3aa65a', '#31934e'], ['#f1f3f5', '#dde1e6']];
+    const WALLS = [['#e6d5b1', '#dccaa2'], ['#d9a996', '#cf9d89'], ['#9fb8c2', '#93adb8'], ['#a9bd98', '#9db18c'], ['#b06a53', '#a56049'], ['#e9e5da', '#ded9cc'], ['#d9b25f', '#cea654'], ['#b5a5bd', '#aa99b2']],
+        ROOFS = ['#a8533f', '#51677a', '#5f7c55', '#75523a', '#6e5a7c', '#b17a45'], DOORS = ['#3f6c6c', '#8f3f32', '#486347', '#5e4a75', '#bb8a42'], PAINTS = [['#4f7294', '#456684'], ['#ad4a3c', '#9f4134'], ['#d3a445', '#c7983b'], ['#648a5e', '#597d54'], ['#e6e1d5', '#d9d3c5']];
     // the recipes' sorts, each with its own dice (r: 0..1 again and again, pick: one of a list)
     const SORTS = {
         house: function (r, pick) { return { id: 'house', w: pick([12, 14, 16, 18]), d: pick([12, 16]), floors: r() < 0.55 ? 1 : 2, roof: 'gable', chimney: r() < 0.6 }; },
-        shop: function (r, pick) { return { id: 'shop', w: pick([14, 16, 18, 20]), d: pick([12, 14]), floors: 1, roof: 'flat', sign: pick(['#e0392e', '#2f7de1', '#f2b92f', '#8a4fc7']) }; },
+        shop: function (r, pick) { return { id: 'shop', w: pick([14, 16, 18, 20]), d: pick([12, 14]), floors: 1, roof: 'flat', sign: pick(['#ad4a3c', '#4f7294', '#d3a445', '#6e5a7c']) }; },
         block: function (r, pick) { return { id: 'block', w: pick([12, 14, 16]), d: 12, floors: pick([3, 4]), roof: 'flat', topples: 1.2, margin: 1.6 }; },
         tower: function (r, pick) { return { id: 'tower', w: 8, d: 8, floors: pick([3, 4, 5]), roof: 'point', topples: 1.2, margin: 1.8 }; }
     };
@@ -236,7 +238,7 @@
             const o = SORTS[sort](r, pick); let c = Math.floor(r() * WALLS.length);
             if (c === last) c = (c + 1) % WALLS.length;   // never the neighbour's colour
             last = c;
-            const m = building(Object.assign({ wall: WALLS[c][0], wall2: WALLS[c][1], band: sort === 'house' ? WALLS[c][1] : '#d5d9dd', top: sort === 'shop' || sort === 'block' ? '#8d97a3' : pick(ROOFS), door: pick(DOORS) }, o));
+            const m = building(Object.assign({ wall: WALLS[c][0], wall2: WALLS[c][1], band: sort === 'house' ? WALLS[c][1] : BEECH, top: sort === 'shop' || sort === 'block' ? '#b39469' : pick(ROOFS), door: pick(DOORS) }, o));
             put(m, x + 2 * Math.round((LOT - m.w) / 4), row * ROW + 8 + (o.roof === 'gable' ? 0 : 2 * Math.floor(r() * 2)));
         };
         const tall = Math.floor(r() * 3), low = ['house', 'shop', 'house'];
@@ -253,10 +255,10 @@
 
     // a brick's middle and half size, local metres
     function box(model, b) {
-        return { cx: (b.x + b.w / 2 - model.w / 2) * STUD, cy: (b.y + b.h / 2) * LAYER, cz: (b.z + b.d / 2 - model.d / 2) * STUD, hx: b.w * STUD / 2, hy: b.h * LAYER / 2, hz: b.d * STUD / 2 };
+        return { cx: (b.x + b.w / 2 - model.w / 2) * UNIT, cy: (b.y + b.h / 2) * LAYER, cz: (b.z + b.d / 2 - model.d / 2) * UNIT, hx: b.w * UNIT / 2, hy: b.h * LAYER / 2, hz: b.d * UNIT / 2 };
     }
 
-    // What the rules need of a building: each brick's box and size in studs, and which bricks touch through studs (above and below), with
+    // What the rules need of a building: each brick's box and size in units, and which bricks lie on each other (above and below), over
     // how many. Throws when two bricks are in the same place (a building list that cannot be built).
     function structure(model) {
         const n = model.bricks.length, cells = new Map(), key = function (x, y, z) { return x + ',' + y + ',' + z; };
@@ -299,20 +301,20 @@
         s.parts.forEach(function (p) { p.min = [0, 1, 2].map(function (a) { const c = 'xyz'[a]; return Math.min.apply(null, p.list.map(function (i) { return boxes[i]['c' + c] - boxes[i]['h' + c]; })); }); p.max = [0, 1, 2].map(function (a) { const c = 'xyz'[a]; return Math.max.apply(null, p.list.map(function (i) { return boxes[i]['c' + c] + boxes[i]['h' + c]; })); }); });
         s.whole = model.whole || 0;   // (a town: down when no more than this share of all of it stands)
         const all = new Array(n).fill(true);
-        s.parts.forEach(function (part) { for (let y = 1; y < part.layers; y++) above(s, all, y, part).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.studs) g.load = Math.max(g.load, p.weight / p.studs); }); });
+        s.parts.forEach(function (part) { for (let y = 1; y < part.layers; y++) above(s, all, y, part).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.units) g.load = Math.max(g.load, p.weight / p.units); }); });
         s.groups.forEach(function (g) { g.load *= g.margin; });
         return s;
     }
 
     // The parts of the building above the joint at layer y that hang together (a brick that passes y belongs below it), each with its
-    // weight (studs), its centre of mass (stud grid), the studs it stands on there and their corners
+    // weight (units), its centre of mass (unit grid), the units it stands on there and their corners
     // (of: the part of the structure it is asked about)
     function above(s, standing, y, of) {
         const B = s.model.bricks, seen = new Map(), part = new Map(), out = [];
         for (let n = 0; n < of.list.length; n++) {
             const i = of.list[n];
             if (!standing[i] || seen.has(i) || B[i].y < y) continue;
-            const p = { bricks: [], weight: 0, x: 0, z: 0, studs: 0, corners: [] }, todo = [i];
+            const p = { bricks: [], weight: 0, x: 0, z: 0, units: 0, corners: [] }, todo = [i];
             seen.set(i, true);
             while (todo.length) {
                 const k = todo.pop(), b = B[k], m = s.size[k];
@@ -325,7 +327,7 @@
         of.joints.forEach(function (q) {
             if (!part.has(q.hi) || !standing[q.lo] || B[q.lo].y >= y) return;
             const p = out[part.get(q.hi)];
-            p.studs += q.cells.length;
+            p.units += q.cells.length;
             q.cells.forEach(function (c) { p.corners.push([c[0], c[1]], [c[0] + 1, c[1]], [c[0], c[1] + 1], [c[0] + 1, c[1] + 1]); });
         });
         return out;
@@ -354,7 +356,7 @@
         plans.forEach(function (p) {
             if (!p) return;
             p.lo = Infinity; p.x0 -= PAD_EDGE; p.x1 += PAD_EDGE; p.z0 -= PAD_EDGE; p.z1 += PAD_EDGE;
-            const nx = Math.ceil((p.x1 - p.x0) / STUD), nz = Math.ceil((p.z1 - p.z0) / STUD);
+            const nx = Math.ceil((p.x1 - p.x0) / UNIT), nz = Math.ceil((p.z1 - p.z0) / UNIT);
             for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
                 const g = ground(p.x0 + (p.x1 - p.x0) * i / nx, p.z0 + (p.z1 - p.z0) * k / nz);
                 p.lo = Math.min(p.lo, g); y = Math.max(y, g);
@@ -385,14 +387,14 @@
             for (let y = 1; y < part.layers && !again; y++) {
                 above(s, up, y, part).forEach(function (p) {
                     // (a part held from the side only, such as a brick hanging down from one above, has nothing under it at this layer: the way to the ground above decides)
-                    if (!p.studs) return;
+                    if (!p.units) return;
                     const g = s.groups[s.of[p.bricks[0]]];
                     let mx = 0, mz = 0;
                     p.corners.forEach(function (c) { mx += c[0] / p.corners.length; mz += c[1] / p.corners.length; });
-                    // (lean: so many studs further out than its support a tough figure may lean before it goes over)
+                    // (lean: so many units further out than its support a tough figure may lean before it goes over)
                     const dx = p.x - mx, dz = p.z - mz, len = Math.hypot(dx, dz), in1 = len ? Math.max(0, 1 - g.lean / len) : 0;
                     const topples = !inHull(p.corners, mx + dx * in1, mz + dz * in1);
-                    if (!topples && p.weight / p.studs <= g.load) return;
+                    if (!topples && p.weight / p.units <= g.load) return;
                     drop(p.bricks, len > 0.5 ? dx / len : 0, len > 0.5 ? dz / len : 0);
                     again = true;
                 });
@@ -519,7 +521,7 @@
         return s.groups.map(function (g, k) { return Object.assign({ id: g.id }, score(standing.filter(function (v, i) { return s.of[i] === k; }))); });
     }
 
-    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, building: building, fir: fir, city: city, box: box, structure: structure, footing: footing, falling: falling,
+    const api = { UNIT: UNIT, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, building: building, fir: fir, city: city, box: box, structure: structure, footing: footing, falling: falling,
         sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score, scores: scores };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;
