@@ -403,7 +403,12 @@ async function look(browser, base, errors) {
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
   catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
   const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie, look: look };
-  try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) { console.log(k); await parts[k](browser, base, errors); } }
+  try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) {
+    console.log(k);
+    await parts[k](browser, base, errors);
+    // its page goes with it: left open it keeps drawing, and on a slow machine the next part's page did not load in time
+    for (const c of browser.contexts()) await c.close();
+  } }
   catch (e) { check('the test ran to its end', false, e.message.slice(0, 400)); }
   check('no page errors', errors.length === 0, errors.slice(0, 3));
   await browser.close(); srv.close();
