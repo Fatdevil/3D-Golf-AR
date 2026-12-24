@@ -187,6 +187,7 @@
             '#mg-card button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 2px; }',
             '#mg-card h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }',
             '#mg-card p { margin: 0 0 16px; color: #94a3b8; font-size: 15px; line-height: 1.4; }',
+            '#mg-card .mg-lines { margin-top: -8px; font-size: 14px; color: #e2e8f0; font-weight: 600; }',
             '#mg-card .mg-row { display: flex; gap: 8px; margin-bottom: 10px; }',
             '#mg-card .mg-lbl { text-align: left; font-weight: 800; font-size: 13px; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .5px; }',
             '#mg-card button { flex: 1; min-height: 52px; border: 2px solid #334155; border-radius: 14px; background: #1e293b; color: #e2e8f0; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }',
@@ -245,13 +246,20 @@
     S.setupCard = function (o) {
         const t = S.t(), e = S.esc, setup = o.setup;
         let h = '<div class="mg-body"><h2>' + o.icon + ' ' + e(o.title) + '</h2><p>' + e(typeof o.intro === 'function' ? o.intro(setup) : o.intro) + '</p>';   // intro may follow the number of players
+        // o.lines(): short lines under it, one each (what a level's stars are for)
+        const lines = o.lines ? o.lines() : [];
+        if (lines.length) h += '<p class="mg-lines">' + lines.map(e).join('<br>') + '</p>';
         if (o.solo) setup.count = 1;   // a game for one: no players to choose
         else h += '<div class="mg-lbl">' + e(t.players) + '</div><div class="mg-row">' +
              PCOL.map(function (c, i) { return '<button data-n="' + (i + 1) + '" class="' + (setup.count === i + 1 ? 'sel' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
-        // something of the game's own to choose (o.pick: { label, items: [{ key, label }], on: key, set(key) }): what stands on the range in Klosskrossen
-        const pick = typeof o.pick === 'function' ? o.pick() : null;
-        if (pick) h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row">' +
-             pick.items.map(function (x) { return '<button data-pick="' + x.key + '" class="' + (pick.on === x.key ? 'sel' : '') + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
+        // something of the game's own to choose (o.pick: { label, items: [{ key, label, sub, say }], on: key, set(key) }, or several such rows; say: the whole name, for a
+        // screen reader): what stands on the range in Klosskrossen
+        const picks = typeof o.pick === 'function' ? [].concat(o.pick()) : [];
+        picks.forEach(function (pick) {
+            h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row">' + pick.items.map(function (x) {
+                return '<button data-pick="' + x.key + '" class="' + (pick.on === x.key ? 'sel' : '') + '"' + (x.say ? ' aria-label="' + e(x.say) + '"' : '') + '>' + e(x.label) + (x.sub ? '<small>' + e(x.sub) + '</small>' : '') + '</button>';
+            }).join('') + '</div>';
+        });
         const field = function (i) {
             return '<input type="text" data-name="' + i + '" maxlength="' + NAME_MAX + '" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" style="border-color:' + PCOL[i] + '" aria-label="' + e(S.fill(t.name, { n: i + 1 })) +
                 '" placeholder="' + e(S.fill(t.player, { n: i + 1 })) + '" value="' + e(name(i)) + '">';
@@ -280,7 +288,7 @@
         S.card(h, function (d) {
             if (d.n) { setup.count = Number(d.n); S.setupCard(o); }
             else if (d.level) { setup.levels[Number(d.p)] = d.level; S.setupCard(o); }
-            else if (d.pick) { pick.set(d.pick); S.setupCard(o); }
+            else if (d.pick) { picks.filter(function (p) { return p.items.some(function (x) { return x.key === d.pick; }); })[0].set(d.pick); S.setupCard(o); }
             else if (d.input) { if (root.SwingEngine && root.SwingEngine.setInputMode) root.SwingEngine.setInputMode(d.input); S.setupCard(o); }
             else if (d.act === 'start') o.onStart();
             else if (d.act === 'hub') toHub();
@@ -289,18 +297,20 @@
         ui.setup = o;
     };
     // The result card: a title, a row per player ({ color, name, sub, value, valueSub }), Play again / Change / Menu, and the game's own
-    // small buttons below (extra: [{ act, label }]); onAct gets the acts the shell does not handle itself
+    // small buttons below (extra: [{ act, label }]); onAct gets the acts the shell does not handle itself. next: { label, on }: a way on (the next level), which
+    // then is the big button, with Play again beside the others
     S.resultCard = function (o) {
         const t = S.t(), e = S.esc;
         let h = '<div class="mg-body"><h2>' + e(o.title) + '</h2>' + (o.sub ? '<p>' + e(o.sub) + '</p>' : '<p></p>');
         o.rows.forEach(function (r) {
             h += '<div class="mg-res" style="color:' + S.ink(r.color) + '"><div>' + e(r.name) + (r.sub ? ' <span>' + e(r.sub) + '</span>' : '') + '</div><div>' + e(r.value) + (r.valueSub ? ' <span>' + e(r.valueSub) + '</span>' : '') + '</div></div>';
         });
-        h += '</div><div class="mg-foot"><div class="mg-row"><button class="go" data-act="again">' + e(t.again) + '</button></div>' +
-             '<div class="mg-row"><button data-act="change">' + e(t.change) + '</button><button data-act="hub">' + e(t.hub) + '</button></div>';
+        h += '</div><div class="mg-foot"><div class="mg-row"><button class="go" data-act="' + (o.next ? 'next">' + e(o.next.label) : 'again">' + e(t.again)) + '</button></div>' +
+             '<div class="mg-row">' + (o.next ? '<button data-act="again">' + e(t.again) + '</button>' : '') + '<button data-act="change">' + e(t.change) + '</button><button data-act="hub">' + e(t.hub) + '</button></div>';
         if (o.extra && o.extra.length) h += '<div class="mg-row mg-small">' + o.extra.map(function (x) { return '<button data-act="' + x.act + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
         S.card(h, function (d) {
-            if (d.act === 'again') o.onAgain();
+            if (d.act === 'next') o.next.on();
+            else if (d.act === 'again') o.onAgain();
             else if (d.act === 'change') o.onChange();
             else if (d.act === 'hub') toHub();
             else if (o.onAct) o.onAct(d.act);

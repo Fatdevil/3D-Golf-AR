@@ -114,8 +114,11 @@ jobs:
             command: node tests/smoke/pin-smoke.js
           - name: plane
             command: node tests/smoke/plane-smoke.js
-          - name: bricks
-            command: node tests/smoke/brick-smoke.js
+          # the game itself, and its five levels played to the end (BRICK_PART, see brick-smoke.js)
+          - name: bricks-1
+            command: BRICK_PART=1 node tests/smoke/brick-smoke.js
+          - name: bricks-2
+            command: BRICK_PART=2 node tests/smoke/brick-smoke.js
           - name: catalog
             command: node tests/smoke/catalog-smoke.js
           - name: trust

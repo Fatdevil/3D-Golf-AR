@@ -20,11 +20,21 @@
 
     const STUD = 0.4, LAYER = 0.48;
     const BALL_R = 0.12;      // the ball is given a little size: a graze counts as a hit
+    // A diamond is a brick with gem: 1. It is hard, and so are the bricks that carry it (hard: 1): the ball bounces off them and nothing knocks them out,
+    // they come down only when the building under them does
+    const GEM_WEIGHT = 8;     // a diamond weighs as much as a 2 x 4 brick, whatever its size: it never brings down what it stands on
     const LOAD_MARGIN = 1.35;  // a layer gives way when each stud left in it has to carry this many times what the hardest loaded one did from the start
 
     const COLORS = { base: '#7d8794', wall: '#f6dfae', wall2: '#f1d293', roof: '#d8432b', roof2: '#c53a26', ridge: '#a92f20', glass: '#8fd3f4', door: '#1c7c8c', chimney: '#8a4a35',
         trunk: '#8b5a34', trunk2: '#7a4d2b', leaf: ['#4caf3f', '#3f9c38', '#5fbf49', '#378f35'], apple: '#e03127',
+        gem: '#38e8ff', taxi: '#ffc400', taxi2: '#eab000', gold: '#ffc83d', gold2: '#f0ab1f', stone: '#9aa3af', stone2: '#878f9c',
         paint: '#2f7de1', paint2: '#2870cd', tyre: '#2a2e35', under: '#4b5563', chrome: '#c9d1db', lamp: '#ffe27a', tail: '#e5383b' };
+
+    // a diamond's corners in a box of this half size: eight round its girdle, eight round its flat top, and the tip it stands on
+    function gemPoints(hx, hy, hz) {
+        const ring = function (y, r) { return [0, 1, 2, 3, 4, 5, 6, 7].map(function (j) { const a = (j + 0.5) / 8 * Math.PI * 2; return [Math.cos(a) * hx * r, y * hy, Math.sin(a) * hz * r]; }); };
+        return ring(0.35, 1).concat(ring(1, 0.6), [[0, -hy, 0]]);
+    }
 
     // the cuts of a wall from a to b (studs): bricks of four, their joints at phase (mod 4), so that two layers never share a joint
     function cuts(a, b, phase) {
@@ -142,6 +152,10 @@
     }
     const FIGURES = { house: house, tree: tree, car: car, street: street }, FIGURE_KEYS = ['house', 'tree', 'car', 'street'];
 
+    // Dice with a seed: the same numbers every time, on every device (mulberry32). hash: one seed out of a word and a number
+    function random(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+    function hash(word, n) { let h = 2166136261; const s = word + ':' + (n || 0); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+
     // a brick's middle and half size, local metres
     function box(model, b) {
         return { cx: (b.x + b.w / 2 - model.w / 2) * STUD, cy: (b.y + b.h / 2) * LAYER, cz: (b.z + b.d / 2 - model.d / 2) * STUD, hx: b.w * STUD / 2, hy: b.h * LAYER / 2, hz: b.d * STUD / 2 };
@@ -151,7 +165,7 @@
     // how many. Throws when two bricks are in the same place (a building list that cannot be built).
     function structure(model) {
         const n = model.bricks.length, cells = new Map(), key = function (x, y, z) { return x + ',' + y + ',' + z; };
-        const boxes = model.bricks.map(function (b) { return box(model, b); }), size = model.bricks.map(function (b) { return b.w * b.d * b.h; });
+        const boxes = model.bricks.map(function (b) { return box(model, b); }), size = model.bricks.map(function (b) { return b.gem ? GEM_WEIGHT : b.w * b.d * b.h; });
         model.bricks.forEach(function (b, i) {
             for (let x = b.x; x < b.x + b.w; x++) for (let z = b.z; z < b.z + b.d; z++) for (let y = b.y; y < b.y + b.h; y++) {
                 const k = key(x, y, z);
@@ -178,7 +192,7 @@
         s.of = model.bricks.map(function (b) { return b.group || 0; });
         s.groups = (model.groups || [model]).map(function (m, k) {
             const q = boxes.filter(function (b, i) { return s.of[i] === k; }), lo = function (a) { return Math.min.apply(null, q.map(function (b) { return b['c' + a] - b['h' + a]; })); }, hi = function (a) { return Math.max.apply(null, q.map(function (b) { return b['c' + a] + b['h' + a]; })); };
-            return { id: m.id, n: q.length, load: 0, cx: (lo('x') + hi('x')) / 2, cz: (lo('z') + hi('z')) / 2, top: hi('y'), margin: m.margin || LOAD_MARGIN, lean: m.lean || 0, brake: m.brake || 0, topples: m.topples || 0, kick: m.kick || 1, look: m.look || 0.33 };
+            return { id: m.id, n: q.length, load: 0, cx: (lo('x') + hi('x')) / 2, cz: (lo('z') + hi('z')) / 2, top: hi('y'), margin: m.margin || LOAD_MARGIN, lean: m.lean || 0, brake: m.brake || 0, topples: m.topples || 0, kick: m.kick || 1, give: m.give || 1, look: m.look || 0.33 };
         });
         const all = new Array(n).fill(true);
         for (let y = 1; y < layers; y++) above(s, all, y).forEach(function (p) { const g = s.groups[s.of[p.bricks[0]]]; if (p.studs) g.load = Math.max(g.load, p.weight / p.studs); });
@@ -287,12 +301,14 @@
     // how far round the hit the bricks come loose, metres
     function radius(p) { return Math.min(4, 0.95 + 0.034 * p); }
 
-    // The bricks a hit knocks loose: [{ i, v: { x, y, z } }], the hit one always. at: where, dir: the way the ball went (unit vector), rnd: 0..1
-    function blast(s, standing, hit, dir, p, rnd) {
-        const R = radius(p), out = [], random = rnd || Math.random;
+    // The bricks a hit knocks loose: [{ i, v: { x, y, z } }], the hit one always. at: where, dir: the way the ball went (unit vector), rnd: 0..1,
+    // reach: { times, most } so many times as far round the hit as usual, and at most so many metres (a level: a child's ball does more, a driver less). A figure's give: the share of it that reaches its bricks (stone)
+    function blast(s, standing, hit, dir, p, rnd, reach) {
+        const all = reach ? Math.min(reach.most, radius(p) * reach.times) : radius(p), out = [], random = rnd || Math.random;
         for (let i = 0; i < s.n; i++) {
             if (!standing[i]) continue;
-            const q = s.boxes[i], dx = Math.max(0, Math.abs(hit.at.x - q.cx) - q.hx), dy = Math.max(0, Math.abs(hit.at.y - q.cy) - q.hy), dz = Math.max(0, Math.abs(hit.at.z - q.cz) - q.hz);
+            if (s.model.bricks[i].hard) continue;   // (a diamond and what carries it: only the fall of the building takes them)
+            const R = all * s.groups[s.of[i]].give, q = s.boxes[i], dx = Math.max(0, Math.abs(hit.at.x - q.cx) - q.hx), dy = Math.max(0, Math.abs(hit.at.y - q.cy) - q.hy), dz = Math.max(0, Math.abs(hit.at.z - q.cz) - q.hz);
             const dist = Math.hypot(dx, dy, dz);
             if (i !== hit.i && dist > R) continue;
             // onward with the ball, out from the hit and up; the nearest fastest, a big brick slower than a small one. Of a ball's way down only a
@@ -306,8 +322,8 @@
 
     // One shot's flight through the building as it stood when the ball was hit (standing is copied). step(p0, p1, v) is asked for each step of the flight
     // (local metres and m/s): null when the ball flies on, else { pos, vel }: where the ball is now and how it goes on. hits: what it did,
-    // [{ step, i, at, dir, power, loose }], step counted from 1; the page shows each when the ball gets there.
-    function flight(s, standing, launch, rnd) {
+    // [{ step, i, at, dir, power, loose }], step counted from 1; the page shows each when the ball gets there. rnd, reach: see blast.
+    function flight(s, standing, launch, rnd, reach) {
         const up = standing.slice(), hits = [];
         let steps = 0;
         return {
@@ -322,11 +338,11 @@
                 const back = function (e, keep) { return { x: (v.x + (1 + e) * into * n.x) * keep, y: (v.y + (1 + e) * into * n.y) * keep, z: (v.z + (1 + e) * into * n.z) * keep }; };
                 const brake = s.groups[s.of[hit.i]].brake;
                 if (speed < (hits.length && brake ? 12 : 4)) return { pos: pos, vel: back(0.3, 0.7) };   // rolling into a wall, or caught by the leaves: it only stops
-                const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }, p = power(speed, launch), loose = blast(s, up, hit, dir, p, rnd);
+                const dir = { x: v.x / speed, y: v.y / speed, z: v.z / speed }, p = power(speed, launch), loose = blast(s, up, hit, dir, p, rnd, reach);
                 loose.forEach(function (q) { up[q.i] = false; });
                 hits.push({ step: steps, i: hit.i, at: hit.at, dir: dir, power: p, loose: loose });
                 // a hard ball goes on through the hole it made, slower; a soft one falls back
-                if (speed < 13) return { pos: pos, vel: back(0.25, 0.6) };
+                if (speed < 13 || s.model.bricks[hit.i].hard) return { pos: pos, vel: back(0.25, 0.6) };
                 const keep = Math.max(0.1, speed - (brake || 6)) * 0.75 / speed;   // (brake: m/s lost on the way in, more in a crown of leaves than in a wall)
                 return { pos: pos, vel: { x: v.x * keep, y: v.y * keep, z: v.z * keep } };
             }
@@ -347,7 +363,7 @@
         return s.groups.map(function (g, k) { return Object.assign({ id: g.id }, score(standing.filter(function (v, i) { return s.of[i] === k; }))); });
     }
 
-    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, box: box, structure: structure, falling: falling,
+    const api = { STUD: STUD, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, random: random, hash: hash, gemPoints: gemPoints, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, box: box, structure: structure, falling: falling,
         sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score, scores: scores };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;

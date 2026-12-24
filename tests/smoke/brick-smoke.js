@@ -1,8 +1,9 @@
 // Browser smoke test for Klosskrossen (brick-core.js, brick-sim.js, brick-play.js) on the ready practice range: the hub's link, the start card, the
 // house where it should stand, a real shot that goes through its wall and knocks bricks loose when the ball gets there, the game's camera and the
-// controls that wait for it, a miss, a second shot that cuts the first one short, building it up again, a house that is down, and quitting.
+// controls that wait for it, a level with its goal and stars, a miss, a second shot that cuts the first one short, building it up again, a house that is down, and quitting.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
 //   node tests/smoke/brick-smoke.js
+// BRICK_PART=1: all but the walk through the levels; BRICK_PART=2: only that, every level from near played till it is over. Without it: both
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -64,6 +65,7 @@ function serve() {
   function check(name, ok, detail) { checks.push({ name: name, ok: !!ok, detail: detail === undefined ? '' : JSON.stringify(detail) }); }
   const errors = [];
   let failed = false;
+  const part = process.env.BRICK_PART || '';
   try {
     const hub = await ctx.newPage();
     await hub.goto(base + '/arcade_hub.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -99,10 +101,12 @@ function serve() {
     check('startkortet: fyra avstånd och inget val av antal spelare', card.n === 0 && card.levels === 4 && /Klosskrossen/.test(card.title), card);
     const picks = await page.evaluate(function () {
       const read = function () { return { on: document.querySelector('#mg-card [data-pick].sel').dataset.pick, intro: document.querySelector('#mg-card p').textContent }; };
-      const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
-      return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
+      const first = document.querySelector('#mg-card [data-pick].sel').dataset.pick, lines = document.querySelector('#mg-card .mg-lines').textContent; document.querySelector('#mg-card [data-pick="house"]').click(); const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
+      return { n: document.querySelectorAll('#mg-card [data-pick]').length, first: first, lines: lines, a: a, b: b, c: read() };
     });
-    check('startkortet: hus, träd, bil eller gatan, och texten följer valet', picks.n === 4 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    check('startkortet: fem banor med vad stjärnorna är för, och hus, träd, bil eller gatan fritt; texten följer valet', picks.n === 9 && picks.first === 'b1' && /slag.*Pokalen/.test(picks.lines) && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    // a free round's dice come from its id, which has the time in it: ids of the test's own, or one house in ten is down at the first shot
+    await page.evaluate(function () { let n = 0; window.MiniGameShell.newId = function (prefix) { return prefix + 'test' + (++n); }; });
     await tap(page, '#mg-card [data-level="middle"]');
     await tap(page, '#mg-card [data-act="start"]');
     await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
@@ -126,6 +130,8 @@ function serve() {
     };
     const until = async function (ok, n) { for (let k = 0; k < 150; k++) { await page.evaluate(function (n) { window.__adv(n); }, n || 2); const l = await look(); if (ok(l)) return l; } return look(); };
 
+    await page.evaluate(function () { window.confirm = function () { return true; }; });   // (✕ asks first)
+    if (part !== '2') {
     await fire({ ballSpeedMph: 130, launchAngleDeg: 3 });
     const early = await until(function (l) { return l.fly && l.tick > 20; }, 1);
     check('innan bollen är framme står huset', early.hits.length > 0 && early.tick < early.hits[0].step && early.s.broken === 0, early);
@@ -193,6 +199,42 @@ function serve() {
     const crash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     const chips = await page.evaluate(function () { return document.getElementById('mg-bar').textContent; });
     check('bilen är skrot: ordet och rutan säger det, och gatan är inte nere', crash.s.figures[2].down && /🚗 ✅/.test(chips) && /skrot/.test(crash.word) && !crash.s.down, { crash: crash, chips: chips });
+
+    // a level: the diamond holds when the ball hits it, and breaks when the house comes down; then the stars, kept, and the way on to the next
+    await page.evaluate(function () { window.__adv(4); document.querySelector('#mg-bar .mg-quit').click(); document.querySelector('#mg-card [data-pick="b1"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3); });
+    const level = await page.evaluate(function () { const f = window.MiniGameShell.frame(window.MiniGameShell.tee(), window.aimTarget.x, window.aimTarget.z); return { s: window.BrickPlay.state(), aim: f, bar: document.getElementById('mg-bar').textContent, signs: scene.getObjectByName('brick-game').children.filter(function (c) { return c.isSprite && c.visible; }).length }; });
+    check('banan: räknade bollar, en diamant och pokalen på raden, var sin skylt över dem, och siktet på huset', level.s.course === 'b1' && /slag 1 av 7/.test(level.bar) && /💎 0\/1/.test(level.bar) && /🏆/.test(level.bar) && level.signs === 2 && Math.abs(level.aim.along - 42) < 12, level);
+    let end = null;
+    for (let k = 0; k < 7 && !end; k++) {
+      await fire({ ballSpeedMph: 140, launchAngleDeg: 2 });
+      const l = await until(function (q) { return q.s.over || (!q.fly && !q.s.camera && q.s.moving < 5 && q.swing !== 'none'); }, 8);
+      if (l.s.over) end = l;
+    }
+    check('huset rasar, diamanten går med, och banan är klarad', !!end && end.s.goal.taken === 1 && end.s.result.goal && end.s.result.stars >= 1, end);
+    await page.waitForTimeout(1900);
+    const card2 = await page.evaluate(function () { return { text: document.getElementById('mg-card').textContent, go: document.querySelector('#mg-card .go').dataset.act, kept: JSON.parse(localStorage.getItem('golf_brick_stars_v1') || '{}')['b1:middle'] }; });
+    check('resultatkortet: stjärnorna, vad de är för, och nästa bana; stjärnorna sparas', /★/.test(card2.text) && /Alla diamanter/.test(card2.text) && card2.go === 'next' && card2.kept === (end && end.s.result.stars), card2);
+    const on = await page.evaluate(function () { document.querySelector('#mg-card .go').click(); window.__adv(3); return { s: window.BrickPlay.state(), card: getComputedStyle(document.getElementById('mg-card')).display, bar: document.getElementById('mg-bar').textContent }; });
+    check('nästa bana börjar från början', on.s.course === 'b2' && on.s.shots === 0 && on.card === 'none' && /0\/75/.test(on.bar), on);
+    }
+    if (part !== '1') {
+      // every level from near, low balls at where the game aims, till it is over: each figure falls and has its words
+      for (const key of ['b1', 'b2', 'b3', 'b4', 'b5']) {
+        await page.evaluate(function (key) {
+          window.__adv(4); document.querySelector('#mg-bar .mg-quit').click();
+          document.querySelector('#mg-card [data-level="near"]').click(); document.querySelector('#mg-card [data-pick="' + key + '"]').click(); document.querySelector('#mg-card [data-act="start"]').click(); window.__adv(3);
+        }, key);
+        let l = null;
+        for (let k = 0; k < 10 && !(l && l.s.over); k++) {
+          await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+          l = await until(function (q) { return q.s.over || (!q.fly && !q.s.camera && q.s.moving < 5 && q.swing !== 'none'); }, 8);
+        }
+        const st = l.s, won = st.goal.done;
+        check('bana ' + key + ' går att spela till slut från nära håll', st.course === key && st.over && st.result.goal === won && (won || st.shots === st.rules.balls) && errors.length === 0, { s: st, errors: errors });
+        await page.waitForTimeout(1900);
+        await page.evaluate(function () { document.querySelector('#mg-card [data-act="again"]').click(); });
+      }
+    }
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();
