@@ -102,7 +102,7 @@ function serve() {
       const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
       return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
     });
-    check('startkortet: hus, träd, bil eller gatan, och texten följer valet', picks.n === 4 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    check('startkortet: hus, träd, bil, gatan eller staden, och texten följer valet', picks.n === 5 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
     await tap(page, '#mg-card [data-level="middle"]');
     await tap(page, '#mg-card [data-act="start"]');
     await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
@@ -195,14 +195,32 @@ function serve() {
     const crash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     const chips = await page.evaluate(function () { return document.getElementById('mg-bar').textContent; });
     check('bilen är skrot: ordet och rutan säger det, och gatan är inte nere', crash.s.figures[2].down && /🚗 ✅/.test(chips) && /skrot/.test(crash.word) && !crash.s.down, { crash: crash, chips: chips });
-    // 79 m out the ground rises towards a green, 25 cm across the street: the street stands level on a foundation, no brick in the ground
+    // the range is level under this game: here with a slope of 5 % put in. The street stands level on a foundation, no brick in the ground
     const foot = await page.evaluate(async function () {
+      const flat = window.MiniGameShell.groundY; window.MiniGameShell.groundY = function (x, z, fb) { return flat(x, z, fb) + x * 0.05; };
       await window.BrickPlay.start('far', 'street');
       const i = window.BrickPlay.info(), s = BrickCore.structure(BrickCore.street()), c = Math.cos(i.at.rot), n = Math.sin(i.at.rot); let dug = 0;
       s.model.bricks.forEach(function (b, k) { if (b.y !== 0) return; const q = s.boxes[k]; if (window.MiniGameShell.groundY(i.at.x + q.cx * c + q.cz * n, i.at.z - q.cx * n + q.cz * c, 0) > i.at.y + 0.01) dug++; });
+      window.MiniGameShell.groundY = flat;
       return { pads: i.pads, dug: dug };
     });
     check('gatan står på en grund där marken sluttar, och ingen kloss är nedgrävd', foot.pads > 0 && foot.dug === 0, foot);
+    // the town: chosen on the card, with a button for another one; what is left of it in per cent, and its houses counted
+    const town = await page.evaluate(function () {
+      const B = window.BrickPlay, by = function (q) { return document.querySelector(q); };
+      B.seed(7); window.confirm = function () { return true; };
+      by('#mg-bar .mg-quit').click(); by('#mg-card [data-pick="city"]').click();
+      const dice = !!by('#mg-card [data-act="dice"]');
+      by('#mg-card [data-act="start"]').click(); window.__adv(3);
+      const i = B.info(), f = window.MiniGameShell.frame(window.MiniGameShell.tee(), i.at.x, i.at.z);
+      return { dice: dice, s: B.state(), i: i, along: f.along, bar: by('#mg-bar').textContent, seed: B.seed(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, greens: courseHoles.filter(function (h) { return h && h.greenData; }).length };
+    });
+    check('staden: slumpknapp på kortet, en stad av hus på platt mark utan greener, och raden räknar husen', town.dice && town.s.figure === 'city' && town.i.bricks > 1000 && town.i.sets < 45 && town.i.pads === 0 && town.greens === 0 && /0 %.*0\/8/.test(town.bar), town);
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    const smash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
+    check('ett slag river en bit av staden, som står kvar', smash.s.broken > 40 && !smash.s.down && smash.s.shots === 1, { broken: smash.s.broken, share: smash.s.share, word: smash.word });
+    const next1 = await page.evaluate(function () { window.__adv(3); const b = document.getElementById('mg-next'), t = b.textContent; b.click(); const a = window.BrickPlay.state(); window.__adv(70); return { text: t, a: a, b: window.BrickPlay.state(), seed: window.BrickPlay.seed() }; });
+    check('🎲 ger en ny stad som faller på plats, och räkningen börjar om', /ny stad/.test(next1.text) && next1.seed !== 7 && next1.a.rising && !next1.b.rising && next1.b.broken === 0 && next1.b.shots === 0, next1);
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();

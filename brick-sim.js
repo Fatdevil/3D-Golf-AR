@@ -31,7 +31,7 @@
             const u = Math.min(cells - 1e-3, Math.max(0, (x + FAR) / CELL)), v = Math.min(cells - 1e-3, Math.max(0, (z + FAR) / CELL)), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
             return (H[a * row + b] * (1 - q) + H[a * row + b + 1] * q) * (1 - p) + (H[(a + 1) * row + b] * (1 - q) + H[(a + 1) * row + b + 1] * q) * p;
         };
-        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 };   // push: the way the last hit went
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 }, hurt = [];   // push: the way the last hit went
         const api = {};
 
         function shape(b, q) {
@@ -52,7 +52,7 @@
             world = new R.World({ x: 0, y: -9.81, z: 0 });
             world.timestep = DT;
             events = new R.EventQueue(true);
-            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0;
+            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0; hurt = [];
             const vs = new Float32Array(row * row * 3), ix = [];
             for (let a = 0; a < row; a++) for (let b = 0; b < row; b++) vs.set([-FAR + a * CELL, H[a * row + b], -FAR + b * CELL], (a * row + b) * 3);
             for (let a = 0; a < cells; a++) for (let b = 0; b < cells; b++) { const k = a * row + b; ix.push(k, k + 1, k + row, k + row, k + 1, k + row + 1); }
@@ -70,7 +70,7 @@
         // one brick lets go, with a speed and a tumble (turn: the turning it shares with the others, when all of a figure tips over)
         function release(i, v, spin, turn) {
             if (!standing[i]) return false;
-            standing[i] = false;
+            standing[i] = false; hurt[s.of[i]] = true;   // (the figures the rules are asked about next)
             const b = bodies[i];
             b.setBodyType(R.RigidBodyType.Dynamic, true);
             b.setLinvel(v, true);
@@ -78,12 +78,24 @@
             checkAt = Math.min(checkAt, time + FALL_WAIT);
             return true;
         }
+        // Which way a tall house in a town goes over: towards the nearest house still standing within 60 degrees of the way it was hit, so that it takes that
+        // one with it; null when there is none that near
+        function towards(k) {
+            const g = s.groups[k], up = s.groups.map(function () { return 0; });
+            for (let i = 0; i < s.n; i++) if (standing[i]) up[s.of[i]]++;
+            let best = null, near = 16;
+            s.groups.forEach(function (o, j) {
+                const x = o.cx - g.cx, z = o.cz - g.cz, d = Math.hypot(x, z);
+                if (j !== k && d < near && up[j] > o.n * 0.3 && o.top > 3.5 && (x * push.x + z * push.z) / d > 0.5) { near = d; best = { x: x / d, z: z / d }; }
+            });
+            return best;
+        }
         // the ball's hit, as BrickCore.flight() gave it: what it knocked loose goes (a brick already gone stays where it lies). How many went
         api.hit = function (h) {
             let n = 0, x = 0, z = 0;
             h.loose.forEach(function (q) { x += q.v.x; z += q.v.z; });
-            const len = Math.hypot(x, z) || 1;
-            push = { x: x / len, z: z / len };
+            const len = Math.hypot(x, z);
+            if (len > 0.01) push = { x: x / len, z: z / len };
             h.loose.forEach(function (q) { const sp = Math.hypot(q.v.x, q.v.y, q.v.z); if (release(q.i, q.v, Math.min(24, 4 + sp))) n++; });
             return n;
         };
@@ -95,21 +107,24 @@
             events.drainContactForceEvents(function (e) {
                 const f = e.maxForceMagnitude() * DT / 8, a = byCollider.get(e.collider1()), b = byCollider.get(e.collider2());   // f: m/s taken from a 2 x 4 brick
                 out.hits++; out.hard = Math.max(out.hard, f);
-                if (f < KNOCK) return;
                 [[a, b], [b, a]].forEach(function (q) {
-                    if (q[0] === undefined || q[1] === undefined || !standing[q[0]] || standing[q[1]]) return;
+                    if (q[0] === undefined || q[1] === undefined || !standing[q[0]] || standing[q[1]] || f < KNOCK * s.groups[s.of[q[0]]].knock) return;
                     const v = bodies[q[1]].linvel();
                     release(q[0], { x: v.x * 0.4, y: v.y * 0.4 + 0.5, z: v.z * 0.4 }, 5); gone = true;
                 });
             });
             if (time >= checkAt) {
                 checkAt = Infinity;
-                C.falling(s, standing).forEach(function (q) {
+                const asked = hurt;
+                hurt = [];
+                const aims = {};
+                C.falling(s, standing, asked).forEach(function (q) {
                     // down, and a little out from the middle of the figure and the way it topples, so that a wall comes apart as it goes
                     const g = s.groups[s.of[q.i]], p = s.boxes[q.i], ox = p.cx - g.cx, oz = p.cz - g.cz, r = Math.hypot(ox, oz) || 1, up = p.cy / (g.top || 1);
                     out.fell++; out.group = s.of[q.i]; gone = true;
                     if (g.topples) {   // a tree: all of it over the same way, as one piece until it lands
-                        const w = g.topples, d = q.tx || q.tz ? { x: q.tx, z: q.tz } : push;
+                        if (s.whole && aims[s.of[q.i]] === undefined) aims[s.of[q.i]] = towards(s.of[q.i]);
+                        const w = g.topples, d = aims[s.of[q.i]] || (q.tx || q.tz ? { x: q.tx, z: q.tz } : push);
                         release(q.i, { x: d.x * w * p.cy + (rnd() - 0.5) * 0.3, y: 0, z: d.z * w * p.cy + (rnd() - 0.5) * 0.3 }, 0.4, { x: d.z * w, z: -d.x * w });
                         return;
                     }
