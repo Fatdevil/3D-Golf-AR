@@ -36,11 +36,12 @@ check('the fescue has no tussock layer of its own (LINKS FESCUE in arcade.html s
 
 const pg = flat(page), sh = flat(shells);
 check('the ground shader includes the patch GLSL (once)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 1);
+// (all of it on unpainted fescue; calmer where a shade is painted, surface-tones.js)
 check('the ground: the fescue toned and the seam drawn, not on the map or the moon',
-  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp);tc=grassSeam(tc,vUv,gp,gType==1.0,'));
+  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp,0.75*fesShade);tc=grassSeam(tc,vUv,gp,gType==1.0,'));
 check('the painted rough\'s dry and lush patches in the rough and deep rough are as before (as much of them as the grass character leaves: all, when a course has none)', pg.includes('rDry*rAmt*uGrassCh.w*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*uGrassCh.w*(1.0-uMoonGround)') && require('../grass-character.js').amounts(null).patches === 1);
 check('the tufts: the fescue toned at its root by world position, as its ground',
-  sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz);'));
+  sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz,0.75*smoothstep(0.03,0.06,length(vFesStraw-uFesLinks.rgb)));'));
 
 // left out of #292: AG's deep rough, the panicle atlas and the lower deep-rough tufts near the camera (they showed the ball in the deep rough)
 check('one tuft atlas, the default', /const TUFT_URL = 'grass\/tuft-atlas\.webp\?v=\d+';/.test(shells) && !fs.existsSync(path.join(root, 'grass', 'tuft-atlas-ag.webp')));

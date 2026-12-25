@@ -184,10 +184,12 @@
             q += 2.2 * (vec2(gpNoise(q * 0.11 + 7.0), gpNoise(q * 0.11 + 19.0)) - 0.5);
             return gpNoise(q * 0.21) * 0.7 + gpNoise(q * 0.53 + 11.0) * 0.3;
         }
-        vec3 fescueField(vec3 c, vec2 p) {
+        // (calm: 0 as it is, 1 no patches; a painted shade is one colour, surface-tones.js)
+        vec3 fescueField(vec3 c, vec2 p, float calm) {
             float field = gpField(p);
             vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-            c *= mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            t = mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            c *= mix(t, vec3(1.02, 1.02, 0.88), calm);
             return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
     `;
@@ -498,7 +500,7 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
-                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);   // the fescue: its ground's patches
+                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)));   // the fescue: its ground's patches
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);

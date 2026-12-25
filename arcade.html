@@ -7037,17 +7037,19 @@
                     float microFade = 1.0 - smoothstep(0.04, 0.2, pxm);
                     // LINKS FESCUE (2026-12): the fescue (its own surface, linksColor) as on an old dry links course: the ground under it
                     // tawny, gold where the tussocks are dry and greener between them (the same noises as the tussocks in terrain-shells.js)
+                    float fesShade = 0.0;   // 1 where the fescue has a painted shade
                     if (gType == 6.0 && uFesLinks.w > 0.0) {
                         // a painted shade (surface-tones.js) or a colour of the builder's own: the straw takes the same step, or its gold hides it
                         vec3 fesStep = gc - uGdCols[8];
-                        vec3 fesStraw = max(uFesLinks.rgb + fesStep * smoothstep(0.03, 0.06, length(fesStep)), vec3(0.0));
+                        fesShade = smoothstep(0.03, 0.06, length(fesStep));
+                        vec3 fesStraw = max(uFesLinks.rgb + fesStep * fesShade, vec3(0.0));
                         float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
                         float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
                         float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
                         diffuseColor.rgb = mix(max(diffuseColor.rgb, mix(diffuseColor.rgb, fesStraw * 0.62, uFesLinks.w * fesLift)), fesStraw * 0.8, fesDry * 0.7);
                         // the bottom of the sward stays alive: between the dry tussocks a green-gold (greener, a little lighter), so the
                         // fescue reads as grass gone to seed and not as bare earth under straw
-                        float fesGreen = uFesLinks.w * (1.0 - smoothstep(0.32, 0.72, fesN)) * 0.6;
+                        float fesGreen = uFesLinks.w * mix(1.0 - smoothstep(0.32, 0.72, fesN), 0.6, 0.8 * fesShade) * 0.6;   // (a shade is one colour: as much green, spread evenly)
                         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.1, 0.72) * 1.05, fesGreen);
                     }
                     if (uToonWorld > 0.5) {
@@ -7153,7 +7155,7 @@
                     // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
                     // join where deep rough meets fescue near the camera. Not on the map or the moon.
                     if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
-                        if (gType == 6.0) tc = fescueField(tc, gp);
+                        if (gType == 6.0) tc = fescueField(tc, gp, 0.75 * fesShade);
                         tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
