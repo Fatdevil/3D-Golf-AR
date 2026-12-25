@@ -174,7 +174,16 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
         check('and is sent to the builder', /surround=open/.test(page.url()) && !/mood=/.test(page.url()), page.url().replace(/^[^?]*/, ''));
       } catch (e) { check('the new-course page ran without an exception', false, e.message.split('\n')[0]); }
       await B.browser.close();
-    }
+    },
+    // a slow connection: a mountain that takes more than the minute the others wait for it comes when it is here
+    () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
+      const late = await page.waitForFunction(function () { return __ranges() === 3 ? placedTrees.every(function (t) { return t.type !== 'toon_range_alps'; }) : __ranges() === 4 && 'early'; }, null, { timeout: T }).then(function (h) { return h.jsonValue(); }, function () { return 'none'; });
+      await page.evaluate(function () { window.saveUndoState(); });
+      const four = await nRanges(page, 4), undone = await page.evaluate(function () { performUndo(); return __ranges(); });
+      check('a mountain that loads slowly comes after the others, and Undo does not lose it', late === true && four && undone === 4, JSON.stringify([late, four, undone]));
+    }, async function (page) {
+      await page.route(/toon-range-alps\.glb/, async function (r) { await new Promise(function (ok) { setTimeout(ok, 80000); }); await r.continue().catch(function () { /* the page is closed */ }); });
+    })
   ];
   // a few pages at a time; one on a CI runner, where the software renderer needs the whole machine
   const next = async function () { while (jobs.length) await jobs.shift()(); };
