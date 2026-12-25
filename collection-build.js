@@ -285,11 +285,12 @@
         } catch (e) { /* the plate starts from the page's own choices */ }
     }
     // Take over the surroundings of src (a course as GET /api/courses/:code gives it). Returns what was taken ({ biome, horizon, trees,
-    // weather, figures: number of backdrop figures it has }) or null when there was nothing to take.
+    // weather, grass, figures: number of backdrop figures it has }) or null when there was nothing to take.
     function inheritFrom(src) {
         if (!src || !root.courseHoles) return null;
         const theme = parse(src.theme_data) || {}, holes = parse(src.holes) || [], trees = parse(src.trees) || [];
         const before = {
+            grass: root.GrassCharacter ? root.GrassCharacter.get() : null,
             biome: root.ACTIVE_BIOME, weather: root.ParticleEngine && root.ParticleEngine.getWeather ? root.ParticleEngine.getWeather() : null,
             holes: root.courseHoles.map(function (h) { return { surroundConfig: h.surroundConfig ? JSON.parse(JSON.stringify(h.surroundConfig)) : null, surroundVeg: h.surroundVeg ? JSON.parse(JSON.stringify(h.surroundVeg)) : null }; })
         };
@@ -326,7 +327,7 @@
         const half = plateHalf();
         const figures = trees.filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half) && !(picked && ((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange); });
         took.figures = figures.length;
-        if (!took.biome && !took.horizon && !took.trees && !took.weather && !figures.length) return null;
+        if (!took.biome && !took.horizon && !took.trees && !took.weather && !took.grass && !figures.length) return null;
         inherited = { before: before, figures: figures };
         if (typeof root.debounceSaveCourse === 'function') root.debounceSaveCourse();
         return took;
@@ -354,6 +355,7 @@
         (root.courseHoles || []).forEach(function (h, i) { const o = b.holes[i] || {}; h.surroundConfig = o.surroundConfig; h.surroundVeg = o.surroundVeg; });
         if (typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         if (b.weather && root.ParticleEngine && root.ParticleEngine.setWeather) root.ParticleEngine.setWeather(b.weather);
+        if (root.GrassCharacter && root.GrassCharacter.set(b.grass) && root.syncGrassExtraUI) root.syncGrassExtraUI();
         inherited = null;
         if (typeof root.debounceSaveCourse === 'function') root.debounceSaveCourse();
         return true;
@@ -368,6 +370,7 @@
         if (took.horizon) what.push(tr('cb_inh_horizon', 'horisont'));
         if (took.trees) what.push(tr('cb_inh_trees', 'träden runt banan'));
         if (took.weather) what.push(tr('cb_inh_weather', 'väder'));
+        if (took.grass) what.push(tr('cb_inh_grass', 'gräskaraktär'));
         const card = doc.createElement('div');
         card.id = 'cb-inherit';
         card.setAttribute('role', 'status');

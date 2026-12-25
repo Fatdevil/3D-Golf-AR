@@ -509,6 +509,25 @@ async function character(browser, base, errors) {
   });
   check('saved and opened again: the same character and strength', r.saved.kind === 'dry' && r.saved.strength === 1.3 && JSON.stringify(back.got) === JSON.stringify(r.saved), back.got);
   check('a course from before the choice is drawn as it was, and the way back is there after a change', JSON.stringify(back.old) === '[null,0,1,0,true]' && back.link === '' && back.undone === null, back);
+  // a new plate of a collection takes the grass of the plate before, also when nothing else differs: saved, said on the card, and with a way back
+  const next = await page.evaluate(function () {
+    const CB = window.CollectionBuild, G = GrassCharacter, real = window.debounceSaveCourse, o = {}; let saves = 0;
+    window.debounceSaveCourse = function () { saves++; };
+    const u = new URL(location.href); u.searchParams.delete('grass'); history.replaceState({}, '', u);   // (as the page sends a collection's plate: grass only when picked by hand)
+    const src = function (c) { return { theme_data: { biomeId: ACTIVE_BIOME, grass: { character: c } }, holes: [], trees: [] }; };
+    G.set({ kind: 'natural' });
+    o.none = CB.inheritFrom(src({ kind: 'natural', strength: 1 })) === null && saves === 0;
+    const took = CB.inheritFrom(src({ kind: 'dry', strength: 1.2 }));
+    o.took = !!took && took.grass; o.saves = saves; o.now = G.get();
+    if (took) CB.showInheritCard(took, 1);
+    const card = document.getElementById('cb-inherit'), back = card && card.querySelector('[data-role="cb-inh-revert"]');
+    o.card = card ? card.textContent : ''; if (back) back.click();
+    o.back = G.get(); o.pressed = document.getElementById('grass-char-natural').getAttribute('aria-pressed'); o.savesAfter = saves;
+    window.debounceSaveCourse = real;
+    return o;
+  });
+  check('a new plate takes the grass of the plate before, alone too: saved, named on the card, and the start value comes back',
+    next.none && next.took && next.saves === 1 && next.now.kind === 'dry' && next.now.strength === 1.2 && /gräs|grass/.test(next.card) && next.back.kind === 'natural' && next.back.strength === 1 && next.pressed === 'true' && next.savesAfter === 2, next);
 }
 
 (async function () {
