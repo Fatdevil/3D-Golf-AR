@@ -82,11 +82,13 @@ async function loaded(page) {
   await page.waitForFunction(function () { return window._courseLoading === false && typeof window.setTool === 'function'; }, null, { timeout: 120000 });
   await page.waitForTimeout(800);
 }
-const status = function (page) {
-  return page.evaluate(function () {
+// debounce: an edit first, its autosave that many ms later; the status read in the same step (read in the next, a slow machine had already saved)
+const status = function (page, debounce) {
+  return page.evaluate(function (ms) {
+    if (ms) window.debounceSaveCourse(ms);
     const el = document.getElementById('save-status-indicator'), r = el.getBoundingClientRect();
     return { state: el.dataset.state, text: document.getElementById('save-status-text').textContent, title: el.title, visible: r.width > 0 && getComputedStyle(el).display !== 'none', w: Math.round(r.width) };
-  });
+  }, debounce || 0);
 };
 
 (async function () {
@@ -115,8 +117,7 @@ const status = function (page) {
     await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state !== 'saving'; }, null, { timeout: 30000 });
     let s = await status(page);
     check('a new course: "Sparad lokalt" (it is on this device only)', s.state === 'local' && s.text === 'Sparad lokalt' && /Spara utkast eller Publicera/.test(s.title), JSON.stringify(s));
-    await page.evaluate(function () { window.debounceSaveCourse(400); });
-    s = await status(page);
+    s = await status(page, 400);
     check('an edit: "Ändrad" until the autosave', s.state === 'dirty' && s.text === 'Ändrad', JSON.stringify(s));
     const tSave = Date.now();
     await page.waitForFunction(function () { return document.getElementById('save-status-indicator').dataset.state === 'local'; }, null, { timeout: 30000 });

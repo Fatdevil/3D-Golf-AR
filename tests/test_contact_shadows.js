@@ -47,7 +47,7 @@ check('none on flat ground', Math.max.apply(null, flat) === 0);
 const html = read('arcade.html'), shells = read('terrain-shells.js'), mod = read('arcade-contact-shadows.js');
 check('the game loads the module', /<script src="arcade-contact-shadows\.js\?v=\d+"><\/script>/.test(html));
 check('the ground reads the picture and the ball spot (not in the minimap)', /contactShade\(vUv, cCav\)/.test(html) && /uBallC\.w > 0\.0/.test(html) && /CONTACT_TINT, cSh \* \(1\.0 - uMapMode\)/.test(html));
-check('no cavity shade in a bunker or on a green', /uGdCols\[4\][\s\S]{0,120}uGdCols\[5\][\s\S]{0,80}gSandLook/.test(html));
+check('no cavity shade in a bunker or on a green', /float cCav = \(sType == 4\.0 \? 0\.0 : 1\.0\) \* \(1\.0 - step\(0\.5, surfMix\(gK, uSurfGreen\[0\], uSurfGreen\[1\]\)\)\) \* \(1\.0 - gSandLook\);/.test(html));
 check('the tufts are shaded too (both looks)', (shells.match(/contactShade\(vWaterUv, 1\.0\)/g) || []).length === 2 && /uContactMap: contactShadowUniforms\(\)\.uContactMap/.test(shells));
 check('a switch (?contact=0, golf_contact) and off at the lowest quality', /get\('contact'\)/.test(mod) && /golf_contact/.test(mod) && /level\(\) >= 5/.test(mod));
 check('the picture is drawn again only on a change, never in the frame', /objSignature/.test(mod) && /groundSignature/.test(mod) && /now - lastCheck < 1000/.test(mod));

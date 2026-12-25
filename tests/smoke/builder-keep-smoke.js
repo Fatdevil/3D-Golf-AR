@@ -377,11 +377,11 @@ async function rest(browser, base, errors) {
   await page.evaluate(async function () {
     changeHoleTo(0);
     setSeason('AUTUMN');
-    _arcadePCtx.fillStyle = CURRENT_BIOME_CONFIG.fairwayColor; _arcadePCtx.fillRect(0, 0, 60, 60);
+    Ground.fill([{ x: -300, z: -300 }, { x: -291, z: -300 }, { x: -291, z: -291 }, { x: -300, z: -291 }], 'FAIRWAY', CURRENT_BIOME_CONFIG.fairwayColor);
     _biomeDirty = true; invalidateBiomeData(true);
     await saveLevel();
   });
-  const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint === BIOME_TREE_TINTS.AUTUMN, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
+  const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint.canopy === ColourPlan.CANOPY.AUTUMN && _currentBiomeTint.trunk === BIOME_TREE_TINTS.AUTUMN.trunk, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
   await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const a = await look();

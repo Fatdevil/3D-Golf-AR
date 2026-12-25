@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=71">
+<link rel="stylesheet" href="arcade.css?v=72">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=111"></script>
+<script src="i18n.js?v=113"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -35,15 +35,21 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
+<script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
+<script src="grass-character.js?v=1"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
+<script src="surface-tones.js?v=1"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
+<script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
+<script src="ground-paint.js?v=3"></script>   <!-- the only way to paint the ground: colour and number together -->
+<script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=3"></script>
-<script src="heightmap-codec.js?v=2"></script>
+<script src="heightmap-codec.js?v=3"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
-<script src="terrain-auto-paint.js?v=9"></script>
-<script src="terrain-chunks.js?v=9"></script>
+<script src="terrain-auto-paint.js?v=11"></script>
+<script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=100"></script>
+<script src="terrain-shells.js?v=105"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -62,8 +68,8 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=11"></script>
-<script src="arcade-surround-veg.js?v=16"></script>
-<script src="arcade-leaves.js?v=2"></script>
+<script src="arcade-surround-veg.js?v=18"></script>
+<script src="arcade-leaves.js?v=3"></script>
 </head>
 <body>
 <div id="global-loader">
@@ -1866,6 +1872,8 @@
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
                         <button id="sp-ob" onclick="setSmartPaintSurface('ob')" class="sp-btn" style="background:#ef4444; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_ob">OB</button>
                     </div>
+                    <!-- the chosen surface's ready-made shades (surface-tones.js): only the look, the lie is the same -->
+                    <div id="sp-tones" class="sp-tones" role="group" aria-labelledby="sp-tones-label" style="display:none;"></div>
                     <button type="button" id="sp-water-link" class="sp-water-link" onclick="setTool('WATER')" data-i18n="paint_water_link">Vatten? Använd verktyget Vatten →</button>
                     <button type="button" id="sp-grass-link" class="sp-water-link" style="display:none;" onclick="openGrassHeight(window._smartPaintSurface)" data-i18n="paint_grass_link">Gräsets höjd och mängd →</button>
                     <div style="background:#1e293b; padding:5px 8px; border-radius:6px; margin-bottom:4px;">
@@ -2066,6 +2074,17 @@
                 <span>🌿</span> <span data-i18n="env_grass_header">Gräs & blommor</span>
             </div>
             <div data-i18n="env_grass_course_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.</div>
+            <!-- GRÄSKARAKTÄR (grass-character.js): how the grass is kept, the course's own choice -->
+            <div id="grass-character" style="display:flex; flex-direction:column; gap:6px; padding-bottom:10px; border-bottom:1px solid #334155;">
+                <span id="grass-char-label" data-i18n="grass_char" style="color:#94a3b8; font-size:10px; font-weight:bold;">Gräskaraktär</span>
+                <div class="seg" role="group" aria-labelledby="grass-char-label"><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-lush" data-i18n="grass_char_lush" onclick="setGrassCharacter('lush')">Frodig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-natural" data-i18n="grass_char_natural" onclick="setGrassCharacter('natural')">Naturlig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-dry" data-i18n="grass_char_dry" onclick="setGrassCharacter('dry')">Torr</button></div>
+                <div id="grass-char-desc" aria-live="polite" style="font-size:10px; color:#cbd5e1; line-height:1.4;"></div>
+                <div id="grass-char-strength-row">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><label for="grass-char-strength" data-i18n="grass_char_strength" style="color:#94a3b8; font-size:9px; font-weight:bold;">Styrka</label><span id="grass-char-strength-val" class="field-val">100%</span></div>
+                    <input type="range" id="grass-char-strength" min="0.5" max="1.5" step="0.05" value="1" oninput="setGrassCharacterStrength(this.value, false)" onchange="setGrassCharacterStrength(this.value, true)" style="width:100%; cursor:pointer;">
+                </div>
+                <button type="button" id="grass-char-undo" class="sp-water-link" style="display:none;" onclick="setGrassCharacter(null)" data-i18n="grass_char_undo">Tillbaka till hur banan såg ut förut</button>
+            </div>
             <div id="env-grass-device-note" style="display:none; font-size:9px; color:#fbbf24; line-height:1.4;"><span data-i18n="env_grass_device_off">Grästuvor eller blommor är av på den här enheten.</span> <button type="button" onclick="openGraphicsPanel()" data-i18n="env_grass_device_open" style="background:none; border:none; color:#38bdf8; font-size:9px; padding:0; cursor:pointer; text-decoration:underline;">Slå på under ☰ → Grafik</button></div>
             <div data-i18n="env_grass_cap_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Med låg eller medel grafiknivå (t.ex. en mobil) ritas högst 200 %, i samma proportioner.</div>
             <div data-i18n="env_grass_height_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Höjden och mängden ändrar bara utseendet. Slaget och rullen följer underlaget.</div>
@@ -3389,6 +3408,7 @@
                     window.segPress(b, cur[kind] === v);
                 });
             });
+            window.syncGrassCharacterUI();
             // the particles (saved with the course too)
             if (window.ParticleEngine) {
                 const pi = window.ParticleEngine.getIntensity(), ps = window.ParticleEngine.getSize();
@@ -3397,6 +3417,28 @@
                 if (ie && typeof pi === 'number') { ie.value = String(pi); if (il) il.textContent = Math.round(pi * 100) + '%'; }
                 if (se && typeof ps === 'number') { se.value = String(ps); if (sl) sl.textContent = ps.toFixed(1) + '×'; }
             }
+        };
+
+        // GRASS CHARACTER (grass-character.js): lush, natural or dry; null: as the course was drawn before it had one. Saved with the course
+        window.syncGrassCharacterUI = function() {
+            if (!window.GrassCharacter) return;
+            const c = window.GrassCharacter.get(), kind = c ? c.kind : 'none', by = function(id) { return document.getElementById('grass-char-' + id); };
+            window.GrassCharacter.NAMES.forEach(function(k) { if (by(k)) window.segPress(by(k), k === kind); });
+            if (by('desc')) { by('desc').setAttribute('data-i18n', 'grass_char_' + kind + '_desc'); by('desc').textContent = window.t ? window.t('grass_char_' + kind + '_desc') : ''; }
+            if (by('strength-row')) by('strength-row').style.display = c ? 'block' : 'none';
+            if (by('strength')) by('strength').value = String(c ? c.strength : 1);
+            if (by('strength-val')) by('strength-val').textContent = Math.round((c ? c.strength : 1) * 100) + '%';
+            if (by('undo')) by('undo').style.display = c && window._grassAsSaved ? '' : 'none';
+        };
+        window.setGrassCharacter = function(kind) {
+            const was = window.GrassCharacter.get();
+            if (window.GrassCharacter.set(kind ? { kind: kind, strength: was ? was.strength : 1 } : null)) window.markEnvEdited();
+            window.syncGrassCharacterUI();
+        };
+        window.setGrassCharacterStrength = function(v, apply) {
+            const c = window.GrassCharacter.get(), val = document.getElementById('grass-char-strength-val');
+            if (val) val.textContent = Math.round(parseFloat(v) * 100) + '%';
+            if (apply && c && window.GrassCharacter.set({ kind: c.kind, strength: v })) window.markEnvEdited();
         };
 
         // A change to the course's environment look (the grass, flowers, particles): the course is edited and saved
@@ -5163,370 +5205,38 @@
 
     window.recolorTerrain = function(oldConfig, newConfig) {
         if (!window.pCtx || !window.mapTex) return;
-        let imgData = window.pCtx.getImageData(0, 0, 4096, 4096);
-        let oldNoiseEnabled = !!window.lastRecolorHadNoise;
-        window.lastRecolorHadNoise = !!window.ENABLE_ORGANIC_NOISE;
-        if (!recolorPixels(imgData, 0, 0, oldConfig, newConfig, oldNoiseEnabled, window.lastRecolorHadNoise)) return;
-        window.pCtx.putImageData(imgData, 0, 0);
+        if (!window.Ground.toPalette(oldConfig, newConfig)) return;   // each spot from its surface's old colour to its new one
         window.mapTex.needsUpdate = true;
         window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
         if(window.rebuildGreenMask) window.rebuildGreenMask();
         if(window.rebuildRoughMask) window.rebuildRoughMask();
     };
 
-    // The palette the ground is painted in now. The surfaces are read from their colours, so a picture of the ground kept from an earlier
-    // season (an undo step, the ground under a green / fairway / tee box / bunker) must be recoloured before it is put back: put back as it
-    // was, summer rough reads as GREEN on an autumn course.
+    // The palette the ground is painted in now: a picture of the ground kept from an earlier season (an undo step, the ground under a green,
+    // fairway, tee box or bunker) is recoloured before it is put back
     const PAINT_KEYS = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links', 'water'];
     window.groundPalette = function () {
         const src = window.CURRENT_BIOME_CONFIG || {}, cfg = {};
         PAINT_KEYS.forEach(k => { cfg[k + 'Color'] = src[k + 'Color']; });
-        const noise = !!window.lastRecolorHadNoise;
-        return { cfg: cfg, noise: noise, sig: PAINT_KEYS.map(k => String(cfg[k + 'Color']).toLowerCase()).join() + noise };
+        return { cfg: cfg, sig: PAINT_KEYS.map(k => String(cfg[k + 'Color']).toLowerCase()).join() };
     };
-    // img (whose top left pixel is x0, y0 of the painted map) from the palette it was taken in to the one of now, in place
-    window.recolorToNow = function (img, x0, y0, from) {
+    // a kept picture (Ground.capture) from the palette it was taken in to the one of now, in place
+    window.recolorToNow = function (img, from) {
         if (!img || !from) return img;
         const now = window.groundPalette();
-        if (now.sig !== from.sig) recolorPixels(img, x0, y0, from.cfg, now.cfg, from.noise, now.noise);
-        return img;
+        return now.sig === from.sig ? img : window.Ground.pictureToPalette(img, from.cfg, now.cfg);
     };
     // The builders' pictures of the ground under a shape (origCanvasPixels) are shared by reference with the undo steps, so the palette is
     // kept per picture: stampGround when it is taken, groundNow before it is put back
     const groundStamps = new WeakMap();
     window.stampGround = function (img) { if (img) groundStamps.set(img, window.groundPalette()); return img; };
-    window.groundNow = function (img, x0, y0) {
-        if (img && groundStamps.has(img)) { window.recolorToNow(img, x0, y0, groundStamps.get(img)); window.stampGround(img); }
+    window.groundNow = function (img) {
+        if (img && groundStamps.has(img)) { window.recolorToNow(img, groundStamps.get(img)); window.stampGround(img); }
         return img;
     };
 
-    // Returns false when there is nothing to map between the palettes
-    function recolorPixels(imgData, x0, y0, oldConfig, newConfig, oldNoiseEnabled, newNoiseEnabled) {
-        const data = imgData.data, imgW = imgData.width;
-        
-        // water too: painted water (the starter plates paint their lakes) otherwise went to the nearest grass colour and read as GREEN at narrow edges
-        let keys = ['ob', 'bunker', 'waste', 'tee', 'green', 'foregreen', 'fairway', 'semi', 'rough', 'fescue', 'links', 'water'];
-        let colorMap = [];
-        keys.forEach(k => {
-            let oldHex = oldConfig[k + 'Color'];
-            let newHex = newConfig[k + 'Color'];
-            if (oldHex && newHex) {
-                let oldRgb = hexToRgb(oldHex);
-                let newRgb = hexToRgb(newHex);
-                if (oldRgb && newRgb) {
-                    colorMap.push({ old: oldRgb, new: newRgb, key: k });
-                }
-            }
-        });
-        
-        if (colorMap.length === 0) return false;
-        
-        // Squared-distance cutoff: any pixel within this of ANY biome color gets mapped
-        // 200² = 40000 — catches even heavily blended brush edges
-        let maxDistSq = 40000;
-        
-        // Resolve Old and New Biome IDs
-        let getBiomeId = (cfg) => {
-            if (!cfg || !cfg.roughColor) return 'GLOBAL';
-            let rCol = cfg.roughColor.toLowerCase();
-            for (let bKey in window.CLOUD_BIOMES) {
-                if (window.CLOUD_BIOMES[bKey] && window.CLOUD_BIOMES[bKey].roughColor && window.CLOUD_BIOMES[bKey].roughColor.toLowerCase() === rCol) {
-                    return bKey;
-                }
-            }
-            if (rCol === '#b45309') return 'DESERT';          // the desert palettes before their rough became dry grass (2026-12): a course saved
-            if (rCol === '#9a3412') return 'DESERT_SUNSET';   // with them keeps its own palette, and a biome switch from it still knows where it came from
-            if (rCol === '#7a6530') return 'AUTUMN';
-            if (rCol === '#4a5a35') return 'WINTER';
-            return 'GLOBAL';
-        };
-        let oldBiome = getBiomeId(oldConfig);
-        let newBiome = getBiomeId(newConfig);
-
-        // Pre-calculate mtnColorMap for adaptive presets
-        let mtnColorMap = [];
-        let mtnRGBs = [];
-        if (window.terrainAutoPaint && window.terrainAutoPaint.PRESETS) {
-            let presets = window.terrainAutoPaint.PRESETS;
-            let hexes = [];
-            for (let pKey in presets) {
-                let p = presets[pKey];
-                if (p.isBiomeAdaptive) {
-                    let oldColors = p[oldBiome] || p['GLOBAL'];
-                    let newColors = p[newBiome] || p['GLOBAL'];
-                    ['dirt', 'rock', 'cliff', 'peak'].forEach(subKey => {
-                        let oldHex = oldColors[subKey];
-                        let newHex = newColors[subKey];
-                        if (oldHex && newHex) {
-                            let oldRgb = hexToRgb(oldHex);
-                            let newRgb = hexToRgb(newHex);
-                            if (oldRgb && newRgb) {
-                                mtnColorMap.push({ old: oldRgb, new: newRgb });
-                            }
-                        }
-                    });
-                    hexes.push(oldColors.dirt, oldColors.rock, oldColors.cliff, oldColors.peak);
-                } else {
-                    hexes.push(p.dirt, p.rock, p.cliff, p.peak);
-                }
-            }
-            // Also protect any config-level terrain colors
-            if (newConfig.rockColor)  hexes.push(newConfig.rockColor);
-            if (newConfig.cliffColor) hexes.push(newConfig.cliffColor);
-            if (newConfig.earthColor) hexes.push(newConfig.earthColor);
-            if (newConfig.peakColor)  hexes.push(newConfig.peakColor);
-            if (oldConfig.rockColor)  hexes.push(oldConfig.rockColor);
-            if (oldConfig.cliffColor) hexes.push(oldConfig.cliffColor);
-            if (oldConfig.earthColor) hexes.push(oldConfig.earthColor);
-            if (oldConfig.peakColor)  hexes.push(oldConfig.peakColor);
-            for (let h = 0; h < hexes.length; h++) {
-                if (!hexes[h]) continue;
-                let c = hexToRgb(hexes[h]);
-                if (c) mtnRGBs.push(c);
-            }
-        }
-        
-        for (let i = 0; i < data.length; i += 4) {
-            let r = data[i], g = data[i+1], b = data[i+2];
-            
-            // Find the closest old biome colors (quick flat check)
-            let best1 = -1, best1Dist = 999999;
-            let best2 = -1, best2Dist = 999999;
-            
-            let flatDists = [];
-            for (let j = 0; j < colorMap.length; j++) {
-                let dr = r - colorMap[j].old.r;
-                let dg = g - colorMap[j].old.g;
-                let db = b - colorMap[j].old.b;
-                let distFlat = dr*dr + dg*dg + db*db;
-                flatDists.push(distFlat);
-                
-                if (distFlat < best1Dist) {
-                    best2 = best1; best2Dist = best1Dist;
-                    best1 = j; best1Dist = distFlat;
-                } else if (distFlat < best2Dist) {
-                    best2 = j; best2Dist = distFlat;
-                }
-            }
-            
-            // Lokala variabler för brusberäkning per pixel
-            let hasCalculatedNoise = false;
-            let n1 = 0, n2 = 0, sandN = 0;
-            
-            // If the closest flat distance is >= 100 and we have noise, try noise subtraction on top candidates
-            if (oldNoiseEnabled && best1Dist >= 100 && window.fbm) {
-                let testCandidates = [];
-                if (best1 >= 0 && flatDists[best1] < 6000) testCandidates.push(best1);
-                if (best2 >= 0 && flatDists[best2] < 6000) testCandidates.push(best2);
-                
-                if (testCandidates.length > 0) {
-                    let pxIdx = i / 4;
-                    let cx = x0 + pxIdx % imgW;
-                    let cy = y0 + Math.floor(pxIdx / imgW);
-                    
-                    n1 = window.fbm(cx * 0.45, cy * 0.45, 2, 2.0, 0.5);
-                    n2 = window.fbm(cx * 0.12, cy * 0.12, 3, 2.0, 0.5);
-                    sandN = window.fbm(cx * 1.5, cy * 1.5, 1, 2.0, 0.5);
-                    hasCalculatedNoise = true;
-                    
-                    let getNoiseForBiome = (key) => {
-                        let s = 1.0, isSand = false;
-                        if (key === 'green') { s = 0.05; }
-                        else if (key === 'foregreen') { s = 0.15; }
-                        else if (key === 'fairway') { s = 0.3; }
-                        else if (key === 'semi') { s = 0.5; }
-                        else if (key === 'rough') { s = 0.7; }
-                        else if (key === 'fescue' || key === 'links') { s = 1.0; }
-                        else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
-                        else if (key === 'ob') { s = 1.0; }
-                        
-                        if (isSand) {
-                            let val = (sandN * 15 + n2 * 10) * s;
-                            return { r: val, g: val, b: val };
-                        } else {
-                            return { 
-                                r: (n2 * 18 + n1 * 7) * s, 
-                                g: (n2 * 16 + n1 * 6) * s, 
-                                b: (n2 * 13 + n1 * 5) * s 
-                            };
-                        }
-                    };
-                    
-                    let best1NoisyDist = best1Dist;
-                    let best2NoisyDist = best2Dist;
-                    
-                    testCandidates.forEach(candIdx => {
-                        let noise = getNoiseForBiome(colorMap[candIdx].key);
-                        let dr = r - noise.r - colorMap[candIdx].old.r;
-                        let dg = g - noise.g - colorMap[candIdx].old.g;
-                        let db = b - noise.b - colorMap[candIdx].old.b;
-                        let distNoisy = dr*dr + dg*dg + db*db;
-                        
-                        let dist = Math.min(flatDists[candIdx], distNoisy);
-                        if (candIdx === best1) {
-                            best1NoisyDist = dist;
-                        } else if (candIdx === best2) {
-                            best2NoisyDist = dist;
-                        }
-                    });
-                    
-                    if (best1NoisyDist > best2NoisyDist) {
-                        let tmp = best1;
-                        best1 = best2;
-                        best2 = tmp;
-                        
-                        let tmpD = best1NoisyDist;
-                        best1Dist = best2NoisyDist;
-                        best2Dist = tmpD;
-                    } else {
-                        best1Dist = best1NoisyDist;
-                        best2Dist = best2NoisyDist;
-                    }
-                }
-            }
-            
-            if (best1 < 0 || best1Dist > maxDistSq) continue;
-            
-            // ── Biome-Adaptive Mountain Recoloring ─────────────────────────────
-            // BUG-FIX: Only remap as mountain if the pixel is genuinely closer to a
-            // mountain color than to the best biome surface color. Without this guard,
-            // biome surface pixels (e.g., rough) get falsely captured by mountain colors
-            // that happen to be nearby in RGB space (e.g., NORDIC dirt), producing
-            // incorrectly-colored pixels that get classified as Deep Rough.
-            let mtnMatch = -1;
-            let mtnMatchDist = 999999;
-            for (let m = 0; m < mtnColorMap.length; m++) {
-                let dr = r - mtnColorMap[m].old.r;
-                let dg = g - mtnColorMap[m].old.g;
-                let db = b - mtnColorMap[m].old.b;
-                let dist = dr*dr + dg*dg + db*db;
-                if (dist < 2000 && dist < mtnMatchDist) {
-                    mtnMatch = m;
-                    mtnMatchDist = dist;
-                }
-            }
-            // Only apply mountain remap if pixel is CLOSER to mountain than to best biome
-            if (mtnMatch >= 0 && mtnMatchDist < best1Dist) {
-                let dr = r - mtnColorMap[mtnMatch].old.r;
-                let dg = g - mtnColorMap[mtnMatch].old.g;
-                let db = b - mtnColorMap[mtnMatch].old.b;
-                data[i]   = Math.max(0, Math.min(255, mtnColorMap[mtnMatch].new.r + dr));
-                data[i+1] = Math.max(0, Math.min(255, mtnColorMap[mtnMatch].new.g + dg));
-                data[i+2] = Math.max(0, Math.min(255, mtnColorMap[mtnMatch].new.b + db));
-                continue;
-            }
-
-            // ── MOUNTAIN PAINT PROTECTION (hardened: require BOTH relative + absolute) ─
-            // BUG-FIX: Old logic skipped pixels if closer to ANY mtn color than best biome.
-            // This caused rough pixels (close to mtn dirt colors) to be skipped during
-            // recoloring, leaving them in the old biome and getting classified as Deep Rough.
-            // New: pixel must be BOTH significantly closer to mtn (50% margin) AND within
-            // absolute distance 1500 to be considered mountain paint.
-            if (mtnRGBs.length > 0) {
-                let isMountain = false;
-                for (let tc = 0; tc < mtnRGBs.length; tc++) {
-                    let dr = r - mtnRGBs[tc].r;
-                    let dg = g - mtnRGBs[tc].g;
-                    let db = b - mtnRGBs[tc].b;
-                    let tDist = dr*dr + dg*dg + db*db;
-                    if (tDist < best1Dist * 0.5 && tDist < 1500) { isMountain = true; break; }
-                }
-                if (isMountain) continue;
-            }
-            
-            // Increased exact-match distance threshold to 1500 so that pixels with organic noise
-            // (which shifts RGB by up to ~15, dist² = ~675) are correctly identified and
-            // snapped back to their flat base color before noise is optionally re-applied.
-            let w1 = 1.0, w2 = 0.0;
-            
-            // BUG-FIX: Prevent OB from blending with other surfaces — OB (#ef4444) is so
-            // chromatically distinct that any blend produces visible red contamination.
-            // Also prevent rough↔fescue blending which causes Deep Rough misclassification.
-            let preventBlend = false;
-            if (best1 >= 0 && best2 >= 0) {
-                let k1 = colorMap[best1].key;
-                let k2 = colorMap[best2].key;
-                // Never blend OB with anything
-                if (k1 === 'ob' || k2 === 'ob') preventBlend = true;
-                // Never blend rough↔fescue (causes Deep Rough artifacts)
-                if ((k1 === 'rough' && k2 === 'fescue') || (k1 === 'fescue' && k2 === 'rough')) preventBlend = true;
-            }
-            
-            if (best2 < 0 || best2Dist > maxDistSq || best1Dist < 1500 || preventBlend) {
-                // Single closest color (exact or near-exact match)
-                data[i]   = colorMap[best1].new.r;
-                data[i+1] = colorMap[best1].new.g;
-                data[i+2] = colorMap[best1].new.b;
-            } else {
-                // Blended pixel — interpolate based on distance ratio
-                let d1 = Math.sqrt(best1Dist);
-                let d2 = Math.sqrt(best2Dist);
-                w1 = d2 / (d1 + d2); // Closer → higher weight
-                w2 = 1.0 - w1;
-                data[i]   = Math.round(colorMap[best1].new.r * w1 + colorMap[best2].new.r * w2);
-                data[i+1] = Math.round(colorMap[best1].new.g * w1 + colorMap[best2].new.g * w2);
-                data[i+2] = Math.round(colorMap[best1].new.b * w1 + colorMap[best2].new.b * w2);
-            }
-            
-            // ── MAGIC GOLF COURSE NOISE ──
-            if (window.fbm && newNoiseEnabled) {
-                if (!hasCalculatedNoise) {
-                    let pxIdx = i / 4;
-                    let cx = x0 + pxIdx % imgW;
-                    let cy = y0 + Math.floor(pxIdx / imgW);
-                    
-                    n1 = window.fbm(cx * 0.45, cy * 0.45, 2, 2.0, 0.5);
-                    n2 = window.fbm(cx * 0.12, cy * 0.12, 3, 2.0, 0.5);
-                    sandN = window.fbm(cx * 1.5, cy * 1.5, 1, 2.0, 0.5);
-                }
-                
-                let getNoiseForBiome = (key) => {
-                    let s = 1.0, isSand = false;
-                    if (key === 'green') { s = 0.05; }
-                    else if (key === 'foregreen') { s = 0.15; }
-                    else if (key === 'fairway') { s = 0.3; }
-                    else if (key === 'semi') { s = 0.5; }
-                    else if (key === 'rough') { s = 0.7; }
-                    else if (key === 'fescue' || key === 'links') { s = 1.0; }
-                    else if (key === 'bunker' || key === 'waste') { s = 0.4; isSand = true; }
-                    else if (key === 'ob') { s = 1.0; }
-                    
-                    if (isSand) {
-                        let val = (sandN * 15 + n2 * 10) * s;
-                        return { r: val, g: val, b: val };
-                    } else {
-                        return { 
-                            r: (n2 * 18 + n1 * 7) * s, 
-                            g: (n2 * 16 + n1 * 6) * s, 
-                            b: (n2 * 13 + n1 * 5) * s 
-                        };
-                    }
-                };
-                
-                let noise1 = getNoiseForBiome(colorMap[best1].key);
-                let finalNoiseR = noise1.r * w1;
-                let finalNoiseG = noise1.g * w1;
-                let finalNoiseB = noise1.b * w1;
-                
-                if (w2 > 0) {
-                    let noise2 = getNoiseForBiome(colorMap[best2].key);
-                    finalNoiseR += noise2.r * w2;
-                    finalNoiseG += noise2.g * w2;
-                    finalNoiseB += noise2.b * w2;
-                }
-                
-                data[i]   = Math.max(0, Math.min(255, Math.round(data[i]   + finalNoiseR)));
-                data[i+1] = Math.max(0, Math.min(255, Math.round(data[i+1] + finalNoiseG)));
-                data[i+2] = Math.max(0, Math.min(255, Math.round(data[i+2] + finalNoiseB)));
-            }
-        }
-        
-        return true;
-    }
-
     window.ACTIVE_BIOME = 'ALL';
     window.ENABLE_ORGANIC_NOISE = false;
-    window.lastRecolorHadNoise = false;
     
 </script>
 <script src="arcade-biome-tints.js?v=1"></script>
@@ -5561,7 +5271,7 @@
         
         // Update tree tint for this biome
         let tint = window.BIOME_TREE_TINTS[val] || window.BIOME_TREE_TINTS['GLOBAL'];
-        window._currentBiomeTint = tint;
+        window._currentBiomeTint = window.ColourPlan.tint(val, tint);   // THE COLOUR PLAN's crowns for the season
         window.buildNatureUI();
 
         // === PARTICLE ENGINE: Auto-activate for biome ===
@@ -5630,25 +5340,14 @@
             
             // BUG-FIX: Update terrain shader uniforms to match new biome colors
             if (window.terrainShaderUniforms) {
-                window.terrainShaderUniforms.uObColor.value.set(window.CURRENT_BIOME_CONFIG.obColor);
                 window.terrainShaderUniforms.uRoughColor.value.set(window.CURRENT_BIOME_CONFIG.roughColor);
             }
             
             // Uppdatera terrängens canvas pixlar i realtid
             if(window.recolorTerrain) {
-                // Ta bort ev. gammal snö FÖRE vi omfärgar canvasen
-                if (window._snowLayerActive && typeof window.removeSnowLayer === 'function') {
-                    window.removeSnowLayer();
-                }
-                
                 window.recolorTerrain(oldConfig, window.CURRENT_BIOME_CONFIG);
                 
                 // (the mountains' rock follows the biome by itself: THE MOUNTAINS in the terrain shader, window.syncMountainLook)
-                
-                // Lägg till snö EFTER vi har färgat om basen om temat är WINTER
-                if (val === 'WINTER' && typeof window.applySnowLayer === 'function') {
-                    window.applySnowLayer(1.0);
-                }
             }
             
             // Uppdatera vatten
@@ -5677,6 +5376,9 @@
                 let type = activePal.id.split('-')[1];
                 setPaletteColor(type, activePal);
             }
+            
+            // the paint tool in hand: its colour and the shades' samples in the new season
+            if (typeof currentTool !== 'undefined' && currentTool === 'PAINT' && typeof window.initPaintToolPanel === 'function') window.initPaintToolPanel();
             
             // Uppdatera surrounding horizon färger (matchar nya biom-paletten)
             if (typeof window.updateSurroundColors === 'function') {
@@ -6144,7 +5846,7 @@
     // stepped (w), so a low evening sun still puts the sunlit ground on the lit step and the shadows read long and cool, instead of the
     // whole course falling into the shade step (arcade-scene-engine.js sets them with the time of day)
     window.toonLightUniforms = window.toonLightUniforms || { uToonLit: { value: new THREE.Vector4(1, 1, 1, 1) }, uToonShade: { value: new THREE.Vector3(0.86, 0.94, 1.12) } };
-    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\n';
+    const TOON_PARS_GLSL = 'uniform float uPropToon;\nuniform float uToonWorld;\nuniform float uKeepColors;\nuniform vec4 uToonLit;\nuniform vec3 uToonShade;\nuniform vec4 uPlanCrown;\n';
     const TOON_LIGHT_GLSL = `
     if (max(uPropToon, uToonWorld) > 0.5) {
         vec3 tLw = vec3(0.299, 0.587, 0.114);
@@ -6156,7 +5858,10 @@
         // 0.6 of the colour with a touch of sky blue (the reference hole, 2026-12; it was 0.34 and neutral)
         float tS = max(floor(tL * 3.0 + 0.5) / 3.0, 0.6);
         #ifdef TOON_GROUND
-        tS = min(tS, 1.0);   // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it)
+        // the ground has no glowing top step: a slope toward the sun read as lit from within (its relief shapes it). And its lit step comes
+        // on softly over a band of light: cut hard, the side of a smooth round hill showed as a large flat disc with a sharp edge (worst
+        // on snow). A tree's shadow crosses the band within its own penumbra, so it stays as crisp as before.
+        tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
         #ifdef TOON_GRASS_EDGE
         // Keep the two painted endpoints, soften the switch only on rough terrain. The blend is held to the band round the step
         // (tL 0.833): from tL 0.95 the rough in full sun keeps the lit step, untouched by the marks' noise.
@@ -6172,7 +5877,12 @@
         #ifdef TOON_CARD
         if (uPropToon > 0.5) tS = min(tS, 1.0);   // a painted tree's far card, lit as facing the sun (TOON_CARD_SUN_GLSL): no glowing top step
         #endif
-        vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
+        #ifdef TOON_GROUND
+        vec3 tShade = uToonShade * gPlanShade;   // THE COLOUR PLAN: a warm shade on sand, a blue one on snow
+        #else
+        vec3 tShade = uToonShade;
+        #endif
+        vec3 tTint = mix(tShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // the shade's cool sky, the lit step's sun (by the time of day)
         gl_FragColor.rgb = diffuseColor.rgb * tS * tTint;
         #ifndef TOON_GROUND
         float tFl = dot(gl_FragColor.rgb, tLw);
@@ -6182,6 +5892,8 @@
     #include <tonemapping_fragment>`;
     function toonUniforms(shader, type) {
         const r = type && window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+        const pc = window.ColourPlan.crown(type);
+        shader.uniforms.uPlanCrown = { value: new THREE.Vector4(pc[0], pc[1], pc[2], pc[3]) };   // THE COLOUR PLAN: the crown's factor, how much its light and dark spread
         shader.uniforms.uToonWorld = window.toonWorldUniform;
         shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? 1.0 : 0.0 };
         shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
@@ -6195,6 +5907,10 @@
         if (remember !== false) { try { localStorage.setItem('golf_style', on ? 'toon' : 'real'); } catch (e) { /* storage blocked: not remembered */ } }
         if (typeof window.setTimeOfDay === 'function') window.setTimeOfDay(window.currentTimeOfDay);   // the painted air follows the style
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // the forest round the course is grown from the style's own trees
+        // THE COLOUR PLAN is the painted style's: the ground, the tufts and the surroundings take their colours again
+        if (typeof window.syncGroundDetailColors === 'function' && window.terrainShaderUniforms) window.syncGroundDetailColors();
+        if (window._terrainShells && window._terrainShells.updateColors) window._terrainShells.updateColors();
+        if (typeof window.applySurroundColors === 'function') window.applySurroundColors();
         return !!on;
     };
     (function () {
@@ -6211,6 +5927,7 @@
     bool isGrey = !isGreenish && abs(texC.r - texC.g) < 0.1 && abs(texC.g - texC.b) < 0.1 && texC.r < 0.6;
     bool isSnow = (texC.r > 0.85 && texC.g > 0.85 && texC.b > 0.85) && abs(texC.r - texC.g) < 0.04 && abs(texC.g - texC.b) < 0.04;
     vec3 targetColor = (!isBrown && !isGrey) ? vColor.rgb : vInstanceTrunkColor;
+    if (uKeepColors < 0.5) {${window.ColourPlan.CROWN_GLSL}}
     if (uKeepColors > 0.5) {
         // a painted rock (registry keepColors): its own colours stay in every biome (grey stone is not trunk-brown, moss is not
         // autumn-red); only the prop's own small tone (propVariation, near white) is multiplied in, so neighbouring rocks differ a little
@@ -6228,7 +5945,7 @@
             if (uPropToon > 0.5) {
                 tinted = targetColor * (lum / 0.42);
                 float tg = dot(tinted, vec3(0.299, 0.587, 0.114));
-                tinted = max(vec3(0.0), vec3(tg) + (tinted - vec3(tg)) * 1.35);
+                tinted = max(vec3(0.0), vec3(tg) + (tinted - vec3(tg)) * (uPlanCrown.w > 0.0 && uToonWorld > 0.5 ? 1.0 : 1.35));
             }
             diffuseColor.rgb = mix(texC, tinted, 0.99);
         }
@@ -6718,8 +6435,8 @@
     const pCtx = paintCanvas.getContext('2d', { willReadFrequently: true });
     window.pCtx = pCtx;
     
-    pCtx.fillStyle = '#4c7d32';
-    pCtx.fillRect(0, 0, 4096, 4096);
+    window.Ground.open(pCtx);   // all painting goes through ground-paint.js: the colour and the surface's number together
+    window.Ground.fillAll('ROUGH', '#4c7d32');
     
     const mapTex = new THREE.CanvasTexture(paintCanvas);
     mapTex.magFilter = THREE.LinearFilter;
@@ -6732,6 +6449,7 @@
         if (mapTex.anisotropy === a) return false;
         mapTex.anisotropy = a;
         mapTex.needsUpdate = true;
+        window.SurfaceLook.setAniso(a);
         return true;
     };
     if (window._groundAnisoPending !== undefined) { window.setGroundAniso(window._groundAnisoPending); delete window._groundAnisoPending; }
@@ -6784,18 +6502,11 @@
         if (!window.terrainBiomeData) return;
         if (!greenMaskData) greenMaskData = window.greenCtx.createImageData(GREEN_MASK_PX, GREEN_MASK_PX);
         let gData = greenMaskData;
-        let tData = window.terrainBiomeData;
-        // BUG-FIX: Use dynamic biome colors instead of hardcoded GLOBAL green (152,206,104)
-        let cfg = window.CURRENT_BIOME_CONFIG || {};
-        let gHex = cfg.greenColor || '#8acf72';
-        let gR = parseInt(gHex.slice(1,3),16), gG = parseInt(gHex.slice(3,5),16), gB = parseInt(gHex.slice(5,7),16);
         const half = GREEN_MASK_STEP >> 1, d = gData.data;
         for (let y = 0; y < GREEN_MASK_PX; y++) {
-            const row = (y * GREEN_MASK_STEP + half) * 4096;
             for (let x = 0; x < GREEN_MASK_PX; x++) {
-                const i = (row + x * GREEN_MASK_STEP + half) * 4, o = (y * GREEN_MASK_PX + x) * 4;
-                const r = tData[i], g = tData[i+1], b = tData[i+2];
-                const v = ((r-gR)*(r-gR) + (g-gG)*(g-gG) + (b-gB)*(b-gB)) < 2000 ? 255 : 0;
+                const o = (y * GREEN_MASK_PX + x) * 4, t = SurfaceMap.typeAt(x * GREEN_MASK_STEP + half, y * GREEN_MASK_STEP + half);
+                const v = t === 'GREEN' || t === 'FOREGREEN' ? 255 : 0;   // the collar too, as when it was told by the colour
                 d[o] = v; d[o+1] = v; d[o+2] = v; d[o+3] = 255;
             }
         }
@@ -6804,8 +6515,8 @@
     };
 
     // === GRASS CLASS MAP: where the tufts and flowers grow (terrain-shells.js setClassMap) ===
-    // The painted ground (terrainBiomeData, 4096²) read at the centre of each of 1024 × 1024 cells (every 4th pixel, about 0.6 m) and
-    // classified as the lie reads it (arcade-surface.js forData, with the 3 × 3 majority filter): 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
+    // The ground's surface as the lie reads it (surface-map.js) at the centre of each of 1024 × 1024 cells (every 4th pixel, about 0.6 m):
+    // 1 rough, 2 deep rough, 3 semi-rough, 4 waste, 5 links fescue, 0 anything else (fairway, green, foregreen,
     // sand, water). Built only while the tufts or the flowers are on; otherwise marked dirty (_roughMaskDirty) and built when one of them
     // is switched on (TerrainShellManager._ensureClassMap). Until 2026-12 a 4096² rough mask canvas (64 MB, painted live under the brush)
     // and a closeness-to-border map were made for the layered 3D grass; the 3D grass is gone and nothing read them: the class map is
@@ -6823,34 +6534,13 @@
         }
         window._roughMaskDirty = false;
 
-        const tData = window.terrainBiomeData, src = Math.round(Math.sqrt(tData.length / 4));
-        const n = GRASS_CLASS_N, step = Math.max(1, Math.floor(src / n)), half = step >> 1;
-        const cfg = window.CURRENT_BIOME_CONFIG || {};
-        const rgb = function (hex) { return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)]; };
-        const [rR, rG, rB] = rgb(cfg.roughColor || '#4c7d32');
-        const [dR, dG, dB] = rgb(cfg.fescueColor || '#315b2b');
-        const [sR, sG, sB] = rgb(cfg.semiColor || '#659a3f');
-        const [wsR, wsG, wsB] = rgb(cfg.wasteColor || '#c2af7c');
-        const [lkR, lkG, lkB] = rgb(cfg.linksColor || '#a8984e');   // the links fescue: its own class
-
-        // The type of each cell is the lie's (arcade-surface.js forData: nearest palette colour, then the most common type in the
-        // 3 × 3 pixels around), read on the paint as it is drawn (the snow included), so the tufts grow where the ball plays rough.
-        // A cell whose own colour is far from its type's colour (snow, a colour of no surface) grows nothing, as before (squared distance):
-        // rough, deep rough & links fescue (noisy paint) 3500, semi-rough 2500, waste 3000.
-        const GRASS_OF = { 'ROUGH': [1, rR, rG, rB, 3500], 'DEEP ROUGH': [2, dR, dG, dB, 3500], 'SEMI-ROUGH': [3, sR, sG, sB, 2500],
-            'WASTE': [4, wsR, wsG, wsB, 3000], 'FESCUE': [5, lkR, lkG, lkB, 3500] };
-        const surf = SurfaceClassifier.forData(tData, null, cfg);
+        const n = GRASS_CLASS_N, step = SurfaceMap.SIZE / n, half = step >> 1;
+        // whatever colour it is painted in: rough of the builder's own colour grows rough
+        const GRASS_OF = { 'ROUGH': 1, 'DEEP ROUGH': 2, 'SEMI-ROUGH': 3, 'WASTE': 4, 'FESCUE': 5 };
         const cls = new Uint8Array(n * n);
 
         for (let y = 0; y < n; y++) {
-            const cz = y * step + half, row = cz * src;
-            for (let x = 0; x < n; x++) {
-                const cx = x * step + half, i = (row + cx) * 4;
-                const gc = GRASS_OF[surf.computeAt(cx, cz, true)];   // tee or fairway alike: no grass on either
-                if (!gc) continue;
-                const r = tData[i], g = tData[i + 1], b = tData[i + 2];
-                if ((r-gc[1])*(r-gc[1]) + (g-gc[2])*(g-gc[2]) + (b-gc[3])*(b-gc[3]) < gc[4]) cls[y * n + x] = gc[0];
-            }
+            for (let x = 0; x < n; x++) cls[y * n + x] = GRASS_OF[SurfaceMap.typeAt(x * step + half, y * step + half)] || 0;
         }
         if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
         window._terrainShells.setClassMap(cls, n);
@@ -6900,7 +6590,6 @@
     // --- TERRAIN SHADER INJECTIONS: OB, SPATIAL GRID, TEE RANGE RINGS & SHORELINE BANK ---
     window.terrainShaderUniforms = {
         uPlayMode: { value: 0.0 },
-        uObColor: { value: new THREE.Color(0xef4444) },
         uRoughColor: { value: new THREE.Color(0x4c7d32) },
         uGridMode: { value: 0.0 },
         uShowRings: { value: 0.0 },
@@ -6909,9 +6598,9 @@
         uShoreReach: { value: 3.5 },   // the reach the shore field is encoded with in the water picture's red (WaterCore.SHORE_REACH)
         uShoreStep: { value: 1.0 },    // the terrain grid step (m): the wetness rises about one per step from the water's edge
         uDetail: { value: 1.0 },   // ground detail (window.setGroundDetail): 0 off, 1 on
-        // the biome's surface colours (syncGroundDetailColors): the shader tells rough, deep, semi, foregreen and sand from the painted
-        // colour with the same distances as the grass mask (rebuildRoughMask), which is only built while the grass is on
+        // the biome's surface colours (syncGroundDetailColors), for drawing with. What a spot IS the shader reads from the numbers (surface-look.js)
         uGdCols: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Color(); }) },
+        uGdPlan: { value: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function () { return new THREE.Vector3(); }) },
         uBkSun: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
         // THE MOUNTAINS (window.syncMountainLook): steep high rough is painted as rock in the biome's rock colour, snow in a winter world
         uMtnOn: { value: 1 },
@@ -6942,10 +6631,13 @@
         const hex = [cfg.roughColor || '#4c7d32', cfg.fescueColor || '#315b2b', cfg.semiColor || '#659a3f', cfg.foregreenColor || '#9acb67',
                      cfg.bunkerColor || '#e0d8a4', cfg.greenColor || '#8acf72', cfg.fairwayColor || '#79b84f', cfg.wasteColor || '#c2af7c',
                      cfg.linksColor || '#a8984e'];
-        const key = hex.join(',');
+        const key = hex.join(',') + window.ColourPlan.active();
         if (key === _gdColsKey) return;
         _gdColsKey = key;
-        hex.forEach(function (h, i) { window.terrainShaderUniforms.uGdCols.value[i].set(h); });
+        ['roughColor', 'fescueColor', 'semiColor', 'foregreenColor', 'bunkerColor', 'greenColor', 'fairwayColor', 'wasteColor', 'linksColor'].forEach(function (k, i) {
+            const c = window.terrainShaderUniforms.uGdCols.value[i].set(hex[i]), f = window.ColourPlan.factor(k, hex[i]);
+            window.terrainShaderUniforms.uGdPlan.value[i].set(c.r * (f[0] - 1), c.g * (f[1] - 1), c.b * (f[2] - 1));
+        });
     };
     // The outline on the painted trees' trunks (oak, birch, spruces) and the painted rocks (their "…_ink" part) on / off. Off by
     // default: it adds about 1 000-1 400 triangles a tree and about as many as the rock has. ?ink=1 / ?ink=0 in the address, remembered in golf_ink. Only hides the part:
@@ -7044,20 +6736,22 @@
         float tRel = dot(normalize(vTerrN), tSunW) - tSunW.y;
         float tRl = clamp(tRel * 6.5, -0.25, 0.14);   // less light than shade: a slope toward the sun must not glow
         // the painted sand (PAINTED SAND): its bowl in flat steps, a lit band, a mid shade and a deep cool shade, not a soft smudge
-        float tRs = smoothstep(0.03, 0.06, tRl) * 0.1 - smoothstep(-0.03, -0.06, tRl) * 0.1 - smoothstep(-0.13, -0.16, tRl) * 0.1;
-        tRl = mix(tRl, tRs, gSandLook);
+        // (soft brushed steps: the ground's normals turn at each metre of its mesh, and a hard step drew that as teeth)
+        if (gSandLook > 0.0) {
+            float tRb = tRl + (gdNoise(vTerrW.xz * 1.7) + gdNoise(vTerrW.xz * 0.6 + 9.0) - 1.0) * 0.035;
+            tRl = smoothstep(0.0, 0.09, tRb) * 0.09 - smoothstep(0.01, -0.11, tRb) * 0.11 - smoothstep(-0.08, -0.24, tRb) * 0.08;
+        }
         // the mountains' rock (THE MOUNTAINS): its faces in three flat steps, a lit face, a mid face and a deep shade, as on the painted ranges
         float tRr = smoothstep(0.02, 0.05, tRl) * 0.12 - smoothstep(-0.02, -0.05, tRl) * 0.08 - smoothstep(-0.15, -0.18, tRl) * 0.07;
         tRl = mix(tRl, tRr, gRockLook);
         gl_FragColor.rgb *= 1.0 + tRl;
-        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.05), gSandLook * smoothstep(-0.02, -0.08, tRl));
+        gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.97, 1.05), vec3(1.0, 0.975, 0.97), gSandWarm), gSandLook * smoothstep(-0.02, -0.08, tRl));
     }
     #endif
     #include <tonemapping_fragment>`;
         shader.fragmentShader = '#define TOON_GROUND\n#define TOON_GRASS_EDGE\n' + window.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL.replace('#include <tonemapping_fragment>', GROUND_RELIEF_GLSL));
         shader.uniforms.uPlayMode = window.terrainShaderUniforms.uPlayMode;
         shader.uniforms.uInk = window.inkUniform || (window.inkUniform = { value: 0 });
-        shader.uniforms.uObColor = window.terrainShaderUniforms.uObColor;
         shader.uniforms.uRoughColor = window.terrainShaderUniforms.uRoughColor;
         shader.uniforms.uGridMode = window.terrainShaderUniforms.uGridMode;
         shader.uniforms.uShowRings = window.terrainShaderUniforms.uShowRings;
@@ -7072,6 +6766,8 @@
         if (window.updateFescueLinks) window.updateFescueLinks();
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
+        Object.assign(shader.uniforms, window.SurfaceLook.uniforms, window.GrassCharacter.uniforms);
+        shader.uniforms.uGdPlan = window.terrainShaderUniforms.uGdPlan;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
         shader.uniforms.uMtnOn = window.terrainShaderUniforms.uMtnOn;
@@ -7094,7 +6790,6 @@
         
         shader.fragmentShader = `
             uniform float uPlayMode;
-            uniform vec3 uObColor;
             uniform vec3 uRoughColor;
             uniform float uGridMode;
             uniform float uShowRings;
@@ -7106,6 +6801,7 @@
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
+            ${window.GrassCharacter.PARS}
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
             uniform float uMtnOn;      // THE MOUNTAINS: on (off on the moon)
@@ -7117,6 +6813,8 @@
             uniform vec4 uBallC;       // the ball's contact spot: x, z, its height off the ground, on
             uniform float uMapMode;    // the minimap (MAP MODE): calm ground, clean colours, outlines round the fairway and the green
             uniform float uInk;        // the outlines (window.setInk): a dark line round the bunkers
+            uniform vec3 uGdPlan[9];   // THE COLOUR PLAN (arcade-colour-plan.js): the step from the palette's colour to the one shown, same order
+            vec3 gPlanShade = vec3(1.0);
             uniform vec3 uGdCols[9];   // (uToonWorld comes from TOON_PARS_GLSL)   // rough, deep, semi, foregreen, sand, green, fairway, waste, links fescue
             uniform float uBrushOn;
             uniform vec2 uBrushPos;
@@ -7140,23 +6838,37 @@
                 return mix(mix(gdHash(i), gdHash(i + vec2(1.0, 0.0)), u.x), mix(gdHash(i + vec2(0.0, 1.0)), gdHash(i + vec2(1.0, 1.0)), u.x), u.y);
             }
             
+            ${window.SurfaceLook.GLSL}   // surface-look.js: what the ground is at a spot (surfAt, surfType, surfMix)
             ${window.PAINTED_FIELD_GLSL}
-            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField, grassSeam
-            // the minimap's outline (MAP MODE): is this map colour nearest the short grass (fairway, foregreen, green: a mowing stripe of any
-            // shade is still nearest one of them) rather than the rough, the semi, the sand or the waste
-            float mapShort(vec3 c) {
-                float dS = min(min(dot(c - uGdCols[6], c - uGdCols[6]), dot(c - uGdCols[5], c - uGdCols[5])), dot(c - uGdCols[3], c - uGdCols[3]));
-                float dO = min(min(dot(c - uGdCols[0], c - uGdCols[0]), dot(c - uGdCols[1], c - uGdCols[1])),
-                               min(dot(c - uGdCols[2], c - uGdCols[2]), min(dot(c - uGdCols[4], c - uGdCols[4]), dot(c - uGdCols[7], c - uGdCols[7]))));
-                return dS < dO ? 1.0 : 0.0;
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField
+            ${window.GRASS_SEAM_GLSL}   // terrain-shells.js: grassSeam
+            // the minimap's outline (MAP MODE): is it the short grass here (fairway, foregreen, green) ... and is it the green
+            float mapShort(vec4 k) { float t = surfType(k); return t == 3.0 || t > 6.5 ? 1.0 : 0.0; }
+            float mapGreen(vec4 k) { return surfType(k) == 8.0 ? 1.0 : 0.0; }
+            float gRoughOf(float t) { return t == 0.0 || t == 1.0 ? 1.0 : 0.0; }
+            // the palette's colour of a surface (surfType's number)
+            vec3 gColOf(float t) {
+                return t == 1.0 ? uGdCols[1] : t == 2.0 ? uGdCols[2] : t == 3.0 ? uGdCols[3] : t == 4.0 ? uGdCols[4] :
+                    t == 5.0 ? uGdCols[7] : t == 6.0 ? uGdCols[8] : t == 7.0 ? uGdCols[6] : t == 8.0 ? uGdCols[5] : uGdCols[0];
             }
-            // ... and is it nearest the green (of the green, the fairway, the foregreen and the rough kinds)
-            float mapGreen(vec3 c) {
-                float dG = dot(c - uGdCols[5], c - uGdCols[5]);
-                float dO = min(min(dot(c - uGdCols[6], c - uGdCols[6]), dot(c - uGdCols[3], c - uGdCols[3])),
-                               min(dot(c - uGdCols[0], c - uGdCols[0]), dot(c - uGdCols[2], c - uGdCols[2])));
-                return dG < dO ? 1.0 : 0.0;
+            // THE COLOUR PLAN: from the palette's colour to the one shown, as a step to add, mixed as the surfaces are at k (surfMix): over an
+            // edge the map's colour is a blend of two, and so is the step (one surface's step on the blend drew a bright line along the edge)
+            vec3 gPlanAt(vec4 k) {
+                vec3 lo = mix(mix(uGdPlan[0], uGdPlan[2], k.w), mix(uGdPlan[1], uGdPlan[6], k.w), k.z);
+                vec3 hi = mix(mix(uGdPlan[7], uGdPlan[5], k.w), mix(uGdPlan[8], uGdPlan[3], k.w), k.z);
+                return mix(mix(lo, hi, k.y) * (1.0 - surfNone(k.yzw)), uGdPlan[4], k.x);
             }
+            // ... and its shade: warm on sand and waste, blue on snow (rough painted nearly white)
+            vec3 gPlanShadeOf(float t, vec3 c) {
+                return mix(t == 4.0 || t == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), vec3(1.04, 1.12, 1.2), gRoughOf(t) * smoothstep(0.75, 0.88, min(c.r, min(c.g, c.b))));
+            }
+            // a texture read inside a branch: at a given level of its mipmaps (inside, the GPU's own guess is undefined at the branch's
+            // border and drew light hairlines there), and cheaper than the filtered read
+            #if __VERSION__ >= 300
+                #define BK_TEX(t, uv, lod) textureLod(t, uv, lod)
+            #else
+                #define BK_TEX(t, uv, lod) texture2D(t, uv)
+            #endif
             float evalTerrainGridLine(vec2 p, float size, float halfWidth) {
                 vec2 coord = p / size;
                 vec2 fw = max(fwidth(coord), vec2(0.00005));
@@ -7227,15 +6939,14 @@
             float gMapEdge = 0.0;    // the minimap's outline round the fairway and the green (MAP MODE)
             vec2 gGrassEdge = vec2(0.0);
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
+            float gSandWarm = 0.0;   // a warm sand's shade is warm, a grey or white one's blue
             float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
             float gWaveOn = 0.0;     // WIND WAVES below: rough, deep rough and fescue 1, semi-rough 0.6, cut grass and sand 0
             #ifdef USE_MAP
                 vec4 rawColor = texture2D( map, vUv );
-                if (uPlayMode > 0.5) {
-                    if (distance(rawColor.rgb, uObColor) < 0.05) {
-                        rawColor.rgb = uRoughColor;
-                    }
-                }
+                vec4 gRaw = texture2D(uSurfMap, vUv), gK = surfOf(gRaw);   // what the ground is here: its number, not its colour
+                float sType = surfType(gK);
+                if (uPlayMode > 0.5 && surfIsOb(gRaw)) rawColor.rgb = uRoughColor;   // the red OB is the builder's: rough in play
                 vec4 texelColor = mapTexelToLinear( rawColor );
                 diffuseColor *= texelColor;
 
@@ -7243,27 +6954,72 @@
                 // The painted map has one colour per 15 cm and nothing below it: up close the ground was flat and even. Two layers of noise
                 // on the world position: fine grain (5-15 cm) that fades out where a pixel covers more than about 0.2 m (no shimmer at a
                 // distance), and large patches (10-40 m), a little lighter and drier, that break up even surfaces far away too. Strongest in
-                // rough and deep rough, less in semi-rough and sand, weakest on fairway, foregreen and green. The surface is told from the
-                // painted colour, closest biome colour within the grass mask's distances (rough/deep 3500, semi/foregreen 2500, sand 3000
-                // in 0-255 units), grass only where it is nearer than green and fairway.
+                // rough and deep rough, less in semi-rough and sand, weakest on fairway, foregreen and green (by the surface's number, sType).
                 if (uDetail > 0.0) {
                     vec2 gp = vec2((vUv.x - 0.5) * 600.0, (0.5 - vUv.y) * 600.0);
                     vec3 gc = rawColor.rgb;
-                    float gd0 = dot(gc - uGdCols[0], gc - uGdCols[0]), gd1 = dot(gc - uGdCols[1], gc - uGdCols[1]);
-                    float gd2 = dot(gc - uGdCols[2], gc - uGdCols[2]), gd3 = dot(gc - uGdCols[3], gc - uGdCols[3]);
-                    float gd4 = dot(gc - uGdCols[4], gc - uGdCols[4]);
-                    float gNo = min(dot(gc - uGdCols[5], gc - uGdCols[5]), dot(gc - uGdCols[6], gc - uGdCols[6]));
-                    float gBest = 1e9, gType = -1.0;
-                    if (gd0 < 0.0538 && gd0 < gBest && gd0 < gNo) { gBest = gd0; gType = 0.0; }
-                    if (gd1 < 0.0538 && gd1 < gBest && gd1 < gNo) { gBest = gd1; gType = 1.0; }
-                    if (gd2 < 0.0384 && gd2 < gBest && gd2 < gNo) { gBest = gd2; gType = 2.0; }
-                    if (gd3 < 0.0384 && gd3 < gBest && gd3 < gNo) { gBest = gd3; gType = 3.0; }
-                    if (gd4 < 0.0461 && gd4 < gBest) { gBest = gd4; gType = 4.0; }
-                    float gd7 = dot(gc - uGdCols[7], gc - uGdCols[7]);
-                    if (gd7 < 0.04 && gd7 < gBest && gd7 < gNo) { gBest = gd7; gType = 5.0; }   // waste: its own look (WASTE AREA below)
-                    float gd8 = dot(gc - uGdCols[8], gc - uGdCols[8]);
-                    if (gd8 < 0.0538 && gd8 < gBest && gd8 < gNo) { gBest = gd8; gType = 6.0; }   // the links fescue (LINKS FESCUE below)
+                    // THE BUNKER'S CONTOUR: near the camera the edge of the sand is one smooth line where the LIE changes. The surfaces' texture
+                    // (0.29 m a pixel) read straight gives an edge that steps with its pixels; read through a cubic B-spline (four reads) the
+                    // share of sand is even along the edge, and the line lies where it is a half. The ground on each side takes its own
+                    // surface and colour right up to the line: the grass's from 0.7 m out (bkGrassCol, bkK), not the paint's blend.
+                    // Only where the texture holds sand. Only the look: the lie is the number.
+                    float bkPx = length(fwidth(gp)), bkE = 1.0 - gK.x;   // bkE: the share that is not sand
+                    float bkL = max(0.0, log2(max(bkPx, 1e-4) / 0.293));   // the surfaces' texture's level at this distance (0 near)
+                    vec3 bkGrassCol = uGdCols[0];
+                    vec4 bkK = vec4(0.0);   // the grass beside the edge: its surface, its colour
+                    if (uToonWorld > 0.5 && uMapMode < 0.5 && bkPx < 0.3 && gK.x > 0.02) {
+                        vec2 bkT = vUv * 2048.0 - 0.5, bkF = fract(bkT), bkI = floor(bkT), bkR = 1.0 - bkF;
+                        vec2 bkW1 = 0.66667 - 0.5 * bkF * bkF * (2.0 - bkF), bkW3 = bkF * bkF * bkF / 6.0;
+                        vec2 bkG0 = bkR * bkR * bkR / 6.0 + bkW1, bkG1 = 1.0 - bkG0;
+                        vec2 bkP0 = (bkI - 0.5 + bkW1 / bkG0) / 2048.0, bkP1 = (bkI + 1.5 + bkW3 / bkG1) / 2048.0;
+                        float bkA = surfOf(BK_TEX(uSurfMap, bkP0, 0.0)).x, bkB = surfOf(BK_TEX(uSurfMap, vec2(bkP1.x, bkP0.y), 0.0)).x;
+                        float bkC = surfOf(BK_TEX(uSurfMap, vec2(bkP0.x, bkP1.y), 0.0)).x, bkD = surfOf(BK_TEX(uSurfMap, bkP1, 0.0)).x;
+                        bkE = 1.0 - mix(mix(bkA, bkB, bkG1.x), mix(bkC, bkD, bkG1.x), bkG1.y);
+                        if (gK.x < 0.98 || bkE > 0.02) {
+                        vec2 bkOut = vec2(bkA + bkC - bkB - bkD, bkA + bkB - bkC - bkD);   // towards the grass, in the map's own directions
+                        vec2 bkQ = vUv + bkOut / max(length(bkOut), 1e-4) * (0.7 / 600.0);
+                        bkK = surfOf(BK_TEX(uSurfMap, bkQ, 0.0));
+                        if (bkK.x < 0.1) { bkK.x = 0.0; bkGrassCol = BK_TEX(map, bkQ, bkL + 1.0).rgb; }
+                        else {   // a strip of grass narrower than that, sand beyond it: what the texture has here beside the sand
+                            bkK = vec4(0.0, gK.yzw); bkGrassCol = gColOf(surfType(bkK));
+                        }
+                        if (bkE < 0.5) { gc = mix(uGdCols[4], gc, smoothstep(0.75, 0.98, gK.x)); sType = 4.0; gK = vec4(1.0, vec3(SURF_H)); }
+                        else { gc = mix(gc, bkGrassCol, smoothstep(0.02, 0.25, gK.x)); sType = surfType(bkK); gK = bkK; }
+                        diffuseColor.rgb = gc;
+                        }
+                    } else if (sType == 3.0 && uToonWorld > 0.5 && uMapMode < 0.5 && bkPx < 0.3) {
+                        // a course without saved numbers is guessed from its colours, and the blend of sand and a light mowing stripe there reads
+                        // as foregreen, a strip one to three map pixels wide: with sand on one side and fairway on the other it is drawn as fairway
+                        for (int k = 0; k < 4; k++) {
+                            vec2 q = (k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) * (0.7 / 600.0);
+                            if (surfOf(BK_TEX(uSurfMap, vUv + q, 0.0)).x < 0.5) continue;
+                            vec4 far = surfOf(BK_TEX(uSurfMap, vUv - q, 0.0));
+                            if (surfType(far) == 7.0) { sType = 7.0; gK = far; }
+                            break;
+                        }
+                    }
+                    // THE LONG GRASS'S BORDER: rough, deep rough and fescue meet in a ragged line, not a cut one: the ground there takes the
+                    // surface and the colour from a spot up to 0.6 m off (never across mown grass, sand or water). Round the ball it is the true
+                    // line. gTall: how much tall grass lies round here (about 5 m), for the rough's tone. Only the look: the lie is the number.
+                    float gTall = 0.0;
+                    if (uToonWorld > 0.5 && uMapMode < 0.5 && uMoonGround < 0.5 && (sType == 0.0 || sType == 1.0 || sType == 6.0)) {
+                        vec4 lgFar = surfOf(BK_TEX(uSurfMap, vUv, max(bkL, 4.0)));
+                        gTall = surfMix(lgFar, vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0));
+                        if (bkPx < 0.4 && lgFar.x < 0.15 && gK.x < 0.01 && (gTall > 0.01 || sType != 0.0) && (gTall < 0.99 || lgFar.y > 0.01 && lgFar.y < 0.99)) {
+                            float lgA = 0.6 * (1.0 - smoothstep(0.2, 0.4, bkPx)) * (1.0 - smoothstep(0.02, 0.15, lgFar.x)) * (uBallC.w > 0.0 ? smoothstep(0.8, 2.5, length(gp - uBallC.xy)) : 1.0);
+                            vec2 lgW = vec2(gdNoise(gp * 0.9 + 3.0) * 0.6 + gdNoise(gp * 2.7 + 13.0) * 0.4, gdNoise(gp * 0.9 + 37.0) * 0.6 + gdNoise(gp * 2.7 + 53.0) * 0.4) - 0.5;
+                            vec2 lgQ = vUv + lgW * (2.0 * lgA / 600.0);
+                            vec4 lgK = surfOf(BK_TEX(uSurfMap, lgQ, bkL));
+                            float lgT = surfType(lgK);
+                            if (lgK.x < 0.01 && (lgT == 0.0 || lgT == 1.0 || lgT == 6.0)) { sType = lgT; gK = lgK; gc = BK_TEX(map, lgQ, bkL + 1.0).rgb; diffuseColor.rgb = gc; }
+                        }
+                    }
+                    float gType = sType > 6.5 ? -1.0 : sType;   // fairway, tee and green have no marks of their own
                     bankMaterial = gType;
+                    if (uToonWorld > 0.5 && uMapMode < 0.5) {   // THE COLOUR PLAN: from here on the colour shown, not the map's (gc stays the map's)
+                        diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
+                        gPlanShade = gPlanShadeOf(gType, gc);
+                    }
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
                     float gSemi = gType == 2.0 ? 1.0 : 0.0;
                     gWaveOn = gRough + 0.6 * gSemi;
@@ -7295,8 +7051,12 @@
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift
                     // between a warmer and a cooler green (the same drift as the painted tufts in terrain-shells.js, so tufts and ground
                     // match), brush dabs in the rough near the camera, a little more saturation. The green stays clean.
-                    float gGreen = (dot(gc - uGdCols[5], gc - uGdCols[5]) < 0.0384 && dot(gc - uGdCols[5], gc - uGdCols[5]) <= dot(gc - uGdCols[6], gc - uGdCols[6])) ? 1.0 : 0.0;
+                    float gGreen = step(0.5, surfMix(gK, uSurfGreen[0], uSurfGreen[1]));
                     float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                    // SNOW (the winter's deep rough is painted nearly white): none of the grass's warm drift and dry patches, which lay on it as
+                    // yellow snow; its patches are blue-white (below)
+                    float gSnow = gRough * smoothstep(0.75, 0.88, min(gc.r, min(gc.g, gc.b)));
+                    hue *= 1.0 - gSnow;
                     // the painted fields (2026-12): large, rounded and soft. The old ones (one grid noise at 9 m, two hard steps) read as a
                     // square camouflage from above; now the noise is turned off the grid's axes and bent by a slow warp, so the fields are
                     // round blobs of 15-40 m, and their edges are wider and the step smaller
@@ -7325,7 +7085,7 @@
                             (sf - 0.5) * fineF + (sc - 0.5) * 0.35);
                         dabs += (st * markStrength - 0.03) * gR;
                         // VOLUME (2026-12): the rough stands higher than the short grass. A cool shade along its edge (the longer grass's
-                        // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the painted map; and out where
+                        // own shadow on its first metre), looked up 0.6 and 1.3 m off in four directions in the surfaces; and out where
                         // the tufts end (terrain-shells.js, 20-120 m by level), soft darker blots of tussock shade so the far rough is not a
                         // flat colour. Both in the rough only.
                         if (gR > 0.0) {
@@ -7333,10 +7093,7 @@
                             for (int ri = 0; ri < 8; ri++) {
                                 float ra = float(ri) * 1.5708 + (ri < 4 ? 0.0 : 0.7854);
                                 vec2 ro = vec2(cos(ra), -sin(ra)) * (ri < 4 ? 0.6 : 1.3) / 600.0;
-                                vec3 rc = texture2D(map, vUv + ro).rgb;
-                                float rs = min(min(dot(rc - uGdCols[6], rc - uGdCols[6]), dot(rc - uGdCols[5], rc - uGdCols[5])),
-                                               min(dot(rc - uGdCols[2], rc - uGdCols[2]), dot(rc - uGdCols[3], rc - uGdCols[3])));
-                                rEdge = max(rEdge, (1.0 - smoothstep(0.006, 0.03, rs)) * (ri < 4 ? 1.0 : 0.55));
+                                rEdge = max(rEdge, surfMix(surfAt(vUv + ro), uSurfCut[0], uSurfCut[1]) * (ri < 4 ? 1.0 : 0.55));
                             }
                             dabs -= rEdge * 0.1 * gR;
                             float rFar = smoothstep(25.0, 55.0, distance(vTerrW, cameraPosition));
@@ -7346,8 +7103,7 @@
                     }
                     // the short grass, calmer (the reference hole, 2026-12): the painted mowing pattern at a little over half its contrast and
                     // the lime taken down, so the cut heights read mainly by lightness (fairway light, rough dark), not by a loud colour
-                    float dFw = dot(gc - uGdCols[6], gc - uGdCols[6]);
-                    float gFair = (1.0 - smoothstep(0.012, 0.05, dFw)) * (1.0 - gGreen) * (1.0 - gSand);
+                    float gFair = surfMix(gK, uSurfFair[0], uSurfFair[1]) * (1.0 - gGreen) * (1.0 - gSand);
                     float isShort = max(gFair, gGreen);
                     float shortL = dot(mix(uGdCols[6], uGdCols[5], gGreen), vec3(0.299, 0.587, 0.114));
                     float pixL = max(dot(gc, vec3(0.299, 0.587, 0.114)), 0.02);
@@ -7364,14 +7120,16 @@
                     //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
+                    // GRASS CHARACTER (grass-character.js): dry crests and sunny slopes, lush hollows, or an even green; the fairway less
+                    ${window.GrassCharacter.GROUND('max(rAmt, gFair * 0.45 * (1.0 - uMapMode)) * (1.0 - uMoonGround)')}
                     if (rAmt > 0.0) {
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
                         float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                         float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround));
-                        tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * uGrassCh.w * (1.0 - uMoonGround) * (1.0 - gSnow));
+                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * uGrassCh.w * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -7379,6 +7137,9 @@
                         tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * markStrength * sFade * rAmt * (1.0 - uMoonGround);
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
+                    // the rough darkens toward the deep rough and the deep rough is lighter at its border: one slope of tone, as their heights
+                    if (gType == 0.0) tc *= mix(vec3(1.0), vec3(0.92, 0.94, 0.94), smoothstep(0.05, 0.55, gTall));
+                    else if (gType == 1.0 && uToonWorld > 0.5) tc *= mix(vec3(1.0), vec3(1.06, 1.06, 1.05), (1.0 - smoothstep(0.45, 0.95, gTall)) * (1.0 - uMapMode) * (1.0 - uMoonGround));
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
                     // Grade grass only after surface detection. Leave the map, sand and dry links intact.
@@ -7390,7 +7151,7 @@
                     // join where deep rough meets fescue near the camera. Not on the map or the moon.
                     if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
                         if (gType == 6.0) tc = fescueField(tc, gp);
-                        tc = grassSeam(tc, map, vUv, gp, gType == 1.0 ? uGdCols[8] : uGdCols[1], distance(gp, cameraPosition.xz));
+                        tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
@@ -7398,8 +7159,8 @@
                     // where their share crosses a half.
                     if (uMapMode > 0.5) {
                         vec2 mo = vec2(1.2 / 600.0, 0.0);
-                        vec3 t0 = texture2D(map, vUv).rgb, t1 = texture2D(map, vUv + mo.xy).rgb, t2 = texture2D(map, vUv - mo.xy).rgb;
-                        vec3 t3 = texture2D(map, vUv + mo.yx).rgb, t4 = texture2D(map, vUv - mo.yx).rgb;
+                        vec4 t0 = gK, t1 = surfAt(vUv + mo.xy), t2 = surfAt(vUv - mo.xy);
+                        vec4 t3 = surfAt(vUv + mo.yx), t4 = surfAt(vUv - mo.yx);
                         float sh = mapShort(t0) + mapShort(t1) + mapShort(t2) + mapShort(t3) + mapShort(t4);
                         float gn = mapGreen(t0) + mapGreen(t1) + mapGreen(t2) + mapGreen(t3) + mapGreen(t4);
                         // close in (under about 0.3 m a pixel, round the green) the painted map's own brushwork reads as specks: there the
@@ -7416,10 +7177,12 @@
                     //     flat steps, near the camera only (they fade out before they can shimmer); none on the moon
                     //   a fine grain of light and dark flecks close up
                     //   the bowl's relief in flat painted steps with a cool shade (gSandLook -> GROUND_RELIEF_GLSL)
+                    float sWarm = 0.0, gSandIn = 1.0;
                     if (gSand > 0.5) {
                         vec3 sc0 = uGdCols[4];
-                        float sWarm = clamp((sc0.r - sc0.b) * 4.0, 0.0, 1.0) * (1.0 - uMoonGround);
+                        sWarm = clamp((sc0.r - sc0.b) * 4.0, 0.0, 1.0) * (1.0 - uMoonGround);
                         gSandLook = 1.0;
+                        gSandWarm = sWarm;
                         vec3 sd = diffuseColor.rgb;
                         float sL = dot(sd, vec3(0.299, 0.587, 0.114));
                         sd = mix(sd, (vec3(sL) + (sd - vec3(sL)) * 0.86) * vec3(1.0, 0.985, 1.0) * 0.93, sWarm);
@@ -7428,6 +7191,9 @@
                         sq += (vec2(gdNoise(gp * 0.09 + 13.0), gdNoise(gp * 0.09 + 29.0)) - 0.5) * 3.0;
                         float sf = gdNoise(sq * 0.16) * 0.7 + gdNoise(sq * 0.45 + 5.0) * 0.3;
                         float sHi = smoothstep(0.58, 0.64, sf), sLo = smoothstep(0.40, 0.34, sf);
+                        // the floor: lighter where nothing but sand lies round it (about 5 m), the banks under the edge a little darker
+                        gSandIn = surfOf(BK_TEX(uSurfMap, vUv, max(bkL, 4.0))).x;
+                        sd *= mix(1.0, mix(0.95, 1.07, smoothstep(0.45, 0.95, gSandIn)), uToonWorld);
                         sd *= 1.0 + sHi * 0.03;
                         sd = mix(sd, sd * vec3(0.93, 0.945, 0.99), sLo * 0.6);
                         // the rake lines: a slowly bending coordinate across the rows (one direction per bunker area, warped by about 0.5 m)
@@ -7446,27 +7212,29 @@
                         sd *= 1.0 + (smoothstep(0.66, 0.7, sg) * 0.03 - smoothstep(0.34, 0.3, sg) * 0.035) * gF;
                         diffuseColor.rgb = sd;
                     }
+                    // the turf's rolled rim: the last 20 cm of grass before the sand catch the light
+                    else if (uToonWorld > 0.5 && uMapMode < 0.5 && bkE < 0.92) diffuseColor.rgb *= 1.0 + 0.13 * (1.0 - smoothstep(0.52, 0.90, bkE)) * (1.0 - uMoonGround);
+                    // (its line: THE BUNKER'S CONTOUR above, bkE)
                     // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
                     // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
                     // wide as a 30 cm lip throws it at the sun's height; on the far side the face catches the sun. The edge is found smoothly:
-                    // 16 samples on a ring of 0.9 m round the pixel (the painted map is filtered, each sample a soft "how grassy"), the grassy
+                    // 16 samples on a ring of 0.9 m round the pixel (the surfaces are filtered, each sample a soft "how grassy"), the grassy
                     // share of the ring gives the distance to a straight edge (d = R cos(pi share)) and its centre of mass the way to the grass,
                     // so the contour follows the bunker's curve, not the map's 15 cm texels. Flat painted steps, faded out far away. (Tufts
                     // leaning out over the sand were tried and dropped: from above they seemed to float in the air.)
-                    float bkS = 1.0 - smoothstep(0.035, 0.07, gd4);   // the pixel's own sandiness (filtered: soft at the edge)
-                    if (bkS > 0.03 && gGreen < 0.5 && (gSand > 0.5 || gType < -0.5) && pxm < 0.7) {
+                    // (one coarse read first, 2.3 m a pixel: nothing but sand there, and the edge is too far off to matter)
+                    if (gSand > 0.5 && gGreen < 0.5 && pxm < 0.7 && surfOf(BK_TEX(uSurfMap, vUv, 3.0)).x < 0.97) {
                         float bkG = 0.0;
                         vec2 bkNrm = vec2(0.0);
                         for (int k = 0; k < 16; k++) {
                             vec2 bkD = vec2(cos(float(k) * 0.3926991), sin(float(k) * 0.3926991));   // world x, z
-                            vec3 bkC = texture2D(map, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0)).rgb;
-                            float bkGr = smoothstep(0.035, 0.07, dot(bkC - uGdCols[4], bkC - uGdCols[4]));
+                            float bkGr = 1.0 - surfOf(BK_TEX(uSurfMap, vUv + vec2(bkD.x, -bkD.y) * (0.9 / 600.0), bkL)).x;   // (its soft share: cut hard, the bands went in waves)
                             bkG += bkGr;
                             bkNrm += bkD * bkGr;
                         }
                         bkG /= 16.0;
-                        // not sand itself (the filtered seam between sand and grass): part of the face; sand: its distance to the edge
-                        float bkDist = gSand > 0.5 ? 0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5)) : 0.0;
+                        // its distance to the edge: the ring's, and near the edge what the contour's own share says (a straight edge: 0.5 m per share)
+                        float bkDist = max(0.9 * cos(3.14159 * clamp(bkG, 0.0, 0.5)), 0.5 * (0.5 - bkE));
                         if (bkG > 0.01) {
                             vec2 bkN = bkNrm / max(length(bkNrm), 1e-4);   // towards the grass
                             vec3 bkSun = normalize(uBkSun);
@@ -7475,15 +7243,22 @@
                             float bkW = 0.3 + clamp(0.3 * bkSxz / max(bkSun.y, 0.2), 0.0, 0.75) * max(bkFace, 0.0);
                             float bkAA = max(pxm, 0.02);
                             float bkFar = 1.0 - smoothstep(0.35, 0.7, pxm);
-                            float bkCut = (1.0 - smoothstep(0.17 - bkAA, 0.17 + bkAA, bkDist)) * bkFar;
+                            // the turf hangs over the cut: blades of uneven length, 5-13 cm, evened out to their mean where a pixel is wider
+                            float bkBl = gdNoise(gp * 21.0 + 3.0) * 0.55 + gdNoise(gp * 47.0 + 7.0) * 0.45;
+                            float bkHang = mix(0.05 + 0.08 * smoothstep(0.3, 0.72, bkBl), 0.075, smoothstep(0.03, 0.08, pxm)) * (1.0 - uMoonGround);
+                            float bkCut = (1.0 - smoothstep(0.24 - max(bkAA, 0.05), 0.24 + bkAA, bkDist)) * bkFar;
                             float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
                             float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
-                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.74, 0.6, 0.45), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            vec3 bkEarth = mix(vec3(0.56, 0.50, 0.44), vec3(0.72, 0.63, 0.53), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            bkEarth = mix(bkEarth * 0.80, mix(bkEarth, vec3(0.88, 0.84, 0.78), 0.65), smoothstep(bkHang, 0.24, bkDist));   // dark under the turf, sandy at its foot
                             // the moon: grey regolith in the cut, not brown earth (its pale crater ice also reads as sand here: no orange ring round it)
                             bkEarth = mix(bkEarth, vec3(dot(bkEarth, vec3(0.299, 0.587, 0.114))) * vec3(0.92, 0.95, 1.0), uMoonGround);
-                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
-                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.88, 0.88, 0.96), vec3(0.91, 0.88, 0.85), sWarm), bkAo * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.76, 0.92), vec3(0.80, 0.75, 0.73), sWarm), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
+                            // the hanging blades: the grass beside the edge, darker toward their tips
+                            vec3 bkTurf = (bkGrassCol + gPlanAt(bkK)) * mix(vec3(0.88, 0.95, 1.0), vec3(0.66, 0.76, 0.78), smoothstep(0.0, 0.12, bkDist));
+                            diffuseColor.rgb = mix(bkTurf, diffuseColor.rgb, smoothstep(bkHang - min(bkAA * 0.6, 0.03), bkHang + min(bkAA * 0.6, 0.03), bkDist));
                             // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the sand meets the grass,
                             // about 7 cm wide close up and never thinner than a pixel and a bit, the sand's own colour much darkened
                             if (uInk > 0.5 && uToonWorld > 0.5) {
@@ -7607,17 +7382,17 @@
                         float wNear = 0.0;
                         for (int k = 0; k < 4; k++) {
                             vec2 d = vec2(cos(float(k) * 1.5708 + 0.785), sin(float(k) * 1.5708 + 0.785));
-                            vec3 sc = texture2D(map, vUv + vec2(d.x, -d.y) * (1.6 / 600.0)).rgb;
-                            wNear += smoothstep(0.02, 0.04, dot(sc - uGdCols[7], sc - uGdCols[7]));
+                            wNear += 1.0 - smoothstep(0.35, 0.65, surfMix(surfAt(vUv + vec2(d.x, -d.y) * (1.6 / 600.0)), vec4(0.0), vec4(1.0, 0.0, 0.0, 0.0)));
                         }
                         if (pxm < 0.5 && wNear > 0.01) {
                             float wG = 0.0;
                             vec3 wGc = vec3(0.0);
                             for (int k = 0; k < 12; k++) {
                                 vec2 d = vec2(cos(float(k) * 0.5236), sin(float(k) * 0.5236));
-                                vec3 sc = texture2D(map, vUv + vec2(d.x, -d.y) * (1.1 / 600.0)).rgb;
-                                float g7 = dot(sc - uGdCols[7], sc - uGdCols[7]);
-                                float isG = smoothstep(0.02, 0.04, g7) * smoothstep(0.035, 0.07, dot(sc - uGdCols[4], sc - uGdCols[4]));   // not waste, not sand
+                                vec2 wUv = vUv + vec2(d.x, -d.y) * (1.1 / 600.0);
+                                vec4 wK = surfAt(wUv);
+                                float isG = (1.0 - smoothstep(0.35, 0.65, surfMix(wK, vec4(0.0), vec4(1.0, 0.0, 0.0, 0.0)))) * (1.0 - smoothstep(0.35, 0.65, wK.x));   // not waste, not sand
+                                vec3 sc = texture2D(map, wUv).rgb;
                                 wG += isG;
                                 wGc += sc * isG;
                             }
@@ -7633,11 +7408,14 @@
                         }
                         diffuseColor.rgb = wc;
                     }
+                } else if (uToonWorld > 0.5 && uMapMode < 0.5) {   // no ground detail (the lowest quality levels turn it off): THE COLOUR PLAN all the same, or the ground parts from the tufts and the surroundings
+                    diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
+                    gPlanShade = gPlanShadeOf(sType, rawColor.rgb);
                 }
                 
                 // --- THE MOUNTAINS (2026-12): the ground paints its own rock ---
                 // Where the ground is steep (its normal more than about 36 degrees from straight up, the line jagged by a noise) and
-                // high (from about 2-4.5 m up), on rough ground only (the map's rough, deep rough, semi-rough or links fescue: never a
+                // high (from about 2-4.5 m up), on rough ground only (rough, deep rough, semi-rough or links fescue: never a
                 // fairway, foregreen, green, tee, bunker or waste), the rough is painted as rock, as on the painted mountain ranges:
                 // the biome's rock colour (uMtnRock, window.syncMountainLook) in horizontal bands of two tones, small dark cracks close
                 // up, a cool shade on the grass under its lower edge, and snow on its ledges and tops in a winter world (uMtnSnow).
@@ -7646,13 +7424,9 @@
                 // mtnRockAt, the same limits). The noise runs on a position bent by the height, so it does not stretch on a steep face.
                 if (uMtnOn > 0.5) {
                     float mPx = length(fwidth(vTerrW.xz));
-                    vec3 mc = rawColor.rgb;
-                    float mG = min(min(dot(mc - uGdCols[0], mc - uGdCols[0]), dot(mc - uGdCols[1], mc - uGdCols[1])),
-                                   min(dot(mc - uGdCols[2], mc - uGdCols[2]), dot(mc - uGdCols[8], mc - uGdCols[8])));
-                    float mO = min(min(dot(mc - uGdCols[3], mc - uGdCols[3]), dot(mc - uGdCols[4], mc - uGdCols[4])),
-                                   min(min(dot(mc - uGdCols[5], mc - uGdCols[5]), dot(mc - uGdCols[6], mc - uGdCols[6])), dot(mc - uGdCols[7], mc - uGdCols[7])));
+                    bool mGrass = sType == 0.0 || sType == 1.0 || sType == 2.0 || sType == 6.0;
                     vec3 mN = normalize(vTerrN);
-                    if (mG < mO && mG < 0.06 && mN.y < 0.86 && vTerrW.y > 1.5) {
+                    if (mGrass && mN.y < 0.86 && vTerrW.y > 1.5) {
                         vec2 mq = vTerrW.xz + vTerrW.y * vec2(0.55, -0.45);
                         float mJag = (gdNoise(mq * 0.21) - 0.5) * 0.10 + (gdNoise(mq * 0.9 + 7.0) - 0.5) * 0.04;
                         // steeper is needed low down (the foot stays grass longer), and grass patches on the gentler rock
@@ -7725,8 +7499,7 @@
                 // foot of every placed object (and faintly under a tree's crown), at the foot of a slope (the cavity: not in a bunker
                 // or on a green, whose hollows are their shape), and a small spot under the ball that fades as it lifts off. Not in the minimap.
                 {
-                    vec3 cRaw = rawColor.rgb;
-                    float cCav = step(0.03, dot(cRaw - uGdCols[4], cRaw - uGdCols[4])) * step(0.03, dot(cRaw - uGdCols[5], cRaw - uGdCols[5])) * (1.0 - gSandLook);
+                    float cCav = (sType == 4.0 ? 0.0 : 1.0) * (1.0 - step(0.5, surfMix(gK, uSurfGreen[0], uSurfGreen[1]))) * (1.0 - gSandLook);
                     float cSh = contactShade(vUv, cCav);
                     if (uBallC.w > 0.0) {
                         float bD = length(vTerrW.xz - uBallC.xy);
@@ -8112,6 +7885,7 @@
         shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
         shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
         shader.uniforms.uRoughSward = window.roughSwardUniform || (window.roughSwardUniform = { value: 1 });
+        Object.assign(shader.uniforms, window.GrassCharacter.uniforms);   // the grass as it is kept, on past the plate's edge
         const wsu = window.waterShaderUniforms || {};
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
@@ -8144,6 +7918,7 @@
             uniform float uHorizonR;
             uniform float uHoleR;
             uniform float uRoughSward;
+            ${window.GrassCharacter.PARS}
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
             varying vec3 vSurroundWorldPos;
@@ -8156,6 +7931,7 @@
             ${window.CLOUD_SHADOW_GLSL}
             ${window.GROUND_WAVE_GLSL}
             float sOceanW;
+            vec3 gPlanShade = vec3(1.0);
         ` + shader.fragmentShader;
         
         shader.fragmentShader = shader.fragmentShader.replace(
@@ -8212,6 +7988,9 @@
                  vec2 gp = vSurroundWorldPos.xz;
                  float pxm = length(fwidth(gp));
                  float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
+                 float gSnow = smoothstep(0.75, 0.88, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));   // SNOW, as on the plate: no warm patches
+                 hue *= 1.0 - gSnow;
+                 gPlanShade = mix(vec3(1.0), vec3(1.04, 1.12, 1.2), gSnow);
                  vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
                  vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
                  pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
@@ -8223,8 +8002,9 @@
                  float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
                  float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                  float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry);
-                 tc = mix(tc, tc * vec3(0.78, 0.88, 0.94), rLush);
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * uGrassCh.w * (1.0 - gSnow));
+                 tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * uGrassCh.w);
+                 ${window.GrassCharacter.OUTSIDE}
                  float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
                  vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                  float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -8375,25 +8155,17 @@
     // Store active config
     window.surroundConfig = { N: 'fescueColor', E: 'fescueColor', S: 'fescueColor', W: 'fescueColor' };
 
-    // which grass the plate's edge is painted with, per side: 'roughColor', 'fescueColor' or nothing (another surface, or no ground map)
+    // which grass the plate's edge is painted with, per side: 'roughColor', 'fescueColor' or nothing (another surface)
     window.surroundEdgeGrass = function () {
-        const cv = window.mapTex && window.mapTex.image, cfg = window.CURRENT_BIOME_CONFIG;
-        if (!cv || !cv.getContext || !cfg || !cfg.roughColor || !cfg.fescueColor) return null;
-        let ctx; try { ctx = cv.getContext('2d'); } catch (e) { return null; }
-        if (!ctx) return null;
-        const W = cv.width, H = cv.height, hex = function (h) { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-        const R = hex(cfg.roughColor), D = hex(cfg.fescueColor);
-        const near = function (d, i, c) { return Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 24; };
-        const side = function (x, y, w, h) {
-            let d; try { d = ctx.getImageData(x, y, w, h).data; } catch (e) { return null; }
+        const M = window.SurfaceMap, W = M.SIZE;
+        const side = function (x, y, dx, dy) {
             let r = 0, dp = 0;
-            for (let i = 0; i < d.length; i += 4 * 8) { if (near(d, i, R)) r++; else if (near(d, i, D)) dp++; }
-            const n = d.length / 32;
-            if (r + dp < n * 0.5) return null;   // mostly something else on that edge: keep the setting as it is
+            for (let i = 0; i < W; i += 8) { const t = M.typeAt(x + dx * i, y + dy * i); if (t === 'ROUGH') r++; else if (t === 'DEEP ROUGH') dp++; }
+            if (r + dp < W / 8 * 0.5) return null;   // mostly something else on that edge: keep the setting as it is
             return dp > r ? 'fescueColor' : 'roughColor';
         };
         // the canvas's top row is the plate's north (-z) edge, its right column the east (+x)
-        return { N: side(0, 0, W, 2), S: side(0, H - 2, W, 2), W: side(0, 0, 2, H), E: side(W - 2, 0, 2, H) };
+        return { N: side(0, 0, 1, 0), S: side(0, W - 1, 1, 0), W: side(0, 0, 0, 1), E: side(W - 1, 0, 0, 1) };
     };
     // the ground map is painted after the surroundings are set up (and again in the builder): once a second, when the map has changed,
     // check its edge again and recolour the sides if their grass changed
@@ -8445,7 +8217,7 @@
         if (!window.surroundMat || !window.CURRENT_BIOME_CONFIG) return;
         let getCol = (key) => {
             if (key === 'NONE') key = 'skyColor'; // 'Ingen' blends directly into sky
-            let hexStr = window.CURRENT_BIOME_CONFIG[key];
+            let hexStr = window.ColourPlan.look(key, window.CURRENT_BIOME_CONFIG[key]);
             if (!hexStr && key === 'oceanColor') {
                 // Fallback for old saves missing oceanColor
                 let wHexStr = window.CURRENT_BIOME_CONFIG.waterColor || '#38bdf8';
@@ -8595,27 +8367,9 @@
         let dz = (hD - hU) / (2 * step);
         let slopePct = Math.sqrt(dx*dx + dz*dz) * 100;
         
-        // Biome from canvas — read directly from paint canvas for real-time accuracy
-        let biome = 'ROUGH';
-        try {
-            let cX = Math.floor(((hitPoint.x + (TERRAIN_SIZE/2)) / TERRAIN_SIZE) * 4096);
-            let cZ = Math.floor(((hitPoint.z + (TERRAIN_SIZE/2)) / TERRAIN_SIZE) * 4096);
-            cX = Math.max(0, Math.min(4095, cX));
-            cZ = Math.max(0, Math.min(4095, cZ));
-            let pixelData = pCtx.getImageData(cX, cZ, 1, 1).data;
-            let r = pixelData[0], g = pixelData[1], b = pixelData[2];
-            function cDist(r1,g1,b1,r2,g2,b2) { return (r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2; }
-            let cfg = window.CURRENT_BIOME_CONFIG;
-            let best = 99999;
-            let names = {ob:'OB', bunker:'BUNKER', waste:'WASTE', tee:'TEE', green:'GREEN', foregreen:'FOREGREEN', fairway:'FAIRWAY', semi:'SEMI-ROUGH', rough:'ROUGH', fescue:'DEEP ROUGH', links:'FESCUE'};
-            for(let key in names) {
-                let hex = cfg[key+'Color'];
-                if(!hex) continue;
-                let cr = parseInt(hex.slice(1,3),16), cg = parseInt(hex.slice(3,5),16), cb = parseInt(hex.slice(5,7),16);
-                let d = cDist(r,g,b,cr,cg,cb);
-                if(d < best) { best = d; biome = names[key]; }
-            }
-        } catch(e) { /* pCtx not ready yet */ }
+        // The surface as the ball meets it (the painted ground's number); sand is called a bunker here
+        let biome = window.Ground.typeAt(hitPoint.x, hitPoint.z);
+        if (biome === 'SAND') biome = 'BUNKER';
         
         let elH = document.getElementById('elev-height');
         let elS = document.getElementById('elev-slope');
@@ -8705,7 +8459,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=18"></script>
+<script src="arcade-water.js?v=19"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=10"></script>
 <script src="arcade-shore-brush.js?v=1"></script>
@@ -8995,6 +8749,10 @@
         if (window._flightRig) window._flightRig.prevBall = null;   // the ball jumps: the camera must not read the jump as speed (look-ahead)
     };
 
+    // where the tree brush and the forest area plant nothing ("Respect biomes"): the play, the sand and the water, in every season
+    const TREES_KEPT_OFF = { 'GREEN': 1, 'FOREGREEN': 1, 'TEE': 1, 'FAIRWAY': 1, 'SEMI-ROUGH': 1, 'SAND': 1, 'WATER': 1 };
+    window.treesKeptOff = function(x, z) { return !!TREES_KEPT_OFF[window.Ground.typeAt(x, z)]; };
+
     window.localGetTerrainAt = function(px, py) {
         if (!window.terrainBiomeData) {
             return { z: 0, normal: [0, 0, 1], type: 'FAIRWAY' };
@@ -9032,9 +8790,8 @@
         if (cX < 0) cX = 0; if (cX >= 4096) cX = 4095;
         if (cZ < 0) cZ = 0; if (cZ >= 4096) cZ = 4095;
         
-        // One class map for the lie and for the ball physics (arcade-surface.js forData: the nearest palette colour, then the most
-        // common type in the 3 × 3 pixels around, so the JPEG's colour drift at the edges does not flicker); snow never changes what the ground is
-        let biomeType = SurfaceClassifier.forData(window.terrainBiomeData, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG).typeAt(cX, cZ);
+        // One map for the lie and for the ball physics (surface-map.js): the surface's own number at the pixel. The colours do not count
+        let biomeType = SurfaceMap.typeAt(cX, cZ);
         // a road or a path drawn over the ground (arcade-roads.js): the ground under the ball is the road's, whatever is painted under it
         const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
         if (roadType) biomeType = roadType;
@@ -9968,6 +9725,7 @@
     // (updatePropLod); building and the minimap always draw the models. The models stay in place (hidden), so a click still picks the tree.
     const PROP_IMPOSTOR_FAR = 150, PROP_IMPOSTOR_NEAR = 130;   // hysteresis: a square goes to cards beyond 150 m and back to models within 130 m
     const PROP_IMPOSTOR_RES = 256;   // per view
+    const PROP_IMPOSTOR_PAD = 0.04;  // of the tile, kept empty below the tree's foot (about 10 pixels: holds down to the 1/8 mipmap)
     // photographed from 8 sides (45 degrees apart), 4 views a row: the card shows the side of the model the camera is on, so a tree that is
     // not round (a leaning trunk, a lopsided crown) keeps its shape as the camera goes round it, and each tree shows its own turn
     const PROP_IMPOSTOR_VIEWS = 8, PROP_IMPOSTOR_COLS = 4;
@@ -10133,7 +9891,9 @@
         const size = box.getSize(new THREE.Vector3());
         const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
         // the frame holds the model from every side: its width seen from any angle is at most the diagonal of its footprint
-        const S = Math.max(Math.hypot(size.x, size.z), size.y) * 1.02, midY = box.min.y + S / 2;
+        // PROP_IMPOSTOR_PAD: empty rows under the foot (and a few over the crown). The views share one picture: with the foot on the tile's
+        // very edge the filtering drew the upper row's trunks into the top of the lower row's cards, small dark dashes in the sky over the trees
+        const S = Math.max(Math.hypot(size.x, size.z), size.y) * (1.02 + PROP_IMPOSTOR_PAD * 1.6), midY = box.min.y + S * (0.5 - PROP_IMPOSTOR_PAD);
         // photographs: orthographic, from PROP_IMPOSTOR_VIEWS sides around the model (view k from angle k * 360 / VIEWS, view 0 from +z),
         // plain white light (the card is lit in the scene), transparent background, side by side in one picture (PROP_IMPOSTOR_COLS wide)
         const V = PROP_IMPOSTOR_VIEWS, C = PROP_IMPOSTOR_COLS, R = PROP_IMPOSTOR_RES, D = S * 1.5 + 5;
@@ -11163,16 +10923,16 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=32"></script>
+<script src="arcade-save.js?v=33"></script>
 <script>
 
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=4"></script>
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
-<script src="arcade-plates.js?v=3"></script>
+<script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=57"></script>
+<script src="arcade-load.js?v=60"></script>
 <script>
     
     let isFlying = false;
@@ -12693,13 +12453,8 @@
         if (cX < 0) cX = 0; if (cX >= 4096) cX = 4095;
         if (cZ < 0) cZ = 0; if (cZ >= 4096) cZ = 4095;
         
-        // Same classifier as localGetTerrainAt (arcade-surface.js), so the lie the player sees is the ground the ball hits
-        let biomeType = 'ROUGH';
-        if (window.terrainBiomeData) {
-            biomeType = SurfaceClassifier.forData(window.terrainBiomeData, window._snowLayerActive ? window._preSnowSurfaceData : null, window.CURRENT_BIOME_CONFIG).typeAt(cX, cZ);
-        } else {
-            biomeType = SurfaceClassifier.classify(74, 222, 128, window.CURRENT_BIOME_CONFIG);
-        }
+        // The same map as localGetTerrainAt (surface-map.js), so the lie the player sees is the ground the ball hits
+        let biomeType = SurfaceMap.typeAt(cX, cZ);
         // a road or a path (arcade-roads.js), as localGetTerrainAt
         const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
         if (roadType) biomeType = roadType;
@@ -13084,6 +12839,7 @@
     // Extend Game Context with controls + interaction
     Object.assign(window.G, { controls, raycaster, mouse, CAM });
     let currentBuildColor = 0xef4444; 
+    let currentBuildSurface = { what: 'OB', tone: 0 };   // what that colour is on the ground (ground-paint.js), set together with it
     
     const ghostGeo = new THREE.BoxGeometry(3, 4, 3);
     const ghostMat = new THREE.MeshBasicMaterial({ color: currentBuildColor, opacity: 0.5, transparent: true, wireframe: false });
@@ -13581,9 +13337,9 @@
         let b = 0;
         if (s.heightsZ) b += s.heightsZ.byteLength; else if (s.heights) b += s.heights.byteLength;
         if (s.wHeights) b += s.wHeights.byteLength;
-        if (s.colorCanvas) b += s.colorCanvas.width * s.colorCanvas.height * 4;
-        if (s.texPatch && s.texPatch.img) b += s.texPatch.img.data.length;
-        if (s.texTiles) s.texTiles.forEach(function (t) { if (t && t.img) b += t.img.data.length; });
+        if (s.colorCanvas) b += s.colorCanvas.width * s.colorCanvas.height * 4 + window.Ground.bytes(s.colorCanvas);
+        if (s.texPatch && s.texPatch.img) b += s.texPatch.img.data.length + window.Ground.bytes(s.texPatch.img);
+        if (s.texTiles) s.texTiles.forEach(function (t) { if (t && t.img) b += t.img.data.length + window.Ground.bytes(t.img); });
         return b + 4096;   // objects, holes and the rest: small
     }
     function trimUndoHistory() {
@@ -13677,14 +13433,14 @@
             for (let tx = tx0; tx <= tx1; tx++) {
                 const key = ty * n + tx;
                 if (strokePaintTiles.has(key)) continue;
-                try { strokePaintTiles.set(key, { x: tx * PAINT_TILE, y: ty * PAINT_TILE, img: pCtx.getImageData(tx * PAINT_TILE, ty * PAINT_TILE, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* a canvas that cannot be read: this tile is not undone */ }
+                try { strokePaintTiles.set(key, { x: tx * PAINT_TILE, y: ty * PAINT_TILE, img: window.Ground.capture(tx * PAINT_TILE, ty * PAINT_TILE, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* a canvas that cannot be read: this tile is not undone */ }
             }
         }
     }
     // the same tiles as they are now: what undo / redo keeps of the opposite state
     function copyPaintTiles(tiles) {
         const out = new Map();
-        tiles.forEach((t, key) => { try { out.set(key, { x: t.x, y: t.y, img: pCtx.getImageData(t.x, t.y, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* not readable */ } });
+        tiles.forEach((t, key) => { try { out.set(key, { x: t.x, y: t.y, img: window.Ground.capture(t.x, t.y, PAINT_TILE, PAINT_TILE) }); } catch (e) { /* not readable */ } });
         return out;
     }
     // after pixels of the painted map were put back: the texture, the surface data and the grass masks follow
@@ -13706,12 +13462,7 @@
         // Only clone the heavy 4K picture when the current tool repaints it as a whole (PAINT outside a brush stroke),
         // or if forceFull is true (e.g. before destructive operations like NUKE).
         let needsColorCanvas = forceFull || (like ? !!like.colorCanvas : (currentTool === 'PAINT' && !(opts && opts.strokeTiles)));
-        let cCopy = null;
-        if (needsColorCanvas && typeof paintCanvas !== 'undefined') {
-            cCopy = document.createElement('canvas');
-            cCopy.width = 4096; cCopy.height = 4096;
-            cCopy.getContext('2d', {willReadFrequently:true}).drawImage(paintCanvas, 0, 0);
-        }
+        let cCopy = needsColorCanvas && typeof paintCanvas !== 'undefined' ? window.Ground.captureAll() : null;
         
         let texPatch = null;
         // texRect is set when undo/redo captures the opposite state of one that carries a patch: capture
@@ -13720,7 +13471,7 @@
         if (!cCopy && (currentTool === 'SMART_BUILDER' || texRect || (opts && opts.patch))) {
             let r = computeSmartTextureRect(texRect);
             if (r) {
-                try { texPatch = Object.assign({ img: pCtx.getImageData(r.x, r.y, r.w, r.h) }, r); } catch (e) { texPatch = null; }
+                try { texPatch = Object.assign({ img: window.Ground.capture(r.x, r.y, r.w, r.h) }, r); } catch (e) { texPatch = null; }
             }
         }
 
@@ -13816,16 +13567,15 @@
         if (state.wHeights && window.waterData && typeof rebuildWaterMask === 'function') rebuildWaterMask(true);
 
         if (state.colorCanvas) {
-            pCtx.clearRect(0,0,4096,4096);
-            pCtx.drawImage(state.colorCanvas, 0, 0);
+            window.Ground.restoreAll(state.colorCanvas);
             // a step from before a season change: the season stays, so the picture is recoloured to it
             if (state.palette && state.palette.sig !== window.groundPalette().sig) {
-                pCtx.putImageData(window.recolorToNow(pCtx.getImageData(0, 0, 4096, 4096), 0, 0, state.palette), 0, 0);
+                window.Ground.toPalette(state.palette.cfg, window.groundPalette().cfg);
             }
             afterPaintRestored();
         } else if (state.texPatch || (state.texTiles && state.texTiles.size > 0)) {
-            if (state.texPatch) pCtx.putImageData(window.recolorToNow(state.texPatch.img, state.texPatch.x, state.texPatch.y, state.palette), state.texPatch.x, state.texPatch.y);
-            if (state.texTiles) state.texTiles.forEach(t => pCtx.putImageData(window.recolorToNow(t.img, t.x, t.y, state.palette), t.x, t.y));
+            if (state.texPatch) window.Ground.put(window.recolorToNow(state.texPatch.img, state.palette), state.texPatch.x, state.texPatch.y);
+            if (state.texTiles) state.texTiles.forEach(t => window.Ground.put(window.recolorToNow(t.img, state.palette), t.x, t.y));
             afterPaintRestored();
         }
         
@@ -14717,6 +14467,7 @@
             const paintStroke = currentTool === 'PAINT';   // (the polygon mode of the paint tool never comes here)
             strokePendingUndo = captureEditorState(false, null, paintStroke ? { strokeTiles: true } : null);
             strokePaintTiles = paintStroke ? strokePendingUndo.texTiles : null;
+            if (paintStroke) window.Ground.beginStroke();
             window._strokePreHeights = strokePendingUndo.heights; // the undo state is committed on the first mutation, keep the terrain-before copy
             strokeHasModified = false;
             
@@ -14986,7 +14737,6 @@
                 window.updateTerrainGridUniforms();
             }
             if (window.CURRENT_BIOME_CONFIG) {
-                if (window.CURRENT_BIOME_CONFIG.obColor) window.terrainShaderUniforms.uObColor.value.set(window.CURRENT_BIOME_CONFIG.obColor);
                 if (window.CURRENT_BIOME_CONFIG.roughColor) window.terrainShaderUniforms.uRoughColor.value.set(window.CURRENT_BIOME_CONFIG.roughColor);
             }
         }
@@ -15564,6 +15314,7 @@
             // Sync currentBuildColor from the smart paint surface (set by initPaintToolPanel above)
             if (window._smartPaintColor) {
                 currentBuildColor = parseInt(window._smartPaintColor.replace('#', '0x'));
+                currentBuildSurface = window.smartPaintChoice ? window.smartPaintChoice() : null;
             }
             safeSetCursorColor(currentBuildColor);
         } else if(toolName === 'WATER') {
@@ -15758,6 +15509,7 @@
         let hexStr = window.CURRENT_BIOME_CONFIG[type + 'Color'] || '#ffffff';
         let hexCol = parseInt(hexStr.replace('#', '0x'));
         setBlockColor(hexCol, btnEl);
+        currentBuildSurface = { what: type, tone: 0 };
     };
 
     function setBlockColor(hexCol, btnEl) {
@@ -15776,6 +15528,7 @@
     window.setBrushColor = function(hexStr) {
         let hexCol = parseInt(hexStr.replace('#', '0x'));
         currentBuildColor = hexCol;
+        currentBuildSurface = window.smartPaintChoice ? window.smartPaintChoice() : null;   // (only the paint tool's panel sets it)
         if(typeof sculptBrushCursor !== 'undefined' && sculptBrushCursor && sculptBrushCursor.material && sculptBrushCursor.material.color) {
             sculptBrushCursor.material.color.setHex(hexCol);
         }
@@ -15950,8 +15703,7 @@
         if (window.syncWaterVisual) window.syncWaterVisual();
         
         let deepRoughColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fescueColor) || '#315b2b';
-        pCtx.fillStyle = deepRoughColor;
-        pCtx.fillRect(0,0,4096,4096);
+        window.Ground.fillAll('DEEP ROUGH', deepRoughColor);
         mapTex.needsUpdate = true;
         
         window.terrainBiomeData = pCtx.getImageData(0,0,4096,4096).data;
@@ -17296,48 +17048,13 @@
             let pCtx2Z = ((p2.z + (TERRAIN_SIZE/2)) / TERRAIN_SIZE) * 4096;
             let cRad = (radius / TERRAIN_SIZE) * 4096;
             
-            pCtx.globalCompositeOperation = 'source-over'; 
-            pCtx.lineCap = 'round';
-            pCtx.lineJoin = 'round';
-            
-            let brushColor = '#' + targetPaintColor.getHexString();
             let hardness = window.currentBrushHardness !== undefined ? window.currentBrushHardness : 1.0;
-            
-            if (hardness < 1.0) {
-                pCtx.shadowBlur = cRad * (1.0 - hardness) * 2;
-                pCtx.shadowColor = brushColor;
-            } else {
-                pCtx.shadowBlur = 0;
-            }
-            
-            pCtx.strokeStyle = brushColor;
-            pCtx.fillStyle = brushColor;
-            pCtx.lineWidth = cRad * 2;
             // undo: keep the tiles under this stamp as they were (the soft edge of the brush reaches a little further than its radius)
-            const tileReach = cRad + pCtx.shadowBlur * 2 + 4;
+            const tileReach = cRad + (hardness < 1.0 ? cRad * (1.0 - hardness) * 4 : 0) + 4;
             notePaintTiles(Math.min(pCtx1X, pCtx2X) - tileReach, Math.min(pCtx1Z, pCtx2Z) - tileReach, Math.max(pCtx1X, pCtx2X) + tileReach, Math.max(pCtx1Z, pCtx2Z) + tileReach);
-            
-            pCtx.beginPath();
-            if (p1.distanceTo(p2) < 0.1) {
-                if(currentBrushShape === 'SQUARE') {
-                    let cr = cRad * 0.15; // rounded corner
-                    pCtx.roundRect(pCtx2X - cRad, pCtx2Z - cRad, cRad*2, cRad*2, cr);
-                } else {
-                    pCtx.arc(pCtx2X, pCtx2Z, cRad, 0, Math.PI*2);
-                }
-                pCtx.fill();
-            } else {
-                if(currentBrushShape === 'SQUARE') {
-                    pCtx.lineCap = 'butt';
-                } else {
-                    pCtx.lineCap = 'round';
-                }
-                pCtx.moveTo(pCtx1X, pCtx1Z);
-                pCtx.lineTo(pCtx2X, pCtx2Z);
-                pCtx.stroke();
-                pCtx.lineCap = 'round'; // reset
-            }
-            pCtx.shadowBlur = 0; // Reset
+            const brushColor = '#' + targetPaintColor.getHexString(), surf = currentBuildSurface || { what: brushColor, tone: 0 };
+            window.Ground.stroke({ x: pCtx1X, y: pCtx1Z }, { x: pCtx2X, y: pCtx2Z }, { r: cRad, hardness: hardness, square: currentBrushShape === 'SQUARE',
+                dot: p1.distanceTo(p2) < 0.1, color: brushColor, what: surf.what, tone: surf.tone });
             if(mapTex) mapTex.needsUpdate = true;
 
 
@@ -17512,17 +17229,7 @@
                         
                         // QoL-8: Respect biomes - skip green/fairway/bunker/tee areas
                         let skipBiome = false;
-                        if(window.forestRespectBiomes && window.terrainBiomeData) {
-                            let pxX = Math.floor(((randX + TERRAIN_SIZE/2) / TERRAIN_SIZE) * 4096);
-                            let pxZ = Math.floor(((randZ + TERRAIN_SIZE/2) / TERRAIN_SIZE) * 4096);
-                            pxX = Math.max(0, Math.min(4095, pxX));
-                            pxZ = Math.max(0, Math.min(4095, pxZ));
-                            let idx4 = (pxZ * 4096 + pxX) * 4;
-                            let r = window.terrainBiomeData[idx4];
-                            let g = window.terrainBiomeData[idx4+1];
-                            if(g > 150 && r < 180) skipBiome = true;
-                            if(r > 190 && g > 180) skipBiome = true;
-                        }
+                        if (window.forestRespectBiomes && window.treesKeptOff(randX, randZ)) skipBiome = true;
                         
                         if (!skipBiome) {
                             let params = window.getPlacementParams(window.currentNatureType);
@@ -19149,7 +18856,8 @@ window.triggerExplosion = function(x, y, z) {
         if (window.MiniGameShell && window.MiniGameShell.on()) window.MiniGameShell.picture(camera, renderer, dt);   // a mini game's own things move, and its camera
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
-        window.syncGroundDetailColors();   // the ground detail tells the surfaces apart by the biome's colours
+        window.syncGroundDetailColors();   // the biome's colours, for the sand, the seams and the drawn edges
+        window.SurfaceLook.sync(renderer);  // what was painted since the last frame: the surfaces' numbers for the ground shader
         window.syncMountainLook();          // the mountains' rock colour follows the biome
         window.syncCloudShadows();          // the clouds' shadows drift with the wind
         window.updateShadowFocus();   // the shadow follows the ball; the shadow map is drawn only when something can have moved
@@ -19751,6 +19459,7 @@ window.triggerExplosion = function(x, y, z) {
 
         function setSmartPaintSurface(surface) {
             window._smartPaintSurface = surface;
+            if (surface !== 'custom') window._smartPaintBase = surface;   // a colour of one's own is only a colour: the surface stays the one chosen last
             var grassLink = document.getElementById('sp-grass-link');   // the tall grasses: a link to their height and amount
             if (grassLink) grassLink.style.display = (surface === 'fescue' || surface === 'links') ? 'block' : 'none';
             var cfg = window.CURRENT_BIOME_CONFIG || {};
@@ -19771,8 +19480,9 @@ window.triggerExplosion = function(x, y, z) {
                 custom: customColor
             };
             var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
-            var color = colorMap[surface] || '#79b84f';
+            var color = (window.smartPaintToneColor && window.smartPaintToneColor(surface)) || colorMap[surface] || '#79b84f';
             window._smartPaintColor = color;
+            showSmartPaintTones(surface);
             
             if (window.setBrushColor) {
                 window.setBrushColor(color);
@@ -19807,6 +19517,29 @@ window.triggerExplosion = function(x, y, z) {
             });
         }
         window.setSmartPaintSurface = setSmartPaintSurface;
+
+        // The row of shades under the surfaces, in the season's colours; none for a surface that has no shades
+        function showSmartPaintTones(surface) {
+            var row = document.getElementById('sp-tones'), T = window.SurfaceTones, type = surface !== 'custom' && window.SurfaceMap.typeOf(surface);
+            if (!row) return;
+            var on = !!type && T.has(type);
+            row.style.display = on ? '' : 'none';
+            if (!on) return;
+            var cfg = window.CURRENT_BIOME_CONFIG, chosen = window.smartPaintTone ? window.smartPaintTone(surface) : 0;
+            var say = function (key, or) { return window.t ? window.t(key) || or : or; };
+            row.innerHTML = '<div id="sp-tones-label" class="sp-tones-label"></div>';
+            row.firstChild.textContent = say('paint_tones', 'Nyans');
+            T.NAMES.forEach(function (name, i) {
+                var b = document.createElement('button');
+                b.type = 'button'; b.className = 'sp-tone'; b.id = 'sp-tone-' + i;
+                b.setAttribute('aria-pressed', String(i === chosen));
+                b.innerHTML = '<i></i><span></span>';
+                b.firstChild.style.background = T.shown(cfg, type, i);   // as it looks on the ground, not as it is painted on the map
+                b.lastChild.textContent = say('tone_' + (name || 'standard'), name || 'standard');
+                b.onclick = function () { (window._smartPaintTones = window._smartPaintTones || {})[surface] = i; setSmartPaintSurface(surface); };
+                row.appendChild(b);
+            });
+        }
         window._raisedTeeActive = false;
 
 
@@ -20473,30 +20206,30 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=88"></script>
+<script src="smart-builder.js?v=93"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
-<script src="arcade-landcover.js?v=2"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-landcover.js?v=3"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=1"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
-<script src="arcade-horizon.js?v=2"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-horizon.js?v=3"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=3"></script>
 <script src="builder-commands.js?v=10"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
-<script src="hole-generator.js?v=49"></script>
+<script src="hole-generator.js?v=50"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=11"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=14"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="osm-batch.js?v=5"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
+<script src="collection-build.js?v=12"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
 <script src="blueprint.js?v=48"></script>
-<script src="backdrop.js?v=25"></script>
+<script src="backdrop.js?v=26"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
 

@@ -11,7 +11,7 @@ const frag = s.slice(s.indexOf('const CARD_FRAG'), s.indexOf('const CARDS = {'))
 check('each tuft finds its clump among the 3x3 jittered cells', /for \(int cy = -1; cy <= 1; cy\+\+\) for \(int cx = -1; cx <= 1; cx\+\+\)/.test(vert) && /clCell = floor\(iBase\.xz \/ 2\.8\)/.test(vert));
 check('a clump sets the tuft height, lower at the rim', /\* mix\(0\.72, 1\.3, clId\) \* mix\(1\.12, 0\.85, clEdge\)/.test(vert));
 check('the rim leans toward the middle and the clump leans its own way', /clTo \/ clR/.test(vert) && /wp\.xz \+= clLean \* t \* t \* h/.test(vert));
-check('the clump tints its tufts', /\(clId - 0\.5\) \* 2\.0\) \* mix\(1\.05, 0\.93, clEdge\)/.test(vert));
+check('the clump tints its tufts', /\(clId - 0\.5\) \* 2\.0 \* \(1\.0 - snowK\)\) \* mix\(1\.05, 0\.93, clEdge\)/.test(vert));
 check('the gust sheen is set at every level (stronger in Ultra)', /if \(uWindStr > 0\.0\) \{\s*float gu = windGust\(iBase\.xz\);\s*vGust = gu \* min\(1\.0, uWindStr \* 3\.0\) \* \(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(vert));
 check('the per-tuft flutter stays Ultra only', /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(vert));
 check('both painted branches show the sheen', /tip \*= 1\.0 \+ vGust \* mix\(0\.24, 0\.08, soft\)/.test(frag) && /col \*= 1\.0 \+ vGust \* 0\.2/.test(frag));
@@ -21,11 +21,12 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
 check('terrain and cards share the same world-space field', html.includes('${window.PAINTED_FIELD_GLSL}') &&
   html.includes('float pStep = paintedField(gp)') && vert.includes('${PAINTED_FIELD_GLSL}') && vert.includes('paintedField(iBase.xz)'));
 check('only ordinary rough cards get soft tips', vert.includes('vSoft = iClass < 0.5 ? (collar ? 2.0 : 1.0) : 0.0;') &&
-  frag.includes('mix(0.75, 0.15, soft)') && frag.includes('mix(0.96, 1.12, a.r)'));
+  frag.includes('mix(0.75, 0.15, soft)') && frag.includes('mix(mix(0.96, 0.90, vMeadow.z), mix(1.12, 1.26, vMeadow.z), a.r), soft)') &&
+  vert.includes('if (iClass > -0.5 && iClass < 0.5 && !collar) vMeadow.z = smoothstep(0.21, 0.31, iParam.x);'));   // (the tall ones inside the rough read more; the row at its edge does not)
 check('only ordinary rough in play gets quieter marks', html.includes('float markStrength = gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
   html.includes('st * markStrength - 0.03') && html.includes('0.07 * markStrength + 0.015'));
 check('ordinary painted rough fades into the rendered ground without cutting holes in the canvas',
-  frag.includes('mix(1.0, smoothstep(0.0, 0.72, vT), soft)') && frag.includes(', coverage);') &&
+  frag.includes('mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft)') && frag.includes(', coverage);') &&
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 // the comparisons A-H are gone (2026-12): one look, no ?roughPaint= and no flag left over
 check('no rough comparison modes left', !/roughPaint\s*[=!]==|get\('roughPaint'\)|softCards|softGround|fullerGrass|ballTurf|strongTurf|turfPatch|uTurfC|patchTall|TURF_TALL/.test(s + html) &&
