@@ -292,7 +292,7 @@ window.plateEdgeWet = function (side) {
             for (let tz = 0; tz <= tSegs; tz++) {
                 for (let tx = 0; tx <= tSegs; tx++) {
                     let worldX = -half + tx * tStep;
-                    let worldY = -half + tz * tStep;
+                    let worldY = half - tz * tStep;   // row 0 is y = +half, as the ground's own points: the other way round the water lay mirrored beside its hollow
                     let idx = tz * (tSegs + 1) + tx;
                     if (waterShapeCheck(worldX, worldY)) {
                         window.waterData[idx] = waterZ;

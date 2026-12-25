@@ -1395,6 +1395,7 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
 - **Vattenmeshens höjd** (`WaterCore.meshLevels`, samma på mobilsidan): varje våt höjdpunkt ger sin nivå till hörnen i den meshruta den ligger i. Bäckar smalare än 6 m ritas då i sin egen nivå, och dammar på olika höjd är plana ut till stranden. Där två vatten med olika nivå möts inom samma ruta (6 m) lutar ytan fortfarande mellan dem: på Old Course, platta 1, 26 av 750 vattenpunkter mer än 0,1 m fel (59 av 763 förut). `window._waterMeshBase` är nivåerna utan vågor.
 - **Marginalen på 0,1 m** gäller bara höjdpunkterna (bilden löper in under en flack strand). Bollen är i vattnet bara där marken ligger under ytan, alltså där vattnet syns.
 - **Vågor och krusningar** går medvinds, (sin, −cos) i x, z, som bollen, gräset och molnen.
+- **Två sjöar** (`double_lake`, en äldre platta i `arcade-load.js`): `addWaterBody` räknade raderna åt fel håll, så vattnet låg spegelvänt mot groparna och de stod torra. Rad 0 är y = +halva plattan, som markens egna punkter.
 - **Skogsytan** planterar aldrig i vatten (`window.isWaterSurface`), utom det som flyter (`floatsOnWater`).
 
 ### Strandpenseln (`arcade-shore-brush.js`, 2026-12)

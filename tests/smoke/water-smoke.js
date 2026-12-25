@@ -244,6 +244,14 @@ saveCourse('OLDPAINT', { ground: ground, surface: surface, segs: 400 });   // fr
       const s = await read();
       check('4: the same course in a share link', good(s), JSON.stringify(s));
     }),
+    () => arcade(srv, 'the plate with two lakes', 'autorun=new_build&world=grass&template=double_lake&biome=GLOBAL&surround=open', async function (page) {
+      const t = await page.evaluate(function () {
+        const g = planeGeo.attributes.position.array, o = { dry: 0, wet: 0, at: [Ty(-85, -45), Ty(85, 25), Ty(-85, 45), Ty(85, -25)], paint: [Ground.typeAt(-85, -45), Ground.typeAt(85, 25)] };
+        for (let i = 0; i < 601 * 601; i++) if (g[i * 3 + 2] < -0.8) { if (waterData[i] > -90) o.wet++; else o.dry++; }
+        return o;
+      });
+      check('12: each lake has its water in its own hollow, not mirrored beside it', t.dry === 0 && t.wet > 15000 && t.at.join() === 'WATER,WATER,ROUGH,ROUGH' && t.paint.join() === 'WATER,WATER', JSON.stringify(t));
+    }),
     () => arcade(srv, 'a course from before the water had heights', 'course=OLDPAINT&mode=build', async function (page) {
       const t = await page.evaluate(function () { return [Ty(100, -100), Ty(0, 0)]; });
       check('1: there the painted water is still water', t[0] === 'WATER' && t[1] !== 'WATER', JSON.stringify(t));
