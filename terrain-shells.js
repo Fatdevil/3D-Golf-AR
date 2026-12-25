@@ -255,7 +255,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
-        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links; y: 0 on snow (no straw); w: 1 the wild grass on waste
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links; y: 0 on snow (no straw); z: how tall a rough tuft is (0..1); w: 1 the wild grass on waste
         varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -299,6 +299,7 @@
             bool deep = painted && iClass == 1.0;
             bool links = painted && iClass == 4.0;
             vMeadow = vec4(deep ? 2.0 : links ? 3.0 : (painted && iClass < 0.5 ? 1.0 : 0.0), 1.0, 0.0, 0.0);
+            if (iClass > -0.5 && iClass < 0.5 && !collar) vMeadow.z = smoothstep(0.21, 0.31, iParam.x);   // the rough: the taller the tuft, the more its blades read
             // Broaden existing clumps close up. At distance keep the original pixel footprint.
             float nearView = painted ? 1.0 - smoothstep(4.0, 15.0, distance(cameraPosition, iBase)) : 0.0;
             float width = 1.2 + nearView * (deep ? 0.37 : links ? 0.16 : iClass < 0.5 ? 0.18 : 0.0);
@@ -461,10 +462,12 @@
                 // shade, the same slope light, the trees' shadows), so where a tuft starts cannot be seen; up the blades the painted tone
                 // steps, a little lighter, come in, and the ink and the straw only on the upper part: mainly the tips read
                 float soft = min(vSoft, 1.0);   // (vSoft 2: the ball's collar)
-                float up = smoothstep(0.04, mix(0.5, 0.6, soft), vT);
+                float up = smoothstep(0.04, mix(0.5, mix(0.6, 0.34, vMeadow.z), soft), vT);
                 // Keep the clump tint but pull individual tips toward their own patch of ground.
+                // (the taller rough: lighter tips over a darker foot, so its height is seen and not only its colour)
                 vec3 blade = mix(vCol, vGround, 0.6 * soft);
-                vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), soft);
+                vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(mix(0.96, 0.90, vMeadow.z), mix(1.12, 1.26, vMeadow.z), a.r), soft);
+                if (soft > 0.5) tip *= mix(vec3(1.0), mix(vec3(0.90, 0.94, 0.96), vec3(1.05, 1.06, 1.0), smoothstep(0.12, 0.6, vT)), vMeadow.z);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * vMeadow.y);
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
@@ -488,7 +491,7 @@
                 tip *= 1.0 + vGust * mix(0.24, 0.08, soft) * smoothstep(0.3, 1.0, vT);    // WIND WAVES: a gust's sheen on the leaning tips (a light wave over the rough)
                 tip = mix(tip, tip * vec3(1.04, 1.06, 0.9), vGust * 0.5 * smoothstep(0.3, 1.0, vT));   // a touch warmer, the blades' paler underside
                 vec3 col = mix(vGround, tip, up);
-                if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT));
+                if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);   // the fescue: its ground's patches
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
@@ -500,7 +503,7 @@
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
-                float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, 0.72, vT), soft);
+                float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft);
                 // (the wild grass on waste too: its foot was a pale cut-off patch wherever the sand under it had another tone)
                 if (vMeadow.x > 1.5 || vMeadow.w > 0.5) {
                     coverage = smoothstep(0.0, 0.48, vT);
@@ -611,15 +614,45 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    // The rough's patches per level. The fuller rough (2026-12, VOLUME: the rough tuft in the patches, taller, about half the rough, and a
+    // The rough's patches per level. The fuller rough (2026-12, VOLUME: about half the rough in patches, and a
     // thin lower fill between them, so no stretch is bald) is drawn at Ultra only, which the automatic graphics turn on for a computer that
-    // keeps up. HIGH and below keep the lighter rough from before: low broad blades in the patches (about 36 % of the rough), no fill.
+    // keeps up. HIGH and below have fewer patches (about 36 % of the rough) and no fill; since THE GRASS GROWS WITH THE
+    // DISTANCE (below) with the same tufts and height in them.
     // Measured on a CI runner's software renderer (rough-ab.yml): with the fuller rough at HIGH the shape test's Swing click timed out and
     // the smoke test ran into its time limit; with the lighter rough both ran through.
     const ROUGH_FULL = { thr: 0.49, height: 0.82, fill: 0.28, cells: [0, 0, 2] };   // thr: a patch where clusterNoise > this, full at + 0.08;
-    const ROUGH_LITE = { thr: 0.53, height: 0.6, fill: 0, cells: [2] };              // height: x the rough's tuft height; fill: x the level's
+    const ROUGH_LITE = { thr: 0.53, height: 0.82, fill: 0, cells: [0, 0, 2] };              // height: x the rough's tuft height; fill: x the level's
                                                                                      // density between the patches; cells: the patches' tufts
     const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
+    // THE GRASS GROWS WITH THE DISTANCE (2026-12): the deep rough stood as a wall of full height at its border. The rough now rises from the
+    // low row at the short grass to its patches' full height RISE_ROUGH metres in; the deep rough and the fescue start at RISE_FROM of theirs
+    // where they meet anything lower and are full RISE_TALL metres in. STRAY: on the rough's last metres before the deep rough or the fescue
+    // some tufts are already theirs, low, so the border is ragged. Heights and looks only: the lie is the number under the ball.
+    const RISE_ROUGH = 4.5, RISE_TALL = 4, RISE_FROM = 0.6, STRAY_REACH = 1.6, STRAY_SHARE = 0.42;
+    const STRAY_CELLS = [1];      // the deep rough's tall tuft (no seed heads)
+    const RISE_CELLS = 8;         // how far the distances are looked up (cells, about 0.6 m each)
+    // the distance (cells, at most RISE_CELLS) from each cell of a window to the nearest one that `is` accepts: two sweeps (a chamfer)
+    function nearestCells(cls, n, x0, z0, w, is) {
+        const d = new Float32Array(w * w), D = 1.41;
+        for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+            const x = x0 + i, z = z0 + j;
+            d[j * w + i] = x >= 0 && z >= 0 && x < n && z < n && is(cls[z * n + x]) ? 0 : RISE_CELLS;
+        }
+        for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+            const o = j * w + i; let v = d[o];
+            if (i) v = Math.min(v, d[o - 1] + 1);
+            if (j) { v = Math.min(v, d[o - w] + 1); if (i) v = Math.min(v, d[o - w - 1] + D); if (i < w - 1) v = Math.min(v, d[o - w + 1] + D); }
+            d[o] = v;
+        }
+        for (let j = w - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+            const o = j * w + i; let v = d[o];
+            if (i < w - 1) v = Math.min(v, d[o + 1] + 1);
+            if (j < w - 1) { v = Math.min(v, d[o + w] + 1); if (i < w - 1) v = Math.min(v, d[o + w + 1] + D); if (i) v = Math.min(v, d[o + w - 1] + D); }
+            d[o] = v;
+        }
+        return d;
+    }
+    function rise(m, over) { const t = Math.min(1, Math.max(0, m / over)); return t * t * (3 - 2 * t); }
     function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
@@ -1249,21 +1282,42 @@
             const base = [], param = [], klass = [], nrm = [];
             const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
+            // the distances to the short grass and to the tall (THE GRASS GROWS WITH THE DISTANCE), for this square and what lies round it
+            const wx0 = Math.floor(ix * size / cell) - RISE_CELLS, wz0 = Math.floor(iz * size / cell) - RISE_CELLS, ww = Math.ceil(size / cell) + 2 * RISE_CELLS + 2;
+            const tall = function (c) { return c === 2 || c === 5; };
+            const dShort = near ? null : nearestCells(cls, n, wx0, wz0, ww, function (c) { return c === 0 || c === 3; });
+            const dLow = near ? null : nearestCells(cls, n, wx0, wz0, ww, function (c) { return !tall(c); });
+            const dTall = near ? null : nearestCells(cls, n, wx0, wz0, ww, tall);
+            let fes = false;
+            for (let j = 0; j < ww && !near && !fes; j++) for (let i = 0; i < ww && !fes; i++) fes = cls[(wz0 + j) * n + wx0 + i] === 5;
+            const dFes = fes ? nearestCells(cls, n, wx0, wz0, ww, function (c) { return c === 5; }) : null;
+            const SM = window.SurfaceMap, toPx = SM && SM.typeAt ? SM.SIZE / world : 0;
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 7) * size, wz = z0 + rnd(k * 7 + 1) * size;
                 if (rocks.length && inRock(wx, wz)) continue;
                 const cx = Math.floor((wx + half) / cell), cz = Math.floor((wz + half) / cell);
                 if (cx < 0 || cz < 0 || cx >= n || cz >= n) continue;
-                const c = cls[cz * n + cx];
+                const own = cls[cz * n + cx], wo = near ? 0 : (cz - wz0) * ww + cx - wx0;
+                let c = own;
                 if (near ? c !== 1 : (!c || rnd(k * 7 + 6) * maxA >= amt[c])) continue;
+                // (a cell on the bunker's edge is part grass, part sand: no tuft on the sand)
+                if (toPx && (near || dShort[wo] < 2.5) && SM.typeAt(Math.floor((wx + half) * toPx), Math.floor((wz + half) * toPx)) === 'SAND') continue;
                 let lip = false, fill = near;
                 if (c === 4) {
                     // waste: the clumps in patches (the rough's patch noise on a coarser scale), a few on their own
                     const heart = Math.min(1, Math.max(0, (clusterNoise(wx * 0.45 + 31, wz * 0.45 - 17) - WASTE_PATCH) / 0.1));
                     if (rnd(k * 7 + 6) * maxA / Math.max(wasteA, 1e-6) >= WASTE_LONE / WASTE_DENSITY + heart) continue;
                 }
-                if (!near && sward && c === 1) {
+                // STRAY: a tuft of the taller grass beside it (the rough beside the deep rough; both beside the fescue)
+                const dNext = near || !sward ? null : c === 1 ? dTall : c === 2 ? dFes : null;
+                let stray = 0;
+                if (dNext && dNext[wo] * cell < STRAY_REACH) {
+                    stray = dFes && dFes[wo] * cell < STRAY_REACH ? 5 : 2;
+                    if (rnd(k * 7 + 6) * maxA >= amt[stray] * STRAY_SHARE * (1 - dNext[wo] * cell / STRAY_REACH)) stray = 0;   // (its own grass's amount: none where that is off)
+                }
+                if (stray === 5) c = 5;
+                if (!near && sward && c === 1 && !stray) {
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
                     const share = rnd(k * 7 + 6) * maxA / r;      // the same draw as above, in units of the rough's own amount
                     if (lipAt(cx, cz)) { if (share >= LIP_DENSITY) continue; lip = true; }
@@ -1273,12 +1327,13 @@
                         fill = share >= CLUSTER_DENSITY * heart;   // only the thin layer reaches here: the low fill
                     }
                 }
-                const scale = near ? 0.39 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : RS.height) : 1;
+                const up = near || !tall(c) ? 1 : c !== own ? (own === 1 ? RISE_FROM * 0.9 : 0.8) : RISE_FROM + (1 - RISE_FROM) * rise(dLow[wo] * cell - 0.6, RISE_TALL);
+                const scale = near ? 0.39 : stray === 2 ? 0.95 : sward && c === 1 ? (lip ? LIP_HEIGHT : fill ? FILL_HEIGHT : LIP_HEIGHT + (RS.height - LIP_HEIGHT) * rise(dShort[wo] * cell - 1.2, RISE_ROUGH)) : up;
                 const y = gh ? gh(wx, wz) : 0, h = heights[c] * scale * (0.8 + rnd(k * 7 + 2) * 0.45);
                 if (mtnRockAt(gh, wx, wz, y)) continue;   // the painted rock of a mountain (THE MOUNTAINS)
                 base.push(wx, y, wz);
                 nrm.push(gh ? (gh(wx + 0.5, wz) - y) * 2 : 0, gh ? (gh(wx, wz + 0.5) - y) * 2 : 0);
-                const cells = sward && c === 1 ? (lip || fill ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
+                const cells = stray === 2 ? STRAY_CELLS : sward && c === 1 ? (lip || fill || dShort[wo] * cell < 2.2 ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
