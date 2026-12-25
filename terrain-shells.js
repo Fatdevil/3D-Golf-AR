@@ -1312,7 +1312,10 @@
                 // STRAY: a tuft of the taller grass beside it (the rough beside the deep rough; both beside the fescue)
                 const dNext = near || !sward ? null : c === 1 ? dTall : c === 2 ? dFes : null;
                 let stray = 0;
-                if (dNext && dNext[wo] * cell < STRAY_REACH && rnd(k * 7 + 6) * maxA < amt[2] * STRAY_SHARE * (1 - dNext[wo] * cell / STRAY_REACH)) stray = dFes && dFes[wo] * cell < STRAY_REACH ? 5 : 2;
+                if (dNext && dNext[wo] * cell < STRAY_REACH) {
+                    stray = dFes && dFes[wo] * cell < STRAY_REACH ? 5 : 2;
+                    if (rnd(k * 7 + 6) * maxA >= amt[stray] * STRAY_SHARE * (1 - dNext[wo] * cell / STRAY_REACH)) stray = 0;   // (its own grass's amount: none where that is off)
+                }
                 if (stray === 5) c = 5;
                 if (!near && sward && c === 1 && !stray) {
                     // the rough in a sward: the row along its edge, the patches inside, nothing in the gaps
