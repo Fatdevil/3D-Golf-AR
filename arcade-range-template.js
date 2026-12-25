@@ -51,7 +51,9 @@
         first.tees.range = { x: L.tee.x, y: ty, z: L.tee.z, rot: L.tee.rot };
         first.teeMeshes.range = root.createRangeTeeObject(L.tee.x, ty, L.tee.z, L.tee.rot);
         // a green on each hole, as the green builder makes one (painted, shaped, its flag placed)
-        L.greens.forEach(function (g, i) {
+        // (none for Klosskrossen: its houses and its town stand where the greens would be, and need level ground)
+        const bricks = !!(root.MiniGameShell && root.MiniGameShell.GAME === 'bricks');
+        if (!bricks) L.greens.forEach(function (g, i) {
             const hole = holes[i];
             if (!hole) return;
             if (root.changeHoleTo) root.changeHoleTo(i);

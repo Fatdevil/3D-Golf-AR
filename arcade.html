@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=112"></script>
+<script src="i18n.js?v=113"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -4504,16 +4504,16 @@
 </script>
 <script src="arcade-aim.js?v=1"></script>
 <script src="arcade-shot-plan.js?v=1"></script>
-<script src="arcade-range-markers.js?v=4"></script>
+<script src="arcade-range-markers.js?v=5"></script>
 <script src="lm-shot-quality.js?v=2"></script>   <!-- what a launch-monitor shot really measured: refused, measured, estimated, missing -->
 <script src="lm-shot-review.js?v=3"></script>   <!-- a range shot before the bag: standard distances, mishit, misread, wrong club, the raw message -->
 <script src="arcade-bag.js?v=5"></script>
-<script src="shot-sync.js?v=3"></script>
+<script src="shot-sync.js?v=4"></script>
 <script src="combine-core.js?v=1"></script>   <!-- Golf Combine 9: targets, score, official rules (shared with the server) -->
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=7"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="minigame-shell.js?v=8"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
 <script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
 <script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
@@ -4525,10 +4525,10 @@
 <script src="breakable.js?v=4"></script>   <!-- things that fall to pieces when they are hit (breakables/*.glb) -->
 <script src="plane-core.js?v=3"></script>   <!-- Flygjakten: the rules -->
 <script src="plane-play.js?v=4"></script>   <!-- Flygjakten on the practice range (?game=plane) -->
-<script src="brick-core.js?v=3"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
-<script src="brick-sim.js?v=3"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
-<script src="brick-play.js?v=3"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
-<script src="arcade-range-template.js?v=1"></script>
+<script src="brick-core.js?v=6"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
+<script src="brick-sim.js?v=5"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
+<script src="brick-play.js?v=6"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
+<script src="arcade-range-template.js?v=2"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
 <script src="arcade-relief.js?v=4"></script>
 <script src="arcade-rules.js?v=5"></script>
@@ -6540,6 +6540,7 @@
             for (let x = 0; x < n; x++) cls[y * n + x] = GRASS_OF[SurfaceMap.typeAt(x * step + half, y * step + half)] || 0;
         }
         if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
+        if (window.BrickPlay && window.BrickPlay.clearClassMap) window.BrickPlay.clearClassMap(cls, n, TERRAIN_SIZE);   // nor through the streets of Klosskrossen's town
         window._terrainShells.setClassMap(cls, n);
 
         // Debug: the share of each class (only when asked for)
