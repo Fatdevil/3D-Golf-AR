@@ -67,10 +67,12 @@
         const a = rgb(own), b = rgb(P.look(PAL[type], own));
         return hexOf(rgb(c).map(function (v, i) { return v + b[i] - a[i]; }));
     }
-    // how far each shade is from the surface's own colour, 0-1 a channel: [[r, g, b] x 5] for the tufts' shader
+    // how far each shade is from the surface's own colour, 0-1 a channel: [[r, g, b] x 5] for the tufts (terrain-shells.js)
+    const stepsOf = new Map();
     function steps(cfg, type) {
-        const own = color(cfg, type, 0), a = own && rgb(own);
-        return [1, 2, 3, 4, 5].map(function (t) { return a ? rgb(color(cfg, type, t)).map(function (v, i) { return (v - a[i]) / 255; }) : [0, 0, 0]; });
+        const own = color(cfg, type, 0), a = own && rgb(own), id = type + own;
+        if (!stepsOf.has(id)) stepsOf.set(id, [1, 2, 3, 4, 5].map(function (t) { return a ? rgb(color(cfg, type, t)).map(function (v, i) { return (v - a[i]) / 255; }) : [0, 0, 0]; }));
+        return stepsOf.get(id);
     }
 
     const api = { NAMES: NAMES, has: function (type) { return !!PAL[type]; }, color: color, shown: shown, steps: steps, toLch: function (hex) { return toLch(rgb(hex)); } };

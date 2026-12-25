@@ -228,7 +228,7 @@ async function paint(browser, base, errors) {
           const c = sh._buildCardChunk(Math.floor((p[0] + 300) / 16) + q[0], Math.floor((p[1] + 300) / 16) + q[1], preset);
           if (!c.mesh) continue;
           const g = c.mesh.geometry.attributes;
-          for (let k = 0; k < c.count; k++) if (Math.hypot(g.iBase.array[k * 3] - p[0], g.iBase.array[k * 3 + 2] - p[1]) < 12) { n++; if (g.iTone.array[k] !== i || g.iClass.array[k] !== 1) wrong++; }
+          for (let k = 0; k < c.count; k++) if (Math.hypot(g.iBase.array[k * 3] - p[0], g.iBase.array[k * 3 + 2] - p[1]) < 12) { n++; const w = i ? S.steps(CURRENT_BIOME_CONFIG, 'DEEP ROUGH')[i - 1] : [0, 0, 0]; if (g.iClass.array[k] !== 1 || w.some(function (v, j) { return Math.abs(g.iTint.array[k * 3 + j] - v) > 0.001; })) wrong++; }
           sh.scene.remove(c.mesh); c.mesh.geometry.dispose();
         }
       });

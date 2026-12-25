@@ -40,7 +40,7 @@ check('an edge between a shade and the sand stays the same edge', far([px[4], px
 console.log('The tufts and the paint tool');
 const st = T.steps(B.GLOBAL, D), own = rgb(B.GLOBAL.fescueColor), shells = text('terrain-shells.js'), html = text('arcade.html'), i18n = text('i18n.js');
 check('the tufts\' step is the ground\'s', TONES.every(function (t) { return far(st[t - 1].map(function (v, i) { return v * 255 + own[i]; }), rgb(T.color(B.GLOBAL, D, t))) < 0.01; }));
-check('each tuft knows the shade at its root', /tones\.push\(toneAt\(wx, wz, c\)\)/.test(shells) && /setAttribute\('iTone'/.test(shells) && /base \+ uTones\[int\(iTone - 0\.5\)\]/.test(shells));
+check('each tuft has the shade at its root', /pushTint\(wx, wz, c\);/.test(shells) && /setAttribute\('iTint'/.test(shells) && /base = clamp\(base \+ iTint, 0\.0, 1\.0\);/.test(shells));
 check('loaded before what asks for it', html.indexOf('surface-tones.js') > 0 && html.indexOf('surface-tones.js') < html.indexOf('surface-look.js?'));
 check('every shade has a name in both languages', ['tone_standard', 'paint_tones'].concat(T.NAMES.slice(1).map(function (n) { return 'tone_' + n; })).every(function (k) { return i18n.split('"' + k + '"').length === 3; }));
 

@@ -173,7 +173,7 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 
 - **Färgerna** ligger i en egen fil, `surface-tones.js`, inte i `arcade-biomes.js`: de räknas fram ur säsongens färg så som den *visas* (färgplanen), så adminsidans paletter får också nyanser. Snö och måne har egna.
 - **Säsongsbytet** räknar varje nyans som en egen färg: fram och tillbaka ger exakt samma färg.
-- **Tuvorna** får nyansens nummer i stället för att läsa markens bild, så en kant mellan två nyanser blandas aldrig. Bara den fria färgen läses ur bilden, en gång per hörn. Utan texturer i vertex-steget behåller den palettens färg.
+- **Tuvorna** får nyansen som ett färgsteg när de placeras, ur nyansens nummer och inte ur markens bild, så en kant mellan två nyanser blandas aldrig. Bara den fria färgen läses ur kartan. Ett uppslag i grafikkortet för varje hörn provades först och gjorde tjockruffen 9 % långsammare.
 - **Kvar:** ruff och fescue. Fescuen kräver mer, eftersom tuvor och mark dras mot halmfärg efteråt.
 
 ## Tester
