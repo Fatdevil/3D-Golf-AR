@@ -262,5 +262,19 @@ console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-
   check('11: ingen anropar den funktion som aldrig fanns', !/getWaterHeightAt/.test(sb + html));
 }
 
+// ---- a new pond's level (WaterCore.newLevel): the table, or just under the ground on a hill
+{
+  const SEGS = 60, SIZE = 60, row = SEGS + 1, pos = new Float32Array(row * row * 3), wet = new Float32Array(row * row).fill(-99);
+  // flat at 0 to the west, a slope up from x = 0, 12 m high from x = 12
+  for (let z = 0; z < row; z++) for (let x = 0; x < row; x++) pos[(z * row + x) * 3 + 2] = Math.max(0, Math.min(12, x - 30));
+  const at = function (x, r, table) { return W.newLevel(wet, pos, SEGS, SIZE, x, 0, r, table); };
+  check('damm: på låg mark gäller nivån i panelen', at(-15, 5, -2).level === -2 && at(-15, 5, -2).own === false && at(2, 5, -2).level === -2);
+  check('damm: på en kulle en halv meter under toppen', at(20, 5, -2).level === 11.5 && at(20, 5, -2).own, at(20, 5, -2));
+  check('damm: i en sluttning under den lägsta marken i penseln, men aldrig under panelens nivå', at(8, 4, -2).level === 3.5 && at(5, 9, 0).level === 0, [at(8, 4, -2), at(5, 9, 0)]);
+  check('damm: en nivå över reglagets topp gäller som den är', at(20, 5, 8).level === 8);
+  for (let z = 25; z < 36; z++) for (let x = 50; x < 55; x++) { wet[z * row + x] = 11; pos[(z * row + x) * 3 + 2] = 9; }
+  check('damm: vatten på kullen som penseln rör vid får vara med, med sin nivå', at(17, 5, -2).level === 11, at(17, 5, -2));
+}
+
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\n✅ All water checks passed');
 process.exit(failed ? 1 : 0);

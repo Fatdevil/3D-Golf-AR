@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=112"></script>
+<script src="i18n.js?v=113"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -41,14 +41,14 @@
 <script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=4"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
-<script src="water-core.js?v=5"></script>
+<script src="water-core.js?v=6"></script>
 <script src="heightmap-codec.js?v=3"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
-<script src="arcade-flowers.js?v=1"></script>
+<script src="arcade-flowers.js?v=2"></script>
 <script src="terrain-shells.js?v=105"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
@@ -1187,6 +1187,10 @@
                 <div id="bank-feedback" role="status" style="color:#a7f3d0"></div>
             </div>
             <div id="bank-water-settings">
+            <div class="seg" role="group" style="margin-bottom:8px;">
+                <button type="button" id="water-draw" class="seg-btn is-active" aria-pressed="true" data-i18n="water_draw" onclick="setWaterErase(false)">Gräv vatten</button>
+                <button type="button" id="water-drain" class="seg-btn" aria-pressed="false" data-i18n="water_drain" onclick="setWaterErase(true)">Fyll igen</button>
+            </div>
             <div style="margin-bottom:6px;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; align-items:center; gap:5px;" title="Höjden på vattnet du ritar härnäst. Vatten som redan finns och marken ändras inte." data-i18n-title="tip_water_level">
                     <span data-i18n="tb_watertable">🌊 Vattennivå</span>
@@ -1195,7 +1199,7 @@
                 <input type="range" id="water-table-slider" min="-10" max="2" value="-2.0" step="0.5" oninput="window.waterTableLevel = parseFloat(this.value); document.getElementById('water-table-val').textContent = window.fmtM(parseFloat(this.value), 1);" style="width:100%; cursor:pointer; margin-top:3px;">
                 <div style="display:flex; justify-content:space-between; color:#475569; font-size:8px;"><span><span data-i18n="tb_deep">Djupt −10 m</span></span><span><span data-i18n="tb_surface">Yta +2 m</span></span></div>
                 <!-- the slider only sets the height of new water: it does not fill the ground by itself -->
-                <div style="color:#64748b; font-size:9px; margin-top:3px; line-height:1.3;" data-i18n="tb_watertable_hint">Höjden på vattnet du ritar härnäst. Ritar du i vatten som redan finns följer du dess nivå.</div>
+                <div style="color:#64748b; font-size:9px; margin-top:3px; line-height:1.3;" data-i18n="tb_watertable_hint">Höjden på vattnet du ritar härnäst. Ritar du i vatten som redan finns följer du dess nivå. På mark högre än 2,5 m lägger sig vattnet en halv meter under marken.</div>
             </div>
             <div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; margin-bottom:4px; display:block;"><span data-i18n="tb_watertype">Vattentyp</span></label>
@@ -5707,7 +5711,7 @@
     };
 
 </script>
-<script src="arcade-library.js?v=8"></script>
+<script src="arcade-library.js?v=9"></script>
 <script>
     
     window._cloudAssetsState = 'loading';   // 'loading' | 'ready' | 'error': the catalogue's empty state tells them apart
@@ -10930,9 +10934,10 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=35"></script>
+<script src="arcade-save.js?v=36"></script>
 <script src="builder-history.js?v=1"></script>
 <script src="builder-drafts.js?v=1"></script>
+<script src="builder-eraser.js?v=1"></script>
 <script>
 
 </script>
@@ -10941,7 +10946,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=62"></script>
+<script src="arcade-load.js?v=63"></script>
 <script>
     
     let isFlying = false;
@@ -13000,6 +13005,20 @@
             btn.title = isSv ? "Aktivt läge: Sänk mark (Klicka för att växla till Höj)" : "Active mode: Lower ground (Click to switch to Raise)";
         }
     };
+    // The direction a stroke has without Shift or the right button. Höj / Sänk belongs to the tools that show the button; it followed along to
+    // the water, where Sänk drains (no water came, and nothing said why), to Kupering and to the flowers, where it erases. Water has its own
+    // choice, so it can be drained without a right button
+    window.waterErase = false;
+    window.brushBaseDir = function() {
+        if (bankActive()) return 1;
+        if (currentTool === 'WATER') return window.waterErase ? -1 : 1;
+        return (currentTool === 'SCULPT' || currentTool === 'RIDGE') && window.ipadSculptDir === -1 ? -1 : 1;
+    };
+    window.setWaterErase = function(erase) {
+        window.waterErase = !!erase;
+        window.segPress(document.getElementById('water-draw'), !erase);
+        window.segPress(document.getElementById('water-drain'), !!erase);
+    };
     window.toggleIpadSculpt = function() {
         window.ipadSculptDir = window.ipadSculptDir === 1 ? -1 : 1;
         window.updateSculptDirBtn();
@@ -13060,6 +13079,11 @@
         return new THREE.ShapeGeometry(shape);
     }
 
+    // How far a point (dx, dz) is from the middle of the brush, in the brush's own shape: what every brush tool measures with, so it works on
+    // the area its cursor shows
+    window.brushDist = function(dx, dz) {
+        return currentBrushShape === 'SQUARE' ? Math.max(Math.abs(dx), Math.abs(dz)) : Math.sqrt(dx * dx + dz * dz);
+    };
     window.setBrushShape = function(shape) {
         currentBrushShape = shape;
         window.segPress(document.getElementById('brush-shape-round'), shape === 'ROUND');
@@ -13113,7 +13137,7 @@
     // the direction the next stroke takes: the running one, else Shift / right button / the panel's raise-lower switch
     function brushDir() {
         if (isSculpting) return sculptDirection;
-        let base = !bankActive() && window.ipadSculptDir === -1 ? -1 : 1;
+        let base = window.brushBaseDir();
         return window._shiftHeld ? -base : base;
     }
 
@@ -13842,7 +13866,7 @@
         if(key === moveDir) moveDir = null;
     });
     
-    let waterLevelTarget = 0;
+    let waterLevelTarget = 0, waterOnHill = false;   // on a hill the water never runs out over the slope: ground that was below its surface is left alone
     // === TEST MODE: Double-click to place ball ===
     renderer.domElement.addEventListener('dblclick', e => {
         if (appMode !== 'TEST' || isFlying || playState !== 'ROUND_IDLE') return;
@@ -13939,89 +13963,9 @@
         
         if(currentTool === 'INSPECT' || currentTool === 'ENV') return;
         
-        // === ERASER TOOL ===
+        // === ERASER TOOL === (builder-eraser.js: exactly what is pointed at, one undo step)
         if (currentTool === 'ERASER' && e.button === 0) {
-            const beforeErase = captureEditorState();   // becomes an undo step only if the click erases something
-            
-            // 1. Try removing a nature object (prop) via precise raycast first
-            raycaster.setFromCamera(mouse, camera);
-            if (window._propMeshes && window._propMeshes.length > 0) {
-                let propIntersects = raycaster.intersectObjects(window._propMeshes);
-                if (propIntersects.length > 0 && propIntersects[0].instanceId !== undefined) {
-                    let hitMesh = propIntersects[0].object;
-                    let iid = propIntersects[0].instanceId;
-                    let globalIdx = window.getGlobalPropIndex(hitMesh.propType, iid, hitMesh);
-                    if (globalIdx >= 0) {
-                        saveUndoState(false, beforeErase);
-                        let removedType = window.placedTrees[globalIdx].type;
-                        window.placedTrees.splice(globalIdx, 1);
-                        if (window.selectedPropIndex !== null) {
-                            if (globalIdx === window.selectedPropIndex) window.deselectProp();
-                            else if (globalIdx < window.selectedPropIndex) window.selectedPropIndex--;
-                        }
-                        rebuildInstancePool(removedType);
-                        saveLevel();
-                        return;
-                    }
-                }
-            }
-            
-            // 1.5 Try removing a nature object via distance fallback (if clicked ground near it)
-            if (lastHitPoint) {
-                let closest = null; let minDist = 10;
-                for (let i = 0; i < window.placedTrees.length; i++) {
-                    let t = window.placedTrees[i];
-                    let d = Math.sqrt((t.x - lastHitPoint.x)**2 + (t.z - lastHitPoint.z)**2);
-                    if (d < minDist) { minDist = d; closest = i; }
-                }
-                if (closest !== null) {
-                    saveUndoState(false, beforeErase);
-                    let removedType = window.placedTrees[closest].type;
-                    window.placedTrees.splice(closest, 1);
-                    if (window.selectedPropIndex !== null) {
-                        if (closest === window.selectedPropIndex) window.deselectProp();
-                        else if (closest < window.selectedPropIndex) window.selectedPropIndex--;
-                    }
-                    rebuildInstancePool(removedType);
-                    saveLevel();
-                    return;
-                }
-            }
-            
-            // 2. Try removing an envObject or block (single raycast)
-            let hit = getIntersect();
-            if(hit) {
-                let envObjs = courseHoles[currentHoleIndex].envObjects;
-                if(envObjs && envObjs.length > 0) {
-                    for(let i = envObjs.length - 1; i >= 0; i--) {
-                        if(envObjs[i].mesh === hit.object || (envObjs[i].mesh.children && envObjs[i].mesh.children.includes(hit.object))) {
-                            saveUndoState(false, beforeErase);
-                            scene.remove(envObjs[i].mesh);
-                            if(envObjs[i].mesh.geometry) envObjs[i].mesh.geometry.dispose();
-                            if(envObjs[i].mesh.material && !envObjs[i].mesh.userData.road) envObjs[i].mesh.material.dispose();   // the roads share theirs
-                            if(envObjs[i].mesh.children) {
-                                envObjs[i].mesh.children.forEach(c => {
-                                    if(c.geometry) c.geometry.dispose();
-                                    if(c.material) c.material.dispose();
-                                });
-                            }
-                            envObjs.splice(i, 1);
-                            if (window.Roads) window.Roads.changed();
-                            saveLevel();
-                            return;
-                        }
-                    }
-                }
-                // 3. Try removing a block (prevent deleting horizon plane)
-                if (hit.object !== plane && hit.object !== window.surroundPlane) {
-                    saveUndoState(false, beforeErase);
-                    scene.remove(hit.object);
-                    let idx = targets.findIndex(t => t.mesh === hit.object);
-                    if (idx !== -1) targets.splice(idx, 1);
-                    saveLevel();
-                    return;
-                }
-            }
+            window.BuilderEraser.erase(raycaster, e.pointerType === 'touch');
             return;
         }
 
@@ -14070,10 +14014,10 @@
                     }
                 }
                 
-                for (let i = 0; i < window.placedTrees.length; i++) {
+                // an object pointed at is coloured alone; on the ground the brush colours what stands in it
+                for (let i = 0; directTargetIdx === null && i < window.placedTrees.length; i++) {
                     let t = window.placedTrees[i];
-                    let d = Math.sqrt((t.x - hitPoint.x)**2 + (t.z - hitPoint.z)**2);
-                    if (d < rad) {
+                    if (window.brushDist(t.x - hitPoint.x, t.z - hitPoint.z) < rad) {
                         if (t.color !== col || t.trunkColor !== tCol) {
                             t.color = col;
                             t.trunkColor = tCol;
@@ -14263,8 +14207,10 @@
                 }
                 // Moving Flag Mode
                 if(window._smartBuilderType === 'GREEN' && window._movingFlagMode) {
-                    window._movingFlagMode = false;
                     let hole = courseHoles[currentHoleIndex];
+                    // off the green, or on its very edge: the message says so, and the next click tries again
+                    if (hole && hole.greenData && window.GreenPinZones && !window.GreenPinZones.allowCup(hole, lastHitPoint.x, lastHitPoint.z)) { controls.enabled = false; return; }
+                    window._movingFlagMode = false;
                     if(hole && hole.greenData) {
                         let surf = window.localGetTerrainAt(lastHitPoint.x, -lastHitPoint.z);
                         let cy = surf ? surf.z : 0;
@@ -14476,7 +14422,7 @@
             
             isSculpting = true;
             controls.enabled = false; 
-            let baseDir = !bankActive() && window.ipadSculptDir === -1 ? -1 : 1;
+            let baseDir = window.brushBaseDir();
             let invert = (e.button === 2 || e.shiftKey);
             sculptDirection = invert ? -baseDir : baseDir;
             
@@ -14535,11 +14481,15 @@
                 
                 let existingWater = window.waterData ? window.waterData[idx] : -99;
                 
-                if (existingWater > -90) {
-                    waterLevelTarget = existingWater; 
+                const table = (window.waterTableLevel != null) ? window.waterTableLevel : -0.5, groundPos = planeGeo.attributes.position.array, groundH = groundPos[idx * 3 + 2];
+                // in water: that water's height (also where ground was laid over it, unless it was built up into a hill)
+                if (existingWater > -90 && (WaterCore.isUnder(groundH, existingWater) || groundH - 0.5 <= Math.max(WaterCore.SLIDER_TOP, existingWater))) {
+                    waterLevelTarget = existingWater;
+                    waterOnHill = existingWater > Math.max(table, 0) + 0.01;
                 } else {
-                    // Use global water table level (from slider, default -0.5m)
-                    waterLevelTarget = (window.waterTableLevel != null) ? window.waterTableLevel : -0.5;
+                    // the height set with the slider, or on high ground just under the ground: a tarn on a hill
+                    const lv = WaterCore.newLevel(window.waterData, groundPos, TERRAIN_SEGS, TERRAIN_SIZE, lastHitPoint.x, lastHitPoint.z, currentBrushSize, table);
+                    waterLevelTarget = lv.level; waterOnHill = lv.own;
                 }
             }
 
@@ -15139,6 +15089,7 @@
         let prevTool = currentTool;
         // a drawing that is not built yet is put aside with its own tool, and comes back when that tool is opened again (builder-drafts.js)
         if (prevTool !== toolName && window.ToolDrafts) window.ToolDrafts.putAside(prevTool);
+        if (window.BuilderEraser) window.BuilderEraser.clear();   // its red mark
         if (toolName !== 'FLATTEN') window._flattenLockY = null;   // an Alt-click height belongs to that one use of Platta till
 
         // Reset active sculpting state to prevent phantom painting/sculpting
@@ -15412,7 +15363,7 @@
                 'Tap: <b>Place a line</b> (1st = start, 2nd = end) up to 20<br>Remove: <b>UNDO LAST or CLEAR ALL in the box above</b>')
             : H('Klick: <b>Placera linje</b> (1:a = start, 2:a = slut) högst 20<br>Högerklick: <b>Avbryt / ta bort närmaste</b>',
                 'Click: <b>Place a line</b> (1st = start, 2nd = end) up to 20<br>Right click: <b>Cancel / remove the nearest</b>');
-        else if (toolName === 'ERASER') hintHtml = tap + ': <b>' + H('Ta bort ett objekt', 'Remove an object') + '</b> ' + H('(träd, stenar, block)', '(trees, rocks, blocks)') + H(' · Esc: tillbaka', ' · Esc: back');
+        else if (toolName === 'ERASER') hintHtml = tap + ': <b>' + H('Ta bort ett objekt', 'Remove an object') + '</b> ' + H('(träd, staket, vägar, block)', '(trees, fences, roads, blocks)') + H(' · Esc: tillbaka', ' · Esc: back');
         else if (toolName === 'COLORIZE') hintHtml = (touchUI ? H('Tryck/dra', 'Tap/drag') : H('Vänsterklick/dra', 'Left click/drag')) + ': <b>' + H('Färga objektet med vald färg', 'Paint the object with the chosen colour') + '</b>';
         else if (toolName === 'HOLE') hintHtml = window._isRangeMode
             ? tap + ': <b>' + H('Placera Range Tee', 'Place the Range Tee') + '</b> ' + H('(torr mark, den har egen matta)', '(any dry ground, it brings its own mat)') + ' · ' + H('Håll och dra', 'Hold and drag') + ': <b>' + H('vrid den', 'turn it') + '</b>'
@@ -15824,6 +15775,14 @@
         }
 
 
+        if (currentTool === 'ERASER') {
+            ghostBlock.visible = ghostTree.visible = sculptBrushCursor.visible = false;
+            if (event.pointerType === 'touch') return;   // a finger has no hover
+            raycaster.setFromCamera(mouse, camera);
+            window.BuilderEraser.hover(raycaster);   // what a click would take, in red
+            return;
+        }
+
         if (currentTool === 'BLOCK') {
             sculptBrushCursor.visible = false;
             let hit = getIntersect();
@@ -15983,11 +15942,10 @@
                         }
                     }
                     
-                    // Brush-area painting
-                    for (let i = 0; i < window.placedTrees.length; i++) {
+                    // Brush-area painting (not while an object is pointed at: that one alone)
+                    for (let i = 0; !propHovered && i < window.placedTrees.length; i++) {
                         let t = window.placedTrees[i];
-                        let d = Math.sqrt((t.x - lastHitPoint.x)**2 + (t.z - lastHitPoint.z)**2);
-                        if (d < rad) {
+                        if (window.brushDist(t.x - lastHitPoint.x, t.z - lastHitPoint.z) < rad) {
                             if (t.color !== col || t.trunkColor !== tCol) {
                                 t.color = col;
                                 t.trunkColor = tCol;
@@ -16116,9 +16074,10 @@
             } else if (currentHoleAction === 'FLAG') {
                 // Flag can only be placed on GREEN surface
                 if (surfType !== 'GREEN') {
-                    showBuildToast('🚩 Flag can only be placed on the GREEN!', '#ef4444');
+                    showBuildToast((window.getGolfLanguage && window.getGolfLanguage() === 'en') ? '⛳ The flag has to stand on the green' : '⛳ Flaggan måste stå på greenen', '#ef4444');
                     return;
                 }
+                if (window.GreenPinZones && !window.GreenPinZones.allowCup(hole, lastHitPoint.x, lastHitPoint.z)) return;
                 if (hole.flagMesh) {
                     // Remove from wave animation tracking
                     let clothIdx = window._allFlagCloths.indexOf(hole.flagMesh.getObjectByName('flagCloth'));
@@ -16243,7 +16202,7 @@
     // Scroll near a placed nature object to rotate it by 15° per scroll step
     renderer.domElement.addEventListener('wheel', function(e) {
         if (appMode !== 'BUILD') return;
-        if (currentTool !== 'PROPS' && currentTool !== 'ERASER' && currentTool !== 'COLORIZE') return;
+        if (currentTool !== 'PROPS' && currentTool !== 'COLORIZE') return;   // (with the eraser the wheel only zooms: it turned the nearest tree)
         if (!lastHitPoint) return;
         let closest = null;
         let minDist = 15;
@@ -16881,7 +16840,7 @@
             const fv = (sculptDirection === -1 || FP.erase) ? 0 : FP.kind;
             const steps = Math.max(1, Math.ceil(Math.hypot(fb.x - fa.x, fb.z - fa.z) / Math.max(0.3, fr * 0.4)));
             let ch = false;
-            for (let k = 1; k <= steps; k++) { const t = k / steps; if (FP.paint(fa.x + (fb.x - fa.x) * t, fa.z + (fb.z - fa.z) * t, fr, fv)) ch = true; }
+            for (let k = 1; k <= steps; k++) { const t = k / steps; if (FP.paint(fa.x + (fb.x - fa.x) * t, fa.z + (fb.z - fa.z) * t, fr, fv, currentBrushShape === 'SQUARE')) ch = true; }
             previousFrameHitPoint = lastHitPoint.clone();
             if (ch) { strokeHasModified = true; if (typeof window.syncFlowerBrushUI === 'function') window.syncFlowerBrushUI(); }
             return;
@@ -16973,7 +16932,7 @@
                     let projX = A.x + t * (B.x - A.x);
                     let projZ = A.z + t * (B.z - A.z);
                     
-                    let dist = Math.sqrt((wX - projX)*(wX - projX) + (wZ - projZ)*(wZ - projZ));
+                    let dist = window.brushDist(wX - projX, wZ - projZ);
                     
                     if (dist < R) {
                         let targetY = A.y + t * (B.y - A.y);
@@ -17146,13 +17105,13 @@
             let dist = 0;
             if (l2 === 0) {
                 let ddx = Math.abs(vx - p1.x), ddz = Math.abs(vz - p1.z);
-                dist = currentBrushShape === 'SQUARE' ? Math.max(ddx, ddz) : Math.sqrt(ddx*ddx + ddz*ddz);
+                dist = window.brushDist(ddx, ddz);
             } else {
                 let t = Math.max(0, Math.min(1, ((vx - p1.x) * (p2.x - p1.x) + (vz - p1.z) * (p2.z - p1.z)) / l2));
                 let projX = p1.x + t * (p2.x - p1.x);
                 let projZ = p1.z + t * (p2.z - p1.z);
                 let ddx = Math.abs(vx - projX), ddz = Math.abs(vz - projZ);
-                dist = currentBrushShape === 'SQUARE' ? Math.max(ddx, ddz) : Math.sqrt(ddx*ddx + ddz*ddz);
+                dist = window.brushDist(ddx, ddz);
             }
             
             // The new water's height under the brush, and up to 12 m outside it where the pond runs out over ground that is already lower
@@ -17162,6 +17121,10 @@
             if (currentTool === 'WATER' && wPosArray && sculptDirection === 1) {
                 const h = positions[i*3 + 2], same = function (k) { return Math.abs(wPosArray[k] - waterLevelTarget) < 0.01 && positions[k*3 + 2] < waterLevelTarget; };
                 otherPond = WaterCore.isUnder(h, wPosArray[i]) && Math.abs(wPosArray[i] - waterLevelTarget) >= 0.01;
+                if (waterOnHill && !otherPond) {
+                    const was = window._strokePreHeights ? window._strokePreHeights[i*3 + 2] : h;
+                    if (was < waterLevelTarget && !WaterCore.isUnder(was, wPosArray[i])) otherPond = true;
+                }
                 if (!otherPond && (dist < radius || (dist < radius + 12 && h < waterLevelTarget && ((gx > 0 && same(i - 1)) || (gx < TERRAIN_SEGS && same(i + 1)) ||
                     (gz > 0 && same(i - _smoothStride)) || (gz < TERRAIN_SEGS && same(i + _smoothStride)))))) {
                     wPosArray[i] = waterLevelTarget;
@@ -20161,12 +20124,12 @@ window.triggerExplosion = function(x, y, z) {
 <script src="studio-long-press.js?v=1"></script>
 <script src="green-studio.js?v=41"></script>
 <script src="green-testputt.js?v=2"></script>
-<script src="green-pin-zones.js?v=1"></script>
+<script src="green-pin-zones.js?v=2"></script>
 <script src="builder-test-hole.js?v=3"></script>
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=95"></script>
+<script src="smart-builder.js?v=96"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->

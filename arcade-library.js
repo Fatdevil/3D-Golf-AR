@@ -138,6 +138,25 @@
         return b;
     };
 
+    // The defaults saved on this course ("Spara som standard" in the object's panel), kept with it (theme_data.propDefaults): what a newly
+    // placed object of a kind starts as. The variants of a tree (A, B, C: variantOf) are one kind.
+    window.PropDefaults = (function () {
+        let kept = {};
+        const kind = function (type) { const reg = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type]; return (reg && reg.variantOf) || type; };
+        const num = function (v, lo, hi, d) { return typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+        const clean = function (p) { return { scale: num(p.scale, 0.05, 20, 1), yOffset: num(p.yOffset, -100, 100, 0), brightness: num(p.brightness, 0, 5, 1) }; };
+        return {
+            get: function (type) { const k = kind(type); return Object.prototype.hasOwnProperty.call(kept, k) ? kept[k] : null; },
+            set: function (type, prop) { kept[kind(type)] = clean(prop); },
+            toSave: function () { return Object.keys(kept).length ? JSON.parse(JSON.stringify(kept)) : undefined; },
+            /** The course's own, when it is opened: a course without any gets none from the one before */
+            load: function (theme) {
+                const src = theme && theme.propDefaults; kept = {};
+                if (src && typeof src === 'object') Object.keys(src).slice(0, 500).forEach(function (k) { if (src[k] && typeof src[k] === 'object') kept[k] = clean(src[k]); });
+            }
+        };
+    })();
+
     // How bright a newly placed prop is (a multiplier, 1 = as the model is). A default saved from the edit panel (placeBrightness) wins.
     // A cloud asset's `brightness` is the admin page's "Brightness Boost" (-0.5 to 1, default 0.1), not a multiplier: used as one it made
     // every new tree nearly black. A built-in's (0 or 0.15) is the same boost on its material (loadAsset): used as a multiplier it drew the
@@ -146,6 +165,8 @@
     window.placeBrightnessOf = function (type) {
         const reg = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
         if (!reg) return 1.0;
+        const own = window.PropDefaults.get(type);
+        if (own) return own.brightness;
         if (reg.placeBrightness !== undefined) return reg.placeBrightness;
         if (!reg.isCloud && reg.brightness !== undefined && reg.brightness > 0.15) return reg.brightness;
         return 1.0;
@@ -170,6 +191,8 @@
         if (chosen === window.currentNatureType && window._polyPlaceScale) {
             baseScale = window._polyPlaceScale;
         }
+        const own = window.PropDefaults.get(finalType);
+        if (own) baseScale *= own.scale;
         
         let scale = baseScale;
         let rot = 0;
@@ -180,7 +203,7 @@
         }
         
         let reg = window.ASSET_REGISTRY[finalType];
-        let yOff = reg && reg.yOffset !== undefined ? reg.yOffset : 0.0;
+        let yOff = own ? own.yOffset : (reg && reg.yOffset !== undefined ? reg.yOffset : 0.0);
         let bright = window.placeBrightnessOf(finalType);
         
         return { type: finalType, scale: scale, rot: rot, yOffset: yOff, brightness: bright };
@@ -477,95 +500,15 @@
         window.deselectProp();
     };
 
-    window.savePropAsDefault = async function() {
-        if (window.selectedPropIndex === null) return;
-        const prop = window.placedTrees[window.selectedPropIndex];
+    // "Spara som standard": new objects of the marked one's kind get its size, height and brightness. Only new ones: what stands on the course
+    // is not touched. It used to rescale the model itself and divide the scale of every placed one by the same; the model is loaded at its own
+    // size again after a reload, and every tree of the kind had shrunk.
+    window.savePropAsDefault = function() {
+        const prop = window.selectedPropIndex === null ? null : window.placedTrees[window.selectedPropIndex];
         if (!prop) return;
-        
-        let type = prop.type;
-        if (window.ASSET_REGISTRY[type]) {
-            let currentScale = prop.scale || 1.0;
-            let currentYOff = prop.yOffset || 0.0;
-            let currentBright = prop.brightness !== undefined ? prop.brightness : 1.0;
-            
-            // Save defaults for new props in registry
-            window.ASSET_REGISTRY[type].yOffset = currentYOff;
-            window.ASSET_REGISTRY[type].brightness = currentBright;
-            window.ASSET_REGISTRY[type].placeBrightness = currentBright;   // what getPlacementParams hands to the next prop of this type
-            
-            const oldTargetHeight = window.ASSET_REGISTRY[type].targetHeight || (type.startsWith('POLY_') ? 4.0 : 10.0);
-            const newTargetHeight = oldTargetHeight * currentScale;
-            window.ASSET_REGISTRY[type].targetHeight = newTargetHeight;
-            
-            // Scale physics dimensions proportionally
-            if (window.ASSET_REGISTRY[type].physics) {
-                let phys = window.ASSET_REGISTRY[type].physics;
-                if (phys.type === 'profile' && window.HitboxFit) {
-                    window.ASSET_REGISTRY[type].physics = window.HitboxFit.scale(phys, currentScale);   // a fitted profile: every length follows the scale
-                } else {
-                    if (phys.radius !== undefined) phys.radius *= currentScale;
-                    if (phys.trunkRadius !== undefined) phys.trunkRadius *= currentScale;
-                    if (phys.canopyRadius !== undefined) phys.canopyRadius *= currentScale;
-                    if (phys.height !== undefined) phys.height *= currentScale;
-                }
-            }
-
-            // Save back to active user preset in database
-            if (window._activePresetId && window._activePresetId !== '_backpack') {
-                const preset = (window._userPresets || []).find(p => p.id === window._activePresetId);
-                if (preset && preset.assets) {
-                    const assetData = preset.assets.find(a => a.key === type);
-                    if (assetData) {
-                        assetData.targetHeight = newTargetHeight;
-                        assetData.yOffset = currentYOff;
-                        assetData.brightness = currentBright;
-                        assetData.physics = JSON.parse(JSON.stringify(window.ASSET_REGISTRY[type].physics));
-                        
-                        try {
-                            await ArcadeAPI.saveAssetPreset({ id: preset.id, name: preset.name, assets: preset.assets });
-                            loadPresetDropdowns();
-                        } catch (e) {
-                            console.error('Failed to save updated preset settings:', e);
-                        }
-                    }
-                }
-            }
-            
-            if (window.customModels[type] && currentScale !== 1.0) {
-                // Physically scale the base model
-                window.customModels[type].scale.multiplyScalar(currentScale);
-                if (window.customModels[type].userData && window.customModels[type].userData.bakedYOffset) {
-                    window.customModels[type].userData.bakedYOffset *= currentScale;   // the baked offset is part of the model now scaled
-                }
-                window.customModels[type].updateMatrixWorld(true);
-                
-                // Adjust all existing props to maintain their physical size
-                window.placedTrees.forEach(t => {
-                    if (t.type === type) {
-                        t.scale = (t.scale || 1.0) / currentScale;
-                    }
-                });
-                
-                // Destroy old pool to force geometry rebuild
-                if (typeof destroyInstancePool === 'function') {
-                    destroyInstancePool(type);
-                }
-            }
-            
-            prop.scale = 1.0;
-            prop.yOffset = currentYOff;
-            prop.brightness = currentBright;
-            
-            rebuildInstancePool(type);
-            saveLevel(); // Persist the adjusted scales in the level JSON!
-            
-            document.getElementById('edit-prop-scale').value = 1.0;
-            document.getElementById('edit-prop-scale-val').textContent = '1.0x';
-            window.updateSelectedProp();
-            
-            if (window.showBuildToast) {
-                window.showBuildToast('💾 Default settings updated!', '#10b981');
-            }
-        }
+        window.PropDefaults.set(prop.type, prop);
+        if (window.scheduleCourseSave) window.scheduleCourseSave();
+        const sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en'), size = (Math.round((prop.scale || 1) * 10) / 10).toFixed(1);
+        if (window.showBuildToast) window.showBuildToast(sv ? '💾 Standard sparad: nya objekt av den här sorten blir ' + size.replace('.', ',') + '× stora' : '💾 Default saved: new objects of this kind are ' + size + '× in size', '#10b981');
     };
     // === END POLY.PIZZA ===

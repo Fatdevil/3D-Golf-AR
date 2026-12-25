@@ -21,6 +21,29 @@
     // the ground at height `ground` is under water with the surface `level` (null / -99: no water)
     function isUnder(ground, level) { return hasWater(level) && ground < level + MARGIN; }
 
+    // The surface of a pond that is begun at (x, z) on dry ground with a brush of `radius` m: `table`, the height set in the panel. Begun on
+    // ground higher than the slider can reach (SLIDER_TOP), it lies half a metre under the lowest dry ground in the brush instead: dug down to
+    // a table far below, a hill became a pit with water on its bottom. Water up there that the brush touches is joined at its own height.
+    // Returns { level, own } (own: not the table)
+    const SLIDER_TOP = 2, UNDER_GROUND = 0.5;
+    function newLevel(water, pos, segs, size, x, z, radius, table) {
+        const half = size / 2, step = size / segs, row = segs + 1;
+        const g = function (v) { return Math.max(0, Math.min(segs, v)); };
+        const here = pos[(g(Math.round((z + half) / step)) * row + g(Math.round((x + half) / step))) * 3 + 2];
+        if (table > SLIDER_TOP || !(here - UNDER_GROUND > SLIDER_TOP)) return { level: table, own: false };
+        let low = here, near = Infinity, joined = null;
+        for (let iz = g(Math.ceil((z - radius + half) / step)); iz <= g(Math.floor((z + radius + half) / step)); iz++) {
+            for (let ix = g(Math.ceil((x - radius + half) / step)); ix <= g(Math.floor((x + radius + half) / step)); ix++) {
+                const d = Math.hypot(ix * step - half - x, iz * step - half - z), i = iz * row + ix, h = pos[i * 3 + 2];
+                if (d > radius) continue;
+                if (water && isUnder(h, water[i])) { if (d < near) { near = d; joined = water[i]; } }
+                else if (h < low) low = h;
+            }
+        }
+        if (joined !== null && joined > table && joined <= low) return { level: joined, own: true };
+        return { level: Math.max(table, low - UNDER_GROUND), own: true };
+    }
+
     // The wetness at a world position (x, z: scene coordinates, the plate centred on 0): the wet flags of the four surrounding grid points
     // interpolated, and the surface there (the wet corners' levels, weighted the same way; null when no corner is wet).
     // wetAt(i): grid point i is wet; levelOf(i): its surface.
@@ -297,7 +320,7 @@
         return true;
     }
 
-    const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
+    const api = { newLevel: newLevel, SLIDER_TOP: SLIDER_TOP, NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
                   resample: resample, meshLevels: meshLevels, drainTargets: drainTargets, cellsOf: cellsOf, paintedOnly: paintedOnly,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
                   waveDamp: waveDamp, distanceToWet: distanceToWet, wetBounds: wetBounds, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreField: shoreField,
