@@ -83,7 +83,7 @@
     // how far each shade is from the surface's own colour, 0-1 a channel: [[r, g, b] x 5] for the tufts (terrain-shells.js)
     const stepsOf = new Map();
     function steps(cfg, type) {
-        const own = color(cfg, type, 0), a = own && rgb(own), id = type + own;
+        const own = color(cfg, type, 0), a = own && rgb(own), id = type + own + (cfg && cfg.roughColor);   // (the rough decides if it is dust, see color)
         if (!stepsOf.has(id)) stepsOf.set(id, [1, 2, 3, 4, 5].map(function (t) { return a ? rgb(color(cfg, type, t)).map(function (v, i) { return (v - a[i]) / 255; }) : [0, 0, 0]; }));
         return stepsOf.get(id);
     }

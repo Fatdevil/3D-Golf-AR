@@ -56,6 +56,11 @@ check('a soft edge between two shades is the same soft edge in the new season (i
 console.log('The tufts and the paint tool');
 const st = T.steps(B.GLOBAL, D), own = rgb(B.GLOBAL.fescueColor), shells = text('terrain-shells.js'), html = text('arcade.html'), i18n = text('i18n.js');
 check('the tufts\' step is the ground\'s', TONES.every(function (t) { return far(st[t - 1].map(function (v, i) { return v * 255 + own[i]; }), rgb(T.color(B.GLOBAL, D, t))) < 0.01; }));
+const twin = [{ roughColor: '#4c7d32', linksColor: '#a8984e' }, { roughColor: '#334155', linksColor: '#a8984e' }];
+check('two palettes with the same fescue but another rough have their own steps, as the ground has', twin.every(function (c) {
+  const o = rgb(c.linksColor), s = T.steps(c, 'FESCUE');
+  return TONES.every(function (t) { return far(rgb(T.color(c, 'FESCUE', t)), o.map(function (v, i) { return v + s[t - 1][i] * 255; })) < 0.01; });
+}) && T.color(twin[0], 'FESCUE', 1) !== T.color(twin[1], 'FESCUE', 1));
 check('each tuft has the shade at its root', /pushTint\(wx, wz, c\);/.test(shells) && /setAttribute\('iTint'/.test(shells) && /base = clamp\(base \+ iTint, 0\.0, 1\.0\);/.test(shells));
 check('the fescue\'s straw takes the shade, on the ground and in the tufts (its gold hid it)', /vec3 fesStep = gc - uGdCols\[8\];/.test(html) && /vFesStraw = clamp\(uFesLinks\.rgb \+ iTint \* isFes, 0\.0, 1\.0\);/.test(shells)
   && shells.split('uFesLinks.rgb').length === 3 && !/uFesLinks\.rgb \* /.test(html));
