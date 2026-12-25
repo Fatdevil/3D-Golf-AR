@@ -187,7 +187,7 @@
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
             float lay = gpNoise(q * 0.045 + 7.0), much = mix(0.25, 1.0, smoothstep(0.32, 0.62, lay));   // much: combed here, nearly smooth there (alike everywhere they read as a ploughed field)
             q.y += 14.0 * (lay - 0.5);
-            float broad = gpNoise(q * vec2(0.045, 0.17) + 19.0), field = (broad - 0.5) * 0.75;
+            float broad = gpNoise(q * vec2(0.045, 0.17) + 19.0), field = (broad - 0.5) * mix(0.55, 0.75, fine);
             float tuss = 0.0;   // the tussocks' own shade between the streaks: it tells grass from bare sand further out than the tufts reach
             if (fine > 0.01) {
                 field += (gpNoise(q * vec2(0.11, 0.7) + 5.0) - 0.5) * 0.6 * fine;
