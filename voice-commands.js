@@ -163,7 +163,7 @@
             case 'tool':
                 if (typeof root.setTool !== 'function' && typeof setTool !== 'function') return false;
                 (root.setTool || setTool)(cmd.value); toast('🎙️ ' + names[cmd.value]); return true;
-            case 'undo': if (typeof root.performUndo === 'function') { root.performUndo(); toast('🎙️ ' + tx('undo')); return true; } return false;
+            case 'undo': if (typeof root.performUndo === 'function') { (root.undoLastAction || root.performUndo)(); toast('🎙️ ' + tx('undo')); return true; } return false;
             case 'redo': if (typeof root.performRedo === 'function') { root.performRedo(); toast('🎙️ ' + tx('redo')); return true; } return false;
             case 'hole':
                 if (typeof root.changeHole !== 'function') return false;

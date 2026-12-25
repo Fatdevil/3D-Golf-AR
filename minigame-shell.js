@@ -188,6 +188,7 @@
             '#mg-card h2 { margin: 0 0 6px; font-size: 30px; font-weight: 900; }',
             '#mg-card p { margin: 0 0 16px; color: #94a3b8; font-size: 15px; line-height: 1.4; }',
             '#mg-card .mg-row { display: flex; gap: 8px; margin-bottom: 10px; }',
+            '#mg-card .mg-picks { flex-wrap: wrap; } #mg-card .mg-picks button { flex: 1 1 28%; }',
             '#mg-card .mg-lbl { text-align: left; font-weight: 800; font-size: 13px; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .5px; }',
             '#mg-card button { flex: 1; min-height: 52px; border: 2px solid #334155; border-radius: 14px; background: #1e293b; color: #e2e8f0; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }',
             '#mg-card input { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; border: 2px solid #334155; border-radius: 12px; background: #020617; color: #f8fafc; font: 700 16px Inter, system-ui, sans-serif; padding: 0 12px; }',
@@ -250,7 +251,7 @@
              PCOL.map(function (c, i) { return '<button data-n="' + (i + 1) + '" class="' + (setup.count === i + 1 ? 'sel' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
         // something of the game's own to choose (o.pick: { label, items: [{ key, label }], on: key, set(key) }): what stands on the range in Klosskrossen
         const pick = typeof o.pick === 'function' ? o.pick() : null;
-        if (pick) h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row">' +
+        if (pick) h += '<div class="mg-lbl">' + e(pick.label) + '</div><div class="mg-row mg-picks">' +
              pick.items.map(function (x) { return '<button data-pick="' + x.key + '" class="' + (pick.on === x.key ? 'sel' : '') + '">' + e(x.label) + '</button>'; }).join('') + '</div>';
         const field = function (i) {
             return '<input type="text" data-name="' + i + '" maxlength="' + NAME_MAX + '" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" style="border-color:' + PCOL[i] + '" aria-label="' + e(S.fill(t.name, { n: i + 1 })) +

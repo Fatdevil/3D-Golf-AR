@@ -1,5 +1,5 @@
 // ================================================================
-//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house, a tree, a car or a street with all three to hit at, again and again.
+//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house, a tree, a car, a street with all three or a whole town to hit at, again and again.
 //
 //  Opened from the hub's Games card: arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=bricks. The cards, the
 //  bar, the words and the hand-over of each shot are minigame-shell.js; the house and what a ball does to it brick-core.js; the loose bricks'
@@ -21,23 +21,31 @@
                   house: { pick: '🏠 Hus', name: 'Huset', intro: 'Slå sönder huset. Ju hårdare du slår, desto mer flyger. Träffar du lågt på en vägg kan allt rasa.', down: 'Huset är nere på {n} slag! 🎉', down1: 'Huset är nere på ett slag! 🤯', fall: 'Det rasar!', gone: 'Huset är nere!' },
                   tree: { pick: '🌳 Träd', name: 'Trädet', intro: 'Fäll äppelträdet. Träffar du kronan flyger löven. Träffar du stammen välter hela trädet.', down: 'Trädet är nere på {n} slag! 🎉', down1: 'Trädet är nere på ett slag! 🤯', fall: 'Trädet faller!', gone: 'Trädet är fällt!' },
                   car: { pick: '🚗 Bil', name: 'Bilen', intro: 'Skrota bilen. Den är liten men lätt: träffar du flyger delarna långt, och hjulen rullar iväg.', down: 'Bilen är skrot på {n} slag! 🎉', down1: 'Bilen är skrot på ett slag! 🤯', fall: 'Bilen faller isär!', gone: 'Bilen är skrot!' },
-                  street: { pick: '🏘️ Gatan', name: 'Gatan', intro: 'Hus, träd och bil på samma gata. Träffa bilen lågt och hårt, så flyger den in i det som står bakom.', down: 'Hela gatan är nere på {n} slag! 🎉', down1: 'Hela gatan är nere på ett slag! 🤯' }
+                  street: { pick: '🏘️ Gatan', name: 'Gatan', intro: 'Hus, träd och bil på samma gata. Träffa bilen lågt och hårt, så flyger den in i det som står bakom.', down: 'Hela gatan är nere på {n} slag! 🎉', down1: 'Hela gatan är nere på ett slag! 🤯' },
+                  city: { pick: '🏙️ Stad', name: 'Staden', intro: 'En ny stad varje gång. Fäll ett torn så att det tar med sig grannhuset. Staden är krossad när 70 % ligger i spillror.', down: 'Staden är krossad på {n} slag! 🎉', down1: 'Hela staden på ett slag! 🤯' },
+                  shop: { fall: 'Affären rasar!', gone: 'Affären är nere!' },
+                  block: { fall: 'Höghuset rasar!', gone: 'Höghuset är nere!' },
+                  tower: { fall: 'Tornet faller!', gone: 'Tornet är nere!' }
               },
               level: { near: 'Nära', middle: 'Mellan', far: 'Långt', full: 'Full sving' }, shot: 'slag {n}', chip: '{n} av {m}', hit: 'KRASCH!', big: 'KABOOM!',
               gain: '{n} klossar!', none: 'Inga nya klossar',
               miss: { short: 'Förbi! {d} för kort', long: 'Förbi! {d} för långt', left: 'Förbi! {d} till vänster', right: 'Förbi! {d} till höger', near: 'Så nära!' },
-              rebuild: '🧱 Bygg upp igen', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
+              rebuild: '🧱 Bygg upp igen', dice: '🎲 Slumpa en ny stad', many: '{n} på en gång! 💥', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
         en: { title: 'Brick Smash', dist: 'Distance', pick: 'What do you want to smash?',
               figure: {
                   house: { pick: '🏠 House', name: 'The house', intro: 'Knock the house down. The harder you hit, the more flies. Hit a wall low and all of it may fall.', down: 'The house is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'It\'s coming down!', gone: 'The house is down!' },
                   tree: { pick: '🌳 Tree', name: 'The tree', intro: 'Fell the apple tree. Hit the crown and the leaves fly. Hit the trunk and the whole tree goes over.', down: 'The tree is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'Timber!', gone: 'The tree is down!' },
                   car: { pick: '🚗 Car', name: 'The car', intro: 'Scrap the car. It is small but light: hit it and the parts fly far, and the wheels roll away.', down: 'The car is scrap in {n} shots! 🎉', down1: 'Scrap in one shot! 🤯', fall: 'It\'s falling apart!', gone: 'The car is scrap!' },
-                  street: { pick: '🏘️ Street', name: 'The street', intro: 'A house, a tree and a car on one street. Hit the car low and hard, and it flies into what stands behind it.', down: 'The whole street is down in {n} shots! 🎉', down1: 'The whole street in one shot! 🤯' }
+                  street: { pick: '🏘️ Street', name: 'The street', intro: 'A house, a tree and a car on one street. Hit the car low and hard, and it flies into what stands behind it.', down: 'The whole street is down in {n} shots! 🎉', down1: 'The whole street in one shot! 🤯' },
+                  city: { pick: '🏙️ Town', name: 'The town', intro: 'A new town every time. Fell a tower so that it takes the house next door with it. The town is smashed when 70 % of it is rubble.', down: 'The town is smashed in {n} shots! 🎉', down1: 'The whole town in one shot! 🤯' },
+                  shop: { fall: 'The shop is coming down!', gone: 'The shop is down!' },
+                  block: { fall: 'The block is coming down!', gone: 'The block is down!' },
+                  tower: { fall: 'The tower is falling!', gone: 'The tower is down!' }
               },
               level: { near: 'Near', middle: 'Middle', far: 'Far', full: 'Full swing' }, shot: 'shot {n}', chip: '{n} of {m}', hit: 'CRASH!', big: 'KABOOM!',
               gain: '{n} bricks!', none: 'No new bricks',
               miss: { short: 'Missed! {d} short', long: 'Missed! {d} long', left: 'Missed! {d} left', right: 'Missed! {d} right', near: 'So close!' },
-              rebuild: '🧱 Build it up again', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
+              rebuild: '🧱 Build it up again', dice: '🎲 Roll a new town', many: '{n} in one go! 💥', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
     };
     const RAPIER_URL = './vendor/rapier/rapier3d-compat-0.19.3.mjs';
     const ICON = { house: '🏠', tree: '🌳', car: '🚗' };
@@ -55,6 +63,13 @@
     let figure = storedFigure(), house = null, structure = null, sim = null, pads = [], group = null, sets = [], slots = [], puffs = [], rising = null;
     // house: the figure that stands on the range (brick-core.js's FIGURES), figure: the one chosen on the start card, kept on this device
     function storedFigure() { let k = null; try { k = localStorage.getItem('golf_brick_figure_v1'); } catch (e) { /* blocked: the first one */ } return C.FIGURE_KEYS.indexOf(k) >= 0 ? k : C.FIGURE_KEYS[0]; }
+    // the town that stands on the range or will (brick-core.js city(seed)): the same one until it is smashed or a new one is asked for, kept on this device
+    let seed = 0;
+    function newSeed() { seed = 1 + Math.floor(Math.random() * 999999); try { localStorage.setItem('golf_brick_city_v1', String(seed)); } catch (e) { /* not kept */ } }
+    try { seed = Math.floor(Number(localStorage.getItem('golf_brick_city_v1'))) || 0; } catch (e) { /* blocked */ }
+    if (!(seed > 0)) newSeed();
+    // how far out its middle stands, metres down the range
+    function out() { return C.LEVELS[state.level] + (house.ahead || 0); }
     function F() { return L().figure[house ? house.id : figure]; }
     let shot = null;       // the shot in the air: { token, hits, next, before, broken, first }
     let cam = null;        // the game's camera: { t0, last, look, from } while it shows the house
@@ -81,10 +96,10 @@
     function toScene(p) { const d = dirScene(p); return { x: at.x + d.x, y: at.y + d.y, z: at.z + d.z }; }
 
     // ---- the bricks in 3D ---------------------------------------------------------------------------------------------------------------
-    // One shape's geometry, round its own middle: flat faces with a bevel, and low six-sided knobs on its flat top. Every face is turned
-    // outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
+    // One shape's geometry, round its own middle, in flat faces: a block of wood is twelve triangles, and wood() rounds its edges. Every face is
+    // turned outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
     function geometry(b) {
-        const THREE = root.THREE, hx = b.w * C.STUD / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.STUD / 2 - 0.006, pos = [], nor = [], col = [];
+        const THREE = root.THREE, hx = b.w * C.UNIT / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.UNIT / 2 - 0.006, pos = [], nor = [], col = [];
         const face = function (pts, o) {
             const u = [0, 1, 2].map(function (k) { return pts[1][k] - pts[0][k]; }), v = [0, 1, 2].map(function (k) { return pts[2][k] - pts[0][k]; });
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -105,37 +120,49 @@
                 const lo = at(r * 0.56, s * hz), hi = at(r * 0.46, s * (hz + 0.05));
                 face(hi, O); for (let j = 0; j < N; j++) face([lo[j], lo[(j + 1) % N], hi[(j + 1) % N], hi[j]], [0, 0, 0]);
             });
-            for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col.push(i < dark ? 1 : 16);
+            for (let i = 0; i < pos.length / 3; i++) for (let k = 0; k < 3; k++) col.push(i < dark ? 1 : [2.9, 3.5, 3.6][k]);   // (from the tyre's brown to bare wood)
         } else if (profile) {
             const side = function (x) { return profile.map(function (p) { return [x, p[1] * hy, p[0] * hz]; }); };
             face(side(-hx), O); face(side(hx), O);
             profile.forEach(function (p, i) { const q = profile[(i + 1) % profile.length]; face([[-hx, p[1] * hy, p[0] * hz], [hx, p[1] * hy, p[0] * hz], [hx, q[1] * hy, q[0] * hz], [-hx, q[1] * hy, q[0] * hz]], O); });
         } else {
-            const h = [hx, hy, hz], c = 0.028, sg = [-1, 1];
-            for (let a = 0; a < 3; a++) sg.forEach(function (s) {   // the sides
+            const h = [hx, hy, hz];
+            for (let a = 0; a < 3; a++) [-1, 1].forEach(function (s) {
                 const u = (a + 1) % 3, v = (a + 2) % 3;
-                face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { const p = []; p[a] = s * h[a]; p[u] = q[0] * (h[u] - c); p[v] = q[1] * (h[v] - c); return p; }), O);
+                face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { const p = []; p[a] = s * h[a]; p[u] = q[0] * h[u]; p[v] = q[1] * h[v]; return p; }), O);
             });
-            for (let a = 0; a < 3; a++) sg.forEach(function (s) { sg.forEach(function (t) {   // the bevels along the edges
-                const u = (a + 1) % 3, v = (a + 2) % 3, pt = function (e, onU) { const p = []; p[a] = e * (h[a] - c); p[u] = s * (h[u] - (onU ? 0 : c)); p[v] = t * (h[v] - (onU ? c : 0)); return p; };
-                face([pt(-1, true), pt(1, true), pt(1, false), pt(-1, false)], O);
-            }); });
-            sg.forEach(function (x) { sg.forEach(function (y) { sg.forEach(function (z) { face([[x * h[0], y * (h[1] - c), z * (h[2] - c)], [x * (h[0] - c), y * h[1], z * (h[2] - c)], [x * (h[0] - c), y * (h[1] - c), z * h[2]]], O); }); }); });
-        }
-        // the knobs: on a slope only on its flat half, none on a ridge, a pane or a wheel
-        if (['ridge', 'pane', 'wheel'].indexOf(b.shape) < 0) for (let i = 0; i < b.w; i++) for (let k = 0; k < b.d; k++) {
-            if ((b.shape === 'slopeF' && k < b.d / 2) || (b.shape === 'slopeB' && k >= b.d / 2)) continue;
-            const x = (i + 0.5 - b.w / 2) * C.STUD, z = (k + 0.5 - b.d / 2) * C.STUD, r = 0.125, y0 = hy, y1 = hy + 0.075, o = [x, (y0 + y1) / 2, z];
-            const ring = function (y, q) { return [0, 1, 2, 3, 4, 5].map(function (j) { const a = j / 6 * Math.PI * 2 + 0.26; return [x + Math.cos(a) * q, y, z + Math.sin(a) * q]; }); };
-            const lo = ring(y0, r), hi = ring(y1, r * 0.86);
-            face(hi, o);
-            for (let j = 0; j < 6; j++) face([lo[j], lo[(j + 1) % 6], hi[(j + 1) % 6], hi[j]], o);
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
         if (col.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         return geo;
+    }
+    // Painted wood, drawn by the material so that it costs no triangles: a grain along the longest side, its place different in each brick (woodSeed), and for a
+    // straight block rounded edges where the paint has worn thin. The side away from the sun keeps some of its own colour too (the range's shade is
+    // dark, and that is the side the player sees).
+    function wood(material, b) {
+        const half = [b.w * C.UNIT / 2 - 0.006, b.h * C.LAYER / 2 - 0.004, b.d * C.UNIT / 2 - 0.006], straight = b.shape === 'brick' || b.shape === 'pane';
+        material.onBeforeCompile = function (sh) {
+            sh.uniforms.woodHalf = { value: new root.THREE.Vector3(half[0], half[1], half[2]) };
+            sh.uniforms.woodEdge = { value: straight ? 0.055 : 0 };
+            sh.uniforms.woodGrain = { value: b.shape === 'pane' ? 0.03 : 0.065 };
+            sh.uniforms.woodLong = { value: half.indexOf(Math.max.apply(null, half)) };
+            const vary = 'varying vec3 vWood, vWoodX, vWoodY, vWoodZ;\nvarying float vWoodSeed;\n';
+            sh.vertexShader = 'attribute float woodSeed;\n' + vary + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' +
+                '\tvWood = position; vWoodSeed = woodSeed;\n\tmat3 woodTurn = normalMatrix * mat3(instanceMatrix);\n\tvWoodX = woodTurn[0]; vWoodY = woodTurn[1]; vWoodZ = woodTurn[2];');
+            sh.fragmentShader = 'uniform vec3 woodHalf;\nuniform float woodEdge, woodLong, woodGrain;\n' + vary + sh.fragmentShader
+                .replace('#include <color_fragment>', '#include <color_fragment>\n' +
+                    '\tvec3 woodAt = woodLong < 0.5 ? vWood.xyz : woodLong < 1.5 ? vWood.yzx : vWood.zxy;\n' +
+                    '\tfloat woodLine = woodAt.y + woodAt.z * 0.7 + 0.05 * sin(woodAt.x * 2.3 + vWoodSeed * 20.0) + 0.02 * sin(woodAt.x * 5.1 + woodAt.y * 9.0);\n' +
+                    '\tdiffuseColor.rgb *= 1.0 + woodGrain * sin(woodLine * 42.0 + vWoodSeed * 40.0) * (1.0 - smoothstep(14.0, 42.0, length(vViewPosition)));\n' +
+                    '\tvec3 woodOver = max(abs(vWood) - (woodHalf - woodEdge), 0.0);\n' +
+                    '\tfloat woodWorn = woodEdge > 0.0 ? smoothstep(0.35, 0.9, (woodOver.x + woodOver.y + woodOver.z) / woodEdge - 1.0) : 0.0;\n' +
+                    '\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.65, 0.46, 0.24), woodWorn * 0.45);')
+                .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' +
+                    '\tif (woodEdge > 0.0) { vec3 woodN = sign(vWood) * woodOver; normal = normalize(vWoodX * woodN.x + vWoodY * woodN.y + vWoodZ * woodN.z); }')
+                .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.26;');
+        };
     }
     // one draw call for each shape and size of brick, whatever the number of bricks
     function buildMeshes() {
@@ -146,10 +173,10 @@
         house.bricks.forEach(function (b, i) { const k = [b.shape, b.w, b.h, b.d].join(); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(i); });
         slots = [];
         kinds.forEach(function (list) {
-            const b = house.bricks[list[0]], pane = b.shape === 'pane';
-            const mesh = new THREE.InstancedMesh(geometry(b), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: pane ? 0.18 : 0.42, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
-            // the side away from the sun keeps some of its own colour (the range's shade is dark, and that is the side the player sees)
-            mesh.material.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * 0.26;'); };
+            const b = house.bricks[list[0]], geo = geometry(b);
+            geo.setAttribute('woodSeed', new THREE.InstancedBufferAttribute(new Float32Array(list.map(function (i) { return (i * 0.618) % 1; })), 1));
+            const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
+            wood(mesh.material, b);
             mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;   // (its bricks are anywhere; three.js would only look round the first place)
             list.forEach(function (i, n) {
                 slots[i] = { mesh: mesh, n: n };
@@ -159,6 +186,7 @@
             });
             group.add(mesh); sets.push(mesh);
         });
+        if (house.roads) group.add(streets(house.roads));
         // the stone it stands on where the ground slopes
         pads.forEach(function (q) {
             const m = new THREE.Mesh(new THREE.BoxGeometry(q.hx * 2, q.hy * 2, q.hz * 2), new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9, metalness: 0 }));
@@ -167,6 +195,58 @@
         });
         S.sceneRef().add(group);
         placeAll();
+        mow();
+    }
+    // The town's streets in one mesh: strips side by side that follow the ground, never one on top of another (they would flicker far away): a light edge,
+    // the grey, and a dash down the middle
+    const ROAD = { up: 0.03, edge: 0.14, line: 0.12, dash: 1, grey: '#77736d', kerb: '#c2b59c', paint: '#e6dfcc' };
+    function streets(roads) {
+        const THREE = root.THREE, pos = [], col = [], c = new THREE.Color();
+        const spot = function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return [x, S.groundY(p.x, p.z, at.y) - at.y + ROAD.up, z]; };
+        const strip = function (x0, x1, z0, z1, color) {
+            const a = spot(x0, z0), b = spot(x1, z0), d = spot(x1, z1), e = spot(x0, z1);
+            [a, e, b, b, e, d].forEach(function (p) { pos.push(p[0], p[1], p[2]); }); c.set(color); for (let i = 0; i < 6; i++) col.push(c.r, c.g, c.b);
+        };
+        roads.forEach(function (r) {
+            const x0 = (r.x - house.w / 2) * C.UNIT, z0 = (r.z - house.d / 2) * C.UNIT, z1 = z0 + r.d * C.UNIT, m = (z0 + z1) / 2, n = Math.round(r.w * C.UNIT / ROAD.dash), l = r.w * C.UNIT / n, e = ROAD.edge, h = ROAD.line / 2;
+            for (let i = 0; i < n; i++) {
+                const a = x0 + i * l, b = a + l;
+                strip(a, b, z0, z0 + e, ROAD.kerb); strip(a, b, z0 + e, m - h, ROAD.grey); strip(a, b, m - h, m + h, i % 2 ? ROAD.paint : ROAD.grey); strip(a, b, m + h, z1 - e, ROAD.grey); strip(a, b, z1 - e, z1, ROAD.kerb);
+            }
+        });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        mesh.name = 'brick-streets'; mesh.receiveShadow = true;
+        mesh.renderOrder = -1;   // over the range's white marks (arcade-range-markers.js, -2), under everything else see-through (the ball's trail, the dust)
+        return mesh;
+    }
+    // No tufts grow on the streets: arcade.html (rebuildRoughMask) hands over the map of the ground's grass, n x n cells over size metres, 0 = bare. The map is
+    // made again when the streets come, go or are somewhere else, not for every new town: its streets are where the last one's were
+    let mown = '';
+    api.clearClassMap = function (cls, n, size) {
+        if (!group || !house.roads) return 0;
+        const cell = size / n, edge = 0.4; let cleared = 0;
+        house.roads.forEach(function (r) {
+            const x0 = (r.x - house.w / 2) * C.UNIT - edge, x1 = x0 + r.w * C.UNIT + 2 * edge, z0 = (r.z - house.d / 2) * C.UNIT - edge, z1 = z0 + r.d * C.UNIT + 2 * edge;
+            const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(function (q) { return toScene({ x: q[0], y: 0, z: q[1] }); }), span = function (a) {
+                const v = c.map(function (p) { return Math.floor((p[a] + size / 2) / cell); });
+                return [Math.max(0, Math.min.apply(null, v)), Math.min(n - 1, Math.max.apply(null, v))];
+            }, sx = span('x'), sz = span('z');
+            for (let gz = sz[0]; gz <= sz[1]; gz++) for (let gx = sx[0]; gx <= sx[1]; gx++) {
+                const l = toLocal((gx + 0.5) * cell - size / 2, at.y, (gz + 0.5) * cell - size / 2);
+                if (cls[gz * n + gx] && l.x >= x0 && l.x <= x1 && l.z >= z0 && l.z <= z1) { cls[gz * n + gx] = 0; cleared++; }
+            }
+        });
+        return cleared;
+    };
+    function mow() {
+        const now = group && house.roads ? [at.x, at.z, at.rot].map(function (v) { return v.toFixed(2); }).join() : '';
+        if (now === mown) return;
+        mown = now;
+        if (typeof root.debounceRebuildRoughMask === 'function') root.debounceRebuildRoughMask(50);
     }
     function clearMeshes() { if (group) S.discard(group); group = null; sets = []; slots = []; puffs = []; }
     let M = null;
@@ -219,7 +299,7 @@
         if (!api.active()) return null;
         if (rising) finishRising();
         if (sim.moving() < 5) sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
-        if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); rebuild(true, true); }   // (down, but this shot came before it was said)
+        if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); if (house.id === 'city') newTown(true, true); else rebuild(true, true); }   // (down, but this shot came before it was said)
         leave(); settle = null; clearTimeout(state.timer);
         const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704, null, pads);
         shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing(), structure).broken, fell: 0, said: false };
@@ -246,22 +326,22 @@
         bar();
     }
     // A finished shot (minigame-shell.js, when the ball has stopped): one count per shot, by its token. Returns { shots, hit, broken } or null
-    api.landed = function (tok, out) {
+    api.landed = function (tok, res) {
         if (!api.active() || !tok || tok !== api.token()) return null;
         if (shot && shot.token === tok) api.flew(tok, Infinity);   // what the picture skipped (a tap during the flight)
         const hit = !!(shot && shot.token === tok && shot.hits.length);
         state.shots++; state.turn++;
         bar();
-        if (!hit && out && isFinite(out.landX) && isFinite(out.landZ)) S.word(missed(out), '#e2e8f0', 1800);
+        if (!hit && res && isFinite(res.landX) && isFinite(res.landZ)) S.word(missed(res), '#e2e8f0', 1800);
         if (hit && !settle) settle = { t: 0, first: shot };
-        S.aimAt(tee, C.LEVELS[state.level], 0);
+        S.aimAt(tee, out(), 0);
         return { shots: state.shots, hit: hit, broken: C.score(sim.standing(), structure).broken };
     };
     // which way a miss went, and how far from the house's walls the ball came down
-    function missed(out) {
+    function missed(res) {
         // (the way from the nearest point of its walls, which stand turned to the range, to the ball)
-        const t = L().miss, l = toLocal(out.landX, at.y, out.landZ), off = function (v, a) { return v - Math.max(structure.min[a], Math.min(structure.max[a], v)); };
-        const w = dirScene({ x: off(l.x, 0), y: 0, z: off(l.z, 2) }), f = S.frame(tee, at.x + w.x, at.z + w.z), da = f.along - C.LEVELS[state.level], dc = f.across, pa = Math.abs(da), pc = Math.abs(dc);
+        const t = L().miss, l = toLocal(res.landX, at.y, res.landZ), off = function (v, a) { return v - Math.max(structure.min[a], Math.min(structure.max[a], v)); };
+        const w = dirScene({ x: off(l.x, 0), y: 0, z: off(l.z, 2) }), f = S.frame(tee, at.x + w.x, at.z + w.z), da = f.along - out(), dc = f.across, pa = Math.abs(da), pc = Math.abs(dc);
         if (Math.max(pa, pc) < 1) return t.near;
         return pa >= pc ? fill(da < 0 ? t.short : t.long, { d: S.dist(pa) }) : fill(dc < 0 ? t.left : t.right, { d: S.dist(pc) });
     }
@@ -275,14 +355,14 @@
     // (a player with a launch monitor stands far from the screen)
     function settled(q) {
         sim.settle();
-        const s = C.score(sim.standing(), structure), n = s.broken - q.broken, gone = C.scores(structure, sim.standing()).filter(function (g) { return g.down && !state.gone[g.id]; });
-        gone.forEach(function (g) { state.gone[g.id] = true; });
+        const s = C.score(sim.standing(), structure), n = s.broken - q.broken, gone = C.scores(structure, sim.standing()).map(function (g, k) { return Object.assign({ k: k }, g); }).filter(function (g) { return g.down && !state.gone[g.k]; });
+        gone.forEach(function (g) { state.gone[g.k] = true; });
         bar();
         if (s.down && !state.down) {
             won();
             const id = state.id;
-            state.timer = setTimeout(function () { if (state && state.id === id && state.down) rebuild(); }, 5000);
-        } else if (!state.down && gone.length) S.word(gone.map(function (g) { return L().figure[g.id].gone; }).join(' '), '#ffffff', 2200);
+            state.timer = setTimeout(function () { if (state && state.id === id && state.down) { if (house.id === 'city') newTown(); else rebuild(); } }, 5000);
+        } else if (!state.down && gone.length) S.word(gone.length > 2 ? fill(L().many, { n: gone.length }) : gone.map(function (g) { return L().figure[g.id].gone; }).join(' '), '#ffffff', 2200);
         else if (!state.down) S.word(n > 0 ? fill(L().gain, { n: n }) : L().none, '#ffffff', 1500);
     }
 
@@ -300,6 +380,23 @@
         if (now || calm) { placeAll(); return; }
         const top = structure.max[1];
         rising = { t0: performance.now(), from: from, wait: structure.boxes.map(function (b, i) { return b.cy / top * BUILD_SPREAD + (i * 53 % 17) * 8; }) };
+    }
+    // the town is smashed, or the player wants another: a new one comes down from the sky, brick by brick, on the same place
+    // (now, onWay: as rebuild()'s now and shot)
+    function newTown(now, onWay) {
+        if (!api.active() || house.id !== 'city' || rising) return;
+        clearTimeout(state.timer);
+        newSeed(); leave(); shot = null;
+        sim.free();
+        stand();
+        state = { id: onWay ? state.id : S.newId('kk'), shots: 0, turn: onWay ? state.turn : 0, gone: {}, level: state.level, down: false, timer: 0, bar: '' };
+        settle = null; still = true;
+        buildMeshes(); bar();
+        if (!now && !calm) {
+            const top = structure.max[1];
+            rising = { t0: performance.now(), from: structure.boxes.map(function (b) { return { p: { x: b.cx, y: b.cy + 25, z: b.cz }, q: { x: 0, y: 0, z: 0, w: 1 } }; }), wait: structure.boxes.map(function (b, i) { return b.cy / top * BUILD_SPREAD + (i * 53 % 17) * 8; }) };
+            moveRising(performance.now());
+        }
     }
     function finishRising() { rising = null; placeAll(); }
     let QA = null, QB = null;
@@ -378,7 +475,8 @@
         const hit = structure.groups.filter(function (g, k) { return shot.hits.some(function (h) { return h.loose.some(function (q) { return structure.of[q.i] === k; }); }); }), n = hit.length;
         const m = hit.reduce(function (a, g) { return { x: a.x + g.cx / n, z: a.z + g.cz / n, y: a.y + g.top * g.look / n }; }, { x: 0, y: 0, z: 0 }), p = toScene({ x: m.x, y: 0, z: m.z });
         const wide = hit.reduce(function (a, g) { return Math.max(a, Math.hypot(g.cx - m.x, g.cz - m.z)); }, 0);
-        return { x: p.x, z: p.z, y: m.y, d: structure.groups.length > 1 ? 21 + wide * 0.6 : hit[0].id === 'car' ? 13 : 17.5 };   // (a street: its neighbours in the picture too)
+        const tall = hit.reduce(function (a, g) { return Math.max(a, g.top); }, 0);
+        return { x: p.x, z: p.z, y: m.y, d: structure.groups.length > 1 ? 21 + wide * 0.6 + Math.max(0, tall - 9) * 0.9 : hit[0].id === 'car' ? 13 : 17.5 };   // (a street: its neighbours in the picture too)
     }
     // the camera goes home: the range's own takes over from where it is
     function leave() { if (cam) leftAt = performance.now(); cam = null; if (shot) shot.left = true; }
@@ -395,17 +493,19 @@
         const t = L();
         load().catch(function () { /* said when Start is pressed */ });
         S.setupCard({ icon: '🧱', title: t.title, intro: function () { return L().figure[figure].intro; }, setup: setup,
-            pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, sharedLabel: t.dist, onStart: start,
+            pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } }, sharedLabel: t.dist, onStart: start,
             levels: C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(C.LEVELS[k]) }; }) });
     }
+    function isHouse(g) { return g.id !== 'tree' && g.id !== 'car'; }
     function bar() {
         if (!api.active()) { S.hideBar(); S.aimButton(null); return; }
         const s = C.score(sim.standing(), structure), each = C.scores(structure, sim.standing()), key = [state.shots, s.broken, Object.keys(state.gone).length, S.lang(), S.lmUp(), S.inputMode()].join();
         if (state.bar === key) return;
         state.bar = key;
-        S.aimButton(L().rebuild, function () { if (!(root.isBallFlying && root.isBallFlying())) rebuild(); });
+        S.aimButton(house.id === 'city' ? L().dice : L().rebuild, function () { if (!(root.isBallFlying && root.isBallFlying())) { if (house.id === 'city') newTown(); else rebuild(); } });
         S.bar({ turn: F().pick.split(' ')[0] + ' ' + F().name, shot: fill(L().shot, { n: state.shots + 1 }), color: COLOR, quitText: L().confirmQuit, chips:
-            each.length > 1 ? each.map(function (g) { return { text: ICON[g.id] + ' ' + (state.gone[g.id] ? '✅' : Math.round(g.share * 100) + ' %'), color: COLOR }; }) : [{ text: '💥 ' + fill(L().chip, { n: s.broken, m: s.total }), color: COLOR }], onQuit: quit });
+            house.whole ? [{ text: '💥 ' + Math.floor(s.share * 100) + ' %', color: COLOR }, { text: '🏠 ' + each.filter(function (g, k) { return isHouse(g) && state.gone[k]; }).length + '/' + each.filter(isHouse).length, color: COLOR }] :
+            each.length > 1 ? each.map(function (g, k) { return { text: ICON[g.id] + ' ' + (state.gone[k] ? '✅' : Math.round(g.share * 100) + ' %'), color: COLOR }; }) : [{ text: '💥 ' + fill(L().chip, { n: s.broken, m: s.total }), color: COLOR }], onQuit: quit });
     }
     function clear() {
         if (state) clearTimeout(state.timer);
@@ -413,19 +513,24 @@
         if (sim) sim.free();
         sim = null; state = null; shot = null; cam = null; settle = null; rising = null;
     }
-    function quit() { clear(); bar(); setupCard(); }
+    function quit() { clear(); mow(); bar(); setupCard(); }
+    // the figure on its place: its list of bricks, where it stands and its physics
+    function stand() {
+        if (!house || house.id !== figure || figure === 'city') { house = figure === 'city' ? C.city(seed) : C.FIGURES[figure](); structure = C.structure(house); }
+        const a = C.LEVELS[setup.levels[0]] + (house.ahead || 0), w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
+        at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + (house.yaw || YAW) };
+        const foot = C.footing(structure, function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, tee.y); });   // level on the highest ground under it
+        at.y = foot.y; pads = foot.pads;
+        sim = Sim.create(RAPIER, structure, { budget: STEP_MS, pads: pads, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
+        return a;
+    }
     function start() {
         const go = function () {
             tee = S.tee();
             if (!tee) return;
             clear();
-            const a = C.LEVELS[setup.levels[0]], w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
-            at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + YAW };
-            if (!house || house.id !== figure) { house = C.FIGURES[figure](); structure = C.structure(house); }
-            const foot = C.footing(structure, function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, tee.y); });   // level on the highest ground under it
-            at.y = foot.y; pads = foot.pads;
+            const a = stand();
             try { localStorage.setItem('golf_brick_figure_v1', figure); } catch (e) { /* not kept */ }
-            sim = Sim.create(RAPIER, structure, { budget: STEP_MS, pads: pads, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
             state = { id: S.newId('kk'), shots: 0, turn: 0, gone: {}, level: setup.levels[0], down: false, timer: 0, bar: '' };
             still = true;
             S.saveSetup('bricks', setup);
@@ -441,6 +546,8 @@
     }
     api.start = function (level, fig) { if (C.FIGURES[fig]) figure = fig; if (!S.ready()) return Promise.resolve(false); if (C.LEVELS[level]) setup.levels[0] = level; return start(); };   // for tests
     api.rebuild = rebuild;
+    api.newTown = newTown;
+    api.seed = function (n) { if (n > 0) seed = n; return seed; };   // for tests
     api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, pads: pads.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;

@@ -9,6 +9,8 @@
     function visible(el) { return !!(el && el.offsetParent !== null && getComputedStyle(el).display !== 'none'); }
     function click(id) { const el = document.getElementById(id); if (el) el.click(); return !!el; }
     function call(name) { const args = Array.prototype.slice.call(arguments, 1); return function () { if (typeof root[name] === 'function') root[name].apply(root, args); }; }
+    // the light of the course: an undo step, as from its panel (builder-history.js)
+    function light(hour) { return function () { const go = call('updateSunPreview', hour); if (root.BuilderHistory) root.BuilderHistory.edit('env', go); else go(); }; }
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
 
     // ---- the tool keys: the rail's buttons, so the dock, flyout and Studios follow exactly as on a click ----
@@ -63,14 +65,14 @@
             { group: L('Visa', 'View'), label: L('Grafik (den här enheten)', 'Graphics (this device)'), kw: 'grafik graphics kvalitet quality gräs grass blommor flowers spegel mirror reflection partiklar particles prestanda performance fps', run: call('openGraphicsPanel') },
             { group: L('Bana', 'Course'), label: L('Nästa hål', 'Next hole'), kw: 'nästa next hål hole', run: function () { if (typeof root.changeHole === 'function') root.changeHole(1); if (typeof root.updateSBHoleDisplay === 'function') root.updateSBHoleDisplay(); } },
             { group: L('Bana', 'Course'), label: L('Föregående hål', 'Previous hole'), kw: 'föregående previous förra hål hole', run: function () { if (typeof root.changeHole === 'function') root.changeHole(-1); if (typeof root.updateSBHoleDisplay === 'function') root.updateSBHoleDisplay(); } },
-            { group: L('Bana', 'Course'), label: L('Ångra', 'Undo'), kw: 'ångra undo tillbaka', keys: isMac ? '⌘Z' : 'Ctrl+Z', run: call('performUndo') },
+            { group: L('Bana', 'Course'), label: L('Ångra', 'Undo'), kw: 'ångra undo tillbaka', keys: isMac ? '⌘Z' : 'Ctrl+Z', run: call('undoLastAction') },
             { group: L('Bana', 'Course'), label: L('Gör om', 'Redo'), kw: 'gör om redo', keys: isMac ? '⇧⌘Z' : 'Ctrl+Y', run: call('performRedo') },
             { group: L('Bana', 'Course'), label: range ? L('Testspela', 'Test play') : L('Spara & spela', 'Save & play'), kw: 'spela play testa test spara save', run: function () { click('btn-mode-play'); } },
             { group: L('Bana', 'Course'), label: L('Publicera', 'Publish'), kw: 'publicera publish dela share', when: visible(document.getElementById('btn-publish')), run: function () { click('btn-publish'); } },
-            { group: L('Ljus', 'Light'), label: L('Ljus: gryning', 'Light: dawn'), kw: 'gryning dawn morgon morning sol sun', run: call('updateSunPreview', 5) },
-            { group: L('Ljus', 'Light'), label: L('Ljus: dag', 'Light: day'), kw: 'dag day middag noon sol sun', run: call('updateSunPreview', 12) },
-            { group: L('Ljus', 'Light'), label: L('Ljus: gyllene timmen', 'Light: golden hour'), kw: 'gyllene golden kväll evening sol sun', run: call('updateSunPreview', 17) },
-            { group: L('Ljus', 'Light'), label: L('Ljus: natt', 'Light: night'), kw: 'natt night mörk dark', run: call('updateSunPreview', 21) }
+            { group: L('Ljus', 'Light'), label: L('Ljus: gryning', 'Light: dawn'), kw: 'gryning dawn morgon morning sol sun', run: light(5) },
+            { group: L('Ljus', 'Light'), label: L('Ljus: dag', 'Light: day'), kw: 'dag day middag noon sol sun', run: light(12) },
+            { group: L('Ljus', 'Light'), label: L('Ljus: gyllene timmen', 'Light: golden hour'), kw: 'gyllene golden kväll evening sol sun', run: light(17) },
+            { group: L('Ljus', 'Light'), label: L('Ljus: natt', 'Light: night'), kw: 'natt night mörk dark', run: light(21) }
         ].filter(function (c) { return c.when !== false; });
     }
 

@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=112"></script>
+<script src="i18n.js?v=113"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -53,7 +53,7 @@
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
-<script src="arcade-scene-engine.js?v=25"></script>
+<script src="arcade-scene-engine.js?v=26"></script>
 <script src="arcade-clouds.js?v=7"></script>
 <script src="arcade-eagles.js?v=2"></script>
 <script src="arcade-landing-fx.js?v=3"></script>
@@ -452,7 +452,7 @@
             </div>
             <div class="topbar-divider topbar-name-sep"></div>
             <div id="topbar-undo-group">
-                <button id="topbar-btn-undo" type="button" class="ui-btn-icon" onclick="performUndo()" style="opacity:0.4;" title="Ångra senaste ändring (Cmd+Z / Ctrl+Z)" aria-label="Ångra" data-i18n-title="tip_undo" data-i18n-aria="aria_undo">
+                <button id="topbar-btn-undo" type="button" class="ui-btn-icon" onclick="undoLastAction()" style="opacity:0.4;" title="Ångra senaste ändring (Cmd+Z / Ctrl+Z)" aria-label="Ångra" data-i18n-title="tip_undo" data-i18n-aria="aria_undo">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
                 </button>
                 <button id="topbar-btn-redo" type="button" class="ui-btn-icon" onclick="performRedo()" style="opacity:0.4;" title="Gör om ångrad ändring (Cmd+Shift+Z / Ctrl+Y)" aria-label="Gör om" data-i18n-title="tip_redo" data-i18n-aria="aria_redo">
@@ -1450,7 +1450,6 @@
                     document.getElementById('mtn-spline-content').style.display = 'block';
                     document.getElementById('mtn-help-plateau').style.display = 'block';
                     document.getElementById('mtn-hill-preview-ctl').style.display = 'flex';
-                    if (typeof window.clearSpline === 'function') window.clearSpline();
                     let grp = document.getElementById('terrain-paint-group'), hints = document.getElementById('tool-hints');
                     if (grp && hints && grp.style.display !== 'none') hints.innerHTML = window.mtnHintHtml();
                 }
@@ -1903,10 +1902,8 @@
             <script>
                 window._paintToolMode = 'FREEHAND';
                 window.undoPolygonPoint = function() {
-                    if (typeof smartGreenPoints !== 'undefined' && smartGreenPoints.length > 0) {
-                        smartGreenPoints.pop();
-                        if (typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
-                    }
+                    // the hole builder's own: a closed outline is opened first, so there is always a way on from it
+                    if (typeof window.undoSmartGreenPoint === 'function') window.undoSmartGreenPoint();
                 };
                 function setPaintMode(mode) {
                     // a second tap on Polygon keeps the points drawn (only switching to Polygon from another mode starts a new sketch)
@@ -2019,7 +2016,7 @@
                     <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🌫️ <span data-i18n="env_fog">Dimma</span></label>
                     <span id="fog-val" class="field-val">1.0</span>
                 </div>
-                <input type="range" id="set-fog-env" min="0.1" max="4.0" step="0.1" value="1.0" oninput="window.updateFogDensity(this.value); document.getElementById('fog-val').textContent=parseFloat(this.value).toFixed(1)" style="width:100%; cursor:pointer;">
+                <input type="range" id="set-fog-env" min="0.1" max="4.0" step="0.1" value="1.0" oninput="CourseEnv.setFog(this.value)" style="width:100%; cursor:pointer;">
                 <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px; margin-top:2px;">
                     <span data-i18n="env_fog_clear">Klar sikt</span><span data-i18n="env_fog_dense">Tät dimma</span>
                 </div>
@@ -4507,7 +4504,7 @@
 </script>
 <script src="arcade-aim.js?v=1"></script>
 <script src="arcade-shot-plan.js?v=1"></script>
-<script src="arcade-range-markers.js?v=4"></script>
+<script src="arcade-range-markers.js?v=5"></script>
 <script src="lm-shot-quality.js?v=2"></script>   <!-- what a launch-monitor shot really measured: refused, measured, estimated, missing -->
 <script src="lm-shot-review.js?v=3"></script>   <!-- a range shot before the bag: standard distances, mishit, misread, wrong club, the raw message -->
 <script src="arcade-bag.js?v=5"></script>
@@ -4516,7 +4513,7 @@
 <script src="combine-play.js?v=4"></script>   <!-- Golf Combine 9 in the range panel -->   <!-- the shot bank: every range shot to the server, offline outbox, the bag from all devices -->
 <script src="arcade-range-session.js?v=20"></script>
 <script src="arcade-range-practice.js?v=8"></script>
-<script src="minigame-shell.js?v=7"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
+<script src="minigame-shell.js?v=8"></script>   <!-- the kids' mini games on the practice range (?game=...): cards, bar, turns -->
 <script src="balloon-core.js?v=4"></script>   <!-- Ballongjakt: the rules -->
 <script src="balloon-validate.js?v=2"></script>   <!-- Ballongjakt: the measurement log (launch monitor shots) -->
 <script src="balloon-editor.js?v=2"></script>   <!-- Ballongjakt: the map editor (the kid's own balloons) -->
@@ -4528,10 +4525,10 @@
 <script src="breakable.js?v=4"></script>   <!-- things that fall to pieces when they are hit (breakables/*.glb) -->
 <script src="plane-core.js?v=3"></script>   <!-- Flygjakten: the rules -->
 <script src="plane-play.js?v=4"></script>   <!-- Flygjakten on the practice range (?game=plane) -->
-<script src="brick-core.js?v=4"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
-<script src="brick-sim.js?v=4"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
-<script src="brick-play.js?v=4"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
-<script src="arcade-range-template.js?v=1"></script>
+<script src="brick-core.js?v=6"></script>   <!-- Klosskrossen: the figures of bricks and what a ball does to them -->
+<script src="brick-sim.js?v=5"></script>   <!-- Klosskrossen: the loose bricks (Rapier, vendor/rapier, fetched only when the game is opened) -->
+<script src="brick-play.js?v=6"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
+<script src="arcade-range-template.js?v=2"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
 <script src="arcade-relief.js?v=4"></script>
 <script src="arcade-rules.js?v=5"></script>
@@ -6543,6 +6540,7 @@
             for (let x = 0; x < n; x++) cls[y * n + x] = GRASS_OF[SurfaceMap.typeAt(x * step + half, y * step + half)] || 0;
         }
         if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
+        if (window.BrickPlay && window.BrickPlay.clearClassMap) window.BrickPlay.clearClassMap(cls, n, TERRAIN_SIZE);   // nor through the streets of Klosskrossen's town
         window._terrainShells.setClassMap(cls, n);
 
         // Debug: the share of each class (only when asked for)
@@ -10594,6 +10592,7 @@
             }
         }
 
+        if (typeof window.saveUndoState === 'function') window.saveUndoState();
         if (hole.aimMesh) {
             scene.remove(hole.aimMesh);
             hole.aimMesh = null;
@@ -10782,6 +10781,9 @@
         if (window.schedulePrecompile) window.schedulePrecompile();
         if(targetIdx < 0) targetIdx = 0;
         if(targetIdx > MAX_HOLES - 1) targetIdx = MAX_HOLES - 1;
+        // the hole builder's points stay with their hole; an outline to paint or fill belongs to the course and stays where it is
+        const inHoleBuilder = currentTool === 'SMART_BUILDER';
+        if (inHoleBuilder && targetIdx !== currentHoleIndex && window.ToolDrafts) window.ToolDrafts.putAside('SMART_BUILDER');
         currentHoleIndex = targetIdx;
         let h = courseHoles[currentHoleIndex];
         let hNum = document.getElementById('hole-ui-num');
@@ -10798,9 +10800,10 @@
         if(typeof window.restorePanorama === 'function') window.restorePanorama();
         if(typeof window.restoreSurrounding === 'function') window.restoreSurrounding();
         // Clear drawing points from previous hole if any
-        if(typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
+        if(inHoleBuilder && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
         // Refresh Smart Builder state for new hole
         if(window._smartBuilderType && typeof setSmartBuilderType === 'function') setSmartBuilderType(window._smartBuilderType);
+        if(inHoleBuilder && window.ToolDrafts) window.ToolDrafts.bringBack('SMART_BUILDER');
         // Refresh TrackMan slope grid if globally active
         if (window._globalGreenGridEnabled && typeof window.buildGreenGrid === 'function') {
             let nextHole = courseHoles[currentHoleIndex];
@@ -10928,7 +10931,9 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=34"></script>
+<script src="arcade-save.js?v=35"></script>
+<script src="builder-history.js?v=1"></script>
+<script src="builder-drafts.js?v=1"></script>
 <script>
 
 </script>
@@ -10937,7 +10942,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=61"></script>
+<script src="arcade-load.js?v=62"></script>
 <script>
     
     let isFlying = false;
@@ -12954,6 +12959,8 @@
     window.courseHoles = courseHoles;
     window.controls = controls;
     window.saveUndoState = saveUndoState;
+    window.captureEditorState = captureEditorState;
+    window.updateUndoRedoUI = updateUndoRedoUI;
     // An undo step that keeps the painted ground of the current hole and window.smartGreenPoints whatever tool is active: the hole
     // generator builds a whole hole in one step, also from the blueprint map (where the active tool is not the Smart Builder, and a
     // plain step kept no paint, so Undo emptied the hole but left its fairway and green painted on the ground)
@@ -13292,7 +13299,12 @@
         Object.defineProperty(window, '_editRev', { configurable: true, enumerable: true, get: function () { return rev; }, set: function (v) { if (v > rev) window._serverDirty = true; rev = v; } });
     })();
     window._editRev = 0;
-    (function () { const push = undoStack.push; undoStack.push = function () { window._editRev++; return push.apply(this, arguments); }; })();
+    (function () { const push = undoStack.push; undoStack.push = function () {
+        window._editRev++;
+        if (window.scheduleCourseSave) window.scheduleCourseSave();   // every undo step is a change to the course: it is saved, whatever tool made it
+        return push.apply(this, arguments);
+    }; })();
+    window.undoTop = function () { return undoStack.length ? undoStack[undoStack.length - 1] : null; };   // which step is the latest (builder-history.js)
     const redoStack = [];
 
     // ---- Undo history: up to UNDO_MAX_STEPS, within a memory budget ----
@@ -13378,8 +13390,9 @@
         let rBtn = document.getElementById('topbar-btn-redo');
         let lUndo = document.getElementById('btn-undo');
         if (uBtn) {
-            uBtn.style.opacity = undoStack.length > 0 ? '1' : '0.4';
-            uBtn.style.pointerEvents = undoStack.length > 0 ? 'auto' : 'none';
+            const canUndo = undoStack.length > 0 || !!(window.ToolDrafts && window.ToolDrafts.justPutAside());   // or a drawing just put aside
+            uBtn.style.opacity = canUndo ? '1' : '0.4';
+            uBtn.style.pointerEvents = canUndo ? 'auto' : 'none';
         }
         if (rBtn) {
             rBtn.style.opacity = redoStack.length > 0 ? '1' : '0.4';
@@ -13532,6 +13545,7 @@
             blocks: blocksCopy, 
             trees: treesCopy,
             holes: holesCopy,
+            env: window.CourseEnv ? window.CourseEnv.keep() : null,   // the light, the fog, the weather and the wind (builder-history.js)
             flowers: window.FlowerPaint ? window.FlowerPaint.encode() : null   // the painted flowers (arcade-flowers.js), as runs
         };
     }
@@ -13678,6 +13692,12 @@
             }
         }
         
+        if (window.CourseEnv) window.CourseEnv.restore(state.env);
+        // the marked object as it is now: its panel and ring follow (or close, if the object is gone)
+        if (window.selectedPropIndex !== null && window.selectedPropIndex !== undefined) {
+            if (window.placedTrees[window.selectedPropIndex]) window.selectPropAt(window.selectedPropIndex); else window.deselectProp();
+        }
+
         // Refresh UI & distance indicators
         if (typeof updateSBHoleDisplay === 'function') updateSBHoleDisplay();
         if (typeof window.updateTopbarHoleDistance === 'function') window.updateTopbarHoleDistance();
@@ -13715,17 +13735,20 @@
     };
 
     window.performUndo = function() {
+        if (window.BuilderHistory) window.BuilderHistory.flush();   // a slider moved just now gets its step first
         if (undoStack.length === 0) return;
         window._editRev++;
         let state = undoStack.pop();
         window._serverDirty = true;
         redoStack.push(captureEditorState(false, state.texPatch, { like: state }));
         applyEditorState(state);
+        if (window.scheduleCourseSave) window.scheduleCourseSave();
         updateUndoRedoUI();
         refreshHoleStepsAfterHistory();
     };
 
     window.performRedo = function() {
+        if (window.BuilderHistory) window.BuilderHistory.flush();
         if (redoStack.length === 0) return;
         let state = redoStack.pop();
         window._serverDirty = true;
@@ -13783,21 +13806,7 @@
             if (e.shiftKey) {
                 if (typeof window.performRedo === 'function') window.performRedo();
             } else {
-                if (currentTool === 'SMART_BUILDER' && window.smartGreenPoints && window.smartGreenPoints.length === 0 && window._discardedSplineDraft && (window._discardedSplineDraft.hole === undefined || window._discardedSplineDraft.hole === currentHoleIndex) && (Date.now() - window._discardedSplineDraft.timestamp < 60000)) {
-                    let d = window._discardedSplineDraft;
-                    window._discardedSplineDraft = null;
-                    if (typeof setSmartBuilderType === 'function') setSmartBuilderType(d.type);
-                    smartGreenPoints = d.points.map(p => new THREE.Vector3(p.x, p.y, p.z));
-                    window.smartGreenPoints = smartGreenPoints;
-                    window._smartShapeClosed = d.closed;
-                    if (typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
-                    let isSv = (typeof getLang === 'function' ? getLang() : (window.currentLang || 'sv')) === 'sv';
-                    if (typeof showBuildToast === 'function') {
-                        showBuildToast(isSv ? '↩️ Återställde ritning!' : '↩️ Restored drawing!', '#4ade80');
-                    }
-                } else if (typeof window.performUndo === 'function') {
-                    window.performUndo();
-                }
+                window.undoLastAction();   // the same as the button in the topbar
             }
         } else if (e.code === 'KeyY' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -14084,12 +14093,11 @@
         let isSculptFamily = (currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || currentTool === 'RAMP' || currentTool === 'RIDGE' || currentTool === 'NOISE' || currentTool === 'WATER' || currentTool === 'PAINT');
         // Objects and blocks: a click that places or removes nothing must not leave an undo step that undoes nothing. The single object
         // and the block are saved after the click, if it changed something; the object brush saves when it drops its first object, the
-        // object polygon when it is filled (executePropsPolygon).
+        // object polygon when it is filled (executePropsPolygon). Points of a drawing are not a change to the course until it is built.
         let clickPre = null, clickSig = null;
-        const clickSignature = () => window.placedTrees.length + '|' + targets.length;
+        const clickSignature = () => { const h = courseHoles[currentHoleIndex]; return window.placedTrees.length + '|' + targets.length + '|' + JSON.stringify([h.tees, h.flag]); };
         if(!isSculptFamily && isModifyingClick) { 
-             if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') || currentTool === 'BLOCK') { clickPre = captureEditorState(); clickSig = clickSignature(); }
-             else if (currentTool !== 'MEASURE' && currentTool !== 'SPLINE' && currentTool !== 'SMART_BUILDER' && currentTool !== 'COLORIZE' && currentTool !== 'PROPS') saveUndoState(); 
+             if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') || currentTool === 'BLOCK' || currentTool === 'HOLE' || currentTool === 'ERASER') { clickPre = captureEditorState(); clickSig = clickSignature(); }
         }
 
         if(currentTool === 'MEASURE') {
@@ -14177,6 +14185,7 @@
                     let surf = localGetTerrainAt(pt.x, -pt.z);
                     let py = surf ? surf.z : pt.y;
                     
+                    saveUndoState();
                     if(hole.aimMesh) scene.remove(hole.aimMesh);
                     hole.aimPoint = { x: pt.x, y: py, z: pt.z };
                     hole.aimMesh = createAimPointMarker(pt.x, py, pt.z, currentHoleIndex + 1);
@@ -14224,6 +14233,7 @@
                         }
                         if (closestIdx >= 0) {
                             let ch = courseHoles[closestIdx];
+                            saveUndoState();
                             if (ch.aimMesh) { scene.remove(ch.aimMesh); ch.aimMesh = null; }
                             ch.aimPoint = null;
                             if (typeof window.autoAssignTeeColors === 'function') window.autoAssignTeeColors(ch);
@@ -14259,6 +14269,7 @@
                     if(hole && hole.greenData) {
                         let surf = window.localGetTerrainAt(lastHitPoint.x, -lastHitPoint.z);
                         let cy = surf ? surf.z : 0;
+                        saveUndoState();
                         hole.flag = { x: lastHitPoint.x, y: cy, z: lastHitPoint.z };
                         if(hole.flagMesh) {
                             hole.flagMesh.position.set(lastHitPoint.x, cy, lastHitPoint.z);
@@ -14440,9 +14451,8 @@
                     window.smartAddPoint(lastHitPoint.clone()); // shows its own toast when it refuses (closed / crossing)
                     if(typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
                 }
-            } else if (e.button === 2 && typeof smartGreenPoints !== 'undefined' && smartGreenPoints.length > 0) {
-                smartGreenPoints.pop();
-                if(typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
+            } else if (e.button === 2) {
+                window.undoSmartGreenPoint();   // as the button "Ångra punkt"
             }
             controls.enabled = false;
         } else if(currentTool === 'TEST_PUTT') {
@@ -14736,6 +14746,7 @@
         }
         appMode = mode;
         if (window.SurroundVeg) window.SurroundVeg.modeChanged();   // the trees in the OB areas show in play and test only
+        if (window.CourseEnv) window.CourseEnv.showInBuilder();   // back from a round with its own light and wind: the course's
         if (typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
         if (typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
         
@@ -15127,6 +15138,8 @@
         }
 
         let prevTool = currentTool;
+        // a drawing that is not built yet is put aside with its own tool, and comes back when that tool is opened again (builder-drafts.js)
+        if (prevTool !== toolName && window.ToolDrafts) window.ToolDrafts.putAside(prevTool);
         if (toolName !== 'FLATTEN') window._flattenLockY = null;   // an Alt-click height belongs to that one use of Platta till
 
         // Reset active sculpting state to prevent phantom painting/sculpting
@@ -15446,21 +15459,6 @@
         }
         if(toolName !== 'SMART_BUILDER') {
             safeSetDisplay('smart-green-action-panel', 'none');
-            // An unbuilt hole-builder draft is put aside, not thrown away: it comes back when the hole builder is opened
-            // again on the same hole (e.g. after a quick trip to the eraser), and Ctrl+Z also brings it back
-            if (prevTool === 'SMART_BUILDER' && window.smartGreenPoints && window.smartGreenPoints.length > 0) {
-                window._discardedSplineDraft = {
-                    type: window._smartBuilderType || 'GREEN',
-                    points: window.smartGreenPoints.map(p => ({ x: p.x, y: p.y, z: p.z })),
-                    closed: !!window._smartShapeClosed,
-                    hole: currentHoleIndex,
-                    timestamp: Date.now()
-                };
-                let isSvDraft = (typeof getLang === 'function' ? getLang() : (window.currentLang || 'sv')) !== 'en';
-                if (typeof showBuildToast === 'function') {
-                    showBuildToast(isSvDraft ? '📌 Ej byggda punkter sparas tills du går tillbaka till Hålbyggaren' : '📌 Unbuilt points are kept until you return to the Hole Builder', '#94a3b8');
-                }
-            }
             if(typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
             if(typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
             if(typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
@@ -15468,23 +15466,6 @@
             safeSetDisplay('smart-green-action-panel', 'flex');
             if(typeof updateSBHoleDisplay === 'function') updateSBHoleDisplay();
             if(typeof setSmartBuilderType === 'function') setSmartBuilderType(window._smartBuilderType || 'GREEN');
-            // Back in the hole builder: the draft put aside when it was left returns, if it belongs to this hole and builder step
-            let d = window._discardedSplineDraft;
-            if (prevTool !== 'SMART_BUILDER' && d && d.hole === currentHoleIndex && window.smartGreenPoints && window.smartGreenPoints.length === 0) {
-                let curType = window._smartBuilderType || 'GREEN';
-                let teeGroup = t => t === 'TEE' || t === 'AIM';
-                if (d.type === curType || (teeGroup(d.type) && teeGroup(curType))) {
-                    window._discardedSplineDraft = null;
-                    smartGreenPoints = d.points.map(p => new THREE.Vector3(p.x, p.y, p.z));
-                    window.smartGreenPoints = smartGreenPoints;
-                    window._smartShapeClosed = d.closed;
-                    if (typeof window.updateSmartGreenPreview === 'function') window.updateSmartGreenPreview();
-                    if (curType === 'GREEN' && window.GreenStudio) window.GreenStudio.sync();
-                    else if (curType === 'FAIRWAY' && window.FairwayStudio) window.FairwayStudio.sync();
-                    else if (curType === 'BUNKER' && window.BunkerStudio) window.BunkerStudio.sync();
-                    else if (teeGroup(curType) && window.TeeStudio) window.TeeStudio.sync();
-                }
-            }
             if(typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
             if(typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
         }
@@ -15496,6 +15477,8 @@
         } else {
             renderer.domElement.style.cursor = 'default';
         }
+        if (prevTool !== toolName && window.ToolDrafts) window.ToolDrafts.bringBack(toolName);
+        if (typeof updateUndoRedoUI === 'function') updateUndoRedoUI();
         if (toolName !== 'INSPECT' && toolName !== 'ERASER' && toolName !== 'MEASURE') {
             window._lastPanelTool = toolName;
         }
@@ -15575,7 +15558,7 @@
     async function executeClear() {
         window._surroundTouched = false; // the backdrop is back to its defaults
         if (window.Backdrop && window.Backdrop.cancelJobs) window.Backdrop.cancelJobs();   // mountains still on their way belong to the course being cleared
-        window._discardedSplineDraft = null; // a hole-builder draft put aside belongs to the course being cleared
+        if (window.ToolDrafts) window.ToolDrafts.forget(); // drawings put aside belong to the course being cleared
         if (typeof saveUndoState === 'function') saveUndoState(true);
 
         targets.forEach(t => scene.remove(t.mesh));
@@ -19678,14 +19661,12 @@ window.triggerExplosion = function(x, y, z) {
         function setSmartBuilderType(type) {
             let oldType = window._smartBuilderType;
             if (type !== 'TEE') window._placingTeeLayout = false;
-            // Switching builder tool throws away an unbuilt draft, so points never leak from one tool into another
+            // Switching builder tool puts an unbuilt draft aside with its own step (builder-drafts.js), so points never leak from one tool into another
             // (Tee and its aim-point mode count as the same tool)
             let sameGroup = (oldType === type) || ((oldType === 'TEE' || oldType === 'AIM') && (type === 'TEE' || type === 'AIM'));
-            if (oldType && !sameGroup && window.smartGreenPoints && window.smartGreenPoints.length > 0) {
-                if (typeof clearSmartGreen === 'function') clearSmartGreen();
-                let curLangDraft = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
-                if (typeof showBuildToast === 'function') showBuildToast(curLangDraft === 'en' ? '🧹 Unbuilt points cleared' : '🧹 Ej byggda punkter rensades', '#94a3b8');
-            }
+            // (only while the hole builder is open: the points of another tool's outline are not this one's to move)
+            const switched = !!oldType && !sameGroup && typeof currentTool !== 'undefined' && currentTool === 'SMART_BUILDER';
+            if (switched && window.ToolDrafts) window.ToolDrafts.putAside('SMART_BUILDER', { type: oldType });
 
             // Reset brush cursor size if leaving STAMP mode
             if (window._smartBuilderType === 'STAMP' && type !== 'STAMP') {
@@ -19864,6 +19845,7 @@ window.triggerExplosion = function(x, y, z) {
                 if (window.TeeStudio) window.TeeStudio.hide();
             }
             // AIM keeps the tee points drawn so far (Tee and AIM are one tool, see the draft check at the top)
+            if (switched && window.ToolDrafts) window.ToolDrafts.bringBack('SMART_BUILDER');   // what was drawn in this step before it was left
             if (typeof window.syncHoleAccordion === 'function') window.syncHoleAccordion();
         }
 
@@ -20178,14 +20160,14 @@ window.triggerExplosion = function(x, y, z) {
     </script>
 
 <script src="studio-long-press.js?v=1"></script>
-<script src="green-studio.js?v=40"></script>
+<script src="green-studio.js?v=41"></script>
 <script src="green-testputt.js?v=2"></script>
 <script src="green-pin-zones.js?v=1"></script>
 <script src="builder-test-hole.js?v=3"></script>
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=94"></script>
+<script src="smart-builder.js?v=95"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20194,8 +20176,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
 <script src="arcade-horizon.js?v=3"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
-<script src="voice-commands.js?v=3"></script>
-<script src="builder-commands.js?v=10"></script>
+<script src="voice-commands.js?v=4"></script>
+<script src="builder-commands.js?v=11"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
 <script src="hole-generator.js?v=50"></script>

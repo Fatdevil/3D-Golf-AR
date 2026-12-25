@@ -28,7 +28,7 @@ check('ett par hundra klossar, inga två på samma plats, och allt håller ihop 
 let twice = false;
 try { C.structure({ w: 4, d: 4, bricks: [{ x: 0, y: 0, z: 0, w: 4, d: 2, h: 1 }, { x: 2, y: 0, z: 1, w: 2, d: 2, h: 1 }] }); } catch (e) { twice = true; }
 check('två klossar på samma plats går inte att bygga', twice);
-check('storleken: cirka 11 x 8 x 8 m med tak och skorsten', Math.abs(s.max[0] - s.min[0] - 11.2) < 1e-9 && Math.abs(s.max[2] - s.min[2] - 8) < 1e-9 && s.max[1] > 7 && s.max[1] < 9, { min: s.min, max: s.max });
+check('storleken: cirka 11 x 8 x 7 m med tak och skorsten', Math.abs(s.max[0] - s.min[0] - 11.2) < 1e-9 && Math.abs(s.max[2] - s.min[2] - 8) < 1e-9 && s.max[1] > 6 && s.max[1] < 8, { min: s.min, max: s.max });
 
 console.log('\n2. Träffen');
 const before = all(), soft = fly(before, 15, 18, 0.5, 2, 0.3), hard = fly(before, 60, 70, 0.5, 2, 0);
@@ -83,7 +83,7 @@ console.log('\n4. De lösa klossarna (Rapier)');
 
   console.log('\n5. Trädet');
   const tree = C.tree(), ts = C.structure(tree), whole = () => new Array(ts.n).fill(true);
-  check('en egen klosslista med samma regler: allt håller ihop ner till marken', ts.n > 200 && ts.n < 350 && C.falling(ts, whole()).length === 0 && ts.max[1] > 8 && ts.max[1] < 10, ts.n);
+  check('en egen klosslista med samma regler: allt håller ihop ner till marken', ts.n > 200 && ts.n < 350 && C.falling(ts, whole()).length === 0 && ts.max[1] > 7 && ts.max[1] < 9, ts.n);
   check('en enda kloss borta fäller aldrig trädet', tree.bricks.every((b, i) => { const u = whole(); u[i] = false; return C.falling(ts, u).length < 6; }));
   // one shot at a whole tree, five seconds of it: how much of the tree came down, and which way it went
   const shoot = (speed, launch, x, y, dy) => {
@@ -161,6 +161,40 @@ console.log('\n4. De lösa klossarna (Rapier)');
   for (let k = 0; k < 1200 && !cr.asleep(); k++) cr.step(1 / 60);
   check('hjulen rullar iväg och stannar sedan', cr.asleep());
   cr.free();
+
+  check('egna träklossar: proportionerna 4 : 2 : 1, inte plastklossens 1,2 på höjden', C.LAYER === C.UNIT);
+
+  console.log('\n9. Staden');
+  const wrong = []; let least = Infinity, most1 = 0; const looks = new Set();
+  for (let seed = 1; seed <= 150; seed++) {
+    let q = null; try { q = C.structure(C.city(seed)); } catch (e) { wrong.push([seed, e.message]); continue; }
+    least = Math.min(least, q.n); most1 = Math.max(most1, q.n);
+    if (C.falling(q, new Array(q.n).fill(true)).length || q.parts.length !== q.groups.length || !q.groups.some(g => g.id === 'tower' || g.id === 'block')) wrong.push([seed, 'faller']);
+    q.groups.forEach((g, k) => { if (g.id !== 'car' && g.id !== 'tree') looks.add(JSON.stringify(q.model.bricks.filter(b => b.group === k).map(b => [b.w, b.d, b.color]))); });
+  }
+  check('150 städer: ingen kloss krockar, allt står, och i varje finns något högt att fälla', wrong.length === 0, wrong.slice(0, 3));
+  check('högst 2 100 klossar per stad, och över 800 olika hus', least > 1000 && most1 <= 2100 && looks.size > 800, { least: least, most: most1, looks: looks.size });
+  const jam = [];   // (a gable's eaves reach over the street, its walls do not)
+  for (let seed = 1; seed <= 150; seed++) { const m = C.city(seed), over = (b, q) => b.x < q.x + q.w && b.x + b.w > q.x && b.z < q.z + q.d && b.z + b.d > q.z;
+    m.groups.forEach((g, k) => { const foot = m.bricks.filter(b => b.group === k && b.y === 0), on = m.roads.filter(q => foot.some(b => over(b, q))); if (g.id === 'car' ? on.length !== 1 || foot.some(b => !(b.x >= on[0].x && b.x + b.w <= on[0].x + on[0].w && b.z >= on[0].z && b.z + b.d <= on[0].z + on[0].d)) : on.length) jam.push([seed, g.id]); }); }
+  check('en gata framför varje husrad: bilarna står på den, husen och granarna bredvid', C.city(1).roads.length === 3 && jam.length === 0, jam.slice(0, 4));
+  check('samma nummer ger samma stad, ett annat en annan', JSON.stringify(C.city(7)) === JSON.stringify(C.city(7)) && JSON.stringify(C.city(7)) !== JSON.stringify(C.city(8)));
+  const cy = C.structure(C.city(7)), part = (n) => new Array(cy.n).fill(true).map((v, i) => i >= cy.n * n);
+  check('staden är krossad när 70 % ligger ner, inte förr', C.score(part(0.71), cy).down && !C.score(part(0.68), cy).down);
+  const hurt = part(0); cy.parts[0].list.forEach(i => { if (cy.model.bricks[i].y === 0) hurt[i] = false; });
+  check('bara de hus som träffats räknas om, med samma svar', C.falling(cy, hurt, [true]).length === C.falling(cy, hurt).length && C.falling(cy, hurt).length > 40 && C.falling(cy, hurt, []).length === 0);
+  // the tower alone is hit (what the ball does to the houses behind it is left out): what falls on them
+  let took = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const q = C.structure(C.city(seed)), k = q.groups.findIndex(g => g.id === 'tower' || g.id === 'block'), sm = Sim.create(R, q, { random: random(seed) }), g = q.groups[k];
+    const f = C.flight(q, sm.standing(), 40, random(seed + 5)); let p = { x: g.cx, y: 2.2, z: q.min[2] - 3 };
+    for (let i = 0; i < 200 && !f.hits.some(h => q.of[h.i] === k); i++) { const n1 = { x: p.x, y: p.y, z: p.z + 0.19 }, h = f.step(p, n1, { x: 0, y: 0, z: 38 }); p = h && q.of[f.hits[f.hits.length - 1].i] === k ? h.pos : n1; }
+    f.hits.forEach(h => sm.hit(Object.assign({}, h, { loose: h.loose.filter(z => q.of[z.i] === k) })));
+    for (let i = 0; i < 240 && !sm.asleep(); i++) sm.step(1 / 60);
+    if (C.scores(q, sm.standing()).some((z, j) => j !== k && z.broken > 15 && z.id !== 'car')) took++;
+    sm.free();
+  }
+  check('ett torn som faller tar ofta med sig ett grannhus', took >= 2, took);
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();

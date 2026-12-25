@@ -102,7 +102,7 @@ function serve() {
       const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
       return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
     });
-    check('startkortet: hus, träd, bil eller gatan, och texten följer valet', picks.n === 4 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    check('startkortet: hus, träd, bil, gatan eller staden, och texten följer valet', picks.n === 5 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
     await tap(page, '#mg-card [data-level="middle"]');
     await tap(page, '#mg-card [data-act="start"]');
     await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
@@ -183,7 +183,7 @@ function serve() {
     check('en träff i stammen: trädet är nere på ett slag', felled.s.down && felled.s.shots === 1 && /Trädet är nere/.test(felled.word), felled);
     // a launch monitor shot before the tree has been built up again: it stands for that shot, which counts and hits it like any other
     const soon = await page.evaluate(function () { return window.BrickPlay.state(); });
-    await fire({ ballSpeedMph: 62, launchAngleDeg: 30, totalSpinRpm: 6000 });
+    await fire({ ballSpeedMph: 62, launchAngleDeg: 24, totalSpinRpm: 6000 });
     const next = await until(function (l) { return !l.fly; }, 6);
     check('ett slag direkt efter att allt rasat: nybyggt, räknat och träffar', soon.down && !next.s.down && next.s.shots === 1 && next.hits.length > 0 && next.s.broken > 5, next);   // (fewer than the hit let go: some of them still sit in their place)
 
@@ -195,14 +195,58 @@ function serve() {
     const crash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
     const chips = await page.evaluate(function () { return document.getElementById('mg-bar').textContent; });
     check('bilen är skrot: ordet och rutan säger det, och gatan är inte nere', crash.s.figures[2].down && /🚗 ✅/.test(chips) && /skrot/.test(crash.word) && !crash.s.down, { crash: crash, chips: chips });
-    // 79 m out the ground rises towards a green, 25 cm across the street: the street stands level on a foundation, no brick in the ground
+    // the range is level under this game: here with a slope of 5 % put in. The street stands level on a foundation, no brick in the ground
     const foot = await page.evaluate(async function () {
+      const flat = window.MiniGameShell.groundY; window.MiniGameShell.groundY = function (x, z, fb) { return flat(x, z, fb) + x * 0.05; };
       await window.BrickPlay.start('far', 'street');
       const i = window.BrickPlay.info(), s = BrickCore.structure(BrickCore.street()), c = Math.cos(i.at.rot), n = Math.sin(i.at.rot); let dug = 0;
       s.model.bricks.forEach(function (b, k) { if (b.y !== 0) return; const q = s.boxes[k]; if (window.MiniGameShell.groundY(i.at.x + q.cx * c + q.cz * n, i.at.z - q.cx * n + q.cz * c, 0) > i.at.y + 0.01) dug++; });
+      window.MiniGameShell.groundY = flat;
       return { pads: i.pads, dug: dug };
     });
     check('gatan står på en grund där marken sluttar, och ingen kloss är nedgrävd', foot.pads > 0 && foot.dug === 0, foot);
+    // the town: chosen on the card, with a button for another one; what is left of it in per cent, and its houses counted
+    const plain = await page.evaluate(function () { const l = []; scene.getObjectByName('brick-game').traverse(function (m) { if (m.isInstancedMesh) l.push(m.geometry.attributes.position.count / 3); }); return l; });
+    check('klossarna är släta träklossar utan knoppar: ingen form har fler trianglar än hjulet', plain.length > 5 && plain.every(function (n) { return n === 12 || n === 16 || n < 260; }) && plain.filter(function (n) { return n === 12; }).length > 3, plain);
+    const paint = await page.evaluate(async function () { await window.BrickPlay.start('near', 'car'); const C = window.BrickCore, want = new THREE.Color(C.COLORS.paint), c = new THREE.Color(); let n = 0; scene.getObjectByName('brick-game').traverse(function (m) { if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getColorAt(i, c); if (Math.abs(c.r - want.r) + Math.abs(c.g - want.g) + Math.abs(c.b - want.b) < 0.12) n++; } }); return n; });
+    check('bilen har sin egen lack', paint > 15, paint);
+    const town = await page.evaluate(function () {
+      const B = window.BrickPlay, by = function (q) { return document.querySelector(q); };
+      B.seed(7); window.confirm = function () { return true; };
+      by('#mg-bar .mg-quit').click(); by('#mg-card [data-pick="city"]').click();
+      const dice = !!by('#mg-card [data-act="dice"]');
+      by('#mg-card [data-act="start"]').click(); window.__adv(3);
+      const i = B.info(), f = window.MiniGameShell.frame(window.MiniGameShell.tee(), i.at.x, i.at.z);
+      return { dice: dice, s: B.state(), i: i, along: f.along, bar: by('#mg-bar').textContent, seed: B.seed(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, greens: courseHoles.filter(function (h) { return h && h.greenData; }).length };
+    });
+    check('staden: slumpknapp på kortet, en stad av hus på platt mark utan greener, och raden räknar husen', town.dice && town.s.figure === 'city' && town.i.bricks > 1000 && town.i.sets < 45 && town.i.pads === 0 && town.greens === 0 && /0 %.*0\/8/.test(town.bar), town);
+    const roads = await page.evaluate(function () {
+      const g = scene.getObjectByName('brick-game'), m = g.getObjectByName('brick-streets'), marks = [];
+      scene.traverse(function (o) { if (o.isMesh && o.userData.rangeDistance && o.material.polygonOffset) marks.push(o.renderOrder); });
+      m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox;
+      return { w: b.max.x - b.min.x, low: b.min.y, high: b.max.y, order: m.renderOrder, marks: marks };
+    });
+    const lawn = await page.evaluate(function () {
+      // the map of the ground's grass, all of it grown: bare on the streets, grown beside them
+      const B = window.BrickPlay, C = window.BrickCore, at = B.info().at, n = 1024, size = window.TERRAIN_SIZE || 600, cls = new Uint8Array(n * n).fill(1), cleared = B.clearClassMap(cls, n, size), town = C.city(7);
+      const grown = function (x, z) { x = (x - town.w / 2) * C.UNIT; z = (z - town.d / 2) * C.UNIT; const c = Math.cos(at.rot), s = Math.sin(at.rot), wx = at.x + x * c + z * s, wz = at.z - x * s + z * c; return cls[Math.floor((wz + size / 2) / size * n) * n + Math.floor((wx + size / 2) / size * n)]; };
+      return { cleared: cleared, on: town.roads.map(function (r) { return [0.1, 0.5, 0.9].map(function (k) { return grown(r.x + r.w * k, r.z + r.d / 2); }); }), by: [grown(36, 14), grown(36, 40), grown(36, -16)], asked: /BrickPlay\.clearClassMap\(cls/.test(String(window.rebuildRoughMask)) };
+    });
+    check('inget gräs växer på gatorna, bara bredvid', lawn.asked && lawn.cleared > 300 && lawn.on.every(function (r) { return r.every(function (v) { return v === 0; }); }) && lawn.by.every(function (v) { return v === 1; }), lawn);
+    check('stadens gator ligger på marken, över rangens vita linjer', roads.w > 30 && roads.low > 0 && roads.high < 0.1 && roads.marks.length > 3 && roads.marks.every(function (n) { return n < roads.order; }), roads);
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    const smash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
+    check('ett slag river en bit av staden, som står kvar', smash.s.broken > 40 && !smash.s.down && smash.s.shots === 1, { broken: smash.s.broken, share: smash.s.share, word: smash.word });
+    const next1 = await page.evaluate(function () { window.__adv(3); const b = document.getElementById('mg-next'), t = b.textContent, dice = Math.random; Math.random = function () { return 7.5 / 999999; }; b.click(); Math.random = dice;   /* town 8: a few towns have a gap where the next shot goes */ const a = window.BrickPlay.state(); window.__adv(70); return { text: t, a: a, b: window.BrickPlay.state(), seed: window.BrickPlay.seed() }; });
+    check('🎲 ger en ny stad som faller på plats, och räkningen börjar om', /ny stad/.test(next1.text) && next1.seed === 8 && next1.a.rising && !next1.b.rising && next1.b.broken === 0 && next1.b.shots === 0, next1);
+    // the town counts as smashed (the rules say so for this one shot), and the next shot comes before a new one has been built: it is a new one all the same
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    await page.evaluate(function () { const C = window.BrickCore, score = C.score; C.score = function () { return Object.assign(score.apply(C, arguments), { down: true }); }; window.__score = function () { C.score = score; }; });
+    const razed = await until(function (l) { return !l.fly && /krossad|ett slag/.test(l.word); }, 8);
+    const was = await page.evaluate(function () { const s = window.BrickPlay.state(); window.__score(); return { seed: window.BrickPlay.seed(), s: s }; });
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    const quick = await until(function (l) { return !l.fly; }, 6), seed2 = await page.evaluate(function () { return window.BrickPlay.seed(); });
+    check('ett slag direkt efter att staden krossats: en ny stad, och slaget räknas', was.s.down && was.seed === next1.seed && seed2 !== was.seed && quick.s.shots === 1, { was: was, seed: seed2, s: quick.s, hits: quick.hits.length, word: razed.word });
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();
