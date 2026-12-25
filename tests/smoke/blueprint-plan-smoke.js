@@ -175,12 +175,15 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       });
       check('and follows the ground', up[1] - up[0] === 7, JSON.stringify(up));
       // a hole at each edge: its number and flag are never under a sign, and every sign is still on its own side
-      const signs = await page.evaluate(function () {
-        const s = __S(), bad = [], C = s.C, r0 = s.canvas.getBoundingClientRect(); let shown = 0, moved = 0;
+      // (the plan is another one every time, and about 2 in 900 leave no free place on the south side, where the scale is: so the other
+      // two holes lie where they are put here, [tee, green] each)
+      const signsWith = function (others) { return page.evaluate(function (others) {
+        const s = __S(), bad = [], C = s.C, r0 = s.canvas.getBoundingClientRect(), hidden = {}; let shown = 0, moved = 0;
+        others.forEach(function (o, i) { const k = s.sketches[i + 1]; k.origin = { x: o[0][0], z: o[0][1] }; k.ev.world.greenCenter = { x: o[1][0], z: o[1][1] }; });
         for (const p of [[-270, 0], [270, 0], [0, -270], [0, 270], [-270, -60], [270, 60], [60, 270], [-60, -270]]) {
           s.sel = 0; s.sketches[0].origin = { x: p[0], z: p[1] }; s.sketches[0].heading = Math.atan2(-p[1], -p[0]); HoleBlueprint.evaluate(0);
           document.querySelectorAll('#bp-overlay [data-edge]').forEach(function (e) {
-            if (getComputedStyle(e).visibility === 'hidden') return;
+            if (getComputedStyle(e).visibility === 'hidden') { hidden[e.dataset.edge] = (hidden[e.dataset.edge] || 0) + 1; return; }
             shown++;
             const r = e.getBoundingClientRect(), side = e.dataset.edge, mid = { x: (r.left + r.right) / 2 - r0.left, y: (r.top + r.bottom) / 2 - r0.top };
             if (Math.abs((side === 'N' || side === 'S' ? mid.x : mid.y) - C / 2) > 8) moved++;
@@ -191,9 +194,12 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
             }); });
           });
         }
-        return { bad: bad, shown: shown, moved: moved };
-      });
-      check('the signs at the edges step aside for a hole\'s number and flag', !signs.bad.length && signs.shown >= 28 && signs.moved >= 4, JSON.stringify(signs));
+        return { bad: bad, shown: shown, moved: moved, hidden: hidden };
+      }, others); };
+      const signs = await signsWith([[[-90, -60], [90, -60]], [[90, 60], [-90, 60]]]);
+      check('the signs at the edges step aside for a hole\'s number and flag', !signs.bad.length && signs.shown === 32 && signs.moved >= 4, JSON.stringify(signs));
+      const full = await signsWith([[[-98, 242], [101, 268]], [[240, 224], [100, -93]]]);
+      check('a side with no free place shows no sign, and only that side', !full.bad.length && full.shown === 24 && full.hidden.S === 8, JSON.stringify(full));
       await shot(page, 'signs');
     }, 'hills')
   ];
