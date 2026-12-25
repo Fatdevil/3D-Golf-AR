@@ -183,7 +183,8 @@
                     ph: bd.bbox.ph,
                     margin: bd.bbox.margin
                 } : null,
-                origHeights: bd.origHeights ? Array.from(bd.origHeights) : null
+                origHeights: bd.origHeights ? Array.from(bd.origHeights) : null,
+                waterUnder: bd.waterUnder || undefined   // the water it took away (smart-builder.js restoreBunkerBase)
             })),
             bunkerData: (h.bunkers && h.bunkers[0]) ? {
                 id: h.bunkers[0].id,
@@ -208,7 +209,8 @@
                     ph: h.bunkers[0].bbox.ph,
                     margin: h.bunkers[0].bbox.margin
                 } : null,
-                origHeights: h.bunkers[0].origHeights ? Array.from(h.bunkers[0].origHeights) : null
+                origHeights: h.bunkers[0].origHeights ? Array.from(h.bunkers[0].origHeights) : null,
+                waterUnder: h.bunkers[0].waterUnder || undefined   // the water it took away (smart-builder.js restoreBunkerBase)
             } : (h.bunkerData ? {
                 id: h.bunkerData.id,
                 points: h.bunkerData.points,
@@ -232,7 +234,8 @@
                     ph: h.bunkerData.bbox.ph,
                     margin: h.bunkerData.bbox.margin
                 } : null,
-                origHeights: h.bunkerData.origHeights ? Array.from(h.bunkerData.origHeights) : null
+                origHeights: h.bunkerData.origHeights ? Array.from(h.bunkerData.origHeights) : null,
+                waterUnder: h.bunkerData.waterUnder || undefined   // the water it took away (smart-builder.js restoreBunkerBase)
             } : null),
             teeManualColors: h.teeManualColors,
             teeBoxes: (h.teeBoxes && h.teeBoxes.length > 0 ? h.teeBoxes : (h.teeData ? [h.teeData] : [])).map(tb => ({
@@ -435,7 +438,8 @@
                 size: window.TERRAIN_SIZE || 600,   // metres: the grid and the picture have no size of their own
                 terrainGrid: window._terrainGridSegs || window.TERRAIN_SEGS || 600,
                 waterTableLevel: window.waterTableLevel !== undefined ? window.waterTableLevel : 0,
-                waterType: window.currentWaterType || 'CLEAR'
+                waterType: window.currentWaterType || 'CLEAR',
+                paintedWater: !!window._paintedWaterOnly   // what is painted as water is all the water it has (WaterCore.paintedOnly)
             },
             terrain_biomemap: biome,
             theme_data: {
@@ -963,7 +967,7 @@
                 total_par: totalPar,
                 targets: dumpTargets,
                 trees: dumpTrees,
-                terrain_heightmap: JSON.stringify({ground: hm, water: w_hm, surface: surface, segs: TERRAIN_SEGS, size: window.TERRAIN_SIZE || 600, terrainGrid: window._terrainGridSegs || TERRAIN_SEGS, waterTableLevel: window.waterTableLevel, waterType: window.currentWaterType}),
+                terrain_heightmap: JSON.stringify({ground: hm, water: w_hm, surface: surface, segs: TERRAIN_SEGS, size: window.TERRAIN_SIZE || 600, terrainGrid: window._terrainGridSegs || TERRAIN_SEGS, waterTableLevel: window.waterTableLevel, waterType: window.currentWaterType, paintedWater: !!window._paintedWaterOnly}),
                 terrain_biomemap: biome,
                 is_draft: options.isDraft,
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
