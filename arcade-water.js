@@ -11,62 +11,36 @@
     window.waterData = new Float32Array(terrainVertCount).fill(-99);
     window.waterBaseZ = new Float32Array(terrainVertCount).fill(-99);
     
-    // Sync waterData -> low-res visual mesh
+    // Sync waterData -> the drawn mesh: every corner of a mesh cell with water in it at that water's level (WaterCore.meshLevels, the same on
+    // the phone page). window._waterMeshBase keeps the levels without the wind's waves (the render loop in arcade.html moves the mesh)
     window.syncWaterVisual = function() {
-        let vPos = waterGeo.attributes.position.array;
-        let wSegs = WATER_SEGS;
-        let tSegs = window.TERRAIN_SEGS;
-        let half = TERRAIN_SIZE / 2;
-        let wStep = TERRAIN_SIZE / wSegs;
-        let tStep = TERRAIN_SIZE / tSegs;
-        
-        // Find the first painted water height to use as a local fallback,
-        // otherwise use the global waterTableLevel.
-        let defaultWaterLevel = (window.waterTableLevel != null) ? window.waterTableLevel : -0.5;
-        if (window.waterData) {
-            for (let i = 0; i < window.waterData.length; i++) {
-                if (window.waterData[i] > -90) {
-                    defaultWaterLevel = window.waterData[i];
-                    break;
-                }
-            }
-        }
-
-        const dry = new Uint8Array((wSegs + 1) * (wSegs + 1));
-        for (let wz = 0; wz <= wSegs; wz++) {
-            for (let wx = 0; wx <= wSegs; wx++) {
-                let worldX = -half + wx * wStep;
-                let worldZ = -half + wz * wStep;
-                let tx = Math.min(tSegs, Math.max(0, Math.round((worldX + half) / tStep)));
-                let tz = Math.min(tSegs, Math.max(0, Math.round((worldZ + half) / tStep)));
-                let tIdx = tz * (tSegs + 1) + tx;
-                
-                let val = window.waterData[tIdx];
-                if (val <= -90) {
-                    val = defaultWaterLevel;
-                    dry[wz * (wSegs + 1) + wx] = 1;
-                }
-                
-                let vIdx = (wz * (wSegs + 1) + wx) * 3 + 2;
-                vPos[vIdx] = val;
-            }
-        }
-        // A dry point beside a pond takes the pond's level (two steps out, 6 m each): the pieces of the mesh that cross the shore stay flat
-        // when the plate has ponds at different heights, instead of leaning toward the default level.
-        for (let pass = 0; pass < 2; pass++) {
-            const found = [];
-            for (let wz = 0; wz <= wSegs; wz++) for (let wx = 0; wx <= wSegs; wx++) {
-                if (!dry[wz * (wSegs + 1) + wx]) continue;
-                let sum = 0, n = 0;
-                for (let a = Math.max(0, wz - 1); a <= Math.min(wSegs, wz + 1); a++) for (let b = Math.max(0, wx - 1); b <= Math.min(wSegs, wx + 1); b++) {
-                    const j = a * (wSegs + 1) + b;
-                    if (!dry[j]) { sum += vPos[j * 3 + 2]; n++; }
-                }
-                if (n) found.push([wz * (wSegs + 1) + wx, sum / n]);
-            }
-            found.forEach(function (f) { vPos[f[0] * 3 + 2] = f[1]; dry[f[0]] = 0; });
-        }
+        const vPos = waterGeo.attributes.position.array, wd = window.waterData, ground = planeGeo.attributes.position.array;
+        if (!wd) return;
+        const base = WaterCore.meshLevels(wd, window.TERRAIN_SEGS, TERRAIN_SIZE, WATER_SEGS, function (i) { return WaterCore.isUnder(ground[i * 3 + 2], wd[i]); },
+            (window.waterTableLevel != null) ? window.waterTableLevel : -0.5);
+        for (let i = 0; i < base.length; i++) vPos[i * 3 + 2] = base[i];
+        window._waterMeshBase = base;
         waterGeo.attributes.position.needsUpdate = true;
+    };
+
+    // Painted water (the ground of the ready-made plates and of a real course under its water) that lies on dry ground becomes the land beside
+    // it: the shore outside the water's edge, and the bed of a pond that was drained or filled. It was blue, and a penalty. Not on a course
+    // from before the water had heights of its own (window._paintedWaterOnly): there the paint is all the water there is.
+    // Returns the number of pixels changed. quiet: the caller refreshes the ground itself (a course being loaded)
+    window.dryPaintedWater = function (quiet) {
+        const wd = window.waterData;
+        if (!wd || window._paintedWaterOnly || !window.Ground || !window.Ground.isOpen() || typeof window.getTerrainSurfaceHeight !== 'function') return 0;
+        const segs = window.TERRAIN_SEGS, ground = planeGeo.attributes.position.array, cfg = window.CURRENT_BIOME_CONFIG || {};
+        const key = typeof window.plateStartKey === 'function' ? window.plateStartKey(window.ACTIVE_BIOME) : 'roughColor';
+        const n = window.Ground.dryWater(WaterCore.cellsOf(wd, segs, function (i) { return ground[i * 3 + 2]; }), segs,
+            function (x, z) { return WaterCore.isWaterAt(window.waterSampleAt(x, z), window.getTerrainSurfaceHeight(x, z)); }, key, cfg[key] || cfg.roughColor || '#4c7d32');
+        if (n && !quiet) {
+            if (typeof mapTex !== 'undefined' && mapTex) mapTex.needsUpdate = true;
+            if (window.invalidateBiomeData) window.invalidateBiomeData(true);
+            if (typeof window.debounceRebuildRoughMask === 'function') window.debounceRebuildRoughMask(300);
+            else if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
+        }
+        return n;
     };
     
     // The water at a position (scene x, z) for the ball and the lie (localGetTerrainAt, physicsTerrainAt): the wetness between the four grid
@@ -264,11 +238,11 @@
                 vec3 rippleN = vec3(0.0, 1.0, 0.0);
                 if (waveAmp > 0.0002) {
                     vec2 waveUv = vWaterWorldPos.xz * 0.12;
-                    vec2 flow = uWindDir * (uTime * wSpeed * 0.07);
+                    vec2 flow = -uWindDir * (uTime * wSpeed * 0.07);   // the crests go with the wind
 
                     float wave1 = sin(waveUv.x * 3.5 + flow.x * 2.0 + waveUv.y * 1.5);
                     float wave2 = cos(waveUv.y * 4.0 + flow.y * 2.5 - waveUv.x * 1.8);
-                    float wave3 = sin((waveUv.x + waveUv.y) * 4.0 + uTime * wSpeed * 0.35);
+                    float wave3 = sin(dot(waveUv, uWindDir) * 5.6 - uTime * wSpeed * 0.35);
 
                     rippleN = normalize(vec3(
                         (wave1 - wave2) * waveAmp,

@@ -108,6 +108,7 @@
         if (polys.length && root.setWaterType) root.setWaterType('LAKE');
         if (root.syncWaterVisual) root.syncWaterVisual();
         if (typeof root.rebuildWaterMask === 'function') root.rebuildWaterMask();
+        if (root.dryPaintedWater) root.dryPaintedWater(true);   // the outline is painted whole, the water ends where the ground rises out of it
         if (root.mapTex) root.mapTex.needsUpdate = true;
         if (root.waterTex) root.waterTex.needsUpdate = true;
         if (root.pCtx) root.terrainBiomeData = root.pCtx.getImageData(0, 0, 4096, 4096).data;

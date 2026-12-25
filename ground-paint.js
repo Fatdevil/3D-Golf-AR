@@ -97,6 +97,72 @@
         }
     }
 
+    // Water painted on dry ground becomes the land beside it, colour and number, a pixel at a time out from the shore (arcade-water.js
+    // dryPaintedWater). cells: per grid cell 0 dry, 1 under water, 2 the water's edge (wetAt(x, z) tells, metres). Only the natural ground
+    // spreads (never a green or a fairway), sand no more than a beach's width; what nothing reaches becomes `what`. Returns the pixels changed
+    const SPREADS = ['ROUGH', 'SEMI-ROUGH', 'DEEP ROUGH', 'FESCUE', 'SAND', 'WASTE'], BEACH = 2.5, TILE = 256;
+    function dryWater(cells, segs, wetAt, what, color) {
+        if (!ctx || (!M.isMade() && !M.isWaiting() && M.typeAt(0, 0) !== 'WATER')) return 0;   // one surface all over, and not water
+        const d = M.ensure(), WET = M.CODE.WATER, m = size() / W, half = size() / 2, dry = [], cellOf = new Int32Array(W), spreads = new Uint8Array(32);
+        SPREADS.forEach(function (s) { spreads[M.CODE[s]] = 1; });
+        for (let i = 0; i < W; i++) cellOf[i] = Math.min(segs - 1, Math.floor((i + 0.5) / W * segs));
+        let x0 = W, x1 = 0;
+        for (let y = 0, i = 0; y < W; y++) for (let x = 0, row = cellOf[y] * segs; x < W; x++, i++) {
+            if ((d[i] & 31) !== WET) continue;   // (the low five bits: the surface, without its shade)
+            const c = cells[row + cellOf[x]];
+            if (c === 1 || (c === 2 && wetAt((x + 0.5) * m - half, (y + 0.5) * m - half))) continue;
+            dry.push(i);
+            if (x < x0) x0 = x; if (x >= x1) x1 = x + 1;
+        }
+        if (!dry.length) return 0;
+        for (let k = 0; k < dry.length; k++) d[dry[k]] = 0;
+        // to: the pixel, from: whose colour and number it takes, far: how many pixels away that is
+        const to = [], from = [], far = [], limit = BEACH / m;
+        const around = function (p, fn) { const x = p % W; if (x > 0) fn(p - 1); if (x < W - 1) fn(p + 1); if (p >= W) fn(p - W); if (p < W * W - W) fn(p + W); };
+        const take = function (p, s, f) { d[p] = d[s]; to.push(p); from.push(s); far.push(f); };
+        const shore = [];
+        for (let k = 0; k < dry.length; k++) around(dry[k], function (q) { if (d[q] && spreads[d[q] & 31]) shore.push(dry[k], q); });
+        // the outermost pixel of the shore is half water in its colour (a soft edge): the colour comes from further in, and that pixel gets it too
+        const rim = [], inside = function (p, q) {
+            for (let n = 3; n > 0; n--) { const s = q + n * (q - p); if (s >= 0 && s < W * W && Math.abs(s % W - q % W) <= n && d[s] === d[q]) return s; }
+            return q;
+        };
+        for (let k = 0; k < shore.length; k += 2) {
+            const s = inside(shore[k], shore[k + 1]);
+            if (s !== shore[k + 1]) rim.push(shore[k + 1], s);
+            if (!d[shore[k]]) take(shore[k], s, 1);
+        }
+        for (let k = 0; k < to.length; k++) {
+            if ((d[to[k]] & 31) === M.CODE.SAND && far[k] >= limit) continue;
+            around(to[k], function (q) { if (!d[q]) take(q, from[k], far[k] + 1); });
+        }
+        const rest = code(what);
+        for (let k = 0; k < dry.length; k++) if (!d[dry[k]]) { d[dry[k]] = rest; to.push(dry[k]); from.push(-1); }
+        M.touch(x0, Math.floor(dry[0] / W), x1, Math.floor(dry[dry.length - 1] / W) + 1);
+        // the colours, a tile at a time
+        const tiles = new Map(), v = parseInt(String(color).replace('#', ''), 16) || 0;
+        const tile = function (p) {
+            const tx = Math.floor(p % W / TILE), ty = Math.floor(p / W / TILE), key = ty * 64 + tx;
+            let t = tiles.get(key);
+            if (!t) { t = { x: tx * TILE, y: ty * TILE, img: ctx.getImageData(tx * TILE, ty * TILE, TILE, TILE), changed: false }; tiles.set(key, t); }
+            return t;
+        };
+        const at = function (t, p) { return ((Math.floor(p / W) - t.y) * TILE + p % W - t.x) * 4; };
+        for (let k = 0; k < rim.length; k += 2) {
+            const t = tile(rim[k]), o = at(t, rim[k]), s = tile(rim[k + 1]), q = at(s, rim[k + 1]);
+            for (let c = 0; c < 3; c++) t.img.data[o + c] = s.img.data[q + c];
+            t.changed = true;
+        }
+        for (let k = 0; k < to.length; k++) {
+            const t = tile(to[k]), o = at(t, to[k]), a = t.img.data;
+            if (from[k] >= 0) { const s = tile(from[k]), q = at(s, from[k]), b = s.img.data; a[o] = b[q]; a[o + 1] = b[q + 1]; a[o + 2] = b[q + 2]; }
+            else { a[o] = v >> 16 & 255; a[o + 1] = v >> 8 & 255; a[o + 2] = v & 255; }
+            a[o + 3] = 255; t.changed = true;
+        }
+        tiles.forEach(function (t) { if (t.changed) ctx.putImageData(t.img, t.x, t.y); });
+        return dry.length;
+    }
+
     // ---- pictures of the ground, kept with their numbers (the ground under a shape, undo) ----
     function capture(x, y, w, h) {
         const img = ctx.getImageData(x, y, w, h);
@@ -239,7 +305,7 @@
     root.Ground = {
         typeAt: typeAt,
         open: function (canvasCtx) { ctx = canvasCtx; }, isOpen: function () { return !!ctx; },
-        fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, loaded: loaded, plate: plate,
+        fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, loaded: loaded, plate: plate, dryWater: dryWater,
         capture: capture, put: put, restore: restore, captureAll: captureAll, restoreAll: restoreAll, bytes: bytes,
         putEdited: putEdited, recolour: recolour, toPalette: toPalette, pictureToPalette: pictureToPalette, beginStroke: beginStroke, stroke: stroke
     };

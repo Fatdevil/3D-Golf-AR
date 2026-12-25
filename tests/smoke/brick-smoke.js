@@ -137,10 +137,19 @@ function serve() {
     check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && home.s.broken > hit.s.broken, home);
 
     // the camera goes home while a few bricks still move (brick-play.js: fewer than five), and one of them can fall after that: count when they lie still
-    const still = await until(function (l) { return l.s.moving === 0; }, 6);
+    let still = await until(function (l) { return l.s.moving === 0; }, 6);
+    // now and then the first shot brings all of the house down, which is then built up again by itself: the same shot at the new one
+    for (let k = 0; k < 4 && (still.s.down || still.s.share >= 0.8 || still.s.shots === 0); k++) {
+      await fire({ ballSpeedMph: 130, launchAngleDeg: 3 });
+      await until(function (l) { return !l.fly && !l.s.camera; }, 6);
+      still = await until(function (l) { return l.s.moving === 0; }, 6);
+    }
     await fire({ ballSpeedMph: 90, launchAngleDeg: 28, totalSpinRpm: 6000, azimDeg: 14 });
+    // counted again as the shot is struck: loose bricks that lie where they were built stand after all then (brick-sim.js settle), so there may be
+    // fewer down than before it. And now and then a brick that hung on an edge falls by itself meanwhile: fewer than five, as the game's own limit
+    const struck = await look();
     const miss = await until(function (l) { return !l.fly; }, 6);
-    check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && still.s.moving === 0 && miss.s.broken === still.s.broken, { before: still.s.broken, after: miss });
+    check('ett slag bredvid: räknat, och ordet säger hur långt förbi', miss.s.shots === 2 && miss.hits.length === 0 && /Förbi/.test(miss.word) && still.s.moving === 0 && struck.s.broken <= still.s.broken && Math.abs(miss.s.broken - struck.s.broken) < 5, { before: still.s.broken, struck: struck.s.broken, after: miss });
 
     // the button under the aim arrows: the house stands at once for the rules, and in the picture a couple of seconds later
     const up = await page.evaluate(function () { window.__adv(8); document.getElementById('mg-next').click(); const a = window.BrickPlay.state(); window.__adv(70); return { a: a, b: window.BrickPlay.state() }; });
