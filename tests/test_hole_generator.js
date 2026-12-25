@@ -208,5 +208,14 @@ const centre = function (b) { let x = 0, z = 0; b.forEach(function (p) { x += p.
   check('every par 3 has its approach strip in front of the green, clear of the front tee', !bad.length, bad.slice(0, 4));
 })();
 
+// env.keeps (blueprint.js searchEnv): a spot that is good for the hole itself, but that the other holes cannot live with, is not a spot
+(function () {
+  const plan = HG.planFor(4, 11, null), at = { x: -100, z: 0 };
+  let seen = null;
+  const free = HG.evaluateSite(plan, at, 0, { half: 300 }), no = HG.evaluateSite(plan, at, 0, { half: 300, keeps: function (w) { seen = w; return false; } });
+  const moved = HG.nearestValidSite(plan, at, 0, { half: 300, keeps: function (w) { return w.tee.z > 20; } });
+  check('a spot the other holes cannot live with is turned down, and the search goes on', free.ok && !no.ok && no.reasons[0] === 'close' && !!(seen && seen.green) && !!moved && moved.origin.z > 20, [free.ok, no.reasons, moved && moved.origin]);
+})();
+
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll hole generator checks passed');
 process.exit(failed ? 1 : 0);

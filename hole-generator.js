@@ -1238,6 +1238,8 @@
             if (!sc.ok) return { ok: false, reasons: sc.reasons, world: wp };
             if (sc.shaped && sc.shaped.length) { good.shaped = sc.shaped; good.work = sc.work; }
         }
+        // the map's search (blueprint.js searchEnv): the holes that stand there already must hold too. Last, only for a spot that is good otherwise
+        if (env && env.keeps && !env.keeps(wp)) return fail('close');
         return good;
     }
 
