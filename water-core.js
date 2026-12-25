@@ -3,7 +3,9 @@
 //   - The water layer (terrain_heightmap.water, window.waterData) holds the water surface's height per terrain grid point, -99 where there is none.
 //   - A grid point is wet when it has a surface and the ground at the point is below it + 0.1 m.
 //   - A position is water when the wetness there, the four surrounding grid points' wet flags interpolated (bilinear), is at least one half,
-//     and the ground at the position is below the surface + 0.1 m (sample + isWaterAt: localGetTerrainAt, physicsTerrainAt, the phone page).
+//     and the ground at the position is below the surface (sample + isWaterAt: localGetTerrainAt, physicsTerrainAt, the phone page).
+//     The 0.1 m belongs to the grid points only: the drawn water then runs on under a gentle bank instead of ending in the air. Where the
+//     ground is above the surface the bank hides it, so it is not water for the ball either (2026-12: up to 0.1 m of dry grass was).
 //   - The water picture (the mask) is that same interpolation: one pixel per grid point, its centre on the point (maskPlacement), scaled up
 //     smoothly (bilinear). The water mesh is cut at one half (alphaTest 0.5), so the water shows exactly where the ball finds it.
 //     Before 2026-12 the mesh was cut at 0.05 of a blurred picture whose cells ran from -0.5 to +1.5 grid steps: the water showed up to
@@ -12,7 +14,7 @@
     'use strict';
 
     const NONE = -90;      // below this there is no water (the layer stores -99)
-    const MARGIN = 0.1;    // the ground counts as under water up to 0.1 m above the surface
+    const MARGIN = 0.1;    // a grid point is wet with its ground up to 0.1 m above the surface
 
     function hasWater(level) { return typeof level === 'number' && level > NONE; }
 
@@ -35,14 +37,92 @@
         return { wet: wet, level: wet > 0 ? lv / wet : null };
     }
 
-    // a sampled position is water: at least half wet, and the ground at the position (groundY) is under the surface + 0.1 m
-    function isWaterAt(s, groundY) { return !!s && s.wet >= 0.5 && s.level !== null && groundY < s.level + MARGIN; }
+    // a sampled position is water: at least half wet, and the ground at the position (groundY) is under the surface, where the water is seen
+    function isWaterAt(s, groundY) { return !!s && s.wet >= 0.5 && s.level !== null && groundY < s.level; }
 
     // Where a picture of (segs + 1)² pixels, one per grid point, goes on a canvas of px × px covering the plate, so that each pixel's centre
     // lands on its grid point: drawn with bilinear smoothing, the canvas then holds the interpolated wetness (sample) everywhere.
     function maskPlacement(segs, px) {
         const s = px / segs;
         return { dx: -0.5 * s, dy: -0.5 * s, dw: (segs + 1) * s, dh: (segs + 1) * s };
+    }
+
+    // A saved water layer on another grid (from, to: segments): the nearest grid point. A blend between -99 (no water) and a level is no level.
+    function resample(water, from, to) {
+        if (from === to || !(from > 0) || water.length < (from + 1) * (from + 1)) return water;
+        const row = to + 1, out = new Float32Array(row * row);
+        for (let z = 0; z < row; z++) {
+            const base = Math.round(z * from / to) * (from + 1);
+            for (let x = 0; x < row; x++) out[z * row + x] = water[base + Math.round(x * from / to)];
+        }
+        return out;
+    }
+
+    // The heights of the drawn water's mesh (wsegs × wsegs over the plate, coarser than the grid). The mask cuts the picture, so all that
+    // counts is that every corner of a mesh cell with water in it lies at that water's level: each wet grid point gives its level to the
+    // corners of the cells it touches, and a corner takes the nearest one. A burn narrower than a mesh cell has no corner in it: read at
+    // the corners alone it was drawn at another pond's level. `fallback`: the corners with no water near (never seen).
+    function meshLevels(water, segs, size, wsegs, wetAt, fallback) {
+        const row = segs + 1, wrow = wsegs + 1, k = segs / wsegs, out = new Float32Array(wrow * wrow).fill(fallback), best = new Float32Array(wrow * wrow).fill(Infinity);
+        for (let z = 0; z <= segs; z++) {
+            const cz0 = Math.max(0, Math.floor((z - 1) / k)), cz1 = Math.min(wsegs, Math.floor((z + 1) / k) + 1);
+            for (let x = 0; x <= segs; x++) {
+                const i = z * row + x;
+                if (!(water[i] > NONE) || !wetAt(i)) continue;
+                const cx0 = Math.max(0, Math.floor((x - 1) / k)), cx1 = Math.min(wsegs, Math.floor((x + 1) / k) + 1);
+                for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) {
+                    const dx = cx * k - x, dz = cz * k - z, d = dx * dx + dz * dz, j = cz * wrow + cx;
+                    if (d < best[j]) { best[j] = d; out[j] = water[i]; }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Draining: the height each grid point goes back to, NaN where the ground stays as it is. The ground round a pond is carried on over it:
+    // the pond's bed, and the bank that slopes down into it (within DRAIN_BANK m of the water, only uphill from it: a bunker behind its lip
+    // is not the pond's), take the heights of the land outside, evened out between them. Always up, and a wet point to above the surface.
+    // ground(i): the height of grid point i.
+    const DRAIN_BANK = 5;
+    function drainTargets(water, segs, size, ground) {
+        const row = segs + 1, n = row * row, step = size / segs, out = new Float32Array(n).fill(NaN);
+        const steps = new Int16Array(n).fill(-1), wet = new Uint8Array(n), zone = [], reach = Math.round(DRAIN_BANK / step);
+        const around = function (i, fn) { const x = i % row; if (x > 0) fn(i - 1); if (x < segs) fn(i + 1); if (i >= row) fn(i - row); if (i < n - row) fn(i + row); };
+        for (let i = 0; i < n; i++) if (isUnder(ground(i), water[i])) { steps[i] = 0; wet[i] = 1; zone.push(i); }
+        if (!zone.length) return out;
+        for (let q = 0; q < zone.length; q++) {   // up the bank
+            const i = zone[q], h = ground(i), d = steps[i];
+            if (d < reach) around(i, function (j) { if (steps[j] < 0 && ground(j) >= h - 0.01) { steps[j] = d + 1; zone.push(j); } });
+        }
+        // the land outside, carried inwards ...
+        const v = new Float32Array(n).fill(NaN), queue = [];
+        zone.forEach(function (i) { around(i, function (j) { if (steps[j] < 0 && v[j] !== v[j]) { v[j] = ground(j); queue.push(j); } }); });
+        for (let q = 0; q < queue.length; q++) { const i = queue[q]; around(i, function (j) { if (steps[j] >= 0 && v[j] !== v[j]) { v[j] = v[i]; queue.push(j); } }); }
+        zone.forEach(function (i) { if (v[i] !== v[i]) v[i] = wet[i] ? water[i] + 0.5 : ground(i); });   // no land at all round it
+        // ... and evened out (over-relaxed Gauss-Seidel)
+        for (let pass = 0; pass < 80; pass++) for (let q = 0; q < zone.length; q++) {
+            const i = zone[q], x = i % row;
+            let s = 0, m = 0;
+            if (x > 0) { s += v[i - 1]; m++; } if (x < segs) { s += v[i + 1]; m++; } if (i >= row) { s += v[i - row]; m++; } if (i < n - row) { s += v[i + row]; m++; }
+            v[i] += (s / m - v[i]) * (pass < 70 ? 1.8 : 1);
+        }
+        zone.forEach(function (i) {
+            const h = ground(i), t = wet[i] ? Math.max(v[i], water[i] + 0.2) : v[i];
+            if (t > h) out[i] = t;
+        });
+        return out;
+    }
+
+    // What each grid cell is, for painted water left on dry ground (arcade-water.js dryPaintedWater): 0 no water, 1 under water all over,
+    // 2 the water's edge runs through it (ask isWaterAt there). ground(i): the height of grid point i
+    function cellsOf(water, segs, ground) {
+        const row = segs + 1, out = new Uint8Array(segs * segs), at = new Uint8Array((segs + 1) * (segs + 1));
+        for (let i = 0; i < at.length; i++) if (water[i] > NONE) { const h = ground(i); at[i] = h < water[i] ? 2 : h < water[i] + MARGIN ? 1 : 0; }
+        for (let z = 0; z < segs; z++) for (let x = 0; x < segs; x++) {
+            const i = z * row + x, a = at[i], b = at[i + 1], c = at[i + row], d = at[i + row + 1];
+            out[z * segs + x] = a + b + c + d === 8 ? 1 : a + b + c + d ? 2 : 0;
+        }
+        return out;
     }
 
     // The nearest grid point of a world position (x, z: three.js scene coordinates, the plate centred on 0), as an index into the layer.
@@ -208,6 +288,7 @@
     }
 
     const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
+                  resample: resample, meshLevels: meshLevels, drainTargets: drainTargets, cellsOf: cellsOf,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
                   waveDamp: waveDamp, distanceToWet: distanceToWet, wetBounds: wetBounds, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreField: shoreField,
                   shoreDistance: shoreDistance };

@@ -121,9 +121,10 @@ window.plateEdgeWet = function (side) {
 
             // Restore water heightmap
             if (data.w && data.w.length > 0 && window.waterData) {
-                for (let i = 0; i < data.w.length && i < window.waterData.length; i++) {
-                    window.waterData[i] = data.w[i];
-                    window.waterBaseZ[i] = data.w[i];
+                const water = WaterCore.resample(data.w, Math.round(Math.sqrt(data.w.length) - 1), TERRAIN_SEGS);   // an older link's grid
+                for (let i = 0; i < water.length && i < window.waterData.length; i++) {
+                    window.waterData[i] = water[i];
+                    window.waterBaseZ[i] = water[i];
                 }
                 if (window.syncWaterVisual) window.syncWaterVisual();
                 // Rebuild water alpha mask from loaded heightmap
@@ -196,12 +197,8 @@ window.plateEdgeWet = function (side) {
                             let vertCount = (TERRAIN_SEGS + 1) * (TERRAIN_SEGS + 1);
                             for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
                         }
-                        if (waterArr && waterArr.length !== window.waterData.length) {
-                            // another grid: the nearest vertex (a blend between -99, no water, and a water level is no level at all)
-                            const from = Math.round(Math.sqrt(waterArr.length)), to = Math.round(Math.sqrt(window.waterData.length)), src = waterArr;
-                            waterArr = new Array(to * to);
-                            for (let z = 0; z < to; z++) for (let x = 0; x < to; x++) waterArr[z * to + x] = src[Math.round(z * (from - 1) / (to - 1)) * from + Math.round(x * (from - 1) / (to - 1))];
-                        }
+                        if (waterArr && waterArr.length) waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);   // saved on another grid
+                        window._paintedWaterOnly = !(waterArr && waterArr.length);   // from before the water had heights: what is painted as water is all there is
                         if (waterArr && window.waterData) {
                             for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                                 window.waterData[i] = waterArr[i];
@@ -228,6 +225,7 @@ window.plateEdgeWet = function (side) {
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
@@ -810,6 +808,8 @@ window.plateEdgeWet = function (side) {
         if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask();
 
         // 5. Update ground textures
+        window._paintedWaterOnly = false;
+        if (window.dryPaintedWater) window.dryPaintedWater(true);   // the plate paints a little past its water: that is the shore
         if (window.mapTex) window.mapTex.needsUpdate = true;
         if (window.waterTex) window.waterTex.needsUpdate = true;
         if (window.pCtx) window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -1480,7 +1480,10 @@ window.plateEdgeWet = function (side) {
                         for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
 
                     }
+                    window._paintedWaterOnly = !(waterArr && waterArr.length);   // from before the water had heights: what is painted as water is all there is
                     if(waterArr && window.waterData) {
+                        // saved on another grid (400 segments before 600): the ground was fitted to today's grid, the water was not, and was gone
+                        waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);
                         for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                             window.waterData[i] = waterArr[i];
                             window.waterBaseZ[i] = waterArr[i];
@@ -1526,6 +1529,7 @@ window.plateEdgeWet = function (side) {
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);   // painted water beside the water: the shore
                             // Fix loading race condition: update biome data and rebuild rough mask once loaded
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();

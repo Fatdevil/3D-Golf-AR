@@ -1238,6 +1238,13 @@ window.restoreBunkerBase = function(hole, restoreTexture, targetBunker) {
                     }
                 }
             }
+            // the water the bunker took away, over the bed that is back: once, or it would come up in a bunker dug there since
+            if (bd.waterUnder && bd.waterUnder.segs === window.TERRAIN_SEGS && window.waterData) bd.waterUnder.at.forEach(w => {
+                if (window.waterData[w[0]] > -90) return;
+                window.waterData[w[0]] = w[1];
+                if (window.waterBaseZ) window.waterBaseZ[w[0]] = w[1];
+            });
+            bd.waterUnder = null;   // (an undo step has its own copy of the bunker, with the list)
         }
 
         if (restoreTexture) {
@@ -1283,6 +1290,7 @@ window.liftBunkers = function(hole, target, asBuilt) {
     let stack = touchingBunkers(hole, target, asBuilt);
     stack.slice().reverse().forEach(function(bd) {
         window.restoreBunkerBase(hole, true, (bd === target && asBuilt) ? asBuilt : bd);
+        bd.waterUnder = null;
         if (bd !== target) bd._footprintRestored = false;
     });
     return stack.filter(function(bd) { return bd !== target; });
@@ -1319,8 +1327,6 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
     let sandColor = cfg.bunkerColor || '#e0d8a4';
 
     let waterGeo = window._arcadeWaterGeo;
-    let wPosArray = waterGeo ? waterGeo.attributes.position.array : null;
-
     let positions = window._arcadePlaneGeo ? window._arcadePlaneGeo.attributes.position.array : null;
     let step = window.TERRAIN_SIZE / window.TERRAIN_SEGS;
 
@@ -1417,6 +1423,7 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
             }
 
             // Pass 1: Digging + Lip
+            bd.waterUnder = { segs: window.TERRAIN_SEGS, at: [] };
             for(let gz = gzStart; gz <= gzEnd; gz++) {
                 for(let gx = gxStart; gx <= gxEnd; gx++) {
                     let idx = gz * (window.TERRAIN_SEGS+1) + gx;
@@ -1426,9 +1433,10 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
                     let isInside = pointInPolygon(vx, vz, densePts);
                     if(!isInside) continue;
 
-                    // Remove water inside bunker
-                    if (wPosArray) {
-                        wPosArray[idx*3 + 2] = -99.0;
+                    // No water inside the bunker. What stood there is kept with it, and comes back when the bunker is moved or deleted
+                    if (window.waterData && window.waterData[idx] > -90) {
+                        if (WaterCore.isUnder(positions[idx*3+2], window.waterData[idx])) bd.waterUnder.at.push([idx, window.waterData[idx]]);
+                        window.waterData[idx] = -99.0;
                         if (window.waterBaseZ) window.waterBaseZ[idx] = -99.0;
                     }
 
@@ -1537,9 +1545,9 @@ window.applyBunkerPipeline = function(hole, isInitial, updateTexture, targetBunk
     if (window._terrainShells) window._terrainShells.syncHeights();
     window.snapObjectsToGround();
 
-    if (wPosArray && window.rebuildWaterMask) {
-        waterGeo.attributes.position.needsUpdate = true;
+    if (waterGeo && window.rebuildWaterMask) {
         window.rebuildWaterMask(false);
+        if (window.dryPaintedWater) window.dryPaintedWater();
     }
 
     if(window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
@@ -1607,6 +1615,12 @@ window.updateLiveBunker = function(property, value) {
     });
 };
 
+// The picture of the water after a bunker is taken away: what it had taken is back in the water heights (restoreBunkerBase)
+function redrawWater() {
+    if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask(true);
+    if (window.syncWaterVisual) window.syncWaterVisual();
+}
+
 // 5. Delete active bunker and restore 100% untouched natural ground
 window.deleteSmartBunker = function(holeIndex, bunkerIndex) {
     if (holeIndex === undefined) holeIndex = window.currentHoleIndex;
@@ -1666,6 +1680,7 @@ window.deleteSmartBunker = function(holeIndex, bunkerIndex) {
     }
     if (window._terrainChunks) window._terrainChunks.syncAll();
     window.snapObjectsToGround();
+    redrawWater();
 
     if (window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
     if (window.contourLinesActive && typeof window.updateContourLines === 'function') window.updateContourLines();
@@ -1727,6 +1742,7 @@ window.deleteAllSmartBunkers = function(holeIndex) {
     }
     if (window._terrainChunks) window._terrainChunks.syncAll();
     window.snapObjectsToGround();
+    redrawWater();
 
     if (window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
     if (window.contourLinesActive && typeof window.updateContourLines === 'function') window.updateContourLines();
@@ -1773,6 +1789,7 @@ window.redrawSmartBunker = function(holeIndex, bunkerIndex) {
         window._arcadePlaneGeo.computeBoundingSphere();
     }
     if (window._terrainChunks) window._terrainChunks.syncAll();
+    redrawWater();
 
     hole.bunkers.splice(bunkerIndex, 1);
     window.relayBunkers(hole, others);
@@ -4707,7 +4724,7 @@ window.restoreGreenBase = function(hole, restoreTexture, targetGd, isDeleting) {
                 if (oi >= 0 && oi < gd.origHeights.length) {
                     // Water-awareness: If this vertex is currently water and outside the putting green,
                     // do NOT stomp it back to dry-land snapshot height! Preserve the lake bed.
-                    if (window.waterData && window.waterData[idx] > -90 && !isInside) {
+                    if (!isInside && window.waterData && WaterCore.isUnder(positions[idx*3+2], window.waterData[idx])) {
                         // Keep submerged bed intact
                     } else {
                         positions[idx*3+2] = gd.origHeights[oi];
@@ -4914,13 +4931,10 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
             let oi = (gz - gzStart) * gWidth + (gx - gxStart);
             let originalH = origHeights[oi];
 
-            // Water-awareness: If vertex is part of a water body and outside the putting green,
-            // blend down into the lake bed instead of dry land above water
-            if (window.waterData && window.waterData[idx] > -90 && !isInside) {
-                let waterLevel = window.waterData[idx];
-                let currentBed = positions[idx*3+2];
-                let bedH = (currentBed < waterLevel) ? currentBed : (waterLevel - 2.5);
-                originalH = Math.min(originalH, bedH);
+            // Water-awareness: If the vertex lies under water and outside the putting green, blend down into the lake bed instead of
+            // dry land above water. Under water, not only with a water height: dry ground that had one was dug into a moat
+            if (!isInside && window.waterData && WaterCore.isUnder(positions[idx*3+2], window.waterData[idx])) {
+                originalH = Math.min(originalH, positions[idx*3+2]);
             }
 
             let influence = 0;
@@ -5028,7 +5042,7 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
     setTimeout(function() { if (window._terrainChunks) window._terrainChunks.refreshGreenDetection(); }, 150);
     window.snapObjectsToGround();
     if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask(false);
-    if (window.syncWaterVisual) window.syncWaterVisual();
+    if (window.dryPaintedWater) window.dryPaintedWater();
 
     // === FLAG PLACEMENT & HEIGHT SYNC ===
     if (isInitial || !hole.flag) {
@@ -5847,6 +5861,7 @@ window.executeSplineSmartGreen = function() {
             return inside;
         }
 
+        let natureDef = window.ASSET_REGISTRY && window.ASSET_REGISTRY[window.currentNatureType], floats = !!(natureDef && natureDef.floatsOnWater);
         let estimatedCount = 0;
         let validPoints = [];
         for (let z = minZ; z <= maxZ; z += spacing) {
@@ -5859,14 +5874,8 @@ window.executeSplineSmartGreen = function() {
                     let canPlace = true;
                     if (window.forestRespectBiomes && window.treesKeptOff(randX, randZ)) canPlace = false;
                     
-                    // Check water
-                    if (canPlace) {
-                        let surf = window.localGetTerrainAt(randX, -randZ);
-                        if (surf) {
-                            let waterH = window.getWaterHeightAt ? window.getWaterHeightAt(randX, -randZ) : -99;
-                            if (waterH > surf.z) canPlace = false;
-                        }
-                    }
+                    // never in the water, whatever "Respect biomes" says, but for what floats on it (lily pads)
+                    if (canPlace && !floats && window.isWaterSurface(randX, randZ)) canPlace = false;
 
                     if (canPlace) {
                         validPoints.push({x: randX, z: randZ});
@@ -6198,6 +6207,7 @@ window.executeSplineMountain = function() {
         // Uppdatera skuggor/snäppning/vatten
         if (typeof window.snapObjectsToGround === 'function') window.snapObjectsToGround();
         if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask(true);
+        if (window.dryPaintedWater) window.dryPaintedWater();
 
         // Rensa spline-punkter
         if (typeof window.clearSpline === 'function') {

@@ -22,7 +22,7 @@ console.log('1. Vattenandelen mellan höjdpunkterna');
   check('mitt emellan en våt och en torr punkt: hälften', Math.abs(at(9.5, 10).wet - 0.5) < 1e-9 && Math.abs(at(10, 10.5).wet - 0.5) < 1e-9);
   check('nivån vägs mellan våta hörn', Math.abs(at(10.5, 10).level - 3) < 1e-9 && at(10.25, 10).level === 2.5);
   check('ingen våt punkt runt: torrt, ingen nivå', at(50, 50).wet === 0 && at(50, 50).level === null);
-  check('vatten från hälften och med marken under ytan + 0,1 m', W.isWaterAt({ wet: 0.5, level: 0 }, 0.05) && !W.isWaterAt({ wet: 0.49, level: 0 }, -1) && !W.isWaterAt({ wet: 1, level: 0 }, 0.2) && !W.isWaterAt(null, 0));
+  check('vatten från hälften och med marken under ytan; mark som sticker upp ur vattnet är torr', W.isWaterAt({ wet: 0.5, level: 0 }, -0.01) && !W.isWaterAt({ wet: 0.49, level: 0 }, -1) && !W.isWaterAt({ wet: 1, level: 0 }, 0.05) && !W.isWaterAt(null, 0));
   check('kanten på plattan läses utan fel', at(-300, -300).wet === 0 && at(300, 300).wet === 0 && at(400, 0).wet === 0);
 }
 
@@ -87,7 +87,7 @@ console.log('4. I spelet');
   check('vattenbilden: en pixel per höjdpunkt, mitten på punkten, bilinjärt uppskalad, samma regel för våt punkt som bollen', /const maskPx = wCtx\.canvas\.width, pl = WaterCore\.maskPlacement\(segs, maskPx\)/.test(water) && /imageSmoothingQuality = 'low'/.test(water) && /wCtx\.drawImage\(window\._waterFlagCanvas, pl\.dx, pl\.dy, pl\.dw, pl\.dh\)/.test(water) && /tPosArr\[i \* 3 \+ 2\] < wz \+ 0\.1/.test(water));
   check('vattnet skärs vid hälften (alphaTest 0.5)', /alphaTest: 0\.5/.test(water) && !/alphaTest: 0\.05/.test(water));
   check('läget och bollfysiken läser samma vattenandel (båda ställena i arcade.html)', (html.match(/let wSample = window\.waterSampleAt \? window\.waterSampleAt\(threeX, threeZ\) : null;\s*if \(WaterCore\.isWaterAt\(wSample, height\)\)/g) || []).length === 2 && !/waterHeight = window\.waterData\[idx\]/.test(html));
-  check('vågorna dämpas mot stranden', /window\._waterWaveDamp = WaterCore\.waveDamp\(/.test(water) && /Math\.sin\(t \* 2\.5 \+ phase \* 0\.3\) \* amp \* damp/.test(html));
+  check('vågorna dämpas mot stranden', /window\._waterWaveDamp = WaterCore\.waveDamp\(/.test(water) && /Math\.sin\(t \* 2\.5 - phase \* 0\.3\) \* amp \* damp/.test(html));
   check('en sparad JPEG-vattenbild ersätter inte den som ritas ur höjderna', /arr\.terrain_watermask && !\(window\.waterData && window\.waterData\.some\(v => v > -90\)\)/.test(load));
   check('water-core.js laddas före arcade-water.js', html.indexOf('<script src="water-core.js') > 0 && html.indexOf('<script src="water-core.js') < html.indexOf('<script src="arcade-water.js'));
   check('spegeln speglar i dammens nivå (WaterCore.levelNear över _waterLevels)', /window\._waterLevels = WaterCore\.levels\(/.test(water) && /waterY = WaterCore\.levelNear\(window\._waterLevels/.test(water));
@@ -170,6 +170,90 @@ console.log('6. Inställningar och minne (steg 4)');
   check('taket är ett tak: spelarens val ligger kvar, det ritade är det lägsta av de två', /cap && WATER_QUALITIES\.indexOf\(q\) > WATER_QUALITIES\.indexOf\(cap\)\) \? cap : q/.test(water) && /window\.waterQualityShown === 'HIGH' && window\._planarWaterReflector/.test(html));
   check('spegeln ritar inget när plattan saknar vatten', /if \(!window\._waterLevels \|\| !window\._waterLevels\.length\) return;/.test(water));
   check('grafikmenyns vattentexter finns på båda språken', ['env_water_q', 'env_water_q_hint', 'tb_mirror_moved', 'gfx_water_badge_capped'].every(k => (i18n.match(new RegExp('"' + k + '"', 'g')) || []).length === 2));
+}
+
+console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-smoke.js)');
+{
+  const row = SEGS + 1, n = row * row, g = (x, z) => (z + 300) * row + (x + 300);
+  const plate = () => ({ lv: new Float32Array(n).fill(-99), h: new Float32Array(n) });
+  const each = fn => { for (let z = -300; z <= 300; z++) for (let x = -300; x <= 300; x++) fn(x, z, g(x, z)); };
+  // en grop med vatten: raka väggar utom en meters slänt
+  const dig = (p, cx, cz, r, level, bed) => each((x, z, i) => { const d = Math.hypot(x - cx, z - cz); if (d < r) { p.h[i] = bed; p.lv[i] = level; } else if (d < r + 1) p.h[i] = level + 0.3; });
+  const drain = p => W.drainTargets(p.lv, SEGS, SIZE, i => p.h[i]);
+
+  // 3. dränera
+  {
+    const p = plate(); each((x, z, i) => { p.h[i] = 10; }); dig(p, 0, 0, 10, 2, -0.5);
+    const t = drain(p);
+    let worst = 0, dry = 0; each((x, z, i) => { if (Math.hypot(x, z) < 11) worst = Math.max(worst, Math.abs((t[i] === t[i] ? t[i] : p.h[i]) - 10)); else if (t[i] === t[i]) dry++; });
+    check('3: en damm på en kulle fylls till kullens höjd, och marken runt om rörs inte', worst < 0.05 && dry === 0, [worst, dry]);
+    const none = plate(); each((x, z, i) => { none.h[i] = 10; });
+    check('3: utan vatten höjs eller sänks ingenting', drain(none).every(v => v !== v));
+    const b = plate(); dig(b, 0, 0, 10, -0.5, -3); each((x, z, i) => { if (Math.hypot(x - 17, z) < 4) b.h[i] = -0.8; });
+    const tb = drain(b);
+    check('3: en bunker bakom sin kant vid dammen fylls inte', tb[g(17, 0)] !== tb[g(17, 0)] && tb[g(0, 0)] > -0.4, [tb[g(17, 0)], tb[g(0, 0)]]);
+    const s = plate(); each((x, z, i) => { s.h[i] = x * 0.1; }); dig(s, 0, 0, 10, -1.5, -3);
+    const ts = drain(s);
+    check('3: i en sluttning följer den fyllda marken sluttningen', Math.abs(ts[g(6, 0)] - 0.6) < 0.15 && Math.abs(ts[g(-6, 0)] + 0.6) < 0.15, [ts[g(6, 0)], ts[g(-6, 0)]]);
+    const sea = plate(); each((x, z, i) => { sea.h[i] = -4; sea.lv[i] = 0; });
+    check('3: bara hav: marken kommer upp ur det', drain(sea).every(v => v >= 0.2));
+  }
+  // 4. omräkning från ett annat rutnät
+  {
+    const a = new Float32Array(401 * 401).fill(-99);
+    for (let z = 0; z <= 400; z++) for (let x = 0; x <= 400; x++) if (Math.hypot(x * 1.5 - 350, z * 1.5 - 350) < 20) a[z * 401 + x] = -0.5;
+    const b = W.resample(a, 400, 600);
+    let m = 0, other = 0; each((x, z, i) => { if (b[i] > -90) { m++; if (Math.hypot(x - 50, z - 50) > 21.5) other++; } });
+    check('4: vattnet från ett 400-rutnät ligger kvar, på sin plats och med samma nivå', b.length === n && Math.abs(m - Math.PI * 400) < 60 && other === 0 && b.every(v => v === -99 || v === -0.5), [m, other]);
+    check('4: samma rutnät eller ett för kort lager lämnas orört', W.resample(a, 400, 400) === a && W.resample([1, 2], 400, 600).length === 2);
+  }
+  // 7, 8. vattenmeshens höjd
+  {
+    const p = plate(); each((x, z, i) => { if (Math.hypot(x + 190, z + 190) < 12) p.lv[i] = 2; if (x >= 1 && x <= 5 && Math.abs(z) < 60) p.lv[i] = -0.5; if (Math.hypot(x - 100, z - 101) < 13) p.lv[i] = 4; });
+    const wet = i => p.lv[i] > -90, m = W.meshLevels(p.lv, SEGS, SIZE, 100, wet, -99);
+    let worst = 0, seen = 0;
+    for (let z = -299; z < 300; z += 0.5) for (let x = -299; x < 300; x += 0.5) {
+      const s = W.sample(x, z, SEGS, SIZE, wet, i => p.lv[i]);
+      if (s.wet < 0.5) continue;
+      const fx = (x + 300) / 6, fz = (z + 300) / 6, c = Math.floor(fx), r = Math.floor(fz), u = fx - c, w = fz - r, v = (a, b) => m[b * 101 + a];
+      seen++; worst = Math.max(worst, Math.abs((v(c, r) * (1 - u) + v(c + 1, r) * u) * (1 - w) + (v(c, r + 1) * (1 - u) + v(c + 1, r + 1) * u) * w - s.level));
+    }
+    check('7, 8: varje synlig vattenpunkt ritas i sin damms nivå, även en bäck smalare än meshens rutor', seen > 5000 && worst < 1e-4, [seen, worst]);
+  }
+  // 1. målat vatten: rutorna, och målningen (ground-paint.js) mot en duk i minnet
+  {
+    const p = plate(); dig(p, 0, 0, 10, -0.5, -3); p.h[g(0, 0)] = -0.45;
+    const cells = W.cellsOf(p.lv, SEGS, i => p.h[i]), c = (x, z) => cells[(z + 300) * SEGS + x + 300];
+    check('1: rutorna: under vatten, torrt, och kanten', c(4, 4) === 1 && c(40, 0) === 0 && c(9, 0) === 2 && c(0, 0) === 2);
+    const M = require('../surface-map.js'), S = M.SIZE, px = new Uint8Array(S * S * 4), rgb = { WATER: [56, 189, 248], SAND: [224, 216, 164], ROUGH: [76, 125, 50] };
+    const at = v => Math.floor((v + 300) / 600 * S), X = (x, z) => at(z) * S + at(x);
+    M.fill(M.CODE.ROUGH); M.ensure();
+    const disc = (x, z, r, t) => { const q = []; for (let k = 0; k < 90; k++) q.push({ x: (x + r * Math.cos(k * Math.PI / 45) + 300) / 600 * S, y: (z + r * Math.sin(k * Math.PI / 45) + 300) / 600 * S }); M.fillPolygon(q, M.CODE[t]); };
+    disc(0, 0, 14, 'SAND'); disc(0, 0, 12, 'WATER');   // en strand av sand, och målat vatten 2 m utanför vattnet
+    disc(100, 0, 20, 'SAND'); disc(100, 0, 18, 'WATER');   // en dränerad damm med strand: ingen vattenhöjd kvar
+    const codes = M.ensure(); for (let i = 0; i < S * S; i++) { const k = rgb[M.typeOfCode(codes[i])]; px[i * 4] = k[0]; px[i * 4 + 1] = k[1]; px[i * 4 + 2] = k[2]; px[i * 4 + 3] = 255; }
+    const ctx = { getImageData: (x, y, w, h) => { const d = new Uint8ClampedArray(w * h * 4); for (let r = 0; r < h; r++) d.set(px.subarray(((y + r) * S + x) * 4, ((y + r) * S + x + w) * 4), r * w * 4); return { data: d, width: w, height: h }; },
+      putImageData: (img, x, y) => { for (let r = 0; r < img.height; r++) px.set(img.data.subarray(r * img.width * 4, (r + 1) * img.width * 4), ((y + r) * S + x) * 4); } };
+    const win = { SurfaceMap: M, TERRAIN_SIZE: 600 };
+    require('vm').runInNewContext(read('ground-paint.js'), { window: win, WeakMap, Map, Uint8Array, Int32Array, Math, parseInt, String });
+    win.Ground.open(ctx);
+    const wetAt = (x, z) => W.isWaterAt(W.sample(x, z, SEGS, SIZE, i => p.lv[i] > -90 && p.h[i] < p.lv[i] + 0.1, i => p.lv[i]), p.h[g(Math.round(x), Math.round(z))]);
+    const changed = win.Ground.dryWater(cells, SEGS, wetAt, 'roughColor', '#4c7d32'), type = (x, z) => M.typeOfCode(M.ensure()[X(x, z)]);
+    const colour = (x, z) => Object.keys(rgb).find(k => rgb[k].every((v, i) => v === px[X(x, z) * 4 + i]));
+    check('1: målat vatten utanför vattnet blir stranden bredvid, nummer och färg; under vattnet ligger det kvar', changed > 0 && type(11.3, 0) === 'SAND' && colour(11.3, 0) === 'SAND' && type(5, 5) === 'WATER' && colour(5, 5) === 'WATER' && type(16, 0) === 'ROUGH', [type(11.3, 0), colour(11.3, 0), type(5, 5)]);
+    check('1: en dränerad damms botten blir mark, och strandens sand sprider sig inte över den', type(100, 0) === 'ROUGH' && colour(100, 0) === 'ROUGH' && type(117, 0) === 'SAND', [type(100, 0), colour(100, 0), type(117, 0)]);
+    check('1: andra gången finns inget att göra', win.Ground.dryWater(cells, SEGS, wetAt, 'roughColor', '#4c7d32') === 0);
+  }
+  const html = read('arcade.html'), water = read('arcade-water.js'), sb = read('smart-builder.js'), load = read('arcade-load.js'), mobile = read('arcade_mobile.html'), osm = read('arcade-osm-import.js');
+  check('1: läget och bollfysiken tar inte målat vatten för vatten, på båda sidorna', (html.match(/if \(biomeType === 'WATER' && !window\._paintedWaterOnly\) biomeType = 'ROUGH';/g) || []).length === 2 && /return painted === 'WATER' && waterLayer \? 'ROUGH' : painted;/.test(mobile));
+  check('1: rensas när en bana laddas (tre vägar), efter ett drag och efter en import', (load.match(/window\.dryPaintedWater\(true\)/g) || []).length === 3 && /window\.dryPaintedWater\(\);/.test(html) && /root\.dryPaintedWater\(true\)/.test(osm));
+  check('2: ett avslutat vattendrag lämnar ingen vattenhöjd på torr mark', /rebuildWaterMask\(currentTool !== 'WATER'\);/.test(html));
+  check('2: greenbyggaren ser sjöbotten bara där marken ligger under vatten', (sb.match(/!isInside && window\.waterData && WaterCore\.isUnder\(positions\[idx\*3\+2\], window\.waterData\[idx\]\)/g) || []).length === 2);
+  check('4: alla tre laddningar räknar om vattnet med samma regel', (load.match(/WaterCore\.resample\(/g) || []).length === 3);
+  check('5: bunkern skriver inte längre i vattenmeshen', !/wPosArray/.test(sb));
+  check('7, 8: båda sidorna sätter meshen med WaterCore.meshLevels', /WaterCore\.meshLevels\(/.test(water) && /WaterCore\.meshLevels\(/.test(mobile));
+  check('9: vindriktningen i vattnet är gräsets (sin, -cos)', /uWindDir\.value\.set\(Math\.sin\(wRad\), -Math\.cos\(wRad\)\)/.test(html) && /vec2 flow = -uWindDir/.test(water));
+  check('11: ingen anropar den funktion som aldrig fanns', !/getWaterHeightAt/.test(sb + html));
 }
 
 console.log(failed ? '\n❌ ' + failed + ' check(s) failed' : '\n✅ All water checks passed');
