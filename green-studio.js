@@ -1009,6 +1009,7 @@
                 let intersects = raycaster.intersectObjects(this.arrowGroup.children);
                 if (intersects.length > 0) {
                     this.draggingArrow = true;
+                    this._dragUndoSaved = false;
                     if (window.controls) window.controls.enabled = false;
                     return true;
                 }
@@ -1156,6 +1157,7 @@
                 let dz = lastHitPoint.z - cz;
                 let angle = Math.atan2(dx, dz);
                 let deg = Math.round(((angle * 180 / Math.PI) % 360 + 360) % 360);
+                if (!this._dragUndoSaved) { this._dragUndoSaved = true; window.saveUndoState(); }
                 this.setTiltDirection(deg);
                 return;
             }

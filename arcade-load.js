@@ -1299,6 +1299,7 @@ window.plateEdgeWet = function (side) {
                     }
                 }
 
+                if (window.CourseEnv) window.CourseEnv.load(arr.theme_data);   // its light, fog and wind (builder-history.js): before the weather, whose haze counts from the fog
                 // === PARTICLE ENGINE: Restore intensity & activate biome ===
                 if (arr.theme_data && window.ParticleEngine) {
                     if (typeof arr.theme_data.particleIntensity === 'number') {

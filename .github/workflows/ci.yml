@@ -120,6 +120,15 @@ jobs:
             command: node tests/smoke/catalog-smoke.js
           - name: trust
             command: node tests/smoke/builder-trust-smoke.js
+          # what is built is saved, and Undo takes back one change at a time: four courses, one on each runner (UNDO_PART)
+          - name: undo-1
+            command: UNDO_PART=1 node tests/smoke/builder-undo-smoke.js
+          - name: undo-2
+            command: UNDO_PART=2 node tests/smoke/builder-undo-smoke.js
+          - name: undo-3
+            command: UNDO_PART=3 node tests/smoke/builder-undo-smoke.js
+          - name: undo-4
+            command: UNDO_PART=4 node tests/smoke/builder-undo-smoke.js
           - name: surround
             command: node tests/smoke/surround-presets-smoke.js
           - name: plan

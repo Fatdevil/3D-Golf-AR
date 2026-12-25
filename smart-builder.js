@@ -5757,8 +5757,19 @@ window.executeSplineSmartGreen = function() {
         surface = surface || window._smartPaintSurface || 'foregreen';
         return surface === 'custom' ? { what: window._smartPaintBase || 'foregreen', tone: window.SurfaceMap.TONE_FREE } : { what: surface, tone: window.smartPaintTone(surface) };
     };
+    // An outline to paint or fill needs three points: says how many are missing (true: they are there)
+    function outlineReady() {
+        const missing = 3 - (smartGreenPoints ? smartGreenPoints.length : 0);
+        if (missing <= 0) return true;
+        if (window.showBuildToast) window.showBuildToast(outlineSv()
+            ? '✏️ Rita ' + missing + (missing === 1 ? ' punkt' : ' punkter') + ' till: ytan behöver minst 3'
+            : '✏️ Draw ' + missing + ' more point' + (missing === 1 ? '' : 's') + ': the area needs at least 3', '#f59e0b');
+        return false;
+    }
+    function outlineSv() { return !(window.getGolfLanguage && window.getGolfLanguage() === 'en'); }
+
     window.executeSmartPaint = function() {
-        if(smartGreenPoints.length < 3) return;
+        if (!outlineReady()) return;
         window.saveUndoState();
 
         // Re-read color from CURRENT biome config to prevent stale colors
@@ -5811,13 +5822,12 @@ window.executeSplineSmartGreen = function() {
 
     // === PROPS POLYGON FILL: Fill a defined polygon with props ===
     window.executePropsPolygon = function() {
-        if(typeof smartGreenPoints === 'undefined' || smartGreenPoints.length < 3) return;
-        if(!window.currentNatureType) {
-            if (window.showBuildToast) window.showBuildToast('⚠️ Select an asset first!', '#f59e0b');
-            return;
-        }
-        
-        window.saveUndoState();
+        // Until something is placed the drawing stays as it is, and there is no undo step: a fill that is cancelled or cannot be made can be
+        // tried again, and Redo still has its steps.
+        if (!outlineReady()) return;
+        const isSv = outlineSv();
+        const refuse = function(sv, en, color) { if (window.showBuildToast) window.showBuildToast(isSv ? sv : en, color || '#f59e0b'); };
+        if(!window.currentNatureType) { refuse('⚠️ Välj ett objekt först', '⚠️ Choose an object first'); return; }
 
         // Build closed curve from points
         // same spline as the drawing preview (catmullrom, tension 0.5)
@@ -5894,12 +5904,18 @@ window.executeSplineSmartGreen = function() {
         }
 
         if (estimatedCount > 300) {
-            let proceed = window.confirm(`⚠️ WARNING: You are about to place ${estimatedCount} props at once!\n\nThis may cause severe lag or freeze the browser depending on the 3D model complexity.\n\nDo you want to proceed?`);
-            if (!proceed) {
-                if (window.showBuildToast) window.showBuildToast('❌ Polygon fill cancelled.', '#ef4444');
-                return; // Cancel placement
-            }
+            let proceed = window.confirm(isSv
+                ? `⚠️ Det blir ${estimatedCount} objekt på en gång.\n\nSå många kan göra banan trög, beroende på modellen.\n\nVill du fortsätta?`
+                : `⚠️ That is ${estimatedCount} objects at once.\n\nSo many can make the course slow, depending on the model.\n\nDo you want to go on?`);
+            if (!proceed) { refuse('Inget placerades. Din ritning ligger kvar', 'Nothing was placed. Your drawing is kept', '#94a3b8'); return; }
         }
+        if (!validPoints.length) {
+            refuse('⚠️ Inget får plats: ytan är för liten, eller så ligger den i vatten eller på klippt gräs. Din ritning ligger kvar',
+                '⚠️ Nothing fits: the area is too small, or it lies in water or on mown grass. Your drawing is kept');
+            return;
+        }
+
+        const before = window.captureEditorState();   // becomes the undo step when something has been placed
 
         let placedCount = 0;
         let placedTypes = new Set();
@@ -5914,13 +5930,10 @@ window.executeSplineSmartGreen = function() {
                     placedTypes.add(params.type);
                     placedCount++;
                 }
-            } else if (placedCount === 0 && !window._warnedPolyProps) {
-                // No valid placement params — warn once
-                if (window.showBuildToast) window.showBuildToast('⚠️ Asset not loaded yet — try again!', '#f59e0b');
-                window._warnedPolyProps = true;
-                setTimeout(() => window._warnedPolyProps = false, 3000);
             }
         }
+        if (placedCount === 0) { refuse('⏳ Objektet laddas fortfarande. Din ritning ligger kvar: försök igen om en stund', '⏳ The object is still loading. Your drawing is kept: try again in a moment'); return; }
+        window.saveUndoState(false, before);
 
         // Rebuild visual pools once after all props are placed
         placedTypes.forEach(type => {
@@ -5929,7 +5942,7 @@ window.executeSplineSmartGreen = function() {
             }
         });
 
-        if (window.showBuildToast) window.showBuildToast('🌳 Filled ' + placedCount + ' props (spacing: ' + spacing.toFixed(1) + 'm)', '#4ade80');
+        if (window.showBuildToast) window.showBuildToast(isSv ? '🌳 ' + placedCount + ' objekt placerade' : '🌳 ' + placedCount + ' objects placed', '#4ade80');
         
         // Clear polygon
         if (typeof clearSmartGreen === 'function') clearSmartGreen();
@@ -6183,11 +6196,6 @@ window.executeSplineMountain = function() {
 
         if (window.mtnOutlineCrosses(window.splinePoints, true)) { window.warnSelfCrossing(); return; } // the outline must not cross itself (control balls and smoothed curve)
 
-        // Spara undo-tillstånd
-        if (typeof window.saveUndoState === 'function') {
-            window.saveUndoState();
-        }
-
         let mtnHeight = parseFloat(document.getElementById('mtn-spline-height').value) || 25;
 
         let jaggedMultiplier = 1.0;
@@ -6202,6 +6210,7 @@ window.executeSplineMountain = function() {
             if (window.showBuildToast) window.showBuildToast(_mtnT('mtn_none_inside', '⚠️ Ingen mark hittades inuti formen!'), '#f59e0b');
             return;
         }
+        if (typeof window.saveUndoState === 'function') window.saveUndoState();   // only now: an outline with no ground in it changes nothing
         let positions = window._arcadePlaneGeo.attributes.position.array;
         field.inside.forEach(v => { positions[v.idx * 3 + 2] = v.newH; });
 
