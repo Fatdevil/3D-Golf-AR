@@ -228,6 +228,7 @@
         attribute vec3 iBase;     // card root (world)
         attribute vec4 iParam;    // height, yaw, atlas cell, shade
         attribute float iClass;   // -1 short near rough (-2 its inner ring's extra tufts), 0 rough, 1 deep rough, 2 semi-rough, 3 the wild grass on waste, 4 the links fescue
+        attribute vec3 iTint;     // the ground's shade at the root (surface-tones.js, or a colour of the builder's own): the step from the surface's own colour
         attribute vec2 iNorm;     // the ground's slope at the root (dh/dx, dh/dz)
         uniform float uSward;     // the rough's style (ROUGH_STYLES): 1 sward, where the ground carries a slightly darker grain
         uniform vec3 uRoughCol;
@@ -367,6 +368,7 @@
             vUv = vec2((iParam.z + uv.x) / uCells, uv.y);
             vT = t;
             vec3 base = iClass < 0.5 ? uRoughCol : (iClass < 1.5 ? uDeepCol : (iClass < 2.5 ? uSemiCol : (iClass < 3.5 ? uWasteCol : uLinksCol)));
+            base = clamp(base + iTint, 0.0, 1.0);   // THE GROUND'S SHADE
             // LINKS FESCUE: the fescue (its own surface) as on an old dry links: tussocks of green and gold side by side (a tussock noise
             // and a slower patch noise, the same as the ground shader's under it), the blade's own colour lifted toward the straw
             float isFes = iClass > 3.5 ? 1.0 : 0.0;
@@ -629,6 +631,8 @@
     // where they meet anything lower and are full RISE_TALL metres in. STRAY: on the rough's last metres before the deep rough or the fescue
     // some tufts are already theirs, low, so the border is ragged. Heights and looks only: the lie is the number under the ball.
     const RISE_ROUGH = 4.5, RISE_TALL = 4, RISE_FROM = 0.6, STRAY_REACH = 1.6, STRAY_SHARE = 0.42;
+    const CLASS_TYPE = [null, 'ROUGH', 'DEEP ROUGH', 'SEMI-ROUGH', 'WASTE', 'FESCUE'];   // the class map's numbers as surfaces
+    const NO_TINT = [0, 0, 0];
     const STRAY_CELLS = [1];      // the deep rough's tall tuft (no seed heads)
     const RISE_CELLS = 8;         // how far the distances are looked up (cells, about 0.6 m each)
     // the distance (cells, at most RISE_CELLS) from each cell of a window to the nearest one that `is` accepts: two sweeps (a chamfer)
@@ -912,6 +916,7 @@
             this._wasteCol = new THREE.Vector3();
             this._wasteGround = new THREE.Vector3();
             this._linksCol = new THREE.Vector3();
+            this._mapCols = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());   // the palette's colours as painted on the map, per class
             this._wasteOn = true;
             this._updateColors();
             let cfg = window.CURRENT_BIOME_CONFIG || {};
@@ -926,6 +931,7 @@
             let cfg = window.CURRENT_BIOME_CONFIG || {};
             const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, cfg.linksColor, window.ACTIVE_BIOME].join();
             if (hex !== this._lastHex) { this._lastHex = hex; this.updateColors(); }
+            if (window.GrassCharacter) window.GrassCharacter.ready();
             if (!this.cardsOn && !this.flowersOn) return;
 
             // Sync dynamic scene lighting
@@ -970,13 +976,15 @@
         /** Call after updateTerrainResolution to swap in new geometry */
         updateGeometry(newGeo) {
             this.masterGeo = newGeo;
+            this._groundChanged();
             this._clearCards();
         }
 
         // the terrain was reshaped: the tufts and flowers are built again from the new ground, a moment after the last change
-        syncHeights() { this._scheduleCardRebuild(); }
+        syncHeights() { this._groundChanged(); this._scheduleCardRebuild(); }
+        _groundChanged(what) { if (window.GrassCharacter) window.GrassCharacter.touch(what || 'ground'); }
         queueRegionSync(cx, cz, r) { this.queueRegionBounds(cx - r, cx + r, cz - r, cz + r); }
-        queueRegionBounds(x0, x1, z0, z1) { this._scheduleCardRebuild(); }
+        queueRegionBounds(x0, x1, z0, z1) { this._groundChanged(); this._scheduleCardRebuild(); }
         _scheduleCardRebuild() {
             if (!this.cards.size && !this.flowers.size) return;
             clearTimeout(this._cardTimer);
@@ -991,7 +999,7 @@
             this._clearCards();   // rebuilt around the camera over the next frames, at the new heights
         }
 
-        refresh() { this._clearCards(); }
+        refresh() { this._groundChanged(); this._clearCards(); }
 
         // the tufts or the flowers were switched on while the class map was skipped: build it (rebuildRoughMask hands it over, setClassMap)
         _ensureClassMap() {
@@ -1020,6 +1028,7 @@
                 deep: { amount: this.cardTune.deep.amount, height: this.cardTune.deep.height },
                 links: { amount: this.cardTune.links.amount, height: this.cardTune.links.height },
                 semi: this.cardSemi,
+                character: window.GrassCharacter && window.GrassCharacter.get() || undefined,   // lush, natural or dry (grass-character.js)
                 flowerAmount: this.flowerAmount,
                 flowerSize: this.flowerSize
             };
@@ -1035,6 +1044,7 @@
                 this.setCardTuning(c, 'height', isFinite(parseFloat(t.height)) ? t.height : d.height);
             }
             this.setCardSemi(l.semi !== false);
+            if (window.GrassCharacter) window.GrassCharacter.set(l.character);   // none: a course from before the choice, drawn as it was
             this.setFlowerTuning('amount', isFinite(parseFloat(l.flowerAmount)) ? l.flowerAmount : 1);
             this.setFlowerTuning('size', isFinite(parseFloat(l.flowerSize)) ? l.flowerSize : 1);
         }
@@ -1207,7 +1217,7 @@
                 geo.setAttribute('uv', this._cardTpl.uv);
                 geo.setIndex(this._cardTpl.idx);
                 const a = function (n) { return new THREE.InstancedBufferAttribute(new Float32Array(COLLAR_N * n), n).setUsage(THREE.DynamicDrawUsage); };
-                geo.setAttribute('iBase', a(3)); geo.setAttribute('iParam', a(4)); geo.setAttribute('iClass', a(1)); geo.setAttribute('iNorm', a(2));
+                geo.setAttribute('iBase', a(3)); geo.setAttribute('iParam', a(4)); geo.setAttribute('iClass', a(1)); geo.setAttribute('iTint', a(3)); geo.setAttribute('iNorm', a(2));
                 geo.instanceCount = 0;
                 geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
                 this._collar = new THREE.Mesh(geo, this._cardMat);
@@ -1224,6 +1234,9 @@
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
             const semi = cls === 3, H = semi ? COLLAR_SEMI_H : COLLAR_ROUGH_H;
             const b = geo.attributes.iBase.array, p = geo.attributes.iParam.array, k = geo.attributes.iClass.array, nr = geo.attributes.iNorm.array;
+            const SM = window.SurfaceMap, world = window.TERRAIN_SIZE || 600, bx = Math.floor((x / world + 0.5) * SM.SIZE), bz = Math.floor((z / world + 0.5) * SM.SIZE);
+            const tint = this._tintOf(cls, SM.toneAt(bx, bz), bz * SM.SIZE + bx), ti = geo.attributes.iTint.array;   // (on the ground's shade as the tufts round it)
+            for (let i = 0; i < ti.length; i++) ti[i] = tint[i % 3];
             const seed = Math.floor(x * 97.13) * 31 + Math.floor(z * 53.71);
             const rnd = function (i) { let h = Math.imul(seed + 11, 374761393) ^ Math.imul(i + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
             for (let i = 0; i < COLLAR_N; i++) {
@@ -1237,13 +1250,24 @@
                 k[i] = semi ? 2 : 0;
                 nr[i * 2] = gh ? (gh(wx + 0.5, wz) - y) * 2 : 0; nr[i * 2 + 1] = gh ? (gh(wx, wz + 0.5) - y) * 2 : 0;
             }
-            for (const n of ['iBase', 'iParam', 'iClass', 'iNorm']) geo.attributes[n].needsUpdate = true;
+            for (const n of ['iBase', 'iParam', 'iClass', 'iTint', 'iNorm']) geo.attributes[n].needsUpdate = true;
             geo.boundingSphere.center.set(x, bm.position.y, z);
             geo.instanceCount = COLLAR_N;
         }
 
+        // The step from a class's own colour to a shade of it: tone 1-5 the ready-made ones (surface-tones.js), 7 the colour painted there (pixel `at`
+        // of the map; not the wild grass on waste, which has a colour of its own)
+        _tintOf(c, tone, at) {
+            const T = window.SurfaceTones, SM = window.SurfaceMap;
+            if (!(tone > 0) || !T) return NO_TINT;
+            if (tone !== SM.TONE_FREE) return T.has(CLASS_TYPE[c]) ? T.steps(window.CURRENT_BIOME_CONFIG, CLASS_TYPE[c])[tone - 1] || NO_TINT : NO_TINT;
+            const d = window.terrainBiomeData, m = this._mapCols[c - 1];
+            return d && at >= 0 && c !== 4 ? [d[at * 4] / 255 - m.x, d[at * 4 + 1] / 255 - m.y, d[at * 4 + 2] / 255 - m.z] : NO_TINT;
+        }
+
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
         _buildCardChunk(ix, iz, preset, near = false) {
+            if (window.GrassCharacter) window.GrassCharacter.ready(true);   // the tufts take the ground's own dryness
             const size = near ? TURF_TILE : CARD_CHUNK;
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
@@ -1279,7 +1303,7 @@
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-            const base = [], param = [], klass = [], nrm = [];
+            const base = [], param = [], klass = [], tints = [], nrm = [];
             const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             // the distances to the short grass and to the tall (THE GRASS GROWS WITH THE DISTANCE), for this square and what lies round it
@@ -1292,6 +1316,21 @@
             for (let j = 0; j < ww && !near && !fes; j++) for (let i = 0; i < ww && !fes; i++) fes = cls[(wz0 + j) * n + wx0 + i] === 5;
             const dFes = fes ? nearestCells(cls, n, wx0, wz0, ww, function (c) { return c === 5; }) : null;
             const SM = window.SurfaceMap, toPx = SM && SM.typeAt ? SM.SIZE / world : 0;
+            // the ground's shade under a tuft of class c, as the step from its surface's own colour; one that stands beside its own surface
+            // takes the nearest of it. (A season change builds the tufts anew, so the step is always the present season's)
+            const pushTint = function (wx, wz, c) {
+                let at = -1;
+                const look = function (x, z) {
+                    const px = Math.floor((x + half) * toPx), pz = Math.floor((z + half) * toPx), v = SM.at(px, pz);
+                    if (SM.typeOfCode(v) !== CLASS_TYPE[c]) return -1;
+                    at = pz * SM.SIZE + px;
+                    return SM.toneOfCode(v);
+                };
+                let t = toPx ? look(wx, wz) : 0;
+                for (let r = 0.4; t < 0 && r < STRAY_REACH + 0.5; r += 0.6) for (let q = 0; t < 0 && q < 8; q++) t = look(wx + Math.cos(q * 0.7854) * r, wz + Math.sin(q * 0.7854) * r);
+                const s = this._tintOf(c, t, at), mc = this._mapCols[c - 1], dm = c < 4 && !t && window.GrassCharacter ? window.GrassCharacter.step(mc.x, mc.y, mc.z, wx, wz) : null;   // (a painted shade wins)
+                if (dm) tints.push(dm[0], dm[1], dm[2]); else tints.push(s[0], s[1], s[2]);
+            }.bind(this);
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {
                 const wx = x0 + rnd(k * 7) * size, wz = z0 + rnd(k * 7 + 1) * size;
@@ -1336,6 +1375,7 @@
                 const cells = stray === 2 ? STRAY_CELLS : sward && c === 1 ? (lip || fill || dShort[wo] * cell < 2.2 ? LIP_CELLS : RS.cells) : CARD_CLASS_CELLS[c];   // the row and the fill: the low broad blades
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);
+                pushTint(wx, wz, c);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
@@ -1348,6 +1388,7 @@
             geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
             geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(new Float32Array(param), 4));
             geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
+            geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(new Float32Array(tints), 3));
             geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
             geo.instanceCount = count;
             geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2), size * 0.71 + (maxY - minY) + maxH * (near ? 2.5 : 1.5) * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
@@ -1679,6 +1720,7 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
+            this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }
 
@@ -1692,6 +1734,7 @@
             this._hexToVec(look('fescueColor', cfg.fescueColor || '#315b2b'), this._deepCol);
             this._hexToVec(look('semiColor', cfg.semiColor || '#659a3f'), this._semiCol);
             this._hexToVec(cfg.linksColor || '#a8984e', this._linksCol);
+            ['roughColor', 'fescueColor', 'semiColor', 'wasteColor', 'linksColor'].forEach((k, i) => this._hexToVec(cfg[k] || '#4c7d32', this._mapCols[i]));
             // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;
             this._wasteOn = !!wg;

@@ -129,16 +129,18 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
     () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
       const early = await page.evaluate(async function () {
         const waiting = window._cloudAssetsState === 'loading' && __ranges() === 0;
-        await new Promise(function (r) { Backdrop.setSideRange('E', 'toon_range_fjord', r); });
+        // (a model that takes more than a minute is given up with "try again" - on CI's slowest machine it did: so it is tried again)
+        let got = false, tries = 0;
+        while (!got && tries++ < 4) got = await new Promise(function (r) { Backdrop.setSideRange('E', 'toon_range_fjord', r); });
         await new Promise(function (r) { Backdrop.setSideRange('W', null, r); });
         const still = window._cloudAssetsState === 'loading';
         window.__letAssets = true;
-        return { waiting: waiting, still: still };
+        return { waiting: waiting, still: still, got: got, tries: tries };
       });
       const came = await nRanges(page, 3);
       await page.waitForTimeout(1500);
       const s = await page.evaluate(function () { return ['N', 'E', 'S', 'W'].map(function (k) { return Backdrop.rangesOn(k).map(function (o) { return o.type.replace('toon_range_', ''); }).join('+'); }).join(); });
-      check('mountains chosen by hand before a new course has got its own are left alone, the other sides get theirs', early.waiting && early.still && came && s === 'alps,fjord,highland,', JSON.stringify([early, s]));
+      check('mountains chosen by hand before a new course has got its own are left alone, the other sides get theirs', early.waiting && early.still && early.got && came && s === 'alps,fjord,highland,', JSON.stringify([early, s]));
     }, function (page) {
       // hold the library until the test has made its changes
       return page.addInitScript(function () {
@@ -179,10 +181,13 @@ const nRanges = function (page, n) { return page.waitForFunction(function (k) { 
     () => game(srv, 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=alps', null, async function (page) {
       const late = await page.waitForFunction(function () { return __ranges() === 3 ? placedTrees.every(function (t) { return t.type !== 'toon_range_alps'; }) : __ranges() === 4 && 'early'; }, null, { timeout: T }).then(function (h) { return h.jsonValue(); }, function () { return 'none'; });
       await page.evaluate(function () { window.saveUndoState(); });
+      page.__letAlps();
       const four = await nRanges(page, 4), undone = await page.evaluate(function () { performUndo(); return __ranges(); });
       check('a mountain that loads slowly comes after the others, and Undo does not lose it', late === true && four && undone === 4, JSON.stringify([late, four, undone]));
     }, async function (page) {
-      await page.route(/toon-range-alps\.glb/, async function (r) { await new Promise(function (ok) { setTimeout(ok, 80000); }); await r.continue().catch(function () { /* the page is closed */ }); });
+      // held until the others stand there without it (a fixed 80 s ran out before the game's own minute had, on a slow machine)
+      const held = new Promise(function (ok) { page.__letAlps = ok; });
+      await page.route(/toon-range-alps\.glb/, async function (r) { await held; await r.continue().catch(function () { /* the page is closed */ }); });
     })
   ];
   // a few pages at a time; one on a CI runner, where the software renderer needs the whole machine

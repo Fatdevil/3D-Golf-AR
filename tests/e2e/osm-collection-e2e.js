@@ -77,7 +77,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     page.on('pageerror', function (e) { errors.push(String(e.message || e)); });
     page.on('dialog', function (d) { d.accept(); });
 
-    const built = function () { return page.waitForFunction(function () { return !!(window._osmImportSummary || window._osmImportError); }, null, { timeout: 420000 }); };   // a plate is built in 1-2.5 min on a CI runner
+    const built = function () { return page.waitForFunction(function () { return !!(window._osmImportSummary || window._osmImportError); }, null, { timeout: 900000 }); };   // a plate is built in 1-2.5 min on a CI runner, on the slowest in more than 6
     const publish = async function (name) {
       return page.evaluate(async function (n) {
         document.getElementById('course-name-input').value = n;
@@ -176,7 +176,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await Promise.all([page.waitForURL(/osm_plate=3/, { timeout: 60000 }), page.click(SEC + '.coll button.all')]);
     check('it starts at plate 3, for place 3, as a run', /osm_batch=1/.test(page.url()) && /slot=2/.test(page.url()), page.url());
     // at once: the plate is built while the page loads. A run that stands still says on its page why (its bar, a question over it)
-    await page.waitForURL(/osm_plate=5/, { timeout: 900000, waitUntil: 'commit' }).catch(async function (e) {
+    await page.waitForURL(/osm_plate=5/, { timeout: 1800000, waitUntil: 'commit' }).catch(async function (e) {
       const seen = await Promise.race([wait(60000).then(function () { return 'the page does not answer'; }), page.evaluate(function () {
         const text = function (id) { const el = document.getElementById(id); return el ? el.textContent : null; };
         return JSON.stringify({ url: location.search, bar: text('osm-batch-bar'), guard: text('draft-guard'), loading: window._courseLoading, error: window._osmImportError || null, built: !!window._osmImportSummary, status: text('publish-status') });
@@ -231,7 +231,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     check('a 3 hole collection of one hole a plate made with plates 1 and 2', !!small.id, JSON.stringify(small));
     await page.evaluate(function (a) { sessionStorage.setItem('osm_batch', JSON.stringify({ osm: a.osm, col: a.col, total: 3, warnings: [] })); }, { osm: OSM, col: small.id });
     await page.goto(BASE + '/arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + OSM + '&osm_plate=3&collection=' + small.id + '&slot=2&osm_batch=1', { waitUntil: 'domcontentloaded', timeout: 300000 });
-    await page.waitForURL(/osm_courses\.html\?batch_done=/, { timeout: 600000 });
+    await page.waitForURL(/osm_courses\.html\?batch_done=/, { timeout: 1200000 });
     check('the last plate published and the run back on the page', (await plateCount(small.id)) === 3 && new RegExp('batch_done=' + OSM).test(page.url()), page.url());
     const smallCodes = codes((await pool.query('SELECT plates FROM course_collections WHERE id = $1', [small.id])).rows[0]);
 

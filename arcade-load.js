@@ -881,6 +881,12 @@ window.plateEdgeWet = function (side) {
                 }, 500);
             }
             
+            // how the grass is kept (grass-character.js): the one picked on the new-course page, else natural. The ready practice range keeps its own look
+            if (window._terrainShells && window._terrainShells.setCourseLook && window.GrassCharacter) {
+                window.GrassCharacter.set(practice ? null : window.GrassCharacter.clean({ kind: params.get('grass') }) || { kind: 'natural' });
+                window._grassAsSaved = false;
+                if (window.syncGrassExtraUI) window.syncGrassExtraUI();
+            }
             let own = null;   // a plate from Admin: the season and the surroundings it was built in
             if (typeof window.applyStarterTemplate === 'function') {
                 own = await window.applyStarterTemplate(template, biome);
@@ -1326,6 +1332,7 @@ window.plateEdgeWet = function (side) {
                     let look = arr.theme_data && arr.theme_data.grass;
                     if (!look && window.TerrainShellManager && window.TerrainShellManager.legacyLook) look = window.TerrainShellManager.legacyLook();
                     window._terrainShells.setCourseLook(look || null);
+                    window._grassAsSaved = !!window.GrassCharacter && !window.GrassCharacter.get();   // from before the choice: the panel offers the way back
                     if (window.syncGrassExtraUI) window.syncGrassExtraUI();
                 }
 
