@@ -203,6 +203,46 @@ async function paint(browser, base, errors) {
   // the blurred edge passes the semi-rough's colour on its way from fairway to rough, so the colours read a narrow ring of semi-rough there; the numbers do not
   check('a soft edge: the number follows the outline', close(r.soft, 220), { edge: r.soft.edge, inside: r.soft.inside, pairs: r.soft.pairs });
 
+  // the deep rough's ready-made shades: chosen in the panel, painted, undone, another season, and the tufts on them
+  const t = await page.evaluate(async function () {
+    const px = function (v) { return Math.floor((v + 300) / 600 * 4096); }, o = { lie: [], tone: [], off: [], tufts: [], row: {} }, S = SurfaceTones, at = [[-200, -60], [-165, -60], [-130, -60], [-95, -60], [-60, -60], [-25, -60]];
+    const hex = function (x, z) { return pCtx.getImageData(px(x), px(z), 1, 1).data; }, dist = function (d, h) { const v = parseInt(h.slice(1), 16); return Math.max(Math.abs(d[0] - (v >> 16)), Math.abs(d[1] - (v >> 8 & 255)), Math.abs(d[2] - (v & 255))); };
+    setTool('PAINT'); setSmartPaintSurface('fairway'); o.row.fairway = getComputedStyle(document.getElementById('sp-tones')).display;
+    setSmartPaintSurface('fescue'); o.row.deep = getComputedStyle(document.getElementById('sp-tones')).display; o.row.n = document.querySelectorAll('#sp-tones .sp-tone').length;
+    const kept = Ground.captureAll(); let before = '';
+    for (let i = 0; i < 6; i++) {
+      before = T.sum(); document.getElementById('sp-tone-' + i).click(); smartGreenPoints = T.round(at[i][0], at[i][1], 14); executeSmartPaint(); await T.wait(80);
+      o.lie.push(localGetTerrainAt(at[i][0], -at[i][1]).type); o.tone.push(SurfaceMap.toneAt(px(at[i][0]), px(at[i][1])));
+    }
+    o.pressed = document.getElementById('sp-tone-5').getAttribute('aria-pressed') + document.getElementById('sp-tone-0').getAttribute('aria-pressed');
+    // the brush paints the shade too
+    currentBrushSize = 6; window.setBrushColor(window._smartPaintColor); o.brush = [currentBuildSurface.what, currentBuildSurface.tone];
+    const sum = T.sum();
+    for (const id of ['GLOBAL', 'WINTER', 'AUTUMN', 'GLOBAL']) { changeBiome(id); await T.wait(80); at.forEach(function (p, i) { o.off.push(dist(hex(p[0], p[1]), S.color(CURRENT_BIOME_CONFIG, 'DEEP ROUGH', i))); }); }
+    o.kept = T.sum() === sum;
+    const sh = window._terrainShells; sh.cardsOn = true; rebuildRoughMask();
+    at.forEach(function (p, i) {
+      let n = 0, wrong = 0;
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) {
+        for (const preset of [{ density: 0.6, radius: 60 }]) {
+          const c = sh._buildCardChunk(Math.floor((p[0] + 300) / 16) + q[0], Math.floor((p[1] + 300) / 16) + q[1], preset);
+          if (!c.mesh) continue;
+          const g = c.mesh.geometry.attributes;
+          for (let k = 0; k < c.count; k++) if (Math.hypot(g.iBase.array[k * 3] - p[0], g.iBase.array[k * 3 + 2] - p[1]) < 12) { n++; if (g.iTone.array[k] !== i || g.iClass.array[k] !== 1) wrong++; }
+          sh.scene.remove(c.mesh); c.mesh.geometry.dispose();
+        }
+      });
+      o.tufts.push([n, wrong]);
+    });
+    performUndo(); await T.wait(200); o.undone = T.sum() === before;
+    Ground.restoreAll(kept); mapTex.needsUpdate = true;
+    document.getElementById('sp-tone-0').click();
+    return o;
+  });
+  check('the deep rough\'s six shades: chosen in the panel, each its own number, all of them deep rough', t.row.fairway === 'none' && t.row.deep !== 'none' && t.row.n === 6 && t.lie.every(function (k) { return k === 'DEEP ROUGH'; }) && t.tone.join() === '0,1,2,3,4,5' && t.pressed === 'truefalse' && t.brush.join() === 'fescue,5', t);
+  check('... a season change gives each its shade of that season, no number moves, and Undo takes the last one away', Math.max.apply(null, t.off) <= 1 && t.kept && t.undone, { off: t.off, kept: t.kept, undone: t.undone });
+  check('... and the tufts on them have the same shade', t.tufts.every(function (n) { return n[0] > 20 && n[1] === 0; }), t.tufts);
+
   const b = await page.evaluate(async function () {
     // a stroke as the pointer makes it (pointerdown keeps the tiles, applySculpting paints from point to point)
     const stroke = function (pts, size, shape, hard) {

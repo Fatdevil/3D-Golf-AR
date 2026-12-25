@@ -5731,9 +5731,17 @@ window.executeSplineSmartGreen = function() {
 
     // === SMART PAINT: Precision polygon surface painting ===
     // What the paint tool's button means on the ground. A colour of one's own ('custom') is only a colour: the surface is the one chosen before it.
+    // The ready-made shade chosen for a surface (surface-tones.js), 0 its own colour; and that colour as it is painted
+    window.smartPaintTone = function(surface) {
+        return window.SurfaceTones.has(window.SurfaceMap.typeOf(surface)) ? (window._smartPaintTones || {})[surface] || 0 : 0;
+    };
+    window.smartPaintToneColor = function(surface) {
+        const tone = window.smartPaintTone(surface);
+        return tone ? window.SurfaceTones.color(window.CURRENT_BIOME_CONFIG, window.SurfaceMap.typeOf(surface), tone) : null;
+    };
     window.smartPaintChoice = function(surface) {
         surface = surface || window._smartPaintSurface || 'foregreen';
-        return surface === 'custom' ? { what: window._smartPaintBase || 'foregreen', tone: window.SurfaceMap.TONE_FREE } : { what: surface, tone: 0 };
+        return surface === 'custom' ? { what: window._smartPaintBase || 'foregreen', tone: window.SurfaceMap.TONE_FREE } : { what: surface, tone: window.smartPaintTone(surface) };
     };
     window.executeSmartPaint = function() {
         if(smartGreenPoints.length < 3) return;
@@ -5761,7 +5769,7 @@ window.executeSplineSmartGreen = function() {
             let customEl = document.getElementById('sp-custom-color');
             color = customEl ? customEl.value : (window._smartPaintColor || '#9acb67');
         } else {
-            color = liveColorMap[surface] || window._smartPaintColor || '#9acb67';
+            color = window.smartPaintToneColor(surface) || liveColorMap[surface] || window._smartPaintColor || '#9acb67';
         }
 
         // Build closed curve from points

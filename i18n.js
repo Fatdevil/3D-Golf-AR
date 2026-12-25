@@ -630,6 +630,7 @@
             "sub_ridge": "Terrace",
             "paint_water_link": "Water? Use the Water tool →",
             "paint_grass_link": "Grass height and amount →",
+            "paint_tones": "Shade (looks only)", "tone_standard": "Standard", "tone_dark": "Dark", "tone_lush": "Lush", "tone_dry": "Dry", "tone_golden": "Golden", "tone_brown": "Brown",
             "menu_graphics": "Graphics", "gfx_title": "Graphics", "gfx_sub": "Applies to this device. The grass's look is saved with the course, under Environment → Grass & Particles.", "gfx_close": "Close",
             "sub_noise": "Noise",
 
@@ -1909,6 +1910,7 @@
             "sub_ridge": "Terrass",
             "paint_water_link": "Vatten? Använd verktyget Vatten →",
             "paint_grass_link": "Gräsets höjd och mängd →",
+            "paint_tones": "Nyans (bara utseendet)", "tone_standard": "Standard", "tone_dark": "Mörk", "tone_lush": "Frodig", "tone_dry": "Torr", "tone_golden": "Gyllene", "tone_brown": "Brun",
             "menu_graphics": "Grafik", "gfx_title": "Grafik", "gfx_sub": "Gäller den här enheten. Gräsets utseende sparas med banan, under Miljö → Gräs & Partiklar.", "gfx_close": "Stäng",
             "sub_noise": "Kupering",
 

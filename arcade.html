@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=71">
+<link rel="stylesheet" href="arcade.css?v=72">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=110"></script>
+<script src="i18n.js?v=111"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -36,7 +36,8 @@
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
 <script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
-<script src="surface-look.js?v=1"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
+<script src="surface-tones.js?v=1"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
+<script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=3"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=3"></script>
@@ -47,7 +48,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=103"></script>
+<script src="terrain-shells.js?v=104"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -1870,6 +1871,8 @@
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
                         <button id="sp-ob" onclick="setSmartPaintSurface('ob')" class="sp-btn" style="background:#ef4444; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_ob">OB</button>
                     </div>
+                    <!-- the chosen surface's ready-made shades (surface-tones.js): only the look, the lie is the same -->
+                    <div id="sp-tones" class="sp-tones" role="group" aria-labelledby="sp-tones-label" style="display:none;"></div>
                     <button type="button" id="sp-water-link" class="sp-water-link" onclick="setTool('WATER')" data-i18n="paint_water_link">Vatten? Använd verktyget Vatten →</button>
                     <button type="button" id="sp-grass-link" class="sp-water-link" style="display:none;" onclick="openGrassHeight(window._smartPaintSurface)" data-i18n="paint_grass_link">Gräsets höjd och mängd →</button>
                     <div style="background:#1e293b; padding:5px 8px; border-radius:6px; margin-bottom:4px;">
@@ -5338,6 +5341,9 @@
                 let type = activePal.id.split('-')[1];
                 setPaletteColor(type, activePal);
             }
+            
+            // the paint tool in hand: its colour and the shades' samples in the new season
+            if (typeof currentTool !== 'undefined' && currentTool === 'PAINT' && typeof window.initPaintToolPanel === 'function') window.initPaintToolPanel();
             
             // Uppdatera surrounding horizon färger (matchar nya biom-paletten)
             if (typeof window.updateSurroundColors === 'function') {
@@ -19433,8 +19439,9 @@ window.triggerExplosion = function(x, y, z) {
                 custom: customColor
             };
             var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
-            var color = colorMap[surface] || '#79b84f';
+            var color = (window.smartPaintToneColor && window.smartPaintToneColor(surface)) || colorMap[surface] || '#79b84f';
             window._smartPaintColor = color;
+            showSmartPaintTones(surface);
             
             if (window.setBrushColor) {
                 window.setBrushColor(color);
@@ -19469,6 +19476,29 @@ window.triggerExplosion = function(x, y, z) {
             });
         }
         window.setSmartPaintSurface = setSmartPaintSurface;
+
+        // The row of shades under the surfaces, in the season's colours; none for a surface that has no shades
+        function showSmartPaintTones(surface) {
+            var row = document.getElementById('sp-tones'), T = window.SurfaceTones, type = surface !== 'custom' && window.SurfaceMap.typeOf(surface);
+            if (!row) return;
+            var on = !!type && T.has(type);
+            row.style.display = on ? '' : 'none';
+            if (!on) return;
+            var cfg = window.CURRENT_BIOME_CONFIG, chosen = window.smartPaintTone ? window.smartPaintTone(surface) : 0;
+            var say = function (key, or) { return window.t ? window.t(key) || or : or; };
+            row.innerHTML = '<div id="sp-tones-label" class="sp-tones-label"></div>';
+            row.firstChild.textContent = say('paint_tones', 'Nyans');
+            T.NAMES.forEach(function (name, i) {
+                var b = document.createElement('button');
+                b.type = 'button'; b.className = 'sp-tone'; b.id = 'sp-tone-' + i;
+                b.setAttribute('aria-pressed', String(i === chosen));
+                b.innerHTML = '<i></i><span></span>';
+                b.firstChild.style.background = T.shown(cfg, type, i);   // as it looks on the ground, not as it is painted on the map
+                b.lastChild.textContent = say('tone_' + (name || 'standard'), name || 'standard');
+                b.onclick = function () { (window._smartPaintTones = window._smartPaintTones || {})[surface] = i; setSmartPaintSurface(surface); };
+                row.appendChild(b);
+            });
+        }
         window._raisedTeeActive = false;
 
 
@@ -20135,7 +20165,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=92"></script>
+<script src="smart-builder.js?v=93"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->

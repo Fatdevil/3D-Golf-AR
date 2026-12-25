@@ -14,6 +14,7 @@
 (function (root) {
     const node = typeof module !== 'undefined' && module.exports;
     const M = node ? require('./surface-map.js') : root.SurfaceMap, C = M.CODE;
+    const Tones = node ? require('./surface-tones.js') : root.SurfaceTones;
     const PAL = { 'ROUGH': 'rough', 'SAND': 'bunker', 'WASTE': 'waste', 'GREEN': 'green', 'TEE': 'tee', 'FOREGREEN': 'foregreen', 'OB': 'ob', 'WATER': 'water',
         'FAIRWAY': 'fairway', 'SEMI-ROUGH': 'semi', 'DEEP ROUGH': 'fescue', 'FESCUE': 'links' };
     function rgb(hex) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''), v = m ? parseInt(m[1], 16) : 0; return m && [v >> 16, v >> 8 & 255, v & 255]; }
@@ -29,17 +30,26 @@
         was[0] = was[1]; now[0] = now[1];
         for (let i = 0; i < 32; i++) if (!was[i] || !now[i]) was[i] = now[i] = null;
         if (was.every(function (c, i) { return !c || c.join() === now[i].join(); })) return false;
-        const others = was.map(function (a, k) {   // from surface k's colour to each other one's: old and new difference
-            return !a ? [] : was.map(function (b, j) {
+        const one = typeof codes === 'number' ? codes : -1;
+        // the ready-made shades (surface-tones.js) that lie here are colours of their own, by the whole byte (surface and shade)
+        const seen = new Uint8Array(256);
+        if (one >= 0) seen[one] = 1; else for (let i = 0; i < codes.length; i++) seen[codes[i]] = 1;
+        for (let v = 32; v < 256; v++) {
+            const type = M.typeOfCode(v), tone = v >> 5;
+            if (!seen[v] || tone > 5 || !Tones.has(type)) continue;
+            was[v] = rgb(Tones.color(from, type, tone)); now[v] = rgb(Tones.color(to, type, tone));
+            if (!was[v] || !now[v]) was[v] = now[v] = null;
+        }
+        const others = Array.from(was, function (a, k) {   // from surface k's colour to each other one's: old and new difference
+            return !a ? [] : Array.from(was, function (b, j) {
                 if (!b || j < 1 || j === k) return null;
                 const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
                 return l > 100 ? { d: d, l: l, n: [now[j][0] - now[k][0], now[j][1] - now[k][1], now[j][2] - now[k][2]] } : null;
             }).filter(Boolean);
         });
-        const one = typeof codes === 'number' ? codes : -1;
         let lastC = -1, lastK = -1, r = 0, g = 0, b = 0;
         for (let i = 0, o = 0; o < px.length; i++, o += 4) {
-            const v = one >= 0 ? one : codes[i], k = v & 31, c = px[o] << 16 | px[o + 1] << 8 | px[o + 2];
+            const v = one >= 0 ? one : codes[i], k = was[v] ? v : v & 31, c = px[o] << 16 | px[o + 1] << 8 | px[o + 2];
             if (c !== lastC || v !== lastK) {
                 lastC = c; lastK = v; r = px[o]; g = px[o + 1]; b = px[o + 2];
                 const a = was[k], n = now[k];

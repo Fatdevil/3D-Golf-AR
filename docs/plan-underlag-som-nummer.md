@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1, 2 och 3a är klara** (numren sparas med banan, spelet läser dem, och säsongsbytet och markens shader går på dem). Leverans 3b och 4 är inte påbörjade.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1, 2 och 3a är klara** (numren sparas med banan, spelet läser dem, och säsongsbytet och markens shader går på dem). Leverans 3b är klar för deep rough; ruff, fescue och leverans 4 återstår.*
 
 ## Kort
 
@@ -168,6 +168,13 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Banor utan nummer** gissas nu när de först ritas (~0,2 s, 17 MB), även i spel, eftersom shadern behöver numren. Mobilsidan gör som förut.
 - **Kostnad:** nummertexturen tar 8 MB och ~11 MB på grafikkortet. Shadern gör lika många läsningar som förut. I programvarugrafik tar en bild ~15 % längre, men det beror på formatet (med åtta bitar per kanal är det 3 %); riktiga grafikkort läser det direkt. **Inte uppmätt på en riktig telefon.**
 - **Kvar:** en inbyggd palettfärg måste fortfarande gå att skilja från de andra (`test_biome_palettes.js`), för banor utan nummer och startplattorna. Tuvorna tar fortfarande färgen från paletten (3b).
+
+### Leverans 3b, deep rough: hur det gick (2026-12-25)
+
+- **Färgerna** ligger i en egen fil, `surface-tones.js`, inte i `arcade-biomes.js`: de räknas fram ur säsongens färg så som den *visas* (färgplanen), så adminsidans paletter får också nyanser. Snö och måne har egna.
+- **Säsongsbytet** räknar varje nyans som en egen färg: fram och tillbaka ger exakt samma färg.
+- **Tuvorna** får nyansens nummer i stället för att läsa markens bild, så en kant mellan två nyanser blandas aldrig. Bara den fria färgen läses ur bilden, en gång per hörn. Utan texturer i vertex-steget behåller den palettens färg.
+- **Kvar:** ruff och fescue. Fescuen kräver mer, eftersom tuvor och mark dras mot halmfärg efteråt.
 
 ## Tester
 
