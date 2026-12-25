@@ -1108,6 +1108,7 @@ Slagbanken är den långsiktiga lagringen av spelarens rangeslag, från alla enh
 - **Enheten** (`shot-sync.js`, `window.ShotSync`):
   - Varje rangeslag får ett `cid` (`RangeSession.record`) och läggs i en utkorg i localStorage, en nyckel per slag (`golf_shot_out_<cid>`). Två flikar ser varandras localStorage-skrivningar sent, så en gemensam lista kunde tappa en fliks slag, vilket webbläsartestet visade.
   - Ett slag lämnar utkorgen först när servern har sparat eller avvisat det. Vid fel försöker enheten igen, med 30 s upp till 5 min mellan försöken, och vid händelsen `online`.
+  - Ett slag som slås medan utkorgen skickas följer med i samma sändning. Väntar körningen bara på bagen får slaget en egen sändning direkt (förut blev det kvar till 60-sekunderstimern). Ett äldre svar om bagen skriver aldrig över ett nyare. Test: `tests/test_shot_sync_flush.js`.
   - En ändrad klubba eller ett "räkna ändå" skickas igen med ändringens tid.
   - **Gamla lokala slag** skickas en gång (`migrate`): alla `golf_range_session_*` och bagposter vars session rensats (`range` = `bag`). Deras id räknas fram ur enheten och slagets tid (`legacyCid`), så en andra gång lägger inte till något. Sessionens gamla slag får samma id när de laddas.
   - Bagen är serverns bag plus de slag som väntar i utkorgen (`mergeBag`, `PlayerBag.replace`).
