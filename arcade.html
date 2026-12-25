@@ -39,9 +39,9 @@
 <script src="grass-character.js?v=1"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
 <script src="surface-tones.js?v=1"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
 <script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
-<script src="ground-paint.js?v=3"></script>   <!-- the only way to paint the ground: colour and number together -->
+<script src="ground-paint.js?v=4"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
-<script src="water-core.js?v=3"></script>
+<script src="water-core.js?v=5"></script>
 <script src="heightmap-codec.js?v=3"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
@@ -8456,7 +8456,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=19"></script>
+<script src="arcade-water.js?v=20"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=10"></script>
 <script src="arcade-shore-brush.js?v=1"></script>
@@ -8789,6 +8789,7 @@
         
         // One map for the lie and for the ball physics (surface-map.js): the surface's own number at the pixel. The colours do not count
         let biomeType = SurfaceMap.typeAt(cX, cZ);
+        if (biomeType === 'WATER' && !window._paintedWaterOnly) biomeType = 'ROUGH';   // painted water is only looks: the water below decides
         // a road or a path drawn over the ground (arcade-roads.js): the ground under the ball is the road's, whatever is painted under it
         const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
         if (roadType) biomeType = roadType;
@@ -8805,6 +8806,10 @@
         }
         
         return { z: height, normal: normal, type: biomeType };
+    };
+    // Is there water at a position (scene x, z)? The same edge as above, without the rest
+    window.isWaterSurface = function(x, z) {
+        return !!window.waterSampleAt && WaterCore.isWaterAt(window.waterSampleAt(x, z), window.getTerrainSurfaceHeight(x, z));
     };
     // Only the height (z) of the above, for the hole planner, which asks for it tens of thousands of times: no slope, no surface
     window.localGroundHeight = function(x, z) {
@@ -10925,7 +10930,7 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=34"></script>
+<script src="arcade-save.js?v=35"></script>
 <script src="builder-history.js?v=1"></script>
 <script src="builder-drafts.js?v=1"></script>
 <script>
@@ -10936,7 +10941,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=61"></script>
+<script src="arcade-load.js?v=62"></script>
 <script>
     
     let isFlying = false;
@@ -12459,6 +12464,7 @@
         
         // The same map as localGetTerrainAt (surface-map.js), so the lie the player sees is the ground the ball hits
         let biomeType = SurfaceMap.typeAt(cX, cZ);
+        if (biomeType === 'WATER' && !window._paintedWaterOnly) biomeType = 'ROUGH';   // painted water is only looks: the water below decides
         // a road or a path (arcade-roads.js), as localGetTerrainAt
         const roadType = window.Roads ? window.Roads.typeAt(threeX, threeZ) : null;
         if (roadType) biomeType = roadType;
@@ -13528,6 +13534,7 @@
             currentHoleIndex: currentHoleIndex,
             heights: posCopy, 
             wHeights: wPosCopy, 
+            paintedWater: window._paintedWaterOnly,   // clearing the course ends it (WaterCore.paintedOnly)
             hills: window.GroundHills ? window.GroundHills.keep() : null,   // which hills the ground has, and what is under them (ground-hills.js)
             colorCanvas: cCopy, 
             texPatch: texPatch,
@@ -13566,6 +13573,7 @@
         let posArr = planeGeo.attributes.position.array;
         for(let i=0; i<posArr.length; i++) posArr[i] = state.heights[i];
         if ('hills' in state && window.GroundHills) window.GroundHills.restore(state.hills);
+        if ('paintedWater' in state) window._paintedWaterOnly = state.paintedWater;
         planeGeo.attributes.position.needsUpdate = true;
         planeGeo.computeVertexNormals();
         if (window._terrainChunks) window._terrainChunks.syncAll();
@@ -14574,6 +14582,7 @@
         window.ridgeStartPt = null;
         window.ridgeLastKeyPoint = null;
         window.ridgeDir = null;
+        window._drainTargets = null;
         
         // Rebuild instances placed during brush stroke
         if (window._brushPlacedTypes && window._brushPlacedTypes.size > 0) {
@@ -14640,8 +14649,11 @@
             if (window._terrainChunks) window._terrainChunks.syncDirty();
             if (window._terrainShells) window._terrainShells.syncHeights();
             snapObjectsToGround();
-            rebuildWaterMask(true);
+            // a finished water stroke leaves no water height on dry ground (as a load does): the green builder, the next pond and the
+            // sculpting beside it would meet water nobody sees. Another tool keeps it, so ground lowered again gets its water back
+            rebuildWaterMask(currentTool !== 'WATER');
             if (window.syncWaterVisual) window.syncWaterVisual();
+            if (window.dryPaintedWater) window.dryPaintedWater();   // a drained or filled pond's painted bed becomes land
             window._waterNeedsFullRebuild = false;
             if (window.slopeOverlayActive) window.updateSlopeOverlay();
             if (window.contourLinesActive) window.updateContourLines();
@@ -15681,6 +15693,7 @@
         if (window.setShoreStyle) window.setShoreStyle('AUTO', true);
         if (window.ShorePlants) window.ShorePlants.setLevel('off', true);
         if (window.waterData) window.waterData.fill(-99);
+        window._paintedWaterOnly = false;
         if (window.waterBaseZ) window.waterBaseZ.fill(-99);
         if (window.syncWaterVisual) window.syncWaterVisual();
         
@@ -17050,6 +17063,10 @@
         let l2 = (p1.x - p2.x)*(p1.x - p2.x) + (p1.z - p2.z)*(p1.z - p2.z);
         
         let wPosArray = window.waterData;
+        // draining: where the ground goes back to, worked out once, from the ground as it lies when the stroke begins
+        if (currentTool === 'WATER' && sculptDirection === -1 && wPosArray && !window._drainTargets) {
+            window._drainTargets = WaterCore.drainTargets(wPosArray, TERRAIN_SEGS, TERRAIN_SIZE, function (i) { return positions[i * 3 + 2]; });
+        }
 
         // Bounding Box optimization: only iterate over vertices under the brush zone (e.g. 400 instead of 361,201)
         let effectiveRadius = (currentTool === 'WATER' && sculptDirection === 1) ? radius + 12 : radius;
@@ -17138,11 +17155,15 @@
                 dist = currentBrushShape === 'SQUARE' ? Math.max(ddx, ddz) : Math.sqrt(ddx*ddx + ddz*ddz);
             }
             
-            // WATER TABLE: Place flat water mesh across the entire brush zone + 12m margin
-            // The water mesh must be FLAT (same height everywhere) to avoid vertical wall artifacts.
-            // Visibility is controlled SOLELY by the alpha mask (rebuildWaterMask).
+            // The new water's height under the brush, and up to 12 m outside it where the pond runs out over ground that is already lower
+            // (only there, and only from water next to it). Another pond keeps its own height and bed. It is seen where the ground is
+            // under it (rebuildWaterMask); what is left on dry ground goes when the stroke ends (finalizeSculptStroke).
+            let otherPond = false;
             if (currentTool === 'WATER' && wPosArray && sculptDirection === 1) {
-                if (dist < radius + 12) {
+                const h = positions[i*3 + 2], same = function (k) { return Math.abs(wPosArray[k] - waterLevelTarget) < 0.01 && positions[k*3 + 2] < waterLevelTarget; };
+                otherPond = WaterCore.isUnder(h, wPosArray[i]) && Math.abs(wPosArray[i] - waterLevelTarget) >= 0.01;
+                if (!otherPond && (dist < radius || (dist < radius + 12 && h < waterLevelTarget && ((gx > 0 && same(i - 1)) || (gx < TERRAIN_SEGS && same(i + 1)) ||
+                    (gz > 0 && same(i - _smoothStride)) || (gz < TERRAIN_SEGS && same(i + _smoothStride)))))) {
                     wPosArray[i] = waterLevelTarget;
                     window.waterBaseZ[i] = waterLevelTarget;
                 }
@@ -17257,26 +17278,13 @@
                     updatePos = true;
                 } else if (currentTool === 'WATER') {
                     if(sculptDirection === -1) {
-                        // QoL-4: Drain mode (right-click) — raise terrain back up and clear water mask
-                        let origH = 0; // Raise toward sea level
-                        positions[i*3 + 2] += (origH - positions[i*3 + 2]) * 0.15 * falloff;
-                        if(wPosArray) {
-                            wPosArray[i] = -99;
-                            window.waterBaseZ[i] = -99;
-                        }
-                        // Clear water alpha mask at this point
-                        if(typeof wCtx !== 'undefined') {
-                            let clearX = ((vx + TERRAIN_SIZE/2) / TERRAIN_SIZE) * WATER_MASK_PX;
-                            let clearZ = ((vz + TERRAIN_SIZE/2) / TERRAIN_SIZE) * WATER_MASK_PX;
-                            let clearR = (radius / TERRAIN_SIZE) * WATER_MASK_PX;
-                            wCtx.globalCompositeOperation = 'destination-out';
-                            wCtx.beginPath();
-                            wCtx.arc(clearX, clearZ, clearR * falloff, 0, Math.PI*2);
-                            wCtx.fill();
-                            wCtx.globalCompositeOperation = 'source-over';
-                            if(waterTex) waterTex.needsUpdate = true;
-                        }
-                    } else {
+                        // Drain (right-click): the pond's bed goes back up to the ground round it (WaterCore.drainTargets) and the water is
+                        // gone where the ground has come up through it (rebuildWaterMask). Ground without water stays as it is: it was
+                        // pulled to height 0, a pit in a hill
+                        const to = window._drainTargets ? window._drainTargets[i] : NaN, h = positions[i*3 + 2];
+                        if (!(to - h > 0.001)) continue;
+                        positions[i*3 + 2] = to - h < 0.01 ? to : h + (to - h) * 0.15 * Math.min(1, falloff * 3);
+                    } else if (!otherPond) {
                         // Normal mode: dig terrain down to create lake bed
                         // The water mesh is already set as a flat plane (above)
                         // Alpha mask controls visibility — water appears as terrain dips below waterLevelTarget
@@ -17315,8 +17323,9 @@
         
         // Real-time water mask rebuild (visual only — don't reset vertices during sculpting)
         // This ensures water ONLY appears where the terrain has been dug below the water table
-        if (currentTool === 'WATER' && sculptDirection === 1) {
-            rebuildWaterMask(true); // visual-only: update alpha texture without touching mesh vertices
+        if (currentTool === 'WATER' && updatePos) {
+            rebuildWaterMask(true); // visual-only: the water heights stay as they are during the stroke
+            window.syncWaterVisual();   // the new pond at its own height from the start
         }
     }
 
@@ -18738,52 +18747,22 @@ window.triggerExplosion = function(x, y, z) {
             let t = performance.now() * 0.001;
             
             if (amp > 0.001) {
-                let wdx = Math.cos(windRad);
-                let wdy = Math.sin(windRad);
-                let wSegsL = WATER_SEGS;
-                let tSegsL = window.TERRAIN_SEGS;
-                let halfL = TERRAIN_SIZE / 2;
-                let wStepL = TERRAIN_SIZE / wSegsL;
-                let tStepL = TERRAIN_SIZE / tSegsL;
-                for (let wz = 0; wz <= wSegsL; wz++) {
-                    for (let wx = 0; wx <= wSegsL; wx++) {
-                        let vi = (wz * (wSegsL + 1) + wx) * 3;
-                        let worldX = -halfL + wx * wStepL;
-                        let worldZ = -halfL + wz * wStepL;
-                        let txI = Math.min(tSegsL, Math.max(0, Math.round((worldX + halfL) / tStepL)));
-                        let tzI = Math.min(tSegsL, Math.max(0, Math.round((worldZ + halfL) / tStepL)));
-                        let tIdx = tzI * (tSegsL + 1) + txI;
-                        let baseZ = window.waterBaseZ[tIdx];
-                        if (baseZ > -90) {
-                            let phase = wArr[vi] * wdx + wArr[vi + 1] * wdy;
-                            // 0 at the shore, full 6 m out (WaterCore.waveDamp): a moving surface moved the edge on a gentle bank
-                            let damp = window._waterWaveDamp ? window._waterWaveDamp[vi / 3] : 1;
-                            wArr[vi + 2] = baseZ + Math.sin(t * 2.5 + phase * 0.3) * amp * damp;
-                        }
-                    }
+                // downwind on the water mesh (its y is the picture's -z): the same way as the ball, the grass and the clouds are blown
+                let wdx = Math.sin(windRad);
+                let wdy = Math.cos(windRad);
+                // 0 at the shore, full 6 m out (WaterCore.waveDamp): a moving surface moved the edge on a gentle bank
+                const base = window._waterMeshBase, damps = window._waterWaveDamp;
+                if (base && damps) for (let i = 0, vi = 0; i < base.length; i++, vi += 3) {
+                    const damp = damps[i];
+                    if (!damp) { wArr[vi + 2] = base[i]; continue; }
+                    const phase = wArr[vi] * wdx + wArr[vi + 1] * wdy;
+                    wArr[vi + 2] = base[i] + Math.sin(t * 2.5 - phase * 0.3) * amp * damp;
                 }
                 waterGeo.attributes.position.needsUpdate = true;
                 waterGeo._wasDisplaced = true;
             } else if (waterGeo._wasDisplaced) {
-                let wSegsL = WATER_SEGS;
-                let tSegsL = window.TERRAIN_SEGS;
-                let halfL = TERRAIN_SIZE / 2;
-                let wStepL = TERRAIN_SIZE / wSegsL;
-                let tStepL = TERRAIN_SIZE / tSegsL;
-                for (let wz = 0; wz <= wSegsL; wz++) {
-                    for (let wx = 0; wx <= wSegsL; wx++) {
-                        let vi = (wz * (wSegsL + 1) + wx) * 3;
-                        let worldX = -halfL + wx * wStepL;
-                        let worldZ = -halfL + wz * wStepL;
-                        let txI = Math.min(tSegsL, Math.max(0, Math.round((worldX + halfL) / tStepL)));
-                        let tzI = Math.min(tSegsL, Math.max(0, Math.round((worldZ + halfL) / tStepL)));
-                        let tIdx = tzI * (tSegsL + 1) + txI;
-                        let baseZ = window.waterBaseZ[tIdx];
-                        if (baseZ > -90) {
-                            wArr[vi + 2] = baseZ;
-                        }
-                    }
-                }
+                const base = window._waterMeshBase;
+                if (base) for (let i = 0; i < base.length; i++) wArr[i * 3 + 2] = base[i];
                 waterGeo.attributes.position.needsUpdate = true;
                 waterGeo._wasDisplaced = false;
             }
@@ -18806,7 +18785,7 @@ window.triggerExplosion = function(x, y, z) {
             wu.uTime.value = now * 0.001;
             let wMph = (typeof window.currentWindMph === 'number') ? window.currentWindMph : 0;
             let wRad = (window.currentWindDir || 0) * Math.PI / 180;
-            wu.uWindDir.value.set(Math.cos(wRad), Math.sin(wRad));
+            wu.uWindDir.value.set(Math.sin(wRad), -Math.cos(wRad));   // downwind in x, z, as terrain-shells.js
             wu.uWindSpeed.value = wMph;
 
             if (window.CURRENT_BIOME_CONFIG) {
@@ -20187,7 +20166,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=94"></script>
+<script src="smart-builder.js?v=95"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20203,7 +20182,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=50"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=14"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=12"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->

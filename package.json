@@ -12,6 +12,7 @@
     "smoke:builder": "node tests/smoke/blueprint-builder-smoke.js",
     "smoke:plan": "node tests/smoke/blueprint-plan-smoke.js",
     "smoke:pond": "node tests/smoke/hole-pond-smoke.js",
+    "smoke:water": "node tests/smoke/water-smoke.js",
     "smoke:look": "node tests/smoke/hole-preview-smoke.js",
     "smoke:view": "node tests/smoke/blueprint-surround-smoke.js",
     "smoke:ground": "node tests/smoke/blueprint-ground-smoke.js",

@@ -121,9 +121,10 @@ window.plateEdgeWet = function (side) {
 
             // Restore water heightmap
             if (data.w && data.w.length > 0 && window.waterData) {
-                for (let i = 0; i < data.w.length && i < window.waterData.length; i++) {
-                    window.waterData[i] = data.w[i];
-                    window.waterBaseZ[i] = data.w[i];
+                const water = WaterCore.resample(data.w, Math.round(Math.sqrt(data.w.length) - 1), TERRAIN_SEGS);   // an older link's grid
+                for (let i = 0; i < water.length && i < window.waterData.length; i++) {
+                    window.waterData[i] = water[i];
+                    window.waterBaseZ[i] = water[i];
                 }
                 if (window.syncWaterVisual) window.syncWaterVisual();
                 // Rebuild water alpha mask from loaded heightmap
@@ -196,12 +197,8 @@ window.plateEdgeWet = function (side) {
                             let vertCount = (TERRAIN_SEGS + 1) * (TERRAIN_SEGS + 1);
                             for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
                         }
-                        if (waterArr && waterArr.length !== window.waterData.length) {
-                            // another grid: the nearest vertex (a blend between -99, no water, and a water level is no level at all)
-                            const from = Math.round(Math.sqrt(waterArr.length)), to = Math.round(Math.sqrt(window.waterData.length)), src = waterArr;
-                            waterArr = new Array(to * to);
-                            for (let z = 0; z < to; z++) for (let x = 0; x < to; x++) waterArr[z * to + x] = src[Math.round(z * (from - 1) / (to - 1)) * from + Math.round(x * (from - 1) / (to - 1))];
-                        }
+                        if (waterArr && waterArr.length) waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);   // saved on another grid
+                        window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                         if (waterArr && window.waterData) {
                             for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                                 window.waterData[i] = waterArr[i];
@@ -228,6 +225,7 @@ window.plateEdgeWet = function (side) {
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
@@ -294,7 +292,7 @@ window.plateEdgeWet = function (side) {
             for (let tz = 0; tz <= tSegs; tz++) {
                 for (let tx = 0; tx <= tSegs; tx++) {
                     let worldX = -half + tx * tStep;
-                    let worldY = -half + tz * tStep;
+                    let worldY = half - tz * tStep;   // row 0 is y = +half, as the ground's own points: the other way round the water lay mirrored beside its hollow
                     let idx = tz * (tSegs + 1) + tx;
                     if (waterShapeCheck(worldX, worldY)) {
                         window.waterData[idx] = waterZ;
@@ -403,9 +401,9 @@ window.plateEdgeWet = function (side) {
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72';
             let bunkerColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#e0d8a4';
-            drawCanvasFeature(cx, cy, outerR, outerR, waterColor);
-            drawCanvasFeature(cx, cy, innerR * 1.15, innerR * 1.15, bunkerColor);
-            drawCanvasFeature(cx, cy, innerR, innerR, greenColor);
+            window.Ground.ellipse(cx, -cy, outerR, outerR, 'WATER', waterColor);
+            window.Ground.ellipse(cx, -cy, innerR * 1.15, innerR * 1.15, 'SAND', bunkerColor);
+            window.Ground.ellipse(cx, -cy, innerR, innerR, 'GREEN', greenColor);
         }
 
         // 5. Winding Creek
@@ -515,7 +513,7 @@ window.plateEdgeWet = function (side) {
                 }
                 pos.setZ(i, z);
             }
-            drawCanvasFeature(gx, gy, pr * 0.7, pr * 0.7, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
+            window.Ground.ellipse(gx, -gy, pr * 0.7, pr * 0.7, 'GREEN', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
         }
 
         // 12. Stadium Bowl Fairway
@@ -538,27 +536,17 @@ window.plateEdgeWet = function (side) {
         else if (template === 'peninsula') {
             for (let i = 0; i < pos.count; i++) {
                 let x = pos.getX(i), y = pos.getY(i);
-                let z = 0;
-                if (y > 10) {
-                    let isPeninsula = (Math.abs(x) < 32 && y < 130);
-                    if (!isPeninsula) {
-                        let dFromPeninsula = Math.abs(x) - 32;
-                        let frac = Math.min(1.0, Math.max(0, dFromPeninsula) / 25);
-                        z = -4.0 * frac;
-                    } else {
-                        z = 0.5;
-                    }
-                }
-                pos.setZ(i, z);
+                // out from land: the plate up to y = 10, and the point, 64 m wide and out to y = 130, with water round its tip
+                let d = Math.min(y - 10, Math.max(Math.abs(x) - 32, y - 130));
+                pos.setZ(i, d > 0 ? -4.0 * Math.min(1.0, d / 25) : (y > 10 ? 0.5 : 0));
             }
             addWaterBody((wx, wy) => {
-                let isPeninsula = (Math.abs(wx) < 36 && wy < 134);
-                return wy > 15 && !isPeninsula;
+                return wy > 10 && !(Math.abs(wx) < 32 && wy < 130);
             }, -0.5);
 
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            drawCanvasFeature(0, 150, 260, 140, waterColor);
-            drawCanvasFeature(0, 70, 34, 65, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
+            window.Ground.ellipse(0, -150, 260, 140, 'WATER', waterColor);
+            window.Ground.ellipse(0, -70, 34, 65, 'FAIRWAY', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
         }
 
         // 14. Ridge Spine Runner
@@ -598,7 +586,7 @@ window.plateEdgeWet = function (side) {
         // 16. Desert Oasis
         else if (template === 'oasis') {
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#4ade80';
-            drawCanvasFeature(0, 30, 95, 75, greenColor);
+            window.Ground.ellipse(0, -30, 95, 75, 'GREEN', greenColor);
             createOvalWater(0, 30, 75, 55, -3.8, -0.5);
         }
 
@@ -810,6 +798,8 @@ window.plateEdgeWet = function (side) {
         if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask();
 
         // 5. Update ground textures
+        window._paintedWaterOnly = false;
+        if (window.dryPaintedWater) window.dryPaintedWater(true);   // the plate paints a little past its water: that is the shore
         if (window.mapTex) window.mapTex.needsUpdate = true;
         if (window.waterTex) window.waterTex.needsUpdate = true;
         if (window.pCtx) window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -1488,7 +1478,10 @@ window.plateEdgeWet = function (side) {
                         for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
 
                     }
+                    window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                     if(waterArr && window.waterData) {
+                        // saved on another grid (400 segments before 600): the ground was fitted to today's grid, the water was not, and was gone
+                        waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);
                         for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                             window.waterData[i] = waterArr[i];
                             window.waterBaseZ[i] = waterArr[i];
@@ -1534,6 +1527,7 @@ window.plateEdgeWet = function (side) {
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
                             if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);   // painted water beside the water: the shore
                             // Fix loading race condition: update biome data and rebuild rough mask once loaded
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();

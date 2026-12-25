@@ -15,7 +15,7 @@
 
     // ---------------------------------------------------------------- what counts as a change
     // The hole's own settings, without what is worked out from them: the ground kept under it, the picture under it, its heights.
-    const DERIVED = { origHeights: 1, origCanvasPixels: 1, bbox: 1, lastBuiltPoints: 1, baseElevation: 1, y: 1 };
+    const DERIVED = { origHeights: 1, waterUnder: 1, origCanvasPixels: 1, bbox: 1, lastBuiltPoints: 1, baseElevation: 1, y: 1 };
     function plain(key, v) {
         if (key && (key[0] === '_' || DERIVED[key])) return undefined;
         if (v && typeof v === 'object' && (v.isObject3D || ArrayBuffer.isView(v))) return undefined;

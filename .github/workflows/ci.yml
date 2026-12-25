@@ -135,6 +135,8 @@ jobs:
             command: node tests/smoke/blueprint-plan-smoke.js
           - name: pond
             command: node tests/smoke/hole-pond-smoke.js
+          - name: water
+            command: node tests/smoke/water-smoke.js
           - name: look
             command: node tests/smoke/hole-preview-smoke.js
           - name: view
