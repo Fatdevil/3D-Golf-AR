@@ -6,13 +6,13 @@ let failed = 0;
 function check(name, ok, detail) { console.log((ok ? '✅ ' : '❌ ') + name + (ok || detail === undefined ? '' : '  ' + JSON.stringify(detail))); if (!ok) failed++; }
 const read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
 const SIZE = 600, N = C.N, G = C.G;
-const at = function (map, x, z) { return map[(Math.floor((z / SIZE + 0.5) * N) * N + Math.floor((x / SIZE + 0.5) * N)) * 2] / 255; };
+const at = function (map, x, z) { return map[(Math.floor((z / SIZE + 0.5) * N) * N + Math.floor((x / SIZE + 0.5) * N)) * 4] / 255; };
 const mean = function (map, x, z) { let s = 0, n = 0; for (let a = -5; a <= 5; a += 2) for (let b = -5; b <= 5; b += 2) { s += at(map, x + a, z + b); n++; } return s / n; };   // over the uneven edges
 
 console.log('Where it is dry');
 const hill = function (x, z) { return 8 * Math.exp(-(x * x + z * z) / 625) - 4 * Math.exp(-((x - 120) * (x - 120) + z * z) / 625); };   // a hill in the middle, a hollow to the east
 const pond = function (x, z) { return Math.hypot(x + 120, z) < 15; };
-const d = C.dryness(hill, pond, SIZE), map = C.compose(new Uint8Array(N * N * 2), d, 0, null, SIZE);
+const d = C.dryness(hill, pond, SIZE), map = C.compose(new Uint8Array(N * N * 4), d, 0, null, SIZE);
 const top = mean(map, 0, 0), south = mean(map, 0, 18), north = mean(map, 0, -18), flat = mean(map, 0, 150), hollow = mean(map, 120, 0), bank = mean(map, -120, 20);
 check('a crest and its sunny side (south) are dry', top > 0.66 && south > 0.66, { top: top, south: south });
 check('the same hill is green on the north side: next to no straw there, nearly all of it on the south', C.dryAt(north) < 0.05 && C.dryAt(south) > 0.9, { north: C.dryAt(north), south: C.dryAt(south) });
@@ -24,15 +24,19 @@ check('dry glides into green: no step in the colour', quick < 0.05, quick);
 const line = []; for (let z = 0; z <= 80; z += 4) { let s = 0; for (let x = -40; x <= 40; x += 2) s += C.dryAt(mean(map, x / 4, z)); line.push(s / 41); }
 const full = line.filter(function (v) { return v > 0.8; }).length * 4, part = line.filter(function (v) { return v > 0.05 && v <= 0.8; }).length * 4;
 check('down the sunny slope it thins out over at least 12 m, and has ended 60 m from the crest', part >= 12 && line[15] < 0.05, { full: full, part: part, line: line.map(function (v) { return +v.toFixed(2); }) });
-const again = C.compose(new Uint8Array(N * N * 2), C.dryness(hill, pond, SIZE), 0, null, SIZE);
+const again = C.compose(new Uint8Array(N * N * 4), C.dryness(hill, pond, SIZE), 0, null, SIZE);
 check('the same ground gives the same map each time', Buffer.compare(Buffer.from(map), Buffer.from(again)) === 0);
-const dryMap = C.compose(new Uint8Array(N * N * 2), d, C.KINDS.dry.bias, null, SIZE);
-let up = 0; for (let k = 0; k < N * N; k++) if (dryMap[k * 2] >= map[k * 2]) up++;
+const dryMap = C.compose(new Uint8Array(N * N * 4), d, C.KINDS.dry.bias, null, SIZE);
+let up = 0; for (let k = 0; k < N * N; k++) if (dryMap[k * 4] >= map[k * 4]) up++;
 check('dry: nowhere less dry than natural', up === N * N, N * N - up);
-let edge = 0; for (let i = 0; i < N; i++) edge = Math.max(edge, Math.abs(dryMap[i * 2] / 255 - (0.5 + 0.5 * C.KINDS.dry.bias)));
+let edge = 0; for (let i = 0; i < N; i++) edge = Math.max(edge, Math.abs(dryMap[i * 4] / 255 - (0.5 + 0.5 * C.KINDS.dry.bias)));
 check('at the plate\'s edge the map is what is drawn outside it', edge < 0.03 && Math.abs(C.amounts({ kind: 'dry', strength: 1 }).out - C.dryAt(0.5 + 0.5 * C.KINDS.dry.bias) * C.KINDS.dry.dry) < 1e-9, edge);
-const even = C.compose(new Uint8Array(N * N * 2), null, 0, function (i, j) { return i === 10 && j === 20; }, SIZE);
-check('lush is the same everywhere, and a spot painted in a shade of its own is marked', even.every(function (v, k) { return k % 2 ? v === (k === (20 * N + 10) * 2 + 1 ? 0 : 255) : v === 128; }));
+const even = C.compose(new Uint8Array(N * N * 4), null, 0, function (i, j) { return i === 10 && j === 20; }, SIZE);
+check('lush is the same everywhere, and a spot painted in a shade of its own is marked', even.every(function (v, k) { const c = k % 4; return c === 2 || (c === 3 ? v === (k === (20 * N + 10) * 4 + 3 ? 0 : 255) : v === 128); }));
+const form = new Float32Array(G * G), d2 = C.dryness(hill, pond, SIZE, form), lie = C.compose(new Uint8Array(N * N * 4), null, 0, null, SIZE, form);
+const f = function (x, z) { return mean(lie.subarray(1), x, z); };
+check('the form is the ground alone: a crest up, a hollow down, the hill\'s sunny and shady side alike, flat ground and a flat bank neither', f(0, 0) > 0.8 && f(120, 0) < 0.3 && Math.abs(f(0, 18) - f(0, -18)) < 0.03 && Math.abs(f(0, 150) - 0.5) < 0.02 && Math.abs(f(-120, 20) - 0.5) < 0.02, [f(0, 0), f(120, 0), f(0, 18), f(0, -18), f(0, 150), f(-120, 20)]);
+check('... and asking for it changes nothing in how dry it is, nor is the ground dry without a character', d2.every(function (v, k) { return v === d[k]; }) && lie.every(function (v, k) { return k % 4 || v === 128; }));
 
 console.log('\nThe colours');
 const lum = function (c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; };

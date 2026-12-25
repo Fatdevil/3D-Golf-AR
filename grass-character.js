@@ -9,6 +9,8 @@
 //  toward the noon sun (south, +z) and the distance to water. Noise only makes the edges uneven. One map over the plate (512 x 512:
 //  luminance 0.5 = as the surface is, up = dry, down = lush; alpha 0 = painted in a shade or a colour of its own, which always wins), read by
 //  the ground's shader (arcade.html) and by the tufts when they are placed (terrain-shells.js).
+//  Its green channel is the ground's form alone (0.5 flat, up = a crest, down = a hollow): the fescue is paler on its crests (terrain-shells.js
+//  fescueField), so the map is made for a course with fescue on it also when no character is chosen.
 //  Only looks: the ball's lie is the surface's number (surface-map.js). No shade on snow, on the moon or on the minimap.
 //
 //  Exposes window.GrassCharacter and module.exports (the arithmetic, for the node tests).
@@ -81,7 +83,8 @@
         return a;
     }
     // height(x, z) and wet(x, z) over a plate of `size` metres -> G x G values, about -1..1
-    function dryness(height, wet, size) {
+    // form (G x G, if given) is filled with the crests (+) and hollows (-) alone
+    function dryness(height, wet, size, form) {
         const c = size / G, h = new Float32Array(G * G), w = new Float32Array(G * G), d = new Float32Array(G * G);
         let water = false;
         for (let j = 0, k = 0; j < G; j++) for (let i = 0; i < G; i++, k++) {
@@ -94,7 +97,9 @@
         const bank = water ? blur(w, Math.max(1, Math.round(7 / c))) : w;
         for (let j = 0, k = 0; j < G; j++) for (let i = 0; i < G; i++, k++) {
             const up = Math.max(0, j - 1), dn = Math.min(G - 1, j + 1), south = (s[up * G + i] - s[dn * G + i]) / ((dn - up) * c);   // it falls toward +z
-            d[k] = HEIGHT * (0.6 * cl((s[k] - far[k]) / 2.2, -1, 1) + 0.4 * cl((s[k] - near[k]) / 0.8, -1, 1)) + SUN * cl(south / 0.28, -1, 1);
+            const f = 0.6 * cl((s[k] - far[k]) / 2.2, -1, 1) + 0.4 * cl((s[k] - near[k]) / 0.8, -1, 1);
+            if (form) form[k] = f;
+            d[k] = HEIGHT * f + SUN * cl(south / 0.28, -1, 1);
             only[k] = Math.max(0, d[k]);
         }
         const foot = blur(only, Math.max(1, Math.round(REACH / 2 / c)));
@@ -112,20 +117,23 @@
         }
         return grain;
     }
-    // the map's bytes (luminance, alpha). d: dryness() or null (lush: the same everywhere); own(i, j): that pixel is painted in its own shade
-    function compose(out, d, bias, own, size) {
+    // the map's bytes (RGBA: how dry, the form, nothing, alpha). form: dryness()'s, or null (flat). d: dryness() or null (lush: the same everywhere); own(i, j): that pixel is painted in its own shade
+    function compose(out, d, bias, own, size, form) {
         const m = size / N, r = N / G, g = d ? grainFor(size) : null;
         for (let j = 0, k = 0; j < N; j++) {
             const gz = cl((j + 0.5) / r - 0.5, 0, G - 1.001), b = Math.floor(gz), v = gz - b, ez = Math.min(j + 0.5, N - j - 0.5) * m;
             for (let i = 0; i < N; i++, k++) {
-                let f = 0;
-                if (d) {
+                let f = 0, h = 0;
+                if (d || form) {
                     const gx = cl((i + 0.5) / r - 0.5, 0, G - 1.001), a = Math.floor(gx), u = gx - a, q = b * G + a;
                     const e = Math.min(1, Math.min(ez, Math.min(i + 0.5, N - i - 0.5) * m) / EDGE);      // at the plate's edge: as the ground outside it
-                    f = bias + ((d[q] * (1 - u) + d[q + 1] * u) * (1 - v) + (d[q + G] * (1 - u) + d[q + G + 1] * u) * v + g[k]) * e;
+                    const at = function (m) { return (m[q] * (1 - u) + m[q + 1] * u) * (1 - v) + (m[q + G] * (1 - u) + m[q + G + 1] * u) * v; };
+                    if (d) f = bias + (at(d) + g[k]) * e;
+                    if (form) h = at(form) * e;
                 }
-                out[k * 2] = Math.round(cl(0.5 + 0.5 * f, 0, 1) * 255);
-                out[k * 2 + 1] = own && own(i, j) ? 0 : 255;
+                out[k * 4] = Math.round(cl(0.5 + 0.5 * f, 0, 1) * 255);
+                out[k * 4 + 1] = Math.round(cl(0.5 + 0.5 * h, 0, 1) * 255);
+                out[k * 4 + 3] = own && own(i, j) ? 0 : 255;
             }
         }
         return out;
@@ -136,8 +144,9 @@
 
     // ---- the course's ----
     // uGrassCh: x a character is chosen, y dry, z lush, w what is left of the random patches; uGrassEven: x the even green, y the dryness outside the plate
-    const uniforms = { uGrassMap: { value: null }, uGrassCh: { value: { x: 0, y: 0, z: 0, w: 1 } }, uGrassEven: { value: { x: 0, y: 0 } } };
-    let now = null, amt = amounts(null), map = null, ground = null, stale = '', staleAt = 0;
+    const uniforms = { uGrassMap: { value: null }, uGrassCh: { value: { x: 0, y: 0, z: 0, w: 1 } }, uGrassEven: { value: { x: 0, y: 0 } },
+        uGrassForm: { value: 0 } };      // 1 when the map is there to read the form from
+    let now = null, amt = amounts(null), map = null, ground = null, form = null, stale = '', staleAt = 0;
     const size = function () { return root.TERRAIN_SIZE || 600; };
 
     function get() { return now ? { kind: now.kind, strength: now.strength } : null; }
@@ -154,18 +163,25 @@
     }
     // something changed: 'ground' (heights, water) or 'paint' (only which spots have a shade of their own)
     function touch(what) { stale = what === 'paint' && stale !== 'ground' ? 'paint' : 'ground'; staleAt = performance.now(); }
+    function hasFescue(SM) {
+        for (let y = 8; y < SM.SIZE; y += 16) for (let x = 8; x < SM.SIZE; x += 16) if (SM.typeAt(x, y) === 'FESCUE') return true;
+        return false;
+    }
     // called each frame, and with force before tufts are placed: makes the map again when it is out of date
     function ready(force) {
-        if (!now || !stale || (!force && performance.now() - staleAt < WAIT) || typeof root.getTerrainHeight !== 'function' || !root._arcadePlaneGeo) return;
-        const k = KINDS[now.kind], SM = root.SurfaceMap, W = SM ? SM.SIZE : 0, px = W / N, s = size();
-        if (k.dry || k.lush) {
-            if (stale === 'ground' || !ground) ground = dryness(root.getTerrainHeight, root.waterSampleAt ? function (x, z) { const w = root.waterSampleAt(x, z); return !!w && w.wet >= 0.5; } : null, s);
+        if (!stale || (!force && performance.now() - staleAt < WAIT) || typeof root.getTerrainHeight !== 'function' || !root._arcadePlaneGeo) return;
+        const k = now ? KINDS[now.kind] : { bias: 0 }, SM = root.SurfaceMap, W = SM ? SM.SIZE : 0, px = W / N, s = size();
+        const fescue = !!SM && hasFescue(SM);
+        if (!now && !fescue) { uniforms.uGrassForm.value = 0; ground = null; stale = ''; return; }
+        if (k.dry || k.lush || fescue) {
+            if (stale === 'ground' || !ground) ground = dryness(root.getTerrainHeight, root.waterSampleAt ? function (x, z) { const w = root.waterSampleAt(x, z); return !!w && w.wet >= 0.5; } : null, s, form = form || new Float32Array(G * G));
         } else ground = null;
         stale = '';
-        map = compose(map || new Uint8Array(N * N * 2), ground, k.bias, SM ? function (i, j) { return SM.toneAt(Math.floor((i + 0.5) * px), Math.floor((j + 0.5) * px)); } : null, s);
+        map = compose(map || new Uint8Array(N * N * 4), k.dry || k.lush ? ground : null, k.bias, SM ? function (i, j) { return SM.toneAt(Math.floor((i + 0.5) * px), Math.floor((j + 0.5) * px)); } : null, s, ground && form);
+        uniforms.uGrassForm.value = ground ? 1 : 0;
         let t = uniforms.uGrassMap.value;
         if (!t) {
-            t = uniforms.uGrassMap.value = new root.THREE.DataTexture(map, N, N, root.THREE.LuminanceAlphaFormat, root.THREE.UnsignedByteType);
+            t = uniforms.uGrassMap.value = new root.THREE.DataTexture(map, N, N, root.THREE.RGBAFormat, root.THREE.UnsignedByteType);
             t.magFilter = t.minFilter = root.THREE.LinearFilter;
             t.generateMipmaps = false;
         }
@@ -175,11 +191,11 @@
     function step(r, g, b, x, z) {
         if (!now || !map || root.ACTIVE_BIOME === 'MOON') return null;
         const m = size() / N, k = cl(Math.floor(z / m + N / 2), 0, N - 1) * N + cl(Math.floor(x / m + N / 2), 0, N - 1);
-        return stepFor(amt, r, g, b, map[k * 2] / 255 + MIXED * (hash(Math.floor(x * 37), Math.floor(z * 37)) - 0.5) * 2, false);
+        return stepFor(amt, r, g, b, map[k * 4] / 255 + MIXED * (hash(Math.floor(x * 37), Math.floor(z * 37)) - 0.5) * 2, false);
     }
 
     // ---- the ground's shader (arcade.html). tc: the painted colour, gp: metres on the plate, amount: 0-1 for the surface, gSnow ----
-    const PARS = '\nuniform sampler2D uGrassMap; uniform vec4 uGrassCh; uniform vec2 uGrassEven;\n';
+    const PARS = '\nuniform sampler2D uGrassMap; uniform vec4 uGrassCh; uniform vec2 uGrassEven; uniform float uGrassForm;\n';
     const GROUND = function (amount) {
         return `
                     float cAmt = ${amount};

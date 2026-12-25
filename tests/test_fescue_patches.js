@@ -40,10 +40,13 @@ const patch = /vec3 t = mix\(vec3\(([^)]*)\), vec3\(([^)]*)\)[\s\S]*?t = mix\(t,
 check('no patch of the fescue is green: none turns the straw from red toward green', !!patch && [1, 2, 3].every(function (i) { const c = patch[i].split(',').map(Number); return c[1] <= c[0] + 0.001; }), patch && patch.slice(1));
 // (all of it on unpainted fescue; calmer where a shade is painted, surface-tones.js)
 check('the ground: the fescue toned and the seam drawn, not on the map or the moon',
-  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp,0.75*fesShade);tc=grassSeam(tc,vUv,gp,gType==1.0,'));
+  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp,0.75*fesShade,uGrassForm>0.5?texture2D(uGrassMap,gp/600.0+0.5).g*2.0-1.0:0.0,1.0-smoothstep(0.2,0.9,pxm));tc=grassSeam(tc,vUv,gp,gType==1.0,'));
 check('the painted rough\'s dry and lush patches in the rough and deep rough are as before (as much of them as the grass character leaves: all, when a course has none)', pg.includes('rDry*rAmt*uGrassCh.w*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*uGrassCh.w*(1.0-uMoonGround)') && require('../grass-character.js').amounts(null).patches === 1);
 check('the tufts: the fescue toned at its root by world position, as its ground',
-  sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz,0.75*smoothstep(0.03,0.06,length(vFesStraw-uFesLinks.rgb)));'));
+  sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz,0.75*smoothstep(0.03,0.06,length(vFesStraw-uFesLinks.rgb)),vFesForm,1.0);') && sh.includes('vFesForm=isFes*uGrassForm>0.5?texture2D(uGrassMap,iBase.xz/uWorld+0.5).g*2.0-1.0:0.0;'));
+// (user, December 2026: round fields read as camouflage, and none at all as bare sand)
+const long = (function () { const g = std.slice(std.indexOf('vec3fescueField('), std.indexOf('vec3grassSeam(')); return [...g.matchAll(/gpNoise\(q\*vec2\(([\d.]+),([\d.]+)\)/g)].map(function (m) { return m[2] / m[1]; }); })();
+check('the fescue is combed: every field in it is a streak, several times longer than wide, and all along one bearing', long.length === 3 && long.every(function (r) { return r > 3.5; }), long.map(function (r) { return r.toFixed(1); }).join(' '));
 
 // left out of #292: AG's deep rough, the panicle atlas and the lower deep-rough tufts near the camera (they showed the ball in the deep rough)
 check('one tuft atlas, the default', /const TUFT_URL = 'grass\/tuft-atlas\.webp\?v=\d+';/.test(shells) && !fs.existsSync(path.join(root, 'grass', 'tuft-atlas-ag.webp')));
