@@ -759,7 +759,7 @@
             return;
         }
         let hasExistingDraft = !!currentEditCode;
-        publishCourse({ isDraft: true, overwrite: hasExistingDraft });
+        return publishCourse({ isDraft: true, overwrite: hasExistingDraft });   // done when the working copy on this device knows it too
     };
 
     // Only the person who built the course gets to its builder: a course someone else owns is played, never edited
