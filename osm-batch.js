@@ -81,8 +81,8 @@
         if (!s || s.osm !== osm || String(s.col).toUpperCase() !== col || !(slot >= 0)) return;   // not this course's run (or stopped)
         const label = 'hål ' + (slot + 1) + ' av ' + s.total;
         show('⚡ Bygger ' + label + '…');
-        // 1. the plate built from the map
-        const built = await until(function () { return root._osmImportSummary || root._osmImportError ? true : null; }, 6 * 60000);
+        // 1. the plate built from the map. A slow computer may need more than six minutes for it, and Avbryt is there the whole time
+        const built = await until(function () { return root._osmImportSummary || root._osmImportError ? true : null; }, 15 * 60000);
         if (!state()) return;   // Avbryt pressed while it was built: the bar has said so, and a build that failed or took too long must not write over it
         if (!built || root._osmImportError) return fail('Plattan för ' + label + ' kunde inte byggas (' + (root._osmImportError || 'tog för lång tid') + ').');
         // 2. in its place in the collection (a plate out of order has none)
