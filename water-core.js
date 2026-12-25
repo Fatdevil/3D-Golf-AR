@@ -21,12 +21,12 @@
     // the ground at height `ground` is under water with the surface `level` (null / -99: no water)
     function isUnder(ground, level) { return hasWater(level) && ground < level + MARGIN; }
 
-    // The surface of a pond that is begun at (x, z) on dry ground with a brush of `radius` m: `table`, the height set in the panel. Begun on
+    // The surface of a pond that is begun at (x, z) on dry ground with a brush of `radius` m (`square`: to each side): `table`, the height set in the panel. Begun on
     // ground higher than the slider can reach (SLIDER_TOP), it lies half a metre under the lowest dry ground in the brush instead: dug down to
     // a table far below, a hill became a pit with water on its bottom. Water up there that the brush touches is joined at its own height.
     // Returns { level, own } (own: not the table)
     const SLIDER_TOP = 2, UNDER_GROUND = 0.5;
-    function newLevel(water, pos, segs, size, x, z, radius, table) {
+    function newLevel(water, pos, segs, size, x, z, radius, table, square) {
         const half = size / 2, step = size / segs, row = segs + 1;
         const g = function (v) { return Math.max(0, Math.min(segs, v)); };
         const here = pos[(g(Math.round((z + half) / step)) * row + g(Math.round((x + half) / step))) * 3 + 2];
@@ -35,7 +35,7 @@
         for (let iz = g(Math.ceil((z - radius + half) / step)); iz <= g(Math.floor((z + radius + half) / step)); iz++) {
             for (let ix = g(Math.ceil((x - radius + half) / step)); ix <= g(Math.floor((x + radius + half) / step)); ix++) {
                 const d = Math.hypot(ix * step - half - x, iz * step - half - z), i = iz * row + ix, h = pos[i * 3 + 2];
-                if (d > radius) continue;
+                if (!square && d > radius) continue;   // the loops cover the square brush's own area
                 if (water && isUnder(h, water[i])) { if (d < near) { near = d; joined = water[i]; } }
                 else if (h < low) low = h;
             }

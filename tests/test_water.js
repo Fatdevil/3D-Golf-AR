@@ -272,6 +272,10 @@ console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-
   check('damm: på en kulle en halv meter under toppen', at(20, 5, -2).level === 11.5 && at(20, 5, -2).own, at(20, 5, -2));
   check('damm: i en sluttning under den lägsta marken i penseln, men aldrig under panelens nivå', at(8, 4, -2).level === 3.5 && at(5, 9, 0).level === 0, [at(8, 4, -2), at(5, 9, 0)]);
   check('damm: en nivå över reglagets topp gäller som den är', at(20, 5, 8).level === 8);
+  // a slope across the brush: its lowest dry ground is in a corner that only the square brush covers
+  const tilt = new Float32Array(row * row * 3), T = function (square) { return W.newLevel(wet, tilt, SEGS, SIZE, 0, 0, 4, -2, square).level; };
+  for (let z = 0; z < row; z++) for (let x = 0; x < row; x++) tilt[(z * row + x) * 3 + 2] = 20 + (x - 30) + (z - 30);
+  check('damm: nivån räknas i penselns form, också i den fyrkantigas hörn', T(true) === 11.5 && T(false) > 13, [T(true), T(false)]);
   for (let z = 25; z < 36; z++) for (let x = 50; x < 55; x++) { wet[z * row + x] = 11; pos[(z * row + x) * 3 + 2] = 9; }
   check('damm: vatten på kullen som penseln rör vid får vara med, med sin nivå', at(17, 5, -2).level === 11, at(17, 5, -2));
 }
