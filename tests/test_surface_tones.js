@@ -43,13 +43,23 @@ const px = new Uint8ClampedArray(c.concat(255, mix, 255, r, 255)); L.recolour(px
 const c2 = rgb(T.color(B.WINTER, D, 4)), r2 = rgb(B.WINTER.bunkerColor), want = c2.map(function (v, i) { return (v + r2[i]) / 2; });
 check('an edge between a shade and the sand stays the same edge', far([px[4], px[5], px[6]], want) <= 25, [px[4], px[5], px[6]] + ' / ' + want);
 
+let edges = 0, wrong = 0, worst = 0, where = '';
+KINDS.forEach(function (k) { ids.forEach(function (a) { ids.forEach(function (b) { if (a === b) return; [0].concat(TONES).forEach(function (s) { TONES.forEach(function (t) {
+  if (s === t) return;
+  const from = [s, t].map(function (n) { return rgb(T.color(B[a], k, n)); }), to = [s, t].map(function (n) { return rgb(T.color(B[b], k, n)); });
+  const ws = [0.15, 0.3, 0.45, 0.55, 0.7, 0.85], px = new Uint8ClampedArray([].concat.apply([], ws.map(function (w) { return from[0].map(function (v, i) { return Math.round(v + (from[1][i] - v) * w); }).concat(255); })));
+  L.recolour(px, new Uint8Array(ws.map(function (w) { return M.encode(k, w < 0.5 ? s : t); })), B[a], B[b]);
+  ws.forEach(function (w, i) { const d = far([px[i * 4], px[i * 4 + 1], px[i * 4 + 2]], to[0].map(function (v, j) { return v + (to[1][j] - v) * w; })); edges++; if (d > 10) wrong++; if (d > worst) { worst = d; where = [k, a, b, s, t, w].join(' '); } });
+}); }); }); }); });
+check('a soft edge between two shades is the same soft edge in the new season (it came out orange and teal); all but one in a hundred, where two nearly equal shades part in the snow', wrong / edges < 0.01, wrong + ' of ' + edges + ', worst ' + worst.toFixed(1) + ' ' + where);
+
 console.log('The tufts and the paint tool');
 const st = T.steps(B.GLOBAL, D), own = rgb(B.GLOBAL.fescueColor), shells = text('terrain-shells.js'), html = text('arcade.html'), i18n = text('i18n.js');
 check('the tufts\' step is the ground\'s', TONES.every(function (t) { return far(st[t - 1].map(function (v, i) { return v * 255 + own[i]; }), rgb(T.color(B.GLOBAL, D, t))) < 0.01; }));
 check('each tuft has the shade at its root', /pushTint\(wx, wz, c\);/.test(shells) && /setAttribute\('iTint'/.test(shells) && /base = clamp\(base \+ iTint, 0\.0, 1\.0\);/.test(shells));
 check('the fescue\'s straw takes the shade, on the ground and in the tufts (its gold hid it)', /vec3 fesStep = gc - uGdCols\[8\];/.test(html) && /vFesStraw = clamp\(uFesLinks\.rgb \+ iTint \* isFes, 0\.0, 1\.0\);/.test(shells)
   && shells.split('uFesLinks.rgb').length === 3 && !/uFesLinks\.rgb \* /.test(html));
-check('a painted shade of the fescue is one colour: its green fields and straw patches calmed, on the ground and in the tufts, the unpainted as before', /float fesGreen = uFesLinks\.w \* mix\(1\.0 - smoothstep\(0\.32, 0\.72, fesN\), 0\.6, 0\.8 \* fesShade\) \* 0\.6;/.test(html)
+check('the fescue has no green fields, painted or not, and a painted shade is one colour: its straw patches calmed, on the ground and in the tufts', /float fesGreen = uFesLinks\.w \* 0\.34;/.test(html)
   && /tc = fescueField\(tc, gp, 0\.75 \* fesShade\);/.test(html) && /col = fescueField\(col, vRootW\.xz, 0\.75 \* smoothstep\(0\.03, 0\.06, length\(vFesStraw - uFesLinks\.rgb\)\)\);/.test(shells));
 check('loaded before what asks for it', html.indexOf('surface-tones.js') > 0 && html.indexOf('surface-tones.js') < html.indexOf('surface-look.js?'));
 check('every shade has a name in both languages', ['tone_standard', 'paint_tones'].concat(T.NAMES.slice(1).map(function (n) { return 'tone_' + n; })).every(function (k) { return i18n.split('"' + k + '"').length === 3; }));

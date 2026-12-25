@@ -38,7 +38,7 @@
 <script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
 <script src="grass-character.js?v=1"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
 <script src="surface-tones.js?v=2"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
-<script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
+<script src="surface-look.js?v=3"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=3"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=3"></script>
@@ -7041,16 +7041,17 @@
                     if (gType == 6.0 && uFesLinks.w > 0.0) {
                         // a painted shade (surface-tones.js) or a colour of the builder's own: the straw takes the same step, or its gold hides it
                         vec3 fesStep = gc - uGdCols[8];
-                        fesShade = smoothstep(0.03, 0.06, length(fesStep));
+                        // (only where it is all fescue: at its very edge the map's colour is a blend with the grass beside it, which is no shade and
+                        // drew a grey and yellow line round it)
+                        fesShade = smoothstep(0.03, 0.06, length(fesStep)) * smoothstep(0.8, 0.97, (1.0 - gK.x) * gK.y * gK.z * (1.0 - gK.w));
                         vec3 fesStraw = max(uFesLinks.rgb + fesStep * fesShade, vec3(0.0));
                         float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
                         float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
                         float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))));
                         diffuseColor.rgb = mix(max(diffuseColor.rgb, mix(diffuseColor.rgb, fesStraw * 0.62, uFesLinks.w * fesLift)), fesStraw * 0.8, fesDry * 0.7);
-                        // the bottom of the sward stays alive: between the dry tussocks a green-gold (greener, a little lighter), so the
-                        // fescue reads as grass gone to seed and not as bare earth under straw
-                        float fesGreen = uFesLinks.w * mix(1.0 - smoothstep(0.32, 0.72, fesN), 0.6, 0.8 * fesShade) * 0.6;   // (a shade is one colour: as much green, spread evenly)
-                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.1, 0.72) * 1.05, fesGreen);
+                        // the bottom of the sward cools the straw a little, alike everywhere: in fields it lay as green camouflage on a dune
+                        float fesGreen = uFesLinks.w * 0.34;
+                        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 1.05, 1.08), fesGreen);
                     }
                     if (uToonWorld > 0.5) {
                     // PAINTED GROUND (the toon style): no photographic grain. Large soft fields of colour cut in two flat steps, a slow drift

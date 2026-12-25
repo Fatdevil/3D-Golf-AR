@@ -36,6 +36,8 @@ check('the fescue has no tussock layer of its own (LINKS FESCUE in arcade.html s
 
 const pg = flat(page), sh = flat(shells);
 check('the ground shader includes the patch GLSL (once)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 1);
+const patch = /vec3 t = mix\(vec3\(([^)]*)\), vec3\(([^)]*)\)[\s\S]*?t = mix\(t, vec3\(([^)]*)\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'terrain-shells.js'), 'utf8'));
+check('no patch of the fescue is green: none turns the straw from red toward green', !!patch && [1, 2, 3].every(function (i) { const c = patch[i].split(',').map(Number); return c[1] <= c[0] + 0.001; }), patch && patch.slice(1));
 // (all of it on unpainted fescue; calmer where a shade is painted, surface-tones.js)
 check('the ground: the fescue toned and the seam drawn, not on the map or the moon',
   pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp,0.75*fesShade);tc=grassSeam(tc,vUv,gp,gType==1.0,'));

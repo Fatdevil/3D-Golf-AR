@@ -165,7 +165,7 @@
     const COLLAR_SEMI_H = [0.045, 0.07];     // and in the semi-rough
     const COLLAR_CELLS = [0, 2, 0, 2, 2];   // the rough tuft and the low broad blades
     // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison in #292): the links fescue's straw in broad colour patches of 3-8 m,
-    // grey-green, straw gold and pale yellow (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
+    // darker, plain and pale straw, never green (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
     // tussock is, so this has no tussock layer of its own), and a soft seam on the ground where deep rough meets fescue, near the camera
     // only. fescueField() is applied by world position to the ground (arcade.html) and to the tufts at their root (CARD_FRAG), so a
     // tuft's foot still melts into its ground; grassSeam() reads the ground map, so the ground shader only. Its own noise: the card
@@ -187,9 +187,9 @@
         // (calm: 0 as it is, 1 no patches; a painted shade is one colour, surface-tones.js)
         vec3 fescueField(vec3 c, vec2 p, float calm) {
             float field = gpField(p);
-            vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-            t = mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
-            c *= mix(t, vec3(1.02, 1.02, 0.88), calm);
+            vec3 t = mix(vec3(0.90, 0.89, 0.86), vec3(1.02, 1.01, 0.95), smoothstep(0.26, 0.54, field));   // darker straw to straw (no green in it: the fescue is dry)
+            t = mix(t, vec3(1.10, 1.09, 1.04), smoothstep(0.54, 0.80, field));                    // to pale straw
+            c *= mix(t, vec3(1.01, 1.0, 0.95), calm);
             return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
     `;
