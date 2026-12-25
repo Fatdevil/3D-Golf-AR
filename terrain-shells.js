@@ -1322,8 +1322,8 @@
                 };
                 let t = toPx ? look(wx, wz) : 0;
                 for (let r = 0.4; t < 0 && r < STRAY_REACH + 0.5; r += 0.6) for (let q = 0; t < 0 && q < 8; q++) t = look(wx + Math.cos(q * 0.7854) * r, wz + Math.sin(q * 0.7854) * r);
-                const s = this._tintOf(c, t, at);
-                tints.push(s[0], s[1], s[2]);
+                const s = this._tintOf(c, t, at), mc = this._mapCols[c - 1], dm = c < 3 && !t && window.GroundDryness ? window.GroundDryness.step(mc.x, mc.y, mc.z, wx, wz) : null;
+                if (dm) tints.push(dm[0], dm[1], dm[2]); else tints.push(s[0], s[1], s[2]);
             }.bind(this);
             let minY = 1e9, maxY = -1e9, maxH = 0;
             for (let k = 0; k < tries; k++) {

@@ -36,6 +36,7 @@
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
 <script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
+<script src="ground-dryness.js?v=1"></script>
 <script src="surface-tones.js?v=1"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
 <script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=3"></script>   <!-- the only way to paint the ground: colour and number together -->
@@ -6731,7 +6732,7 @@
         if (window.updateFescueLinks) window.updateFescueLinks();
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
-        Object.assign(shader.uniforms, window.SurfaceLook.uniforms);
+        Object.assign(shader.uniforms, window.SurfaceLook.uniforms, window.GroundDryness.uniforms);
         shader.uniforms.uGdPlan = window.terrainShaderUniforms.uGdPlan;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
@@ -6766,6 +6767,7 @@
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
+            uniform sampler2D uDryMap; uniform float uDryOn;   // ground-dryness.js
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
             uniform float uMtnOn;      // THE MOUNTAINS: on (off on the moon)
@@ -7084,14 +7086,21 @@
                     //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
+                    float dAmt = max(rAmt, gFair * 0.45 * (1.0 - uMapMode)) * (1.0 - uMoonGround);
+                    if (uDryOn > 0.5 && dAmt > 0.0) {   // THE GROUND'S OWN DRYNESS instead of the noise's
+                        float df = texture2D(uDryMap, gp / ${(window.TERRAIN_SIZE || 600).toFixed(1)} + 0.5).r;
+                        float dDry = smoothstep(0.62, 0.66, df) * 0.5 + smoothstep(0.74, 0.78, df) * 0.5, dLush = smoothstep(0.38, 0.34, df) * 0.5 + smoothstep(0.26, 0.22, df) * 0.5;
+                        tc = mix(tc, dot(tc, vec3(0.299, 0.587, 0.114)) * vec3(1.36, 1.27, 0.58), dDry * 0.7 * dAmt * (1.0 - gSnow));   // toward straw
+                        tc = mix(tc, tc * vec3(0.72, 0.9, 0.84), dLush * dAmt);
+                    }
                     if (rAmt > 0.0) {
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
                         float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                         float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround) * (1.0 - gSnow));
-                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - 0.6 * uDryOn) * (1.0 - uMoonGround) * (1.0 - gSnow));
+                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * (1.0 - 0.6 * uDryOn) * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
