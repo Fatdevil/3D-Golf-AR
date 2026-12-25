@@ -965,7 +965,7 @@ async function setupContext(browser, viewport, extraOpts) {
     camera.updateMatrixWorld(true);
   });
 
-  // 1. Green: 2 points, then the Bunker header: the Green points are gone, Bunker is the open step and holds the panel
+  // 1. Green: 2 points, then the Bunker header: the Green points are off the ground, Bunker is the open step and holds the panel
   await apage.click('#flyout-hole-green');
   await noCooldown();
   await drawAt([[700, 400], [790, 400]]);
@@ -994,6 +994,13 @@ async function setupContext(browser, viewport, extraOpts) {
     accAim.type === 'AIM' && accAim.pts === 2 && accAim.open.join() === 'TEE' && accAim.panelIn === 'hole-step-body-tee' &&
     accTee.type === 'TEE' && accTee.pts === 2 && accTee.open.join() === 'TEE',
     JSON.stringify({ accAim, accTee }));
+
+  // the 2 Green points from step 1 were put aside with the Green step (builder-drafts.js), and are there when it is opened again
+  await apage.click('#flyout-hole-green');
+  await apage.waitForTimeout(100);
+  const accGreenBack = await accState();
+  await apage.evaluate(function () { clearSmartGreen(); });
+  check('accordion: back at the Green header, its 2 points are there again', accGreenBack.type === 'GREEN' && accGreenBack.pts === 2, JSON.stringify(accGreenBack));
 
   // 3. A green, 2 bunkers and 2 fairways, built with the Studios' own buttons: the step list says "✓ Klar" / "✓ Klar (2)"
   await apage.click('#flyout-hole-green');

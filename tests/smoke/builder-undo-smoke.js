@@ -372,6 +372,8 @@ async function drawings(browser, base, errors) {
     btn.click(); o.type = _smartBuilderType; o.byButton = T.drawn();   // right after: the button brings the drawing back, as Ctrl+Z does
     setSmartBuilderType('FAIRWAY');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true })); o.byKeys = _smartBuilderType + ' ' + T.drawn();
+    // looking at another step first: Undo is about what was built, and the drawing stays where it is
+    setSmartBuilderType('FAIRWAY'); setSmartBuilderType('TEE'); o.looked = !!ToolDrafts.justPutAside(); setSmartBuilderType('GREEN'); o.lookedBack = T.drawn();
     // once something else is done, Undo takes that back instead
     setSmartBuilderType('FAIRWAY'); createTree('toon_oak', 80, 0, 1, 0, '#ffffff', '#ffffff', 0, 1);
     const pre = captureEditorState(); pre.trees.pop(); saveUndoState(false, pre); const trees = placedTrees.length;
@@ -380,7 +382,7 @@ async function drawings(browser, base, errors) {
     return o;
   }, TRI);
   check('3. the hole builder: a drawing stays with its hole and its step', hb.bunkerEmpty === 0 && hb.hole2 === 0 && hb.bunkerBack === hb.bunker && hb.greenBack === hb.green && hb.fairway === 0, hb);
-  check('3. the topbar\'s Undo and Ctrl+Z do the same: the drawing just put aside, else the last change', hb.button === 'auto' && hb.type === 'GREEN' && hb.byButton === hb.green && hb.byKeys === 'GREEN ' + hb.green && hb.other === 1 && hb.otherType === 'FAIRWAY', hb);
+  check('3. the topbar\'s Undo and Ctrl+Z do the same: the drawing just put aside, else the last change', hb.button === 'auto' && hb.type === 'GREEN' && hb.byButton === hb.green && hb.byKeys === 'GREEN ' + hb.green && !hb.looked && hb.lookedBack === hb.green && hb.other === 1 && hb.otherType === 'FAIRWAY', hb);
 
   // a fill that places nothing
   const fill = await page.evaluate(async function () {

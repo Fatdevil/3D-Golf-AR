@@ -7,6 +7,7 @@
  */
 (function (root) {
     const kept = new Map();
+    let opened = 0;   // how many times a tool, a step or a hole has been opened (justPutAside)
     const HB = 'SMART_BUILDER';
     const sv = function () { return !(root.getGolfLanguage && root.getGolfLanguage() === 'en'); };
     const step = function (type) { return type === 'AIM' ? 'TEE' : (type || 'GREEN'); };   // the tee and its aim point are one step
@@ -64,7 +65,7 @@
             const key = keyOf(tool, hole, type);
             kept.delete(key);   // the newest is last
             kept.set(key, {
-                tool: tool, hole: hole, type: type, timestamp: Date.now(), undoTop: undoTop(),
+                tool: tool, hole: hole, type: type, timestamp: Date.now(), undoTop: undoTop(), opened: opened,
                 points: pts.map(function (p) { return { x: p.x, y: p.y, z: p.z }; }),
                 closed: !!(list === 'smart' ? root._smartShapeClosed : root._mtnClosed)
             });
@@ -76,6 +77,7 @@
         },
         /** A tool (or a step or hole in the hole builder) has been opened: its drawing comes back, if nothing is drawn there now. */
         bringBack: function (tool) {
+            opened++;
             const list = listOf(tool);
             if (!list || pointsOf(list).length) return false;
             const type = root._smartBuilderType || 'GREEN', key = keyOf(tool, root.currentHoleIndex, type), d = kept.get(key);
@@ -87,11 +89,12 @@
             if (root.updateUndoRedoUI) root.updateUndoRedoUI();
             return true;
         },
-        // Undo right after a drawing in the hole builder was put aside (and nothing else has been done since): the drawing that comes back
+        // Undo right after a drawing in the hole builder was put aside: the drawing that comes back. Only straight after it: once something has
+        // been built, or another tool, step or hole has been opened since, Undo is about what was built.
         justPutAside: function () {
             if (typeof currentTool === 'undefined' || currentTool !== HB || pointsOf('smart').length) return null;
             const d = Array.from(kept.values()).pop();
-            return d && d.tool === HB && d.hole === root.currentHoleIndex && d.undoTop === undoTop() && Date.now() - d.timestamp < 60000 ? d : null;
+            return d && d.tool === HB && d.hole === root.currentHoleIndex && d.undoTop === undoTop() && opened - d.opened <= 1 && Date.now() - d.timestamp < 60000 ? d : null;
         },
         undoPutAside: function () {
             const d = api.justPutAside();

@@ -79,8 +79,10 @@ w.smartGreenPoints = P(5); w.ToolDrafts.putAside('SMART_BUILDER');
 w.currentHoleIndex = 1; check('hålbyggaren: inte på ett annat hål', w.ToolDrafts.bringBack('SMART_BUILDER') === false);
 w.currentHoleIndex = 0; w._smartBuilderType = 'BUNKER'; check('och inte i ett annat steg', w.ToolDrafts.bringBack('SMART_BUILDER') === false);
 w._smartBuilderType = 'GREEN'; w.courseHoles[0].greenData = {}; check('och inte när greenen är byggd', w.ToolDrafts.bringBack('SMART_BUILDER') === false);
-w.courseHoles[0].greenData = null; check('Ångra direkt efteråt ger den tillbaka', w.ToolDrafts.undoPutAside() === true && at(w.smartGreenPoints) === 5);
-w.ToolDrafts.putAside('SMART_BUILDER'); w.saveUndoState(); check('men inte när något annat har gjorts sedan dess', w.ToolDrafts.undoPutAside() === false);
+w.courseHoles[0].greenData = null; w.ToolDrafts.bringBack('SMART_BUILDER'); w.ToolDrafts.putAside('SMART_BUILDER'); check('Ångra direkt efteråt ger den tillbaka', w.ToolDrafts.undoPutAside() === true && at(w.smartGreenPoints) === 5);
+w.ToolDrafts.putAside('SMART_BUILDER'); w._smartBuilderType = 'BUNKER'; w.ToolDrafts.bringBack('SMART_BUILDER'); w._smartBuilderType = 'FAIRWAY'; w.ToolDrafts.bringBack('SMART_BUILDER');
+check('men inte när ett till steg har öppnats sedan dess', w.ToolDrafts.undoPutAside() === false);
+w._smartBuilderType = 'GREEN'; w.ToolDrafts.bringBack('SMART_BUILDER'); w.ToolDrafts.putAside('SMART_BUILDER'); w.saveUndoState(); check('och inte när något annat har gjorts sedan dess', w.ToolDrafts.undoPutAside() === false);
 
 console.log('4. Kopplingen');
 const html = read('arcade.html'), save = read('arcade-save.js');
