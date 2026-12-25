@@ -147,6 +147,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const ctx = await browser.newContext({ viewport: viewport, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
     // the automatic graphics level off (the software renderer is slow: it would change the picture under the checks), and half
     // resolution: in software a frame's cost is its pixels, and a click right after a load could wait past 30 s (arcade.html golf_test_pixel_cap)
+    ctx.setDefaultTimeout(90000);   // CI draws in software: a click can take more than the 30 s default (as in builder-ui-smoke.js)
     await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) { /* storage blocked */ } });
     if (opts && opts.init) await ctx.addInitScript(opts.init);
     await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
