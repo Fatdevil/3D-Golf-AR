@@ -381,7 +381,7 @@ async function rest(browser, base, errors) {
     _biomeDirty = true; invalidateBiomeData(true);
     await saveLevel();
   });
-  const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint === BIOME_TREE_TINTS.AUTUMN, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
+  const look = function () { return page.evaluate(function () { return { biome: ACTIVE_BIOME, tint: _currentBiomeTint.canopy === ColourPlan.CANOPY.AUTUMN && _currentBiomeTint.trunk === BIOME_TREE_TINTS.AUTUMN.trunk, leaves: AutumnLeaves.isActive(), label: (document.getElementById('biome-current-label') || {}).textContent }; }); };
   await page.goto(base + '/arcade.html?autorun=edit_build', { waitUntil: 'domcontentloaded', timeout: 120000 });
   await loaded(page);
   const a = await look();

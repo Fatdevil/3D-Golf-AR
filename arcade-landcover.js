@@ -58,7 +58,7 @@
     }
     function hex(c) { return new root.THREE.Color(parseInt(String(c).replace('#', '0x'))); }
     function colorOf(name) {
-        const cfg = root.CURRENT_BIOME_CONFIG || {}, spec = COLOR[name];
+        const cfg = (root.ColourPlan ? root.ColourPlan.shown(root.CURRENT_BIOME_CONFIG) : root.CURRENT_BIOME_CONFIG) || {}, spec = COLOR[name];
         let key = spec, mul = 1;
         if (Array.isArray(spec)) { key = spec[0]; mul = spec[1]; }
         let c;

@@ -187,7 +187,8 @@
         vec3 fescueField(vec3 c, vec2 p) {
             float field = gpField(p);
             vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-            return c * mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            c *= mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
     `;
     // (the ground shader only: it asks the surfaces, surface-look.js surfAt and surfMix)
@@ -254,7 +255,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
-        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links
+        varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links; y: 0 on snow (no straw); w: 1 the wild grass on waste
         varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
         float gdHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -376,7 +377,12 @@
             base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
-            vCol = base * (collar ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
+            // SNOW (a class colour that is nearly white, the winter's deep rough): no warm drift and no straw, or the snow reads as yellow
+            float snowK = smoothstep(0.75, 0.88, min(base.r, min(base.g, base.b)));
+            hue *= 1.0 - snowK;
+            vMeadow.y = 1.0 - snowK;
+            vMeadow.w = painted && iClass > 2.5 && iClass < 3.5 ? 1.0 : 0.0;
+            vCol = base * (collar ? iParam.w - 2.0 : iParam.w) * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue) * (vec3(1.0) + vec3(0.08, 0.05, -0.05) * (clId - 0.5) * 2.0 * (1.0 - snowK)) * mix(1.05, 0.93, clEdge);   // and the clump's own tint
             // the painted ground's colour at the root, as the ground shader makes it (arcade.html, PAINTED GROUND): the same warm/cool
             // drift, the same large flat fields, the sward's darker grain on average, the same extra saturation
             float isSemi = (iClass > 1.5 && iClass < 2.5) ? 1.0 : 0.0;
@@ -460,7 +466,7 @@
                 vec3 blade = mix(vCol, vGround, 0.6 * soft);
                 vec3 tip = blade * mix(mix(0.92, 1.32, a.r), mix(0.96, 1.12, a.r), soft);
                 vec3 straw = mix(tip, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);
-                tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)));
+                tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * vMeadow.y);
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
                 // (the accent) all gold, and the drier the tussock the more of it; the seed heads pale gold
                 vec3 fesStraw = uFesLinks.rgb * mix(0.78, 1.12, a.r);
@@ -468,6 +474,7 @@
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
                 float inkW = a.b * mix(0.75, 0.15, soft) * (1.0 - 0.55 * step(0.001, vFesDry)) * smoothstep(0.3, 0.7, vT) * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist));
+                inkW *= 1.0 - 0.6 * vMeadow.w;   // the wild grass on waste: as soft a line as the deep rough's, it read as a sticker
                 // Darker, cooler overlapping blades in deep grass. Keep links seed heads
                 // distinct and let the biome supply the straw colour, including in winter.
                 if (vMeadow.x > 1.5) {
@@ -488,13 +495,14 @@
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
                 float tL = dot(uAmbColor + uDirColor * max(0.0, dot(vNrm, uLightDir)) * lit, lw) * uToonLit.w;
-                float tS = min(max(floor(tL * 3.0 + 0.5) / 3.0, 0.6), 1.0);
-                vec3 tTint = mix(uToonShade, uToonLit.rgb, smoothstep(0.62, 0.95, tS));
+                float tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
+                vec3 tTint = mix(uToonShade * mix(vec3(1.04, 1.12, 1.2), vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
                 float rel = dot(vNrm, uLightDir) - uLightDir.y;
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
                 float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, 0.72, vT), soft);
-                if (vMeadow.x > 1.5) {
+                // (the wild grass on waste too: its foot was a pale cut-off patch wherever the sand under it had another tone)
+                if (vMeadow.x > 1.5 || vMeadow.w > 0.5) {
                     coverage = smoothstep(0.0, 0.48, vT);
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
@@ -564,7 +572,7 @@
     function updateFescueLinks() {
         const f = fescueLinksFor(window.ACTIVE_BIOME), v = window.fescueLinksUniform.value;
         if (!f) { v.w = 0; return; }
-        const n = parseInt(f[0].slice(1), 16);
+        const n = parseInt((window.ColourPlan ? window.ColourPlan.straw(window.ACTIVE_BIOME, f[0]) : f[0]).slice(1), 16);
         v.x = ((n >> 16) & 255) / 255; v.y = ((n >> 8) & 255) / 255; v.z = (n & 255) / 255; v.w = f[1];
     }
     window.updateFescueLinks = updateFescueLinks;
@@ -1624,9 +1632,10 @@
         _updateColors() {
             updateFescueLinks();
             let cfg = window.CURRENT_BIOME_CONFIG || {};
-            this._hexToVec(cfg.roughColor || '#4c7d32', this._roughCol);
-            this._hexToVec(cfg.fescueColor || '#315b2b', this._deepCol);
-            this._hexToVec(cfg.semiColor || '#659a3f', this._semiCol);
+            const look = window.ColourPlan ? window.ColourPlan.look : function (k, h) { return h; };   // THE COLOUR PLAN: the tufts in the colour the ground is shown in
+            this._hexToVec(look('roughColor', cfg.roughColor || '#4c7d32'), this._roughCol);
+            this._hexToVec(look('fescueColor', cfg.fescueColor || '#315b2b'), this._deepCol);
+            this._hexToVec(look('semiColor', cfg.semiColor || '#659a3f'), this._semiCol);
             this._hexToVec(cfg.linksColor || '#a8984e', this._linksCol);
             // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;

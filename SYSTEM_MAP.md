@@ -841,9 +841,9 @@ Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Inge
 
 ### Bunkerns kant (markshadern i `arcade.html`, 2026-12)
 Bunkern ser grävd ut i gräset: innanför kanten ligger en smal jordkant och en skugga som följer solen. Gräs som lutade ut över sanden (tuvor från `terrain-shells.js`) provades men togs bort, eftersom tuvorna uppifrån såg ut att sväva i luften.
-- **Kantens läge:** toon-markshadern läser den filtrerade målade kartan i 16 punkter på en ring med 0,9 m radie runt varje sandpixel nära kameran. Varje punkt ger en mjuk "hur mycket gräs". Gräsandelen ger avståndet till en rak kant (d = R·cos(π·andel)), och punkternas tyngdpunkt ger riktningen mot gräset. Konturen följer därför bunkerns kurva och inte kartans rutor på 15 cm, så den blir inte trappstegad.
+- **Kantens läge (THE BUNKER'S CONTOUR):** nära kameran läser toon-markshadern numrens textur (`uSurfMap`, 0,29 m per bildpunkt) genom en kubisk B-spline i fyra läsningar. Linjen ligger där andelen sand är hälften, i snitt cirka 3 cm från där läget byter. Marken på var sida tar sin egen yta och färg ända fram till linjen (gräsets hämtas 0,7 m ut). En ring på 16 punkter, 0,9 m ut, ger avståndet för jordkanten och skuggan; den läses bara där sanden har en kant i närheten (en grov läsning först). Läs texturen med `BK_TEX` (fast nivå): `textureGrad` kostade 70–80 % mer tid per bild intill en bunker. En bana utan sparade nummer får en remsa foregreen på 1–3 pixlar mellan sand och ljus fairwayrand; den ritas som fairway. Bara utseendet: läget är numret.
 - **Målningen:** platta steg, som fasas ut mellan 0,35 och 0,7 m per pixel.
-  - En jordkant på ca 17 cm, mörk på skuggsidan och varmare och ljusare där solen lyser på den. Sömmen mellan sand och gräs räknas till jordkanten, så det blir ingen ljus gloria.
+  - En jordkant på ca 17 cm, mörk på skuggsidan och varmare och ljusare där solen lyser på den. Den ligger bara på sandsidan av konturen.
   - En sval skugga på 30 cm runt hela kanten.
   - En starkare skugga på sidan där solen står bakom kanten. Den är så bred som en 30 cm hög kant kastar vid solens höjd, upp till 0,9 m. Solens riktning kommer från `updateShadowFocus` via `uBkSun`.
 - **Sandens form** (djup, kanthöjd) styrs av bunkerverktyget (`applyBunkerPipeline`, `lipHeight`). Det här är bara målningen.
@@ -1733,3 +1733,19 @@ En riktig bana byggs från OpenStreetMap (OSM) i två steg: ett verktyg gör om 
 - **Träffen avgörs innan bollen flyger:** `executeArcadeShot` lämnar hela banan till spelet (`MiniGameShell.flight(token, resultat)`). Banan läggs mot alla fem, mot bilarna även efter studsen. Kommer bollens mitt inom 0,75 m × skalan från en bit är det en träff (det första målet på vägen räknas), inom 2,6 m × skalan nära. Vid en träff byts resten av banan (`PlaneCore.glance`): bollen studsar av och faller. När bollen är där på skärmen (`MiniGameShell.moving(token, punkt)`, också vid ett överhoppat slag) går målet i bitar. Bara det som det senaste slaget slog sönder ligger kvar (upp till 45 ritanrop, 81 när det föll på lastbilen). Målen gungar lite, men bedöms och står still på sin plats medan bollen flyger, så att det inte spelar någon roll när ett LM-slag kommer fram.
 - **Kameran** (`arcade-flight-cam.js`, `room`): så många meter på tvären hålls i bild runt bollen, så att hela målet syns också på en stående telefon. Kameran backar aldrig bakom sin plats, och slow motion är av. Slag utan `room` är som förut.
 - Test: `npm run smoke:plane` (`tests/smoke/plane-smoke.js`): hubbens länk, målens lägen, Byt och tryck, ett LM-slag genom helikoptern som faller på bilen, ett lågt slag in i lastbilen, en miss med besked om riktningen, överhoppade slag, ett resultat per slag, resultatkortet och returmatchen.
+
+## Ljus, snö och skogsfot i den målade stilen (2026-12)
+- **Ljusets steg på marken** är mjukt över ljuset 0,667–0,833. Med hård gräns blev sidan av en rund kulle en stor mörk ellips.
+- **Snö** (en klassfärg som är nästan vit) får ingen varm drift, inga torra fläckar och inga strån.
+- **Trädkorten** (`PROP_IMPOSTOR_PAD`): 4 % tom kant under foten i bilden, annars läckte stammarna in överst på kortet under som streck i himlen.
+- **Undervegetation** (`arcade-surround-veg.js`, `UNDER_ROWS`): tre rader buskkort vid skogens fot, på målade skogssidor.
+
+## Färgplanen (`arcade-colour-plan.js`, 2026-12)
+En gemensam plan för hur ljus, stark och varm varje yta och krona är i den målade stilen. **Bara utseendet:** läget är underlagets nummer, och paletten i `arcade-biomes.js` och den målade kartan är orörda (banor utan nummer gissas ur dem). Ändras en palettfärg ska nyckeln i `LOOK` följa med (testet säger till).
+- **`LOOK`** (palettfärg → visad färg): jämna ljussteg fairway, semi, ruff, deep rough. Markshadern lägger på skillnaden (`gPlanAt`) efter ytans nummer, blandad i samma andelar som ytorna, så att en skarv inte får en ljus linje. Inte på minikartan. Tuvorna, omgivningen, landkartan och horisonten tar samma färg (`look`, `shown`). En bana med egna färger behåller dem.
+- **`CROWN`**: varje målat träd förs till samma ljusspann och gröna ton (`CROWN_GLSL` i `PROP_TINT_GLSL`), med mindre avstånd mellan ljust och mörkt (`CROWN_FLAT`). Barken blir gråbrun. En ny trädmodell läggs till med sin uppmätta mellanton, annars behåller den sitt gröna.
+- **`CANOPY`**: kronornas färger per årstid, i stället för `BIOME_TREE_TINTS` i samma värld.
+- **`STRAW`** och `fescueField`: fescuen är torrt strå, inte guld.
+- **Skuggan** (`gPlanShade`): varm på sand och waste, blå på snö.
+- `?plan=0` visar världen utan planen, för jämförelser. Den realistiska stilen tar bara kronornas årstidsfärger därifrån.
+- Testas av `tests/test_colour_plan.js`.

@@ -191,6 +191,11 @@
         for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
         return null;
     }
+    // THE UNDERGROWTH: rows of bushes at the foot of the forest (the painted style's forest sides): between the trunks the pale haze over the
+    // ground far behind showed as a white strip under the crowns, all along the wood. Rows at UNDER_ROWS m in from the belt's edge, a bush
+    // every UNDER_STEP m or so, two or three metres high; cards as the trees are (two triangles each). Not in a desert or on the moon.
+    const UNDER_ROWS = [3, 16, 40], UNDER_STEP = 4.2, UNDER_SCALE = [1.5, 2.6], UNDER_TYPE = 'toon_bush';
+    function undergrowthType() { return toonWorld() && !moonBiome() && !desertBiome() && reg(UNDER_TYPE) && fitsBiome(UNDER_TYPE) ? UNDER_TYPE : null; }
     // one type of the pool at x, z: its weight raised where its own noise is high, so each kind stands in clumps
     function clumpPick(seed, pool, x, z, which) {
         const ws = pool.map(function (p, k) { return p.w * Math.exp(CLUMP * (noise2(seed * 53 + 101 + k, x / CLUMP_M, z / CLUMP_M) - 0.5) * 2); });
@@ -283,6 +288,8 @@
         // the back row (backRow): broad trees of the forest's style, loaded with the rest
         const back = (LC || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; })) ? backRowType(pools.FOREST || []) : null;
         if (back) pools.BACK = [{ type: back, w: 1 }];
+        const under = back ? undergrowthType() : null;
+        if (under) pools.UNDER = [{ type: under, w: 1 }];
         // the models: ask for those not loaded; build again when they are
         let waiting = 0;
         Object.keys(pools).forEach(function (v) {
@@ -364,6 +371,24 @@
                 }
             }
         }
+        // the undergrowth (UNDER_ROWS), its own random stream: the trees stand where they did
+        if (under) {
+            const ru = rng(((cfg.seed || 1) * 3571 + 17) >>> 0), step = UNDER_STEP / Math.max(0.35, autoScale) / Math.max(0.5, Math.min(1.5, cfg.density || 0));
+            for (let row = 0; row < UNDER_ROWS.length && cfg.density > 0; row++) {
+                const R = half + UNDER_ROWS[row];
+                for (let a = -R + ru() * step; a < R; a += step * (0.6 + ru() * 0.8)) {
+                    for (let e = 0; e < 4; e++) {
+                        const j = (ru() - 0.3) * 9, sc = ru(), tint = ru();
+                        const x = e === 0 ? a : (e === 1 ? R + j : (e === 2 ? -a : -R - j)), z = e === 0 ? -R - j : (e === 1 ? a : (e === 2 ? R + j : -a));
+                        const side = sideAt(x, z), mv = mapVeg(x, z);
+                        if (mv === undefined ? sideVeg[side] !== 'FOREST' : !(mv && mv.k >= 0.5)) continue;
+                        if (inFigure(x, z)) continue;
+                        const byType = per[under] || (per[under] = {});
+                        (byType[side] || (byType[side] = [])).push([x, z, UNDER_SCALE[0] + sc * (UNDER_SCALE[1] - UNDER_SCALE[0]), tint, 0]);
+                    }
+                }
+            }
+        }
         // the OB areas on the plate (their own random stream: changing the belt does not move them)
         const obVeg = sideVeg.OB, obPool = pools[obVeg];
         if (obVeg !== 'NONE' && obPool && obPool.length && typeof root.localGetTerrainAt === 'function') {
@@ -386,7 +411,7 @@
         const THREE = root.THREE, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3();
         let drawn = 0;
         Object.keys(per).forEach(function (t) {
-            SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { spots.push([p[0], p[1], t]); }); });
+            if (t !== under) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { spots.push([p[0], p[1], t]); }); });
             const card = cardFor(t);
             if (!card) return;
             SIDES.concat(['OB']).forEach(function (side) {
@@ -448,7 +473,8 @@
                     meshes.push(tm);
                 }
                 // the soft shadow on the ground under each tree (arcade.html makePropImpostor: the cards cast none into the shadow map)
-                if (card.shadowGeometry) {
+                // (not the undergrowth's: low bushes, and a draw call per side)
+                if (card.shadowGeometry && t !== under) {
                     const sg = new THREE.BufferGeometry();
                     sg.setIndex(card.shadowGeometry.index);
                     for (const k in card.shadowGeometry.attributes) sg.setAttribute(k, card.shadowGeometry.attributes[k]);

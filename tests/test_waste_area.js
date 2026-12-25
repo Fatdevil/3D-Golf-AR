@@ -27,7 +27,7 @@ check('no square colour fields on waste', /pAmp \*= 1\.0 - gWaste;/.test(html));
 check('the waste look: fields, grit, pebbles with a shadow', /if \(gWaste > 0\.5\) \{/.test(html) && /float pSh = /.test(html) && /wc = mix\(wc, pCol, pIn \* far\);/.test(html));
 check('the ragged edge counts grass as not waste and not sand',
   /float isG = \(1\.0 - smoothstep\(0\.35, 0\.65, surfMix\(wK, vec4\(0\.0\), vec4\(1\.0, 0\.0, 0\.0, 0\.0\)\)\)\) \* \(1\.0 - smoothstep\(0\.35, 0\.65, wK\.x\)\);/.test(html));
-check('the bunker lip stays off waste (only sand and its seam)', /if \(bkS > 0\.2 && gGreen < 0\.5/.test(html));
+check('the bunker lip stays off waste (only sand)', /if \(gSand > 0\.5 && gGreen < 0\.5 && pxm < 0\.7 /.test(html) && /float gSand = gType == 4\.0/.test(html));
 
 console.log('Grass class map');
 check('waste class (4) from the paint', /const GRASS_OF = \{[^}]*'WASTE': 4,/.test(html) && /GRASS_OF\[SurfaceMap\.typeAt\(/.test(html) && /window\._terrainShells\.setClassMap\(cls, n\)/.test(html));
