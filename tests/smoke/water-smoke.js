@@ -250,7 +250,7 @@ saveCourse('OLDPAINT', { ground: ground, surface: surface, segs: 400 });   // fr
         for (let i = 0; i < 601 * 601; i++) if (g[i * 3 + 2] < -0.8) { if (waterData[i] > -90) o.wet++; else o.dry++; }
         return o;
       });
-      check('12: each lake has its water in its own hollow, not mirrored beside it', t.dry === 0 && t.wet > 15000 && t.at.join() === 'WATER,WATER,ROUGH,ROUGH' && t.paint.join() === 'WATER,WATER', JSON.stringify(t));
+      check('12: each lake has its water in its own hollow, not mirrored beside it', t.dry === 0 && t.wet > 15000 && t.at.join() === 'WATER,WATER,ROUGH,SAND' && t.paint.join() === 'WATER,WATER', JSON.stringify(t));
     }),
     () => arcade(srv, 'a course from before the water had heights', 'course=OLDPAINT&mode=build', async function (page) {
       const t = await page.evaluate(function () { return [Ty(100, -100), Ty(0, 0)]; });

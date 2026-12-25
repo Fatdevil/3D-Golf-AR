@@ -232,6 +232,9 @@ console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-
     disc(0, 0, 14, 'SAND'); disc(0, 0, 12, 'WATER');   // en strand av sand, och målat vatten 2 m utanför vattnet
     disc(100, 0, 20, 'SAND'); disc(100, 0, 18, 'WATER');   // en dränerad damm med strand: ingen vattenhöjd kvar
     const codes = M.ensure(); for (let i = 0; i < S * S; i++) { const k = rgb[M.typeOfCode(codes[i])]; px[i * 4] = k[0]; px[i * 4 + 1] = k[1]; px[i * 4 + 2] = k[2]; px[i * 4 + 3] = 255; }
+    // canvasens mjuka kant: strandens yttersta bildpunkt är halvt vatten i färgen, och läses då som green
+    const soft = [];
+    for (let i = S; i < S * S - S; i++) if (M.typeOfCode(codes[i]) === 'SAND' && [i - 1, i + 1, i - S, i + S].some(q => M.typeOfCode(codes[q]) === 'WATER')) { soft.push(i); for (let c = 0; c < 3; c++) px[i * 4 + c] = (rgb.SAND[c] + rgb.WATER[c]) >> 1; }
     const ctx = { getImageData: (x, y, w, h) => { const d = new Uint8ClampedArray(w * h * 4); for (let r = 0; r < h; r++) d.set(px.subarray(((y + r) * S + x) * 4, ((y + r) * S + x + w) * 4), r * w * 4); return { data: d, width: w, height: h }; },
       putImageData: (img, x, y) => { for (let r = 0; r < img.height; r++) px.set(img.data.subarray(r * img.width * 4, (r + 1) * img.width * 4), ((y + r) * S + x) * 4); } };
     const win = { SurfaceMap: M, TERRAIN_SIZE: 600 };
@@ -242,6 +245,8 @@ console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-
     const colour = (x, z) => Object.keys(rgb).find(k => rgb[k].every((v, i) => v === px[X(x, z) * 4 + i]));
     check('1: målat vatten utanför vattnet blir stranden bredvid, nummer och färg; under vattnet ligger det kvar', changed > 0 && type(11.3, 0) === 'SAND' && colour(11.3, 0) === 'SAND' && type(5, 5) === 'WATER' && colour(5, 5) === 'WATER' && type(16, 0) === 'ROUGH', [type(11.3, 0), colour(11.3, 0), type(5, 5)]);
     check('1: en dränerad damms botten blir mark, och strandens sand sprider sig inte över den', type(100, 0) === 'ROUGH' && colour(100, 0) === 'ROUGH' && type(117, 0) === 'SAND', [type(100, 0), colour(100, 0), type(117, 0)]);
+    const smeared = []; for (let i = 0; i < S * S; i++) if (M.typeOfCode(M.ensure()[i]) === 'SAND' && !rgb.SAND.every((v, c) => v === px[i * 4 + c])) smeared.push(i);
+    check('1: strandens mjuka kant smetas inte ut: all sand har sandens färg', soft.length > 500 && smeared.length === 0, [soft.length, smeared.length]);
     check('1: andra gången finns inget att göra', win.Ground.dryWater(cells, SEGS, wetAt, 'roughColor', '#4c7d32') === 0);
   }
   const html = read('arcade.html'), water = read('arcade-water.js'), sb = read('smart-builder.js'), load = read('arcade-load.js'), mobile = read('arcade_mobile.html'), osm = read('arcade-osm-import.js');

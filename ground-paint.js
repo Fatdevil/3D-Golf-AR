@@ -122,7 +122,16 @@
         const take = function (p, s, f) { d[p] = d[s]; to.push(p); from.push(s); far.push(f); };
         const shore = [];
         for (let k = 0; k < dry.length; k++) around(dry[k], function (q) { if (d[q] && spreads[d[q] & 31]) shore.push(dry[k], q); });
-        for (let k = 0; k < shore.length; k += 2) if (!d[shore[k]]) take(shore[k], shore[k + 1], 1);
+        // the outermost pixel of the shore is half water in its colour (a soft edge): the colour comes from further in, and that pixel gets it too
+        const rim = [], inside = function (p, q) {
+            for (let n = 3; n > 0; n--) { const s = q + n * (q - p); if (s >= 0 && s < W * W && Math.abs(s % W - q % W) <= n && d[s] === d[q]) return s; }
+            return q;
+        };
+        for (let k = 0; k < shore.length; k += 2) {
+            const s = inside(shore[k], shore[k + 1]);
+            if (s !== shore[k + 1]) rim.push(shore[k + 1], s);
+            if (!d[shore[k]]) take(shore[k], s, 1);
+        }
         for (let k = 0; k < to.length; k++) {
             if ((d[to[k]] & 31) === M.CODE.SAND && far[k] >= limit) continue;
             around(to[k], function (q) { if (!d[q]) take(q, from[k], far[k] + 1); });
@@ -139,6 +148,11 @@
             return t;
         };
         const at = function (t, p) { return ((Math.floor(p / W) - t.y) * TILE + p % W - t.x) * 4; };
+        for (let k = 0; k < rim.length; k += 2) {
+            const t = tile(rim[k]), o = at(t, rim[k]), s = tile(rim[k + 1]), q = at(s, rim[k + 1]);
+            for (let c = 0; c < 3; c++) t.img.data[o + c] = s.img.data[q + c];
+            t.changed = true;
+        }
         for (let k = 0; k < to.length; k++) {
             const t = tile(to[k]), o = at(t, to[k]), a = t.img.data;
             if (from[k] >= 0) { const s = tile(from[k]), q = at(s, from[k]), b = s.img.data; a[o] = b[q]; a[o + 1] = b[q + 1]; a[o + 2] = b[q + 2]; }
