@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=71">
+<link rel="stylesheet" href="arcade.css?v=72">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=110"></script>
+<script src="i18n.js?v=112"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -36,7 +36,9 @@
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
 <script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
-<script src="surface-look.js?v=1"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
+<script src="grass-character.js?v=1"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
+<script src="surface-tones.js?v=1"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
+<script src="surface-look.js?v=2"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=4"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=5"></script>
@@ -47,7 +49,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=103"></script>
+<script src="terrain-shells.js?v=105"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -1870,6 +1872,8 @@
                         <button id="sp-waste" onclick="setSmartPaintSurface('waste')" class="sp-btn" style="background:#c2af7c; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_waste">Waste</button>
                         <button id="sp-ob" onclick="setSmartPaintSurface('ob')" class="sp-btn" style="background:#ef4444; color:#fff; border:none; padding:5px 3px; font-size:9px; border-radius:4px; font-weight:bold; cursor:pointer;" data-i18n="sb_ob">OB</button>
                     </div>
+                    <!-- the chosen surface's ready-made shades (surface-tones.js): only the look, the lie is the same -->
+                    <div id="sp-tones" class="sp-tones" role="group" aria-labelledby="sp-tones-label" style="display:none;"></div>
                     <button type="button" id="sp-water-link" class="sp-water-link" onclick="setTool('WATER')" data-i18n="paint_water_link">Vatten? Använd verktyget Vatten →</button>
                     <button type="button" id="sp-grass-link" class="sp-water-link" style="display:none;" onclick="openGrassHeight(window._smartPaintSurface)" data-i18n="paint_grass_link">Gräsets höjd och mängd →</button>
                     <div style="background:#1e293b; padding:5px 8px; border-radius:6px; margin-bottom:4px;">
@@ -2070,6 +2074,17 @@
                 <span>🌿</span> <span data-i18n="env_grass_header">Gräs & blommor</span>
             </div>
             <div data-i18n="env_grass_course_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">Hur gräset, blommorna och partiklarna ser ut. Sparas med banan.</div>
+            <!-- GRÄSKARAKTÄR (grass-character.js): how the grass is kept, the course's own choice -->
+            <div id="grass-character" style="display:flex; flex-direction:column; gap:6px; padding-bottom:10px; border-bottom:1px solid #334155;">
+                <span id="grass-char-label" data-i18n="grass_char" style="color:#94a3b8; font-size:10px; font-weight:bold;">Gräskaraktär</span>
+                <div class="seg" role="group" aria-labelledby="grass-char-label"><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-lush" data-i18n="grass_char_lush" onclick="setGrassCharacter('lush')">Frodig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-natural" data-i18n="grass_char_natural" onclick="setGrassCharacter('natural')">Naturlig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-dry" data-i18n="grass_char_dry" onclick="setGrassCharacter('dry')">Torr</button></div>
+                <div id="grass-char-desc" aria-live="polite" style="font-size:10px; color:#cbd5e1; line-height:1.4;"></div>
+                <div id="grass-char-strength-row">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><label for="grass-char-strength" data-i18n="grass_char_strength" style="color:#94a3b8; font-size:9px; font-weight:bold;">Styrka</label><span id="grass-char-strength-val" class="field-val">100%</span></div>
+                    <input type="range" id="grass-char-strength" min="0.5" max="1.5" step="0.05" value="1" oninput="setGrassCharacterStrength(this.value, false)" onchange="setGrassCharacterStrength(this.value, true)" style="width:100%; cursor:pointer;">
+                </div>
+                <button type="button" id="grass-char-undo" class="sp-water-link" style="display:none;" onclick="setGrassCharacter(null)" data-i18n="grass_char_undo">Tillbaka till hur banan såg ut förut</button>
+            </div>
             <div id="env-grass-device-note" style="display:none; font-size:9px; color:#fbbf24; line-height:1.4;"><span data-i18n="env_grass_device_off">Grästuvor eller blommor är av på den här enheten.</span> <button type="button" onclick="openGraphicsPanel()" data-i18n="env_grass_device_open" style="background:none; border:none; color:#38bdf8; font-size:9px; padding:0; cursor:pointer; text-decoration:underline;">Slå på under ☰ → Grafik</button></div>
             <div data-i18n="env_grass_cap_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Med låg eller medel grafiknivå (t.ex. en mobil) ritas högst 200 %, i samma proportioner.</div>
             <div data-i18n="env_grass_height_note" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:-4px;">Höjden och mängden ändrar bara utseendet. Slaget och rullen följer underlaget.</div>
@@ -3393,6 +3408,7 @@
                     window.segPress(b, cur[kind] === v);
                 });
             });
+            window.syncGrassCharacterUI();
             // the particles (saved with the course too)
             if (window.ParticleEngine) {
                 const pi = window.ParticleEngine.getIntensity(), ps = window.ParticleEngine.getSize();
@@ -3401,6 +3417,28 @@
                 if (ie && typeof pi === 'number') { ie.value = String(pi); if (il) il.textContent = Math.round(pi * 100) + '%'; }
                 if (se && typeof ps === 'number') { se.value = String(ps); if (sl) sl.textContent = ps.toFixed(1) + '×'; }
             }
+        };
+
+        // GRASS CHARACTER (grass-character.js): lush, natural or dry; null: as the course was drawn before it had one. Saved with the course
+        window.syncGrassCharacterUI = function() {
+            if (!window.GrassCharacter) return;
+            const c = window.GrassCharacter.get(), kind = c ? c.kind : 'none', by = function(id) { return document.getElementById('grass-char-' + id); };
+            window.GrassCharacter.NAMES.forEach(function(k) { if (by(k)) window.segPress(by(k), k === kind); });
+            if (by('desc')) { by('desc').setAttribute('data-i18n', 'grass_char_' + kind + '_desc'); by('desc').textContent = window.t ? window.t('grass_char_' + kind + '_desc') : ''; }
+            if (by('strength-row')) by('strength-row').style.display = c ? 'block' : 'none';
+            if (by('strength')) by('strength').value = String(c ? c.strength : 1);
+            if (by('strength-val')) by('strength-val').textContent = Math.round((c ? c.strength : 1) * 100) + '%';
+            if (by('undo')) by('undo').style.display = c && window._grassAsSaved ? '' : 'none';
+        };
+        window.setGrassCharacter = function(kind) {
+            const was = window.GrassCharacter.get();
+            if (window.GrassCharacter.set(kind ? { kind: kind, strength: was ? was.strength : 1 } : null)) window.markEnvEdited();
+            window.syncGrassCharacterUI();
+        };
+        window.setGrassCharacterStrength = function(v, apply) {
+            const c = window.GrassCharacter.get(), val = document.getElementById('grass-char-strength-val');
+            if (val) val.textContent = Math.round(parseFloat(v) * 100) + '%';
+            if (apply && c && window.GrassCharacter.set({ kind: c.kind, strength: v })) window.markEnvEdited();
         };
 
         // A change to the course's environment look (the grass, flowers, particles): the course is edited and saved
@@ -5339,6 +5377,9 @@
                 setPaletteColor(type, activePal);
             }
             
+            // the paint tool in hand: its colour and the shades' samples in the new season
+            if (typeof currentTool !== 'undefined' && currentTool === 'PAINT' && typeof window.initPaintToolPanel === 'function') window.initPaintToolPanel();
+            
             // Uppdatera surrounding horizon färger (matchar nya biom-paletten)
             if (typeof window.updateSurroundColors === 'function') {
                 window.updateSurroundColors();
@@ -6725,7 +6766,7 @@
         if (window.updateFescueLinks) window.updateFescueLinks();
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
-        Object.assign(shader.uniforms, window.SurfaceLook.uniforms);
+        Object.assign(shader.uniforms, window.SurfaceLook.uniforms, window.GrassCharacter.uniforms);
         shader.uniforms.uGdPlan = window.terrainShaderUniforms.uGdPlan;
         shader.uniforms.uBkSun = window.terrainShaderUniforms.uBkSun;
         shader.uniforms.uMoonGround = window.terrainShaderUniforms.uMoonGround;
@@ -6760,6 +6801,7 @@
             uniform float uDetail;
             uniform float uRoughSward;
             uniform vec4 uFesLinks;
+            ${window.GrassCharacter.PARS}
             uniform vec3 uBkSun;       // the sun's direction (the bunker's lip shadow; updateShadowFocus)
             uniform float uMoonGround;
             uniform float uMtnOn;      // THE MOUNTAINS: on (off on the moon)
@@ -7078,14 +7120,16 @@
                     //   brush strokes: long dabs (about 3 x 0.8 m) in one direction that turns slowly across the course, a light and a
                     //     dark step, kept out to the middle distance (faded where a pixel covers more than about 0.6 m: no shimmer)
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
+                    // GRASS CHARACTER (grass-character.js): dry crests and sunny slopes, lush hollows, or an even green; the fairway less
+                    ${window.GrassCharacter.GROUND('max(rAmt, gFair * 0.45 * (1.0 - uMapMode)) * (1.0 - uMoonGround)')}
                     if (rAmt > 0.0) {
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
                         float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                         float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * (1.0 - uMoonGround) * (1.0 - gSnow));
-                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * (1.0 - uMoonGround));
+                        tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * rAmt * uGrassCh.w * (1.0 - uMoonGround) * (1.0 - gSnow));
+                        tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * rAmt * uGrassCh.w * (1.0 - uMoonGround));
                         float sA = gdNoise(gp * 0.008 + 5.0) * 3.0;
                         vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                         float sn = gdNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + gdNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -7841,6 +7885,7 @@
         shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
         shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
         shader.uniforms.uRoughSward = window.roughSwardUniform || (window.roughSwardUniform = { value: 1 });
+        Object.assign(shader.uniforms, window.GrassCharacter.uniforms);   // the grass as it is kept, on past the plate's edge
         const wsu = window.waterShaderUniforms || {};
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
@@ -7873,6 +7918,7 @@
             uniform float uHorizonR;
             uniform float uHoleR;
             uniform float uRoughSward;
+            ${window.GrassCharacter.PARS}
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
             varying vec3 vSurroundWorldPos;
@@ -7956,8 +8002,9 @@
                  float rf = sNoise(rq * 0.022 + 17.0) * 0.7 + sNoise(rq * 0.06 + 41.0) * 0.3;
                  float rDry = smoothstep(0.63, 0.66, rf) * 0.55 + smoothstep(0.72, 0.75, rf) * 0.45;
                  float rLush = smoothstep(0.35, 0.32, rf) * 0.55 + smoothstep(0.27, 0.24, rf) * 0.45;
-                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * (1.0 - gSnow));
-                 tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush);
+                 tc = mix(tc, tc * vec3(1.22, 1.13, 0.76), rDry * uGrassCh.w * (1.0 - gSnow));
+                 tc = mix(tc, tc * mix(vec3(0.78, 0.88, 0.94), vec3(0.86, 0.92, 1.0), gSnow), rLush * uGrassCh.w);
+                 ${window.GrassCharacter.OUTSIDE}
                  float sA = sNoise(gp * 0.008 + 5.0) * 3.0;
                  vec2 sv = mat2(cos(sA), sin(sA), -sin(sA), cos(sA)) * gp;
                  float sn = sNoise(vec2(sv.x * 0.33, sv.y * 1.25) + 29.0) * 0.75 + sNoise(vec2(sv.x * 0.8, sv.y * 2.6) + 3.0) * 0.25;
@@ -8412,7 +8459,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=19"></script>
+<script src="arcade-water.js?v=20"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=10"></script>
 <script src="arcade-shore-brush.js?v=1"></script>
@@ -10890,7 +10937,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=60"></script>
+<script src="arcade-load.js?v=61"></script>
 <script>
     
     let isFlying = false;
@@ -19412,8 +19459,9 @@ window.triggerExplosion = function(x, y, z) {
                 custom: customColor
             };
             var nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
-            var color = colorMap[surface] || '#79b84f';
+            var color = (window.smartPaintToneColor && window.smartPaintToneColor(surface)) || colorMap[surface] || '#79b84f';
             window._smartPaintColor = color;
+            showSmartPaintTones(surface);
             
             if (window.setBrushColor) {
                 window.setBrushColor(color);
@@ -19448,6 +19496,29 @@ window.triggerExplosion = function(x, y, z) {
             });
         }
         window.setSmartPaintSurface = setSmartPaintSurface;
+
+        // The row of shades under the surfaces, in the season's colours; none for a surface that has no shades
+        function showSmartPaintTones(surface) {
+            var row = document.getElementById('sp-tones'), T = window.SurfaceTones, type = surface !== 'custom' && window.SurfaceMap.typeOf(surface);
+            if (!row) return;
+            var on = !!type && T.has(type);
+            row.style.display = on ? '' : 'none';
+            if (!on) return;
+            var cfg = window.CURRENT_BIOME_CONFIG, chosen = window.smartPaintTone ? window.smartPaintTone(surface) : 0;
+            var say = function (key, or) { return window.t ? window.t(key) || or : or; };
+            row.innerHTML = '<div id="sp-tones-label" class="sp-tones-label"></div>';
+            row.firstChild.textContent = say('paint_tones', 'Nyans');
+            T.NAMES.forEach(function (name, i) {
+                var b = document.createElement('button');
+                b.type = 'button'; b.className = 'sp-tone'; b.id = 'sp-tone-' + i;
+                b.setAttribute('aria-pressed', String(i === chosen));
+                b.innerHTML = '<i></i><span></span>';
+                b.firstChild.style.background = T.shown(cfg, type, i);   // as it looks on the ground, not as it is painted on the map
+                b.lastChild.textContent = say('tone_' + (name || 'standard'), name || 'standard');
+                b.onclick = function () { (window._smartPaintTones = window._smartPaintTones || {})[surface] = i; setSmartPaintSurface(surface); };
+                row.appendChild(b);
+            });
+        }
         window._raisedTeeActive = false;
 
 
@@ -20114,7 +20185,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=93"></script>
+<script src="smart-builder.js?v=94"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20132,8 +20203,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=11"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
-<script src="osm-batch.js?v=6"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
+<script src="collection-build.js?v=12"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
 <script src="blueprint.js?v=48"></script>

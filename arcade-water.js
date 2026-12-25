@@ -618,6 +618,7 @@
     function rebuildWaterMask(visualOnly) {
         window.rebuildWaterMask = rebuildWaterMask;
         if (typeof wCtx === 'undefined' || typeof waterGeo === 'undefined') return;
+        if (!visualOnly && window.GrassCharacter) window.GrassCharacter.touch('ground');   // the banks are lush
         
         let tPosArr = planeGeo.attributes.position.array;
         let count = (window.TERRAIN_SEGS + 1) * (window.TERRAIN_SEGS + 1);
