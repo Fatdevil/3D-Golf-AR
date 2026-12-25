@@ -186,6 +186,7 @@
             const dashes = [];
             for (let z0 = 6; z0 + 3 <= far; z0 += 6) dashes.push(groundStrip(THREE, tee, [[0, z0], [0, z0 + 1.5], [0, z0 + 3]], 0.22, groundAt, 0.06));
             const dashMesh = new THREE.Mesh(mergeStrips(THREE, dashes), lineMat(THREE, 0xffffff, 0.38));
+            dashMesh.renderOrder = -2;   // (the marks on the ground before all else that is see-through: a street of Klosskrossen's town is painted over them)
             dashMesh.userData.rangeDistance = true;
             group.add(dashMesh);
 
@@ -197,7 +198,7 @@
                 (m.major ? major : minor).push(groundStrip(THREE, tee, pts, m.major ? 0.45 : 0.2, groundAt, 0.07));
             });
             [new THREE.Mesh(mergeStrips(THREE, major), lineMat(THREE, 0xffffff, 0.55)), new THREE.Mesh(mergeStrips(THREE, minor), lineMat(THREE, 0xffffff, 0.18))].forEach(function (m) {
-                m.userData.rangeDistance = true; group.add(m);
+                m.renderOrder = -2; m.userData.rangeDistance = true; group.add(m);
             });
 
             // per 50: a target (ring + flag) on the centre line and a sign on a post at each end of the arc
@@ -215,6 +216,7 @@
                 const pole = new THREE.Mesh(poleGeo, poleMat); pole.position.set(0, gy + 1.3, m.metres); pole.castShadow = true;
                 const flag = new THREE.Mesh(pennantGeo, new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide }));
                 flag.position.set(0, gy + 2.55, m.metres);   // flies across the range, its face to the tee
+                ring.renderOrder = disc.renderOrder = -2;
                 [ring, disc, pole, flag].forEach(function (o) { o.userData.rangeDistance = true; group.add(o); });
 
                 const tex = signTexture(THREE, m.label, unit, m.color), half = arcHalfAngle(m.metres);
