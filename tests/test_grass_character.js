@@ -15,9 +15,15 @@ const pond = function (x, z) { return Math.hypot(x + 120, z) < 15; };
 const d = C.dryness(hill, pond, SIZE), map = C.compose(new Uint8Array(N * N * 2), d, 0, null, SIZE);
 const top = mean(map, 0, 0), south = mean(map, 0, 18), north = mean(map, 0, -18), flat = mean(map, 0, 150), hollow = mean(map, 120, 0), bank = mean(map, -120, 20);
 check('a crest and its sunny side (south) are dry', top > 0.66 && south > 0.66, { top: top, south: south });
-check('the same hill is not dry on the north side', north < 0.55 && south - north > 0.2, { north: north, south: south });
+check('the same hill is green on the north side: next to no straw there, nearly all of it on the south', C.dryAt(north) < 0.05 && C.dryAt(south) > 0.9, { north: C.dryAt(north), south: C.dryAt(south) });
 check('a hollow and the bank of a pond are lush', hollow < 0.38 && bank < 0.38, { hollow: hollow, bank: bank });
 check('flat ground is as the surface is', Math.abs(flat - 0.5) < 0.06, flat);
+// (user, December 2026: the change from dry to green was too quick, a painted island on the hill)
+let quick = 0; for (let f = 0; f < 1; f += 0.01) quick = Math.max(quick, C.dryAt(f + 0.01) - C.dryAt(f), C.lushAt(f) - C.lushAt(f + 0.01));
+check('dry glides into green: no step in the colour', quick < 0.05, quick);
+const line = []; for (let z = 0; z <= 80; z += 4) { let s = 0; for (let x = -40; x <= 40; x += 2) s += C.dryAt(mean(map, x / 4, z)); line.push(s / 41); }
+const full = line.filter(function (v) { return v > 0.8; }).length * 4, part = line.filter(function (v) { return v > 0.05 && v <= 0.8; }).length * 4;
+check('down the sunny slope it thins out over at least 12 m, and has ended 60 m from the crest', part >= 12 && line[15] < 0.05, { full: full, part: part, line: line.map(function (v) { return +v.toFixed(2); }) });
 const again = C.compose(new Uint8Array(N * N * 2), C.dryness(hill, pond, SIZE), 0, null, SIZE);
 check('the same ground gives the same map each time', Buffer.compare(Buffer.from(map), Buffer.from(again)) === 0);
 const dryMap = C.compose(new Uint8Array(N * N * 2), d, C.KINDS.dry.bias, null, SIZE);

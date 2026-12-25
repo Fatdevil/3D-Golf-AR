@@ -27,11 +27,14 @@
     const NAMES = Object.keys(KINDS);
     const STRAW = [1.36, 1.27, 0.58], COOL = [0.72, 0.9, 0.84], EVEN = [0.84, 1.0, 0.8];
     const HEIGHT = 0.55, SUN = 0.55, WATER = 1, NOISE = 0.3, EDGE = 15;
+    const SPREAD = 0.8, REACH = 30;      // the dry thins out down the slope and over its foot: how much of it, and how far (metres)
+    const DRY = [0.53, 0.88], LUSH = [0.47, 0.14];      // map values: where the colour begins, and where it is full. One long glide: two flat steps read as painted islands
+    const MIXED = 0.12;      // the tufts lie this much on either side of the ground's own value: straw and green stand among each other
 
     const cl = function (v, a, b) { return v < a ? a : v > b ? b : v; };
     const st = function (a, b, x) { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-    const dryAt = function (f) { return (st(0.62, 0.66, f) + st(0.74, 0.78, f)) * 0.5; };      // two flat steps, as a painter lays them
-    const lushAt = function (f) { return (st(0.38, 0.34, f) + st(0.26, 0.22, f)) * 0.5; };
+    const dryAt = function (f) { return st(DRY[0], DRY[1], f); };
+    const lushAt = function (f) { return st(LUSH[0], LUSH[1], f); };
     const glsl = function (c) { return 'vec3(' + c.map(function (v) { return v.toFixed(3); }).join(', ') + ')'; };
 
     function clean(c) {
@@ -87,11 +90,15 @@
             if (wet && wet(x, z)) { w[k] = 1; water = true; }
         }
         const s = blur(h, 1), near = blur(h, Math.max(1, Math.round(9 / c))), far = blur(h, Math.max(1, Math.round(24 / c)));
+        const only = new Float32Array(G * G);
         const bank = water ? blur(w, Math.max(1, Math.round(7 / c))) : w;
         for (let j = 0, k = 0; j < G; j++) for (let i = 0; i < G; i++, k++) {
             const up = Math.max(0, j - 1), dn = Math.min(G - 1, j + 1), south = (s[up * G + i] - s[dn * G + i]) / ((dn - up) * c);   // it falls toward +z
-            d[k] = HEIGHT * (0.6 * cl((s[k] - far[k]) / 2.2, -1, 1) + 0.4 * cl((s[k] - near[k]) / 0.8, -1, 1)) + SUN * cl(south / 0.28, -1, 1) - WATER * Math.min(1, bank[k] * 3);
+            d[k] = HEIGHT * (0.6 * cl((s[k] - far[k]) / 2.2, -1, 1) + 0.4 * cl((s[k] - near[k]) / 0.8, -1, 1)) + SUN * cl(south / 0.28, -1, 1);
+            only[k] = Math.max(0, d[k]);
         }
+        const foot = blur(only, Math.max(1, Math.round(REACH / 2 / c)));
+        for (let k = 0; k < G * G; k++) d[k] += SPREAD * foot[k] * (1 - 0.5 * only[k]) - WATER * Math.min(1, bank[k] * 3);
         return d;
     }
     let grain = null, grainSize = 0;     // the uneven edges: the same for every course, made once
@@ -168,7 +175,7 @@
     function step(r, g, b, x, z) {
         if (!now || !map || root.ACTIVE_BIOME === 'MOON') return null;
         const m = size() / N, k = cl(Math.floor(z / m + N / 2), 0, N - 1) * N + cl(Math.floor(x / m + N / 2), 0, N - 1);
-        return stepFor(amt, r, g, b, map[k * 2] / 255, false);
+        return stepFor(amt, r, g, b, map[k * 2] / 255 + MIXED * (hash(Math.floor(x * 37), Math.floor(z * 37)) - 0.5) * 2, false);
     }
 
     // ---- the ground's shader (arcade.html). tc: the painted colour, gp: metres on the plate, amount: 0-1 for the surface, gSnow ----
@@ -179,8 +186,8 @@
                     if (uGrassCh.x > 0.5 && cAmt > 0.0) {
                         vec2 cm = texture2D(uGrassMap, gp / ${size().toFixed(1)} + 0.5).ra;
                         cAmt *= cm.y * (1.0 - gSnow);
-                        float cDry = (smoothstep(0.62, 0.66, cm.x) + smoothstep(0.74, 0.78, cm.x)) * 0.5 * uGrassCh.y;
-                        float cLush = (1.0 - smoothstep(0.34, 0.38, cm.x) + 1.0 - smoothstep(0.22, 0.26, cm.x)) * 0.5 * uGrassCh.z;
+                        float cDry = smoothstep(${DRY[0].toFixed(3)}, ${DRY[1].toFixed(3)}, cm.x) * uGrassCh.y;
+                        float cLush = (1.0 - smoothstep(${LUSH[1].toFixed(3)}, ${LUSH[0].toFixed(3)}, cm.x)) * uGrassCh.z;
                         tc = mix(tc, dot(tc, vec3(0.299, 0.587, 0.114)) * ${glsl(STRAW)}, cDry * cAmt);
                         tc *= mix(vec3(1.0), ${glsl(COOL)}, cLush * cAmt) * mix(vec3(1.0), ${glsl(EVEN)}, uGrassEven.x * cAmt);
                     }`;

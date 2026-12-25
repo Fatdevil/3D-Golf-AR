@@ -221,8 +221,11 @@ async function paint(browser, base, errors) {
     for (const id of ['GLOBAL', 'WINTER', 'AUTUMN', 'GLOBAL']) { changeBiome(id); await T.wait(80); at.forEach(function (p, i) { o.off.push(dist(hex(p[0], p[1]), S.color(CURRENT_BIOME_CONFIG, 'DEEP ROUGH', i))); }); }
     o.kept = T.sum() === sum;
     const sh = window._terrainShells; sh.cardsOn = true; rebuildRoughMask();
+    // the five painted shades with the new course's grass character on (they win over it); the unpainted ground without one, as it takes the character's own
+    const character = GrassCharacter.get(); o.character = character && character.kind;
     at.forEach(function (p, i) {
       let n = 0, wrong = 0;
+      GrassCharacter.set(i ? character : null);
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) {
         for (const preset of [{ density: 0.6, radius: 60 }]) {
           const c = sh._buildCardChunk(Math.floor((p[0] + 300) / 16) + q[0], Math.floor((p[1] + 300) / 16) + q[1], preset);
@@ -234,6 +237,7 @@ async function paint(browser, base, errors) {
       });
       o.tufts.push([n, wrong]);
     });
+    GrassCharacter.set(character);
     performUndo(); await T.wait(200); o.undone = T.sum() === before;
     Ground.restoreAll(kept); mapTex.needsUpdate = true;
     document.getElementById('sp-tone-0').click();
@@ -241,7 +245,7 @@ async function paint(browser, base, errors) {
   });
   check('the deep rough\'s six shades: chosen in the panel, each its own number, all of them deep rough', t.row.fairway === 'none' && t.row.deep !== 'none' && t.row.n === 6 && t.lie.every(function (k) { return k === 'DEEP ROUGH'; }) && t.tone.join() === '0,1,2,3,4,5' && t.pressed === 'truefalse' && t.brush.join() === 'fescue,5', t);
   check('... a season change gives each its shade of that season, no number moves, and Undo takes the last one away', Math.max.apply(null, t.off) <= 1 && t.kept && t.undone, { off: t.off, kept: t.kept, undone: t.undone });
-  check('... and the tufts on them have the same shade', t.tufts.every(function (n) { return n[0] > 20 && n[1] === 0; }), t.tufts);
+  check('... and the tufts on them have the same shade', t.character === 'natural' && t.tufts.every(function (n) { return n[0] > 20 && n[1] === 0; }), t.tufts);
 
   const b = await page.evaluate(async function () {
     // a stroke as the pointer makes it (pointerdown keeps the tiles, applySculpting paints from point to point)
