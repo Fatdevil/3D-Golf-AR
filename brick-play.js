@@ -195,6 +195,7 @@
         });
         S.sceneRef().add(group);
         placeAll();
+        mow();
     }
     // The town's streets in one mesh: strips side by side that follow the ground, never one on top of another (they would flicker far away): a light edge,
     // the grey, and a dash down the middle
@@ -221,6 +222,31 @@
         mesh.name = 'brick-streets'; mesh.receiveShadow = true;
         mesh.renderOrder = -1;   // over the range's white marks (arcade-range-markers.js, -2), under everything else see-through (the ball's trail, the dust)
         return mesh;
+    }
+    // No tufts grow on the streets: arcade.html (rebuildRoughMask) hands over the map of the ground's grass, n x n cells over size metres, 0 = bare. The map is
+    // made again when the streets come, go or are somewhere else, not for every new town: its streets are where the last one's were
+    let mown = '';
+    api.clearClassMap = function (cls, n, size) {
+        if (!group || !house.roads) return 0;
+        const cell = size / n, edge = 0.4; let cleared = 0;
+        house.roads.forEach(function (r) {
+            const x0 = (r.x - house.w / 2) * C.UNIT - edge, x1 = x0 + r.w * C.UNIT + 2 * edge, z0 = (r.z - house.d / 2) * C.UNIT - edge, z1 = z0 + r.d * C.UNIT + 2 * edge;
+            const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(function (q) { return toScene({ x: q[0], y: 0, z: q[1] }); }), span = function (a) {
+                const v = c.map(function (p) { return Math.floor((p[a] + size / 2) / cell); });
+                return [Math.max(0, Math.min.apply(null, v)), Math.min(n - 1, Math.max.apply(null, v))];
+            }, sx = span('x'), sz = span('z');
+            for (let gz = sz[0]; gz <= sz[1]; gz++) for (let gx = sx[0]; gx <= sx[1]; gx++) {
+                const l = toLocal((gx + 0.5) * cell - size / 2, at.y, (gz + 0.5) * cell - size / 2);
+                if (cls[gz * n + gx] && l.x >= x0 && l.x <= x1 && l.z >= z0 && l.z <= z1) { cls[gz * n + gx] = 0; cleared++; }
+            }
+        });
+        return cleared;
+    };
+    function mow() {
+        const now = group && house.roads ? [at.x, at.z, at.rot].map(function (v) { return v.toFixed(2); }).join() : '';
+        if (now === mown) return;
+        mown = now;
+        if (typeof root.debounceRebuildRoughMask === 'function') root.debounceRebuildRoughMask(50);
     }
     function clearMeshes() { if (group) S.discard(group); group = null; sets = []; slots = []; puffs = []; }
     let M = null;
@@ -487,7 +513,7 @@
         if (sim) sim.free();
         sim = null; state = null; shot = null; cam = null; settle = null; rising = null;
     }
-    function quit() { clear(); bar(); setupCard(); }
+    function quit() { clear(); mow(); bar(); setupCard(); }
     // the figure on its place: its list of bricks, where it stands and its physics
     function stand() {
         if (!house || house.id !== figure || figure === 'city') { house = figure === 'city' ? C.city(seed) : C.FIGURES[figure](); structure = C.structure(house); }

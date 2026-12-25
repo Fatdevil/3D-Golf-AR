@@ -6543,6 +6543,7 @@
             for (let x = 0; x < n; x++) cls[y * n + x] = GRASS_OF[SurfaceMap.typeAt(x * step + half, y * step + half)] || 0;
         }
         if (window.Roads) window.Roads.clearClassMap(cls, n, TERRAIN_SIZE);   // no tufts through a road or a path
+        if (window.BrickPlay && window.BrickPlay.clearClassMap) window.BrickPlay.clearClassMap(cls, n, TERRAIN_SIZE);   // nor through the streets of Klosskrossen's town
         window._terrainShells.setClassMap(cls, n);
 
         // Debug: the share of each class (only when asked for)

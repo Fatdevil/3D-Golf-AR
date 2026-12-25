@@ -226,6 +226,13 @@ function serve() {
       m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox;
       return { w: b.max.x - b.min.x, low: b.min.y, high: b.max.y, order: m.renderOrder, marks: marks };
     });
+    const lawn = await page.evaluate(function () {
+      // the map of the ground's grass, all of it grown: bare on the streets, grown beside them
+      const B = window.BrickPlay, C = window.BrickCore, at = B.info().at, n = 1024, size = window.TERRAIN_SIZE || 600, cls = new Uint8Array(n * n).fill(1), cleared = B.clearClassMap(cls, n, size), town = C.city(7);
+      const grown = function (x, z) { x = (x - town.w / 2) * C.UNIT; z = (z - town.d / 2) * C.UNIT; const c = Math.cos(at.rot), s = Math.sin(at.rot), wx = at.x + x * c + z * s, wz = at.z - x * s + z * c; return cls[Math.floor((wz + size / 2) / size * n) * n + Math.floor((wx + size / 2) / size * n)]; };
+      return { cleared: cleared, on: town.roads.map(function (r) { return [0.1, 0.5, 0.9].map(function (k) { return grown(r.x + r.w * k, r.z + r.d / 2); }); }), by: [grown(36, 14), grown(36, 40), grown(36, -16)], asked: /BrickPlay\.clearClassMap\(cls/.test(String(window.rebuildRoughMask)) };
+    });
+    check('inget gräs växer på gatorna, bara bredvid', lawn.asked && lawn.cleared > 300 && lawn.on.every(function (r) { return r.every(function (v) { return v === 0; }); }) && lawn.by.every(function (v) { return v === 1; }), lawn);
     check('stadens gator ligger på marken, över rangens vita linjer', roads.w > 30 && roads.low > 0 && roads.high < 0.1 && roads.marks.length > 3 && roads.marks.every(function (n) { return n < roads.order; }), roads);
     await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
     const smash = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5 && l.swing !== 'none'; }, 8);
