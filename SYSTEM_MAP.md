@@ -1402,6 +1402,7 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
 - **Marginalen på 0,1 m** gäller bara höjdpunkterna (bilden löper in under en flack strand). Bollen är i vattnet bara där marken ligger under ytan, alltså där vattnet syns.
 - **Vågor och krusningar** går medvinds, (sin, −cos) i x, z, som bollen, gräset och molnen.
 - **Två sjöar** (`double_lake`, en äldre platta i `arcade-load.js`): `addWaterBody` räknade raderna åt fel håll, så vattnet låg spegelvänt mot groparna och de stod torra. Rad 0 är y = +halva plattan, som markens egna punkter.
+- **`peninsula` och `plateau_green`** (äldre plattor, nås via `?template=`) kraschade sedan #323: de anropade den borttagna `drawCanvasFeature`. De målar nu med `Ground.ellipse`. Udden i `peninsula` är 64 m bred och har vatten på båda sidor och runt spetsen (y = 130); botten sluttar 25 m ut till −4 m.
 - **Skogsytan** planterar aldrig i vatten (`window.isWaterSurface`), utom det som flyter (`floatsOnWater`).
 
 ### Strandpenseln (`arcade-shore-brush.js`, 2026-12)

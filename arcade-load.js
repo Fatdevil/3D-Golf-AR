@@ -401,9 +401,9 @@ window.plateEdgeWet = function (side) {
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72';
             let bunkerColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#e0d8a4';
-            drawCanvasFeature(cx, cy, outerR, outerR, waterColor);
-            drawCanvasFeature(cx, cy, innerR * 1.15, innerR * 1.15, bunkerColor);
-            drawCanvasFeature(cx, cy, innerR, innerR, greenColor);
+            window.Ground.ellipse(cx, -cy, outerR, outerR, 'WATER', waterColor);
+            window.Ground.ellipse(cx, -cy, innerR * 1.15, innerR * 1.15, 'SAND', bunkerColor);
+            window.Ground.ellipse(cx, -cy, innerR, innerR, 'GREEN', greenColor);
         }
 
         // 5. Winding Creek
@@ -513,7 +513,7 @@ window.plateEdgeWet = function (side) {
                 }
                 pos.setZ(i, z);
             }
-            drawCanvasFeature(gx, gy, pr * 0.7, pr * 0.7, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
+            window.Ground.ellipse(gx, -gy, pr * 0.7, pr * 0.7, 'GREEN', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
         }
 
         // 12. Stadium Bowl Fairway
@@ -536,27 +536,17 @@ window.plateEdgeWet = function (side) {
         else if (template === 'peninsula') {
             for (let i = 0; i < pos.count; i++) {
                 let x = pos.getX(i), y = pos.getY(i);
-                let z = 0;
-                if (y > 10) {
-                    let isPeninsula = (Math.abs(x) < 32 && y < 130);
-                    if (!isPeninsula) {
-                        let dFromPeninsula = Math.abs(x) - 32;
-                        let frac = Math.min(1.0, Math.max(0, dFromPeninsula) / 25);
-                        z = -4.0 * frac;
-                    } else {
-                        z = 0.5;
-                    }
-                }
-                pos.setZ(i, z);
+                // out from land: the plate up to y = 10, and the point, 64 m wide and out to y = 130, with water round its tip
+                let d = Math.min(y - 10, Math.max(Math.abs(x) - 32, y - 130));
+                pos.setZ(i, d > 0 ? -4.0 * Math.min(1.0, d / 25) : (y > 10 ? 0.5 : 0));
             }
             addWaterBody((wx, wy) => {
-                let isPeninsula = (Math.abs(wx) < 36 && wy < 134);
-                return wy > 15 && !isPeninsula;
+                return wy > 10 && !(Math.abs(wx) < 32 && wy < 130);
             }, -0.5);
 
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            drawCanvasFeature(0, 150, 260, 140, waterColor);
-            drawCanvasFeature(0, 70, 34, 65, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
+            window.Ground.ellipse(0, -150, 260, 140, 'WATER', waterColor);
+            window.Ground.ellipse(0, -70, 34, 65, 'FAIRWAY', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
         }
 
         // 14. Ridge Spine Runner
@@ -596,7 +586,7 @@ window.plateEdgeWet = function (side) {
         // 16. Desert Oasis
         else if (template === 'oasis') {
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#4ade80';
-            drawCanvasFeature(0, 30, 95, 75, greenColor);
+            window.Ground.ellipse(0, -30, 95, 75, 'GREEN', greenColor);
             createOvalWater(0, 30, 75, 55, -3.8, -0.5);
         }
 

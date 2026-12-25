@@ -252,6 +252,21 @@ saveCourse('OLDPAINT', { ground: ground, surface: surface, segs: 400 });   // fr
       });
       check('12: each lake has its water in its own hollow, not mirrored beside it', t.dry === 0 && t.wet > 15000 && t.at.join() === 'WATER,WATER,ROUGH,SAND' && t.paint.join() === 'WATER,WATER', JSON.stringify(t));
     }),
+    // two older plates that stopped while they were made (a painting function that was gone)
+    () => arcade(srv, 'the plate with a point of land', 'autorun=new_build&world=grass&template=peninsula&biome=GLOBAL&surround=open', async function (page) {
+      const t = await page.evaluate(function () {
+        const g = planeGeo.attributes.position.array, o = { dry: 0, wet: 0, land: [Ty(0, 60), Ty(0, -70), Ty(0, -128)], sea: [Ty(60, -70), Ty(-60, -70), Ty(0, -150), Ty(0, -290), Ty(200, -30)], h: [H(0, -70), H(60, -70), H(0, -170)], paint: dryPaint() };
+        for (let i = 0; i < 601 * 601; i++) if (g[i * 3 + 2] < -0.55) { if (waterData[i] > -90) o.wet++; else o.dry++; }
+        return o;
+      });
+      check('peninsula: the plate is made, with water on both sides of the point and round its tip', t.dry === 0 && t.wet > 100000 && t.land.join() === 'ROUGH,FAIRWAY,FAIRWAY' && t.sea.every(function (v) { return v === 'WATER'; }) && t.h[0] === 0.5 && t.h[1] < -3.9 && t.h[2] < -3.9 && t.paint.number + t.paint.colour + t.paint.penalty === 0, JSON.stringify(t));
+      if (SHOTS) await page.screenshot({ path: SHOTS + '/plate-peninsula.png' });
+    }),
+    () => arcade(srv, 'the plate with a raised green', 'autorun=new_build&world=grass&template=plateau_green&biome=GLOBAL&surround=open', async function (page) {
+      const t = await page.evaluate(function () { return { green: [Ty(0, -110), H(0, -110)], foot: [Ty(0, -50), H(0, -50)], mirrored: [Ty(0, 110), H(0, 110)] }; });
+      check('plateau_green: the plate is made, with the green up on its plateau', JSON.stringify(t) === JSON.stringify({ green: ['GREEN', 8.5], foot: ['ROUGH', 0], mirrored: ['ROUGH', 0] }), JSON.stringify(t));
+      if (SHOTS) await page.screenshot({ path: SHOTS + '/plate-plateau.png' });
+    }),
     () => arcade(srv, 'a course from before the water had heights', 'course=OLDPAINT&mode=build', async function (page) {
       const t = await page.evaluate(function () { return [Ty(100, -100), Ty(0, 0)]; });
       check('1: there the painted water is still water', t[0] === 'WATER' && t[1] !== 'WATER', JSON.stringify(t));
