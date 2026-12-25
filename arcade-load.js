@@ -198,7 +198,7 @@ window.plateEdgeWet = function (side) {
                             for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
                         }
                         if (waterArr && waterArr.length) waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);   // saved on another grid
-                        window._paintedWaterOnly = !(waterArr && waterArr.length);   // from before the water had heights: what is painted as water is all there is
+                        window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                         if (waterArr && window.waterData) {
                             for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                                 window.waterData[i] = waterArr[i];
@@ -1470,7 +1470,7 @@ window.plateEdgeWet = function (side) {
                         for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
 
                     }
-                    window._paintedWaterOnly = !(waterArr && waterArr.length);   // from before the water had heights: what is painted as water is all there is
+                    window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                     if(waterArr && window.waterData) {
                         // saved on another grid (400 segments before 600): the ground was fitted to today's grid, the water was not, and was gone
                         waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);

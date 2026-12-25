@@ -74,6 +74,11 @@ async function open(srv, name, url, ready, fn, before) {
 const arcade = function (srv, name, query, fn) {
   return open(srv, name, '/arcade.html?' + query, function () { return window._levelLoadedAt && window.HolePond; }, async function (page) { await page.evaluate(HELP); await fn(page); });
 };
+const reopen = async function (page, srv) {
+  await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?autorun=edit_build', { waitUntil: 'load', timeout: T });
+  await page.waitForFunction(function () { return window._levelLoadedAt && window.HolePond && window.Ground.isOpen(); }, null, { timeout: T });
+  await page.evaluate(HELP);
+};
 const FLAT = 'autorun=new_build&world=grass&template=flat&biome=GLOBAL&surround=open';
 
 // ---- a course saved on the 400 grid: a pond on the low ground, another on a hill 5 m up, and dry land painted as water ----
@@ -96,6 +101,9 @@ function saveCourse(code, map) {
 }
 saveCourse('OLD400', { ground: ground, water: water, surface: surface, segs: 400, waterTableLevel: -2, waterType: 'LAKE' });
 saveCourse('OLDPAINT', { ground: ground, surface: surface, segs: 400 });   // from before the water had heights
+saveCourse('OLDPAINT2', { ground: ground, water: water.map(function () { return -99; }), surface: surface, segs: 400 });   // ... saved again since: a height layer without water
+// what the page has just saved in the browser, opened again
+const saveHere = function (page) { return page.evaluate(async function () { await saveLevel(); return (await ArcadeStorage.loadFullDraft('quick_draft')).terrain_heightmap.paintedWater; }); };
 
 (async function () {
   const srv = await C.serve();
@@ -270,6 +278,19 @@ saveCourse('OLDPAINT', { ground: ground, surface: surface, segs: 400 });   // fr
     () => arcade(srv, 'a course from before the water had heights', 'course=OLDPAINT&mode=build', async function (page) {
       const t = await page.evaluate(function () { return [Ty(100, -100), Ty(0, 0)]; });
       check('1: there the painted water is still water', t[0] === 'WATER' && t[1] !== 'WATER', JSON.stringify(t));
+      const saved = await saveHere(page); await reopen(page, srv);
+      const again = await page.evaluate(function () { return [Ty(100, -100), Ground.typeAt(100, -100), waterData.length]; });
+      check('1: ... also saved and opened again', saved === true && again[0] === 'WATER' && again[1] === 'WATER' && again[2] === 601 * 601, JSON.stringify([saved, again]));
+    }),
+    () => arcade(srv, 'such a course saved again before that was known', 'course=OLDPAINT2&mode=build', async function (page) {
+      const t = await page.evaluate(function () { return [Ty(100, -100), Ground.typeAt(100, -100), Ty(0, 0)]; });
+      check('1: its painted water is still water too', t.join() === 'WATER,WATER,ROUGH', JSON.stringify(t));
+    }),
+    () => arcade(srv, 'a bunker in a pond, saved and opened again', FLAT, async function (page) {
+      const a = await page.evaluate(function () { window.waterTableLevel = -0.5; stroke('WATER', [[0, 0]], 10, 1); const n = wetIn(0, 0, 13); build('BUNKER', circle(8, 0, 4), executeSmartBunker); return [n, wetIn(0, 0, 13)]; });
+      const saved = await saveHere(page); await reopen(page, srv);
+      const b = await page.evaluate(function () { const n = wetIn(0, 0, 13); deleteSmartBunker(undefined, 0); return [n, wetIn(0, 0, 13), pictureOff(0, 0, 13)]; });
+      check('5: the water under a bunker comes back also after a reload', a[0] > 250 && a[1] < a[0] && b[0] === a[1] && b[1] === a[0] && b[2] === 0 && saved === false, JSON.stringify([a, b, saved]));
     }),
 
     () => open(srv, 'the phone page', '/arcade_mobile.html?course=OLD400', function () { return window.__water && window._terrainTypeAt && !window._biomePending; }, async function (page) {

@@ -112,6 +112,9 @@ ASSETS.push({ id: 'B1', name: '<img src=x onerror="window.__xss=1">Block', categ
     page.on('pageerror', function (e) { errors.push(e.message.slice(0, 160)); });
     await page.goto(base + '/arcade.html?autorun=new_build&template=blank&biome=GLOBAL', { waitUntil: 'load', timeout: 120000 });
     await page.waitForFunction(function () { return window._courseLoading === false; }, null, { timeout: 120000 });
+    // this is about the panel, not the picture behind it: with the 3D view paused (as builder-ui-smoke.js does) a click no longer waits for
+    // the software renderer. The first click below waited out its 60 s on CI on three branches in two days (2026-12, PR #330)
+    await page.evaluate(function () { window._pause3D = true; });
     // (on CI's slower machine this first click has twice waited out its 30 s: it gets 60 s, and if it still cannot click it says what
     // covers the button or why it cannot be clicked, so the next failure can be understood)
     try {

@@ -287,8 +287,18 @@
         return out;
     }
 
+    // Is what is painted as water all the water a saved course has (from before the water had heights)? map: its terrain_heightmap. A newer
+    // save says so itself (paintedWater). An older one saved such a course with a height layer without any water, so that is read as yes
+    function paintedOnly(map) {
+        if (map && typeof map.paintedWater === 'boolean') return map.paintedWater;
+        const water = map && !Array.isArray(map) && map.water;
+        if (!water || typeof water === 'string') return true;
+        for (let i = 0; i < water.length; i++) if (water[i] > -90) return false;
+        return true;
+    }
+
     const api = { NONE: NONE, MARGIN: MARGIN, hasWater: hasWater, isUnder: isUnder, sample: sample, isWaterAt: isWaterAt, maskPlacement: maskPlacement,
-                  resample: resample, meshLevels: meshLevels, drainTargets: drainTargets, cellsOf: cellsOf,
+                  resample: resample, meshLevels: meshLevels, drainTargets: drainTargets, cellsOf: cellsOf, paintedOnly: paintedOnly,
                   indexAt: indexAt, createLookup: createLookup, levels: levels, levelNear: levelNear,
                   waveDamp: waveDamp, distanceToWet: distanceToWet, wetBounds: wetBounds, SHORE_WIDTHS: SHORE_WIDTHS, SHORE_REACH: SHORE_REACH, shoreReach: shoreReach, shoreField: shoreField,
                   shoreDistance: shoreDistance };

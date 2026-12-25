@@ -205,6 +205,7 @@ console.log('7. Granskningen 2026-12: elva fel (webbläsaren: tests/smoke/water-
     const b = W.resample(a, 400, 600);
     let m = 0, other = 0; each((x, z, i) => { if (b[i] > -90) { m++; if (Math.hypot(x - 50, z - 50) > 21.5) other++; } });
     check('4: vattnet från ett 400-rutnät ligger kvar, på sin plats och med samma nivå', b.length === n && Math.abs(m - Math.PI * 400) < 60 && other === 0 && b.every(v => v === -99 || v === -0.5), [m, other]);
+    check('1: bara målat vatten: gamla sparningar utan höjder, eller med ett tomt höjdlager; annars det sparningen säger', W.paintedOnly([1, 2]) && W.paintedOnly({ ground: [] }) && W.paintedOnly({ water: [] }) && W.paintedOnly({ water: [-99, -99] }) && !W.paintedOnly({ water: [-99, -0.5] }) && !W.paintedOnly({ water: [-99], paintedWater: false }) && W.paintedOnly({ water: [-99, -0.5], paintedWater: true }));
     check('4: samma rutnät eller ett för kort lager lämnas orört', W.resample(a, 400, 400) === a && W.resample([1, 2], 400, 600).length === 2);
   }
   // 7, 8. vattenmeshens höjd

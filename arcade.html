@@ -39,7 +39,7 @@
 <script src="surface-look.js?v=1"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=4"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
-<script src="water-core.js?v=4"></script>
+<script src="water-core.js?v=5"></script>
 <script src="heightmap-codec.js?v=3"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
@@ -10881,7 +10881,7 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=33"></script>
+<script src="arcade-save.js?v=34"></script>
 <script>
 
 </script>
@@ -13475,6 +13475,7 @@
             currentHoleIndex: currentHoleIndex,
             heights: posCopy, 
             wHeights: wPosCopy, 
+            paintedWater: window._paintedWaterOnly,   // clearing the course ends it (WaterCore.paintedOnly)
             hills: window.GroundHills ? window.GroundHills.keep() : null,   // which hills the ground has, and what is under them (ground-hills.js)
             colorCanvas: cCopy, 
             texPatch: texPatch,
@@ -13512,6 +13513,7 @@
         let posArr = planeGeo.attributes.position.array;
         for(let i=0; i<posArr.length; i++) posArr[i] = state.heights[i];
         if ('hills' in state && window.GroundHills) window.GroundHills.restore(state.hills);
+        if ('paintedWater' in state) window._paintedWaterOnly = state.paintedWater;
         planeGeo.attributes.position.needsUpdate = true;
         planeGeo.computeVertexNormals();
         if (window._terrainChunks) window._terrainChunks.syncAll();
