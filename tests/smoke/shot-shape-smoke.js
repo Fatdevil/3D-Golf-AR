@@ -147,6 +147,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     const ctx = await browser.newContext({ viewport: viewport, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
     // the automatic graphics level off (the software renderer is slow: it would change the picture under the checks), and half
     // resolution: in software a frame's cost is its pixels, and a click right after a load could wait past 30 s (arcade.html golf_test_pixel_cap)
+    ctx.setDefaultTimeout(90000);   // CI draws in software: a click can take more than the 30 s default (as in builder-ui-smoke.js)
     await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_test_pixel_cap', '0.5'); } catch (e) { /* storage blocked */ } });
     if (opts && opts.init) await ctx.addInitScript(opts.init);
     await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {
@@ -1166,18 +1167,26 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       const data = new Uint8ClampedArray(4096 * 4096 * 4);
       window.biomeDataCache = data;
       const hex = function (h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; };
-      const probe = function (x, color) {   // paint the pixel under (x, y = -10) and read it back through the game's own lookup
-        const T = window.TERRAIN_SIZE, y = -10, ix = Math.floor((x + T / 2) / T * 4096), iy = Math.floor((-y + T / 2) / T * 4096), i = (iy * 4096 + ix) * 4, c = hex(color);
-        data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
-        return window._terrainTypeAt(x, y);
+      const at = function (x) { const T = window.TERRAIN_SIZE; return [Math.floor((x + T / 2) / T * 4096), Math.floor((10 + T / 2) / T * 4096)]; };
+      const paint = function (x, color, n) {
+        const p = at(x), c = hex(color);
+        for (let v = p[1] - n; v <= p[1] + n; v++) for (let u = p[0] - n; u <= p[0] + n; u++) { const i = (v * 4096 + u) * 4; data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255; }
+      };
+      const probe = function (x, color) {   // paint a few pixels round (x, y = -10) and read it back through the game's own lookup (a lone pixel is outvoted by those around it)
+        paint(x, color, 5);
+        return window._terrainTypeAt(x, -10);
       };
       const out = { green: probe(0, cfg.green), ob: probe(3, '#ef4444'), water: probe(6, '#38bdf8'), sand: probe(9, '#e0d8a4'), fairway: probe(12, '#79b84f'), rough: probe(15, '#4c7d32') };
       if (cfg.notGreen) out.stdGreen = probe(18, cfg.notGreen);
+      // one stray sand pixel in the fairway (both painted before the first read: a pixel is read once and kept)
+      paint(21, '#79b84f', 5); paint(21, '#e0d8a4', 0);
+      out.stray = window._terrainTypeAt(21, -10); out.strayRaw = window.SurfaceClassifier.forData(data, null, {}).rawTypeAt(at(21)[0], at(21)[1]);
       window.biomeDataCache = null;
       return out;
     }, c);
     check(c.label + ': green is GREEN, the painted OB is OB (it used to read as fairway), water, sand, fairway and rough are told apart',
           r.green === 'GREEN' && r.ob === 'OB' && r.water === 'WATER' && r.sand === 'SAND' && r.fairway === 'FAIRWAY' && r.rough === 'ROUGH', JSON.stringify(r));
+    check(c.label + ': a stray pixel does not decide the lie (the 3 x 3 majority, as in arcade.html)', r.stray === 'FAIRWAY' && r.strayRaw === 'SAND', r.stray + ', the pixel itself ' + r.strayRaw);
     if (c.notGreen) check("the standard green colour is not a green on a course with another palette", r.stdGreen !== 'GREEN', r.stdGreen);
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();

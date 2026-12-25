@@ -1,7 +1,7 @@
 // ================================================================
 //  SURFACE CLASSIFIER — one place that turns a painted pixel into a surface type
-//  Used by localGetTerrainAt (lie, club choice, hazards) and physicsTerrainAt (the ball physics),
-//  so the lie the player sees and the ground the ball hits always agree.
+//  Only the guess for a course saved without its surfaces as numbers (surface-map.js, terrain_heightmap.surface): the game itself
+//  asks SurfaceMap.typeAt and never reads a surface out of a colour.
 //
 //  - classify(r, g, b, cfg): nearest palette colour; a pixel that is lighter or darker than every palette colour
 //    (distance >= 100) is matched along the light axis instead, so shaded paint still finds its surface.

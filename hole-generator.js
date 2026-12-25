@@ -1364,19 +1364,9 @@
             hole.aimMesh = null; hole.aimPoint = null; hole.plannedGreen = null;
             removeTrees(idx);   // the trees the blueprint planted along it
             if (root.HolePond) root.HolePond.fill(hole);   // and its pond, once the parts have given back their ground
-            const ctx = root._arcadePCtx, T = root.TERRAIN_SIZE;
-            if (greenBand && greenBand.length >= 3 && ctx && T && typeof root.getBaseGroundColor === 'function') {
-                ctx.save();
-                ctx.filter = 'none';
-                ctx.beginPath();
-                greenBand.forEach(function (p, k) {
-                    const x = (p.x + T / 2) / T * 4096, y = (p.z + T / 2) / T * 4096;
-                    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-                });
-                ctx.closePath();
-                ctx.fillStyle = root.getBaseGroundColor(hole, greenBand);
-                ctx.fill();
-                ctx.restore();
+            if (greenBand && greenBand.length >= 3 && root._arcadePCtx && root.Ground && typeof root.getBaseGround === 'function') {
+                const ground = root.getBaseGround(hole, greenBand);
+                root.Ground.fill(greenBand, ground.key, ground.color);
                 if (root._arcadeMapTex) root._arcadeMapTex.needsUpdate = true;
                 if (typeof root.invalidateBiomeData === 'function') root.invalidateBiomeData(true);
             }

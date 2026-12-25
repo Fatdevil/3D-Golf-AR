@@ -121,9 +121,10 @@ window.plateEdgeWet = function (side) {
 
             // Restore water heightmap
             if (data.w && data.w.length > 0 && window.waterData) {
-                for (let i = 0; i < data.w.length && i < window.waterData.length; i++) {
-                    window.waterData[i] = data.w[i];
-                    window.waterBaseZ[i] = data.w[i];
+                const water = WaterCore.resample(data.w, Math.round(Math.sqrt(data.w.length) - 1), TERRAIN_SEGS);   // an older link's grid
+                for (let i = 0; i < water.length && i < window.waterData.length; i++) {
+                    window.waterData[i] = water[i];
+                    window.waterBaseZ[i] = water[i];
                 }
                 if (window.syncWaterVisual) window.syncWaterVisual();
                 // Rebuild water alpha mask from loaded heightmap
@@ -168,9 +169,11 @@ window.plateEdgeWet = function (side) {
                     own.surround = data.surroundConfig || (plateHoles.filter(function (h) { return h && h.surroundConfig; })[0] || {}).surroundConfig || null;
                     own.veg = data.surroundVeg || (plateHoles.filter(function (h) { return h && h.surroundVeg; })[0] || {}).surroundVeg || null;
 
+                    let surface = null;   // what the ground is, saved with the picture of it (surface-map.js)
                     if (data.terrain_heightmap) {
                         let mapData = (typeof data.terrain_heightmap === 'string') ? JSON.parse(data.terrain_heightmap) : data.terrain_heightmap;
                         if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
+                        surface = mapData && mapData.surface;
                         let pos = planeGeo.attributes.position;
                         if (window.waterData) {
                             window.waterData.fill(-99);
@@ -194,12 +197,8 @@ window.plateEdgeWet = function (side) {
                             let vertCount = (TERRAIN_SEGS + 1) * (TERRAIN_SEGS + 1);
                             for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
                         }
-                        if (waterArr && waterArr.length !== window.waterData.length) {
-                            // another grid: the nearest vertex (a blend between -99, no water, and a water level is no level at all)
-                            const from = Math.round(Math.sqrt(waterArr.length)), to = Math.round(Math.sqrt(window.waterData.length)), src = waterArr;
-                            waterArr = new Array(to * to);
-                            for (let z = 0; z < to; z++) for (let x = 0; x < to; x++) waterArr[z * to + x] = src[Math.round(z * (from - 1) / (to - 1)) * from + Math.round(x * (from - 1) / (to - 1))];
-                        }
+                        if (waterArr && waterArr.length) waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);   // saved on another grid
+                        window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                         if (waterArr && window.waterData) {
                             for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                                 window.waterData[i] = waterArr[i];
@@ -222,10 +221,11 @@ window.plateEdgeWet = function (side) {
                         let img = new Image();
                         img.onerror = done;
                         img.onload = () => {
-                            pCtx.drawImage(img, 0, 0);
+                            window.Ground.loaded(img, surface);
                             if (typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
-                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
@@ -283,8 +283,7 @@ window.plateEdgeWet = function (side) {
             const startKey = window.plateStartKey(biome, startMood);
             let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
             
-            pCtx.fillStyle = baseColor;
-            pCtx.fillRect(0, 0, 4096, 4096);
+            window.Ground.fillAll(startKey, baseColor);
         }
 
         // Helper to add water
@@ -293,7 +292,7 @@ window.plateEdgeWet = function (side) {
             for (let tz = 0; tz <= tSegs; tz++) {
                 for (let tx = 0; tx <= tSegs; tx++) {
                     let worldX = -half + tx * tStep;
-                    let worldY = -half + tz * tStep;
+                    let worldY = half - tz * tStep;   // row 0 is y = +half, as the ground's own points: the other way round the water lay mirrored beside its hollow
                     let idx = tz * (tSegs + 1) + tx;
                     if (waterShapeCheck(worldX, worldY)) {
                         window.waterData[idx] = waterZ;
@@ -301,23 +300,6 @@ window.plateEdgeWet = function (side) {
                     }
                 }
             }
-        }
-
-        // Helper to draw colored ellipses on ground canvas
-        function drawCanvasFeature(worldX, worldY, rx, ry, color, rotation = 0) {
-            if (!window.pCtx) return;
-            let cx = 2048 + (worldX / half) * 2048;
-            let cy = 2048 - (worldY / half) * 2048;
-            let prx = (rx / half) * 2048;
-            let pry = (ry / half) * 2048;
-            pCtx.save();
-            pCtx.translate(cx, cy);
-            pCtx.rotate(rotation);
-            pCtx.fillStyle = color;
-            pCtx.beginPath();
-            pCtx.ellipse(0, 0, Math.max(1, prx), Math.max(1, pry), 0, 0, Math.PI * 2);
-            pCtx.fill();
-            pCtx.restore();
         }
 
         // Helper to add water oval
@@ -342,8 +324,8 @@ window.plateEdgeWet = function (side) {
 
             let bunkerColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#e0d8a4';
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            drawCanvasFeature(worldX, worldY, rx * 1.08, ry * 1.08, bunkerColor);
-            drawCanvasFeature(worldX, worldY, rx * 0.95, ry * 0.95, waterColor);
+            window.Ground.ellipse(worldX, -worldY, rx * 1.08, ry * 1.08, 'SAND', bunkerColor);
+            window.Ground.ellipse(worldX, -worldY, rx * 0.95, ry * 0.95, 'WATER', waterColor);
         }
 
         function applyCraters(craters) {
@@ -372,7 +354,7 @@ window.plateEdgeWet = function (side) {
         const kitPlate = window.PlateKit && window.PlateKit.build(template, plateWorld);
         if (kitPlate) {
             window.PlateKit.apply(kitPlate, { pos: pos, half: half, segs: tSegs, waterData: window.waterData, waterBaseZ: window.waterBaseZ,
-                pCtx: window.pCtx, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
+                ground: window.Ground, map: window.SurfaceMap, colors: window.CURRENT_BIOME_CONFIG || {}, doc: document });
             // a plate whose water is the sea (the coast): an ocean, so it meets the sea beyond the plate without a seam (a lake is lighter)
             if (window.setWaterType) window.setWaterType(kitPlate.ocean ? 'OCEAN' : 'LAKE');
         }
@@ -382,14 +364,14 @@ window.plateEdgeWet = function (side) {
         
         // 2. Grid Studio
         else if (template === 'grid_guide') {
-            if (window.pCtx) {
-                pCtx.strokeStyle = 'rgba(255,255,255,0.15)';
-                pCtx.lineWidth = 4;
+            window.Ground.decorate(function (c) {
+                c.strokeStyle = 'rgba(255,255,255,0.15)';
+                c.lineWidth = 4;
                 for (let x = 0; x <= 4096; x += 256) {
-                    pCtx.beginPath(); pCtx.moveTo(x, 0); pCtx.lineTo(x, 4096); pCtx.stroke();
-                    pCtx.beginPath(); pCtx.moveTo(0, x); pCtx.lineTo(4096, x); pCtx.stroke();
+                    c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 4096); c.stroke();
+                    c.beginPath(); c.moveTo(0, x); c.lineTo(4096, x); c.stroke();
                 }
-            }
+            });
         }
 
         // 3. Central Lake
@@ -419,9 +401,9 @@ window.plateEdgeWet = function (side) {
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72';
             let bunkerColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#e0d8a4';
-            drawCanvasFeature(cx, cy, outerR, outerR, waterColor);
-            drawCanvasFeature(cx, cy, innerR * 1.15, innerR * 1.15, bunkerColor);
-            drawCanvasFeature(cx, cy, innerR, innerR, greenColor);
+            window.Ground.ellipse(cx, -cy, outerR, outerR, 'WATER', waterColor);
+            window.Ground.ellipse(cx, -cy, innerR * 1.15, innerR * 1.15, 'SAND', bunkerColor);
+            window.Ground.ellipse(cx, -cy, innerR, innerR, 'GREEN', greenColor);
         }
 
         // 5. Winding Creek
@@ -441,21 +423,9 @@ window.plateEdgeWet = function (side) {
                 return Math.abs(wx - riverFunc(wy)) < riverW * 0.85;
             }, -0.5);
 
-            if (window.pCtx) {
-                let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-                pCtx.strokeStyle = waterColor;
-                pCtx.lineWidth = (riverW * 1.7 / half) * 2048;
-                pCtx.lineCap = 'round';
-                pCtx.beginPath();
-                for (let y = -half; y <= half; y += 10) {
-                    let rx = riverFunc(y);
-                    let cx = 2048 + (rx / half) * 2048;
-                    let cy = 2048 - (y / half) * 2048;
-                    if (y === -half) pCtx.moveTo(cx, cy);
-                    else pCtx.lineTo(cx, cy);
-                }
-                pCtx.stroke();
-            }
+            let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8', river = [];
+            for (let y = -half; y <= half; y += 10) river.push({ x: riverFunc(y), z: -y });
+            window.Ground.line(river, riverW * 1.7, 'WATER', waterColor);
         }
 
         // 6. Highland Cliff
@@ -519,11 +489,8 @@ window.plateEdgeWet = function (side) {
                 return wx > (cliffEdge + 12);
             }, -0.5);
 
-            if (window.pCtx) {
-                let oceanColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#1e3a5f';
-                pCtx.fillStyle = oceanColor;
-                pCtx.fillRect(2048 + ((dropX + 15) / half) * 2048, 0, 2048, 4096);
-            }
+            let oceanColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#1e3a5f', shore = dropX + 15;
+            window.Ground.fill([{ x: shore, z: -half }, { x: half, z: -half }, { x: half, z: half }, { x: shore, z: half }], 'WATER', oceanColor);
         }
 
         // 10. Twin Lakes
@@ -546,7 +513,7 @@ window.plateEdgeWet = function (side) {
                 }
                 pos.setZ(i, z);
             }
-            drawCanvasFeature(gx, gy, pr * 0.7, pr * 0.7, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
+            window.Ground.ellipse(gx, -gy, pr * 0.7, pr * 0.7, 'GREEN', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#8acf72');
         }
 
         // 12. Stadium Bowl Fairway
@@ -569,27 +536,17 @@ window.plateEdgeWet = function (side) {
         else if (template === 'peninsula') {
             for (let i = 0; i < pos.count; i++) {
                 let x = pos.getX(i), y = pos.getY(i);
-                let z = 0;
-                if (y > 10) {
-                    let isPeninsula = (Math.abs(x) < 32 && y < 130);
-                    if (!isPeninsula) {
-                        let dFromPeninsula = Math.abs(x) - 32;
-                        let frac = Math.min(1.0, Math.max(0, dFromPeninsula) / 25);
-                        z = -4.0 * frac;
-                    } else {
-                        z = 0.5;
-                    }
-                }
-                pos.setZ(i, z);
+                // out from land: the plate up to y = 10, and the point, 64 m wide and out to y = 130, with water round its tip
+                let d = Math.min(y - 10, Math.max(Math.abs(x) - 32, y - 130));
+                pos.setZ(i, d > 0 ? -4.0 * Math.min(1.0, d / 25) : (y > 10 ? 0.5 : 0));
             }
             addWaterBody((wx, wy) => {
-                let isPeninsula = (Math.abs(wx) < 36 && wy < 134);
-                return wy > 15 && !isPeninsula;
+                return wy > 10 && !(Math.abs(wx) < 32 && wy < 130);
             }, -0.5);
 
             let waterColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            drawCanvasFeature(0, 150, 260, 140, waterColor);
-            drawCanvasFeature(0, 70, 34, 65, (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
+            window.Ground.ellipse(0, -150, 260, 140, 'WATER', waterColor);
+            window.Ground.ellipse(0, -70, 34, 65, 'FAIRWAY', (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.fairwayColor) || '#79b84f');
         }
 
         // 14. Ridge Spine Runner
@@ -629,7 +586,7 @@ window.plateEdgeWet = function (side) {
         // 16. Desert Oasis
         else if (template === 'oasis') {
             let greenColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.greenColor) || '#4ade80';
-            drawCanvasFeature(0, 30, 95, 75, greenColor);
+            window.Ground.ellipse(0, -30, 95, 75, 'GREEN', greenColor);
             createOvalWater(0, 30, 75, 55, -3.8, -0.5);
         }
 
@@ -702,20 +659,9 @@ window.plateEdgeWet = function (side) {
                     pos.setZ(i, dip);
                 }
             }
-            if (window.pCtx) {
-                let sandColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#fde047';
-                pCtx.strokeStyle = sandColor;
-                pCtx.lineWidth = (w * 1.8 / half) * 2048;
-                pCtx.lineCap = 'round';
-                pCtx.beginPath();
-                for (let y = -half; y <= half; y += 15) {
-                    let cx = 2048 + (arroyoX(y) / half) * 2048;
-                    let cy = 2048 - (y / half) * 2048;
-                    if (y === -half) pCtx.moveTo(cx, cy);
-                    else pCtx.lineTo(cx, cy);
-                }
-                pCtx.stroke();
-            }
+            let sandColor = (window.CURRENT_BIOME_CONFIG && window.CURRENT_BIOME_CONFIG.bunkerColor) || '#fde047', bed = [];
+            for (let y = -half; y <= half; y += 15) bed.push({ x: arroyoX(y), z: -y });
+            window.Ground.line(bed, w * 1.8, 'SAND', sandColor);
         }
 
         // 22. Twin Butte Gateway
@@ -770,12 +716,7 @@ window.plateEdgeWet = function (side) {
 
         // 25. Salt Flats
         else if (template === 'salt_flats') {
-            if (window.pCtx) {
-                pCtx.fillStyle = '#f8fafc';
-                pCtx.beginPath();
-                pCtx.ellipse(2048, 2048, 1400, 1100, 0, 0, Math.PI * 2);
-                pCtx.fill();
-            }
+            window.Ground.ellipse(0, 0, 1400 / 2048 * half, 1100 / 2048 * half, '#f8fafc', '#f8fafc');   // the salt: what its colour is nearest
         }
 
         // 26. Horseshoe Canyon
@@ -857,6 +798,8 @@ window.plateEdgeWet = function (side) {
         if (typeof window.rebuildWaterMask === 'function') window.rebuildWaterMask();
 
         // 5. Update ground textures
+        window._paintedWaterOnly = false;
+        if (window.dryPaintedWater) window.dryPaintedWater(true);   // the plate paints a little past its water: that is the shore
         if (window.mapTex) window.mapTex.needsUpdate = true;
         if (window.waterTex) window.waterTex.needsUpdate = true;
         if (window.pCtx) window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -928,6 +871,12 @@ window.plateEdgeWet = function (side) {
                 }, 500);
             }
             
+            // how the grass is kept (grass-character.js): the one picked on the new-course page, else natural. The ready practice range keeps its own look
+            if (window._terrainShells && window._terrainShells.setCourseLook && window.GrassCharacter) {
+                window.GrassCharacter.set(practice ? null : window.GrassCharacter.clean({ kind: params.get('grass') }) || { kind: 'natural' });
+                window._grassAsSaved = false;
+                if (window.syncGrassExtraUI) window.syncGrassExtraUI();
+            }
             let own = null;   // a plate from Admin: the season and the surroundings it was built in
             if (typeof window.applyStarterTemplate === 'function') {
                 own = await window.applyStarterTemplate(template, biome);
@@ -1309,12 +1258,10 @@ window.plateEdgeWet = function (side) {
                             window.ENABLE_ORGANIC_NOISE = !!td.enableOrganicNoise;
                             let hdCb = document.getElementById('hd-checkbox');
                             if (hdCb) hdCb.checked = window.ENABLE_ORGANIC_NOISE;
-                            window.lastRecolorHadNoise = window.ENABLE_ORGANIC_NOISE;
                         } else {
                             window.ENABLE_ORGANIC_NOISE = false;
                             let hdCb = document.getElementById('hd-checkbox');
                             if (hdCb) hdCb.checked = false;
-                            window.lastRecolorHadNoise = false;
                         }
                         
                         // Uppdatera sky och vatten
@@ -1375,6 +1322,7 @@ window.plateEdgeWet = function (side) {
                     let look = arr.theme_data && arr.theme_data.grass;
                     if (!look && window.TerrainShellManager && window.TerrainShellManager.legacyLook) look = window.TerrainShellManager.legacyLook();
                     window._terrainShells.setCourseLook(look || null);
+                    window._grassAsSaved = !!window.GrassCharacter && !window.GrassCharacter.get();   // from before the choice: the panel offers the way back
                     if (window.syncGrassExtraUI) window.syncGrassExtraUI();
                 }
 
@@ -1500,6 +1448,7 @@ window.plateEdgeWet = function (side) {
                 if (isCloud && arr.terrain_heightmap) {
                     let mapData = (typeof arr.terrain_heightmap === 'string') ? JSON.parse(arr.terrain_heightmap) : arr.terrain_heightmap;
                     if (window.HeightmapCodec) mapData = window.HeightmapCodec.decodeMap(mapData);   // compact layers (heightmap-codec.js)
+                    const surface = mapData && mapData.surface;   // what the ground is, saved with the picture of it (surface-map.js)
                     let pos = planeGeo.attributes.position;
                     // RESET water data to -99 BEFORE loading — prevents ghost water in bunkers
                     if (window.waterData) {
@@ -1528,7 +1477,10 @@ window.plateEdgeWet = function (side) {
                         for(let i=0; i<vertCount && i<heightData.length; i++) pos.setZ(i, heightData[i]);
 
                     }
+                    window._paintedWaterOnly = WaterCore.paintedOnly(mapData);   // from before the water had heights: what is painted as water is all there is
                     if(waterArr && window.waterData) {
+                        // saved on another grid (400 segments before 600): the ground was fitted to today's grid, the water was not, and was gone
+                        waterArr = WaterCore.resample(waterArr, Math.round(Math.sqrt(waterArr.length) - 1), TERRAIN_SEGS);
                         for(let i=0; i<waterArr.length && i<window.waterData.length; i++) {
                             window.waterData[i] = waterArr[i];
                             window.waterBaseZ[i] = waterArr[i];
@@ -1570,10 +1522,11 @@ window.plateEdgeWet = function (side) {
                     if(arr.terrain_biomemap) {
                         let img = new Image();
                         img.onload = () => {
-                            pCtx.drawImage(img, 0, 0);
+                            window.Ground.loaded(img, surface);
                             if(typeof mapTex !== 'undefined') mapTex.needsUpdate = true;
                             // the builder's old mountain paint becomes rough (the ground paints its own rock now: terrain-auto-paint.js)
-                            if (window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.SurfaceMap.isWaiting() && window.terrainAutoPaint && window.terrainAutoPaint.convertOldMountains) window.terrainAutoPaint.convertOldMountains();
+                            if (window.dryPaintedWater) window.dryPaintedWater(true);   // painted water beside the water: the shore
                             // Fix loading race condition: update biome data and rebuild rough mask once loaded
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();

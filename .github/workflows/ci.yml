@@ -126,6 +126,8 @@ jobs:
             command: node tests/smoke/blueprint-plan-smoke.js
           - name: pond
             command: node tests/smoke/hole-pond-smoke.js
+          - name: water
+            command: node tests/smoke/water-smoke.js
           - name: look
             command: node tests/smoke/hole-preview-smoke.js
           - name: view
@@ -143,6 +145,8 @@ jobs:
             command: KEEP_PART=3 node tests/smoke/builder-keep-smoke.js
           - name: keep-4
             command: KEEP_PART=4 node tests/smoke/builder-keep-smoke.js
+          - name: surface
+            command: node tests/smoke/surface-map-smoke.js
           - name: osm
             command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e

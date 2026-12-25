@@ -24,21 +24,21 @@ function glslFor(search) {
     console: console, performance: { now: function () { return 0; } }, Image: function () {}, fetch: function () { return new Promise(function () {}); },
     setTimeout: setTimeout, clearTimeout: clearTimeout };
   vm.runInNewContext(shells, ctx);
-  return flat(win.GRASS_PATCH_GLSL || '');
+  return flat((win.GRASS_PATCH_GLSL || '') + (win.GRASS_SEAM_GLSL || ''));
 }
 const std = glslFor(''), ag = glslFor('?roughPaint=ag');
 
 check('the patch GLSL is made, with its own noise (the card fragment shader has no gdNoise)', std.includes('floatgpNoise(vec2p)') && !std.includes('gdNoise'));
 check('the fescue tone and the seam are in the GLSL, the same with or without roughPaint=ag', std.includes('vec3fescueField(') && std.includes('vec3grassSeam(') && ag === std);
-check('the seam is not looked for beyond 22 m (8 reads of the ground map)', std.includes('if(dist>=22.0)returntc;'));
+check('the seam is not looked for beyond 22 m (8 reads of the surfaces)', std.includes('if(dist>=22.0)returntc;'));
 check('the fescue has no tussock layer of its own (LINKS FESCUE in arcade.html sets how dry each tussock is)',
   (function () { const f = std.slice(std.indexOf('vec3fescueField('), std.indexOf('vec3grassSeam(')); return f.length > 0 && !/gpNoise\(p\*0\.85/.test(f); })());
 
 const pg = flat(page), sh = flat(shells);
 check('the ground shader includes the patch GLSL (once)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 1);
 check('the ground: the fescue toned and the seam drawn, not on the map or the moon',
-  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp);tc=grassSeam(tc,map,vUv,gp,'));
-check('the painted rough\'s dry and lush patches in the rough and deep rough are as before', pg.includes('rDry*rAmt*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*(1.0-uMoonGround)'));
+  pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp);tc=grassSeam(tc,vUv,gp,gType==1.0,'));
+check('the painted rough\'s dry and lush patches in the rough and deep rough are as before (as much of them as the grass character leaves: all, when a course has none)', pg.includes('rDry*rAmt*uGrassCh.w*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*uGrassCh.w*(1.0-uMoonGround)') && require('../grass-character.js').amounts(null).patches === 1);
 check('the tufts: the fescue toned at its root by world position, as its ground',
   sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz);'));
 

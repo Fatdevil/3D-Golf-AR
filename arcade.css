@@ -1121,6 +1121,17 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   }
   .env-backdrop-btn:hover { border-color: #38bdf8; }
   .env-backdrop-btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+  /* the chosen surface's shades (surface-tones.js) */
+  #paint-tool-panel .sp-tones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 0 6px; }
+  #paint-tool-panel .sp-tones-label { grid-column: 1 / -1; color: #94a3b8; font-size: 10px; font-weight: 700; text-align: left; }
+  #paint-tool-panel .sp-tone {
+      display: flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 5px; cursor: pointer;
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 5px; font-size: 10px; font-weight: 600;
+  }
+  #paint-tool-panel .sp-tone i { width: 14px; height: 14px; flex-shrink: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+  #paint-tool-panel .sp-tone:hover { border-color: #64748b; }
+  #paint-tool-panel .sp-tone[aria-pressed="true"] { border-color: #fff; color: #fff; background: #334155; }
+  #paint-tool-panel .sp-tone:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
   /* water is not a paint: a link to the Vatten tool sits under the surfaces */
   #paint-tool-panel .sp-water-link {
       display: block; width: 100%; margin: 0 0 6px; padding: 6px 8px; text-align: left;

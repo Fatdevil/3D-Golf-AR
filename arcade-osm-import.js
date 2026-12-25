@@ -98,17 +98,9 @@
                 }
             }
         }
-        const ctx = root.pCtx;
-        if (ctx) {
-            const half = (root.TERRAIN_SIZE || 600) / 2, k = 2048 / half;
-            ctx.save();
-            ctx.fillStyle = (root.CURRENT_BIOME_CONFIG && root.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
-            polys.forEach(function (poly) {
-                ctx.beginPath();
-                poly.forEach(function (p, j) { const cx = 2048 + p.x * k, cy = 2048 + p.z * k; if (j) ctx.lineTo(cx, cy); else ctx.moveTo(cx, cy); });
-                ctx.closePath(); ctx.fill();
-            });
-            ctx.restore();
+        if (root.pCtx) {
+            const water = (root.CURRENT_BIOME_CONFIG && root.CURRENT_BIOME_CONFIG.waterColor) || '#38bdf8';
+            polys.forEach(function (poly) { root.Ground.fill(poly, 'WATER', water); });
         }
         pos.needsUpdate = true;
         geo.computeVertexNormals();
@@ -116,9 +108,10 @@
         if (polys.length && root.setWaterType) root.setWaterType('LAKE');
         if (root.syncWaterVisual) root.syncWaterVisual();
         if (typeof root.rebuildWaterMask === 'function') root.rebuildWaterMask();
+        if (root.dryPaintedWater) root.dryPaintedWater(true);   // the outline is painted whole, the water ends where the ground rises out of it
         if (root.mapTex) root.mapTex.needsUpdate = true;
         if (root.waterTex) root.waterTex.needsUpdate = true;
-        if (ctx) root.terrainBiomeData = ctx.getImageData(0, 0, 4096, 4096).data;
+        if (root.pCtx) root.terrainBiomeData = root.pCtx.getImageData(0, 0, 4096, 4096).data;
         return wet;
     }
 
@@ -162,15 +155,15 @@
     // A links course's fescue (course.links, from its corrections: { fescue: true, band: m, share: 0-1 }): the plate's rough, more than `band` m
     // (3-6 m, a soft noisy edge) from every fairway, green, tee, bunker and water, is painted the links fescue (linksColor: its own
     // surface, lie and look, arcade-surface.js FESCUE); and the map's heath, scrub and grassland on the plate (LandCover dune) is
-    // fescue up to 1.5 m from the play. Only the rough's own colour is painted over: the semi-rough, the paths and the rest keep theirs.
+    // fescue up to 1.5 m from the play. Only the rough is painted over: the semi-rough, the paths and the rest keep theirs.
     function paintLinksFescue(plate, links) {
-        const ctx = root.pCtx, cfg = root.CURRENT_BIOME_CONFIG || {};
-        if (!ctx || !links || !links.fescue) return 0;
+        const cfg = root.CURRENT_BIOME_CONFIG || {};
+        if (!root.pCtx || !links || !links.fescue) return 0;
         const W = 4096, half = (root.TERRAIN_SIZE || 600) / 2, k = 2048 / half;
         const band = Math.max(1, Math.min(15, +links.band || 4));
         const patch = Math.max(0.1, Math.min(1, links.share != null ? +links.share : 0.6));   // how much of the rough is fescue
         const hex = function (h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(h || fb) || /^#?([0-9a-f]{6})$/i.exec(fb); const v = parseInt(m[1], 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
-        const rough = hex(cfg.roughColor, '#4c7d32'), links3 = hex(cfg.linksColor, '#a8984e');
+        const links3 = hex(cfg.linksColor, '#a8984e');
         // the play's mask: its shapes, and a ring round each as wide as the band (stroked twice: the inner band and the outer)
         const sc = sceneryOf(plate), rings = [];
         const ringOf = function (v) { return Array.isArray(v) ? v : (v && v.ring) || null; };
@@ -193,7 +186,8 @@
         // four masks, dithered by a fine clump noise below), never a straight line between green and gold
         const W0 = band * 0.7, RAMP = 5;
         const ramp = [mask(W0), mask(W0 + RAMP / 3), mask(W0 + RAMP * 2 / 3), mask(W0 + RAMP)], close = mask(1.5);
-        const img = ctx.getImageData(0, 0, W, W), d = img.data;
+        const img = root.pCtx.getImageData(0, 0, W, W), d = img.data, codes = new Uint8Array(W * W), fescue = root.SurfaceMap.encode('FESCUE');
+        const was = root.SurfaceMap.ensure(), ROUGH = root.SurfaceMap.CODE.ROUGH, DEEP = root.SurfaceMap.CODE['DEEP ROUGH'];
         const LC = root.LandCover;
         const hash = function (x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
         const noise = function (x, z, cell) {
@@ -208,8 +202,8 @@
             const z = (py - 2048) / k, my = (py >> 2) * 1024;
             for (let px = 0; px < W; px++) {
                 const i = (py * W + px) * 4;
-                const dr = d[i] - rough[0], dg = d[i + 1] - rough[1], db = d[i + 2] - rough[2];
-                if (dr * dr + dg * dg + db * db > 2600) continue;   // the rough's own colour only
+                const type = was[i >> 2] & 31;
+                if (type !== ROUGH && type !== DEEP) continue;   // the rough only
                 const mi = (my + (px >> 2)) * 4;
                 if (close[mi] || ramp[0][mi]) continue;
                 const x = (px - 2048) / k;
@@ -229,10 +223,11 @@
                 const p = drift * near;
                 if (p < 1 && clump > p) continue;
                 d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2];
+                codes[i >> 2] = fescue;
                 n++;
             }
         }
-        ctx.putImageData(img, 0, 0);
+        root.Ground.putEdited(img, 0, 0, codes);
         root.terrainBiomeData = d;
         if (root.mapTex) root.mapTex.needsUpdate = true;
         if (typeof root.rebuildRoughMask === 'function') root.rebuildRoughMask();
