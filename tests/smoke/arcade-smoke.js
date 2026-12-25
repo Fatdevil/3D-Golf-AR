@@ -110,6 +110,8 @@ function serve() {
   page.on('pageerror', function (e) { errors.push(e.message.slice(0, 120)); });
   page.on('response', function (r) { const u = new URL(r.url()); if (u.origin === base && r.status() >= 400 && !u.pathname.startsWith('/api/')) missing.push(r.status() + ' ' + u.pathname); });
   await page.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'load', timeout: 60000 });
+  // the course in place first: on a slow CI machine it took more than the seven seconds, and what it puts on window read as lost (PR #328)
+  await page.waitForFunction(function () { return window._levelLoadedAt; }, null, { timeout: 180000, polling: 300 }).catch(function () { /* the check of the window keys says so */ });
   await page.waitForTimeout(7000);
 
   // keys the browser itself puts on window: taken from a blank page so the baseline holds only what arcade.html adds
@@ -1914,12 +1916,20 @@ function serve() {
       out.styleDefault = sh.roughStyle === 'sward' && window.roughSwardUniform.value === 1;
       sh._clearCards();
       const nS = build();
-      let lipN = 0, innerN = 0, maxH = 0; const roughCells = new Set();
+      let lipN = 0, innerN = 0, maxH = 0, strayN = 0, strayH = 0, deepLow = [0, 0], deepIn = [0, 0]; const roughCells = new Set();
       for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, b = g.attributes.iBase.array, pr = g.attributes.iParam.array;
-        for (let i = 0; i < c.count; i++) if (k[i] === 0) { const x = b[i * 3]; if (x < 1.8) lipN++; else if (x > 2.5 && x < 8.5) innerN++; roughCells.add(pr[i * 4 + 2]); maxH = Math.max(maxH, pr[i * 4]); } }
+        for (let i = 0; i < c.count; i++) {
+          const x = b[i * 3], h = pr[i * 4];
+          // the deep rough rises from its border (x = 10): its tufts there against those in the middle of its band (the far border, x = 20, is short grass)
+          if (k[i] === 1) { const q = x < 11 ? deepLow : x > 14 && x < 16 ? deepIn : null; if (q) { q[0] += h; q[1]++; } }
+          if (k[i] !== 0) continue;
+          if (pr[i * 4 + 2] === 1) { strayN++; strayH = Math.max(strayH, h); if (x < 8) strayN = NaN; continue; }   // the deep rough's tufts that stray into the rough's last metres
+          if (x < 1.8) lipN++; else if (x > 2.5 && x < 8.5) innerN++;
+          roughCells.add(pr[i * 4 + 2]); maxH = Math.max(maxH, h);
+        } }
       // per metre of the band's width: the row along the fairway (0-1.8 m) against the patches inside (2.5-8.5 m, away from both edges)
       out.shadowOn = !!sh._cardMat && sh._cardMat.uniforms.uShadowOn.value === 1 && sh._cardMat.uniforms.uShadowMap.value === window.G.dirLight.shadow.map.texture;   // the tufts take the trees' shadows
-      out.sward = { level: sh.cardLevel(), forced: localStorage.getItem('golf_rough_force'), n: nS, lipN: lipN, innerN: innerN, ratio: lipN ? +((innerN / 6) / (lipN / 1.8)).toFixed(2) : null, cells: Array.from(roughCells).sort().join(), maxH: +maxH.toFixed(3), ballLow: !!sh._cardMat && !!sh._cardMat.uniforms.uBallT && /uBallT\.z > 0\.5\) h \*= mix\(0\.7/.test(sh._cardMat.vertexShader) };
+      out.sward = { level: sh.cardLevel(), forced: localStorage.getItem('golf_rough_force'), n: nS, lipN: lipN, innerN: innerN, ratio: lipN ? +((innerN / 6) / (lipN / 1.8)).toFixed(2) : null, cells: Array.from(roughCells).sort().join(), maxH: +maxH.toFixed(3), strayN: strayN, strayH: +strayH.toFixed(3), deepRise: deepIn[1] && deepLow[1] ? +(deepLow[0] / deepLow[1] / (deepIn[0] / deepIn[1])).toFixed(2) : null, ballLow: !!sh._cardMat && !!sh._cardMat.uniforms.uBallT && /uBallT\.z > 0\.5\) h \*= mix\(0\.7/.test(sh._cardMat.vertexShader) };
       // the old style for the per-class checks below
       sh.setRoughStyle('tufts', false);
       out.styleTufts = window.roughSwardUniform.value === 0;
@@ -1984,7 +1994,7 @@ function serve() {
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge and in the patches below Ultra (at most 0.25 m); at Ultra a thin fill and the rough tuft in the patches (at most 0.34 m); held at 70 % within about 1.5 m of the ball, so the shot camera sees it; a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ((ROUGH_FORCE ? ROUGH_FORCE === 'classic' : ct.sward.level !== 'ULTRA') ? ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 : ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34) && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
+    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge, the rough tuft in the patches inside (at most 0.34 m), at Ultra a thin fill between them; the deep rough rises from its border (its first metre under 80 % of its middle) and strays, low, into the rough\'s last metres; held at 70 % within about 1.5 m of the ball, so the shot camera sees it; a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ((ROUGH_FORCE ? ROUGH_FORCE === 'classic' : ct.sward.level !== 'ULTRA') ? ct.sward.ratio < 0.5 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34 : ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34) && ct.sward.strayN > 5 && ct.sward.strayH <= 0.4 && ct.sward.deepRise > 0.5 && ct.sward.deepRise < 0.8 && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
     checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once; at the low and medium levels the densest class drawn at most 200 % (others in proportion)', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.capped && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows

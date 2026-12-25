@@ -727,12 +727,31 @@
             SIDES.filter(free).forEach(function (k) { if (sides && sides[k]) now[k] = sides[k]; });
             takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0 && free(sideOf(o)); }));
             const placed = putRanges(now, ready);
-            if (placed.length && typeof root.addTreesToHistory === 'function') root.addTreesToHistory(placed);
-            refreshFog();
-            if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
-            if (B) refresh();
-            tellMap('start', was);
+            settle(placed, was);
             if (done) done(placed);
+            lateRanges(now, ready, 4);
+        });
+    }
+    function settle(placed, was) {
+        if (placed.length && typeof root.addTreesToHistory === 'function') root.addTreesToHistory(placed);
+        refreshFog();
+        if (placed.length && typeof root.saveLevel === 'function') root.saveLevel(false, true);
+        if (B) refresh();
+        tellMap('start', was);
+    }
+    // The mountains whose models took more than the minute (a slow connection): they come when they are here, on a side that still has none and
+    // was not touched by hand meanwhile, for `tries` minutes more. Another surrounding, or the course being cleared, drops them (jobs)
+    function lateRanges(sides, ready, tries) {
+        const left = {};
+        SIDES.forEach(function (k) { if (sides[k] && reg(sides[k]) && !ready[sides[k]] && !byHand[k]) left[k] = sides[k]; });
+        const types = SIDES.map(function (k) { return left[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
+        if (!types.length || tries <= 0) return;
+        whenLoaded('set', types, function (here) {
+            const was = viewSig(), now = {};
+            SIDES.forEach(function (k) { if (left[k] && !byHand[k] && !rangesOn(k).length) now[k] = left[k]; });
+            const placed = putRanges(now, here);
+            if (placed.length) settle(placed, was);
+            lateRanges(now, here, tries - 1);
         });
     }
     // A ready-made surrounding (surround-presets.js) on the course: the four sides, what grows there and the mountains, in place of the ones

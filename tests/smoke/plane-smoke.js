@@ -129,7 +129,7 @@ function serve() {
             if (window.isBallFlying() && i) Object.keys(i.toys).forEach(function (k) {
               if (i.toys[k].state !== 'whole' && !seen.broke) { seen.broke = k; seen.ball = b.distanceTo(i.toys[k].at); }
             });
-            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 240000) return;   // (half a minute here, several times that on a loaded machine)
+            if ((window.isBallFlying() || playState !== 'ROUND_IDLE') && Date.now() - t0 < 600000) return;   // (half a minute here; on a slow CI machine one shot took more than four, PR #328)
             clearInterval(iv);
             const s = P.state(), p = s.players[was % 2], n = P.info();
             res({ taken: s.taken, shot: p.shots[p.shots.length - 1], points: p.points, air: s.air.near, road: s.road.near, seen: seen, whole: Object.keys(n.toys).map(function (k) { return n.toys[k].state; }).join(), aimed: n.aimed, wrecks: n.wrecks, word: w, booked: window.RangeSession.shots().length - sess });

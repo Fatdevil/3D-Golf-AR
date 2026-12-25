@@ -21,11 +21,12 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
 check('terrain and cards share the same world-space field', html.includes('${window.PAINTED_FIELD_GLSL}') &&
   html.includes('float pStep = paintedField(gp)') && vert.includes('${PAINTED_FIELD_GLSL}') && vert.includes('paintedField(iBase.xz)'));
 check('only ordinary rough cards get soft tips', vert.includes('vSoft = iClass < 0.5 ? (collar ? 2.0 : 1.0) : 0.0;') &&
-  frag.includes('mix(0.75, 0.15, soft)') && frag.includes('mix(0.96, 1.12, a.r)'));
+  frag.includes('mix(0.75, 0.15, soft)') && frag.includes('mix(mix(0.96, 0.90, vMeadow.z), mix(1.12, 1.26, vMeadow.z), a.r), soft)') &&
+  vert.includes('if (iClass > -0.5 && iClass < 0.5 && !collar) vMeadow.z = smoothstep(0.21, 0.31, iParam.x);'));   // (the tall ones inside the rough read more; the row at its edge does not)
 check('only ordinary rough in play gets quieter marks', html.includes('float markStrength = gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5') &&
   html.includes('st * markStrength - 0.03') && html.includes('0.07 * markStrength + 0.015'));
 check('ordinary painted rough fades into the rendered ground without cutting holes in the canvas',
-  frag.includes('mix(1.0, smoothstep(0.0, 0.72, vT), soft)') && frag.includes(', coverage);') &&
+  frag.includes('mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft)') && frag.includes(', coverage);') &&
   s.includes('blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor'));
 // the comparisons A-H are gone (2026-12): one look, no ?roughPaint= and no flag left over
 check('no rough comparison modes left', !/roughPaint\s*[=!]==|get\('roughPaint'\)|softCards|softGround|fullerGrass|ballTurf|strongTurf|turfPatch|uTurfC|patchTall|TURF_TALL/.test(s + html) &&

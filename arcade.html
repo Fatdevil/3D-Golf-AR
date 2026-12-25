@@ -47,7 +47,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=1"></script>
-<script src="terrain-shells.js?v=102"></script>
+<script src="terrain-shells.js?v=103"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -6695,13 +6695,16 @@
         float tRel = dot(normalize(vTerrN), tSunW) - tSunW.y;
         float tRl = clamp(tRel * 6.5, -0.25, 0.14);   // less light than shade: a slope toward the sun must not glow
         // the painted sand (PAINTED SAND): its bowl in flat steps, a lit band, a mid shade and a deep cool shade, not a soft smudge
-        float tRs = smoothstep(0.03, 0.06, tRl) * 0.1 - smoothstep(-0.03, -0.06, tRl) * 0.1 - smoothstep(-0.13, -0.16, tRl) * 0.1;
-        tRl = mix(tRl, tRs, gSandLook);
+        // (soft brushed steps: the ground's normals turn at each metre of its mesh, and a hard step drew that as teeth)
+        if (gSandLook > 0.0) {
+            float tRb = tRl + (gdNoise(vTerrW.xz * 1.7) + gdNoise(vTerrW.xz * 0.6 + 9.0) - 1.0) * 0.035;
+            tRl = smoothstep(0.0, 0.09, tRb) * 0.09 - smoothstep(0.01, -0.11, tRb) * 0.11 - smoothstep(-0.08, -0.24, tRb) * 0.08;
+        }
         // the mountains' rock (THE MOUNTAINS): its faces in three flat steps, a lit face, a mid face and a deep shade, as on the painted ranges
         float tRr = smoothstep(0.02, 0.05, tRl) * 0.12 - smoothstep(-0.02, -0.05, tRl) * 0.08 - smoothstep(-0.15, -0.18, tRl) * 0.07;
         tRl = mix(tRl, tRr, gRockLook);
         gl_FragColor.rgb *= 1.0 + tRl;
-        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.05), gSandLook * smoothstep(-0.02, -0.08, tRl));
+        gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.97, 1.05), vec3(1.0, 0.975, 0.97), gSandWarm), gSandLook * smoothstep(-0.02, -0.08, tRl));
     }
     #endif
     #include <tonemapping_fragment>`;
@@ -6894,6 +6897,7 @@
             float gMapEdge = 0.0;    // the minimap's outline round the fairway and the green (MAP MODE)
             vec2 gGrassEdge = vec2(0.0);
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
+            float gSandWarm = 0.0;   // a warm sand's shade is warm, a grey or white one's blue
             float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
             float gWaveOn = 0.0;     // WIND WAVES below: rough, deep rough and fescue 1, semi-rough 0.6, cut grass and sand 0
             #ifdef USE_MAP
@@ -6950,6 +6954,22 @@
                             vec4 far = surfOf(BK_TEX(uSurfMap, vUv - q, 0.0));
                             if (surfType(far) == 7.0) { sType = 7.0; gK = far; }
                             break;
+                        }
+                    }
+                    // THE LONG GRASS'S BORDER: rough, deep rough and fescue meet in a ragged line, not a cut one: the ground there takes the
+                    // surface and the colour from a spot up to 0.6 m off (never across mown grass, sand or water). Round the ball it is the true
+                    // line. gTall: how much tall grass lies round here (about 5 m), for the rough's tone. Only the look: the lie is the number.
+                    float gTall = 0.0;
+                    if (uToonWorld > 0.5 && uMapMode < 0.5 && uMoonGround < 0.5 && (sType == 0.0 || sType == 1.0 || sType == 6.0)) {
+                        vec4 lgFar = surfOf(BK_TEX(uSurfMap, vUv, max(bkL, 4.0)));
+                        gTall = surfMix(lgFar, vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0));
+                        if (bkPx < 0.4 && lgFar.x < 0.15 && gK.x < 0.01 && (gTall > 0.01 || sType != 0.0) && (gTall < 0.99 || lgFar.y > 0.01 && lgFar.y < 0.99)) {
+                            float lgA = 0.6 * (1.0 - smoothstep(0.2, 0.4, bkPx)) * (1.0 - smoothstep(0.02, 0.15, lgFar.x)) * (uBallC.w > 0.0 ? smoothstep(0.8, 2.5, length(gp - uBallC.xy)) : 1.0);
+                            vec2 lgW = vec2(gdNoise(gp * 0.9 + 3.0) * 0.6 + gdNoise(gp * 2.7 + 13.0) * 0.4, gdNoise(gp * 0.9 + 37.0) * 0.6 + gdNoise(gp * 2.7 + 53.0) * 0.4) - 0.5;
+                            vec2 lgQ = vUv + lgW * (2.0 * lgA / 600.0);
+                            vec4 lgK = surfOf(BK_TEX(uSurfMap, lgQ, bkL));
+                            float lgT = surfType(lgK);
+                            if (lgK.x < 0.01 && (lgT == 0.0 || lgT == 1.0 || lgT == 6.0)) { sType = lgT; gK = lgK; gc = BK_TEX(map, lgQ, bkL + 1.0).rgb; diffuseColor.rgb = gc; }
                         }
                     }
                     float gType = sType > 6.5 ? -1.0 : sType;   // fairway, tee and green have no marks of their own
@@ -7073,6 +7093,9 @@
                         tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * markStrength * sFade * rAmt * (1.0 - uMoonGround);
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
+                    // the rough darkens toward the deep rough and the deep rough is lighter at its border: one slope of tone, as their heights
+                    if (gType == 0.0) tc *= mix(vec3(1.0), vec3(0.92, 0.94, 0.94), smoothstep(0.05, 0.55, gTall));
+                    else if (gType == 1.0 && uToonWorld > 0.5) tc *= mix(vec3(1.0), vec3(1.06, 1.06, 1.05), (1.0 - smoothstep(0.45, 0.95, gTall)) * (1.0 - uMapMode) * (1.0 - uMoonGround));
                     float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                     tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * mix(mix(1.15, 0.95, gFair), 1.0, gSand));
                     // Grade grass only after surface detection. Leave the map, sand and dry links intact.
@@ -7110,10 +7133,12 @@
                     //     flat steps, near the camera only (they fade out before they can shimmer); none on the moon
                     //   a fine grain of light and dark flecks close up
                     //   the bowl's relief in flat painted steps with a cool shade (gSandLook -> GROUND_RELIEF_GLSL)
+                    float sWarm = 0.0, gSandIn = 1.0;
                     if (gSand > 0.5) {
                         vec3 sc0 = uGdCols[4];
-                        float sWarm = clamp((sc0.r - sc0.b) * 4.0, 0.0, 1.0) * (1.0 - uMoonGround);
+                        sWarm = clamp((sc0.r - sc0.b) * 4.0, 0.0, 1.0) * (1.0 - uMoonGround);
                         gSandLook = 1.0;
+                        gSandWarm = sWarm;
                         vec3 sd = diffuseColor.rgb;
                         float sL = dot(sd, vec3(0.299, 0.587, 0.114));
                         sd = mix(sd, (vec3(sL) + (sd - vec3(sL)) * 0.86) * vec3(1.0, 0.985, 1.0) * 0.93, sWarm);
@@ -7122,6 +7147,9 @@
                         sq += (vec2(gdNoise(gp * 0.09 + 13.0), gdNoise(gp * 0.09 + 29.0)) - 0.5) * 3.0;
                         float sf = gdNoise(sq * 0.16) * 0.7 + gdNoise(sq * 0.45 + 5.0) * 0.3;
                         float sHi = smoothstep(0.58, 0.64, sf), sLo = smoothstep(0.40, 0.34, sf);
+                        // the floor: lighter where nothing but sand lies round it (about 5 m), the banks under the edge a little darker
+                        gSandIn = surfOf(BK_TEX(uSurfMap, vUv, max(bkL, 4.0))).x;
+                        sd *= mix(1.0, mix(0.95, 1.07, smoothstep(0.45, 0.95, gSandIn)), uToonWorld);
                         sd *= 1.0 + sHi * 0.03;
                         sd = mix(sd, sd * vec3(0.93, 0.945, 0.99), sLo * 0.6);
                         // the rake lines: a slowly bending coordinate across the rows (one direction per bunker area, warped by about 0.5 m)
@@ -7140,6 +7168,8 @@
                         sd *= 1.0 + (smoothstep(0.66, 0.7, sg) * 0.03 - smoothstep(0.34, 0.3, sg) * 0.035) * gF;
                         diffuseColor.rgb = sd;
                     }
+                    // the turf's rolled rim: the last 20 cm of grass before the sand catch the light
+                    else if (uToonWorld > 0.5 && uMapMode < 0.5 && bkE < 0.92) diffuseColor.rgb *= 1.0 + 0.13 * (1.0 - smoothstep(0.52, 0.90, bkE)) * (1.0 - uMoonGround);
                     // (its line: THE BUNKER'S CONTOUR above, bkE)
                     // THE BUNKER'S LIP (2026-12): a painted bunker reads as dug into the grass. Where the sand meets the grass, a narrow dark
                     // earth face (the cut, about 15-20 cm), and on the side where the sun stands behind the lip a cool shadow on the sand, as
@@ -7169,17 +7199,22 @@
                             float bkW = 0.3 + clamp(0.3 * bkSxz / max(bkSun.y, 0.2), 0.0, 0.75) * max(bkFace, 0.0);
                             float bkAA = max(pxm, 0.02);
                             float bkFar = 1.0 - smoothstep(0.35, 0.7, pxm);
-                            float bkCut = (1.0 - smoothstep(0.17 - bkAA, 0.17 + bkAA, bkDist)) * bkFar;
+                            // the turf hangs over the cut: blades of uneven length, 5-13 cm, evened out to their mean where a pixel is wider
+                            float bkBl = gdNoise(gp * 21.0 + 3.0) * 0.55 + gdNoise(gp * 47.0 + 7.0) * 0.45;
+                            float bkHang = mix(0.05 + 0.08 * smoothstep(0.3, 0.72, bkBl), 0.075, smoothstep(0.03, 0.08, pxm)) * (1.0 - uMoonGround);
+                            float bkCut = (1.0 - smoothstep(0.24 - max(bkAA, 0.05), 0.24 + bkAA, bkDist)) * bkFar;
                             float bkAo = (1.0 - smoothstep(0.3 - bkAA, 0.3 + bkAA, bkDist)) * bkFar;                   // under the lip all round
                             float bkSh = (1.0 - smoothstep(bkW - bkAA, bkW + bkAA, bkDist)) * bkFar * smoothstep(0.0, 0.3, bkFace);   // the sun's
-                            vec3 bkEarth = mix(vec3(0.5, 0.4, 0.31), vec3(0.64, 0.5, 0.37), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            vec3 bkEarth = mix(vec3(0.56, 0.50, 0.44), vec3(0.72, 0.63, 0.53), smoothstep(0.15, 0.6, -bkFace));   // lit face: warmer, lighter
+                            bkEarth = mix(bkEarth * 0.80, mix(bkEarth, vec3(0.88, 0.84, 0.78), 0.65), smoothstep(bkHang, 0.24, bkDist));   // dark under the turf, sandy at its foot
                             // the moon: grey regolith in the cut, not brown earth (its pale crater ice also reads as sand here: no orange ring round it)
                             bkEarth = mix(bkEarth, vec3(dot(bkEarth, vec3(0.299, 0.587, 0.114))) * vec3(0.92, 0.95, 1.0), uMoonGround);
-                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.88, 0.88, 0.96), bkAo * (1.0 - bkCut));
-                            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.76, 0.92), bkSh * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.88, 0.88, 0.96), vec3(0.91, 0.88, 0.85), sWarm), bkAo * (1.0 - bkCut));
+                            diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.74, 0.76, 0.92), vec3(0.80, 0.75, 0.73), sWarm), bkSh * (1.0 - bkCut));
                             diffuseColor.rgb = mix(diffuseColor.rgb, uGdCols[4] * bkEarth, bkCut);
-                            // one pixel of the grass into the cut, so the contour is not a staircase
-                            diffuseColor.rgb = mix((bkGrassCol + gPlanAt(bkK)) * vec3(0.88, 0.95, 1.0), diffuseColor.rgb, smoothstep(0.0, min(bkAA * 1.2, 0.05), bkDist));
+                            // the hanging blades: the grass beside the edge, darker toward their tips
+                            vec3 bkTurf = (bkGrassCol + gPlanAt(bkK)) * mix(vec3(0.88, 0.95, 1.0), vec3(0.66, 0.76, 0.78), smoothstep(0.0, 0.12, bkDist));
+                            diffuseColor.rgb = mix(bkTurf, diffuseColor.rgb, smoothstep(bkHang - min(bkAA * 0.6, 0.03), bkHang + min(bkAA * 0.6, 0.03), bkDist));
                             // THE OUTLINE (window.setInk, with the trees' and rocks'): a dark line where the sand meets the grass,
                             // about 7 cm wide close up and never thinner than a pixel and a bit, the sand's own colour much darkened
                             if (uInk > 0.5 && uToonWorld > 0.5) {
@@ -20123,7 +20158,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
 <script src="blueprint.js?v=48"></script>
-<script src="backdrop.js?v=25"></script>
+<script src="backdrop.js?v=26"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
 
