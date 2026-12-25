@@ -112,7 +112,7 @@
 
     // the name the hole builder's kept drawing had before it was one per hole and step
     Object.defineProperty(root, '_discardedSplineDraft', {
-        configurable: true,
+        configurable: true, enumerable: true,
         get: function () { return Array.from(kept.values()).filter(function (d) { return d.tool === HB; }).pop() || null; },
         set: function (v) { if (!v) api.forget(HB); }
     });

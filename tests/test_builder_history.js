@@ -84,6 +84,8 @@ w.ToolDrafts.putAside('SMART_BUILDER'); w._smartBuilderType = 'BUNKER'; w.ToolDr
 check('men inte när ett till steg har öppnats sedan dess', w.ToolDrafts.undoPutAside() === false);
 w._smartBuilderType = 'GREEN'; w.ToolDrafts.bringBack('SMART_BUILDER'); w.ToolDrafts.putAside('SMART_BUILDER'); w.saveUndoState(); check('och inte när något annat har gjorts sedan dess', w.ToolDrafts.undoPutAside() === false);
 
+check('det gamla namnet på hålbyggarens ritning finns kvar bland de globala', Object.keys(w).indexOf('_discardedSplineDraft') >= 0 && w._discardedSplineDraft !== undefined);
+
 console.log('4. Kopplingen');
 const html = read('arcade.html'), save = read('arcade-save.js');
 check('varje ångra-steg sparar banan', /undoStack\.push = function \(\) \{\s*window\._editRev\+\+;\s*if \(window\.scheduleCourseSave\) window\.scheduleCourseSave\(\);/.test(html));
