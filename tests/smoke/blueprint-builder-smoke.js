@@ -704,18 +704,13 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
 
   // the plate's painted ground: OB keeps the planner away, and the maps take the course's palette (a desert course reads as desert)
   const ground = await page.evaluate(function () {
-    const HG = window.HoleGenerator, CM = window.CourseMap, data = window.terrainBiomeData;
-    if (!HG || !CM || !data || !window.CURRENT_BIOME_CONFIG) return { api: false };
-    const N = 4096, size = window.TERRAIN_SIZE || 600, ob = window.CURRENT_BIOME_CONFIG.obColor || '#ef4444';
-    const rgb = [parseInt(ob.slice(1, 3), 16), parseInt(ob.slice(3, 5), 16), parseInt(ob.slice(5, 7), 16)];
-    // paint OB straight into the surface data over x 150..250, z -250..-150 (the lookup reads it; the paint canvas is left alone)
+    const HG = window.HoleGenerator, CM = window.CourseMap, M = window.SurfaceMap;
+    if (!HG || !CM || !M || !window.CURRENT_BIOME_CONFIG) return { api: false };
+    const N = 4096, size = window.TERRAIN_SIZE || 600;
+    // paint OB straight into the surface data over x 150..250, z -250..-150 (the ground's numbers, which the lookup reads; the picture is left alone)
     const px = function (v) { return Math.floor((v + size / 2) / size * N); };
-    const saved = [];
-    for (let cz = px(-250); cz < px(-150); cz++) for (let cx = px(150); cx < px(250); cx++) {
-      const i = (cz * N + cx) * 4;
-      saved.push(data[i], data[i + 1], data[i + 2]);
-      data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
-    }
+    const ox = px(150), oz = px(-250), ow = px(250) - ox, oh = px(-150) - oz, saved = M.rect(ox, oz, ow, oh);
+    M.putRect(new Uint8Array(ow * oh).fill(M.CODE.OB), ox, oz, ow, oh);
     const out = { api: true };
     try {
       const env = HG.siteEnv(null, {});
@@ -731,11 +726,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       const at = function (x, z) { return Array.prototype.slice.call(c.getImageData(Math.round((x + size / 2) / size * T), Math.round((z + size / 2) / size * T), 1, 1).data, 0, 3); };
       out.obPx = at(200, -200); out.plainPx = at(-280, 280);
     } finally {
-      let k = 0;
-      for (let cz = px(-250); cz < px(-150); cz++) for (let cx = px(150); cx < px(250); cx++) {
-        const i = (cz * N + cx) * 4;
-        data[i] = saved[k++]; data[i + 1] = saved[k++]; data[i + 2] = saved[k++];
-      }
+      M.putRect(saved, ox, oz, ow, oh);
     }
     // the map colours follow the palette: summer as before, the desert's lime fairway and yellow sand in a desert world
     const cfg = window.CURRENT_BIOME_CONFIG;

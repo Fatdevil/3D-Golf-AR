@@ -461,7 +461,7 @@
 
     // Writes a plate into the builder: the mesh heights, the water (by vertex, the same rows as the water mask: row 0 is y = +half),
     // and the paint (drawn at 1024 px and scaled up without smoothing, so every pixel stays an exact palette colour).
-    // env: { pos, half, segs, waterData, waterBaseZ, pCtx, colors, doc }
+    // env: { pos, half, segs, waterData, waterBaseZ, ground, map, colors, doc } (ground, map: window.Ground and window.SurfaceMap)
     function apply(plate, env) {
         const pos = env.pos;
         for (let i = 0; i < pos.count; i++) pos.setZ(i, heightAt(plate, pos.getX(i), pos.getY(i), env.half));
@@ -473,11 +473,11 @@
                 }
             }
         }
-        if (plate.paint && env.pCtx && env.doc) {
+        if (plate.paint && env.ground && env.doc) {
             const N = 1024, cv = env.doc.createElement('canvas');
             cv.width = N; cv.height = N;
             const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N), d = img.data;
-            const rgb = {};
+            const rgb = {}, codes = new Uint8Array(N * N);
             const colorOf = function (k) {
                 if (!(k in rgb)) {
                     const hex = String(env.colors[k] || '').replace('#', '');
@@ -493,13 +493,11 @@
                     if (!c) continue;
                     const o = (py * N + px) * 4;
                     d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+                    codes[o >> 2] = env.map.encode(k);
                 }
             }
             ctx.putImageData(img, 0, 0);
-            env.pCtx.save();
-            env.pCtx.imageSmoothingEnabled = false;
-            env.pCtx.drawImage(cv, 0, 0, 4096, 4096);
-            env.pCtx.restore();
+            env.ground.plate(cv, codes, N);
         }
     }
 

@@ -110,6 +110,8 @@ function serve() {
   page.on('pageerror', function (e) { errors.push(e.message.slice(0, 120)); });
   page.on('response', function (r) { const u = new URL(r.url()); if (u.origin === base && r.status() >= 400 && !u.pathname.startsWith('/api/')) missing.push(r.status() + ' ' + u.pathname); });
   await page.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'load', timeout: 60000 });
+  // the course in place first: on a slow CI machine it took more than the seven seconds, and what it puts on window read as lost (PR #328)
+  await page.waitForFunction(function () { return window._levelLoadedAt; }, null, { timeout: 180000, polling: 300 }).catch(function () { /* the check of the window keys says so */ });
   await page.waitForTimeout(7000);
 
   // keys the browser itself puts on window: taken from a blank page so the baseline holds only what arcade.html adds
@@ -563,12 +565,10 @@ function serve() {
       // the OB areas on the plate: a painted OB block filled with the oak; the trees stand on OB ground at least 10 m in from its line,
       // and show in play and test mode only
       const obCheck = await (async function () {
-        const hex = window.CURRENT_BIOME_CONFIG.obColor || '#ef4444', cr = parseInt(hex.slice(1, 3), 16), cg = parseInt(hex.slice(3, 5), 16), cb = parseInt(hex.slice(5, 7), 16);
-        const d = window.terrainBiomeData, saved = [];
-        for (let z = -200; z < -100; z += 0.146) for (let x = -100; x < 100; x += 0.146) {
-          const i = (Math.floor((z + 300) / 600 * 4096) * 4096 + Math.floor((x + 300) / 600 * 4096)) * 4;
-          saved.push([i, d[i], d[i + 1], d[i + 2]]); d[i] = cr; d[i + 1] = cg; d[i + 2] = cb;
-        }
+        // (the surface's numbers only: the picture is left alone)
+        const M = window.SurfaceMap, px = function (v) { return Math.floor((v + 300) / 600 * 4096); }, ox = px(-100), oz = px(-200), ow = px(100) - ox, oh = px(-100) - oz;
+        const saved = M.rect(ox, oz, ow, oh);
+        M.putRect(new Uint8Array(ow * oh).fill(M.CODE.OB), ox, oz, ow, oh);
         const customWas = window.SurroundVeg.config().custom.slice();
         if (customWas.indexOf('zz_oak2') < 0) window.SurroundVeg.toggleCustom('zz_oak2');
         window.SurroundVeg.setSide('OB', 'CUSTOM');
@@ -580,7 +580,7 @@ function serve() {
         const visOk = obMeshes.length > 0 && obMeshes.every(function (m) { return m.visible === play; });
         window.SurroundVeg.setSide('OB', 'NONE');
         if (customWas.indexOf('zz_oak2') < 0) window.SurroundVeg.toggleCustom('zz_oak2');
-        saved.forEach(function (e) { d[e[0]] = e[1]; d[e[0] + 1] = e[2]; d[e[0] + 2] = e[3]; });
+        M.putRect(saved, ox, oz, ow, oh);
         window.SurroundVeg.build();
         return { n: n, inside: inside, visOk: visOk, mode: mode, left: window.SurroundVeg.meshes().filter(function (m) { return m.userData.surroundVeg.side === 'OB'; }).length };
       })();
@@ -646,9 +646,8 @@ function serve() {
       check('shader programs are compiled ahead: the ball\'s dot is made (hidden) and a second pass compiles nothing new',
             typeof first === 'number' && again === 0 && !!b && b.visible === false && b.parent === scene, 'first ' + first + ', again ' + again);
     })();
-    // the whole map is putting green, in the green of the active palette (not a fixed colour: the palette changes)
-    const gc = window.CURRENT_BIOME_CONFIG.greenColor, gr = parseInt(gc.slice(1, 3), 16), gg = parseInt(gc.slice(3, 5), 16), gb = parseInt(gc.slice(5, 7), 16);
-    const d = window.terrainBiomeData; for (let i = 0; i < d.length; i += 4) { d[i] = gr; d[i + 1] = gg; d[i + 2] = gb; }
+    // the whole map is putting green (the surface's numbers; the picture is left alone)
+    window.SurfaceMap.fill(window.SurfaceMap.CODE.GREEN);
     const pos = planeGeo.attributes.position.array; for (let i = 0; i < planeGeo.attributes.position.count; i++) pos[i * 3 + 2] = 0;
     const h = courseHoles[0]; h.flag = { x: 0, z: -8 };
     if (!h.flagMesh) { h.flagMesh = new THREE.Object3D(); scene.add(h.flagMesh); }
@@ -1173,15 +1172,14 @@ function serve() {
         let resid = 0; gpts.forEach(function (q) { resid = Math.max(resid, Math.abs(mh + ga * (q[0] - mx) + gb * (q[1] - mz) - q[2])); });
         const gSlope = Math.hypot(ga, gb), gTilt = hole.greenData ? hole.greenData.tiltPct : -1;
         check('yellow site builds: the green is a plateau on its tilt, fairway has the slope cap', !!built && hole.greenData && resid < 0.05 && Math.abs(gSlope - gTilt) < 0.005 && hole.fairways[0] && hole.fairways[0].maxSlopePct === 10, 'off plane ' + resid.toFixed(3) + ' slope ' + (gSlope * 100).toFixed(2) + ' % (tilt ' + (gTilt * 100).toFixed(1) + ' %) cap ' + (hole.fairways[0] && hole.fairways[0].maxSlopePct));
-        // the look never changes the lie: the paint canvas is the only source of the surface (arcade-surface.js), and the painted style
-        // only changes how it is drawn. The surface over the built hole, read from a fresh copy of the canvas, with the painted style
+        // the look never changes the lie: the ground's numbers are the only source of the surface (surface-map.js), and the painted style
+        // only changes how it is drawn. The surface over the built hole with the painted style
         // on and off, must be the same at every point (and the hole must give several surfaces, so the check means something)
         (function () {
           const tee0 = hole.tees && (hole.tees.yellow || Object.values(hole.tees).filter(Boolean)[0]);
           if (!tee0 || !window.pCtx) { check('the painted style does not change the lie', false, 'no tee or canvas'); return; }
           const x0 = Math.min(tee0.x, gc.x) - 40, x1 = Math.max(tee0.x, gc.x) + 40, z0 = Math.min(tee0.z, gc.z) - 40, z1 = Math.max(tee0.z, gc.z) + 40;
           const read = function () {
-            window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
             const t = []; for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) t.push((localGetTerrainAt(x, -z) || {}).type);
             return t;
           };
@@ -1788,8 +1786,8 @@ function serve() {
       const sh = window._terrainShells, px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
       const flowersWas = sh.flowersOn, cardsWas = sh.cardsOn; sh.setFlowers(false); sh.setCards(false);
       const cfg = window.CURRENT_BIOME_CONFIG || {};
-      window.pCtx.fillStyle = cfg.roughColor || '#4c7d32'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = cfg.fairwayColor || '#79b84f'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
+      window.Ground.fillAll('ROUGH', cfg.roughColor || '#4c7d32');
+      window.Ground.fill([{ x: -300, z: -300 }, { x: 0, z: -300 }, { x: 0, z: 300 }, { x: -300, z: 300 }], 'FAIRWAY', cfg.fairwayColor || '#79b84f');   // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       sh._cls = null; window.rebuildRoughMask();
       const skipped = sh._cls === null && window._roughMaskDirty === true;
@@ -1835,8 +1833,8 @@ function serve() {
       const out = { defaultOn: sh.cardsOn === true };
       window.setGrassExtra('cards', '0');
       const px = function (x) { return Math.round((x / 600 + 0.5) * 4096); };
-      window.pCtx.fillStyle = '#4a782b'; window.pCtx.fillRect(0, 0, 4096, 4096);
-      window.pCtx.fillStyle = '#7db952'; window.pCtx.fillRect(px(-300), 0, px(0) - px(-300), 4096); // fairway on the left half
+      window.Ground.fillAll('ROUGH', '#4a782b');
+      window.Ground.fill([{ x: -300, z: -300 }, { x: 0, z: -300 }, { x: 0, z: 300 }, { x: -300, z: 300 }], 'FAIRWAY', '#7db952');   // fairway on the left half
       window.terrainBiomeData = window.pCtx.getImageData(0, 0, 4096, 4096).data;
       window._roughMaskDirty = false; window.rebuildRoughMask();
       const cam = new THREE.PerspectiveCamera(55, 1.5, 0.05, 2000); cam.position.set(6, 2, 0); cam.lookAt(12, 0, -6); cam.updateMatrixWorld(true);
@@ -1918,12 +1916,20 @@ function serve() {
       out.styleDefault = sh.roughStyle === 'sward' && window.roughSwardUniform.value === 1;
       sh._clearCards();
       const nS = build();
-      let lipN = 0, innerN = 0, maxH = 0; const roughCells = new Set();
+      let lipN = 0, innerN = 0, maxH = 0, strayN = 0, strayH = 0, deepLow = [0, 0], deepIn = [0, 0]; const roughCells = new Set();
       for (const c of sh.cards.values()) { if (!c.mesh) continue; const g = c.mesh.geometry, k = g.attributes.iClass.array, b = g.attributes.iBase.array, pr = g.attributes.iParam.array;
-        for (let i = 0; i < c.count; i++) if (k[i] === 0) { const x = b[i * 3]; if (x < 1.8) lipN++; else if (x > 2.5 && x < 8.5) innerN++; roughCells.add(pr[i * 4 + 2]); maxH = Math.max(maxH, pr[i * 4]); } }
+        for (let i = 0; i < c.count; i++) {
+          const x = b[i * 3], h = pr[i * 4];
+          // the deep rough rises from its border (x = 10): its tufts there against those in the middle of its band (the far border, x = 20, is short grass)
+          if (k[i] === 1) { const q = x < 11 ? deepLow : x > 14 && x < 16 ? deepIn : null; if (q) { q[0] += h; q[1]++; } }
+          if (k[i] !== 0) continue;
+          if (pr[i * 4 + 2] === 1) { strayN++; strayH = Math.max(strayH, h); if (x < 8) strayN = NaN; continue; }   // the deep rough's tufts that stray into the rough's last metres
+          if (x < 1.8) lipN++; else if (x > 2.5 && x < 8.5) innerN++;
+          roughCells.add(pr[i * 4 + 2]); maxH = Math.max(maxH, h);
+        } }
       // per metre of the band's width: the row along the fairway (0-1.8 m) against the patches inside (2.5-8.5 m, away from both edges)
       out.shadowOn = !!sh._cardMat && sh._cardMat.uniforms.uShadowOn.value === 1 && sh._cardMat.uniforms.uShadowMap.value === window.G.dirLight.shadow.map.texture;   // the tufts take the trees' shadows
-      out.sward = { level: sh.cardLevel(), forced: localStorage.getItem('golf_rough_force'), n: nS, lipN: lipN, innerN: innerN, ratio: lipN ? +((innerN / 6) / (lipN / 1.8)).toFixed(2) : null, cells: Array.from(roughCells).sort().join(), maxH: +maxH.toFixed(3), ballLow: !!sh._cardMat && !!sh._cardMat.uniforms.uBallT && /uBallT\.z > 0\.5\) h \*= mix\(0\.7/.test(sh._cardMat.vertexShader) };
+      out.sward = { level: sh.cardLevel(), forced: localStorage.getItem('golf_rough_force'), n: nS, lipN: lipN, innerN: innerN, ratio: lipN ? +((innerN / 6) / (lipN / 1.8)).toFixed(2) : null, cells: Array.from(roughCells).sort().join(), maxH: +maxH.toFixed(3), strayN: strayN, strayH: +strayH.toFixed(3), deepRise: deepIn[1] && deepLow[1] ? +(deepLow[0] / deepLow[1] / (deepIn[0] / deepIn[1])).toFixed(2) : null, ballLow: !!sh._cardMat && !!sh._cardMat.uniforms.uBallT && /uBallT\.z > 0\.5\) h \*= mix\(0\.7/.test(sh._cardMat.vertexShader) };
       // the old style for the per-class checks below
       sh.setRoughStyle('tufts', false);
       out.styleTufts = window.roughSwardUniform.value === 0;
@@ -1988,7 +1994,7 @@ function serve() {
       Object.assign(out, { n1: n1, n2: n2 });
       return out;
     });
-    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge and in the patches below Ultra (at most 0.25 m); at Ultra a thin fill and the rough tuft in the patches (at most 0.34 m); held at 70 % within about 1.5 m of the ball, so the shot camera sees it; a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ((ROUGH_FORCE ? ROUGH_FORCE === 'classic' : ct.sward.level !== 'ULTRA') ? ct.sward.ratio < 0.5 && ct.sward.cells === '2' && ct.sward.maxH <= 0.25 : ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34) && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
+    checks.push({ name: 'the rough as a sward (default): no tufts on semi-rough; in the rough the low broad blades along its edge, the rough tuft in the patches inside (at most 0.34 m), at Ultra a thin fill between them; the deep rough rises from its border (its first metre under 80 % of its middle) and strays, low, into the rough\'s last metres; held at 70 % within about 1.5 m of the ball, so the shot camera sees it; a dense row along the fairway and sparser patches inside; the deep rough\'s tufts as before; the ground\'s grain follows the style; the tufts read the sun\'s shadow map', ok: ct.styleDefault && ct.styleTufts && ct.shadowOn && ct.sward.n[2] === 0 && ct.sward.lipN > 60 && ct.sward.innerN > 20 && ((ROUGH_FORCE ? ROUGH_FORCE === 'classic' : ct.sward.level !== 'ULTRA') ? ct.sward.ratio < 0.5 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34 : ct.sward.ratio < 0.7 && ct.sward.cells === '0,2' && ct.sward.maxH <= 0.34) && ct.sward.strayN > 5 && ct.sward.strayH <= 0.4 && ct.sward.deepRise > 0.5 && ct.sward.deepRise < 0.8 && ct.sward.ballLow && Math.abs(ct.sward.n[1] - ct.n1[1]) <= ct.n1[1] * 0.02, detail: JSON.stringify({ sward: ct.sward, tufts: ct.n1, shadowOn: ct.shadowOn }) });
     checks.push({ name: 'painted tufts per class (the old rough style, ?rough=tufts): the lie shows (deep rough thickest, then rough, semi-rough a sprinkle of low clumps only, the tall straw tuft only in deep rough); the level shown while on, the course look always (with a note while off); rough 50 % halves the rough tufts, deep rough 600 % gives six times the deep tufts, semi-rough off leaves none there (applied on release); heights are a live uniform per class (nothing rebuilt); clamped; saved with the course (not the device), applied from a course, defaults for a course without one, the old device look read once; at the low and medium levels the densest class drawn at most 200 % (others in proportion)', ok: ct.hiddenOff && ct.shownOn && ct.n1[0] > 300 && ct.n1[1] > ct.n1[0] * 1.3 && ct.n1[2] > 40 && ct.n1[2] < ct.n1[0] * 0.6 && ct.cells[2] === '2' && ct.cells[1].indexOf('1') >= 0 && ct.cells[0].indexOf('1') < 0 && ct.labelOnly && ct.dropped && ct.ratios[0] > 0.4 && ct.ratios[0] < 0.6 && ct.ratios[1] > 5.4 && ct.ratios[1] < 6.6 && ct.n2[2] === 0 && ct.uniform && ct.noRebuild && ct.stored && ct.applied && ct.defaults && ct.noLegacy && ct.legacy && ct.legacyGone && ct.capped && ct.clamped && ct.synced, detail: JSON.stringify(ct) });
     // the painted tufts on their own: their level (AUTO = HIGH on a computer, MED on a phone), the class map is built for them, and
     // their menu section shows
