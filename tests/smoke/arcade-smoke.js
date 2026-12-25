@@ -110,6 +110,8 @@ function serve() {
   page.on('pageerror', function (e) { errors.push(e.message.slice(0, 120)); });
   page.on('response', function (r) { const u = new URL(r.url()); if (u.origin === base && r.status() >= 400 && !u.pathname.startsWith('/api/')) missing.push(r.status() + ' ' + u.pathname); });
   await page.goto(base + '/arcade.html?autorun=new_build&mode=range', { waitUntil: 'load', timeout: 60000 });
+  // the course in place first: on a slow CI machine it took more than the seven seconds, and what it puts on window read as lost (PR #328)
+  await page.waitForFunction(function () { return window._levelLoadedAt; }, null, { timeout: 180000, polling: 300 }).catch(function () { /* the check of the window keys says so */ });
   await page.waitForTimeout(7000);
 
   // keys the browser itself puts on window: taken from a blank page so the baseline holds only what arcade.html adds

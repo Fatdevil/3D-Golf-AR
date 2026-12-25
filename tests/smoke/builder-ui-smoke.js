@@ -1145,9 +1145,9 @@ async function setupContext(browser, viewport, extraOpts) {
   });
   const frames = function (n) { return tpage.evaluate(function (k) { return new Promise(function (res) { let i = 0; (function f() { if (++i >= k) res(); else requestAnimationFrame(f); })(); }); }, n || 20); };
   // a few frames first: the first ones on a new page compile every shader, and with software rendering on CI's slower machine the page
-  // did not answer the click's wait within 30 s (the click itself was done); the click gets 60 s
+  // did not answer the click's wait within 30 s, and once not within 60 s (the click itself was done); the click gets 150 s
   await frames(4);
-  await tpage.click('#tool-sculpt-group', { timeout: 60000 });
+  await tpage.click('#tool-sculpt-group', { timeout: 150000 });
   await tpage.evaluate(function () {
     const b = document.getElementById('brush-slider'); b.value = 55; updateBrushSize();
     const st = document.getElementById('strength-slider'); st.value = 8; st.dispatchEvent(new Event('input'));
