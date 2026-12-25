@@ -293,7 +293,7 @@
             biome: root.ACTIVE_BIOME, weather: root.ParticleEngine && root.ParticleEngine.getWeather ? root.ParticleEngine.getWeather() : null,
             holes: root.courseHoles.map(function (h) { return { surroundConfig: h.surroundConfig ? JSON.parse(JSON.stringify(h.surroundConfig)) : null, surroundVeg: h.surroundVeg ? JSON.parse(JSON.stringify(h.surroundVeg)) : null }; })
         };
-        const took = { biome: false, horizon: false, trees: false, weather: false, figures: 0 };
+        const took = { biome: false, horizon: false, trees: false, weather: false, grass: false, figures: 0 };
         // the biome: only within the world that was picked (a desert plate picked on purpose after a grass one stays desert)
         const pickedWorld = query().get('world');
         if (theme.biomeId && theme.biomeId !== root.ACTIVE_BIOME && (!pickedWorld || worldOf(theme.biomeId) === pickedWorld) && typeof root.changeBiome === 'function') {
@@ -316,6 +316,12 @@
         if (theme.weatherMode && root.ParticleEngine && root.ParticleEngine.setWeather && theme.weatherMode !== before.weather) {
             root.ParticleEngine.setWeather(theme.weatherMode);
             took.weather = true;
+        }
+        // how the grass is kept, unless it was picked for this plate: the same all over the course (none, when the earlier plate is from
+        // before the choice: this one is then drawn as that one)
+        if (root.GrassCharacter && !query().get('grass') && root.GrassCharacter.set(theme.grass && theme.grass.character)) {
+            took.grass = true;
+            if (root.syncGrassExtraUI) root.syncGrassExtraUI();
         }
         const half = plateHalf();
         const figures = trees.filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half) && !(picked && ((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange); });

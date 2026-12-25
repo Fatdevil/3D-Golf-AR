@@ -38,7 +38,7 @@ const pg = flat(page), sh = flat(shells);
 check('the ground shader includes the patch GLSL (once)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 1);
 check('the ground: the fescue toned and the seam drawn, not on the map or the moon',
   pg.includes('if((gType==1.0||gType==6.0)&&uMapMode<0.5&&uMoonGround<0.5){if(gType==6.0)tc=fescueField(tc,gp);tc=grassSeam(tc,vUv,gp,gType==1.0,'));
-check('the painted rough\'s dry and lush patches in the rough and deep rough are as before', pg.includes('rDry*rAmt*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*(1.0-uMoonGround)'));
+check('the painted rough\'s dry and lush patches in the rough and deep rough are as before (as much of them as the grass character leaves: all, when a course has none)', pg.includes('rDry*rAmt*uGrassCh.w*(1.0-uMoonGround)') && pg.includes('rLush*rAmt*uGrassCh.w*(1.0-uMoonGround)') && require('../grass-character.js').amounts(null).patches === 1);
 check('the tufts: the fescue toned at its root by world position, as its ground',
   sh.includes('CONTACT_GLSL+window.GRASS_PATCH_GLSL+`') && sh.includes('if(vMeadow.x>2.5)col=fescueField(col,vRootW.xz);'));
 

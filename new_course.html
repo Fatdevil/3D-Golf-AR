@@ -15,7 +15,7 @@
     <meta name="description" content="Select your world and choose from a rich catalog of terrain layouts to start building.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="i18n.js?v=111"></script>
+    <script src="i18n.js?v=112"></script>
     <script src="surround-presets.js?v=1"></script>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -164,12 +164,13 @@
         .surround-card:hover { border-color: rgba(74,222,128,0.5); }
         .surround-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
         .surround-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
+        .grass-row { grid-template-columns: repeat(3, 1fr); }
         .surround-icon { font-size: 28px; line-height: 1; }
         .surround-name { display: block; font-weight: 800; font-size: 15px; }
         .surround-sub { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
         .surround-tip { display: inline-block; font-size: 11px; font-weight: 700; color: #4ade80; margin-top: 2px; }
         @media (max-width: 700px) { .section-header { flex-wrap: wrap; gap: 4px 12px; } }
-        @media (max-width: 860px) { .surround-row { grid-template-columns: repeat(2, 1fr); } }
+        @media (max-width: 860px) { .surround-row { grid-template-columns: repeat(2, 1fr); } .grass-row { grid-template-columns: 1fr; } }
         @media (max-width: 1100px) { .mood-row { grid-template-columns: repeat(4, 1fr); } }
         @media (max-width: 860px) { .mood-row { grid-template-columns: repeat(2, 1fr); } }
 
@@ -804,6 +805,18 @@
         </div>
     </div>
 
+    <!-- 5. GRASS CHARACTER (grass-character.js): how the grass is kept. The moon has none -->
+    <div id="grass-section">
+        <div class="section-header">
+            <div class="section-title">
+                <span>🌱</span>
+                <span data-i18n="nc_step_grass">5. SELECT GRASS CHARACTER</span>
+            </div>
+            <div class="section-sub" data-i18n="nc_step_grass_sub">How the grass is kept. It only changes the look, and you can change it in the builder.</div>
+        </div>
+        <div class="surround-row grass-row" id="grass-gallery"></div>
+    </div>
+
     <!-- Sticky Action Bar -->
     <div class="action-bar">
         <div class="summary-info">
@@ -987,6 +1000,20 @@
                 <span><span class="surround-name">${sv ? p.sv : p.en}</span><span class="surround-sub">${sv ? p.subSv : p.subEn}</span>${p.id === tip ? `<span class="surround-tip">✓ ${word}</span>` : ''}</span>
             </button>`).join('');
     }
+    // How the grass is kept: the one picked, else dry for the links mood and natural for the rest
+    const GRASS = [['lush', '🟢'], ['natural', '🌿'], ['dry', '🌾']];
+    let pickedGrass = null;
+    function grassNow() { return pickedGrass || (activeMood === 'links' ? 'dry' : 'natural'); }
+    function selectGrass(id) { pickedGrass = id; renderGrass(); }
+    function renderGrass() {
+        const box = document.getElementById('grass-gallery'), now = grassNow();
+        document.getElementById('grass-section').style.display = activeWorld === 'moon' ? 'none' : '';
+        box.innerHTML = GRASS.map(g => `
+            <button type="button" class="surround-card ${g[0] === now ? 'active' : ''}" data-grass="${g[0]}" aria-pressed="${g[0] === now}" onclick="selectGrass('${g[0]}')">
+                <span class="surround-icon" aria-hidden="true">${g[1]}</span>
+                <span><span class="surround-name">${window.t('grass_char_' + g[0])}</span><span class="surround-sub">${window.t('grass_char_' + g[0] + '_desc')}</span></span>
+            </button>`).join('');
+    }
     function clearMood() {
         if (!activeMood) return;
         // the mood's surrounding stays when only the plate is changed: the plate suggests, it does not decide
@@ -1144,6 +1171,7 @@
         const sNow = surroundNow(), sCard = surroundCards().find(p => p.id === sNow), sEl = document.getElementById('summary-surround-tag');
         if (sEl && sCard) sEl.textContent = sCard.icon + ' ' + (lang === 'sv' ? sCard.sv : sCard.en);
         renderSurrounds();
+        renderGrass();
         const worldNames = {
             grass: lang === 'sv' ? 'Gräsmark' : 'Grassland',
             desert: lang === 'sv' ? 'Öken' : 'Desert',
@@ -1195,8 +1223,10 @@
         const forCollection = colId && /^[A-Za-z0-9_-]{1,32}$/.test(colId) && /^[0-9]{1,2}$/.test(colSlot || '') ? '&collection=' + encodeURIComponent(colId) + '&slot=' + colSlot : '';
         // the surroundings: the ones shown. A plate for a collection takes over the earlier plates' (collection-build.js) unless one was picked here
         const sNow = surroundNow();
+        // the grass likewise: a plate for a collection is kept as the earlier ones unless it was picked here
+        const grass = activeWorld !== 'moon' && (pickedGrass || !forCollection) ? '&grass=' + grassNow() : '';
         const surround = sNow !== 'own' && (pickedSurround || activeMood || !forCollection) ? '&surround=' + sNow : '';
-        const url = `arcade.html?v=${Date.now()}&autorun=new_build&world=${activeWorld}&variant=${activeVariant}&template_id=${activeVariant}&template=${activeVariant}&biome=${biome}&season=${activeSeason}${seasonPicked ? '&seasonPick=1' : ''}${activeMood ? '&mood=' + activeMood : ''}${surround}${forCollection}`;
+        const url = `arcade.html?v=${Date.now()}&autorun=new_build&world=${activeWorld}&variant=${activeVariant}&template_id=${activeVariant}&template=${activeVariant}&biome=${biome}&season=${activeSeason}${seasonPicked ? '&seasonPick=1' : ''}${activeMood ? '&mood=' + activeMood : ''}${surround}${grass}${forCollection}`;
         window.location.href = url;
     }
 

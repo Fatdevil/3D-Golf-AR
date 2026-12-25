@@ -3,7 +3,7 @@
 // season change must leave the numbers exactly as they were. This is what says that no painting tool forgot its number.
 // Then the course is saved and opened on the computer and on the phone's page: the same numbers, whatever colours the ground has.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
-//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play|lie|look: one part)
+//   node tests/smoke/surface-map-smoke.js          (SURF_PART=hole|paint|plates|play|lie|look|character: one part)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -437,12 +437,82 @@ async function look(browser, base, errors) {
   check('the shaders compile', bad.length === 0, bad.slice(0, 2));
 }
 
+// the grass character (grass-character.js): picked on the new-course page, changed in the builder, saved, and only a look
+async function character(browser, base, errors) {
+  const page = await open(browser, base, NEW, errors), shot = process.env.CHAR_SHOTS;
+  const first = await page.evaluate(function () { return GrassCharacter.get(); });
+  check('a new course starts as natural', first && first.kind === 'natural' && first.strength === 1, first);
+  await page.goto(base + '/new_course.html', { waitUntil: 'load' });
+  const on = function () { return page.evaluate(function () { const b = document.querySelector('#grass-gallery [aria-pressed="true"]'); return [b && b.dataset.grass, document.getElementById('grass-section').style.display]; }); };
+  const picks = [await on()];
+  await page.click('.mood-card[data-mood="links"]'); picks.push(await on());
+  await page.click('.mood-card[data-mood="moon"]'); picks.push(await on());
+  await page.click('.mood-card[data-mood="forest"]'); await page.click('#grass-gallery [data-grass="lush"]'); picks.push(await on());
+  if (shot) await page.locator('#grass-section').screenshot({ path: shot + '_new.png' });
+  check('the new-course page: natural, dry for links, none on the moon, and the one picked', JSON.stringify(picks) === '[["natural",""],["dry",""],["natural","none"],["lush",""]]', picks);
+  await page.click('.btn-start');
+  await page.waitForFunction(function () { return window._courseLoading === false && typeof window.setTool === 'function'; }, null);
+  await page.waitForTimeout(1500); await page.evaluate(tools);
+  const r = await page.evaluate(async function () {
+    const by = function (id) { return document.getElementById('grass-char-' + id); }, u = GrassCharacter.uniforms, o = { start: GrassCharacter.get(), sum: T.sum() };
+    const map = function (x, z) { const t = u.uGrassMap.value.image, m = 600 / t.width; let s = 0; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) s += t.data[((Math.floor((z + 300) / m) + a) * t.width + Math.floor((x + 300) / m) + b) * 2]; return s / 49 / 255; };
+    window.selectEnvCategory('GRASS'); window.syncGrassExtraUI();
+    const state = function () { return ['lush', 'natural', 'dry'].filter(function (k) { return by(k).getAttribute('aria-pressed') === 'true'; }).join() + '|' + by('strength-val').textContent + '|' + (by('undo').style.display !== 'none'); };
+    o.ui = [state()];
+    // a hill, as the sculpting tools leave it: heights changed, then syncHeights
+    const g = window._arcadePlaneGeo.attributes.position, segs = TERRAIN_SEGS, st = 600 / segs;
+    by('dry').click(); by('strength').value = '1.2'; by('strength').dispatchEvent(new Event('input')); by('strength').dispatchEvent(new Event('change')); o.ui.push(state());
+    by('natural').click(); await T.wait(700); o.flat = map(-150, 150);
+    for (let j = 0; j <= segs; j++) for (let i = 0; i <= segs; i++) { const x = i * st - 300 + 150, z = j * st - 300 - 150; g.array[(j * (segs + 1) + i) * 3 + 2] += 9 * Math.exp(-(x * x + z * z) / 500); }
+    g.needsUpdate = true; _terrainShells.syncHeights();
+    for (let i = 0; i < 40 && map(-150, 150) < 0.65; i++) await T.wait(200);
+    o.crest = map(-150, 150); o.shade = map(-150, 134);
+    // a golden deep rough on a lush course: the tufts are as gold as without a character
+    by('lush').click(); o.ui.push(state());
+    const cfg = CURRENT_BIOME_CONFIG; Ground.fill(T.round(-150, 100, 14), 'DEEP ROUGH', SurfaceTones.color(cfg, 'DEEP ROUGH', 4), { tone: 4 }); Ground.fill(T.round(-150, 60, 14), 'DEEP ROUGH', cfg.fescueColor, { tone: 0 }); rebuildRoughMask();
+    const tint = function (z) {   // the mean step of the deep rough's tufts round (-150, z)
+      const sh = _terrainShells, p = sh._cardPreset(), CARD = 16, s = [0, 0, 0]; let n = 0;
+      for (let i = Math.floor(140 / CARD); i <= Math.floor(160 / CARD); i++) for (let j = Math.floor((z + 290) / CARD); j <= Math.floor((z + 310) / CARD); j++) {
+        const c = sh._buildCardChunk(i, j, p); if (!c.mesh) continue;
+        const a = c.mesh.geometry.attributes;
+        for (let k = 0; k < c.count; k++) if (a.iClass.array[k] === 1 && Math.hypot(a.iBase.array[k * 3] + 150, a.iBase.array[k * 3 + 2] - z) < 8) { n++; for (let q = 0; q < 3; q++) s[q] += a.iTint.array[k * 3 + q]; }
+        sh._dropCardChunk(c);
+      }
+      return s.map(function (v) { return +(v / n).toFixed(3); });
+    };
+    o.gold = tint(100); o.plain = tint(60); o.steps = SurfaceTones.steps(cfg, 'DEEP ROUGH')[3].map(function (v) { return +v.toFixed(3); });
+    o.same = T.at(-150, 100) + ',' + T.at(-150, 60);
+    by('dry').click(); by('strength').value = '1.3'; by('strength').dispatchEvent(new Event('change'));
+    const sum = T.sum(); ['lush', 'natural', 'dry'].forEach(function (k) { by(k).click(); }); o.kept = T.sum() === sum;
+    const saved = await saveLevel(true); o.saved = saved.theme_data.grass.character;
+    return o;
+  });
+  if (shot) await page.locator('#env-grass-group').screenshot({ path: shot + '_panel.png' });
+  check('started with the one picked; the buttons, the text and the slider follow', r.start.kind === 'lush' && r.ui.join(' ') === 'lush|100%|false dry|120%|false lush|120%|false', r.ui);
+  check('a hill shaped in the builder dries on its crest and sunny side, not on the north side', Math.abs(r.flat - 0.5) < 0.08 && r.crest > 0.64 && r.shade < r.crest - 0.15, { flat: r.flat, crest: r.crest, shade: r.shade });
+  check('a golden deep rough stays golden on a lush course; the plain one takes the course\'s green', r.gold.join() === r.steps.join() && r.plain[0] < 0 && r.plain[2] < 0, { gold: r.gold, steps: r.steps, plain: r.plain });
+  check('the numbers of the ground never move', r.kept && r.same === 'DEEP ROUGH,DEEP ROUGH', r.same);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(function () { return window._courseLoading === false && typeof window.setTool === 'function'; }, null);
+  await page.waitForTimeout(1500);
+  const back = await page.evaluate(async function () {
+    const u = GrassCharacter.uniforms.uGrassCh.value, o = { got: GrassCharacter.get() };
+    // a course from before the choice, as arcade-load.js opens it
+    _terrainShells.setCourseLook({ rough: { amount: 1, height: 1 } }); window._grassAsSaved = true; syncGrassExtraUI();
+    o.old = [GrassCharacter.get(), u.x, u.w, document.querySelectorAll('#grass-character [aria-pressed="true"]').length, _terrainShells.courseLook().character === undefined];
+    document.getElementById('grass-char-natural').click(); const link = document.getElementById('grass-char-undo'); o.link = link.style.display; link.click(); o.undone = GrassCharacter.get();
+    return o;
+  });
+  check('saved and opened again: the same character and strength', r.saved.kind === 'dry' && r.saved.strength === 1.3 && JSON.stringify(back.got) === JSON.stringify(r.saved), back.got);
+  check('a course from before the choice is drawn as it was, and the way back is there after a change', JSON.stringify(back.old) === '[null,0,1,0,true]' && back.link === '' && back.undone === null, back);
+}
+
 (async function () {
   const srv = await serve(), base = 'http://127.0.0.1:' + srv.address().port, errors = [];
   let browser;
   try { browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); }
   catch (e) { console.error('Could not start Chromium: ' + e.message.split('\n')[0]); srv.close(); process.exit(2); }
-  const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie, look: look };
+  const parts = { hole: hole, paint: paint, plates: plates, play: play, lie: lie, look: look, character: character };
   try { for (const k of Object.keys(parts)) if (!process.env.SURF_PART || process.env.SURF_PART === k) {
     console.log(k);
     await parts[k](browser, base, errors);

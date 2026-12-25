@@ -931,6 +931,7 @@
             let cfg = window.CURRENT_BIOME_CONFIG || {};
             const hex = [cfg.roughColor, cfg.fescueColor, cfg.semiColor, cfg.wasteColor, cfg.linksColor, window.ACTIVE_BIOME].join();
             if (hex !== this._lastHex) { this._lastHex = hex; this.updateColors(); }
+            if (window.GrassCharacter) window.GrassCharacter.ready();
             if (!this.cardsOn && !this.flowersOn) return;
 
             // Sync dynamic scene lighting
@@ -975,13 +976,15 @@
         /** Call after updateTerrainResolution to swap in new geometry */
         updateGeometry(newGeo) {
             this.masterGeo = newGeo;
+            this._groundChanged();
             this._clearCards();
         }
 
         // the terrain was reshaped: the tufts and flowers are built again from the new ground, a moment after the last change
-        syncHeights() { this._scheduleCardRebuild(); }
+        syncHeights() { this._groundChanged(); this._scheduleCardRebuild(); }
+        _groundChanged(what) { if (window.GrassCharacter) window.GrassCharacter.touch(what || 'ground'); }
         queueRegionSync(cx, cz, r) { this.queueRegionBounds(cx - r, cx + r, cz - r, cz + r); }
-        queueRegionBounds(x0, x1, z0, z1) { this._scheduleCardRebuild(); }
+        queueRegionBounds(x0, x1, z0, z1) { this._groundChanged(); this._scheduleCardRebuild(); }
         _scheduleCardRebuild() {
             if (!this.cards.size && !this.flowers.size) return;
             clearTimeout(this._cardTimer);
@@ -996,7 +999,7 @@
             this._clearCards();   // rebuilt around the camera over the next frames, at the new heights
         }
 
-        refresh() { this._clearCards(); }
+        refresh() { this._groundChanged(); this._clearCards(); }
 
         // the tufts or the flowers were switched on while the class map was skipped: build it (rebuildRoughMask hands it over, setClassMap)
         _ensureClassMap() {
@@ -1025,6 +1028,7 @@
                 deep: { amount: this.cardTune.deep.amount, height: this.cardTune.deep.height },
                 links: { amount: this.cardTune.links.amount, height: this.cardTune.links.height },
                 semi: this.cardSemi,
+                character: window.GrassCharacter && window.GrassCharacter.get() || undefined,   // lush, natural or dry (grass-character.js)
                 flowerAmount: this.flowerAmount,
                 flowerSize: this.flowerSize
             };
@@ -1040,6 +1044,7 @@
                 this.setCardTuning(c, 'height', isFinite(parseFloat(t.height)) ? t.height : d.height);
             }
             this.setCardSemi(l.semi !== false);
+            if (window.GrassCharacter) window.GrassCharacter.set(l.character);   // none: a course from before the choice, drawn as it was
             this.setFlowerTuning('amount', isFinite(parseFloat(l.flowerAmount)) ? l.flowerAmount : 1);
             this.setFlowerTuning('size', isFinite(parseFloat(l.flowerSize)) ? l.flowerSize : 1);
         }
@@ -1262,6 +1267,7 @@
 
         // One chunk of cards: deterministic per chunk, so a chunk that is dropped and built again looks the same.
         _buildCardChunk(ix, iz, preset, near = false) {
+            if (window.GrassCharacter) window.GrassCharacter.ready(true);   // the tufts take the ground's own dryness
             const size = near ? TURF_TILE : CARD_CHUNK;
             const n = 1024, cls = this._cls, world = window.TERRAIN_SIZE || 600, half = world / 2, cell = world / n;
             const gh = typeof window.getTerrainHeight === 'function' ? window.getTerrainHeight : null;
@@ -1322,7 +1328,7 @@
                 };
                 let t = toPx ? look(wx, wz) : 0;
                 for (let r = 0.4; t < 0 && r < STRAY_REACH + 0.5; r += 0.6) for (let q = 0; t < 0 && q < 8; q++) t = look(wx + Math.cos(q * 0.7854) * r, wz + Math.sin(q * 0.7854) * r);
-                const s = this._tintOf(c, t, at), mc = this._mapCols[c - 1], dm = c < 3 && !t && window.GroundDryness ? window.GroundDryness.step(mc.x, mc.y, mc.z, wx, wz) : null;
+                const s = this._tintOf(c, t, at), mc = this._mapCols[c - 1], dm = c < 4 && !t && window.GrassCharacter ? window.GrassCharacter.step(mc.x, mc.y, mc.z, wx, wz) : null;   // (a painted shade wins)
                 if (dm) tints.push(dm[0], dm[1], dm[2]); else tints.push(s[0], s[1], s[2]);
             }.bind(this);
             let minY = 1e9, maxY = -1e9, maxH = 0;
@@ -1714,6 +1720,7 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
+            this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }
 
