@@ -1,5 +1,5 @@
 // ================================================================
-//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house, a tree, a car, a street with all three or a whole town to hit at, again and again.
+//  KLOSSKROSSEN ON THE PRACTICE RANGE (window.BrickPlay) — a prototype: a house, a tree, a car, a street with all three, a whole town or one the player has built to hit at, again and again.
 //
 //  Opened from the hub's Games card: arcade.html?autorun=new_build&mode=range&template=flat&practice=1&play=1&game=bricks. The cards, the
 //  bar, the words and the hand-over of each shot are minigame-shell.js; the house and what a ball does to it brick-core.js; the loose bricks'
@@ -8,6 +8,7 @@
 //  A shot: arcade.html asks for wall() before it works the flight out, so the ball itself meets the walls (goes through, or falls back). Each hit
 //  is shown when the ball gets there in the picture (flew). A flight that will hit is followed by a camera of the game's own, which flies in
 //  to the house, shows the hit in slow motion and stays while the bricks come down; a key or a tap, or the next shot, sends it back.
+//  The player's own town is built on a map (brick-town.js) and kept on this device; it is built up again, the same, when it is down.
 //  There is no score but how much of the house has come down, and in how many shots. The shots are not booked in the range session, the shot bank or the bag.
 // ================================================================
 (function (root) {
@@ -23,6 +24,7 @@
                   car: { pick: '🚗 Bil', name: 'Bilen', intro: 'Skrota bilen. Den är liten men lätt: träffar du flyger delarna långt, och hjulen rullar iväg.', down: 'Bilen är skrot på {n} slag! 🎉', down1: 'Bilen är skrot på ett slag! 🤯', fall: 'Bilen faller isär!', gone: 'Bilen är skrot!' },
                   street: { pick: '🏘️ Gatan', name: 'Gatan', intro: 'Hus, träd och bil på samma gata. Träffa bilen lågt och hårt, så flyger den in i det som står bakom.', down: 'Hela gatan är nere på {n} slag! 🎉', down1: 'Hela gatan är nere på ett slag! 🤯' },
                   city: { pick: '🏙️ Stad', name: 'Staden', intro: 'En ny stad varje gång. Fäll ett torn så att det tar med sig grannhuset. Staden är krossad när 70 % ligger i spillror.', down: 'Staden är krossad på {n} slag! 🎉', down1: 'Hela staden på ett slag! 🤯' },
+                  own: { pick: '🏗️ Din stad', name: 'Din stad', intro: 'Bygg en egen stad och slå sönder den. Ställ ett torn bredvid ett hus, så kan det ta huset med sig. Staden är krossad när 70 % ligger i spillror.', build: '🏗️ Bygg din stad', down: 'Din stad är krossad på {n} slag! 🎉', down1: 'Hela din stad på ett slag! 🤯' },
                   shop: { fall: 'Affären rasar!', gone: 'Affären är nere!' },
                   block: { fall: 'Höghuset rasar!', gone: 'Höghuset är nere!' },
                   tower: { fall: 'Tornet faller!', gone: 'Tornet är nere!' }
@@ -38,6 +40,7 @@
                   car: { pick: '🚗 Car', name: 'The car', intro: 'Scrap the car. It is small but light: hit it and the parts fly far, and the wheels roll away.', down: 'The car is scrap in {n} shots! 🎉', down1: 'Scrap in one shot! 🤯', fall: 'It\'s falling apart!', gone: 'The car is scrap!' },
                   street: { pick: '🏘️ Street', name: 'The street', intro: 'A house, a tree and a car on one street. Hit the car low and hard, and it flies into what stands behind it.', down: 'The whole street is down in {n} shots! 🎉', down1: 'The whole street in one shot! 🤯' },
                   city: { pick: '🏙️ Town', name: 'The town', intro: 'A new town every time. Fell a tower so that it takes the house next door with it. The town is smashed when 70 % of it is rubble.', down: 'The town is smashed in {n} shots! 🎉', down1: 'The whole town in one shot! 🤯' },
+                  own: { pick: '🏗️ Your town', name: 'Your town', intro: 'Build a town of your own and smash it. Put a tower next to a house and it may take the house with it. The town is smashed when 70 % of it is rubble.', build: '🏗️ Build your town', down: 'Your town is smashed in {n} shots! 🎉', down1: 'All of your town in one shot! 🤯' },
                   shop: { fall: 'The shop is coming down!', gone: 'The shop is down!' },
                   block: { fall: 'The block is coming down!', gone: 'The block is down!' },
                   tower: { fall: 'The tower is falling!', gone: 'The tower is down!' }
@@ -68,6 +71,13 @@
     function newSeed() { seed = 1 + Math.floor(Math.random() * 999999); try { localStorage.setItem('golf_brick_city_v1', String(seed)); } catch (e) { /* not kept */ } }
     try { seed = Math.floor(Number(localStorage.getItem('golf_brick_city_v1'))) || 0; } catch (e) { /* blocked */ }
     if (!(seed > 0)) newSeed();
+    // the player's own town (brick-core.js town(), built in brick-town.js), kept on this device
+    const TOWN_KEY = 'golf_brick_town_v1';
+    let mine = C.readTown(null);
+    try { mine = C.readTown(JSON.parse(localStorage.getItem(TOWN_KEY) || 'null')); } catch (e) { /* blocked, or not a plan: an empty one */ }
+    function keepTown(p) { mine = p; try { localStorage.setItem(TOWN_KEY, JSON.stringify(p)); } catch (e) { /* not kept */ } }
+    function built() { return mine.lots.some(Boolean); }
+    function openTown() { root.BrickTown.open({ plan: mine, onChange: keepTown, onPlay: function (p) { keepTown(p); start(); }, onClose: setupCard }); }
     // how far out its middle stands, metres down the range
     function out() { return C.LEVELS[state.level] + (house.ahead || 0); }
     function F() { return L().figure[house ? house.id : figure]; }
@@ -99,8 +109,10 @@
     // One shape's geometry, round its own middle, in flat faces: a block of wood is twelve triangles, and wood() rounds its edges. Every face is
     // turned outwards from the middle of the convex piece it belongs to, so the order of its points does not matter.
     function geometry(b) {
-        const THREE = root.THREE, hx = b.w * C.UNIT / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = b.d * C.UNIT / 2 - 0.006, pos = [], nor = [], col = [];
+        const THREE = root.THREE, side = !!C.SIDEWAYS[b.shape], form = C.SIDEWAYS[b.shape] || b.shape, pos = [], nor = [], col = [];
+        const hx = (side ? b.d : b.w) * C.UNIT / 2 - 0.006, hy = b.h * C.LAYER / 2 - 0.004, hz = (side ? b.w : b.d) * C.UNIT / 2 - 0.006;
         const face = function (pts, o) {
+            if (side) pts = pts.map(function (p) { return [p[2], p[1], p[0]]; });   // (a shape turned a quarter: x and z in each other's place)
             const u = [0, 1, 2].map(function (k) { return pts[1][k] - pts[0][k]; }), v = [0, 1, 2].map(function (k) { return pts[2][k] - pts[0][k]; });
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
             const len = Math.hypot(n[0], n[1], n[2]) || 1, mid = [0, 1, 2].map(function (k) { return pts.reduce(function (a, p) { return a + p[k]; }, 0) / pts.length - o[k]; });
@@ -109,8 +121,8 @@
             const p = out ? pts : pts.slice().reverse();
             for (let i = 1; i < p.length - 1; i++) [p[0], p[i], p[i + 1]].forEach(function (q) { pos.push(q[0], q[1], q[2]); nor.push(n[0], n[1], n[2]); });
         };
-        const O = [0, 0, 0], profile = { slopeF: [[-1, -1], [-1, -0.7], [0, 1], [1, 1], [1, -1]], slopeB: [[1, -1], [1, -0.7], [0, 1], [-1, 1], [-1, -1]], ridge: [[-1, -1], [-1, -0.7], [0, 1], [1, -0.7], [1, -1]] }[b.shape];
-        if (b.shape === 'wheel') {   // round, its axle along z: the tyre, and a hub on both sides in a lighter shade (col)
+        const O = [0, 0, 0], profile = C.PROFILE[form];
+        if (form === 'wheel') {   // round, its axle along z: the tyre, and a hub on both sides in a lighter shade (col)
             const N = 14, r = Math.min(hx, hy), at = function (q, z) { const p = []; for (let j = 0; j < N; j++) p.push([Math.cos((j + 0.5) / N * Math.PI * 2) * q, Math.sin((j + 0.5) / N * Math.PI * 2) * q, z]); return p; };
             const tyre = [[r - 0.05, -hz], [r, -hz + 0.05], [r, hz - 0.05], [r - 0.05, hz]].map(function (q) { return at(q[0], q[1]); });
             for (let k = 0; k < 3; k++) for (let j = 0; j < N; j++) face([tyre[k][j], tyre[k][(j + 1) % N], tyre[k + 1][(j + 1) % N], tyre[k + 1][j]], O);
@@ -175,7 +187,7 @@
         kinds.forEach(function (list) {
             const b = house.bricks[list[0]], geo = geometry(b);
             geo.setAttribute('woodSeed', new THREE.InstancedBufferAttribute(new Float32Array(list.map(function (i) { return (i * 0.618) % 1; })), 1));
-            const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, vertexColors: b.shape === 'wheel' }), list.length);
+            const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, vertexColors: /^wheel/.test(b.shape) }), list.length);
             wood(mesh.material, b);
             mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;   // (its bricks are anywhere; three.js would only look round the first place)
             list.forEach(function (i, n) {
@@ -490,10 +502,10 @@
 
     // ---- the cards and the bar -----------------------------------------------------------------------------------------------------------
     function setupCard() {
-        const t = L();
+        const t = L(), F1 = function () { return L().figure[figure]; };
         load().catch(function () { /* said when Start is pressed */ });
         S.setupCard({ icon: '🧱', title: t.title, intro: function () { return L().figure[figure].intro; }, setup: setup,
-            pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } }, sharedLabel: t.dist, onStart: start,
+            pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : figure === 'own' ? [{ act: 'build', label: F1().build }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } else if (act === 'build') openTown(); }, sharedLabel: t.dist, onStart: function () { if (figure === 'own' && !built()) openTown(); else start(); },
             levels: C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(C.LEVELS[k]) }; }) });
     }
     function isHouse(g) { return g.id !== 'tree' && g.id !== 'car'; }
@@ -504,7 +516,7 @@
         state.bar = key;
         S.aimButton(house.id === 'city' ? L().dice : L().rebuild, function () { if (!(root.isBallFlying && root.isBallFlying())) { if (house.id === 'city') newTown(); else rebuild(); } });
         S.bar({ turn: F().pick.split(' ')[0] + ' ' + F().name, shot: fill(L().shot, { n: state.shots + 1 }), color: COLOR, quitText: L().confirmQuit, chips:
-            house.whole ? [{ text: '💥 ' + Math.floor(s.share * 100) + ' %', color: COLOR }, { text: '🏠 ' + each.filter(function (g, k) { return isHouse(g) && state.gone[k]; }).length + '/' + each.filter(isHouse).length, color: COLOR }] :
+            house.whole ? [{ text: '💥 ' + Math.floor(s.share * 100) + ' %', color: COLOR }, { text: '🏠 ' + each.filter(function (g, k) { return isHouse(g) && state.gone[k]; }).length + '/' + each.filter(isHouse).length, color: COLOR }].slice(0, each.some(isHouse) ? 2 : 1) :
             each.length > 1 ? each.map(function (g, k) { return { text: ICON[g.id] + ' ' + (state.gone[k] ? '✅' : Math.round(g.share * 100) + ' %'), color: COLOR }; }) : [{ text: '💥 ' + fill(L().chip, { n: s.broken, m: s.total }), color: COLOR }], onQuit: quit });
     }
     function clear() {
@@ -516,7 +528,7 @@
     function quit() { clear(); mow(); bar(); setupCard(); }
     // the figure on its place: its list of bricks, where it stands and its physics
     function stand() {
-        if (!house || house.id !== figure || figure === 'city') { house = figure === 'city' ? C.city(seed) : C.FIGURES[figure](); structure = C.structure(house); }
+        if (!house || house.id !== figure || figure === 'city' || figure === 'own') { house = figure === 'city' ? C.city(seed) : figure === 'own' ? C.town(mine) : C.FIGURES[figure](); structure = C.structure(house); }
         const a = C.LEVELS[setup.levels[0]] + (house.ahead || 0), w = S.world(tee, a, 0), w1 = S.world(tee, a + 1, 0);
         at = { x: w.x, z: w.z, y: S.groundY(w.x, w.z, tee.y), rot: Math.atan2(w1.x - w.x, w1.z - w.z) + (house.yaw || YAW) };
         const foot = C.footing(structure, function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, tee.y); });   // level on the highest ground under it
@@ -535,6 +547,7 @@
             still = true;
             S.saveSetup('bricks', setup);
             S.hideCard();
+            if (root.BrickTown) root.BrickTown.close();
             buildMeshes();
             bar();
             if (typeof root.placeRangeBall === 'function') try { root.placeRangeBall(true); } catch (e) { /* not ready */ }
@@ -547,10 +560,11 @@
     api.start = function (level, fig) { if (C.FIGURES[fig]) figure = fig; if (!S.ready()) return Promise.resolve(false); if (C.LEVELS[level]) setup.levels[0] = level; return start(); };   // for tests
     api.rebuild = rebuild;
     api.newTown = newTown;
+    api.town = function (p) { if (p) keepTown(C.readTown(p)); return C.readTown(mine); };   // for tests
     api.seed = function (n) { if (n > 0) seed = n; return seed; };   // for tests
     api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, pads: pads.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;
     S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing,
-        refresh: function () { if (api.active()) bar(); } });
+        refresh: function () { if (api.active()) bar(); else if (root.BrickTown) root.BrickTown.refresh(); } });
 })(typeof window !== 'undefined' ? window : globalThis);

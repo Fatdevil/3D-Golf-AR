@@ -1,6 +1,6 @@
 // Browser smoke test for Klosskrossen (brick-core.js, brick-sim.js, brick-play.js) on the ready practice range: the hub's link, the start card, the
 // house where it should stand, a real shot that goes through its wall and knocks bricks loose when the ball gets there, the game's camera and the
-// controls that wait for it, a miss, a second shot that cuts the first one short, building it up again, a house that is down, and quitting.
+// controls that wait for it, the player's own town on its map (brick-town.js), a miss, a second shot that cuts the first one short, building it up again, a house that is down, and quitting.
 //   npm --prefix tests install && npm --prefix tests run setup    (once)
 //   node tests/smoke/brick-smoke.js
 const http = require('http');
@@ -102,7 +102,7 @@ function serve() {
       const a = read(); document.querySelector('#mg-card [data-pick="tree"]').click(); const b = read(); document.querySelector('#mg-card [data-pick="house"]').click();
       return { n: document.querySelectorAll('#mg-card [data-pick]').length, a: a, b: b, c: read() };
     });
-    check('startkortet: hus, träd, bil, gatan eller staden, och texten följer valet', picks.n === 5 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
+    check('startkortet: hus, träd, bil, gatan, staden eller en egen, och texten följer valet', picks.n === 6 && picks.a.on === 'house' && picks.b.on === 'tree' && /trädet/i.test(picks.b.intro) && picks.c.on === 'house', picks);
     await tap(page, '#mg-card [data-level="middle"]');
     await tap(page, '#mg-card [data-act="start"]');
     await page.waitForFunction(function () { return window.BrickPlay.active(); }, null, { timeout: 60000, polling: 100 });
@@ -250,6 +250,51 @@ function serve() {
     await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
     const quick = await until(function (l) { return !l.fly; }, 6), seed2 = await page.evaluate(function () { return window.BrickPlay.seed(); });
     check('ett slag direkt efter att staden krossats: en ny stad, och slaget räknas', was.s.down && was.seed === next1.seed && seed2 !== was.seed && quick.s.shots === 1, { was: was, seed: seed2, s: quick.s, hits: quick.hits.length, word: razed.word });
+    // the player's own town: an empty one opens the map; a tap picks what is drawn there; a house, dice, a turn, undo, the rest filled in; kept on the device
+    const built = await page.evaluate(function () {
+      const by = function (q) { const b = document.querySelector(q); if (!b) throw new Error('no ' + q); return b; }, T = window.BrickTown, lot = function (i) { return T.state().plan.lots[i]; };
+      const kept = function () { return JSON.parse(localStorage.getItem('golf_brick_town_v1')); }, act = function (a) { by('#mg-card [data-act="' + a + '"]').click(); };
+      const tapLot = function (i) { const r = by('#mg-card [data-pick="' + i + '"]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y })); return T.state().sel; };
+      by('#mg-bar .mg-quit').click(); by('#mg-card [data-pick="own"]').click(); act('start');
+      const o = { open: T.isOpen(), playing: window.BrickPlay.active() };
+      act('play'); o.nothing = !window.BrickPlay.active() && T.isOpen() && document.getElementById('mg-word').textContent;
+      o.taps = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(tapLot);
+      tapLot(3); o.narrow = document.querySelectorAll('#mg-card .bt-kinds button').length;
+      tapLot(1); act('kind:tower'); const a = lot(1); act('dice'); const b = lot(1); act('turn'); const c = lot(1);
+      o.dice = a.k === 'tower' && b.k === 'tower' && a.s !== b.s && c.s === b.s && c.t === 1;
+      act('undo'); act('undo'); o.undo = JSON.stringify(lot(1)) === JSON.stringify(a);
+      by('#mg-card [data-pick="0"]').click(); o.keyboard = T.state().sel;   // (no place on the screen: as the keyboard does it)
+      // a tap high up on the tower, over the lot behind it, is still the tower
+      const m = by('#mg-card .bt-map').getBoundingClientRect(), s = (tapLot(1), by('#mg-card .bt-map button.sel').getBoundingClientRect()); by('#mg-card [data-pick="8"]').click();
+      const x = s.left + s.width / 2, y = s.top + s.height * 0.2; o.above = y > m.top; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y })); o.high = T.state().sel;
+      act('fill'); act('cars'); o.full = T.state().plan.lots.every(Boolean) && T.state().plan.cars > 0 && JSON.stringify(lot(1)) === JSON.stringify(a);
+      o.kept = JSON.stringify(kept()) === JSON.stringify(T.state().plan);
+      act('back'); o.back = !T.isOpen() && !!by('#mg-card [data-act="start"]'); act('build'); o.again = JSON.stringify(T.state().plan) === JSON.stringify(kept());
+      return o;
+    });
+    check('Din stad: en tom öppnar kartan, och en tom stad går inte att krossa', built.open && !built.playing && /Bygg något/.test(built.nothing), built);
+    check('kartan: varje tomt går att trycka på, och ett torn också där det skymmer tomten bakom', built.taps.join() === '0,1,2,3,4,5,6,7,8,9' && built.above && built.high === 1 && built.keyboard === 0 && built.narrow === 1, built);
+    check('kartan: ny variant, vrid och ångra', built.dice && built.undo, built);
+    check('kartan: Fyll resten rör inte tornet, och staden sparas på enheten', built.full && built.kept && built.back && built.again, built);
+    const small = [];
+    for (const v of [[375, 667], [360, 640], [844, 390]]) {
+      await page.setViewportSize({ width: v[0], height: v[1] });
+      small.push(await page.evaluate(function () { const b = document.querySelector('#mg-card .mg-box'), r = b.getBoundingClientRect(); return { w: innerWidth, wide: b.scrollWidth > b.clientWidth || r.right > innerWidth, map: Math.round(document.querySelector('.bt-map').getBoundingClientRect().width), keys: Math.min.apply(null, Array.prototype.map.call(document.querySelectorAll('.bt-side button, #mg-card .mg-foot button'), function (q) { return q.offsetHeight; })), cut: Array.prototype.some.call(document.querySelectorAll('.bt-side button'), function (q) { return q.scrollWidth > q.clientWidth; }) }; }));
+    }
+    await page.setViewportSize({ width: 1000, height: 700 });
+    check('kartan på en liten telefon, stående och liggande: inget sticker ut, knapparna minst 44 px', small.every(function (q) { return !q.wide && !q.cut && q.keys >= 44 && q.map > 200; }), small);
+    const own = await page.evaluate(function () {
+      document.querySelector('#mg-card [data-act="play"]').click(); window.__adv(3);
+      const B = window.BrickPlay, C = window.BrickCore; return { s: B.state(), n: B.info().bricks, want: C.town(B.town()).bricks.length, bar: document.getElementById('mg-bar').textContent, again: document.getElementById('mg-next').textContent, open: window.BrickTown.isOpen(), sets: B.info().sets, street: !!scene.getObjectByName('brick-streets') };
+    });
+    check('den byggda staden står på rangen, kloss för kloss, med sina gator', own.s.figure === 'own' && own.s.broken === 0 && own.n === own.want && !own.open && own.street && own.sets < 70 && /Din stad/.test(own.bar) && /Bygg upp/.test(own.again), own);
+    await page.evaluate(function () { const C = window.BrickCore, score = C.score; C.score = function () { return Object.assign(score.apply(C, arguments), { down: true }); }; window.__score = function () { C.score = score; }; window.__plan = JSON.stringify(window.BrickPlay.town()); });
+    await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
+    const ruin = await until(function (l) { return !l.fly && /krossad|ett slag/.test(l.word); }, 8);
+    await page.evaluate(function () { window.__score(); });
+    await page.waitForTimeout(5300);
+    const back = await page.evaluate(function () { window.__adv(70); const B = window.BrickPlay; return { s: B.state(), n: B.info().bricks, same: JSON.stringify(B.town()) === window.__plan }; });
+    check('en krossad egen stad byggs upp igen, samma stad', /Din stad|din stad/.test(ruin.word) && back.s.figure === 'own' && back.n === own.n && back.same && back.s.broken === 0 && back.s.shots === 0 && !back.s.down, { word: ruin.word, back: back });
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();
