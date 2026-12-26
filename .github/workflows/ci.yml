@@ -83,8 +83,9 @@ jobs:
        (github.event.action != 'labeled' || github.event.label.name == 'browser-tests'))
     runs-on: ubuntu-latest
     # the whole dock smoke (builder-ui-smoke.js) took 25-50 min on the runners' software renderer (cancelled at 40 in PR #241),
-    # so it now runs as three parts (dock-1..3); the limit stays at 60 as a margin for a slow runner
-    timeout-minutes: 60
+    # so it now runs as three parts (dock-1..3); the limit stays at 60 as a margin for a slow runner. A part that needs more has its own
+    # (minutes): osm-e2e builds six plates of a real course after each other, 23-58 min, and was cut off at 60 two checks from its end
+    timeout-minutes: ${{ matrix.minutes || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +176,7 @@ jobs:
             command: node tests/e2e/courses-e2e.js
           - name: osm-e2e
             command: node tests/e2e/osm-collection-e2e.js
+            minutes: 90
           - name: shots-e2e
             command: node tests/e2e/shots-browser-e2e.js
           - name: training-e2e
