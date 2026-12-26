@@ -335,6 +335,9 @@
         if (!h) return;
         const now = cleanOne(Object.assign({}, h, { [key]: key === 'r' ? v * Math.PI / 180 : (key === 't' ? +v : v) }), half());
         if (!now) return;
+        // longer, wider or turned it must still fit where it stands. (One that stands wrong already, on a green made after it, can be changed freely: it may be on its way out)
+        const why = key === 'l' || key === 'w' || key === 'r' ? refuse(now) : null;
+        if (why && !refuse(h)) { toast(why); sync(); return; }
         Object.assign(h, now);
         if (key === 'r') lastTurn = h.r;
         redo(sel); sync();

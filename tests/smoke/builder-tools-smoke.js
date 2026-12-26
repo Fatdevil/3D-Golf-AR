@@ -456,6 +456,16 @@ async function houses(browser, base, errors) {
   });
   check('5. not on a green or over the edge: it says why, and nothing is changed', no.green === false && no.edge === false && no.same && /green/.test(no.said), no);
 
+  const grow = await page.evaluate(function () {
+    const o = {}, B = BuilderHouses, was = B.selected(), h = function () { return B.list()[B.selected()]; };
+    // beside the green, its long side along it: turned or widened it would reach in. Out by the edge of the course: longer it would stick out
+    o.put = B.place(-45, -20); B.set('l', 20); o.long = h().l; B.set('r', 90); o.turn = Math.round(h().r * 100); o.said = T.toast(); B.set('w', 24); o.wide = h().w; o.shown = document.getElementById('house-width').value;
+    B.set('e', 4); o.high = h().e; B.remove(B.selected());
+    B.place(290, 0); B.set('l', 60); o.edge = h().l; B.remove(B.selected());
+    B.select(was); return o;
+  });
+  check('5. the panel cannot make it reach in on a green or over the edge either', grow.put && grow.long === 20 && grow.turn === 0 && /green/.test(grow.said) && grow.wide === 3.6 && Math.abs(grow.shown - 3.6) <= 0.25 && grow.high === 4 && grow.edge === 5, grow);
+
   // on a slope, and the ball
   const g = await page.evaluate(async function () {
     const o = {}, p = planeGeo.attributes.position, S = Math.sqrt(p.count) - 1;
