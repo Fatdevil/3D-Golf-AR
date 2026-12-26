@@ -4919,14 +4919,14 @@
         targetHeight: 0.12, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.02, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
         keepColors: true, floatsOnWater: true, physics: {}
     };
-    // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): faceted stones with chamfered edges, coloured face by face from a
-    // painted palette. keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
+    // Painted cartoon rocks (2026-12, tools/rocks/build_toon_rocks.py): worn stones with soft edges and hard cliffs, each with its
+    // own painted picture (moss, pale edges; the moon's: cut facets and one shared palette). keepColors: the biome tint leaves their own colours (grey stone, moss) as they are. Hard to the ball: a cylinder
     // a little inside the rock's footprint (the rock is not a crown the ball passes through).
     // A rock with variants (B, C) places one of them at random, as the spruce does (variants / variantOf: getPlacementParams); the
     // catalogue shows only the first.
     const toonRock = (key, name, kind, h, r, mb, more) => {
         window.ASSET_REGISTRY[key] = Object.assign({
-            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=4', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=4',
+            icon: '🪨', name: name, cat: 'nature', subcat: 'ROCKS', file: 'rocks/toon-' + kind + '.glb?v=5', thumbnail: 'rocks/toon-' + kind + '-thumb.webp?v=5',
             targetHeight: h, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: mb, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
             keepColors: true, physics: { type: 'cylinder', radius: r, height: h, solid: true }
         }, more || {});
@@ -4939,8 +4939,8 @@
     toonRock('toon_boulder_c', 'Stenblock C (målat, kluvet)', 'boulder-c', 1.34, 1.47, 0.1, { variantOf: 'toon_boulder' });
     toonRock('toon_slab', 'Stenhäll (målad)', 'slab', 0.85, 1.55, 0.1, { variants: ['toon_slab_b'] });
     toonRock('toon_slab_b', 'Stenhäll B (målad, trappsteg)', 'slab-b', 0.78, 1.53, 0.1, { variantOf: 'toon_slab' });
-    toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.2, { variants: ['toon_cliff_b'] });
-    toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.2, { variantOf: 'toon_cliff' });
+    toonRock('toon_cliff', 'Klippa (målad)', 'cliff', 7.5, 3.6, 0.33, { variants: ['toon_cliff_b'] });
+    toonRock('toon_cliff_b', 'Klippa B (målad, låg avsats)', 'cliff-b', 5.07, 4.1, 0.33, { variantOf: 'toon_cliff' });
     // The moon (2026-12): the same rocks in grey regolith (build_toon_rocks.py --palette=moon, no moss), a crashed rocket and an old lander
     // (tools/props/build_moon_props.py). Only in the moon world. The rocket's nose is dug 2.4 m into the ground (yOffset).
     const MOON = { biomes: ['MOON'], createdAt: '2026-12-09' };
