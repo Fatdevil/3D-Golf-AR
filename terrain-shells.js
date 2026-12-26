@@ -178,18 +178,25 @@
             vec2 u = f * f * (3.0 - 2.0 * f);
             return mix(mix(gpHash(i), gpHash(i + vec2(1.0, 0.0)), u.x), mix(gpHash(i + vec2(0.0, 1.0)), gpHash(i + vec2(1.0, 1.0)), u.x), u.y);
         }
-        // patches of 3-8 m, round and warped (0..1)
-        float gpField(vec2 p) {
+        // THE FESCUE'S LIFE: dry grass combed by the wind. Long soft streaks (22 x 6 m, and 9 x 1.4 m close by) along one bearing that
+        // wanders a little, paler on the crests and deeper in the hollows and at the dune's foot. Only light and dark straw: round patches,
+        // and any green, read as camouflage. They lie still; the gusts that roll over them are WIND WAVES.
+        // calm: 0 as it is, 0.75 where a shade is painted (its colour stays one; surface-tones.js). form: -1 hollow, 0 flat, 1 crest
+        // (grass-character.js). fine: 1 close by, 0 where a thin streak is less than a pixel or two
+        vec3 fescueField(vec3 c, vec2 p, float calm, float form, float fine) {
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
-            q += 2.2 * (vec2(gpNoise(q * 0.11 + 7.0), gpNoise(q * 0.11 + 19.0)) - 0.5);
-            return gpNoise(q * 0.21) * 0.7 + gpNoise(q * 0.53 + 11.0) * 0.3;
-        }
-        // (calm: 0 as it is, 1 no patches; a painted shade is one colour, surface-tones.js)
-        vec3 fescueField(vec3 c, vec2 p, float calm) {
-            float field = gpField(p);
-            vec3 t = mix(vec3(0.90, 0.89, 0.86), vec3(1.02, 1.01, 0.95), smoothstep(0.26, 0.54, field));   // darker straw to straw (no green in it: the fescue is dry)
-            t = mix(t, vec3(1.10, 1.09, 1.04), smoothstep(0.54, 0.80, field));                    // to pale straw
-            c *= mix(t, vec3(1.01, 1.0, 0.95), calm);
+            float lay = gpNoise(q * 0.045 + 7.0), much = mix(0.25, 1.0, smoothstep(0.32, 0.62, lay));   // much: combed here, nearly smooth there (alike everywhere they read as a ploughed field)
+            q.y += 14.0 * (lay - 0.5);
+            float broad = gpNoise(q * vec2(0.045, 0.17) + 19.0), field = (broad - 0.5) * mix(0.55, 0.75, fine);
+            float tuss = 0.0;   // the tussocks' own shade between the streaks: it tells grass from bare sand further out than the tufts reach
+            if (fine > 0.01) {
+                field += (gpNoise(q * vec2(0.11, 0.7) + 5.0) - 0.5) * 0.6 * fine;
+                tuss = smoothstep(0.3, 0.95, gpNoise(q * vec2(0.16, 1.35) + 31.0)) * fine * much;
+            }
+            field = 0.5 + field * much * (1.0 - 0.5 * calm) + form * 0.3;
+            vec3 t = mix(vec3(0.84, 0.82, 0.76), vec3(1.01, 1.00, 0.95), smoothstep(0.12, 0.52, field));   // deeper straw to straw
+            t = mix(t, vec3(1.07, 1.07, 1.24), smoothstep(0.52, 0.95, field));                    // to bleached straw: paler, hardly brighter
+            c *= t * mix(vec3(1.0), vec3(0.87, 0.85, 0.81), tuss);
             return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
     `;
@@ -259,6 +266,9 @@
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
         varying vec3 vFesStraw;   // ... and its straw: the world's, with the ground's shade on it
+        varying float vFesForm;   // ... and the ground's form there: 1 a crest, -1 a hollow (grass-character.js)
+        uniform sampler2D uGrassMap;
+        uniform float uGrassForm;
         varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links; y: 0 on snow (no straw); z: how tall a rough tuft is (0..1); w: 1 the wild grass on waste
         varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
@@ -378,6 +388,7 @@
             float fesN = gdNoise(iBase.xz * 0.09) * 0.6 + gdNoise(iBase.xz * 0.31 + 7.0) * 0.4;
             float fesDry = isFes * uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
             vFesDry = fesDry;
+            vFesForm = isFes * uGrassForm > 0.5 ? texture2D(uGrassMap, iBase.xz / uWorld + 0.5).g * 2.0 - 1.0 : 0.0;
             vFesStraw = clamp(uFesLinks.rgb + iTint * isFes, 0.0, 1.0);
             // (a very dark palette colour, as the cold desert's night-blue, all the more: it would read as grey under the gold)
             float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(base, vec3(0.299, 0.587, 0.114))));
@@ -434,6 +445,7 @@
         uniform vec3 uToonShade;
         varying float vFesDry;
         varying vec3 vFesStraw;
+        varying float vFesForm;
         varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links
         varying float vSoft;
         varying float vGust;
@@ -500,7 +512,7 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
-                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)));   // the fescue: its ground's patches
+                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)), vFesForm, 1.0);   // the fescue: its ground's streaks
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
@@ -1430,6 +1442,7 @@
                         uTime: { value: 0 }, uWindDir: { value: this._windDir.clone() }, uWindStr: { value: this._windStr }, uGrassUltra: grassUltraUniform(),
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
+                        uGrassMap: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassMap : { value: null }, uGrassForm: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassForm : { value: 0 },
                         uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }

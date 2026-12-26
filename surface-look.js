@@ -133,6 +133,7 @@
         }
         vec4 surfAt(vec2 uv) { return surfOf(texture2D(uSurfMap, uv)); }
         float surfNone(vec3 c) { vec3 d = abs(c - SURF_H); return max(d.x, max(d.y, d.z)) < 0.16 ? 1.0 : 0.0; }
+        float fescueShare(vec4 k) { return (1.0 - k.x) * k.y * k.z * (1.0 - k.w); }
         // 0 rough, 1 deep rough, 2 semi, 3 foregreen, 4 sand, 5 waste, 6 fescue, 7 fairway and tee, 8 green, -1 nothing
         float surfType(vec4 k) {
             if (k.x > 0.5) return 4.0;

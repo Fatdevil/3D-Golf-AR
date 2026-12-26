@@ -461,7 +461,7 @@ async function character(browser, base, errors) {
   await page.waitForTimeout(1500); await page.evaluate(tools);
   const r = await page.evaluate(async function () {
     const by = function (id) { return document.getElementById('grass-char-' + id); }, u = GrassCharacter.uniforms, o = { start: GrassCharacter.get(), sum: T.sum() };
-    const map = function (x, z) { const t = u.uGrassMap.value.image, m = 600 / t.width; let s = 0; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) s += t.data[((Math.floor((z + 300) / m) + a) * t.width + Math.floor((x + 300) / m) + b) * 2]; return s / 49 / 255; };
+    const map = function (x, z) { const t = u.uGrassMap.value.image, m = 600 / t.width; let s = 0; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) s += t.data[((Math.floor((z + 300) / m) + a) * t.width + Math.floor((x + 300) / m) + b) * 4]; return s / 49 / 255; };
     window.selectEnvCategory('GRASS'); window.syncGrassExtraUI();
     const state = function () { return ['lush', 'natural', 'dry'].filter(function (k) { return by(k).getAttribute('aria-pressed') === 'true'; }).join() + '|' + by('strength-val').textContent + '|' + (by('undo').style.display !== 'none'); };
     o.ui = [state()];
@@ -500,17 +500,24 @@ async function character(browser, base, errors) {
   check('the numbers of the ground never move', r.kept && r.same === 'DEEP ROUGH,DEEP ROUGH', r.same);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(function () { return window._courseLoading === false && typeof window.setTool === 'function'; }, null);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1500); await page.evaluate(tools);
   const back = await page.evaluate(async function () {
     const u = GrassCharacter.uniforms.uGrassCh.value, o = { got: GrassCharacter.get() };
     // a course from before the choice, as arcade-load.js opens it
     _terrainShells.setCourseLook({ rough: { amount: 1, height: 1 } }); window._grassAsSaved = true; syncGrassExtraUI();
     o.old = [GrassCharacter.get(), u.x, u.w, document.querySelectorAll('#grass-character [aria-pressed="true"]').length, _terrainShells.courseLook().character === undefined];
     document.getElementById('grass-char-natural').click(); const link = document.getElementById('grass-char-undo'); o.link = link.style.display; link.click(); o.undone = GrassCharacter.get();
+    // and with no character the fescue still knows the ground's form (it is paler on a crest): the hill of before, painted
+    const all = GrassCharacter.uniforms, form = function (x, z) { const t = all.uGrassMap.value.image, m = 600 / t.width; return t.data[(Math.floor((z + 300) / m) * t.width + Math.floor((x + 300) / m)) * 4 + 1] / 255; };
+    await T.wait(500); o.none = all.uGrassForm.value;
+    Ground.fill(T.round(-150, 150, 14), 'FESCUE', CURRENT_BIOME_CONFIG.linksColor, { tone: 0 }); rebuildRoughMask();
+    for (let i = 0; i < 40 && !all.uGrassForm.value; i++) await T.wait(200);
+    o.form = [all.uGrassForm.value, all.uGrassCh.value.x, form(-150, 150), form(-150, 60), getTerrainHeight(-150, 150) - getTerrainHeight(-150, 60)];
     return o;
   });
   check('saved and opened again: the same character and strength', r.saved.kind === 'dry' && r.saved.strength === 1.3 && JSON.stringify(back.got) === JSON.stringify(r.saved), back.got);
   check('a course from before the choice is drawn as it was, and the way back is there after a change', JSON.stringify(back.old) === '[null,0,1,0,true]' && back.link === '' && back.undone === null, back);
+  check('fescue painted on a course without a character: the map is made for its crests, and the grass is still as it was', back.none === 0 && back.form[0] === 1 && back.form[1] === 0 && back.form[2] > 0.7 && Math.abs(back.form[3] - 0.5) < 0.06, { before: back.none, form: back.form });
   // a new plate of a collection takes the grass of the plate before, also when nothing else differs: saved, said on the card, and with a way back
   const next = await page.evaluate(function () {
     const CB = window.CollectionBuild, G = GrassCharacter, real = window.debounceSaveCourse, o = {}; let saves = 0;

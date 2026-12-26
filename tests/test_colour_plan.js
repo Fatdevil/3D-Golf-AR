@@ -40,7 +40,7 @@ console.log('The crowns');
   check('a model that is not in the table keeps its green', P.crown('hybrid_oak').slice(0, 3).every(v => v === 0));
 }
 console.log('Where it is used');
-check('the ground: the look by the surfaces\' numbers, mixed as they are, not on the minimap, gc stays the map\'s', /bankMaterial = gType;\s*if \(uToonWorld > 0\.5 && uMapMode < 0\.5\) \{[^\n]*\n\s*diffuseColor\.rgb = max\(diffuseColor\.rgb \+ gPlanAt\(gK\), vec3\(0\.0\)\);/.test(html));
+check('the ground: the look by the surfaces\' numbers, mixed as they are (each its own at the fescue\'s edge, fesRim), not on the minimap, gc stays the map\'s', /bankMaterial = gType;\s*if \(uToonWorld > 0\.5 && uMapMode < 0\.5\) \{[^\n]*\n\s*diffuseColor\.rgb = max\(diffuseColor\.rgb \+ gPlanAt\(mix\(gK, sType == 6\.0 \? vec4\(0\.0, 1\.0, 1\.0, 0\.0\) : vec4\(0\.0\), fesRim\)\), vec3\(0\.0\)\);/.test(html));
 check('with the ground detail off (the lowest quality levels) the ground keeps the plan', /else if \(uToonWorld > 0\.5 && uMapMode < 0\.5\) \{[^\n]*\n\s*diffuseColor\.rgb = max\(diffuseColor\.rgb \+ gPlanAt\(gK\), vec3\(0\.0\)\);\s*gPlanShade = gPlanShadeOf\(sType, rawColor\.rgb\);/.test(html));
 check('the shade: warm on sand, blue on snow', /vec3 tShade = uToonShade \* gPlanShade;/.test(html) && (html.match(/vec3 gPlanShade = vec3\(1\.0\);/g) || []).length === 2);
 check('the tufts take the look, the class map does not', /look\('roughColor', cfg\.roughColor/.test(shells) && !/ColourPlan/.test(read('arcade-surface.js')) && !/ColourPlan/.test(read('smart-builder.js')));

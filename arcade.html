@@ -35,10 +35,10 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
-<script src="surface-map.js?v=3"></script>   <!-- the ground's surfaces as numbers -->
-<script src="grass-character.js?v=1"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
+<script src="surface-map.js?v=4"></script>   <!-- the ground's surfaces as numbers -->
+<script src="grass-character.js?v=2"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
 <script src="surface-tones.js?v=2"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
-<script src="surface-look.js?v=3"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
+<script src="surface-look.js?v=4"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=4"></script>   <!-- the only way to paint the ground: colour and number together -->
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=7"></script>
@@ -49,7 +49,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=2"></script>
-<script src="terrain-shells.js?v=106"></script>
+<script src="terrain-shells.js?v=107"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=7"></script>
@@ -6867,10 +6867,29 @@
                             if (lgK.x < 0.01 && (lgT == 0.0 || lgT == 1.0 || lgT == 6.0)) { sType = lgT; gK = lgK; gc = BK_TEX(map, lgQ, bkL + 1.0).rgb; diffuseColor.rgb = gc; }
                         }
                     }
+                    // THE FESCUE'S EDGE: the picture's soft edge is half straw, half grass, and either side then treats it as its own: raw straw in
+                    // the rough shone as a yellow line round the dune. So near the edge (a wider look at the surfaces) each side takes its
+                    // colour from 1.2 m further in on its own ground.
+                    float fesRim = 0.0;
+                    if ((sType == 6.0 || sType == 0.0) && uGrassForm > 0.5 && uMapMode < 0.5 && bkPx < 0.6) {
+                        float rimF = fescueShare(surfOf(BK_TEX(uSurfMap, vUv, bkL + 2.0)));
+                        float rimK = sType == 6.0 ? smoothstep(0.02, 0.2, 1.0 - rimF) : smoothstep(0.02, 0.2, rimF);
+                        if (rimK > 0.0) {
+                            vec2 rimD = vec2(1.2 / 600.0, 0.0);
+                            vec2 rimG = vec2(fescueShare(surfOf(BK_TEX(uSurfMap, vUv + rimD, bkL + 2.0))) - fescueShare(surfOf(BK_TEX(uSurfMap, vUv - rimD, bkL + 2.0))),
+                                             fescueShare(surfOf(BK_TEX(uSurfMap, vUv + rimD.yx, bkL + 2.0))) - fescueShare(surfOf(BK_TEX(uSurfMap, vUv - rimD.yx, bkL + 2.0))));
+                            float rimL = length(rimG);
+                            vec2 rimQ = vUv + rimG / max(rimL, 1e-4) * (sType == 6.0 ? rimD.x : -rimD.x);
+                            if (rimL > 0.05 && surfType(surfOf(BK_TEX(uSurfMap, rimQ, bkL))) == sType) {
+                                gc = mix(gc, BK_TEX(map, rimQ, bkL + 1.0).rgb, rimK); diffuseColor.rgb = gc;
+                                fesRim = rimK;
+                            }
+                        }
+                    }
                     float gType = sType > 6.5 ? -1.0 : sType;   // fairway, tee and green have no marks of their own
                     bankMaterial = gType;
                     if (uToonWorld > 0.5 && uMapMode < 0.5) {   // THE COLOUR PLAN: from here on the colour shown, not the map's (gc stays the map's)
-                        diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
+                        diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(mix(gK, sType == 6.0 ? vec4(0.0, 1.0, 1.0, 0.0) : vec4(0.0), fesRim)), vec3(0.0));
                         gPlanShade = gPlanShadeOf(gType, gc);
                     }
                     float gRough = (gType == 0.0 || gType == 1.0 || gType == 6.0) ? 1.0 : 0.0;
@@ -6896,7 +6915,7 @@
                         vec3 fesStep = gc - uGdCols[8];
                         // (only where it is all fescue: at its very edge the map's colour is a blend with the grass beside it, which is no shade and
                         // drew a grey and yellow line round it)
-                        fesShade = smoothstep(0.03, 0.06, length(fesStep)) * smoothstep(0.8, 0.97, (1.0 - gK.x) * gK.y * gK.z * (1.0 - gK.w));
+                        fesShade = smoothstep(0.03, 0.06, length(fesStep)) * max(fesRim, smoothstep(0.8, 0.97, fescueShare(gK)));
                         vec3 fesStraw = max(uFesLinks.rgb + fesStep * fesShade, vec3(0.0));
                         float fesN = gdNoise(gp * 0.09) * 0.6 + gdNoise(gp * 0.31 + 7.0) * 0.4;
                         float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
@@ -7009,7 +7028,7 @@
                     // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
                     // join where deep rough meets fescue near the camera. Not on the map or the moon.
                     if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
-                        if (gType == 6.0) tc = fescueField(tc, gp, 0.75 * fesShade);
+                        if (gType == 6.0) tc = fescueField(tc, gp, 0.75 * fesShade, uGrassForm > 0.5 ? texture2D(uGrassMap, gp / 600.0 + 0.5).g * 2.0 - 1.0 : 0.0, 1.0 - smoothstep(0.15, 0.65, pxm));
                         tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);

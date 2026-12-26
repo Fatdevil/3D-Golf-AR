@@ -64,8 +64,8 @@ check('two palettes with the same fescue but another rough have their own steps,
 check('each tuft has the shade at its root', /pushTint\(wx, wz, c\);/.test(shells) && /setAttribute\('iTint'/.test(shells) && /base = clamp\(base \+ iTint, 0\.0, 1\.0\);/.test(shells));
 check('the fescue\'s straw takes the shade, on the ground and in the tufts (its gold hid it)', /vec3 fesStep = gc - uGdCols\[8\];/.test(html) && /vFesStraw = clamp\(uFesLinks\.rgb \+ iTint \* isFes, 0\.0, 1\.0\);/.test(shells)
   && shells.split('uFesLinks.rgb').length === 3 && !/uFesLinks\.rgb \* /.test(html));
-check('the fescue has no green fields, painted or not, and a painted shade is one colour: its straw patches calmed, on the ground and in the tufts', /float fesGreen = uFesLinks\.w \* 0\.34;/.test(html)
-  && /tc = fescueField\(tc, gp, 0\.75 \* fesShade\);/.test(html) && /col = fescueField\(col, vRootW\.xz, 0\.75 \* smoothstep\(0\.03, 0\.06, length\(vFesStraw - uFesLinks\.rgb\)\)\);/.test(shells));
+check('the fescue has no green fields, painted or not, and a painted shade is one colour: its streaks calmed, on the ground and in the tufts', /float fesGreen = uFesLinks\.w \* 0\.34;/.test(html)
+  && /tc = fescueField\(tc, gp, 0\.75 \* fesShade, /.test(html) && /col = fescueField\(col, vRootW\.xz, 0\.75 \* smoothstep\(0\.03, 0\.06, length\(vFesStraw - uFesLinks\.rgb\)\), vFesForm, 1\.0\);/.test(shells) && /\* \(1\.0 - 0\.5 \* calm\)/.test(shells));
 check('loaded before what asks for it', html.indexOf('surface-tones.js') > 0 && html.indexOf('surface-tones.js') < html.indexOf('surface-look.js?'));
 check('every shade has a name in both languages', ['tone_standard', 'paint_tones'].concat(T.NAMES.slice(1).map(function (n) { return 'tone_' + n; })).every(function (k) { return i18n.split('"' + k + '"').length === 3; }));
 
