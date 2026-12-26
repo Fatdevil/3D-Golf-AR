@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=74">
+<link rel="stylesheet" href="arcade.css?v=75">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=117"></script>
+<script src="i18n.js?v=118"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -432,7 +432,7 @@
     </div>
     
     <div id="measure-hud" style="display:none; font-family:'Inter', sans-serif; position:fixed; top:65px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.95); color:#fbbf24; border:2px solid #fbbf24; padding:10px 30px; border-radius:15px; font-weight:900; font-size:18px; z-index:9999; box-shadow:0 10px 30px rgba(0,0,0,0.5); white-space:nowrap; align-items:center; gap:10px;">
-        <span id="measure-hud-text">0.0m</span>
+        <span id="measure-hud-text" data-i18n="measure_start">Tryck ut start och slut</span>
         <span id="measure-hud-count" style="font-size:12px; color:#94a3b8;"></span>
         <button type="button" onclick="undoLastMeasure()" style="background:#f59e0b; color:#0f172a; border:none; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; pointer-events:auto;" data-i18n="measure_undo">Ångra senaste</button>
         <button type="button" onclick="clearAllMeasures()" style="background:#ef4444; color:#fff; border:none; padding:4px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer; pointer-events:auto;" data-i18n="measure_clear">Rensa alla</button>
@@ -462,6 +462,9 @@
                 <button id="topbar-btn-eraser" type="button" class="ui-btn-icon" onclick="toggleEraserTool()" aria-pressed="false" title="Suddverktyg – klicka objekt i 3D för att radera (Esc avbryter)" aria-label="Suddverktyg" data-i18n-title="tip_eraser" data-i18n-aria="aria_eraser">
                     <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
                     <span class="eraser-active-label" data-i18n="eraser_active">Suddverktyg</span>
+                </button>
+                <button id="topbar-btn-measure" type="button" class="ui-btn-icon" onclick="toggleMeasureTool()" aria-pressed="false" title="Mät avstånd i meter och yards (Esc avbryter)" aria-label="Mät avstånd" data-i18n-title="tip_measure" data-i18n-aria="tool_measure">
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z"/><path d="m7.5 10.5 2 2"/><path d="m10.5 7.5 2 2"/><path d="m13.5 4.5 2 2"/><path d="m4.5 13.5 2 2"/></svg>
                 </button>
                 <!-- the command palette (builder-commands.js): every tool, step, view and action by name -->
                 <button id="topbar-btn-command" type="button" class="ui-btn-icon" onclick="window.BuilderCommands && window.BuilderCommands.open()" title="Sök verktyg och kommandon (Ctrl+K)" aria-label="Sök verktyg och kommandon" data-i18n-title="tip_command" data-i18n-aria="aria_command" aria-keyshortcuts="Control+K Meta+K">
@@ -578,6 +581,10 @@
         <button type="button" class="menu-phone-only" onclick="toggleMenu(); toggleEraserTool();">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span class="btn-label" data-i18n="menu_eraser">Suddverktyg</span>
+        </button>
+        <button type="button" class="menu-phone-only" onclick="toggleMenu(); toggleMeasureTool();">
+            <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z"/><path d="m7.5 10.5 2 2"/><path d="m10.5 7.5 2 2"/><path d="m13.5 4.5 2 2"/><path d="m4.5 13.5 2 2"/></svg>
+            <span data-i18n="tool_measure">Mät avstånd</span>
         </button>
         <button type="button" class="menu-phone-only" onclick="toggleMenu(); window.BuilderCommands && window.BuilderCommands.open();">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -1595,17 +1602,17 @@
 
             <label data-i18n="spline_roads" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Vägar och stigar</label>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
-                    <span style="font-size:16px;">🛣️</span> <span data-i18n="spline_road">Väg</span>
-                </button>
                 <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
-                    <span style="font-size:16px;">🛺</span> <span data-i18n="spline_cart">Bangång</span>
+                    <span style="font-size:16px;">🛺</span> <span data-i18n="spline_cart">Golfbilsväg</span>
                 </button>
                 <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <span style="font-size:16px;">🪨</span> <span data-i18n="spline_gravel">Grusväg</span>
                 </button>
                 <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <span style="font-size:16px;">🥾</span> <span data-i18n="spline_foot">Gångstig</span>
+                </button>
+                <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:10px 4px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <span style="font-size:16px;">🛣️</span> <span data-i18n="spline_road">Asfaltväg</span>
                 </button>
             </div>
             <div>
@@ -1616,9 +1623,39 @@
                 <input type="range" id="road-width" min="0" max="12" step="0.5" value="0" oninput="window.setRoadWidth(this.value)" style="width:100%; cursor:pointer;">
             </div>
 
+            <div class="house-note" data-i18n="spline_change_note">Vill du ändra något som redan är byggt? Välj Markera och klicka på det.</div>
             <button onclick="clearSpline()" style="width:100%; background:rgba(239,68,68,0.15); color:#f87171; font-weight:bold; padding:8px; border-radius:6px; border:1px solid rgba(239,68,68,0.3); cursor:pointer; font-size:11px;">
                 <span data-i18n="spline_clear">❌ Rensa ritad linje</span>
             </button>
+        </div>
+
+        <!-- A built fence, wall, road ... chosen with Markera (builder-lines.js) -->
+        <div id="line-panel" class="prop-panel" style="display:none;">
+            <div id="line-title" class="house-title"></div>
+            <div class="house-note" data-i18n="line_note">Dra i de blå punkterna för att ändra linjen. En liten punkt mellan två andra ger en ny. Korset flyttar hela linjen.</div>
+            <div class="seg seg-3" role="group" aria-label="Typ" data-i18n-aria="line_kind">
+                    <button type="button" id="line-type-WOOD_FENCE" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('WOOD_FENCE')"><span data-i18n="spline_wood_fence">Trästaket</span></button>
+                    <button type="button" id="line-type-STONE_WALL" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('STONE_WALL')"><span data-i18n="spline_stone_wall">Stenmur</span></button>
+                    <button type="button" id="line-type-OB_STAKES" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('OB_STAKES')"><span data-i18n="spline_ob_stakes">OB-pinnar</span></button>
+                    <button type="button" id="line-type-HEDGE" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('HEDGE')"><span data-i18n="spline_hedge">Häck</span></button>
+                    <button type="button" id="line-type-WHITE_FENCE" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('WHITE_FENCE')"><span data-i18n="spline_white_fence">Vitt staket</span></button>
+                    <button type="button" id="line-type-STONE_BRIDGE" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('STONE_BRIDGE')"><span data-i18n="spline_stone_bridge">Stenbro</span></button>
+            </div>
+            <div class="seg seg-2x" role="group" aria-label="Vägar och stigar" data-i18n-aria="spline_roads">
+                    <button type="button" id="line-type-ROAD_CART" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('ROAD_CART')"><span data-i18n="spline_cart">Golfbilsväg</span></button>
+                    <button type="button" id="line-type-ROAD_GRAVEL" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('ROAD_GRAVEL')"><span data-i18n="spline_gravel">Grusväg</span></button>
+                    <button type="button" id="line-type-ROAD_FOOT" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('ROAD_FOOT')"><span data-i18n="spline_foot">Gångstig</span></button>
+                    <button type="button" id="line-type-ROAD_ASPHALT" class="seg-btn" aria-pressed="false" onclick="BuilderLines.setType('ROAD_ASPHALT')"><span data-i18n="spline_road">Asfaltväg</span></button>
+            </div>
+            <div id="line-width-row">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="line-width"><span data-i18n="spline_width">Bredd</span></label><span id="line-width-val" class="field-val"></span></div>
+                <input type="range" id="line-width" min="1" max="12" step="0.1" oninput="BuilderLines.setWidth(this.value)">
+            </div>
+            <button type="button" id="line-point-del" class="house-act" onclick="BuilderLines.removePoint()"><span data-i18n="line_point_del">Ta bort vald punkt</span></button>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="house-act house-del" onclick="BuilderLines.remove()"><span data-i18n="line_del">Ta bort linjen</span></button>
+                <button type="button" class="house-act" onclick="BuilderLines.select(null)"><span data-i18n="house_done">Klar</span></button>
+            </div>
         </div>
 
         <!-- PROP EDIT PANEL (Precisionsredigerare) -->
@@ -3413,6 +3450,7 @@
             if (tool === 'PROPS' || tool === 'SPLINE' || tool === 'HOUSE' || tool === 'COLORIZE') return tr('flyout_objects_header', 'Objekt & Dekoration');
             if (tool === 'ENV') return tr('flyout_env_header', 'Miljö & Atmosfär');
             if (tool === 'INSPECT' && window.BuilderHouses && window.BuilderHouses.selected() !== null) return tr('flyout_obj_blocks', 'Byggnader');
+            if (tool === 'INSPECT' && window.BuilderLines && window.BuilderLines.selected()) return tr('spline_header', 'Staket & Murar');
             if (tool === 'INSPECT') return hasVisiblePropEditor() ? tr('tool_props', 'Redigera objekt') : tr('tool_inspect', 'Markera');
             if (tool === 'ERASER') return tr('tool_eraser', 'Radera');
             if (tool === 'MEASURE') return tr('tool_measure', 'Mät');
@@ -3420,7 +3458,7 @@
         }
 
         function toolHasPanel(tool) {
-            if (tool === 'INSPECT') return hasVisiblePropEditor() || (window.BuilderHouses && window.BuilderHouses.selected() !== null);
+            if (tool === 'INSPECT') return hasVisiblePropEditor() || (window.BuilderHouses && window.BuilderHouses.selected() !== null) || !!(window.BuilderLines && window.BuilderLines.selected());
             if (tool === 'ERASER' || tool === 'MEASURE') return false;
             return true;
         }
@@ -9354,7 +9392,7 @@
         let midY = midSurf ? midSurf.z + 0.6 : Math.max(p1.y, p2.y) + 0.6;
         
         let canvas = document.createElement('canvas');
-        canvas.width = 512; canvas.height = 128;
+        canvas.width = 1024; canvas.height = 128;
         let ctx2 = canvas.getContext('2d');
         let hexColor = '#' + color.toString(16).padStart(6, '0');
         // Drop shadow for readability
@@ -9365,12 +9403,12 @@
         ctx2.fillStyle = hexColor;
         ctx2.font = 'bold 80px Inter, sans-serif';
         ctx2.textAlign = 'center';
-        ctx2.fillText(window.fmtM(dist2D, 1), 256, 90);
+        ctx2.fillText(window.fmtMYd(dist2D), 512, 90);
         
         let tex = new THREE.CanvasTexture(canvas);
         let spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
         let labelMesh = new THREE.Sprite(spriteMat);
-        labelMesh.scale.set(16, 4, 1);
+        labelMesh.scale.set(32, 4, 1);
         labelMesh.position.set(midX, midY + 1.2, midZ);
         labelMesh.renderOrder = 1000;
         scene.add(labelMesh);
@@ -9417,7 +9455,7 @@
     
     function updateMeasureHudCount() {
         let el = document.getElementById('measure-hud-count');
-        if (el) el.textContent = persistentMeasures.length > 0 ? '(' + persistentMeasures.length + '/20 placed)' : '';
+        if (el) el.textContent = persistentMeasures.length > 0 ? '(' + persistentMeasures.length + '/20)' : '';
     }
 
     const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
@@ -10845,10 +10883,11 @@
 </script>
 <script src="draft-guard.js?v=5"></script>
 <script src="course-check.js?v=2"></script>
-<script src="arcade-save.js?v=39"></script>
-<script src="builder-history.js?v=2"></script>
+<script src="arcade-save.js?v=40"></script>
+<script src="builder-history.js?v=3"></script>
 <script src="builder-drafts.js?v=1"></script>
-<script src="builder-eraser.js?v=2"></script>
+<script src="builder-eraser.js?v=3"></script>
+<script src="builder-lines.js?v=1"></script>   <!-- the built fences, walls and roads, changed with Markera (BuilderLines) -->
 <script src="builder-houses.js?v=1"></script>   <!-- Byggnader: the builder's own houses (BuilderHouses) -->
 <script>
 
@@ -13705,6 +13744,43 @@
         }
     };
 
+    // Mät: the first click is the start, the second the end
+    function measureClick(at) {
+        if(measureClickState === 0) {
+            measureStartPoint = at.clone();
+            activeMeasureLines.visible = false;
+            document.getElementById('measure-hud').style.display = 'block';
+            measureClickState = 1;
+            isMeasuring = true;
+        } else {
+            if (Math.hypot(at.x - measureStartPoint.x, at.z - measureStartPoint.z) > 1) {
+                measureText(measureStartPoint, at);   // (a finger does not hover: the box shows the line just made)
+                createPersistentMeasure(measureStartPoint, at);
+            }
+            activeMeasureLines.visible = false;
+            measureStartPoint = null;
+            measureClickState = 0;
+            isMeasuring = false;
+        }
+    }
+    function measureText(p1, p2) {
+        const box = document.getElementById('measure-hud-text'), dist = Math.hypot(p2.x - p1.x, p2.z - p1.z), tenth = v => Math.round(v * 10) / 10 || 0;   // (|| 0: no "-0,0")
+        const elev = p2.y - p1.y, slope = tenth(dist > 0.5 ? elev / dist * 100 : 0).toFixed(1);
+        if (box) box.textContent = builderSay('Avstånd: ', 'Distance: ') + window.fmtMYd(dist) + builderSay(' | Höjd: ', ' | Height: ') + window.fmtM(tenth(elev), 1, true) + builderSay(' | Lutning: ', ' | Slope: ')
+            + builderSay(slope.replace('.', ','), slope) + ' %';
+    }
+    window.addEventListener('pointerup', function (e) {
+        const p = window._measurePress;
+        if (!p || e.pointerId !== p.id) return;
+        window._measurePress = null;
+        if (currentTool === 'MEASURE' && appMode === 'BUILD' && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) measureClick(p.at);
+    });
+    ['pointercancel', 'blur'].forEach(function (t) { window.addEventListener(t, function () { window._measurePress = null; }); });
+    window.toggleMeasureTool = function () {
+        if (currentTool === 'MEASURE') setTool(window._toolBeforeMeasure || 'INSPECT');
+        else { window._toolBeforeMeasure = currentTool === 'ERASER' ? 'INSPECT' : currentTool; setTool('MEASURE'); }
+    };
+
     // The colour tool: the state from when the button went down becomes one undo step, the first time an object really changes colour
     function commitColorizeUndo() {
         if (!window._colorizePre) return;
@@ -13850,6 +13926,9 @@
             lastHitPoint = bankHit(raycaster, planeHits[0]).point;
         } else if (bankActive()) return;
 
+        // a fence, a wall, a road ... (builder-lines.js): its points first, then the line itself, when it is what is nearest
+        if (currentTool === 'INSPECT' && e.button === 0 && window.BuilderLines && window.BuilderLines.down(raycaster, e)) return;
+
         // --- PROP SELECTION FOR INSPECT & PROPS ---
         if ((currentTool === 'INSPECT' || currentTool === 'PROPS') && e.button === 0) {
             // picked now, not from the last mouse move (a tap has no hover), and not through the ground
@@ -13965,28 +14044,9 @@
         }
 
         if(currentTool === 'MEASURE') {
-            if(e.button === 0 && lastHitPoint) {
-                if(measureClickState === 0) {
-                    // First click: set start point
-                    measureStartPoint = lastHitPoint.clone();
-                    activeMeasureLines.visible = false;
-                    document.getElementById('measure-hud').style.display = 'block';
-                    measureClickState = 1;
-                    isMeasuring = true;
-                } else {
-                    // Second click: create persistent line
-                    let dx = lastHitPoint.x - measureStartPoint.x;
-                    let dz = lastHitPoint.z - measureStartPoint.z;
-                    let dist = Math.sqrt(dx*dx + dz*dz);
-                    if(dist > 1) {
-                        createPersistentMeasure(measureStartPoint, lastHitPoint);
-                    }
-                    activeMeasureLines.visible = false;
-                    measureStartPoint = null;
-                    measureClickState = 0;
-                    isMeasuring = false;
-                }
-            } else if (e.button === 2) {
+            // (a point is set when it is let go where it was pressed: a drag turns the camera, a second finger zooms)
+            if (e.button === 0) window._measurePress = window._measurePress ? null : (lastHitPoint ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: lastHitPoint.clone() } : null);
+            else if (e.button === 2) {
                 if(measureClickState === 1) {
                     // Right-click cancels current line
                     activeMeasureLines.visible = false;
@@ -14614,6 +14674,7 @@
         }
         appMode = mode;
         if (window.SurroundVeg) window.SurroundVeg.modeChanged();   // the trees in the OB areas show in play and test only
+        if (window.BuilderLines) window.BuilderLines.modeChanged();
         if (window.BuilderHouses) window.BuilderHouses.modeChanged();   // no outline round a chosen house in a round
         if (window.CourseEnv) window.CourseEnv.showInBuilder();   // back from a round with its own light and wind: the course's
         if (typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
@@ -14983,6 +15044,7 @@
                 }
             }
         }
+        if (window.BuilderLines) window.BuilderLines.refresh();   // the points of the chosen one follow the ground
     }
 
     // the width of the next road or path drawn (0: its type's own: a road 6 m, a cart path 2.4, gravel 3, a footpath 1.4; arcade-roads.js)
@@ -15072,6 +15134,8 @@
             else setToolBtnState(activeBtn, 'active');
         }
 
+        const topMeasureBtn = document.getElementById('topbar-btn-measure');
+        if (topMeasureBtn) { topMeasureBtn.classList.toggle('is-active', toolName === 'MEASURE'); topMeasureBtn.setAttribute('aria-pressed', toolName === 'MEASURE' ? 'true' : 'false'); }
         const topEraserBtn = document.getElementById('topbar-btn-eraser');
         if (topEraserBtn) {
             const isEraser = (toolName === 'ERASER');
@@ -15157,6 +15221,7 @@
         }
 
         
+        if (window.BuilderLines) window.BuilderLines.toolChanged();
         if (window.BuilderHouses) window.BuilderHouses.toolChanged(toolName);   // its panel, and no house chosen from the tool before
         safeSetDisplay('nature-picker-group', (toolName === 'PROPS') ? 'flex' : 'none');
         safeSetDisplay('hole-picker-group', (toolName === 'HOLE') ? 'flex' : 'none');
@@ -15235,7 +15300,7 @@
         const hold = touchUI ? H('Håll fingret', 'Hold your finger') : H('Håll musknappen', 'Hold the mouse button');
         const tap = touchUI ? H('Tryck', 'Tap') : H('Vänsterklick', 'Left click');
         const eraseByTool = H('Ta bort: <b>Suddverktyget i toppmenyn</b>', 'Remove: <b>the Eraser in the top bar</b>');
-        if (toolName === 'INSPECT') hintHtml = H('<b>Markera</b>: titta runt utan att ändra banan', '<b>Select</b>: look around without changing the course');
+        if (toolName === 'INSPECT') hintHtml = tap + H(' på ett träd, ett hus, ett staket eller en väg: <b>Ändra det</b><br>Tom mark: <b>Titta runt utan att ändra banan</b>', ' a tree, a house, a fence or a road: <b>Change it</b><br>Empty ground: <b>Look around without changing the course</b>');
         else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder, horisont och gräsets utseende. Enhetens grafik finns i menyn ☰', '<b>Environment</b>: light, weather, horizon and the grass\'s look. The device\'s graphics are in the ☰ menu');
         else if (toolName === 'HOUSE') hintHtml = tap + H(' på marken: <b>Ställ ut huset</b><br>Dra ett hus: <b>Flytta det</b>', ' the ground: <b>Put out the house</b><br>Drag a house: <b>Move it</b>') + '<br>'
             + (touchUI ? eraseByTool : H('Högerklick: <b>Ta bort huset</b>', 'Right click: <b>Remove the house</b>'));
@@ -15866,14 +15931,7 @@
                     if(currentTool === 'MEASURE' && isMeasuring && measureStartPoint) {
                         let p1 = measureStartPoint;
                         let p2 = lastHitPoint;
-                        let dx = p2.x - p1.x;
-                        let dz = p2.z - p1.z;
-                        let dist2D = Math.sqrt(dx*dx + dz*dz);
-                        let elev = (p2.y - p1.y);
-                        let slopePct = dist2D > 0.5 ? ((elev / dist2D) * 100).toFixed(1) : '0.0';
-                        
-                        let hudText = document.getElementById('measure-hud-text');
-                        if (hudText) hudText.textContent = builderSay('Avstånd: ', 'Distance: ') + dist2D.toFixed(1) + builderSay(' m | Höjd: ', ' m | Height: ') + (elev >= 0 ? '+' : '') + elev.toFixed(1) + builderSay(' m | Lutning: ', ' m | Slope: ') + slopePct + ' %';
+                        measureText(p1, p2);
                         
                         // Update active measure preview — straight line
                         let mPos = activeMeasureLines.geometry.attributes.position.array;
@@ -19947,7 +20005,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=97"></script>
+<script src="smart-builder.js?v=98"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->

@@ -35,10 +35,13 @@
 
     function houseState() { return root.BuilderHouses ? root.BuilderHouses.state() : null; }
 
+    function lineState() { return root.BuilderLines ? root.BuilderLines.state() : null; }
+
     const PANELS = [
         { sel: '#smart-green-action-panel, #hole-picker-group, #topbar-hole-nav .hole-par-btn, #topbar-hole-par', state: holeState },
         { sel: '#prop-editor-panel', state: propState },
         { sel: '#house-edit', state: houseState },
+        { sel: '#line-panel', state: lineState },
         { sel: '#env-sun-group, #env-weather-group', state: envState }
     ];
 

@@ -4563,7 +4563,7 @@ window.executeSplinePath = function(pathType) {
     if (isRoad) window.Roads.changed();
     // the same names as on the panel's buttons
     let labels = { WOOD_FENCE: ['Trästaket', 'Wood fence'], STONE_WALL: ['Stenmur', 'Stone wall'], OB_STAKES: ['OB-pinnar', 'O.B. stakes'], HEDGE: ['Häck', 'Hedge'],
-        WHITE_FENCE: ['Vitt staket', 'White fence'], STONE_BRIDGE: ['Stenbro', 'Stone bridge'], ROAD_ASPHALT: ['Väg', 'Road'], ROAD_CART: ['Bangång', 'Cart path'],
+        WHITE_FENCE: ['Vitt staket', 'White fence'], STONE_BRIDGE: ['Stenbro', 'Stone bridge'], ROAD_ASPHALT: ['Asfaltväg', 'Tarmac road'], ROAD_CART: ['Golfbilsväg', 'Cart path'],
         ROAD_GRAVEL: ['Grusväg', 'Gravel track'], ROAD_FOOT: ['Gångstig', 'Footpath'] };
     let name = labels[pathType] || ['Staket', 'Fence'];
     if(typeof window.showBuildToast === 'function') window.showBuildToast(builderSay('🚧 Byggt: ' + name[0], '🚧 Built: ' + name[1]), '#38bdf8');

@@ -8,7 +8,9 @@
 //   4. the course check in the publish dialog lists what gets in the way of play, goes there, and only stops what cannot be published
 //   5. Byggnader: a click puts out a house, a drag moves it, its panel changes it, each one undo step; it stands level on a slope, stops the
 //      ball, is erased like the rest and comes back after a reload
-//   npm run smoke:tools        TOOLS_PART=1|2|3|4|5 runs one part (CI runs them side by side)
+//   6. a built fence, wall or road is chosen with Markera: its points are dragged, added and taken away, the whole line moved, its kind and
+//      width changed, one undo step each. Mät has a button and shows metres and yards
+//   npm run smoke:tools        TOOLS_PART=1|2|3|4|5|6 runs one part (CI runs them side by side)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -329,6 +331,7 @@ async function tidy(browser, base, errors) {
       for (const c of ['TREES', 'PLANTS', 'ROCKS']) await step(c, function () { setTool('PROPS'); selectObjectCategory(c); });
       await step('BLOCKS', openBuildingModels);
       await step('a house chosen', function () { setTool('HOUSE'); BuilderHouses.choose('SHED'); if (!BuilderHouses.count()) BuilderHouses.place(-120, -120); BuilderHouses.select(0); });
+      await step('a line chosen', function () { setTool('SPLINE'); T.line([[60, 60], [90, 60]]); executeSplinePath('ROAD_FOOT'); setTool('INSPECT'); BuilderLines.select(courseHoles[currentHoleIndex].envObjects.slice(-1)[0]); });
       for (const m of ['POLYGON', 'FLOWERS', 'SINGLE']) await step(m, function () { setPropsMode(m); });
       for (const c of ['SUN', 'WEATHER', 'SURROUND', 'GRASS']) await step(c, function () { setTool('ENV'); selectEnvCategory(c); });
       for (const c of ['TEE', 'GREEN', 'FAIRWAY', 'BUNKER']) await step(c, function () { setTool('SMART_BUILDER'); selectHoleComponent(c); });
@@ -341,7 +344,7 @@ async function tidy(browser, base, errors) {
   };
   for (const l of ['sv', 'en']) {
     if (l === 'en') { await written(page); await page.addInitScript(function () { localStorage.setItem('golf_os_lang', 'en'); }); await reload(page); }
-    const r = await texts(l); check('3. ' + l + ': no text in the other language in any tool', r.steps === 36 && Object.keys(r.wrong).length === 0, r);
+    const r = await texts(l); check('3. ' + l + ': no text in the other language in any tool', r.steps === 37 && Object.keys(r.wrong).length === 0, r);
   }
   await page.context().close();
 }
@@ -501,9 +504,69 @@ async function houses(browser, base, errors) {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------- 6. a built fence, wall or road changed afterwards, and Mät
+async function linesAndMeasure(browser, base, errors) {
+  const page = await openCourse(browser, base, errors);
+  await page.evaluate(function () {
+    window.L = {
+      view: function (x, z) { controls.target.set(x, 0, z); camera.position.set(x, 70, z + 40); controls.update(); camera.updateMatrixWorld(true); },
+      at: function (x, z, up) { const v = new THREE.Vector3(x, getTerrainHeight(x, z) + (up || 0), z).project(camera), b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; },
+      now: function () {
+        const e = courseHoles[0].envObjects, o = BuilderLines.selected();
+        return { n: e.length, undo: T.steps(), sel: o ? o.type : null, active: BuilderLines.active(), pts: e.map(function (l) { return l.splineData.map(function (p) { return Math.round(p.x) + ',' + Math.round(p.z); }).join(' '); }), types: e.map(function (l) { return l.type; }).join(),
+          width: e.map(function (l) { return l.width || 0; }), drawn: e.every(function (l) { return l.mesh.parent === scene; }) && scene.children.filter(function (c) { return c.userData && (c.userData.paintedFence || c.userData.road); }).length === e.length };
+      }
+    };
+    setTool('SPLINE'); T.line([[-40, 0], [-20, 0], [0, 0]]); executeSplinePath('WOOD_FENCE');
+    T.line([[-40, 30], [10, 30]]); executeSplinePath('ROAD_CART'); setTool('INSPECT'); L.view(-15, 10);
+  });
+  const now = function () { return page.evaluate(function () { return L.now(); }); };
+  const at = function (x, z, up) { return page.evaluate(function (p) { return L.at(p[0], p[1], p[2]); }, [x, z, up || 0]); };
+  const click = async function (x, z, up) { const p = await at(x, z, up); await page.mouse.click(p[0], p[1]); await page.waitForTimeout(200); };
+  const pull = async function (a, b) { await page.mouse.move(a[0], a[1]); await page.mouse.down(); await page.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await page.waitForTimeout(80); await page.mouse.move(b[0], b[1]); await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(200); };
+  const a = await now();
+  await click(-32, 0, 0.6); const b = await now(), panel = await page.evaluate(function () { return [document.getElementById('line-panel').offsetParent !== null, document.getElementById('line-title').textContent, document.getElementById('line-width-row').offsetParent !== null]; });
+  check('6. Markera and a click choose the fence, and change nothing', a.sel === null && b.sel === 'WOOD_FENCE' && b.undo === a.undo && panel.join() === 'true,Trästaket,false', [b, panel]);
+  await pull(await at(-20, 0), await at(-20, -14)); const c = await now();
+  check('6. a point is dragged: one undo step, and the fence is built anew', c.pts[0] === '-40,0 -20,-14 0,0' && c.undo === b.undo + 1 && c.active === 1 && c.drawn && c.sel === 'WOOD_FENCE', c);
+  const mid = await page.evaluate(function () { const d = BuilderLines.dots().find(function (s) { return s.userData.line.kind === 'mid' && s.userData.line.i === 1; }); return [d.position.x, d.position.z]; });
+  await pull(await at(mid[0], mid[1]), await at(mid[0], mid[1] + 16)); const d = await now();
+  check('6. the small dot between two points makes a new one', d.pts[0].split(' ').length === 4 && d.undo === c.undo + 1 && d.active === 2 && d.drawn, d);
+  await page.click('#line-point-del'); await page.waitForTimeout(100); const e = await now();
+  check('6. the chosen point is taken away from the panel', e.pts[0] === c.pts[0] && e.undo === d.undo + 1 && e.active === null && e.drawn, e);
+  const cross = await page.evaluate(function () { const s = BuilderLines.dots().find(function (q) { return q.userData.line.kind === 'move'; }), p = L.at(s.position.x, s.position.z, 0.3); return [p[0], p[1] - 45]; });
+  await pull(cross, [cross[0] + 60, cross[1]]); const f = await now(), xs = f.pts[0].split(' ').map(function (p) { return +p.split(',')[0]; });
+  check('6. the cross moves the whole line', f.undo === e.undo + 1 && xs[0] > -38 && xs[1] - xs[0] === 20 && xs[2] - xs[1] === 20 && f.drawn, f.pts);
+  await page.click('#line-type-STONE_WALL'); await page.waitForTimeout(100); const g = await now();
+  check('6. another kind from the panel', g.types === 'STONE_WALL,ROAD_CART' && g.sel === 'STONE_WALL' && g.undo === f.undo + 1 && g.drawn, g);
+  const u = await page.evaluate(function () { const o = [], s = function () { const n = L.now(); o.push(n.types.split(',')[0] + ' ' + n.pts[0] + ' ' + n.drawn); }; for (let i = 0; i < 5; i++) { undoLastAction(); s(); } for (let i = 0; i < 5; i++) performRedo(); s(); return o; });
+  check('6. undo takes them back one by one, redo brings them back', u[0] === 'WOOD_FENCE ' + f.pts[0] + ' true' && u[1] === 'WOOD_FENCE ' + e.pts[0] + ' true' && u[2] === 'WOOD_FENCE ' + d.pts[0] + ' true' && u[4] === 'WOOD_FENCE ' + a.pts[0] + ' true' && u[5] === 'STONE_WALL ' + g.pts[0] + ' true', u);
+  // on the ground: nothing chosen any more. The road: its width, and taken away
+  await click(-15, 45); const h = await now(); await click(-10, 30); const i = await now();
+  await page.locator('#line-width').scrollIntoViewIfNeeded(); const bar = await page.locator('#line-width').boundingBox(), y = bar.y + bar.height / 2;
+  await pull([bar.x + 8 + (bar.width - 16) * 1.4 / 11, y], [bar.x + bar.width * 0.6, y]); const j = await now();
+  check('6. a click beside lets go of it; a road\'s width is one undo step', h.sel === null && i.sel === 'ROAD_CART' && i.undo === h.undo && j.width[1] > 5 && j.undo === i.undo + 1 && j.drawn, [h.sel, i.sel, j.width, j.undo - i.undo]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-lines.png' });
+  const gone = await page.evaluate(function () { const o = []; BuilderLines.remove(); o.push(L.now().types, document.getElementById('line-panel').offsetParent !== null); undoLastAction(); o.push(L.now().types, L.now().drawn); BuilderLines.select(courseHoles[0].envObjects[0]); setTool('SPLINE'); o.push(BuilderLines.selected(), BuilderLines.dots().length); return o; });
+  check('6. taken away and back again; another tool lets go of it', JSON.stringify(gone) === '["STONE_WALL",false,"STONE_WALL,ROAD_CART",true,null,0]', gone);
+
+  // Mät: its button, both units, and a drag that turns the camera
+  await page.click('#topbar-btn-measure'); await page.evaluate(function () { L.view(0, 0); });
+  await pull(await at(20, 10), await at(30, 18)); await page.evaluate(function () { L.view(0, 0); }); const none = await page.evaluate(function () { return [currentTool, persistentMeasures.length, isMeasuring]; });
+  await click(0, -10); await click(20, -10);
+  const m = await page.evaluate(function () { return { n: persistentMeasures.length, dist: persistentMeasures[0] && persistentMeasures[0].dist, text: document.getElementById('measure-hud-text').textContent, count: document.getElementById('measure-hud-count').textContent, on: document.getElementById('topbar-btn-measure').getAttribute('aria-pressed') }; });
+  check('6. Mät has a button, a drag sets no point, and the box shows metres and yards', none.join() === 'MEASURE,0,false' && m.n === 1 && Math.abs(m.dist - 20) < 1 && /^Avstånd: [\d,]+\sm \(2[12],\d\syd\)/.test(m.text) && m.count === '(1/20)' && m.on === 'true', [none, m]);
+  await page.click('#topbar-btn-measure'); check('6. ... and the button puts it away again', await page.evaluate(function () { return currentTool; }) === 'SPLINE');
+
+  const kept = await now(); await written(page); await reload(page);
+  const back = await page.evaluate(async function () { for (let k = 0; k < 50 && !((courseHoles[0] || {}).envObjects || []).length; k++) await T.wait(100); return courseHoles[0].envObjects.map(function (o) { return o.type + ' ' + (o.width || 0) + ' ' + o.splineData.map(function (p) { return Math.round(p.x) + ',' + Math.round(p.z); }).join(' '); }); });
+  check('6. the changed lines come back after a reload', back.join('|') === ['STONE_WALL ' + kept.width[0] + ' ' + kept.pts[0], 'ROAD_CART ' + kept.width[1] + ' ' + kept.pts[1]].join('|'), [back, kept.pts]);
+  await page.context().close();
+}
+
 (async function () {
   const part = String(process.env.TOOLS_PART || '');
-  if (part && !/^[12345]$/.test(part)) { console.error('TOOLS_PART must be 1 to 5: ' + part); process.exit(2); }
+  if (part && !/^[123456]$/.test(part)) { console.error('TOOLS_PART must be 1 to 6: ' + part); process.exit(2); }
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -517,7 +580,7 @@ async function houses(browser, base, errors) {
     process.exit(2);
   }
   const errors = [];
-  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck], [5, houses]]) {
+  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck], [5, houses], [6, linesAndMeasure]]) {
     if (part && +part !== p[0]) continue;
     try { await p[1](browser, base, errors); } catch (e) { check(p[0] + '. ran without an exception', false, e.message.split('\n').slice(0, 3).join(' ')); }
   }

@@ -937,6 +937,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       border-color: #ef4444 !important;
       box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45);
   }
+  #topbar-btn-measure.is-active { background: rgba(251, 191, 36, 0.22) !important; color: #fde68a !important; border-color: #fbbf24 !important; }
   #topbar-btn-eraser.is-active .eraser-active-label {
       display: inline;
   }
@@ -1380,11 +1381,14 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   @media (max-width: 767px) {
       #btn-mode-play .btn-label { display: none; }
       #btn-mode-play { padding: 0 9px; }
+  }
+  /* (an iPad upright, 768 px, too: Mät needs the room) */
+  @media (max-width: 800px) {
       #topbar-hole-nav > div > svg:first-child,
       #topbar-hole-nav > div > svg:first-child + span + span { display: none; }
   }
   @media (max-width: 767px) {
-      #topbar-btn-redo, #topbar-btn-eraser, #topbar-btn-command, #topbar-undo-group .topbar-divider { display: none !important; }
+      #topbar-btn-redo, #topbar-btn-eraser, #topbar-btn-measure, #topbar-btn-command, #topbar-undo-group .topbar-divider { display: none !important; }
       #dropdown-menu button.menu-phone-only { display: flex; }
       #dropdown-menu div.menu-phone-only { display: block; }
       #top-bar .top-left, #top-bar .top-center, #top-bar .top-right { gap: 4px; }
@@ -2218,15 +2222,17 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   @media (prefers-reduced-motion: reduce) { .seg-btn { transition: none; } }
 
   /* Byggnader (#house-panel, builder-houses.js) */
+  .seg.seg-2x { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .seg.seg-3 { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .house-note { color: #94a3b8; font-size: 11px; line-height: 1.35; margin-bottom: 8px; }
-  #house-title { color: #7dd3fc; font-weight: 700; }
+  #house-title, .house-title { color: #7dd3fc; font-weight: 700; }
   .house-link { width: 100%; min-height: 36px; margin-top: 8px; background: transparent; color: #7dd3fc; border: 1px solid #334155; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; }
   .house-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
   .house-swatch { width: 34px; height: 34px; border-radius: 8px; border: 2px solid #334155; cursor: pointer; padding: 0; }
   .house-swatch.is-active { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); }
   .house-act { flex: 1; min-height: 38px; border: none; border-radius: 6px; background: #475569; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
   .house-del { background: #dc2626; }
+  .house-act:disabled { opacity: 0.45; cursor: default; }
   .house-link:focus-visible, .house-swatch:focus-visible, .house-act:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 1px; }
 
   /* every slider in the dock has the same accent, and every value box the same look: never in capitals ("6 m", not "6M") */
