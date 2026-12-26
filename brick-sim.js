@@ -35,15 +35,12 @@
         const api = {};
 
         function shape(b, q) {
-            const hx = q.hx - GAP, hy = q.hy - GAP, hz = q.hz - GAP;
-            let pts = null;
-            if (b.shape === 'slopeF') pts = [[-1, -1], [-1, -0.7], [0, 1], [1, 1], [1, -1]];          // [z, y]: the slope at the front, flat behind it
-            else if (b.shape === 'slopeB') pts = [[1, -1], [1, -0.7], [0, 1], [-1, 1], [-1, -1]];
-            else if (b.shape === 'wheel') return R.ColliderDesc.cylinder(hz, Math.min(hx, hy)).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 });   // round, its axle along z
-            else if (b.shape === 'ridge') pts = [[-1, -1], [-1, -0.7], [0, 1], [1, -0.7], [1, -1]];
-            if (!pts) return R.ColliderDesc.cuboid(hx, hy, hz);
+            // (side: a shape turned a quarter is the same one with x and z in each other's place)
+            const side = !!C.SIDEWAYS[b.shape], form = C.SIDEWAYS[b.shape] || b.shape, hx = (side ? q.hz : q.hx) - GAP, hy = q.hy - GAP, hz = (side ? q.hx : q.hz) - GAP, pts = C.PROFILE[form];
+            if (form === 'wheel') return R.ColliderDesc.cylinder(hz, Math.min(hx, hy)).setRotation({ x: side ? 0 : Math.SQRT1_2, y: 0, z: side ? Math.SQRT1_2 : 0, w: Math.SQRT1_2 });   // round, its axle along z (x)
+            if (!pts) return R.ColliderDesc.cuboid(side ? hz : hx, hy, side ? hx : hz);
             const v = [];
-            pts.forEach(function (p) { v.push(-hx, p[1] * hy, p[0] * hz, hx, p[1] * hy, p[0] * hz); });
+            pts.forEach(function (p) { [-hx, hx].forEach(function (x) { if (side) v.push(p[0] * hz, p[1] * hy, x); else v.push(x, p[1] * hy, p[0] * hz); }); });
             return R.ColliderDesc.convexHull(new Float32Array(v));
         }
         function build() {
@@ -139,7 +136,7 @@
                 const p = bodies[i].translation(), v = bodies[i].linvel(), speed = Math.hypot(v.x, v.y, v.z);
                 if (speed > 0.5) moved++;
                 if (speed > DRAG_FROM) { const k = 1 - DRAG * speed * DT; v.x *= k; v.y *= k; v.z *= k; bodies[i].setLinvel(v, true); }
-                else if (speed < 0.6 && s.model.bricks[i].shape === 'wheel') bodies[i].setLinvel({ x: v.x * 0.95, y: v.y, z: v.z * 0.95 }, false);   // a wheel comes to a stop (it crept on for a minute, and the picture was worked out all that time)
+                else if (speed < 0.6 && /^wheel/.test(s.model.bricks[i].shape)) bodies[i].setLinvel({ x: v.x * 0.95, y: v.y, z: v.z * 0.95 }, false);   // a wheel comes to a stop (it crept on for a minute, and the picture was worked out all that time)
                 // through the ground (a fast brick between two steps) or off the ground's edge
                 if (Math.abs(p.x) > FAR - 1 || Math.abs(p.z) > FAR - 1) {
                     if (p.y > groundAt(p.x, p.z) + 1) { const c = FAR - 1; bodies[i].setTranslation({ x: Math.max(-c, Math.min(c, p.x)), y: p.y, z: Math.max(-c, Math.min(c, p.z)) }, true); bodies[i].setLinvel({ x: 0, y: v.y, z: 0 }, true); }   // still in the air: straight down

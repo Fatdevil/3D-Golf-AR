@@ -195,6 +195,32 @@ console.log('\n4. De lösa klossarna (Rapier)');
     sm.free();
   }
   check('ett torn som faller tar ofta med sig ett grannhus', took >= 2, took);
+  console.log('\n10. Den egna staden');
+  const kinds = C.kindsOf(0), plan = (seed) => ({ cars: seed, lots: C.PLOTS.map((p, i) => ({ k: p.small ? 'fir' : kinds[(seed + i) % kinds.length], s: seed * 97 + i, t: (seed + i + (seed / 6 | 0)) % 4 })) });
+  const off = [], hit = (b, q) => b.x < q.x + q.w && b.x + b.w > q.x && b.z < q.z + q.d && b.z + b.d > q.z; let many = 0; const seen = new Set();
+  for (let seed = 1; seed <= 150; seed++) {
+    const p = plan(seed), m = C.town(p); let q = null; try { q = C.structure(m); } catch (e) { off.push([seed, e.message]); continue; }
+    many = Math.max(many, q.n); p.lots.forEach(l => seen.add(l.k + l.t));
+    if (C.falling(q, new Array(q.n).fill(true)).length) off.push([seed, 'faller']);
+    m.bricks.forEach(b => { const g = m.groups[b.group]; if (b.y === 0 && g.plot >= 0 && m.roads.some(r => hit(b, r))) off.push([seed, g.id, 'i gatan']); if (g.plot >= 0 && g.row !== C.PLOTS[g.plot].row) off.push([seed, 'rad']); });
+  }
+  check('150 byggda städer, alla sorter vridna åt alla håll: ingen kloss krockar, allt står, inget hus i gatan', off.length === 0 && seen.size === 28 && many <= 2100, { bad: off.slice(0, 4), seen: seen.size, many: many });
+  const flat = m => JSON.stringify(m.bricks.map(b => [b.x, b.y, b.z, b.w, b.d, b.shape]));
+  check('fyra kvarts varv: samma hus som från början, ett kvarts varv ett annat', flat(C.turn(C.house(), 4)) === flat(C.house()) && flat(C.turn(C.turn(C.house(), 1), 3)) === flat(C.house()) && C.turn(C.house(), 1).w === C.house().d && flat(C.turn(C.house(), 1)) !== flat(C.house()));
+  const wild = [null, 7, 'x', [], { lots: 'x' }, { lots: [{ k: 'constructor', s: 1 }, { k: 'fir', s: 1 }, { k: 'house', s: 'q', t: 9 }, { k: 'house', s: 1 }], cars: -3 }, { lots: new Array(99).fill({ k: 'tower', s: 1e12, t: -1 }), cars: 'NaN' }].map(C.readTown);
+  check('en trasig sparad stad går att läsa: okända hus blir tomma tomter', wild.every(p => p.lots.length === C.PLOTS.length && C.structure(C.town(p)).n >= 0) && wild[5].lots.filter(Boolean).length === 1 && wild[5].lots[2].s === 1 && wild[5].lots[2].t === 0 && wild[5].cars === 0, wild[5]);
+  const some = C.readTown({ lots: [null, { k: 'tower', s: 5, t: 1 }] }), full = C.fillTown(some, random(3));
+  check('Fyll resten: alla tomter bebyggda, och det som redan stod där är kvar', full.lots.every(Boolean) && JSON.stringify(full.lots[1]) === JSON.stringify(some.lots[1]) && some.lots.filter(Boolean).length === 1);
+  check('samma plan ger samma stad', JSON.stringify(C.town(full)) === JSON.stringify(C.town(full)));
+  // a car turned a quarter: its wheels still roll, the way it stands
+  const tc = C.structure(C.turn(C.car(), 1)), tr = Sim.create(R, tc, { random: random(2) }), th = fly(tr.standing(), 40, 45, 0, 0.8, 0, 3, tc);
+  const tf = C.flight(tc, tr.standing(), 45, random(3)); let tp = { x: 0, y: 0.8, z: -8 };
+  for (let i = 0; i < 400 && !tf.hits.length; i++) { const n1 = { x: 0, y: 0.8, z: tp.z + 0.2 }; tf.step(tp, n1, { x: 0, y: 0, z: 40 }); tp = n1; }
+  tf.hits.forEach(h => tr.hit(h));
+  for (let k = 0; k < 2400 && !tr.asleep(); k++) tr.step(1 / 60);
+  const lowest = tc.model.bricks.reduce((m, b, i) => Math.min(m, tr.pose(i).p.y), 9);
+  check('en vriden bil går sönder och lägger sig på marken som en ovriden', th.loose > 10 && tr.asleep() && lowest > 0, { loose: th.loose, low: lowest });
+  tr.free();
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();
