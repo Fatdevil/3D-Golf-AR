@@ -862,6 +862,7 @@
         if (el2) el2.textContent = holeCount > 0 ? totalPar : '—';
         if (el3) el3.textContent = biome;
         if (window.updateCoverNote) window.updateCoverNote();
+        window.CourseCheck.show();
 
         // Pre-fill author from auth
         let authorInput = document.getElementById('author-name-input');
@@ -885,69 +886,13 @@
             stat.innerText = "❌ " + msg;
         }
 
-        if(!name && !options.isDraft) { showError("Please enter a course name!"); return; }
+        if(!name && !options.isDraft) { showError(builderSay('Skriv ett namn på banan först', 'Please enter a course name')); return; }
         
-        if (!options.isDraft) {
-            let isRange = (new URLSearchParams(window.location.search)).get('mode') === 'range' || window._isRangeMode;
-            if (!isRange) {
-                let h1HasTee = courseHoles[0].tees && (courseHoles[0].tees.red || courseHoles[0].tees.yellow || courseHoles[0].tees.white || courseHoles[0].tees.black);
-                if(!h1HasTee || !courseHoles[0].flag) {
-                    showError("Validation Error: You must build at least Hole 1 with a Tee and a Flag.");
-                    return;
-                }
-            }
-        }
+        // what a published course has to have (course-check.js, the list in the dialog says the same): a finished Hole 1, no hole with only a
+        // tee or only a flag, and the tees in order from the flag; nothing for a range. The list's other lines do not stop anything
+        const stop = options.isDraft ? null : window.CourseCheck.stop();
+        if (stop) { showError(stop); return; }
 
-        // === HOLE INTEGRITY VALIDATION ===
-        if (!options.isDraft) {
-            for (let i = 0; i < MAX_HOLES; i++) {
-                let h = courseHoles[i];
-                let hasTee = h.tees && (h.tees.red || h.tees.yellow || h.tees.white || h.tees.black);
-                let hasFlag = !!h.flag;
-                
-                // Skip empty holes
-                if (!hasTee && !hasFlag) continue;
-                
-                // Incomplete hole: has tee but no flag, or vice versa
-                if (hasTee && !hasFlag) {
-                    showError('Hole ' + (i+1) + ' has Tee markers but no Flag! Each hole needs both.');
-                    return;
-                }
-                if (!hasTee && hasFlag) {
-                    showError('Hole ' + (i+1) + ' has a Flag but no Tee markers!');
-                    return;
-                }
-                
-                // Tee distance validation: Red < Yellow < White < Black from flag
-                if (hasFlag && hasTee) {
-                    let fx = h.flag.x, fz = h.flag.z;
-                    let teeDists = {};
-                    let teeOrder = ['red', 'yellow', 'white', 'black'];
-                    teeOrder.forEach(t => {
-                        if (h.tees[t]) {
-                            let dx = h.tees[t].x - fx;
-                            let dz = h.tees[t].z - fz;
-                            teeDists[t] = Math.sqrt(dx*dx + dz*dz);
-                        }
-                    });
-                    
-                    // Check ordering: Red should be closest, Black furthest
-                    let keys = Object.keys(teeDists);
-                    if (keys.length >= 2) {
-                        let orderIdx = t => teeOrder.indexOf(t);
-                        for (let a = 0; a < keys.length; a++) {
-                            for (let b = a+1; b < keys.length; b++) {
-                                if (orderIdx(keys[a]) < orderIdx(keys[b]) && teeDists[keys[a]] > teeDists[keys[b]]) {
-                                    showError('Hole ' + (i+1) + ': ' + keys[a].toUpperCase() + ' tee (' + Math.round(teeDists[keys[a]]) + 'm) is further than ' + keys[b].toUpperCase() + ' tee (' + Math.round(teeDists[keys[b]]) + 'm)! Red should be closest, Black furthest.');
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        
         // === COVER ===
         // Own photos are optional (📸 in the dialog). Without them the cover is the whole plate from the studio angle, taken now
         // (rendered and read in one go, so it is never a blank canvas). A draft has none, and neither have tests that set _bypassCapture:
@@ -1066,10 +1011,10 @@
                     let draftBtn = document.getElementById('btn-save-draft');
                     if (draftBtn) draftBtn.style.display = 'none';
                 }
-                showError("Failed: " + data.error);
+                showError(builderSay('Det gick inte: ', 'Failed: ') + data.error);
             }
         } catch(e) {
-            showError("Error connecting to server.");
+            showError(builderSay('Ingen kontakt med servern. Försök igen.', 'Could not reach the server. Try again.'));
         }
     };
 

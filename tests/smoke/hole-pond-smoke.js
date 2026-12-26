@@ -62,7 +62,8 @@ const pick = async function (page, hole, kind) {
       const kept = await page.evaluate(function () { const s = HoleBlueprint.snapshot(); return s.sketches.map(function (k) { return k.shape.pond; }).join(); });
       check('the choice is kept with the plan', kept === 'GREEN,SIDE,GREEN', kept);
       await page.evaluate(function () { window.__undo0 = undoHistoryInfo().undo; HoleBlueprint.build(); window._pause3D = true; });   // the software renderer would take most of the time
-      await page.waitForFunction(function () { return window._bpLastBuild; }, null, { timeout: T * 2 });
+      // three holes with ponds and trees: 147-364 s on GitHub's machines (2026-12), so 6 minutes was not enough for the slowest
+      await page.waitForFunction(function () { return window._bpLastBuild; }, null, { timeout: T * 4 });
       const built = await page.evaluate(function () {
         const out = { failed: _bpLastBuild.failed, noPond: _bpLastBuild.noPond, steps: undoHistoryInfo().undo - __undo0, holes: [] };
         courseHoles.slice(0, 3).forEach(function (h, i) {

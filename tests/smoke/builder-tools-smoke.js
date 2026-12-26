@@ -5,7 +5,8 @@
 //   2. Sänk stays with Forma and never drains the water; water has its own Fyll igen; a pond on a hill lies on the hill; the flag stays on
 //      the green; the square brush plants, colours and ramps a square; a click on one tree colours that one
 //   3. Terrass is chosen in Ramp's panel, the free-hand blocks are folded under the catalogue, and no tool shows text in the other language
-//   npm run smoke:tools        TOOLS_PART=1|2|3 runs one part (CI runs them side by side)
+//   4. the course check in the publish dialog lists what gets in the way of play, goes there, and only stops what cannot be published
+//   npm run smoke:tools        TOOLS_PART=1|2|3|4 runs one part (CI runs them side by side)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -344,9 +345,75 @@ async function tidy(browser, base, errors) {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------- 4. the course check in the publish dialog
+async function courseCheck(browser, base, errors) {
+  const page = await openCourse(browser, base, errors);
+  const r = await page.evaluate(async function () {
+    const o = {}, sent = [], real = window.fetch;
+    window.fetch = function (u, q) { if (q && q.method && q.method !== 'GET') { sent.push(String(u)); return Promise.reject(new Error('off')); } return real.apply(this, arguments); };
+    window.C = {
+      rows: function () { return Array.from(document.querySelectorAll('#pub-check .pub-check-row')); },
+      ids: function () { return C.rows().map(function (b) { return b.dataset.id; }).join(); },
+      open: function () { document.getElementById('publish-modal').style.display = 'none'; document.getElementById('btn-publish').click(); return C.ids(); },
+      text: function () { return document.getElementById('pub-check').innerText.replace(/\s+/g, ' '); }
+    };
+    // an empty course: it says so, and it is not sent
+    o.empty = C.open(); document.getElementById('course-name-input').value = 'Kontroll';
+    await publishCourse({ isDraft: false }); o.refused = [document.getElementById('publish-status').textContent, sent.length];
+    // a hole from the hole generator, with its wood along it
+    document.getElementById('publish-modal').style.display = 'none';
+    changeHoleTo(0); setTool('SMART_BUILDER'); HoleGenerator.generate({ par: 4, seed: 7, trees: { density: 'DENSE' } }); await T.wait(300);
+    o.trees = placedTrees.length; o.good = [C.open(), C.text()];
+    const h = courseHoles[0], tee = h.tees.yellow, to = h.aimPoint || h.flag, L = Math.hypot(to.x - tee.x, to.z - tee.z), flag = Object.assign({}, h.flag);
+    // a tree 15 m in front of the yellow tee, a hole with a tee only, the flag beside the green
+    ASSET_REGISTRY.check_tree = { id: 'check_tree', name: 'Check', category: 'NATURE', subCategory: 'TREES', physics: { type: 'tree', trunkRadius: 0.4, canopyRadius: 4, height: 14 } };
+    placedTrees.push({ type: 'check_tree', x: tee.x + (to.x - tee.x) / L * 15, z: tee.z + (to.z - tee.z) / L * 15, scale: 1, rot: 0 });
+    courseHoles[1].tees = { yellow: { x: 200, y: 0, z: 200 } };
+    h.flag.x += 60;
+    o.bad = C.open(); o.badText = C.text();
+    await publishCourse({ isDraft: false }); o.refused2 = [document.getElementById('publish-status').textContent, sent.length];
+    // a tap on the flag's line goes there
+    changeHoleTo(1); setTool('PAINT'); C.open(); C.rows().find(function (b) { return b.dataset.id === 'flag-off'; }).click(); await T.wait(80);
+    o.go = [document.getElementById('publish-modal').style.display, currentHoleIndex, currentTool, window._smartBuilderType, Math.round(Math.hypot(controls.target.x - h.flag.x, controls.target.z - h.flag.z)), T.toast()];
+    // put right: the lines are gone, and what is only worth a look does not stop it (the cover is left out: _bypassCapture)
+    h.flag.x = flag.x; courseHoles[1].tees = {}; o.fixed = C.open();
+    window._bypassCapture = true; await publishCourse({ isDraft: false }); o.sent = sent.length; window.fetch = real;
+    // an older course, whose water is painted and nothing more: the ball meets it, so the check does too
+    const px = function (v) { return (v + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096; }, keep = SurfaceMap.keep();
+    SurfaceMap.fillPolygon(SurfaceMap.capsule(px(tee.x) - 5, px(tee.z), px(tee.x) + 5, px(tee.z), 40), SurfaceMap.CODE.WATER);
+    o.paint = [C.open()]; window._paintedWaterOnly = true; o.paint.push(C.open()); window._paintedWaterOnly = false; SurfaceMap.bring(keep);
+    // the other language while it is open
+    setGolfLanguage('en'); await T.wait(60); o.en = C.text(); setGolfLanguage('sv'); await T.wait(60); o.sv = C.text();
+    // a range has greens with flags and no tees on them: nothing to list, nothing that stops it
+    const tees = h.tees; h.tees = {}; window._isRangeMode = true; o.range = [C.open(), document.getElementById('pub-check').style.display, CourseCheck.stop()]; window._isRangeMode = false; h.tees = tees;
+    // found by name (Ctrl+K)
+    document.getElementById('publish-modal').style.display = 'none'; CourseCheck.open(); o.cmd = document.getElementById('publish-modal').style.display;
+    h.flag.x += 60; courseHoles[1].tees = { yellow: { x: 200, y: 0, z: 200 } }; C.open();
+    return o;
+  });
+  check('4. an empty course: the list and the refusal say the same, and nothing is sent', r.empty === 'first' && /Hål 1: Banan behöver/.test(r.refused[0]) && r.refused[1] === 0, [r.empty, r.refused]);
+  check('4. a generated hole with its wood: nothing in the way', r.trees > 20 && r.good[0] === '' && /Inga spelhinder/.test(r.good[1]), [r.trees, r.good]);
+  check('4. a hole with only a tee, a flag beside the green and a tree in front of the tee: listed in that order', /^no-flag,flag-off,.*tee-blocked/.test(r.bad) && /Hål 2: Flaggan saknas.*Hål 1: Flaggan står inte på en green.*i vägen för utslaget/.test(r.badText), [r.bad, r.badText]);
+  check('4. ... and only the first keeps the course from being published', /Hål 2: Flaggan saknas/.test(r.refused2[0]) && r.refused2[1] === 0 && /tee-blocked/.test(r.fixed) && !/flag/.test(r.fixed) && r.sent > 0, [r.refused2, r.fixed, r.sent]);
+  check('4. painted water counts on a course from before the water had heights, and only there', !/tee-water/.test(r.paint[0]) && /tee-water/.test(r.paint[1]), r.paint);
+  check('4. a tap on a line opens the hole, the step and the place', r.go.slice(0, 5).join() === 'none,0,SMART_BUILDER,GREEN,0' && /Flaggan står inte/.test(r.go[5]), r.go);
+  check('4. in both languages, also when switched while open', /Worth a look/i.test(r.en) && !/[åäöÅÄÖ]/.test(r.en) && /Titta gärna på/i.test(r.sv), [r.en, r.sv]);
+  check('4. not on a range, and found with Ctrl+K', r.range[1] === 'none' && r.range[2] === null && r.cmd === 'flex', [r.range, r.cmd]);
+  // a phone: the dialog stays on the screen and every button can be reached
+  await page.setViewportSize({ width: 390, height: 664 }); await page.waitForTimeout(400);
+  const p = await page.evaluate(function () {
+    const d = document.querySelector('#publish-modal > div'), b = d.getBoundingClientRect(), rows = C.rows(), pub = d.querySelector('.pub-btn-publish');
+    const hit = function (e) { e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!at && (at === e || e.contains(at)); };
+    return { box: [b.left, b.top, b.right, b.bottom].map(Math.round), fields: Math.round(b.right - document.getElementById('course-name-input').getBoundingClientRect().right), low: Math.min.apply(null, rows.map(function (e) { return e.offsetHeight; })), row: hit(rows[rows.length - 1]), pub: hit(pub), close: hit(d.lastElementChild), wide: d.scrollWidth - d.clientWidth };
+  });
+  check('4. on a phone the dialog stays on the screen and all of it can be reached', p.box[0] >= 0 && p.box[1] >= 0 && p.box[2] <= 390 && p.box[3] <= 664 && p.low >= 40 && p.fields >= 20 && p.row && p.pub && p.close && p.wide <= 0, p);
+  if (process.env.SHOT) { await page.evaluate(function () { document.querySelector('#publish-modal > div').scrollTop = 0; }); await page.screenshot({ path: process.env.SHOT + '-phone.png' }); await page.setViewportSize({ width: 1200, height: 800 }); await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOT + '.png' }); }
+  await page.context().close();
+}
+
 (async function () {
   const part = String(process.env.TOOLS_PART || '');
-  if (part && !/^[123]$/.test(part)) { console.error('TOOLS_PART must be 1, 2 or 3: ' + part); process.exit(2); }
+  if (part && !/^[1234]$/.test(part)) { console.error('TOOLS_PART must be 1, 2, 3 or 4: ' + part); process.exit(2); }
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -360,7 +427,7 @@ async function tidy(browser, base, errors) {
     process.exit(2);
   }
   const errors = [];
-  for (const p of [[1, eraser], [2, shapes], [3, tidy]]) {
+  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck]]) {
     if (part && +part !== p[0]) continue;
     try { await p[1](browser, base, errors); } catch (e) { check(p[0] + '. ran without an exception', false, e.message.split('\n').slice(0, 3).join(' ')); }
   }
