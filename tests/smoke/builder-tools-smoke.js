@@ -10,7 +10,10 @@
 //      ball, is erased like the rest and comes back after a reload
 //   6. a built fence, wall or road is chosen with Markera: its points are dragged, added and taken away, the whole line moved, its kind and
 //      width changed, one undo step each. Mät has a button and shows metres and yards
-//   npm run smoke:tools        TOOLS_PART=1|2|3|4|5|6 runs one part (CI runs them side by side)
+//   7. a mountain never covers a green, tee or bunker; the lines stand on the ground after undo and redo; a new green has its own start values;
+//      the first click after a choice places; Ctrl+S saves and leaves the camera; Esc calls off the standard tees only; Kupering's hollows
+//      without a right button; Terrass leaves the water; the ramp's strength
+//   npm run smoke:tools        TOOLS_PART=1|2|3|4|5|6|7 runs one part (CI runs them side by side)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -585,9 +588,100 @@ async function linesAndMeasure(browser, base, errors) {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------- 7. what is built is left alone, and a click or a key does its own thing
+async function manners(browser, base, errors) {
+  const page = await openCourse(browser, base, errors);
+  await page.evaluate(function () {
+    // the lines' lowest and highest piece over the ground at its own place (a box of an instanced mesh is only its first piece's)
+    window.over = function () {
+      const r = [Infinity, -Infinity], m = new THREE.Matrix4(), v = new THREE.Vector3();
+      courseHoles.forEach(function (h) { (h.envObjects || []).forEach(function (o) { o.mesh.updateMatrixWorld(true); o.mesh.traverse(function (n) {
+        if (!n.geometry) return;
+        const put = function () { const d = v.y - getTerrainHeight(v.x, v.z); r[0] = Math.min(r[0], d); r[1] = Math.max(r[1], d); };
+        if (n.isInstancedMesh) for (let i = 0; i < n.count; i++) { n.getMatrixAt(i, m); v.setFromMatrixPosition(m).applyMatrix4(n.matrixWorld); put(); }
+        else { const p = n.geometry.attributes.position; for (let i = 0; i < p.count; i += 7) { v.fromBufferAttribute(p, i).applyMatrix4(n.matrixWorld); put(); } }
+      }); }); });
+      return r.map(function (d) { return +d.toFixed(2); });
+    };
+    window.mountain = function (x, z, r) { setTool('MTN'); T.line([[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]]); _mtnClosed = true; const n = T.steps(); executeSplineMountain(); return { steps: T.steps() - n, left: splinePoints.length, top: +getTerrainHeight(x, z).toFixed(1), says: T.toast() }; };
+  });
+
+  const m = await page.evaluate(async function () {
+    const o = {};
+    T.build('GREEN', T.round(0, 0, 12)); T.build('BUNKER', T.round(90, 90, 7)); T.build('TEE', T.pts([[-94, -92], [-86, -92], [-86, -88], [-94, -88]])); await T.wait(300);
+    o.green = mountain(10, 0, 50); o.greenAt = +getTerrainHeight(0, 0).toFixed(1); o.bunker = mountain(95, 95, 40); o.tee = mountain(-95, -95, 40);
+    // beside the green: built, and its foot is still there after the green has changed
+    o.beside = mountain(76, 0, 50);   // (its curve bulges past its corners)
+    o.foot = getTerrainHeight(22, 0); courseHoles[0].greenData.stimp = 11; applyGreenPipeline(courseHoles[0], false, true); await T.wait(200); o.kept = getTerrainHeight(22, 0); o.green2 = +getTerrainHeight(0, 0).toFixed(1);
+    return o;
+  });
+  const no = function (q, what) { return q.steps === 0 && q.left === 4 && q.top < 1 && new RegExp(what + ' på hål 1').test(q.says); };
+  check('7. a mountain over a green, a bunker or a tee is not built, says which, and keeps its outline', no(m.green, 'greenen') && no(m.bunker, 'en bunker') && no(m.tee, 'en tee') && Math.abs(m.greenAt) < 0.5, m);
+  check('7. ... beside one it is, and its foot stays when the green is changed', m.beside.steps === 1 && m.beside.top > 5 && m.foot > 0.2 && Math.abs(m.kept - m.foot) < 0.05 && Math.abs(m.green2 - m.greenAt) < 0.2, [m.beside, m.foot, m.kept, m.green2]);
+
+  const l = await page.evaluate(async function () {
+    ['WOOD_FENCE', 'STONE_WALL', 'HEDGE', 'OB_STAKES', 'ROAD_CART'].forEach(function (t, i) { T.fence(t, [[-150, -20 + i * 10], [-90, -20 + i * 10]]); });
+    const o = { flat: over() }; o.built = mountain(-120, 0, 50).top; o.on = over(); undoLastAction(); await T.wait(100); o.undone = over(); o.ground = +getTerrainHeight(-120, 0).toFixed(1); performRedo(); await T.wait(100); o.redone = over(); undoLastAction(); return o;
+  });
+  const same = function (a, b) { return Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05; };   // (on steep, uneven rock a long piece is a little off the ground)
+  check('7. fences, walls, hedges, stakes and roads stand on the ground on a mountain, after undo and after redo', l.built > 15 && l.ground < 1 && l.on[0] > -3 && l.on[1] < 4 && same(l.undone, l.flat) && same(l.redone, l.on), l);
+
+  const g = await page.evaluate(async function () {
+    const see = function (i) { const d = courseHoles[i].greenData; return [d.elevationOffset, d.blendDistance, d.foregreenWidth, d.tiltPct, d.mowPattern].join(); };
+    setTool('SMART_BUILDER'); setSmartBuilderType('GREEN'); await T.slide('gs-elev-slider', ['1', '2']); await T.slide('gs-foregreen-slider', ['2', '2.5']); window._smartMowPattern = 'STRIPES'; await T.wait(200);
+    const o = [see(0)]; changeHoleTo(1); await T.wait(300); T.build('GREEN', T.round(0, -100, 11)); await T.wait(300); o.push(see(1), see(0)); window._smartMowPattern = 'SOLID'; changeHoleTo(0); return o;
+  });
+  check('7. a new green has its own start values, not those of the hole before', g[0].indexOf('2,8,2.5') === 0 && g[1] === '0,8,1,0.02,SOLID' && g[2] === g[0], g);
+
+  const p = await page.evaluate(async function () {
+    setTool('PROPS'); const n = [placedTrees.length], c = async function (x, z) { await T.click(x, z); await T.wait(250); n.push(placedTrees.length, selectedPropIndex === null || selectedPropIndex === undefined ? '-' : 'v'); };
+    await c(0, 130); await c(0, 130); await c(25, 130); await c(50, 130); return n.map(function (v) { return typeof v === 'number' ? v - n[0] : v; }).join(' ');
+  });
+  check('7. a click on an object chooses it, and the next click beside it places a new one', p === '0 1 - 1 v 2 - 3 -', p);
+
+  // the keys, pressed as a hand does
+  await page.evaluate(function () { setTool('INSPECT'); controls.target.set(0, 0, 0); camera.position.set(0, 60, 60); controls.update(); window.__saves = 0; const f = window.saveQuickDraft; window.saveQuickDraft = function () { window.__saves++; return f.apply(this, arguments); }; });
+  await page.waitForTimeout(500);
+  const cam = function () { return page.evaluate(function () { return camera.position.toArray().map(function (v) { return Math.round(v * 10) / 10; }).join(); }); };
+  const c0 = await cam(); await page.keyboard.press('Control+s'); await page.waitForTimeout(300); const c1 = await cam(), saves = await page.evaluate(function () { return window.__saves; });
+  await page.keyboard.press('s'); await page.waitForTimeout(300); const c2 = await cam();
+  check('7. Ctrl+S saves on this device and leaves the camera; S alone still moves it', c0 === c1 && saves === 1 && c2 !== c1, [c0, c1, c2, saves]);
+  await page.evaluate(function () { changeHoleTo(1); setTool('SMART_BUILDER'); setSmartBuilderType('TEE'); courseHoles[1].aimPoint = { x: 0, y: 0, z: -100 }; _placingTeeLayout = true; _placingTeeLayoutHole = 1; });
+  await page.keyboard.press('Escape'); const e1 = await page.evaluate(function () { return [currentTool, _smartBuilderType, _placingTeeLayout, T.toast()]; });
+  await page.keyboard.press('Escape'); const e2 = await page.evaluate(function () { return currentTool; });
+  check('7. Esc calls off the standard tees and stays with the tee; once more leaves the tool', e1.join() === 'SMART_BUILDER,TEE,false,Handling avbruten' && e2 === 'INSPECT', [e1, e2]);
+
+  const b = await page.evaluate(async function () {
+    const o = {}, seg = async function (id) { const el = document.getElementById(id); o[id] = !!el && el.offsetParent !== null; if (el) await T.press(el); };
+    const span = function (x, z) { let lo = 0, hi = 0; for (let i = -8; i <= 8; i++) for (let k = -8; k <= 8; k++) { const h = getTerrainHeight(x + i, z + k); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [+lo.toFixed(2), +hi.toFixed(2)]; };
+    const brush = function () { const s = document.getElementById('brush-slider'); s.value = 40; s.dispatchEvent(new Event('input', { bubbles: true })); };
+    setTool('NOISE'); brush(); await seg('noise-carve'); await T.hold(120, -120, 40); o.carved = span(120, -120); setTool('SCULPT'); o.raises = brushBaseDir(); setTool('NOISE'); o.still = brushBaseDir(); await seg('noise-shape'); o.shapes = brushBaseDir();
+    // a pond, and a terrace over its edge
+    const wet = function () { const a = planeGeo.attributes.position.array; let n = 0; for (let i = 0; i < waterData.length; i++) if (waterData[i] > -90 && Math.abs(a[i * 3] - 120) < 40 && Math.abs(a[i * 3 + 1] + 130) < 40) n++; return n; };
+    setTool('WATER'); brush(); await T.hold(120, 130, 40); o.wet = wet(); setTool('RIDGE'); await T.hold(126, 130, 6); o.wetAfter = wet();
+    return o;
+  });
+  check('7. Kupering has a button for hollows (no right button needed), and it stays with Kupering', b['noise-carve'] && b['noise-shape'] && b.carved[0] < -0.1 && b.carved[1] < 0.02 && b.raises === 1 && b.still === -1 && b.shapes === 1, b);
+  check('7. Terrass at a pond leaves the water', b.wet > 20 && b.wetAfter === b.wet, [b.wet, b.wetAfter]);
+
+  await page.evaluate(function () { setTool('RAMP'); document.getElementById('ramp-snap-cb').click(); const s = document.getElementById('ramp-offset-slider'); s.value = 10; s.dispatchEvent(new Event('input', { bubbles: true })); });
+  const ramp = async function (x, pct) {
+    const q = await page.evaluate(function (a) {
+      const s = document.getElementById('ramp-strength'); if (s) { s.value = a[1]; s.dispatchEvent(new Event('input', { bubbles: true })); }
+      controls.target.set(a[0], 0, -60); camera.position.set(a[0], 70, -20); controls.update(); camera.updateMatrixWorld(true);
+      const r = renderer.domElement.getBoundingClientRect(); return [-50, -75].map(function (z) { const v = new THREE.Vector3(a[0], getTerrainHeight(a[0], z), z).project(camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; });
+    }, [x, pct]);
+    await page.mouse.move(q[0][0], q[0][1]); await page.mouse.down(); await page.mouse.move((q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2); await page.waitForTimeout(80); await page.mouse.move(q[1][0], q[1][1]); await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(250);
+    return page.evaluate(function (a) { return [+getTerrainHeight(a, -74).toFixed(1), document.getElementById('ramp-strength') ? document.getElementById('ramp-strength').offsetParent !== null : false]; }, x);
+  };
+  const r1 = await ramp(-40, 100), r2 = await ramp(40, 50);
+  check('7. the ramp has a strength: 100 % goes all the way, 50 % half', r1[1] && r1[0] > 8 && Math.abs(r2[0] - r1[0] / 2) < 1, [r1, r2]);
+  await page.context().close();
+}
+
 (async function () {
   const part = String(process.env.TOOLS_PART || '');
-  if (part && !/^[123456]$/.test(part)) { console.error('TOOLS_PART must be 1 to 6: ' + part); process.exit(2); }
+  if (part && !/^[1234567]$/.test(part)) { console.error('TOOLS_PART must be 1 to 7: ' + part); process.exit(2); }
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -601,7 +695,7 @@ async function linesAndMeasure(browser, base, errors) {
     process.exit(2);
   }
   const errors = [];
-  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck], [5, houses], [6, linesAndMeasure]]) {
+  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck], [5, houses], [6, linesAndMeasure], [7, manners]]) {
     if (part && +part !== p[0]) continue;
     try { await p[1](browser, base, errors); } catch (e) { check(p[0] + '. ran without an exception', false, e.message.split('\n').slice(0, 3).join(' ')); }
   }

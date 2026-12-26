@@ -1552,7 +1552,7 @@
         if (o && o.diag) env.diag = {};
         if (o && o.allowShaping) {
             env.allowShaping = true;
-            // the plateau is built at ground + the Green Studio elevation / Tee Studio raise height: use what the sliders say now
+            // the plateau is built at ground + the Green Studio elevation / Tee Studio raise height: use what the tee's slider says now
             let num = function (ids, dflt) {
                 for (let i = 0; i < ids.length; i++) {
                     let el = root.document && root.document.getElementById(ids[i]);
@@ -1561,9 +1561,10 @@
                 }
                 return dflt;
             };
-            env.lift = { green: num(['gs-elev-slider', 'sg-elevation-offset'], 0), tee: num(['st-raise-height'], SHAPE.tee.lift) };
-            let amp = { FLAT: 0, EASY: 0.10, MED: 0.26, HARD: 0.33 }[root.greenDifficulty || 'FLAT'];
-            env.greenRelief = { tilt: num(['gs-tilt-slider', 'sg-tilt-pct'], 2) / 100, amp: amp == null ? 0 : amp };
+            let ng = root.NEW_GREEN || {};   // a new green starts from these, whatever the Green Studio shows for another hole's
+            env.lift = { green: ng.elevationOffset || 0, tee: num(['st-raise-height'], SHAPE.tee.lift) };
+            let amp = { FLAT: 0, EASY: 0.10, MED: 0.26, HARD: 0.33 }[ng.difficulty || 'FLAT'];
+            env.greenRelief = { tilt: ng.tiltPct === undefined ? 0.02 : ng.tiltPct, amp: amp == null ? 0 : amp };
         }
         return env;
     }
@@ -1659,7 +1660,7 @@
                 if (capNow) cappedFairway = hole.fairways && hole.fairways[hole.fairways.length - 1];
             }
             if (parts.green) {
-                buildShape('GREEN', wp.green, function () { root.executeSplineSmartGreen(); });
+                buildShape('GREEN', wp.green, function () { root.executeSplineSmartGreen(opts.mow); });
                 let regreen = false;
                 // the green is built before the tees and the flag: its tilt (the Green Studio slider, 2 % by default) had no direction
                 // and the green came out flat. It gets the builder's own fallback now, up toward the back (from the tee to the green),
