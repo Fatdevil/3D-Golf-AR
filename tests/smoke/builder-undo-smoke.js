@@ -194,12 +194,21 @@ async function saved(browser, base, errors) {
   const drag = await page.evaluate(async function () {
     let n = 0; const real = ArcadeStorage.saveFullDraft; ArcadeStorage.saveFullDraft = function () { n++; return real.apply(ArcadeStorage, arguments); };
     window.dispatchEvent(new PointerEvent('pointerdown')); scheduleCourseSave(100);
+    autosaveBackstop();   // the minute's own save comes along just now, and again as the button is let go
     await T.wait(900); const during = n;
-    window.dispatchEvent(new PointerEvent('pointerup'));
-    await T.wait(1500); ArcadeStorage.saveFullDraft = real;
-    return { during: during, after: n };
+    window.dispatchEvent(new PointerEvent('pointerup')); autosaveBackstop();
+    // until that save is written, however slow the machine is (while it is, the minute's save rightly keeps off), and a moment more for a second one
+    for (let i = 0; i < 300 && hasUnsavedChanges; i++) await T.wait(100);
+    await T.wait(700); const after = n;
+    // a change that has waited for more than a minute, because the next one always came first, is saved by it
+    scheduleCourseSave(60000); const soon = autosaveBackstop(), clock = Date.now; Date.now = function () { return clock() + 61000; };
+    const late = autosaveBackstop(); Date.now = clock;
+    for (let i = 0; i < 300 && hasUnsavedChanges; i++) await T.wait(100);
+    clearTimeout(_saveDebounceTimer); _saveDebounceTimer = null; ArcadeStorage.saveFullDraft = real;
+    return { during: during, after: after, soon: soon, late: late, left: hasUnsavedChanges };
   });
   check('1. the course is not written while the button is held, but once it is let go', drag.during === 0 && drag.after === 1, drag);
+  check('1. the save once a minute leaves a save that is on its way alone, and takes a change that has waited a minute', !drag.soon && drag.late && !drag.left, drag);
 
   // back from a round with another light: the course's own again
   const env = await page.evaluate(async function () {

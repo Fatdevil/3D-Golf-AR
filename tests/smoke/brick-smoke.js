@@ -134,7 +134,10 @@ function serve() {
     const rest = await until(function (l) { return !l.fly; }, 4);
     check('bollen har stannat: ett slag räknat, inte bokfört, och slagkontrollerna väntar medan klossarna faller', rest.s.shots === 1 && rest.booked === 0 && (!rest.s.camera || (rest.swing === 'none' && !rest.keys)), rest);
     const home = await until(function (l) { return !l.s.camera && l.swing !== 'none' && l.cam > 38; }, 6);
-    check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && home.s.broken > hit.s.broken, home);
+    // (the bricks fall by chance: now and then all of the house comes down on this one shot, and on a slow machine it is built up again by itself,
+    // five real seconds later, before it is looked at here. Then the word has said so and the count has started over)
+    const inOne = home.s.shots === 0 && /nere på ett slag/.test(home.word);
+    check('sedan går kameran hem, och nästa slag kan slås', home.cam > 38 && home.keys && (home.s.broken > hit.s.broken || inOne), home);
 
     // the camera goes home while a few bricks still move (brick-play.js: fewer than five), and one of them can fall after that: count when they lie still
     // Now and then the first shot brings the whole house down: then it is built up again (five seconds, the real clock) and the count starts over

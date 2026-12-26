@@ -5093,6 +5093,13 @@ window.applyGreenPipeline = function(hole, isInitial, updateTexture) {
         // Fairway-first holes: tee colours were ranked against a stand-in aim point, rank them against the new flag
         if (window.autoAssignTeeColors) window.autoAssignTeeColors(hole);
     } else {
+        // the green drawn in past its flag: the flag goes along to the nearest spot on it (a course being opened is left as it was saved)
+        const spot = !window._courseLoading && window.GreenPinZones ? window.GreenPinZones.spotFor(hole, hole.flag.x, hole.flag.z) : null;
+        if (spot) {
+            hole.flag.x = spot.x; hole.flag.z = spot.z;
+            if (hole.flagMesh) { hole.flagMesh.position.x = spot.x; hole.flagMesh.position.z = spot.z; }
+            ['easy', 'medium', 'hard'].forEach(k => { if (hole.pins && hole.pins[k]) hole.pins[k] = { ...hole.flag }; });
+        }
         let cy = (typeof window.getTerrainHeight === 'function')
             ? window.getTerrainHeight(hole.flag.x, hole.flag.z)
             : (window.localGetTerrainAt ? (window.localGetTerrainAt(hole.flag.x, -hole.flag.z) || {}).z || (baseH + elevationOffset) : (baseH + elevationOffset));

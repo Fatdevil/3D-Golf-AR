@@ -6,7 +6,7 @@
  * the same grid as the grass class map: 0 none, 1 mixed, 2-5 one kind (poppy, cornflower, oxeye daisy, buttercup). terrain-shells.js
  * places the flowers from it (on grass only, never on fairway, green, sand or tee).
  * window.FlowerPaint:
- *   paint(x, z, r, value)  a disc of radius r m at world x, z; value 0 erases. Returns true when a cell changed; the flowers are built
+ *   paint(x, z, r, value, square)  a disc of radius r m at world x, z (square: a square, r m to each side); value 0 erases. Returns true when a cell changed; the flowers are built
  *                          again only in the chunks the disc touches.
  *   encode() / decode(o)   the mask as runs { n, rle: [value, length, ...] } (null: nothing painted), saved on the first hole
  *                          (hole.flowers) and in the builder's undo states
@@ -53,7 +53,7 @@
         notify(null);
     }
 
-    function paint(x, z, r, value) {
+    function paint(x, z, r, value, square) {
         const W = world(), half = W / 2, cell = W / N, v = Math.max(0, Math.min(5, value | 0));
         r = Math.max(0.3, +r || 0);
         if (!isFinite(x) || !isFinite(z)) return false;
@@ -65,7 +65,8 @@
             const cz = (b + 0.5) * cell - half - z;
             for (let a = a0; a <= a1; a++) {
                 const cx = (a + 0.5) * cell - half - x;
-                if (cx * cx + cz * cz > r2) continue;
+                if (!square && cx * cx + cz * cz > r2) continue;
+                if (square && Math.max(Math.abs(cx), Math.abs(cz)) > r) continue;
                 const i = b * N + a, old = d[i];
                 if (old === v) continue;
                 if (!old) delta++; else if (!v) delta--;

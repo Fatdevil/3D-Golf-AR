@@ -203,7 +203,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       await eye.close();
       check('a plate published in the run has a picture with something to see, and the whole course shows it in the list', seen.light > 25 && seen.colours > 8 && String(row.cover).indexOf('/api/courses/' + three + '/cover') === 0, JSON.stringify([seen, row.cover, type]));
     }
-    await page.waitForSelector('#osm-batch-stop', { timeout: 420000 });
+    // (as long as built(): the page hardly answers while the plate is built, and that took more than seven minutes on the slowest runner)
+    await page.waitForSelector('#osm-batch-stop', { timeout: 900000 });
     // pressed as soon as the page can take it (a real click waits for two still frames, and this page draws a frame a second here)
     await page.evaluate(function () { document.getElementById('osm-batch-stop').click(); });
     await built();
