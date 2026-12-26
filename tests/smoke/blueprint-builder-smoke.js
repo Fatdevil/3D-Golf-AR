@@ -637,7 +637,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     window.HoleBlueprint.close(false);
     // leaving the plate after an edit asks first, also once the local autosave has run (it clears hasUnsavedChanges, not _serverDirty)
     window.debounceSaveCourse(200);
-    await wait(2500);
+    for (let t = 0; window.hasUnsavedChanges && t < 60000; t += 250) await wait(250);   // the save itself takes 4 to 15 s without a graphics card
     const asked = [], realConfirm = window.confirm, here = location.href;
     window.confirm = function (m) { asked.push(m); return false; };
     const prevBtn = document.querySelector('#cb-bar [data-role="cb-prev"]');
