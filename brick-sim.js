@@ -22,6 +22,7 @@
     const SEAT = 0.25;                      // a loose brick this near its place still sits there, metres (settle)
     const FALL_WAIT = 0.12;                 // what loses its hold hangs a moment before it goes, seconds
 
+    const TIRED = 5, DONE = 8;              // a loose brick that has only rocked about (under 2 m/s) for this long is held back, and then put to rest, seconds (a ridge squeezed against the ground rocked for ever)
     const FUSE = 0.3;                       // from a tank being knocked loose until it goes off, seconds
 
     function create(R, s, opts) {
@@ -33,7 +34,7 @@
             const u = Math.min(cells - 1e-3, Math.max(0, (x + FAR) / CELL)), v = Math.min(cells - 1e-3, Math.max(0, (z + FAR) / CELL)), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
             return (H[a * row + b] * (1 - q) + H[a * row + b + 1] * q) * (1 - p) + (H[(a + 1) * row + b] * (1 - q) + H[(a + 1) * row + b + 1] * q) * p;
         };
-        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 }, hurt = [], fuses = [], spent = [];   // push: the way the last hit went; fuses: the tanks about to go off ({ i, at }), spent: those that have been knocked loose
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 }, hurt = [], fuses = [], spent = [], slow = [];   // push: the way the last hit went; fuses: the tanks about to go off ({ i, at }), spent: those that have been knocked loose
         const api = {};
 
         function shape(b, q) {
@@ -51,7 +52,7 @@
             world = new R.World({ x: 0, y: -9.81, z: 0 });
             world.timestep = DT;
             events = new R.EventQueue(true);
-            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0; hurt = []; fuses = []; spent = [];
+            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0; hurt = []; fuses = []; spent = []; slow = new Array(s.n).fill(0);   // (slow: for how long each loose brick has only rocked about)
             const vs = new Float32Array(row * row * 3), ix = [];
             for (let a = 0; a < row; a++) for (let b = 0; b < row; b++) vs.set([-FAR + a * CELL, H[a * row + b], -FAR + b * CELL], (a * row + b) * 3);
             for (let a = 0; a < cells; a++) for (let b = 0; b < cells; b++) { const k = a * row + b; ix.push(k, k + 1, k + row, k + row, k + 1, k + row + 1); }
@@ -66,6 +67,8 @@
                 return body;
             });
         }
+        function calm(i, along, round) { bodies[i].setLinearDamping(along); bodies[i].setAngularDamping(round); }
+        function fresh(i) { if (slow[i] >= TIRED) calm(i, 0.05, 0.35); slow[i] = 0; }
         // one brick lets go, with a speed and a tumble (turn: the turning it shares with the others, when all of a figure tips over)
         function release(i, v, spin, turn) {
             if (!standing[i]) return false;
@@ -148,12 +151,14 @@
                 });
             }
             // (a brick asleep on one that stood does not notice that it has gone, and would hang in the air)
-            if (gone) bodies.forEach(function (b, i) { if (!standing[i] && !b.isFixed()) b.wakeUp(); });
+            if (gone) bodies.forEach(function (b, i) { if (!standing[i] && !b.isFixed()) { fresh(i); b.wakeUp(); } });
             moved = 0;
             for (let i = 0; i < s.n; i++) {
                 if (standing[i] || bodies[i].isFixed() || bodies[i].isSleeping()) continue;
                 const p = bodies[i].translation(), v = bodies[i].linvel(), speed = Math.hypot(v.x, v.y, v.z);
                 if (speed > 0.5) moved++;
+                if (speed > 2) fresh(i);
+                else { if (slow[i] < TIRED && slow[i] + DT >= TIRED) calm(i, 3, 8); slow[i] += DT; if (slow[i] >= DONE && speed < 1) bodies[i].sleep(); }   // (held back it still falls, at 3 m/s: none is put to rest in the air)
                 if (speed > DRAG_FROM) { const k = 1 - DRAG * speed * DT; v.x *= k; v.y *= k; v.z *= k; bodies[i].setLinvel(v, true); }
                 else if (speed < 0.6 && /^wheel/.test(s.model.bricks[i].shape)) bodies[i].setLinvel({ x: v.x * 0.95, y: v.y, z: v.z * 0.95 }, false);   // a wheel comes to a stop (it crept on for a minute, and the picture was worked out all that time)
                 // through the ground (a fast brick between two steps) or off the ground's edge

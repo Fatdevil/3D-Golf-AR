@@ -4,7 +4,7 @@
 //  The map is the town itself: the bricks brick-core.js town(plan) gives the game are the ones drawn here, so what is built is what stands on the
 //  range. The tee is below the map, and left on it is left from the tee. A tap on a lot picks it (a tap on a house picks the house, also where it hides the lot behind it), and the buttons below put a house, a
 //  shop, a block, a tower, a filling station, a park or a parking place there. The same button again, or the dice, gives another one of the same sort; it can be
-//  turned, and every change can be undone. The streets are there from the start and belong to the lots; the cars on them are one button for all.
+//  turned, and every change can be undone. What can stand there lies in three drawers (DRAWERS), and a house's storeys, roof and colour can be chosen (edit). The streets are there from the start and belong to the lots; the cars on them are one button for all.
 //
 //  open({ plan, onChange(plan), onPlay(plan), onClose }): each change is handed to the game to keep (brick-play.js), so nothing is lost when the page
 //  closes. The lots are real buttons over the picture: they have names and can be reached with the keyboard.
@@ -16,11 +16,13 @@
     if (!C || !S) return;
     const TXT = {
         sv: { title: 'Bygg din stad', pick: 'Tryck på en tomt och välj ett hus.', lot: 'Tomt {n}', rows: ['fram', 'i mitten', 'längst bak'], empty: 'tom', back: 'Tillbaka',
-              kind: { house: '🏠 Hus', shop: '🏪 Affär', block: '🏢 Höghus', tower: '🗼 Torn', gas: '⛽ Mack', park: '🌳 Park', parking: '🅿️ Parkering', fir: '🌲 Gran', none: '✖️ Ta bort' },
-              dice: '🎲 Ny variant', turn: '🔄 Vrid', undo: '↶ Ångra', fill: '✨ Fyll resten', cars: '🚗 Bilar', clear: '🧹 Börja om', play: 'Krossa staden', nothing: 'Bygg något först', full: 'Alla tomter är redan fyllda' },
+              kind: { house: '🏠 Hus', shop: '🏪 Affär', block: '🏢 Höghus', tower: '🗼 Torn', gas: '⛽ Mack', church: '⛪ Kyrka', castle: '🏰 Slott', water: '💧 Vattentorn', stadium: '🏟️ Stadion', park: '🌳 Träd', pond: '🦆 Damm', play: '🛝 Lekplats', fountain: '⛲ Fontän', fair: '🎡 Nöjespark', parking: '🅿️ Parkering', fir: '🌲 Gran' },
+              drawers: ['Hus', 'Speciella', 'Parker'], floors: 'Våningar', less: 'En våning mindre', more: 'En våning till', roof: 'Tak', roofs: ['Sadeltak', 'Platt', 'Spets'], color: 'Färg', colors: ['Beige', 'Rosa', 'Blå', 'Grön', 'Tegel', 'Vit', 'Gul', 'Lila'],
+              dice: '🎲 Variant', turn: '🔄 Vrid', edit: '🎨 Ändra', none: '✖️ Ta bort', undo: '↶ Ångra', fill: '✨ Fyll', cars: '🚗 Bilar', clear: '🧹 Töm', packed: 'Staden är full. Ta bort något först.', play: 'Krossa staden', nothing: 'Bygg något först', full: 'Alla tomter är redan fyllda' },
         en: { title: 'Build your town', pick: 'Tap a lot and choose a house.', lot: 'Lot {n}', rows: ['at the front', 'in the middle', 'at the back'], empty: 'empty', back: 'Back',
-              kind: { house: '🏠 House', shop: '🏪 Shop', block: '🏢 Block', tower: '🗼 Tower', gas: '⛽ Gas', park: '🌳 Park', parking: '🅿️ Parking', fir: '🌲 Fir', none: '✖️ Remove' },
-              dice: '🎲 Another one', turn: '🔄 Turn', undo: '↶ Undo', fill: '✨ Fill the rest', cars: '🚗 Cars', clear: '🧹 Start over', play: 'Smash the town', nothing: 'Build something first', full: 'Every lot is taken already' }
+              kind: { house: '🏠 House', shop: '🏪 Shop', block: '🏢 Block', tower: '🗼 Tower', gas: '⛽ Gas', church: '⛪ Church', castle: '🏰 Castle', water: '💧 Water tower', stadium: '🏟️ Stadium', park: '🌳 Trees', pond: '🦆 Pond', play: '🛝 Playground', fountain: '⛲ Fountain', fair: '🎡 Funfair', parking: '🅿️ Parking', fir: '🌲 Fir' },
+              drawers: ['Houses', 'Special', 'Parks'], floors: 'Storeys', less: 'One storey less', more: 'One storey more', roof: 'Roof', roofs: ['Gable', 'Flat', 'Pointed'], color: 'Colour', colors: ['Beige', 'Pink', 'Blue', 'Green', 'Brick', 'White', 'Yellow', 'Purple'],
+              dice: '🎲 Another', turn: '🔄 Turn', edit: '🎨 Change', none: '✖️ Remove', undo: '↶ Undo', fill: '✨ Fill', cars: '🚗 Cars', clear: '🧹 Clear', packed: 'The town is full. Remove something first.', play: 'Smash the town', nothing: 'Build something first', full: 'Every lot is taken already' }
     };
     function L() { return TXT[S.lang()]; }
     // The picture: a unit across is one, a unit inwards goes up by IN, a unit of height by UP. x0, x1, z0, z1: the ground that is shown, over: room for what is tall at the back
@@ -91,13 +93,18 @@
             '#mg-card .bt-map button.full { border-color: transparent; } #mg-card .bt-map button.sel { background: transparent; color: #0f172a; border: 3px solid #fb923c; box-shadow: 0 0 0 1.5px #0f172a; }',
             '#mg-card .bt-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; min-height: 102px; align-content: start; margin-bottom: 8px; }',
             '#mg-card .bt-kinds button { min-height: 48px; padding: 2px; font-size: 12px; line-height: 1.25; } #mg-card .bt-kinds button span { display: block; font-size: 18px; }',
-            '#mg-card .bt-tools { gap: 6px; margin-bottom: 6px; } #mg-card .bt-tools button { min-height: 44px; padding: 2px 4px; font-size: 13px; }',
+            '#mg-card .bt-drawers { gap: 6px; margin-bottom: 6px; } #mg-card .bt-drawers button { min-height: 44px; padding: 2px 4px; font-size: 13px; }',
+            '#mg-card .bt-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.35); } #mg-card .bt-tools button { min-height: 46px; padding: 2px; font-size: 12px; line-height: 1.25; } #mg-card .bt-tools button span { display: block; font-size: 16px; }',
+            '#mg-card .bt-edit { min-height: 152px; margin-bottom: 8px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; text-align: left; font-size: 13px; font-weight: 700; } #mg-card .bt-edit > div { display: flex; gap: 5px; align-items: center; } #mg-card .bt-edit button { flex: 1; min-width: 0; min-height: 44px; padding: 2px; font-size: 13px; }',
+            '#mg-card .bt-edit b { flex: 1; text-align: center; font-size: 18px; } #mg-card .bt-edit button.dab { border-radius: 8px; border: 2px solid rgba(255,255,255,0.35); } #mg-card .bt-edit button.dab.sel { border: 3px solid #fff; box-shadow: 0 0 0 2px #fb923c; }',
+            // (a low screen: the map says what this is)
+            '@media (max-height: 760px) { #mg-card .bt-top { display: none; } #mg-card .mg-body.bt { padding-top: 10px; } }',
             '#mg-card .bt-box .mg-foot button { margin-top: 0; } #mg-card .bt-box .mg-foot button.go { flex: 2.2; font-size: 18px; } #mg-card .bt-box .mg-foot { padding: 6px 12px 4px; }',
             '#mg-card .bt button:disabled { opacity: 0.4; cursor: default; }',
-            '@media (max-width: 374px) { #mg-card .bt-tools button { font-size: 12px; padding: 2px; } #mg-card .mg-body.bt { padding-top: 8px; } #mg-card .bt p { margin-bottom: 6px; } #mg-card .bt h2 { font-size: 20px; margin-bottom: 2px; } #mg-card .bt-kinds { min-height: 94px; margin-bottom: 6px; } #mg-card .bt-kinds button { min-height: 44px; } }',
+            '@media (max-width: 374px) { #mg-card .bt-tools button, #mg-card .bt-kinds button { font-size: 11px; min-height: 44px; } #mg-card .bt-map { margin-bottom: 6px; } #mg-card .bt-kinds { min-height: 94px; margin-bottom: 6px; } }',
             // a phone on its side: the map to the left, the buttons to the right of it
             '@media (max-height: 500px) { #mg-card .mg-box.bt-box { width: min(860px, 100%); } #mg-card .mg-body.bt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; align-items: start; padding-top: 8px; }',
-            '  #mg-card .bt-top { display: none; } #mg-card .bt-map { margin: 0 auto 4px; width: min(100%, calc((100vh - 96px) * ' + (W / H).toFixed(3) + ')); } #mg-card .bt-kinds button { min-height: 44px; } #mg-card .bt-kinds { min-height: 94px; } }'
+            '  #mg-card .bt-top { display: none; } #mg-card .bt-map { margin: 0 auto 4px; width: min(100%, calc((100vh - 96px) * ' + (W / H).toFixed(3) + ')); } #mg-card .bt-kinds button { min-height: 44px; } #mg-card .bt-kinds { min-height: 94px; } #mg-card .bt-drawers button, #mg-card .bt-tools button { min-height: 44px; } }'
         ].join('\n');
         document.head.appendChild(s);
     }
@@ -107,20 +114,28 @@
         const l = E.plan.lots[i], t = L();
         return S.fill(t.lot, { n: i + 1 }) + ' ' + t.rows[C.PLOTS[i].row] + ': ' + (l ? t.kind[l.k].replace(/^\S+ /, '') : t.empty);
     }
+    // the chosen house's storeys, roof and colour, in the place of the drawers
+    function editor(l, looks) {
+        const t = L(), e = S.esc;
+        return '<div class="bt-edit"><span>' + e(t.floors) + '</span><div><button data-act="f:-1" aria-label="' + e(t.less) + '"' + (looks.f <= 1 ? ' disabled' : '') + '>−</button><b aria-live="polite">' + looks.f + '</b><button data-act="f:1" aria-label="' + e(t.more) + '"' + (looks.f >= C.STOREYS[l.k] ? ' disabled' : '') + '>+</button></div>' +
+            '<span>' + e(t.roof) + '</span><div>' + t.roofs.map(function (r, i) { return '<button data-act="r:' + i + '" class="' + (looks.r === i ? 'sel' : '') + '" aria-pressed="' + (looks.r === i) + '">' + e(r) + '</button>'; }).join('') + '</div>' +
+            '<span>' + e(t.color) + '</span><div>' + C.WALLS.map(function (w, i) { return '<button data-act="c:' + i + '" class="dab' + (looks.c === i ? ' sel' : '') + '" aria-pressed="' + (looks.c === i) + '" aria-label="' + e(t.colors[i]) + '" style="background:' + w[0] + '"></button>'; }).join('') + '</div></div>';
+    }
     function show() {
         if (!E) return;
         style();
         const t = L(), e = S.esc, l = E.plan.lots[E.sel];
-        const tool = function (act, off, on) { return '<button data-act="' + act + '"' + (off ? ' disabled' : '') + (on === undefined ? '' : ' class="' + (on ? 'sel' : '') + '" aria-pressed="' + !!on + '"') + '>' + e(t[act]) + '</button>'; };
-        const kinds = C.kindsOf(E.sel);
+        const small = C.PLOTS[E.sel].small, kinds = small ? C.kindsOf(E.sel) : C.DRAWERS[E.drawer], looks = C.looksOf(l), tile = function (a, text, off, on) { return '<button data-act="' + a + '"' + (off ? ' disabled' : '') + (on === undefined ? '' : ' class="' + (on ? 'sel' : '') + '" aria-pressed="' + !!on + '"') + '>' + two(text) + '</button>'; };
+        const edit = E.edit && looks;
         S.card('<div class="mg-body bt"><div class="bt-top"><h2>🏗️ ' + e(t.title) + '</h2><p>' + e(t.pick) + '</p></div><div class="bt-map"><canvas id="bt-map" aria-hidden="true"></canvas>' +
             C.PLOTS.map(function (p, i) {
                 const q = lotBox(i);
                 return '<button data-pick="' + i + '" class="' + (E.plan.lots[i] ? 'full' : '') + (i === E.sel ? ' sel' : '') + '" aria-label="' + e(lotName(i)) + '" style="left:' + pc(q.x, W) + ';top:' + pc(q.y, H) + ';width:' + pc(q.w, W) + ';height:' + pc(q.h, H) + '">' + (E.plan.lots[i] ? '' : '+') + '</button>';
-            }).join('') + '</div><div class="bt-side"><div class="bt-kinds">' +
-            kinds.concat(l ? ['none'] : []).map(function (k) { return '<button data-act="kind:' + k + '" class="' + (l && l.k === k ? 'sel' : '') + '" aria-pressed="' + !!(l && l.k === k) + '">' + two(t.kind[k]) + '</button>'; }).join('') + '</div>' +
-            '<div class="mg-row bt-tools">' + tool('dice', !l || l.k === 'fir') + tool('turn', !l || C.turnsOf(l.k).length < 2) + tool('undo', !E.undo.length) + '</div>' +
-            '<div class="mg-row bt-tools">' + tool('fill') + tool('cars', false, !!E.plan.cars) + tool('clear', !E.plan.cars && !E.plan.lots.some(Boolean)) + '</div></div></div>' +
+            }).join('') + '</div><div class="bt-side">' + (edit ? editor(l, looks) :
+                '<div class="mg-row bt-drawers">' + (small ? '' : t.drawers.map(function (d, i) { return '<button data-act="drawer:' + i + '" class="' + (i === E.drawer ? 'sel' : '') + '" aria-pressed="' + (i === E.drawer) + '">' + e(d) + '</button>'; }).join('')) + '</div>' +
+                '<div class="bt-kinds">' + kinds.map(function (k) { return tile('kind:' + k, t.kind[k], false, !!(l && l.k === k)); }).join('') + '</div>') +
+            '<div class="bt-tools">' + tile('dice', t.dice, !l || l.k === 'fir') + tile('turn', t.turn, !l || C.turnsOf(l.k).length < 2) + tile('edit', t.edit, !looks, !!edit) + tile('none', t.none, !l) +
+            tile('undo', t.undo, !E.undo.length) + tile('fill', t.fill) + tile('cars', t.cars, false, !!E.plan.cars) + tile('clear', t.clear, !E.plan.cars && !E.plan.lots.some(Boolean)) + '</div></div></div>' +
             '<div class="mg-foot"><div class="mg-row"><button data-act="back">' + e(t.back) + '</button><button class="go" data-act="play">' + e(t.play) + ' 🧱</button></div></div>', act, 'town');
         const box = document.querySelector('#mg-card .mg-box'), map = box.querySelector('.bt-map');
         box.classList.add('bt-box');
@@ -129,9 +144,17 @@
             if (!ev.detail) return;
             ev.stopPropagation();
             const r = map.getBoundingClientRect(), i = lotAt((ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H);
-            if (i >= 0) { E.sel = i; show(); }
+            if (i >= 0) { pick(i); show(); }
         });
         draw();
+    }
+
+    // another lot: the drawer with what stands on it is opened
+    function pick(i) {
+        const l = E.plan.lots[i], d = l ? C.DRAWERS.findIndex(function (k) { return k.indexOf(l.k) >= 0; }) : -1;
+        E.sel = i;
+        if (d >= 0) E.drawer = d;
+        if (!C.looksOf(l)) E.edit = false;
     }
 
     // ---- changes -----------------------------------------------------------------------------------------------------------------------
@@ -139,6 +162,8 @@
         const was = JSON.stringify(E.plan), next = C.readTown(JSON.parse(was));
         f(next);
         if (JSON.stringify(next) === was) return;
+        const n = C.town(next).bricks.length;
+        if (n > C.FULL && n > C.town(E.plan).bricks.length) { S.word(L().packed, '#e2e8f0', 2000); return; }
         E.undo.push(was); if (E.undo.length > KEEP) E.undo.shift();
         E.plan = next;
         E.o.onChange(next);
@@ -147,10 +172,13 @@
     function act(d) {
         if (!E) return;
         const t = L(), i = E.sel, a = d.act || '';
-        if (d.pick !== undefined) E.sel = Number(d.pick);
-        else if (a === 'kind:none') change(function (p) { p.lots[i] = null; });
+        if (d.pick !== undefined) pick(Number(d.pick));
+        else if (a.indexOf('drawer:') === 0) E.drawer = Number(a.slice(7));
+        else if (a === 'edit') E.edit = !E.edit;
+        else if (/^[frc]:/.test(a)) change(function (p) { const l = p.lots[i], v = Number(a.slice(2)); l[a[0]] = a[0] === 'f' ? C.looksOf(l).f + v : v; });
+        else if (a === 'none') change(function (p) { p.lots[i] = null; });
         else if (a.indexOf('kind:') === 0) change(function (p) { const l = p.lots[i], k = a.slice(5); p.lots[i] = { k: k, s: seed(), t: l && l.k === k ? l.t : 0 }; });
-        else if (a === 'dice') change(function (p) { p.lots[i].s = seed(); });
+        else if (a === 'dice') change(function (p) { const l = p.lots[i]; p.lots[i] = { k: l.k, s: seed(), t: l.t }; });   // (all of it new, what the player chose as well)
         else if (a === 'turn') change(function (p) { const l = p.lots[i], w = C.turnsOf(l.k); l.t = w[(w.indexOf(l.t) + 1) % w.length]; });
         else if (a === 'undo') { if (E.undo.length) { E.plan = C.readTown(JSON.parse(E.undo.pop())); E.o.onChange(E.plan); } }
         else if (a === 'fill') { if (E.plan.lots.every(Boolean)) S.word(t.full, '#e2e8f0', 1600); else change(function (p) { p.lots = C.fillTown(p).lots; }); }
@@ -167,7 +195,7 @@
     const api = { TXT: TXT };
     api.open = function (o) {
         const plan = C.readTown(o.plan), free = plan.lots.findIndex(function (l) { return !l; });
-        E = { plan: plan, sel: Math.max(0, free), undo: [], o: o, drawn: [] };
+        E = { plan: plan, sel: Math.max(0, free), undo: [], o: o, drawn: [], drawer: 0, edit: false };   // (drawer: which of DRAWERS is open; edit: the house's own choices are)
         show();
     };
     api.close = function () { E = null; };

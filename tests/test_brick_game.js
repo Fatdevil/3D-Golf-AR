@@ -204,7 +204,7 @@ console.log('\n4. De lösa klossarna (Rapier)');
     if (C.falling(q, new Array(q.n).fill(true)).length) off.push([seed, 'faller']);
     m.bricks.forEach(b => { const g = m.groups[b.group]; if (b.y === 0 && g.plot >= 0 && m.roads.some(r => hit(b, r))) off.push([seed, g.id, 'i gatan']); if (g.plot >= 0 && g.row !== C.PLOTS[g.plot].row) off.push([seed, 'rad']); });
   }
-  check('150 byggda städer, alla sorter vridna åt alla håll: ingen kloss krockar, allt står, inget hus i gatan', off.length === 0 && seen.size === 32 && many <= 2100, { bad: off.slice(0, 4), seen: seen.size, many: many });
+  check('150 byggda städer, alla sorter vridna åt alla håll: ingen kloss krockar, allt står, inget hus i gatan', off.length === 0 && seen.size === 4 * (kinds.length + 1) && many <= C.FULL, { bad: off.slice(0, 4), seen: seen.size, many: many });
   const flat = m => JSON.stringify(m.bricks.map(b => [b.x, b.y, b.z, b.w, b.d, b.shape]));
   check('fyra kvarts varv: samma hus som från början, ett kvarts varv ett annat', flat(C.turn(C.house(), 4)) === flat(C.house()) && flat(C.turn(C.turn(C.house(), 1), 3)) === flat(C.house()) && C.turn(C.house(), 1).w === C.house().d && flat(C.turn(C.house(), 1)) !== flat(C.house()));
   const wild = [null, 7, 'x', [], { lots: 'x' }, { lots: [{ k: 'constructor', s: 1 }, { k: 'fir', s: 1 }, { k: 'house', s: 'q', t: 9 }, { k: 'house', s: 1 }], cars: -3 }, { lots: new Array(99).fill({ k: 'tower', s: 1e12, t: -1 }), cars: 'NaN' }].map(C.readTown);
@@ -252,6 +252,33 @@ console.log('\n4. De lösa klossarna (Rapier)');
   check('och de exploderar nästa gång också', twice1 === tanks, twice1);
   g1.sm.free();
   const g2 = smash(2, false); check('en takplanka som lossnar spränger inte macken', g2.booms === 0 && g2.gone[gk] < 0.5, { booms: g2.booms, gone: g2.gone[gk] }); g2.sm.free();
+
+  console.log('\n12. De andra byggnaderna, parkerna och "Ändra"');
+  const ill = [];
+  Object.keys(C.OTHERS).forEach(k => { for (let i = 1; i <= 30; i++) { const rr = random(i), m = C.otherOf(k, rr, l => l[Math.floor(rr() * l.length)]), q = C.structure(m); if (C.falling(q, new Array(q.n).fill(true)).length || m.w > C.LOT || m.d > 16 || m.bricks.some(b => b.x < 0 || b.z < 0 || b.x + b.w > m.w || b.z + b.d > m.d)) ill.push([k, i]); } });
+  check('kyrka, slott, vattentorn, stadion, damm, lekplats, fontän och nöjespark står och får plats på en tomt', ill.length === 0 && Object.keys(C.OTHERS).length === 8, ill.slice(0, 5));
+  check('kartans flikar har varje sort en gång', C.DRAWERS.flat().sort().join() === C.kindsOf(0).slice().sort().join());
+  const bent = []; let tried = 0;
+  Object.keys(C.STOREYS).forEach(k => { for (let f = 1; f <= C.STOREYS[k]; f++) for (let r = 0; r < C.TOPS.length; r++) for (let s = 1; s <= 12; s++) {
+    const lot = { k: k, s: s, t: s % 4, f: f, r: r, c: s % C.WALLS.length }, p = C.readTown({ lots: [lot] }), l = C.looksOf(p.lots[0]), q = C.structure(C.town(p)); tried++;
+    if (C.falling(q, new Array(q.n).fill(true)).length || l.f !== f || l.r !== r || l.c !== lot.c || JSON.stringify(p.lots[0]) !== JSON.stringify(lot)) bent.push(lot);
+  } });
+  check('varje antal våningar med varje tak står, och valet sparas', tried === 648 && bent.length === 0, { n: tried, bad: bent.slice(0, 3) });
+  const plain = { k: 'house', s: 5, t: 0 }, seen1 = C.looksOf(plain), same1 = C.town(C.readTown({ lots: [Object.assign({}, plain, seen1)] })), up1 = C.town(C.readTown({ lots: [Object.assign({ f: 3 }, plain)] }));
+  check('kartan visar husets egna mått, och fler våningar ger ett högre hus', JSON.stringify(same1) === JSON.stringify(C.town(C.readTown({ lots: [plain] }))) && Math.max(...up1.bricks.map(b => b.y)) > Math.max(...same1.bricks.map(b => b.y)));
+  const odd = C.readTown({ lots: [{ k: 'house', s: 1, f: 99, r: 'x', c: 1.5 }, { k: 'pond', s: 1, f: 2, r: 1, c: 1 }] }).lots;
+  check('trasiga val i en sparad stad hoppas över', Object.keys(odd[0]).join() === 'k,s,t' && Object.keys(odd[1]).join() === 'k,s,t', odd.slice(0, 2));
+  const fat = C.readTown({ lots: C.PLOTS.map((p, i) => p.small || i > 5 ? null : { k: 'block', s: 3 + i, f: 6 }) }), fatN = C.town(fat).bricks.length, fills = [...Array(25).keys()].map(i => C.town(C.fillTown(i % 2 ? fat : null, random(i + 1))).bricks.length);
+  check('Fyll går aldrig över stadens tak', fills.every(n => n <= Math.max(C.FULL, fatN)), { fat: fatN, max: Math.max(...fills) });
+  {
+  // the church hit hard: a ridge from its roof lay rocking on the grass for ever
+  const cr = random(6), cq = C.structure(C.otherOf('church', cr, l => l[Math.floor(cr() * l.length)])), cs = Sim.create(R, cq, { random: random(6) });
+  const ch = C.flight(cq, cs.standing(), 60, random(9)); let cp = { x: -2, y: 1.5, z: cq.min[2] - 4 }, cv = { x: 0, y: 0, z: 60 };
+  for (let j = 0; j < 900 && Math.abs(cp.z) < 20 && Math.abs(cv.z) >= 1; j++) { const n1 = { x: cp.x, y: cp.y, z: cp.z + cv.z * 0.005 }, h = ch.step(cp, n1, cv); if (h) { cp = h.pos; cv = h.vel; } else cp = n1; }
+  ch.hits.forEach(h => cs.hit(h)); let ct = 0; for (; ct < 1800 && !cs.asleep(); ct++) cs.step(1 / 60);
+  let air = 0; for (let i = 0; i < cq.n; i++) if (!cs.standing()[i] && cs.pose(i).p.y > cq.groups[0].top) air++;
+  check('kyrkans klossar lägger sig till ro', cs.asleep() && ct < 1200 && air === 0, { s: ct / 60, air: air }); cs.free();
+  }
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();
