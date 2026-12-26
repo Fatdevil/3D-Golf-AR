@@ -3,10 +3,10 @@
  *
  * The builder draws them as it draws walls and fences (smart-builder.js executeSplinePath; the path objects of a hole, envObjects, saved
  * and rebuilt with the course: arcade-save.js), and a plate from the map gets its streets and paths the same way (arcade-osm-import.js):
- *   ROAD_ASPHALT  a road, 6 m by default: warm grey asphalt with mended patches, cracks, lighter wheel tracks and a faint dashed centre
+ *   ROAD_ASPHALT  a road, 6 m by default: dark cool grey asphalt with mended patches, cracks, lighter wheel tracks and a faint dashed centre
  *                 line, a darker kerb edge and a worn verge;
- *   ROAD_CART     a cart path, 2.4 m: asphalt, cleaner, no centre line;
- *   ROAD_GRAVEL   a gravel track, 3 m: sandy gravel with specks, a strip of grass down the middle on a wide one;
+ *   ROAD_CART     a cart path, 2.4 m: clearly lighter and greyer than a road, cleaner, no centre line;
+ *   ROAD_GRAVEL   a gravel track, 3 m: sandy gravel with painted pebbles, a strip of grass down the middle on a wide one;
  *   ROAD_FOOT     a footpath, 1.4 m: trodden earth and fine gravel, its edges ragged.
  * Each is a ribbon laid on the ground (following it, a few centimetres up), its look painted in its shader from where on the ribbon a
  * point is (across and along), in the plate's painted light, with the clouds' shadows; its edges fade into the grass.
@@ -88,6 +88,22 @@
         float rdH(vec2 p) { p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
         float rdN(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
             return mix(mix(rdH(i), rdH(i + vec2(1.0, 0.0)), u.x), mix(rdH(i + vec2(0.0, 1.0)), rdH(i + vec2(1.0, 1.0)), u.x), u.y); }
+        // painted pebbles: uneven rounded stones, one in some of the cells of a jittered grid, no two alike. x: how much of one is here,
+        // y: its own tone 0-1, z: lit (its upper left) or in shade
+        vec3 rdPeb(vec2 p, float some) {
+            vec2 c = floor(p); vec3 o = vec3(0.0); float best = 9.0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+                vec2 g = c + vec2(float(i), float(j)); float h = rdH(g + 11.0);
+                if (h > some) continue;
+                float t = rdH(g + 47.0), an = rdH(g + 83.0) * 3.14159;
+                vec2 d = p - g - 0.5 - (vec2(rdH(g + 3.0), rdH(g + 29.0)) - 0.5) * 0.7;
+                vec2 e = vec2(d.x * cos(an) + d.y * sin(an), d.y * cos(an) - d.x * sin(an)) * vec2(1.0, 1.45);
+                float r = length(e) / (0.2 + 0.24 * t);
+                if (r < best) { best = r; o = vec3(0.0, fract(t * 7.31), dot(d, vec2(-0.7, -0.7)) / (0.2 + 0.24 * t)); }
+            }
+            o.x = 1.0 - smoothstep(0.82, 1.0, best);
+            return o;
+        }
         vec4 roadPaint(vec4 rd, vec2 wp, float pxm) {
             float a = rd.x, v = rd.y, h = rd.z, kind = floor(rd.w + 0.5);
             float ea = abs(a);
@@ -98,8 +114,8 @@
             float fieldN = rdN(wp * 0.13) * 0.6 + rdN(wp * 0.41 + 5.0) * 0.4;
             vec3 col;
             if (kind < 1.5) {
-                // asphalt: warm grey, large soft fields, a cart path a little lighter and cooler
-                col = kind < 0.5 ? vec3(0.46, 0.45, 0.43) : vec3(0.52, 0.52, 0.5);
+                // asphalt: a dark cool grey (the painted sun warms it), large soft fields; a cart path clearly lighter, a pale concrete grey
+                col = kind < 0.5 ? vec3(0.37, 0.39, 0.42) : vec3(0.62, 0.64, 0.655);
                 col *= 0.93 + 0.12 * smoothstep(0.35, 0.65, fieldN);
                 // the wheel tracks: lighter, worn smooth (a road's two lanes)
                 if (kind < 0.5) {
@@ -132,9 +148,14 @@
                 // gravel and trodden earth: sandy, specks of light and dark stones up close
                 col = kind < 2.5 ? vec3(0.72, 0.66, 0.53) : vec3(0.62, 0.54, 0.41);
                 col *= 0.92 + 0.14 * smoothstep(0.3, 0.7, fieldN);
-                vec2 sc = floor(wp * 9.0);
-                float sp = rdH(sc + 2.0), near = 1.0 - smoothstep(0.02, 0.09, pxm);
-                col *= 1.0 + (step(0.86, sp) * 0.16 - step(sp, 0.1) * 0.18) * near;
+                // soft dabs of the brush, then pebbles (a few larger ones, more small): flat tones with a lit and a shaded side, never squares
+                col *= 0.95 + 0.1 * smoothstep(0.42, 0.58, rdN(wp * 1.7 + 13.0));
+                float near = 1.0 - smoothstep(0.02, 0.06, pxm);
+                vec3 p1 = rdPeb(wp * 3.4, kind < 2.5 ? 0.34 : 0.16), p2 = rdPeb(wp * 8.0 + 5.0, kind < 2.5 ? 0.42 : 0.22);
+                vec3 s1 = mix(vec3(0.8, 0.8, 0.82), vec3(1.16, 1.15, 1.12), step(0.4, p1.y)) * (0.93 + 0.14 * smoothstep(-0.1, 0.1, p1.z));
+                vec3 s2 = mix(vec3(0.86, 0.86, 0.87), vec3(1.11, 1.1, 1.07), step(0.45, p2.y));
+                col *= mix(vec3(1.0), s2, p2.x * near * 0.85);
+                col *= mix(vec3(1.0), s1, p1.x * near);
                 // a footpath: lighter where it is trodden most (its middle)
                 if (kind > 2.5) col *= 1.0 + 0.08 * (1.0 - smoothstep(0.0, h, ea));
                 // a wide gravel track: grass down its middle between the wheel tracks

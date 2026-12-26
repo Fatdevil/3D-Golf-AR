@@ -38,7 +38,7 @@ else {
     check('no collision (the ball flies through, as through a hedge)', Array.isArray(br.userData.collisionPts) && br.userData.collisionPts.length === 0);
     flat = true;
     const lv = win.buildFenceMesh('STONE_BRIDGE', line());
-    check('over level ground: no arch, a solid hump', lv.userData.bridge.arch === 0);
+    check('over level ground: an arch under a hump that is high enough, a short one is solid', lv.userData.bridge.arch > 0.45 && win.buildFenceMesh('STONE_BRIDGE', [new THREE.Vector3(0, 0, 0), new THREE.Vector3(3, 0, 0)]).userData.bridge.arch === 0, lv.userData.bridge.arch.toFixed(2) + ' m');
     check('the same line builds the same bridge', JSON.stringify(win.buildFenceMesh('STONE_BRIDGE', line()).children[0].geometry.attributes.color.array.slice(0, 30)) === JSON.stringify(lv.children[0].geometry.attributes.color.array.slice(0, 30)));
 }
 

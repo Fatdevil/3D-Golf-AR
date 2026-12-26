@@ -70,12 +70,12 @@ if (!THREE) {
   check('the fence stays inside its 1.2 m', fence.above > 1.0 && fence.above <= 1.2, fence.above.toFixed(3));
   check('the stakes stay inside their 1.2 m', stakes.above > 0.9 && stakes.above <= 1.2, stakes.above.toFixed(3));
   check('the hedge is a hedge (1-1.7 m)', hedge.above > 1.0 && hedge.above < 1.7, hedge.above.toFixed(3));
-  check('a wall of stones on a dark core, both painted, the stones outlined', wall.painted === 2 && wall.ink === 1 && wall.count > 200, JSON.stringify(wall));
+  check('a wall of large stones (two shapes) and moss on a core, all painted, the stones outlined', wall.painted === 4 && wall.ink === 2 && wall.count > 150 && wall.count < 350, JSON.stringify(wall));
   check('a fence of posts and rails, both painted and outlined', fence.painted === 2 && fence.ink === 2, JSON.stringify(fence));
-  check('stakes and hedge painted and outlined', stakes.painted === 1 && stakes.ink === 1 && hedge.painted === 1 && hedge.ink === 1);
+  check('stakes painted and outlined; a hedge of a body and two kinds of leaves, no outline (as the bushes)', stakes.painted === 1 && stakes.ink === 1 && hedge.painted === 3 && hedge.ink === 0, JSON.stringify(hedge));
   check('an outline casts no shadow and is hidden while Konturer is off', !wall.inkShadow && !fence.inkShadow && wall.inkShown === 0 && fence.inkShown === 0);
   inkOn = true;
-  check('and shown while it is on', tops(build('STONE_WALL')).inkShown === 1);
+  check('and shown while it is on', tops(build('STONE_WALL')).inkShown === 2);
 
   // the same line, the same wall
   const a = build('STONE_WALL'), b = build('STONE_WALL'), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
@@ -84,9 +84,27 @@ if (!THREE) {
   for (let i = 0; same && i < sa.count; i += 7) { sa.getMatrixAt(i, m1); sbm.getMatrixAt(i, m2); same = m1.equals(m2); }
   check('the same line builds the same wall (nothing reshuffles when the ground is moved)', same);
 
+  // drawn when it is in the picture, wherever the course's middle is (three.js asks the geometry's sphere: it was one piece's, at the middle)
+  const cam = new THREE.PerspectiveCamera(50, 1.5, 0.1, 1000), seen = function (m) {
+    cam.updateMatrixWorld(true); m.updateMatrixWorld(true);
+    return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).intersectsObject(m);
+  };
+  ['STONE_WALL', 'WOOD_FENCE', 'OB_STAKES', 'HEDGE'].forEach(function (t) {
+    const g = build(t); cam.position.set(20, 2, 5); cam.lookAt(40, 2, 0); cam.updateMatrixWorld(true);
+    const ahead = g.children.every(seen); cam.lookAt(20, 2, 60);
+    check(t + ': drawn when looked at from its middle, not when it is behind', ahead && !g.children.some(function (m) { cam.position.set(20, 2, 30); cam.lookAt(20, 2, 90); return seen(m); }));
+  });
+  const wallHit = build('STONE_WALL'), rc = new THREE.Raycaster(new THREE.Vector3(20, 1.5, -20), new THREE.Vector3(0, 0, 1)); wallHit.updateMatrixWorld(true);
+  check('a ray finds its stones', rc.intersectObject(wallHit, true).length > 0);
+
   // the palette follows the world
   win.ACTIVE_BIOME = 'DESERT';
+  check('no moss in the desert', tops(build('STONE_WALL')).painted === 3);
   check('a desert wall is sandstone', /^#[a-f0-9]{6}$/.test(win.PaintedFences.stoneTones().stone[0]) && win.PaintedFences.stoneTones().stone[0] !== (function () { win.ACTIVE_BIOME = 'GLOBAL'; return win.PaintedFences.stoneTones().stone[0]; })());
+
+  // the hedge's green follows the world's, as the bushes' does
+  const tintOf = function (t) { win._currentBiomeTint = t; return win.PaintedFences.crownTint(); };
+  check('the hedge takes the world\'s crown colour: its own green in summer, a dark green (not the red leaves) in autumn, the dry one in the desert', tintOf({ canopy: ['#ffffff'] }).r < 0 && (function (c) { return c.r >= 0 && c.g > c.r * 1.5 && c.g < 0.45; })(tintOf({ canopy: ['#b5553a'], deciduous: true })) && tintOf({ canopy: ['#879357'] }).getHexString() === '879357' && tintOf(undefined).r < 0);
 
   // the Konturer switch: setInk shows and hides them too
   const scene = new THREE.Scene(), w2 = build('WOOD_FENCE');
