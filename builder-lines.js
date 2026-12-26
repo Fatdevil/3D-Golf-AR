@@ -253,7 +253,9 @@
     root.addEventListener('golf_lang_changed', function () { sync(); });
 
     root.BuilderLines = {
-        core: core, select: select, refresh: refresh, sync: sync, down: down,
+        core: core, select: select, refresh: refresh, sync: sync, down: down, cancel: cancel,
+        /** Undo or redo has put the lists back: the dots and the panel show the line as it is there, with no point chosen (the points can be others) */
+        restored: function () { active = null; refresh(); },
         selected: function () { const f = find(); return f ? f.o : null; },
         active: function () { return active; },
         dots: function () { return dots.slice(); },

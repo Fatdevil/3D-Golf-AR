@@ -10888,7 +10888,7 @@
 <script src="builder-drafts.js?v=1"></script>
 <script src="builder-eraser.js?v=3"></script>
 <script src="builder-lines.js?v=1"></script>   <!-- the built fences, walls and roads, changed with Markera (BuilderLines) -->
-<script src="builder-houses.js?v=1"></script>   <!-- Byggnader: the builder's own houses (BuilderHouses) -->
+<script src="builder-houses.js?v=2"></script>   <!-- Byggnader: the builder's own houses (BuilderHouses) -->
 <script>
 
 </script>
@@ -13670,6 +13670,7 @@
         }
         
         if (window.CourseEnv) window.CourseEnv.restore(state.env);
+        if (window.BuilderLines) window.BuilderLines.restored();   // the chosen line's dots and panel likewise
         // the marked object as it is now: its panel and ring follow (or close, if the object is gone)
         if (window.selectedPropIndex !== null && window.selectedPropIndex !== undefined) {
             if (window.placedTrees[window.selectedPropIndex]) window.selectPropAt(window.selectedPropIndex); else window.deselectProp();

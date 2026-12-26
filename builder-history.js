@@ -116,8 +116,13 @@
             begin(what, state);
             try { return fn(); } finally { finish(); gesture = null; }
         },
-        /** A change that is still waiting to be looked at gets its step now (before Undo and Redo). */
-        flush: function () { if (timer) finish(); gesture = null; }
+        /** A change that is still waiting to be looked at gets its step now (before Undo and Redo), and a line or house in the middle of a drag goes back. */
+        flush: function () {
+            if (root.BuilderLines) root.BuilderLines.cancel();
+            if (root.BuilderHouses) root.BuilderHouses.cancel();
+            if (timer) finish();
+            gesture = null;
+        }
     };
 
     // The topbar's button, Ctrl+Z, the command palette and the voice: a drawing just put aside comes back first (builder-drafts.js), else one step

@@ -371,6 +371,7 @@
         /** A course being opened: its houses, or none (the ones of the course before it go) */
         load: function (theme) { list = clean(theme && theme.houses, half()); sel = null; build(); sync(); },
         keep: function () { return JSON.stringify(list); },
+        cancel: cancel,
         restore: function (kept) {
             if (typeof kept !== 'string') return;
             if (kept !== JSON.stringify(list)) list = clean(JSON.parse(kept), half());

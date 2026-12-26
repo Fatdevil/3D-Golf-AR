@@ -449,6 +449,13 @@ async function houses(browser, base, errors) {
   const u = await page.evaluate(function () { const o = []; undoLastAction(); o.push(BuilderHouses.list()[0].c); undoLastAction(); o.push(BuilderHouses.list()[0].t); undoLastAction(); o.push(BuilderHouses.list()[0].l); undoLastAction(); o.push(Math.round(BuilderHouses.list()[0].x)); undoLastAction(); o.push(BuilderHouses.count(), BuilderHouses.meshes().length); for (let i = 0; i < 5; i++) performRedo(); o.push(BuilderHouses.count(), BuilderHouses.list()[0].c); return o; });
   check('5. undo takes them back one by one, redo brings them back', u.join() === '#8e3e31,1,5,0,0,0,1,#f0dfa6', u);
 
+  // undo while the house is held: it goes back first, and letting go makes no step
+  const h0 = await now(), hp = await at(h0.list[0].x, h0.list[0].z, 2);
+  await page.mouse.move(hp[0], hp[1]); await page.mouse.down(); await page.mouse.move(hp[0] + 40, hp[1] + 20); await page.waitForTimeout(100);
+  await page.evaluate(function () { undoLastAction(); }); await page.mouse.move(hp[0] + 60, hp[1] + 30); await page.mouse.up(); await page.waitForTimeout(100);
+  const h1 = await now(); await page.evaluate(function () { performRedo(); }); const h2 = await now();
+  check('5. undo in the middle of a drag drops the drag', h1.undo === h0.undo - 1 && h1.list[0].x === h0.list[0].x && h2.undo === h0.undo && JSON.stringify(h2.list) === JSON.stringify(h0.list), [h0, h1, h2]);
+
   // where it may not stand
   const no = await page.evaluate(function () {
     const o = {}, n = BuilderHouses.count(), s = T.steps();
@@ -541,6 +548,20 @@ async function linesAndMeasure(browser, base, errors) {
   check('6. another kind from the panel', g.types === 'STONE_WALL,ROAD_CART' && g.sel === 'STONE_WALL' && g.undo === f.undo + 1 && g.drawn, g);
   const u = await page.evaluate(function () { const o = [], s = function () { const n = L.now(); o.push(n.types.split(',')[0] + ' ' + n.pts[0] + ' ' + n.drawn); }; for (let i = 0; i < 5; i++) { undoLastAction(); s(); } for (let i = 0; i < 5; i++) performRedo(); s(); return o; });
   check('6. undo takes them back one by one, redo brings them back', u[0] === 'WOOD_FENCE ' + f.pts[0] + ' true' && u[1] === 'WOOD_FENCE ' + e.pts[0] + ' true' && u[2] === 'WOOD_FENCE ' + d.pts[0] + ' true' && u[4] === 'WOOD_FENCE ' + a.pts[0] + ' true' && u[5] === 'STONE_WALL ' + g.pts[0] + ' true', u);
+  // the chosen line's dots, its chosen point and the panel are the restored line's: after a step back and forward, and in the middle of a drag
+  const follow = await page.evaluate(function () {
+    const see = function () {
+      const p = BuilderLines.dots().filter(function (q) { return q.userData.line.kind === 'point'; }).map(function (q) { return Math.round(q.position.x) + ',' + Math.round(q.position.z); }).join(' ');
+      return (p === L.now().pts[0]) + ' ' + document.getElementById('line-title').textContent;
+    };
+    const o = [see()]; undoLastAction(); o.push(see()); undoLastAction(); undoLastAction(); o.push(see()); undoLastAction(); o.push(see()); performRedo(); performRedo(); performRedo(); performRedo(); o.push(see()); return o;
+  });
+  check('6. the dots and the panel follow undo and redo', follow.join() === 'true Stenmur,true Trästaket,true Trästaket,true Trästaket,true Stenmur', follow);
+  const p0 = await page.evaluate(function () { const q = BuilderLines.dots().find(function (s) { return s.userData.line.kind === 'point'; }).position; return L.at(q.x, q.z, 0.3); });
+  await page.mouse.move(p0[0], p0[1]); await page.mouse.down(); await page.mouse.move(p0[0] + 30, p0[1] - 40); await page.waitForTimeout(150);
+  await page.evaluate(function () { undoLastAction(); }); await page.mouse.move(p0[0] + 40, p0[1] - 60); await page.mouse.up(); await page.waitForTimeout(150);
+  const mid2 = await now(); await page.evaluate(function () { performRedo(); }); const mid3 = await now();
+  check('6. undo in the middle of a drag drops the drag', mid2.types === 'WOOD_FENCE,ROAD_CART' && mid2.pts[0] === f.pts[0] && mid2.undo === g.undo - 1 && mid2.drawn && mid3.types === g.types && mid3.pts[0] === g.pts[0] && mid3.drawn && await page.evaluate(function () { return controls.enabled; }), [mid2, mid3]);
   // on the ground: nothing chosen any more. The road: its width, and taken away
   await click(-15, 45); const h = await now(); await click(-10, 30); const i = await now();
   await page.locator('#line-width').scrollIntoViewIfNeeded(); const bar = await page.locator('#line-width').boundingBox(), y = bar.y + bar.height / 2;
