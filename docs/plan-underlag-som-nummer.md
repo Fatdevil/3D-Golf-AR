@@ -1,6 +1,6 @@
 # Plan: underlaget som ett eget nummer
 
-*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1, 2 och 3a är klara** (numren sparas med banan, spelet läser dem, och säsongsbytet och markens shader går på dem). Leverans 3b är klar för deep rough; ruff, fescue och leverans 4 återstår.*
+*Skriven 2026-12-23. Uppdaterad samma dag med nyanser och tuvornas färg. Status: **leverans 1, 2 och 3a är klara** (numren sparas med banan, spelet läser dem, och säsongsbytet och markens shader går på dem). Leverans 3b är klar för deep rough, ruff och fescue; leverans 4 återstår.*
 
 ## Kort
 
@@ -174,7 +174,7 @@ Skuggläget i leverans 1 är skyddet: om en målning har missats syns det i test
 - **Färgerna** ligger i en egen fil, `surface-tones.js`, inte i `arcade-biomes.js`: de räknas fram ur säsongens färg så som den *visas* (färgplanen), så adminsidans paletter får också nyanser. Snö och måne har egna.
 - **Säsongsbytet** räknar varje nyans som en egen färg: fram och tillbaka ger exakt samma färg.
 - **Tuvorna** får nyansen som ett färgsteg när de placeras, ur nyansens nummer och inte ur markens bild, så en kant mellan två nyanser blandas aldrig. Bara den fria färgen läses ur kartan. Ett uppslag i grafikkortet för varje hörn provades först och gjorde tjockruffen 9 % långsammare.
-- **Kvar:** ruff och fescue. Fescuen kräver mer, eftersom tuvor och mark dras mot halmfärg efteråt.
+- **Ruff och fescue** (samma dag): samma fem nyanser med egna färger. Fescuens mark och tuvor dras mot halmfärg efteråt, så halmen tar samma färgsteg som nyansen. Omålad fescue är oförändrad.
 
 ## Tester
 

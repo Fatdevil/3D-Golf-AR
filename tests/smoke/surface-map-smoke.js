@@ -203,12 +203,13 @@ async function paint(browser, base, errors) {
   // the blurred edge passes the semi-rough's colour on its way from fairway to rough, so the colours read a narrow ring of semi-rough there; the numbers do not
   check('a soft edge: the number follows the outline', close(r.soft, 220), { edge: r.soft.edge, inside: r.soft.inside, pairs: r.soft.pairs });
 
-  // the deep rough's ready-made shades: chosen in the panel, painted, undone, another season, and the tufts on them
-  const t = await page.evaluate(async function () {
+  // the ready-made shades of the deep rough, the rough and the fescue: chosen in the panel, painted, undone, another season, and the tufts on them
+  for (const surface of [{ paint: 'fescue', type: 'DEEP ROUGH', cls: 1, density: 0.6 }, { paint: 'rough', type: 'ROUGH', cls: 0, density: 1.8 }, { paint: 'links', type: 'FESCUE', cls: 4, density: 0.6 }]) {
+  const t = await page.evaluate(async function (F) {
     const px = function (v) { return Math.floor((v + 300) / 600 * 4096); }, o = { lie: [], tone: [], off: [], tufts: [], row: {} }, S = SurfaceTones, at = [[-200, -60], [-165, -60], [-130, -60], [-95, -60], [-60, -60], [-25, -60]];
     const hex = function (x, z) { return pCtx.getImageData(px(x), px(z), 1, 1).data; }, dist = function (d, h) { const v = parseInt(h.slice(1), 16); return Math.max(Math.abs(d[0] - (v >> 16)), Math.abs(d[1] - (v >> 8 & 255)), Math.abs(d[2] - (v & 255))); };
     setTool('PAINT'); setSmartPaintSurface('fairway'); o.row.fairway = getComputedStyle(document.getElementById('sp-tones')).display;
-    setSmartPaintSurface('fescue'); o.row.deep = getComputedStyle(document.getElementById('sp-tones')).display; o.row.n = document.querySelectorAll('#sp-tones .sp-tone').length;
+    setSmartPaintSurface(F.paint); o.row.on = getComputedStyle(document.getElementById('sp-tones')).display; o.row.n = document.querySelectorAll('#sp-tones .sp-tone').length;
     const kept = Ground.captureAll(); let before = '';
     for (let i = 0; i < 6; i++) {
       before = T.sum(); document.getElementById('sp-tone-' + i).click(); smartGreenPoints = T.round(at[i][0], at[i][1], 14); executeSmartPaint(); await T.wait(80);
@@ -218,7 +219,7 @@ async function paint(browser, base, errors) {
     // the brush paints the shade too
     currentBrushSize = 6; window.setBrushColor(window._smartPaintColor); o.brush = [currentBuildSurface.what, currentBuildSurface.tone];
     const sum = T.sum();
-    for (const id of ['GLOBAL', 'WINTER', 'AUTUMN', 'GLOBAL']) { changeBiome(id); await T.wait(80); at.forEach(function (p, i) { o.off.push(dist(hex(p[0], p[1]), S.color(CURRENT_BIOME_CONFIG, 'DEEP ROUGH', i))); }); }
+    for (const id of ['GLOBAL', 'WINTER', 'AUTUMN', 'GLOBAL']) { changeBiome(id); await T.wait(80); at.forEach(function (p, i) { o.off.push(dist(hex(p[0], p[1]), S.color(CURRENT_BIOME_CONFIG, F.type, i))); }); }
     o.kept = T.sum() === sum;
     const sh = window._terrainShells; sh.cardsOn = true; rebuildRoughMask();
     // the five painted shades with the new course's grass character on (they win over it); the unpainted ground without one, as it takes the character's own
@@ -227,11 +228,11 @@ async function paint(browser, base, errors) {
       let n = 0, wrong = 0;
       GrassCharacter.set(i ? character : null);
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) {
-        for (const preset of [{ density: 0.6, radius: 60 }]) {
+        for (const preset of [{ density: F.density, radius: 60 }]) {
           const c = sh._buildCardChunk(Math.floor((p[0] + 300) / 16) + q[0], Math.floor((p[1] + 300) / 16) + q[1], preset);
           if (!c.mesh) continue;
           const g = c.mesh.geometry.attributes;
-          for (let k = 0; k < c.count; k++) if (Math.hypot(g.iBase.array[k * 3] - p[0], g.iBase.array[k * 3 + 2] - p[1]) < 12) { n++; const w = i ? S.steps(CURRENT_BIOME_CONFIG, 'DEEP ROUGH')[i - 1] : [0, 0, 0]; if (g.iClass.array[k] !== 1 || w.some(function (v, j) { return Math.abs(g.iTint.array[k * 3 + j] - v) > 0.001; })) wrong++; }
+          for (let k = 0; k < c.count; k++) if (Math.hypot(g.iBase.array[k * 3] - p[0], g.iBase.array[k * 3 + 2] - p[1]) < 12) { n++; const w = i ? S.steps(CURRENT_BIOME_CONFIG, F.type)[i - 1] : [0, 0, 0]; if (g.iClass.array[k] !== F.cls || w.some(function (v, j) { return Math.abs(g.iTint.array[k * 3 + j] - v) > 0.001; })) wrong++; }
           sh.scene.remove(c.mesh); c.mesh.geometry.dispose();
         }
       });
@@ -242,10 +243,11 @@ async function paint(browser, base, errors) {
     Ground.restoreAll(kept); mapTex.needsUpdate = true;
     document.getElementById('sp-tone-0').click();
     return o;
-  });
-  check('the deep rough\'s six shades: chosen in the panel, each its own number, all of them deep rough', t.row.fairway === 'none' && t.row.deep !== 'none' && t.row.n === 6 && t.lie.every(function (k) { return k === 'DEEP ROUGH'; }) && t.tone.join() === '0,1,2,3,4,5' && t.pressed === 'truefalse' && t.brush.join() === 'fescue,5', t);
+  }, surface);
+  check(surface.type + ': six shades, chosen in the panel, each its own number and all of them the same lie', t.row.fairway === 'none' && t.row.on !== 'none' && t.row.n === 6 && t.lie.every(function (k) { return k === surface.type; }) && t.tone.join() === '0,1,2,3,4,5' && t.pressed === 'truefalse' && t.brush.join() === surface.paint + ',5', t);
   check('... a season change gives each its shade of that season, no number moves, and Undo takes the last one away', Math.max.apply(null, t.off) <= 1 && t.kept && t.undone, { off: t.off, kept: t.kept, undone: t.undone });
   check('... and the tufts on them have the same shade', t.character === 'natural' && t.tufts.every(function (n) { return n[0] > 20 && n[1] === 0; }), t.tufts);
+  }
 
   const b = await page.evaluate(async function () {
     // a stroke as the pointer makes it (pointerdown keeps the tiles, applySculpting paints from point to point)

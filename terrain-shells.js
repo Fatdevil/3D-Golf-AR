@@ -165,7 +165,7 @@
     const COLLAR_SEMI_H = [0.045, 0.07];     // and in the semi-rough
     const COLLAR_CELLS = [0, 2, 0, 2, 2];   // the rough tuft and the low broad blades
     // FESCUE PATCHES AND THE SEAM (2026-12, from the AG comparison in #292): the links fescue's straw in broad colour patches of 3-8 m,
-    // grey-green, straw gold and pale yellow (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
+    // darker, plain and pale straw, never green (the fescue had one straw colour; LINKS FESCUE in arcade.html still sets how dry each
     // tussock is, so this has no tussock layer of its own), and a soft seam on the ground where deep rough meets fescue, near the camera
     // only. fescueField() is applied by world position to the ground (arcade.html) and to the tufts at their root (CARD_FRAG), so a
     // tuft's foot still melts into its ground; grassSeam() reads the ground map, so the ground shader only. Its own noise: the card
@@ -184,10 +184,12 @@
             q += 2.2 * (vec2(gpNoise(q * 0.11 + 7.0), gpNoise(q * 0.11 + 19.0)) - 0.5);
             return gpNoise(q * 0.21) * 0.7 + gpNoise(q * 0.53 + 11.0) * 0.3;
         }
-        vec3 fescueField(vec3 c, vec2 p) {
+        // (calm: 0 as it is, 1 no patches; a painted shade is one colour, surface-tones.js)
+        vec3 fescueField(vec3 c, vec2 p, float calm) {
             float field = gpField(p);
-            vec3 t = mix(vec3(0.74, 0.93, 0.84), vec3(1.04, 1.00, 0.84), smoothstep(0.30, 0.46, field));   // grey-green to straw gold
-            c *= mix(t, vec3(1.22, 1.17, 0.96), smoothstep(0.58, 0.72, field));                    // to pale yellow
+            vec3 t = mix(vec3(0.90, 0.89, 0.86), vec3(1.02, 1.01, 0.95), smoothstep(0.26, 0.54, field));   // darker straw to straw (no green in it: the fescue is dry)
+            t = mix(t, vec3(1.10, 1.09, 1.04), smoothstep(0.54, 0.80, field));                    // to pale straw
+            c *= mix(t, vec3(1.01, 1.0, 0.95), calm);
             return mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))) * vec3(0.99, 1.02, 0.9), c, ${window.ColourPlan && window.ColourPlan.on() ? '0.65' : '1.0'});   // THE COLOUR PLAN: dry straw, not gold
         }
     `;
@@ -256,6 +258,7 @@
         varying float vT;
         varying vec2 vWaterUv;
         varying float vFesDry;    // the fescue: how dry this tussock is (0 on the other classes)
+        varying vec3 vFesStraw;   // ... and its straw: the world's, with the ground's shade on it
         varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links; y: 0 on snow (no straw); z: how tall a rough tuft is (0..1); w: 1 the wild grass on waste
         varying float vSoft;
         varying float vGust;      // ULTRA: the gust passing over this tuft (0..1), for the sheen
@@ -375,9 +378,10 @@
             float fesN = gdNoise(iBase.xz * 0.09) * 0.6 + gdNoise(iBase.xz * 0.31 + 7.0) * 0.4;
             float fesDry = isFes * uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
             vFesDry = fesDry;
+            vFesStraw = clamp(uFesLinks.rgb + iTint * isFes, 0.0, 1.0);
             // (a very dark palette colour, as the cold desert's night-blue, all the more: it would read as grey under the gold)
             float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(base, vec3(0.299, 0.587, 0.114))));
-            base = max(base, mix(base, uFesLinks.rgb * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
+            base = max(base, mix(base, vFesStraw * 0.62, isFes * uFesLinks.w * fesLift));   // lifts a dark colour, never darkens a light one
             // colour nuance per tuft: a slow drift between a warmer and a cooler green, so a patch of rough is not one flat colour
             float hue = sin(iBase.x * 0.11 + iBase.z * 0.07) * 0.5 + sin(iBase.x * 0.031 - iBase.z * 0.043) * 0.5;
             // SNOW (a class colour that is nearly white, the winter's deep rough): no warm drift and no straw, or the snow reads as yellow
@@ -400,7 +404,7 @@
                 float pStep = smoothstep(0.46, 0.52, pn) + smoothstep(0.6, 0.66, pn) - 0.75;
                 g *= 1.0 + pStep * mix(0.075, 0.055, isSemi) * 2.0 - uSward * 0.03 * (iClass < 0.5 ? 1.0 : (iClass < 1.5 ? 0.45 : 0.0));
             }
-            g = mix(g, uFesLinks.rgb * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
+            g = mix(g, vFesStraw * 0.8, fesDry * 0.7);   // the ground under the fescue, as the ground shader makes it (LINKS FESCUE)
             float gl = dot(g, vec3(0.299, 0.587, 0.114));
             vGround = max(vec3(0.0), vec3(gl) + (g - vec3(gl)) * 1.15);
             // Match the painted ground's softer greens, including half strength in the semi.
@@ -429,6 +433,7 @@
         uniform vec4 uToonLit;     // the painted light's colour by the time of day (arcade.html, THE PAINTED LIGHT'S COLOUR)
         uniform vec3 uToonShade;
         varying float vFesDry;
+        varying vec3 vFesStraw;
         varying vec4 vMeadow; // x: 0 unchanged, 1 rough, 2 deep, 3 links
         varying float vSoft;
         varying float vGust;
@@ -474,7 +479,7 @@
                 tip = mix(tip, straw, a.g * (1.0 - step(0.001, vFesDry)) * vMeadow.y);
                 // the links fescue: the blade goes from the tussock's green at the foot to straw gold up the blade, the dry blades
                 // (the accent) all gold, and the drier the tussock the more of it; the seed heads pale gold
-                vec3 fesStraw = uFesLinks.rgb * mix(0.78, 1.12, a.r);
+                vec3 fesStraw = vFesStraw * mix(0.78, 1.12, a.r);
                 float fesG = clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry;
                 tip = mix(tip, fesStraw, min(1.0, fesG * 1.3));
                 // hair-fine blades: a lighter, warmer ink, or a tussock reads as a dark scribble on the gold
@@ -495,7 +500,7 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
-                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz);   // the fescue: its ground's patches
+                if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)));   // the fescue: its ground's patches
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
@@ -520,7 +525,7 @@
             vec3 col = vCol * mix(0.8, 1.22, a.r);
             vec3 straw = mix(col, vec3(0.86, 0.76, 0.44) * mix(0.75, 1.1, a.r), 0.45);   // dry straw, still a touch of the biome
             col = mix(col, straw, a.g * (1.0 - step(0.001, vFesDry)));
-            col = mix(col, uFesLinks.rgb * mix(0.78, 1.12, a.r), min(1.0, clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry * 1.3));
+            col = mix(col, vFesStraw * mix(0.78, 1.12, a.r), min(1.0, clamp(a.g * 0.9 + smoothstep(0.15, 0.85, vT) * 0.75, 0.0, 1.0) * vFesDry * 1.3));
             col = mix(col, vCol * vec3(0.6, 0.64, 0.52), a.b * 0.7 * (1.0 - smoothstep(uMaxDist * 0.3, uMaxDist * 0.7, vDist)));
             col *= 1.0 + vGust * 0.2 * smoothstep(0.3, 1.0, vT);        // WIND WAVES
             col = mix(col, vCol * 0.92, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the turf colour

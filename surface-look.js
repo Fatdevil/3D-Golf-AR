@@ -23,7 +23,9 @@
     // px: RGBA bytes, changed in place. codes: the number of each pixel, or one number for all. from, to: palettes ({roughColor: '#...'}).
     // A pixel far from its surface's colour is mostly an edge, a blend of two surfaces: it becomes the same blend of their new colours. The
     // other one is the surface that explains the colour best; it only matters for the look of the edge, the pixel's surface stays its own.
-    const NEAR = 1500, FREE = M.TONE_FREE;   // squared, 0-255 a channel: about 39 steps off; a mowing stripe is well inside it
+    // Two shades of one surface lie nearer each other than that, so a soft edge between them is looked for from NEAR_SHADE on (kin): kept as
+    // an offset it came out orange and teal in the autumn.
+    const NEAR_SHADE = 3, NEAR = 1500, FREE = M.TONE_FREE;   // squared, 0-255 a channel: about 39 steps off; a mowing stripe is well inside it
     function recolour(px, codes, from, to) {
         const was = [], now = [];
         for (const name in C) { was[C[name]] = rgb(from[PAL[name] + 'Color']); now[C[name]] = rgb(to[PAL[name] + 'Color']); }
@@ -44,9 +46,11 @@
             return !a ? [] : Array.from(was, function (b, j) {
                 if (!b || j < 1 || j === k) return null;
                 const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                return l > 100 ? { d: d, l: l, n: [now[j][0] - now[k][0], now[j][1] - now[k][1], now[j][2] - now[k][2]] } : null;
+                const kin = (j & 31) === (k & 31);
+                return l > (kin ? 30 : 100) ? { kin: kin, d: d, l: l, n: [now[j][0] - now[k][0], now[j][1] - now[k][1], now[j][2] - now[k][2]] } : null;
             }).filter(Boolean);
         });
+        const shaded = others.map(function (o) { return o.some(function (q) { return q.kin; }); });
         let lastC = -1, lastK = -1, r = 0, g = 0, b = 0;
         for (let i = 0, o = 0; o < px.length; i++, o += 4) {
             const v = one >= 0 ? one : codes[i], k = was[v] ? v : v & 31, c = px[o] << 16 | px[o + 1] << 8 | px[o + 2];
@@ -56,11 +60,12 @@
                 if (a) {
                     let x = r - a[0], y = g - a[1], z = b - a[2];
                     const off = x * x + y * y + z * z;
-                    if (off > NEAR && v >> 5 !== FREE) {
+                    const edge = off > NEAR;
+                    if ((edge || off > NEAR_SHADE && shaded[k]) && v >> 5 !== FREE) {
                         let best = null, bw = 0, rest = off * 0.35;
                         for (let j = 0; j < others[k].length; j++) {
                             const q = others[k][j], w = Math.min(1, (x * q.d[0] + y * q.d[1] + z * q.d[2]) / q.l);
-                            if (w <= 0) continue;
+                            if (w <= 0 || !edge && !q.kin) continue;
                             const ex = x - w * q.d[0], ey = y - w * q.d[1], ez = z - w * q.d[2], e = ex * ex + ey * ey + ez * ez;
                             if (e < rest) { rest = e; best = q; bw = w; }
                         }

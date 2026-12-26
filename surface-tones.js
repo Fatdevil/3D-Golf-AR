@@ -1,10 +1,11 @@
 // ================================================================
 //  SURFACE TONES — the ready-made shades of one surface (docs/plan-underlag-som-nummer.md, delivery 3b)
-//  A deep rough can be dark, lush, dry, golden or brown and still play exactly the same: the shade is the upper three bits of the ground's
-//  number (surface-map.js) and nothing in the game rules reads it. THE SHADES ARE SAVED WITH THE COURSES: a number never changes its meaning.
+//  A rough, a deep rough or a fescue can be dark, lush, dry, golden or brown and still play exactly the same: the shade is the upper three bits
+//  of the ground's number (surface-map.js) and nothing in the game rules reads it. THE SHADES ARE SAVED WITH THE COURSES: a number never changes its meaning.
 //
 //  Their colours are worked out from the season's own colour of the surface (any palette, also one from the admin page), as lightness,
-//  strength and hue: a shade differs mostly in hue and only a little in lightness, so the deep rough still reads as darker than the rough.
+//  strength and hue: a shade differs mostly in hue and only a little in lightness, so the rough still reads as rough beside the semi-rough and the deep rough as
+//  the darker of the two. The fescue is straw to begin with: its lush is greener straw, its brown is rust.
 //  Two worlds have shades of their own, because no brown can be worked out of white: snow (frosted grass through the snow) and the moon (dust).
 //  The colours are reckoned as SHOWN (arcade-colour-plan.js); color() gives them as painted on the map, before the plan's step.
 //
@@ -14,12 +15,20 @@
     const node = typeof module !== 'undefined' && module.exports;
     const plan = function () { return node ? require('./arcade-colour-plan.js') : root.ColourPlan; };
     const NAMES = [null, 'dark', 'lush', 'dry', 'golden', 'brown'];   // 1-5, i18n: tone_dark ...
-    const PAL = { 'DEEP ROUGH': 'fescueColor' };                      // the surfaces that have shades, and their palette key
+    const PAL = { 'ROUGH': 'roughColor', 'DEEP ROUGH': 'fescueColor', 'FESCUE': 'linksColor' };      // the surfaces that have shades, and their palette key
     // [lightness beside the season's own, strength, hue (degrees), how far the hue goes there from the season's own]
-    const GRASS = [null, [-7, 19, 142, 0.7], [1, 38, 128, 0.8], [6, 23, 106, 1], [7, 33, 94, 1], [-1, 20, 82, 1]];
+    const GRASS = {
+        'ROUGH': [null, [-6, 27, 146, 0.4], [4, 46, 120, 0.7], [7, 28, 112, 1], [8, 38, 98, 1], [1, 22, 90, 1]],
+        'DEEP ROUGH': [null, [-7, 19, 142, 0.7], [1, 38, 128, 0.8], [6, 23, 106, 1], [7, 33, 94, 1], [-1, 20, 82, 1]],
+        'FESCUE': [null, [-11, 27, 98, 0.8], [-5, 42, 108, 0.9], [7, 20, 92, 1], [3, 48, 90, 1], [-10, 25, 80, 1]]
+    };
     // [lightness, strength, hue]
     const SNOW = [null, [44, 9, 140], [57, 17, 128], [74, 16, 96], [68, 28, 90], [50, 17, 78]];
-    const MOON = [null, [21, 6, 275], [27, 12, 235], [38, 4, 270], [37, 12, 80], [30, 10, 50]];
+    const MOON = {
+        'ROUGH': [null, [20, 8, 285], [31, 12, 238], [41, 5, 270], [39, 14, 80], [33, 12, 50]],
+        'DEEP ROUGH': [null, [21, 6, 275], [27, 12, 235], [38, 4, 270], [37, 12, 80], [30, 10, 50]],
+        'FESCUE': [null, [43, 8, 80], [50, 10, 225], [66, 7, 88], [60, 27, 78], [45, 18, 52]]
+    };
 
     function rgb(hex) { const n = parseInt(String(hex).slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
     function hexOf(c) { return '#' + c.map(function (v) { return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'); }).join(''); }
@@ -40,21 +49,25 @@
         });
     }
 
-    // the colour a shade is painted in on the map, as '#rrggbb'. type: 'DEEP ROUGH'; tone: 1-5 (anything else: the surface's own colour)
+    // dust, not grass: the palette's rough is dark and grey or blue (its fescue is beige, which says nothing by itself)
+    function isDust(c) { return c[0] < 42 && (c[1] < 12 || c[2] > 230 && c[2] < 300); }
+    // the colour a shade is painted in on the map, as '#rrggbb'. type: 'ROUGH', 'DEEP ROUGH' or 'FESCUE'; tone: 1-5 (anything else: the surface's own colour)
     const known = new Map();
     function color(cfg, type, tone) {
         const key = PAL[type], hex = String(cfg && cfg[key] || '').toLowerCase();
         if (!key || !/^#[0-9a-f]{6}$/.test(hex)) return null;
         if (!(tone >= 1 && tone <= 5)) return hex;
-        const id = key + hex + tone;
+        const ground = /^#[0-9a-f]{6}$/i.test(cfg.roughColor || '') ? cfg.roughColor : hex, id = key + hex + tone + ground;
         if (!known.has(id)) {
             const P = plan(), look = P && P.LOOK[key] && P.LOOK[key][hex] || hex, was = rgb(hex), shown = rgb(look), s = toLch(shown);
             let c;
-            if (s[0] > 75) c = fromLch.apply(null, SNOW[tone]);
-            else if (s[1] < 12 && s[0] < 42) c = fromLch.apply(null, MOON[tone]);
+            if (s[0] > 75 && s[1] < 15) c = fromLch.apply(null, SNOW[tone]);
+            else if (isDust(toLch(rgb(ground)))) c = fromLch.apply(null, MOON[type][tone]);
             else {
-                const t = GRASS[tone], turn = ((t[2] - s[2] + 540) % 360) - 180;
-                c = fromLch(s[0] + t[0], t[1] * Math.max(0.8, Math.min(1, s[1] / 28)), s[2] + turn * t[3]);
+                const t = GRASS[type][tone], turn = ((t[2] - s[2] + 540) % 360) - 180;
+                // (the strength follows the season's own: beside the autumn's strong straw a dry fescue read as grey)
+                const strong = type === 'FESCUE' ? Math.max(0.85, Math.min(1.35, s[1] / 41)) : Math.max(0.8, Math.min(1, s[1] / 28));
+                c = fromLch(s[0] + t[0], t[1] * strong, s[2] + turn * t[3]);
             }
             known.set(id, hexOf(c.map(function (v, i) { return v - (shown[i] - was[i]); })));
         }
@@ -70,7 +83,7 @@
     // how far each shade is from the surface's own colour, 0-1 a channel: [[r, g, b] x 5] for the tufts (terrain-shells.js)
     const stepsOf = new Map();
     function steps(cfg, type) {
-        const own = color(cfg, type, 0), a = own && rgb(own), id = type + own;
+        const own = color(cfg, type, 0), a = own && rgb(own), id = type + own + (cfg && cfg.roughColor);   // (the rough decides if it is dust, see color)
         if (!stepsOf.has(id)) stepsOf.set(id, [1, 2, 3, 4, 5].map(function (t) { return a ? rgb(color(cfg, type, t)).map(function (v, i) { return (v - a[i]) / 255; }) : [0, 0, 0]; }));
         return stepsOf.get(id);
     }
