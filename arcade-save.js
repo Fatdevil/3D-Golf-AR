@@ -374,7 +374,7 @@
     window.addEventListener('golf_lang_changed', function() { window.refreshSaveStatus(); });
 
     // Every change marks the course as unsaved (unsavedMark counts them); a save says which of them it holds (savedMark)
-    let unsavedMark = 0, savedMark = 0;
+    let unsavedMark = 0, savedMark = 0, unsavedSince = 0, writing = 0;   // since when something waits (Date.now); saves being written now
 
     async function saveLevel(isAuto = false, noEdit = false) {
         if (window._courseLoading) return null; // not now: see above
@@ -467,7 +467,8 @@
         };
 
         if (window.ArcadeStorage && window.ArcadeStorage.saveFullDraft) {
-            await window.ArcadeStorage.saveFullDraft('quick_draft', fullData);
+            writing++;
+            try { await window.ArcadeStorage.saveFullDraft('quick_draft', fullData); } finally { writing--; }
         } else if (window.ArcadeStorage) {
             window.ArcadeStorage.saveCustomLevel(fullData);
         }
@@ -501,6 +502,7 @@
     // tool builds is saved also when the tool does not ask for it.
     window.scheduleCourseSave = function(delay = 1500) {
         if (window._courseLoading || window._practiceOnly) return;   // nothing is saved then (saveLevel)
+        if (savedMark >= unsavedMark) unsavedSince = Date.now();
         unsavedMark++;
         window.hasUnsavedChanges = true;
         window._serverDirty = true;   // changed since the course was last saved to the server (the local autosave does not clear it)
@@ -514,6 +516,15 @@
         };
         if (window._saveDebounceTimer) clearTimeout(window._saveDebounceTimer);
         window._saveDebounceTimer = setTimeout(fire, delay);
+    };
+    // Once a minute (arcade.html), for what the save above does not reach: a change that asked for no save, and work so steady that the save
+    // is put off again and again. Not in the middle of a drag, and not beside a save that is on its way: the course was then written half
+    // changed, or twice.
+    window.autosaveBackstop = function() {
+        if (!window.hasUnsavedChanges || writing || (window.BuilderHistory && window.BuilderHistory.busy())) return false;
+        if (window._saveDebounceTimer && Date.now() - unsavedSince < 60000) return false;
+        saveLevel(true, true);
+        return true;
     };
     
     

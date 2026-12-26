@@ -19334,10 +19334,7 @@ window.triggerExplosion = function(x, y, z) {
 
     // Auto-save every 60 seconds if changes were made
     setInterval(() => {
-        if (appMode === 'BUILD' && window.hasUnsavedChanges && typeof window.saveQuickDraft === 'function') {
-            console.log('⏳ Background auto-saving course...');
-            window.saveQuickDraft(true);
-        }
+        if (appMode === 'BUILD' && typeof window.autosaveBackstop === 'function') window.autosaveBackstop();
     }, 60000);
 
     // Auto-save on window close or tab navigation
