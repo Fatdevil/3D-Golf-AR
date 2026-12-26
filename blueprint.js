@@ -81,6 +81,21 @@
         });
         return Object.assign({}, base, { others: others });
     }
+    // The same, to look for a spot in: one that also lets the other holes keep theirs. Neighbours are not held to quite the same distances from
+    // both sides (the fairway's end at a green counts from one of them only), so a spot that is good for hole i could make the hole before it
+    // too close, and the finished plan could not be built
+    function searchEnv(i) {
+        const HG = root.HoleGenerator, env = envFor(i), idx = S.holes[i];
+        const placed = S.sketches.map(function (s, j) { return { s: s, hole: S.holes[j] }; }).filter(function (o, j) { return j !== i && o.s.ev && o.s.ev.ok; });
+        env.keeps = function (world) {
+            return placed.every(function (o) {
+                const part = idx === o.hole - 1 ? 'green' : (idx === o.hole + 1 ? 'tee' : null), w = part ? HG.obstaclesSplit(world, part) : HG.obstaclesOf(world);
+                const others = { points: w.points, polygons: w.polygons, soft: part ? [{ polygons: w.soft, mine: part === 'green' ? 'tee' : 'green' }] : [] };
+                return HG.evaluateSite(o.s.plan, o.s.origin, o.s.heading, { half: env.half, others: others }).ok;
+            });
+        };
+        return env;
+    }
     function evaluate(i) {
         const s = S.sketches[i];
         s.ev = root.HoleGenerator.evaluateSite(s.plan, s.origin, s.heading, envFor(i));
@@ -782,7 +797,7 @@
         setTimeout(function () {
             if (!S || token !== S.snapToken) return;
             const s = S.sketches[i];
-            const nv = root.HoleGenerator.nearestValidSite(s.plan, s.origin, s.heading, envFor(i));
+            const nv = root.HoleGenerator.nearestValidSite(s.plan, s.origin, s.heading, searchEnv(i));
             S.busy = false; S.searchIdx = null;
             if (nv) {
                 s.origin = nv.origin; s.heading = nv.heading;
@@ -903,7 +918,7 @@
         const HG = root.HoleGenerator, split = HG.obstaclesSplit(world, 'green');
         const hard = env.others.polygons.concat(split.polygons);
         (env.others.soft || []).forEach(function (g) { g.polygons.forEach(function (p) { hard.push(p); }); });
-        const env2 = Object.assign({}, env, { others: { points: env.others.points.concat(split.points), polygons: hard, soft: [{ polygons: split.soft, mine: 'tee' }] } });
+        const env2 = Object.assign({}, env, { keeps: null, others: { points: env.others.points.concat(split.points), polygons: hard, soft: [{ polygons: split.soft, mine: 'tee' }] } });
         const g = world.greenCenter;
         for (let r = 0; r < AHEAD_RINGS.length; r++) for (let a = 0; a < 12; a++) {
             const ang = a / 12 * Math.PI * 2, o = { x: g.x + Math.cos(ang) * AHEAD_RINGS[r], z: g.z + Math.sin(ang) * AHEAD_RINGS[r] };
@@ -969,7 +984,7 @@
         };
         const tick = function () {
             if (!S || token !== S.findToken) return;
-            const env = envFor(i);
+            const env = searchEnv(i);
             let spot = null;
             if (step === -2 && hint) {
                 const h0 = hint; hint = null;
@@ -1493,7 +1508,7 @@
         const token = ++S.snapToken;
         setTimeout(function () {
             if (!S || token !== S.snapToken) return;
-            const env = envFor(0), gc = s.plan.greenCenter, face = Math.atan2(way.z, way.x) - Math.atan2(gc.l, gc.f), next = S.holes[1] === 1 && S.sketches[1] ? S.sketches[1].origin : null;
+            const env = searchEnv(0), gc = s.plan.greenCenter, face = Math.atan2(way.z, way.x) - Math.atan2(gc.l, gc.f), next = S.holes[1] === 1 && S.sketches[1] ? S.sketches[1].origin : null;
             const t0 = Date.now(), spots = [], STEP = 20;
             for (let x = -S.half + 20; x <= S.half - 20; x += STEP) for (let z = -S.half + 20; z <= S.half - 20; z += STEP) [0, 0.35, -0.35, 0.7, -0.7].forEach(function (a) {
                 const h = face + a, c = Math.cos(h), n = Math.sin(h), g = { x: x + gc.f * c - gc.l * n, z: z + gc.f * n + gc.l * c };
@@ -2100,5 +2115,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, searchEnv: function (i) { return searchEnv(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

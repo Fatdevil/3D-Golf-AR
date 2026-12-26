@@ -98,6 +98,22 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       });
       check('a built hole keeps its ground when the hills change', b.built >= 1 && c.res.ok && c.green < 0.02 && c.other > 2, JSON.stringify([b, c]));
     }),
+    () => game(srv, 'pair', { width: 1100, height: 700 }, 'flat', async function (page) {
+      // hole 2 is far enough from hole 1, but hole 1, seen from its side, is too near hole 2: the search must take another spot
+      const a = await page.evaluate(async function () {
+        openHoleBlueprint(); await __rest();
+        const s = __S(), put = [[3, 768686, -1, -130, 1.11, 'LONG3'], [3, 913272, 113, -36, 4.68, 'WIDE3']];
+        s.sketches.length = 2; s.sketches[1].ev = null;
+        put.forEach(function (p, i) { const k = s.sketches[i]; k.par = p[0]; k.seed = p[1]; k.shape = { dogleg: null, len: null, keep: true, type: p[5] }; k.plan = HoleGenerator.planFor(p[0], p[1], k.shape); k.origin = { x: p[2], z: p[3] }; k.heading = p[4]; });
+        HoleBlueprint.evaluate(0); HoleBlueprint.evaluate(1); HoleBlueprint.evaluate(0);
+        const there = __ok(), k = s.sketches[1];
+        s.sketches[1].ev = null; HoleBlueprint.evaluate(0);
+        const own = HoleGenerator.evaluateSite(k.plan, k.origin, k.heading, HoleBlueprint.envFor(1)).ok, nv = HoleGenerator.nearestValidSite(k.plan, k.origin, k.heading, HoleBlueprint.searchEnv(1));
+        k.origin = nv.origin; k.heading = nv.heading; HoleBlueprint.evaluate(1); HoleBlueprint.evaluate(0);
+        return { there: there, own: own, after: __ok(), build: !s.dom.build.disabled };
+      });
+      check('a hole is only given a spot that lets the hole before it keep its own', a.there === '01' && a.own && a.after === '11' && a.build, JSON.stringify(a));
+    }),
     () => game(srv, 'phone', { width: 360, height: 640 }, 'flat', async function (page) {
       const a = await page.evaluate(async function () {
         openHoleBlueprint(); await __rest(); document.querySelectorAll('#bp-overlay [role="tab"]').forEach(function (b) { if (/Hela banan|whole course/i.test(b.textContent)) b.click(); });
@@ -109,8 +125,8 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       check('on a phone the choices fit', a.cut.length === 4 && a.cut.every(Boolean) && Math.abs(a.relief - 9) < 0.6, JSON.stringify(a));
     })
   ];
-  // ONLY=<part> runs one of the three: map, built, phone
-  const names = ['map', 'built', 'phone'], jobs = all.filter(function (j, i) { return !process.env.ONLY || process.env.ONLY === names[i]; });
+  // ONLY=<part> runs one of the four: map, built, pair, phone
+  const names = ['map', 'built', 'pair', 'phone'], jobs = all.filter(function (j, i) { return !process.env.ONLY || process.env.ONLY === names[i]; });
   await Promise.all(jobs.map(function (j) { return j(); }));
   srv.close();
   const bad = results.filter(function (r) { return !r; }).length;
