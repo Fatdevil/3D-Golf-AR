@@ -194,15 +194,23 @@
         function schedule(ms) { clearTimeout(timer); timer = setTimeout(api.flush, ms); }
         // send the outbox, a batch at a time; on any failure it stays and is tried again later (longer and longer, at most 5 minutes)
         // A flush asked for while another runs waits for that one (and gets its answer), instead of returning at once: a caller such as
-        // Training Lab reads the server after it, and must not read before the shots already on their way have arrived
+        // Training Lab reads the server after it, and must not read before the shots already on their way have arrived. That holds while
+        // the outbox is being sent (busy: a shot booked meanwhile goes with it). Once the run only waits for the bag it has read the outbox
+        // for the last time: a shot booked then would not be sent by it, so it gets a run of its own
         let inflight = null;
         api.flush = function () {
             if (!deviceId()) return Promise.resolve(false);
-            if (inflight) return inflight;
-            inflight = flushOnce().finally(function () { inflight = null; });
-            return inflight;
+            if (inflight && busy) return inflight;
+            const run = flushOnce().finally(function () { if (inflight === run) inflight = null; });
+            inflight = run;
+            return run;
         };
         async function flushOnce() {
+            const sent = await sendOutbox();
+            if (sent) await api.refreshBag();
+            return sent;
+        }
+        async function sendOutbox() {
             busy = true;
             try {
                 let box = readBox();
@@ -226,7 +234,6 @@
                     if (!out.stored.length && !out.failed.length) break;   // nothing moved: do not loop
                 }
                 delay = 30000;
-                await api.refreshBag();
                 return true;
             } catch (e) {
                 delay = Math.min(300000, delay * 2);
@@ -235,13 +242,17 @@
             } finally { busy = false; }
         }
         // the bag from the shot bank (every device of the player), with what is still in the outbox
+        let bagAsked = 0, bagShown = 0;   // two requests may be on their way: an answer older than the one shown is not used
         api.refreshBag = async function () {
             if (!deviceId() || !root.PlayerBag || !root.PlayerBag.replace) return false;
+            const nr = ++bagAsked;
             try {
                 const res = await root.fetch(base() + '/api/bag', { headers: headers() });
                 if (!res.ok) return false;
                 const j = await res.json();
                 if (!j || !Array.isArray(j.shots)) return false;   // no database (local dev mode answers [])
+                if (nr < bagShown) return true;
+                bagShown = nr;
                 api._serverBag = j.shots;
                 root.PlayerBag.replace(mergeBag(j.shots, readBox(), root.PlayerBag));
                 return true;

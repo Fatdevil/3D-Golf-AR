@@ -417,18 +417,24 @@
             let h = parseFloat(val);
             window.setTimeOfDay(h);
             let hh = Math.floor(h); let mm = Math.round((h - hh) * 60);
+            let sl = document.getElementById('sun-slider');
+            if (sl) sl.value = h;   // the quick buttons move the slider too
             let lbl = document.getElementById('sun-label');
             if (lbl) lbl.innerText = String(hh).padStart(2,'0') + ':' + String(mm).padStart(2,'0');
         };
 
         window.updateWindPreview = function(val) {
             window.currentWindMph = parseFloat(val);
+            let sl = document.getElementById('wind-slider');
+            if (sl) sl.value = val;
             let lbl = document.getElementById('wind-label');
             if (lbl) lbl.innerText = val + ' mph';
         };
 
         window.updateWindDirPreview = function(val) {
             window.currentWindDir = parseFloat(val);
+            let sl = document.getElementById('winddir-slider');
+            if (sl) sl.value = val;
             let dirs = ['N','NE','E','SE','S','SW','W','NW'];
             let idx = Math.round(parseFloat(val) / 45) % 8;
             let lbl = document.getElementById('winddir-label');

@@ -98,7 +98,8 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
 
       // the build plants the very trees that were shown
       await page.evaluate(function () { __S().dom.look.click(); window.__shown = HolePreview.state().o.holes.map(function (h) { return h.trees.map(__tree); }); HolePreview.close(); HoleBlueprint.build(); window._pause3D = true; });
-      await page.waitForFunction(function () { return window._bpLastBuild; }, null, { timeout: 2 * T });
+      // the three holes take four to six minutes to build on a CI machine (2026-12), so six was too short now and then
+      await page.waitForFunction(function () { return window._bpLastBuild; }, null, { timeout: 4 * T });
       const built = await page.evaluate(function () {
         return __shown.map(function (a, i) { const b = placedTrees.filter(function (t) { return t.bp === i; }).map(__tree); return { shown: a.length, built: b.length, same: a.filter(function (x) { return b.indexOf(x) >= 0; }).length }; });
       });

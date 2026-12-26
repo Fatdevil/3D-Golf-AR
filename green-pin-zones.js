@@ -15,6 +15,7 @@
 
     const STEP_M = 1.0;      // grid spacing
     const EDGE_M = 1.5;      // a cup no nearer the edge than this
+    const CUP_M = 1.0;       // the flag cannot be put nearer the edge than this (the slope is read within 1 m of the cup)
     const INNER_M = 0.5;     // the measured slope leaves out the last half metre (the green's rim blends into the fringe)
     const COLORS = { OK: 0x0b5d2a, STEEP: 0xf59e0b, NO_REST: 0xdc2626 };   // dark green: it has to stand out on the light green surface
     const CSS = { OK: '#16a34a', STEEP: '#f59e0b', NO_REST: '#dc2626' };
@@ -196,7 +197,37 @@
             const show = studioOpen();
             if (state.mesh.visible !== show) state.mesh.visible = show;
         },
-        measure: measure
+        measure: measure,
+        /** Can the flag stand at (x, z)? 'OK', 'EDGE' (on the green, nearer its edge than CUP_M) or 'OUT'; null when the hole has no built green */
+        cupAt: function (h, x, z) {
+            const pts = outline(h);
+            return !pts ? null : (!inside(x, z, pts) ? 'OUT' : (edgeDist(x, z, pts) < CUP_M ? 'EDGE' : 'OK'));
+        },
+        /** The same, and says why not. True when the flag can stand there */
+        allowCup: function (h, x, z) {
+            const at = api.cupAt(h, x, z);
+            if (at === null || at === 'OK') return true;
+            if (root.showBuildToast) root.showBuildToast(at === 'OUT' ? L('⛳ Flaggan måste stå på greenen', '⛳ The flag has to stand on the green')
+                : L('⛳ För nära kanten: flaggan behöver minst 1 m green runt om', '⛳ Too near the edge: the flag needs at least 1 m of green round it'), '#f59e0b');
+            return false;
+        },
+        /** The green was drawn in past its flag: the nearest spot to (x, z) on the hole's green that keeps CUP_M to the edge (the innermost one
+         *  on a tiny green), or null when (x, z) is on the green */
+        spotFor: function (h, x, z) {
+            const pts = outline(h);
+            if (!pts || pts.length < 3 || inside(x, z, pts)) return null;
+            let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, best = null, deep = null;
+            pts.forEach(function (p) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); });
+            const step = Math.max(0.5, Math.max(maxX - minX, maxZ - minZ) / 80);
+            for (let a = minX; a <= maxX; a += step) for (let b = minZ; b <= maxZ; b += step) {
+                if (!inside(a, b, pts)) continue;
+                const e = edgeDist(a, b, pts), d = Math.hypot(a - x, b - z);
+                if (!deep || e > deep.e) deep = { x: a, z: b, e: e };
+                if (e >= CUP_M && (!best || d < best.d)) best = { x: a, z: b, d: d };
+            }
+            const s = best || deep;
+            return s ? { x: s.x, z: s.z } : null;
+        }
     };
 
     // every change to the green's shape, height or slope is read again

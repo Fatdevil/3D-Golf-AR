@@ -140,7 +140,7 @@
     }
     function footprintOf(type) {
         const hit = fpCache[type], live = root.customModels && root.customModels[type];
-        // Saving a prop as the new default rescales the model itself (arcade-library.js savePropAsDefault): measure it again
+        // a model that was scaled since (its size is the model's own): measure it again
         if (hit && hit.model === live && hit.sx === live.scale.x) return hit;
         const fp = computeFootprint(type);
         if (fp) { fpCache[type] = fp; return fp; }
