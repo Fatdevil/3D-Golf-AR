@@ -70,7 +70,7 @@
     function envFor(i) {
         const HG = root.HoleGenerator, base = S.baseEnv, idx = S.holes[i];
         const others = HG.neighbourOthers(base.others, idx);
-        others.points = others.points.slice(); others.polygons = others.polygons.slice();
+        others.points = others.points.slice(); others.polygons = others.polygons.slice(); others.plans = [];
         S.sketches.forEach(function (s, j) {
             if (j === i || !s.ev) return;
             const nb = S.holes[j] === idx - 1 ? 'green' : (S.holes[j] === idx + 1 ? 'tee' : null);
@@ -78,6 +78,7 @@
             o.points.forEach(function (p) { others.points.push(p); });
             o.polygons.forEach(function (p) { others.polygons.push(p); });
             if (nb) others.soft.push({ polygons: o.soft, mine: nb === 'green' ? 'tee' : 'green' });
+            others.plans.push({ world: s.ev.world, part: nb });   // checked from their side too: the same answer whichever hole asks
         });
         return Object.assign({}, base, { others: others });
     }

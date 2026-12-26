@@ -786,6 +786,22 @@
         }
         return tooCloseWithin(wp, others.points || [], others.polygons || [], CLEARANCE - slack);
     }
+    // others.plans: [{ world, part }] - the other holes on the blueprint map (part: the end of theirs that is this hole's neighbour, 'green' or
+    // 'tee', else null). The distance is measured between sampled points and with one hole's ends trimmed, so A could stand clear of B while B
+    // was too close to A: the map then found a hole a spot and at once marked the hole beside it as bad. A spot is clear only both ways.
+    function tooCloseFromOthers(wp, others) {
+        let plans = others && others.plans;
+        if (!plans || !plans.length) return false;
+        let seen = {};
+        return plans.some(function (o) {
+            let mine = o.part === 'green' ? 'tee' : (o.part === 'tee' ? 'green' : 'all');   // this hole's end that is their neighbour
+            if (!seen[mine]) {
+                let q = mine === 'all' ? obstaclesOf(wp) : obstaclesSplit(wp, mine);
+                seen[mine] = { points: q.points, polygons: q.polygons, slack: others.slack, soft: q.soft ? [{ polygons: q.soft, mine: mine === 'tee' ? 'green' : 'tee' }] : null };
+            }
+            return tooCloseToOthers(o.world, seen[mine]);
+        });
+    }
     function tooCloseWithin(wp, pts, polygons, clearance) {
         if (!pts.length && !polygons.length) return false;
         let mine = coverage(wp, 10, 0);
@@ -1210,7 +1226,7 @@
         let wp = worldPlan(plan, origin, heading);
         let fail = function (r) { return { ok: false, reasons: [r], world: wp }; };
         if (!footprint(wp).every(function (p) { return Math.abs(p.x) <= limit && Math.abs(p.z) <= limit; })) return fail('bounds');
-        if (tooCloseToOthers(wp, normOthers(env && env.others))) return fail('close');
+        if (tooCloseToOthers(wp, normOthers(env && env.others)) || tooCloseFromOthers(wp, env && env.others)) return fail('close');
         let carry = null;
         if (env && env.isOB) {
             // ground painted OB (a starter plate's canyon, a strip the builder marked out): nothing is built there and the line of

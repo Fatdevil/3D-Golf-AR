@@ -120,6 +120,37 @@ const centre = function (b) { let x = 0, z = 0; b.forEach(function (p) { x += p.
   check('a green 40 m from the previous green is still too close', wrongPart === 0, wrongPart);
 })();
 
+// two holes on the map give each other the same answer (December 2026: hole 3 got a spot beside hole 2, and hole 2 was then too close to it:
+// "3 hål föreslagna" with one of them red, and nothing could be built). env as envFor in blueprint.js gives it
+(function () {
+  const env = function (idx, w, j) {
+    const nb = j === idx - 1 ? 'green' : (j === idx + 1 ? 'tee' : null), q = nb ? HG.obstaclesSplit(w, nb) : HG.obstaclesOf(w);
+    return { half: 300, others: { points: q.points, polygons: q.polygons, soft: nb ? [{ polygons: q.soft, mine: nb === 'green' ? 'tee' : 'green' }] : [], plans: [{ world: w, part: nb }] } };
+  };
+  // par, seed, tee x; the next hole's par, seed, tee x, z, heading: clear seen from the second hole, too close seen from the first
+  const cases = [[3, 819, -81, 3, 820, 25, -59, 5.1], [3, 840, -78, 3, 841, 59, 76, 5.9], [4, 847, -172, 4, 848, 235, -38, 3.6]];
+  const got = cases.map(function (c) {
+    const A = HG.planFor(c[0], c[1]), B = HG.planFor(c[3], c[4]), oa = { x: c[2], z: 0 }, ob = { x: c[5], z: c[6] };
+    return [HG.evaluateSite(B, ob, c[7], env(1, HG.worldPlan(A, oa, 0), 0)).ok, HG.evaluateSite(A, oa, 0, env(0, HG.worldPlan(B, ob, c[7]), 1)).ok];
+  });
+  check('a spot too close seen from the hole beside it is refused from this side too', got.every(function (g) { return !g[0] && !g[1]; }), got);
+  let n = 0, differ = [];
+  for (let s = 1; s <= 900; s++) {
+    const r = HG.mulberry32(s), A = HG.planFor(3 + s % 3, s * 7 + 1), B = HG.planFor(3 + (s >> 2) % 3, s * 13 + 5), oa = { x: -A.length / 2, z: 0 }, wa = HG.worldPlan(A, oa, 0), g = wa.greenCenter;
+    if (!HG.evaluateSite(A, oa, 0, { half: 300 }).ok) continue;
+    for (let k = 0; k < 40; k++) {
+      const an = r() * 6.283, d = 25 + r() * 60, h = r() * 6.283, j = 1 + k % 2;
+      const b = HG.evaluateSite(B, { x: g.x + Math.cos(an) * d, z: g.z + Math.sin(an) * d }, h, env(j, wa, 0));
+      if (!b.ok) continue;
+      n++;
+      if (!HG.evaluateSite(A, oa, 0, env(0, b.world, j)).ok) differ.push([s, k]);
+    }
+  }
+  check('every spot found beside a hole leaves that hole as good as it was (' + n + ' spots)', n > 100 && differ.length === 0, differ);
+  const bp = require('fs').readFileSync(require('path').join(__dirname, '..', 'blueprint.js'), 'utf8');
+  check('the map hands every other planned hole to that check', /others\.plans = \[\];/.test(bp) && /others\.plans\.push\(\{ world: s\.ev\.world, part: nb \}\);/.test(bp));
+})();
+
 // the blueprint's shape buttons: bend left / straight / right and short / mid / long, all valid, the rest of the seed unchanged
 (function () {
   [4, 5, 6].forEach(function (par) {
