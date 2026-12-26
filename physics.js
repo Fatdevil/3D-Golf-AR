@@ -660,6 +660,12 @@ window.GolfPhysics = (function() {
                                 state.vel[1] *= 0.8;
                                 state.vel[2] *= 0.8;
                             }
+                            // Ett tak (builder-houses.js): en boll som inte har fart kvar rullar av i takets riktning i stället för att bli liggande
+                            const sl = terrain.slide;
+                            if (sl && Math.hypot(state.vel[0], state.vel[1], state.vel[2]) < 3) {
+                                const along = state.vel[0]*sl[0] + state.vel[1]*sl[1];
+                                if (along < 2) { state.vel[0] += (2 - along) * sl[0]; state.vel[1] += (2 - along) * sl[1]; }
+                            }
                         } else {
                             // Fallback för ofullständig objekt-data
                             state.vel[0] *= -0.2; 

@@ -4,9 +4,11 @@
 //      alone and gives new trees that size, also after a reload
 //   2. Sänk stays with Forma and never drains the water; water has its own Fyll igen; a pond on a hill lies on the hill; the flag stays on
 //      the green; the square brush plants, colours and ramps a square; a click on one tree colours that one
-//   3. Terrass is chosen in Ramp's panel, the free-hand blocks are folded under the catalogue, and no tool shows text in the other language
+//   3. Terrass is chosen in Ramp's panel, the free-hand blocks' tool is gone, and no tool shows text in the other language
 //   4. the course check in the publish dialog lists what gets in the way of play, goes there, and only stops what cannot be published
-//   npm run smoke:tools        TOOLS_PART=1|2|3|4 runs one part (CI runs them side by side)
+//   5. Byggnader: a click puts out a house, a drag moves it, its panel changes it, each one undo step; it stands level on a slope, stops the
+//      ball, is erased like the rest and comes back after a reload
+//   npm run smoke:tools        TOOLS_PART=1|2|3|4|5 runs one part (CI runs them side by side)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -298,18 +300,15 @@ async function tidy(browser, base, errors) {
     await T.press('#slope-kind-ridge'); o.ridge = [currentTool, on('slope-kind-ridge'), on('slope-kind-ramp'), V('ramp-settings'), V('sculpt-strength-container'), document.getElementById('flyout-sculpt-ramp').classList.contains('active')];
     brush(12); await T.hold(0, 0, 25); const g = []; for (let a = 0; a < 16; a++) g.push(getTerrainHeight(Math.cos(a / 8 * Math.PI) * 6, Math.sin(a / 8 * Math.PI) * 6)); o.step = [Math.max.apply(null, g), Math.min.apply(null, g)];
     await T.press('#slope-kind-ramp'); o.back = currentTool;
-    setTool('PROPS'); selectObjectCategory('TREES'); o.trees = V('props-block-builder-helper');
+    setTool('PROPS'); selectObjectCategory('TREES');
     o.modes = Array.from(document.querySelectorAll('#nature-picker-group [id^="props-mode-"]')).map(function (b) { return b.id.slice(11); }).join();
-    document.getElementById('flyout-obj-blocks').click(); const d = document.getElementById('props-block-builder-helper'), go = d.querySelector('button');
-    o.blocks = [V(d.id), d.open, go.checkVisibility({ contentVisibilityAuto: true, checkVisibilityCSS: true }), d.compareDocumentPosition(document.getElementById('nature-assets-grid')) === 2];
-    d.querySelector('summary').click(); o.unfolded = go.checkVisibility(); go.click(); o.tool = currentTool;
-    const n = targets.length; createTargetAbsolute(0, 2, 40, 0xff0000); o.built = targets.length - n;
+    setTool('BLOCK'); o.tool = currentTool;
     setTool('SPLINE'); T.line([[-15, 60], [15, 60]]); executeSplinePath('HEDGE'); o.toast = T.toast();
     return o;
   });
   check('3. Forma has one button for Ramp and Terrass', !k.forma && k.buttons.split(',').length === 6 && !/Terrass/.test(k.buttons) && k.ramp.join() === 'RAMP,true,true,true', [k.buttons, k.ramp]);
   check('3. ... and its panel changes between them; Terrass raises one side and lowers the other', k.ridge.join() === 'RIDGE,true,false,false,true,true' && k.step[0] > 0.1 && k.step[1] < -0.1 && k.back === 'RAMP', [k.ridge, k.step, k.back]);
-  check('3. the free-hand blocks are folded away under the catalogue, only there, and still build', !k.trees && k.blocks.join() === 'true,false,false,true' && k.unfolded && k.tool === 'BLOCK' && k.built === 1, [k.trees, k.blocks, k.unfolded, k.tool, k.built]);
+  check('3. the free-hand blocks\' tool is gone: Byggnader in its place', k.tool === 'HOUSE', k.tool);
   check('3. no hidden object brush', k.modes === 'single,polygon,flowers', k.modes);
   check('3. a built hedge is named in Swedish', /Häck/.test(k.toast) && !/placed/.test(k.toast), k.toast);
 
@@ -326,8 +325,10 @@ async function tidy(browser, base, errors) {
       };
       let n = 0;
       const step = async function (name, f) { f(); n++; await T.wait(120); look(name); };
-      for (const t of ['INSPECT', 'SCULPT', 'SMOOTH', 'MTN', 'FLATTEN', 'RAMP', 'RIDGE', 'NOISE', 'PAINT', 'WATER', 'MEASURE', 'ERASER', 'COLORIZE', 'BLOCK', 'HOLE', 'SPLINE']) await step(t, function () { setTool(t); });
-      for (const c of ['TREES', 'PLANTS', 'ROCKS', 'BLOCKS']) await step(c, function () { setTool('PROPS'); selectObjectCategory(c); });
+      for (const t of ['INSPECT', 'SCULPT', 'SMOOTH', 'MTN', 'FLATTEN', 'RAMP', 'RIDGE', 'NOISE', 'PAINT', 'WATER', 'MEASURE', 'ERASER', 'COLORIZE', 'HOUSE', 'HOLE', 'SPLINE']) await step(t, function () { setTool(t); });
+      for (const c of ['TREES', 'PLANTS', 'ROCKS']) await step(c, function () { setTool('PROPS'); selectObjectCategory(c); });
+      await step('BLOCKS', openBuildingModels);
+      await step('a house chosen', function () { setTool('HOUSE'); BuilderHouses.choose('SHED'); if (!BuilderHouses.count()) BuilderHouses.place(-120, -120); BuilderHouses.select(0); });
       for (const m of ['POLYGON', 'FLOWERS', 'SINGLE']) await step(m, function () { setPropsMode(m); });
       for (const c of ['SUN', 'WEATHER', 'SURROUND', 'GRASS']) await step(c, function () { setTool('ENV'); selectEnvCategory(c); });
       for (const c of ['TEE', 'GREEN', 'FAIRWAY', 'BUNKER']) await step(c, function () { setTool('SMART_BUILDER'); selectHoleComponent(c); });
@@ -340,7 +341,7 @@ async function tidy(browser, base, errors) {
   };
   for (const l of ['sv', 'en']) {
     if (l === 'en') { await written(page); await page.addInitScript(function () { localStorage.setItem('golf_os_lang', 'en'); }); await reload(page); }
-    const r = await texts(l); check('3. ' + l + ': no text in the other language in any tool', r.steps === 35 && Object.keys(r.wrong).length === 0, r);
+    const r = await texts(l); check('3. ' + l + ': no text in the other language in any tool', r.steps === 36 && Object.keys(r.wrong).length === 0, r);
   }
   await page.context().close();
 }
@@ -411,9 +412,98 @@ async function courseCheck(browser, base, errors) {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------- 5. the houses
+async function houses(browser, base, errors) {
+  const page = await openCourse(browser, base, errors);
+  await page.evaluate(function () {
+    window.H = {
+      view: function (x, z) { controls.target.set(x, 0, z); camera.position.set(x, 60, z + 45); controls.update(); camera.updateMatrixWorld(true); },
+      at: function (x, z, up) { const v = new THREE.Vector3(x, getTerrainHeight(x, z) + (up || 0), z).project(camera), b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; },
+      now: function () { return { n: BuilderHouses.count(), undo: T.steps(), sel: BuilderHouses.selected(), list: JSON.parse(BuilderHouses.keep()) }; }
+    };
+    setTool('HOUSE'); H.view(0, 0);
+  });
+  const now = function () { return page.evaluate(function () { return H.now(); }); };
+  const at = function (x, z, up) { return page.evaluate(function (p) { return H.at(p[0], p[1], p[2]); }, [x, z, up || 0]); };
+  const click = async function (x, z, up, button) { const p = await at(x, z, up); await page.mouse.click(p[0], p[1], { button: button || 'left' }); await page.waitForTimeout(150); };
+  const drag = async function (from, to) { await page.mouse.move(from[0], from[1]); await page.mouse.down(); await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2); await page.mouse.move(to[0], to[1]); await page.mouse.up(); await page.waitForTimeout(150); };
+
+  const a = await now();
+  await page.click('#house-kind-shed'); await click(0, 0);
+  const b = await now(), panel = await page.evaluate(function () { return [document.getElementById('house-title').textContent, document.getElementById('house-edit').offsetParent !== null]; });
+  check('5. a click puts out the chosen house, chosen, as one undo step', b.n === 1 && b.undo === a.undo + 1 && b.sel === 0 && b.list[0].k === 'SHED' && Math.hypot(b.list[0].x, b.list[0].z) < 1 && panel.join() === 'Bod,true', [b, panel]);
+  await drag(await at(18, 10), await at(24, 2)); const turned = await now();
+  check('5. a drag on the ground turns the camera and puts out nothing', turned.n === 1 && turned.undo === b.undo, turned);
+  await page.evaluate(function () { H.view(0, 0); });
+  await drag(await at(b.list[0].x, b.list[0].z, 2), await at(14, -6, 2)); const c = await now();
+  check('5. a drag moves it, as one undo step', c.n === 1 && c.undo === b.undo + 1 && Math.hypot(c.list[0].x - 14, c.list[0].z + 6) < 2.5, c.list[0]);
+
+  // the panel, through its own controls
+  await page.locator('#house-length').scrollIntoViewIfNeeded(); const bar = await page.locator('#house-length').boundingBox(), y = bar.y + bar.height / 2;
+  await drag([bar.x + 8 + (bar.width - 16) * (c.list[0].l - 3) / 57, y], [bar.x + bar.width * 0.3, y]); await page.waitForTimeout(100); const d = await now();
+  await page.click('#house-roof-2'); await page.click('#house-walls .house-swatch:nth-child(2)'); await page.waitForTimeout(100); const e = await now();
+  check('5. the panel: a slider is one step, the roof and a colour one each', d.list[0].l > 12 && d.undo === c.undo + 1 && e.list[0].t === 2 && e.list[0].c === '#f0dfa6' && e.undo === d.undo + 2, [d.list[0].l, d.undo - c.undo, e.list[0].t, e.list[0].c, e.undo - d.undo]);
+  const u = await page.evaluate(function () { const o = []; undoLastAction(); o.push(BuilderHouses.list()[0].c); undoLastAction(); o.push(BuilderHouses.list()[0].t); undoLastAction(); o.push(BuilderHouses.list()[0].l); undoLastAction(); o.push(Math.round(BuilderHouses.list()[0].x)); undoLastAction(); o.push(BuilderHouses.count(), BuilderHouses.meshes().length); for (let i = 0; i < 5; i++) performRedo(); o.push(BuilderHouses.count(), BuilderHouses.list()[0].c); return o; });
+  check('5. undo takes them back one by one, redo brings them back', u.join() === '#8e3e31,1,5,0,0,0,1,#f0dfa6', u);
+
+  // where it may not stand
+  const no = await page.evaluate(function () {
+    const o = {}, n = BuilderHouses.count(), s = T.steps();
+    setTool('PAINT'); setPaintMode('POLYGON'); setSmartPaintSurface('green'); T.draw([[-60, -60], [-30, -60], [-30, -30], [-60, -30]]); executeSmartPaint();
+    setTool('HOUSE'); BuilderHouses.choose('SHED'); const s1 = T.steps();
+    o.green = BuilderHouses.place(-45, -45); o.said = T.toast(); o.edge = BuilderHouses.place(299, 0);
+    o.same = BuilderHouses.count() === n && T.steps() === s1; return o;
+  });
+  check('5. not on a green or over the edge: it says why, and nothing is changed', no.green === false && no.edge === false && no.same && /green/.test(no.said), no);
+
+  const grow = await page.evaluate(function () {
+    const o = {}, B = BuilderHouses, was = B.selected(), h = function () { return B.list()[B.selected()]; };
+    // beside the green, its long side along it: turned or widened it would reach in. Out by the edge of the course: longer it would stick out
+    o.put = B.place(-45, -20); B.set('l', 20); o.long = h().l; B.set('r', 90); o.turn = Math.round(h().r * 100); o.said = T.toast(); B.set('w', 24); o.wide = h().w; o.shown = document.getElementById('house-width').value;
+    B.set('e', 4); o.high = h().e; B.remove(B.selected());
+    B.place(290, 0); B.set('l', 60); o.edge = h().l; B.remove(B.selected());
+    B.select(was); return o;
+  });
+  check('5. the panel cannot make it reach in on a green or over the edge either', grow.put && grow.long === 20 && grow.turn === 0 && /green/.test(grow.said) && grow.wide === 3.6 && Math.abs(grow.shown - 3.6) <= 0.25 && grow.high === 4 && grow.edge === 5, grow);
+
+  // on a slope, and the ball
+  const g = await page.evaluate(async function () {
+    const o = {}, p = planeGeo.attributes.position, S = Math.sqrt(p.count) - 1;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); if (Math.abs(x + 100) < 40 && Math.abs(y) < 40) p.setZ(i, (x + 140) * 0.2); }
+    p.needsUpdate = true; planeGeo.computeVertexNormals(); planeGeo.computeBoundingSphere(); if (window._terrainChunks) _terrainChunks.syncAll();
+    BuilderHouses.choose('CLUB'); o.put = BuilderHouses.place(-100, 0); const i = BuilderHouses.count() - 1, h = BuilderHouses.list()[i], m = BuilderHouses.meshes()[i];
+    m.geometry.computeBoundingBox(); const bb = m.geometry.boundingBox, lo = getTerrainHeight(h.x - h.l / 2, 0), hi = getTerrainHeight(h.x + h.l / 2, 0);
+    o.floor = [m.userData.floor, hi]; o.down = bb.min.y < lo && hi - lo > 3;
+    o.wall = BuilderHouses.hitAt(h.x, h.w / 2 - 0.3, 1); o.over = BuilderHouses.hitAt(h.x, 0, 30); o.beside = BuilderHouses.hitAt(h.x, h.w / 2 + 1, 1);
+    const q = BuilderHouses.footprints(); o.covers = BuilderHouses.core.ring(h).every(function (c) { return q.some(function (f) { return Math.hypot(f.x - c.x, f.z - c.z) <= f.r + 0.01; }); });
+    // the eraser
+    setTool('INSPECT'); H.view(-100, 0); return o;
+  });
+  check('5. on a slope it stands level, its foundation down in the ground', g.put && Math.abs(g.floor[0] - g.floor[1]) < 0.3 && g.down, [g.floor, g.down]);
+  check('5. the ball meets its walls, not the air over or beside it; the hole generator keeps clear of it', g.wall && g.wall.solid && Math.abs(g.wall.n[1] + 1) < 0.01 && !g.over && !g.beside && g.covers, [g.wall, g.over, g.beside, g.covers]);
+  await click(-100, 0, 8); const picked = await page.evaluate(function () { return [currentTool, BuilderHouses.selected(), document.getElementById('house-edit').offsetParent !== null, document.getElementById('house-new').offsetParent !== null]; });
+  check('5. Markera chooses it and shows its settings', picked.join() === 'INSPECT,1,true,false', picked);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-houses.png' });
+  const play = await page.evaluate(async function () {
+    const o = [], look = function () { o.push(scene.children.filter(function (c) { return c.type === 'LineLoop' && c.renderOrder === 997; }).length, document.getElementById('house-panel').offsetParent !== null, BuilderHouses.meshes().filter(function (m) { return m.parent === scene && m.visible; }).length); };
+    courseHoles[0].tees.yellow = { x: 40, y: 0, z: 60, rot: 0 }; courseHoles[0].flag = { x: -45, y: 0, z: -45 };   // (a playtest needs both)
+    look(); setMode('TEST'); await T.wait(500); o.push(getAppMode()); look(); setMode('BUILD'); await T.wait(300); courseHoles[0].tees.yellow = null; courseHoles[0].flag = null; setTool('INSPECT'); H.view(-100, 0); return o;
+  });
+  check('5. in a round the houses stand there without the outline and the panel', play.join() === '1,true,2,TEST,0,false,2', play);
+  await page.evaluate(function () { setTool('ERASER'); }); const before = await now(); await click(-100, 0, 8); const gone = await now(), said = await page.evaluate(function () { return T.toast(); });
+  check('5. the eraser takes it, one step', gone.n === before.n - 1 && gone.undo === before.undo + 1 && /Huset togs bort/.test(said), [before.n, gone.n, said]);
+  await page.evaluate(function () { undoLastAction(); });
+
+  const kept = await page.evaluate(function () { return BuilderHouses.keep(); });
+  await written(page); await reload(page);
+  const back = await page.evaluate(async function () { for (let i = 0; i < 50 && (!BuilderHouses.count() || courseHoles === undefined); i++) await T.wait(100); await T.wait(400); const m = BuilderHouses.meshes(); return { keep: BuilderHouses.keep(), n: m.length, floor: m[1] && m[1].userData.floor, high: getTerrainHeight(-88, 0) }; });
+  check('5. they come back after a reload, on their ground', back.keep === kept && back.n === 2 && Math.abs(back.floor - back.high) < 0.3, [back.keep === kept, back.n, back.floor, back.high]);
+  await page.context().close();
+}
+
 (async function () {
   const part = String(process.env.TOOLS_PART || '');
-  if (part && !/^[1234]$/.test(part)) { console.error('TOOLS_PART must be 1, 2, 3 or 4: ' + part); process.exit(2); }
+  if (part && !/^[12345]$/.test(part)) { console.error('TOOLS_PART must be 1 to 5: ' + part); process.exit(2); }
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -427,7 +517,7 @@ async function courseCheck(browser, base, errors) {
     process.exit(2);
   }
   const errors = [];
-  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck]]) {
+  for (const p of [[1, eraser], [2, shapes], [3, tidy], [4, courseCheck], [5, houses]]) {
     if (part && +part !== p[0]) continue;
     try { await p[1](browser, base, errors); } catch (e) { check(p[0] + '. ran without an exception', false, e.message.split('\n').slice(0, 3).join(' ')); }
   }

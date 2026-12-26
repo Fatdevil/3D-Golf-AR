@@ -1520,7 +1520,7 @@ async function setupContext(browser, viewport, extraOpts) {
   const hintsIn = function () {
     return ppage.evaluate(function () {
       const out = {};
-      ['INSPECT', 'SCULPT', 'SMOOTH', 'FLATTEN', 'PAINT', 'WATER', 'PROPS', 'BLOCK', 'RIDGE', 'NOISE', 'RAMP', 'ERASER', 'COLORIZE', 'SPLINE', 'MEASURE', 'ENV', 'SMART_BUILDER'].forEach(function (t) {
+      ['INSPECT', 'SCULPT', 'SMOOTH', 'FLATTEN', 'PAINT', 'WATER', 'PROPS', 'HOUSE', 'RIDGE', 'NOISE', 'RAMP', 'ERASER', 'COLORIZE', 'SPLINE', 'MEASURE', 'ENV', 'SMART_BUILDER'].forEach(function (t) {
         setTool(t);
         out[t] = document.getElementById('tool-hints').textContent;
       });
@@ -1602,19 +1602,20 @@ async function setupContext(browser, viewport, extraOpts) {
   check('the dock\'s known emoji are line icons, also in text written later (the step header after a switch); none left in the dock or the hint box',
     iconized.left.length === 0 && iconized.hintLeft.length === 0 && iconized.icons > 20 && iconized.header === 'icon', JSON.stringify(iconized));
 
-  // Objekt: one row of categories; Byggblock is in it for everyone and opens the building blocks catalogue, with the block builder folded there
+  // Objekt: one row of categories; Byggnader is in it for everyone and opens the houses' panel (builder-houses.js), and the uploaded models from there
   const objects = await ppage.evaluate(function () {
     setTool('PROPS');
     const tabs = document.querySelectorAll('.props-cat-tab').length;
     const btn = document.getElementById('flyout-obj-blocks');
     const shown = getComputedStyle(btn).display !== 'none' && btn.offsetParent !== null;
     btn.click();
-    const helper = document.getElementById('props-block-builder-helper');
-    return { tabs: tabs, blocksShownBasic: shown, tool: currentTool, cat: window._activePropsCategory, active: btn.classList.contains('active'),
-      helper: getComputedStyle(helper).display };
+    const tool = currentTool, panel = document.getElementById('house-panel').offsetParent !== null, lit = btn.classList.contains('active');
+    openBuildingModels();
+    const back = document.getElementById('props-ready-houses');
+    return { tabs: tabs, blocksShownBasic: shown, tool: tool, panel: panel, lit: lit, then: currentTool, cat: window._activePropsCategory, active: btn.classList.contains('active'), back: back.offsetParent !== null };
   });
-  check('Objekt has one row of categories; Byggblock is in it in the basic mode and opens the blocks catalogue (the block builder folded there)',
-    objects.tabs === 0 && objects.blocksShownBasic && objects.tool === 'PROPS' && objects.cat === 'BLOCKS' && objects.active && objects.helper === 'block',
+  check('Objekt has one row of categories; Byggnader is in it in the basic mode and opens the houses, and the uploaded models from there and back',
+    objects.tabs === 0 && objects.blocksShownBasic && objects.tool === 'HOUSE' && objects.panel && objects.lit && objects.then === 'PROPS' && objects.cat === 'BLOCKS' && objects.active && objects.back,
     JSON.stringify(objects));
   await ppage.evaluate(function () { window._pause3D = true; });
   await ppage.waitForTimeout(100);

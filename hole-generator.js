@@ -1503,6 +1503,7 @@
             let p = b && b.mesh && b.mesh.position;
             if (p && typeof p.x === 'number' && typeof p.z === 'number') out.push({ x: p.x, z: p.z, r: (b.radius || BLOCK_RADIUS) });
         });
+        if (root.BuilderHouses) root.BuilderHouses.footprints().forEach(function (c) { out.push(c); });   // the builder's houses
         return out;
     }
 

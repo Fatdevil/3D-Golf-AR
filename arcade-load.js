@@ -1299,6 +1299,7 @@ window.plateEdgeWet = function (side) {
                     }
                 }
 
+                if (window.BuilderHouses) window.BuilderHouses.load(arr.theme_data);   // the builder's houses (builder-houses.js); they come down on the ground with snapObjectsToGround
                 if (window.PropDefaults) window.PropDefaults.load(arr.theme_data);   // the sizes saved as default for new objects (arcade-library.js)
                 if (window.CourseEnv) window.CourseEnv.load(arr.theme_data);   // its light, fog and wind (builder-history.js): before the weather, whose haze counts from the fog
                 // === PARTICLE ENGINE: Restore intensity & activate biome ===

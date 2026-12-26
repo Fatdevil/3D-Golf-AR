@@ -33,9 +33,12 @@
     }
     function envState() { return { scope: 'env', value: JSON.stringify(CourseEnv.read()) }; }
 
+    function houseState() { return root.BuilderHouses ? root.BuilderHouses.state() : null; }
+
     const PANELS = [
         { sel: '#smart-green-action-panel, #hole-picker-group, #topbar-hole-nav .hole-par-btn, #topbar-hole-par', state: holeState },
         { sel: '#prop-editor-panel', state: propState },
+        { sel: '#house-edit', state: houseState },
         { sel: '#env-sun-group, #env-weather-group', state: envState }
     ];
 
@@ -89,7 +92,11 @@
         ['input', 'change', 'click'].forEach(function (t) { doc.addEventListener(t, onEvent, true); });
         root.addEventListener('pointerdown', function () { held = true; press++; }, true);
         ['pointerup', 'pointercancel', 'blur'].forEach(function (t) {
-            root.addEventListener(t, function () { held = false; if (gesture) gesture.time = now(); }, true);
+            root.addEventListener(t, function (e) {
+                // (only the window's own blur: a button that loses the focus to the slider now being dragged says blur here too)
+                if (t === 'blur' && e.target !== root) return;
+                held = false; if (gesture) gesture.time = now();
+            }, true);
         });
         root.addEventListener('pointermove', function (e) { if (held && !e.buttons) held = false; }, true);   // let go outside the window
     }

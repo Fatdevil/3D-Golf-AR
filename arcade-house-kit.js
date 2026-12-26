@@ -1,8 +1,8 @@
 /**
  * arcade-house-kit.js: houses in the painted style (window.HouseKit), built from a footprint, a height to the eaves, a roof and a kind.
  *
- * One kit for every house in the game: the buildings round a real course (arcade-map-buildings.js, from the map) and, later, the
- * builder's own house tool. A house is filled into a Sink (flat faces, one colour each) and drawn with one material:
+ * One kit for every house in the game: the buildings round a real course (arcade-map-buildings.js, from the map) and the
+ * builder's own houses (builder-houses.js: with a seed, so a house looks the same wherever it is moved). A house is filled into a Sink (flat faces, one colour each) and drawn with one material:
  *  - the shape: a plinth, walls, a roof with a thickness that reaches past the walls (its fascia and soffit), a ridge, chimneys with
  *    pots on houses and on the party walls of a row of houses, a parapet with a coping and plant on the roof of a flat-roofed block;
  *    a long row of houses is cut into houses of ~7 m, each a little different (its tone, its roof, its door);
@@ -166,9 +166,11 @@
         if (b.wallColor) { out.wall = b.wallColor.clone(); if (out.mat === 0 || out.mat === 2) out.mat = 1; }
         if (b.roofColor) { out.roof = b.roofColor.clone(); out.flat = b.roofColor.clone(); }
         // each house its own shade of its colours, as a painter mixes them anew for each (hue, saturation, lightness)
-        out.wall.offsetHSL((r() - 0.5) * 0.035, (r() - 0.35) * 0.12, (r() - 0.5) * 0.07);
-        out.roof.offsetHSL((r() - 0.5) * 0.05, (r() - 0.3) * 0.12, (r() - 0.5) * 0.08);
-        out.flat.offsetHSL((r() - 0.5) * 0.04, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06);
+        // (a colour chosen in the builder stays the one chosen: a hint of a shade only)
+        const m = typeof b.seed === 'number' ? 0.25 : 1;
+        out.wall.offsetHSL((r() - 0.5) * 0.035 * m, (r() - 0.35) * 0.12 * m, (r() - 0.5) * 0.07 * m);
+        out.roof.offsetHSL((r() - 0.5) * 0.05 * m, (r() - 0.3) * 0.12 * m, (r() - 0.5) * 0.08 * m);
+        out.flat.offsetHSL((r() - 0.5) * 0.04 * m, (r() - 0.5) * 0.06 * m, (r() - 0.5) * 0.06 * m);
         // no wall lighter than the clouds: in the painted light a white wall would glare
         const hsl = {};
         out.wall.getHSL(hsl);
@@ -178,15 +180,16 @@
 
     // ---------- a house ----------
     // b: { ring: [{x, z}] (world metres), base (y of the walls' foot, SINK under the lowest corner), eaves (m above the ground), roof
-    // (0 flat, 1 gabled, 2 hipped), roofH (m), kind, wallColor/roofColor (THREE.Color or none) }; near: the details (chimneys, plinth,
+    // (0 flat, 1 gabled, 2 hipped), roofH (m), kind, wallColor/roofColor (THREE.Color or none), seed (0-1: its small differences; none:
+    // from its place) }; near: the details (chimneys, plinth,
     // parapet, the roof's thickness) too
     function addHouse(sink, b, near) {
         const THREE = root.THREE, ring = b.ring, n = ring.length;
         let cx = 0, cz = 0;
         ring.forEach(function (p) { cx += p.x; cz += p.z; });
         cx /= n; cz /= n;
-        const seed = hash(cx, cz), r = rng(seed), kind = b.kind || 0, lk = looks(b, r);
-        if (b.roofH > 0) b = Object.assign({}, b, { roofH: b.roofH * (0.92 + r() * 0.16) });   // each roof a little steeper or flatter
+        const own = typeof b.seed === 'number', seed = own ? b.seed : hash(cx, cz), r = rng(seed), kind = b.kind || 0, lk = looks(b, r);
+        if (b.roofH > 0 && !own) b = Object.assign({}, b, { roofH: b.roofH * (0.92 + r() * 0.16) });   // each roof a little steeper or flatter
         const ground = b.base + SINK, top = ground + b.eaves;
         const ccw = areaXZ(ring) > 0;
         const bx = box(ring), fill = bx ? Math.abs(areaXZ(ring)) / bx.ar : 0;
