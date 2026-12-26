@@ -197,11 +197,13 @@ async function saved(browser, base, errors) {
     autosaveBackstop();   // the minute's own save comes along just now, and again as the button is let go
     await T.wait(900); const during = n;
     window.dispatchEvent(new PointerEvent('pointerup')); autosaveBackstop();
-    await T.wait(1500); const after = n;
+    // until that save is written, however slow the machine is (while it is, the minute's save rightly keeps off), and a moment more for a second one
+    for (let i = 0; i < 300 && hasUnsavedChanges; i++) await T.wait(100);
+    await T.wait(700); const after = n;
     // a change that has waited for more than a minute, because the next one always came first, is saved by it
     scheduleCourseSave(60000); const soon = autosaveBackstop(), clock = Date.now; Date.now = function () { return clock() + 61000; };
     const late = autosaveBackstop(); Date.now = clock;
-    for (let i = 0; i < 60 && hasUnsavedChanges; i++) await T.wait(100);
+    for (let i = 0; i < 300 && hasUnsavedChanges; i++) await T.wait(100);
     clearTimeout(_saveDebounceTimer); _saveDebounceTimer = null; ArcadeStorage.saveFullDraft = real;
     return { during: during, after: after, soon: soon, late: late, left: hasUnsavedChanges };
   });
