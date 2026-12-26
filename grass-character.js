@@ -163,15 +163,11 @@
     }
     // something changed: 'ground' (heights, water) or 'paint' (only which spots have a shade of their own)
     function touch(what) { stale = what === 'paint' && stale !== 'ground' ? 'paint' : 'ground'; staleAt = performance.now(); }
-    function hasFescue(SM) {
-        for (let y = 8; y < SM.SIZE; y += 16) for (let x = 8; x < SM.SIZE; x += 16) if (SM.typeAt(x, y) === 'FESCUE') return true;
-        return false;
-    }
     // called each frame, and with force before tufts are placed: makes the map again when it is out of date
     function ready(force) {
         if (!stale || (!force && performance.now() - staleAt < WAIT) || typeof root.getTerrainHeight !== 'function' || !root._arcadePlaneGeo) return;
         const k = now ? KINDS[now.kind] : { bias: 0 }, SM = root.SurfaceMap, W = SM ? SM.SIZE : 0, px = W / N, s = size();
-        const fescue = !!SM && hasFescue(SM);
+        const fescue = !!SM && SM.contains('FESCUE');
         if (!now && !fescue) { uniforms.uGrassForm.value = 0; ground = null; stale = ''; return; }
         if (k.dry || k.lush || fescue) {
             if (stale === 'ground' || !ground) ground = dryness(root.getTerrainHeight, root.waterSampleAt ? function (x, z) { const w = root.waterSampleAt(x, z); return !!w && w.wet >= 0.5; } : null, s, form = form || new Float32Array(G * G));

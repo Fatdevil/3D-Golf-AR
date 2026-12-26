@@ -27,6 +27,15 @@ let reads = 0;
 M.later(function () { reads++; return new Uint8Array(M.SIZE * M.SIZE).fill(M.CODE.WASTE); });
 check('a loaded picture is read when something asks, once', !M.isMade() && reads === 0 && M.typeAt(1, 1) === 'WASTE' && M.typeAt(2, 2) === 'WASTE' && reads === 1);
 M.fill(M.CODE.ROUGH);
+// (a strip 15 pixels, 2 m, wide lay between the spots that were asked: grass-character.js then drew the fescue without its form)
+M.fill(M.CODE.ROUGH);
+const none = !M.contains('FESCUE') && M.contains('ROUGH') && !M.isMade();
+M.fillPolygon([{ x: 9, y: 1000 }, { x: 24, y: 1000 }, { x: 24, y: 2000 }, { x: 9, y: 2000 }], M.CODE.FESCUE | 3 << 5);
+check('is a surface anywhere on the plate: also a narrow strip, painted in a shade, and a plain plate takes no memory', none && M.typeAt(16, 1500) === 'FESCUE' && M.contains('FESCUE') && !M.contains('WATER'));
+M.fill(M.CODE.ROUGH);
+M.fillPolygon([{ x: 3000, y: 4095 }, { x: 3001, y: 4095 }, { x: 3001, y: 4096 }, { x: 3000, y: 4096 }], M.CODE.FESCUE);
+check('... down to one pixel', M.contains('FESCUE'));
+M.fill(M.CODE.ROUGH);
 check('outside the map: the nearest pixel', M.typeAt(-5, 9999) === 'ROUGH');
 
 // ---- 3. shapes: a pixel belongs when its middle is inside ----

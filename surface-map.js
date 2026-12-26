@@ -76,6 +76,15 @@
         return reader ? ensure()[y * W + x] : uniform;
     }
 
+    // is this surface anywhere on the plate? Every pixel is asked (about 20 ms when the answer is no): a strip can be a metre wide
+    function contains(type) {
+        const c = CODE[type];
+        if (!data && !reader) return (uniform & TYPE_MASK) === c;
+        const d = ensure();
+        for (let i = 0; i < d.length; i++) if ((d[i] & TYPE_MASK) === c) return true;
+        return false;
+    }
+
     // ---- saved with the course: exact, and small ----
     // Each byte against the one above it (the same almost everywhere: 0), equal ones in a row counted. 's1:<base64>' holds the runs, each a
     // number (7 bits a byte, low first) = length * 2, + 1 when the difference is not 0, and then the difference. A plate that is one surface
@@ -250,7 +259,7 @@
         // by pixel of the painted map
         at: at, typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
         toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
-        ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, touch: touch, takeChanges: takeChanges,
+        contains: contains, ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, touch: touch, takeChanges: takeChanges,
         spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

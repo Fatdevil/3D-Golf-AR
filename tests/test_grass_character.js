@@ -56,6 +56,7 @@ const shells = read('terrain-shells.js'), html = read('arcade.html'), load = rea
 check('it goes with the grass\'s look (theme_data.grass), both ways', /character: window\.GrassCharacter && window\.GrassCharacter\.get\(\)/.test(shells) && /window\.GrassCharacter\.set\(l\.character\)/.test(shells));
 check('a new course starts as natural, or as picked on the page', /kind: params\.get\('grass'\) \}\) \|\| \{ kind: 'natural' \}/.test(load) && /'&grass=' \+ grassNow\(\)/.test(page));
 check('the ground, the ground outside the plate and the tufts all follow it', /GrassCharacter\.GROUND\(/.test(html) && /GrassCharacter\.OUTSIDE/.test(html) && /GrassCharacter\.step\(/.test(shells));
+check('a course without a character gets the form when it has fescue anywhere, however narrow', /SM\.contains\('FESCUE'\)/.test(read('grass-character.js')));
 check('nothing in the rules of the game reads it', ['physics-core.js', 'arcade-surface.js', 'surface-map.js', 'arcade_mobile.html'].every(function (f) { return !fs.existsSync(path.join(__dirname, '..', f)) || !/GrassCharacter/.test(read(f)); }));
 check('every text is there in both languages', ['grass_char', 'grass_char_strength', 'grass_char_undo', 'grass_char_none_desc', 'nc_step_grass', 'nc_step_grass_sub'].concat(C.NAMES.map(function (k) { return 'grass_char_' + k; }), C.NAMES.map(function (k) { return 'grass_char_' + k + '_desc'; })).every(function (k) { return i18n.split('"' + k + '":').length === 3; }));
 
