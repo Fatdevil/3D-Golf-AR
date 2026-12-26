@@ -18,6 +18,7 @@
             } catch (e) { console.warn('Could not rebuild path object', e); }
         });
         if (window.Roads) window.Roads.changed();
+        if (window.BuilderLines) window.BuilderLines.refresh();   // the one that was chosen is gone
     };
 
     // every hole with all of its editable definitions (greens, fairways, bunkers, tee boxes): what the builder needs to open it again

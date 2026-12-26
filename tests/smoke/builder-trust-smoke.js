@@ -473,7 +473,7 @@ const status = function (page, debounce) {
       par.click();
       return { items: items, before: before, after: par.textContent.trim(), role: par.getAttribute('role') };
     });
-    check('phone: Gör om, Sudd, Sök verktyg and Publicera are in the menu', phone.items === 4, JSON.stringify(phone));
+    check('phone: Gör om, Sudd, Mät, Sök verktyg and Publicera are in the menu', phone.items === 5, JSON.stringify(phone));
     check('phone: tapping the par steps it (the +/- have no room)', phone.role === 'button' && phone.before !== phone.after, JSON.stringify(phone));
     const widths = [320, 360, 390, 600, 700, 740, 768, 820, 900, 960, 1024, 1100, 1180, 1280];
     const unreachable = [];
@@ -481,7 +481,7 @@ const status = function (page, debounce) {
       await ppage.setViewportSize({ width: w, height: w < 700 ? 844 : 900 });
       await ppage.waitForTimeout(150);
       const bad = await ppage.evaluate(function () {
-        const ids = ['btn-hamburger', 'save-status-indicator', 'topbar-btn-undo', 'topbar-btn-eraser', 'topbar-btn-command', 'btn-view-menu',
+        const ids = ['btn-hamburger', 'save-status-indicator', 'topbar-btn-undo', 'topbar-btn-eraser', 'topbar-btn-measure', 'topbar-btn-command', 'btn-view-menu',
           'topbar-hole-par', 'topbar-btn-map', 'btn-publish', 'btn-mode-play', 'btn-home'];
         return ids.filter(function (id) {
           const e = document.getElementById(id);
@@ -492,7 +492,7 @@ const status = function (page, debounce) {
       });
       if (bad.length) unreachable.push(w + ':' + bad.join(','));
     }
-    // a phone on its side: the menu with its four extra items stays inside the screen and its last item can be reached
+    // a phone on its side: the menu with its five extra items stays inside the screen and its last item can be reached
     await ppage.setViewportSize({ width: 568, height: 320 });
     await ppage.waitForTimeout(150);
     const land = await ppage.evaluate(function () {

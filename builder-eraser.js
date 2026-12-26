@@ -20,7 +20,7 @@
     const NAMES = {
         WOOD_FENCE: ['Staketet', 'The fence'], WHITE_FENCE: ['Det vita staketet', 'The white fence'], STONE_WALL: ['Muren', 'The wall'],
         OB_STAKES: ['OB-pinnarna', 'The O.B. stakes'], HEDGE: ['Häcken', 'The hedge'], STONE_BRIDGE: ['Bron', 'The bridge'],
-        ROAD_ASPHALT: ['Vägen', 'The road'], ROAD_CART: ['Golfbilsvägen', 'The cart path'], ROAD_GRAVEL: ['Grusvägen', 'The gravel track'], ROAD_FOOT: ['Gångstigen', 'The footpath']
+        ROAD_ASPHALT: ['Asfaltvägen', 'The tarmac road'], ROAD_CART: ['Golfbilsvägen', 'The cart path'], ROAD_GRAVEL: ['Grusvägen', 'The gravel track'], ROAD_FOOT: ['Gångstigen', 'The footpath']
     };
     function isRoad(type) { return !!(root.Roads && root.Roads.isRoad(type)); }
     function lineOf(o) { return o.collisionData && o.collisionData.length >= 2 ? o.collisionData : (o.splineData || []); }

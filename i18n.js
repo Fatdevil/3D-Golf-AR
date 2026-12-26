@@ -803,6 +803,13 @@
 
             // Spline (Fences & Walls)
             "spline_header": "Fences & Walls",
+            "line_note": "Drag the blue points to change the line. A small dot between two of them makes a new one. The cross moves the whole line.",
+            "line_kind": "Kind",
+            "line_point_del": "Remove the chosen point",
+            "line_del": "Remove the line",
+            "spline_change_note": "To change something already built, choose Select and click it.",
+            "measure_start": "Tap the start and the end",
+            "tip_measure": "Measure a distance in metres and yards (Esc cancels)",
             "spline_desc": "Click and draw a line on the ground to build fences, walls, hedges, roads or paths along the curve.",
             "spline_choose_type": "Select Type",
             "spline_wood_fence": "Wood Fence",
@@ -812,7 +819,7 @@
             "spline_ob_stakes": "O.B. Stakes",
             "spline_hedge": "Leaf Hedge",
             "spline_roads": "Roads & paths",
-            "spline_road": "Road",
+            "spline_road": "Tarmac road",
             "spline_cart": "Cart path",
             "spline_gravel": "Gravel track",
             "spline_foot": "Footpath",
@@ -2104,6 +2111,13 @@
 
             // Spline (Fences & Walls)
             "spline_header": "Staket & Murar",
+            "line_note": "Dra i de blå punkterna för att ändra linjen. En liten punkt mellan två andra ger en ny. Korset flyttar hela linjen.",
+            "line_kind": "Typ",
+            "line_point_del": "Ta bort vald punkt",
+            "line_del": "Ta bort linjen",
+            "spline_change_note": "Vill du ändra något som redan är byggt? Välj Markera och klicka på det.",
+            "measure_start": "Tryck ut start och slut",
+            "tip_measure": "Mät avstånd i meter och yards (Esc avbryter)",
             "spline_desc": "Klicka och rita en linje på marken för att bygga staket, murar, häckar, vägar eller stigar längs kurvan.",
             "spline_choose_type": "Välj Typ",
             "spline_wood_fence": "Trästaket",
@@ -2113,8 +2127,8 @@
             "spline_ob_stakes": "OB-pinnar",
             "spline_hedge": "Häck",
             "spline_roads": "Vägar och stigar",
-            "spline_road": "Väg",
-            "spline_cart": "Bangång",
+            "spline_road": "Asfaltväg",
+            "spline_cart": "Golfbilsväg",
             "spline_gravel": "Grusväg",
             "spline_foot": "Gångstig",
             "spline_width": "Bredd",
@@ -2745,6 +2759,8 @@
         const str = n.toFixed(decimals == null ? (Math.abs(n) >= 10 || Number.isInteger(n) ? 0 : 1) : decimals);
         return (signed && n >= 0 ? '+' : '') + (getLang() === 'sv' ? str.replace('.', ',') : str) + '\u00a0m';
     };
+    // ... in both units, for the measuring tool: "142,3 m (155,6 yd)"
+    window.fmtMYd = function (v) { const y = (v / 0.9144).toFixed(1); return window.fmtM(v, 1) + ' (' + (getLang() === 'sv' ? y.replace('.', ',') : y) + '\u00a0yd)'; };
     window.setGolfLanguage = setLanguage;
     window.applyGolfI18n = applyToDOM;
     window.createGolfLangSwitcher = createSwitcherHTML;
