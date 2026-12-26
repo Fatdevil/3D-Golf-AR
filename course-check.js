@@ -174,7 +174,8 @@
             range: isRange(), half: (root.TERRAIN_SIZE || 600) / 2, number: number,
             height: function (x, z) { return root.getTerrainHeight(x, z); },
             type: function (x, z) { return root.localGetTerrainAt(x, -z).type; },
-            water: function (x, z) { return root.isWaterSurface(x, z); },
+            // the ground the ball meets, not the water's own heights (isWaterSurface): an older course can have painted water only
+            water: function (x, z) { return root.localGetTerrainAt(x, -z).type === 'WATER'; },
             slope: function (x, z) { const g = root.terrainSlopeAt(x, z); return Math.hypot(g.dhdx, g.dhdz) * 100; },
             cupAt: function (h) { return root.GreenPinZones ? root.GreenPinZones.cupAt(h, h.flag.x, h.flag.z) : null; },
             pin: function (h) { return root.pinSlopeCheck(h); },

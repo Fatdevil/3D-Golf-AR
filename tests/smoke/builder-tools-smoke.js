@@ -378,6 +378,10 @@ async function courseCheck(browser, base, errors) {
     // put right: the lines are gone, and what is only worth a look does not stop it (the cover is left out: _bypassCapture)
     h.flag.x = flag.x; courseHoles[1].tees = {}; o.fixed = C.open();
     window._bypassCapture = true; await publishCourse({ isDraft: false }); o.sent = sent.length; window.fetch = real;
+    // an older course, whose water is painted and nothing more: the ball meets it, so the check does too
+    const px = function (v) { return (v + TERRAIN_SIZE / 2) / TERRAIN_SIZE * 4096; }, keep = SurfaceMap.keep();
+    SurfaceMap.fillPolygon(SurfaceMap.capsule(px(tee.x) - 5, px(tee.z), px(tee.x) + 5, px(tee.z), 40), SurfaceMap.CODE.WATER);
+    o.paint = [C.open()]; window._paintedWaterOnly = true; o.paint.push(C.open()); window._paintedWaterOnly = false; SurfaceMap.bring(keep);
     // the other language while it is open
     setGolfLanguage('en'); await T.wait(60); o.en = C.text(); setGolfLanguage('sv'); await T.wait(60); o.sv = C.text();
     // a range has greens with flags and no tees on them: nothing to list, nothing that stops it
@@ -391,6 +395,7 @@ async function courseCheck(browser, base, errors) {
   check('4. a generated hole with its wood: nothing in the way', r.trees > 20 && r.good[0] === '' && /Inga spelhinder/.test(r.good[1]), [r.trees, r.good]);
   check('4. a hole with only a tee, a flag beside the green and a tree in front of the tee: listed in that order', /^no-flag,flag-off,.*tee-blocked/.test(r.bad) && /Hål 2: Flaggan saknas.*Hål 1: Flaggan står inte på en green.*i vägen för utslaget/.test(r.badText), [r.bad, r.badText]);
   check('4. ... and only the first keeps the course from being published', /Hål 2: Flaggan saknas/.test(r.refused2[0]) && r.refused2[1] === 0 && /tee-blocked/.test(r.fixed) && !/flag/.test(r.fixed) && r.sent > 0, [r.refused2, r.fixed, r.sent]);
+  check('4. painted water counts on a course from before the water had heights, and only there', !/tee-water/.test(r.paint[0]) && /tee-water/.test(r.paint[1]), r.paint);
   check('4. a tap on a line opens the hole, the step and the place', r.go.slice(0, 5).join() === 'none,0,SMART_BUILDER,GREEN,0' && /Flaggan står inte/.test(r.go[5]), r.go);
   check('4. in both languages, also when switched while open', /Worth a look/i.test(r.en) && !/[åäöÅÄÖ]/.test(r.en) && /Titta gärna på/i.test(r.sv), [r.en, r.sv]);
   check('4. not on a range, and found with Ctrl+K', r.range[1] === 'none' && r.range[2] === null && r.cmd === 'flex', [r.range, r.cmd]);
