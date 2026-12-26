@@ -878,7 +878,7 @@
         let author = document.getElementById('author-name-input').value;
         let stat = document.getElementById('publish-status');
         const tx = (k, fb) => (typeof window.t === 'function' && window.t(k) !== k) ? window.t(k) : fb;
-        stat.innerText = "Processing...";
+        stat.innerText = tx('pub_working', 'Sparar...');
 
         function showError(msg) {
             stat.style.color = '#ef4444';
@@ -1050,7 +1050,7 @@
                     try { await window.CollectionBuild.afterPublish(data.share_code, payload.name); } catch (e) { /* it says so itself */ }
                 }
                 stat.style.color = '#4ade80';
-                stat.innerHTML = "Saved! Your link:<br><a href='"+href+"' style='color:#38bdf8; word-break: break-all;'>" + href + "</a>";
+                stat.innerHTML = tx('pub_saved_link', 'Sparad! Din länk:') + "<br><a href='"+href+"' style='color:#38bdf8; word-break: break-all;'>" + href + "</a>";
                 if (changedSince && !window._savingPlayCopy) {
                     const note = document.createElement('div');
                     note.id = 'publish-changed-note';

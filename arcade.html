@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=72">
+<link rel="stylesheet" href="arcade.css?v=73">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=114"></script>
+<script src="i18n.js?v=115"></script>
 <script src="physics.js?v=19"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -164,7 +164,7 @@
         </div>
         <div id="hb-units">
             <div class="hb-section-title" style="cursor:default;">Avstånd</div>
-            <div class="hb-input-row" role="group" aria-label="Avståndsenhet">
+            <div class="hb-input-row" role="group" aria-label="Avståndsenhet" data-i18n-aria="aria_distance_unit">
                 <button class="unit-btn" data-unit="yd" onclick="window.setDistanceUnit(false)">Yards</button>
                 <button class="unit-btn" data-unit="m" onclick="window.setDistanceUnit(true)">Meter</button>
             </div>
@@ -1090,7 +1090,6 @@
             <button id="flyout-sculpt-mtn" class="flyout-btn" onclick="setTool('MTN')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 20 6-11 4 6 3-4 5 9z"/></svg> <span data-i18n="sub_mtn">Berg</span></button>
             <button id="flyout-sculpt-flatten" class="flyout-btn" onclick="setTool('FLATTEN')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18"/><path d="M12 4v9"/><path d="m8 10 4 4 4-4"/></svg> <span data-i18n="sub_flatten">Platta till</span></button>
             <button id="flyout-sculpt-ramp" class="flyout-btn" onclick="setTool('RAMP')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18L3 8z"/></svg> <span data-i18n="sub_ramp">Ramp</span></button>
-            <button id="flyout-sculpt-ridge" class="flyout-btn" onclick="setTool('RIDGE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h4v-4h4v-4h4V7h6"/></svg> <span data-i18n="sub_ridge">Terrass</span></button>
             <button id="flyout-sculpt-noise" class="flyout-btn" onclick="setTool('NOISE')"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M2 19h20"/></svg> <span data-i18n="sub_noise">Kupering</span></button>
         </div>
 
@@ -1129,6 +1128,11 @@
     <!-- PRO UI: EGENSKAPSPANEL (nu dockad till vänster i #builder-dock-drawer) -->
     <div id="right-toolbar">
         <div id="tab-content-TOOLS" style="display:flex; flex-direction:column; gap:10px;">
+            <!-- Ramp and Terrass (RIDGE) share one button under Forma: which of them is chosen here -->
+            <div id="slope-kind-group" class="seg" role="group" style="display:none;">
+                <button type="button" id="slope-kind-ramp" onclick="setTool('RAMP')" class="seg-btn" aria-pressed="false"><span data-i18n="sub_ramp">Ramp</span></button>
+                <button type="button" id="slope-kind-ridge" onclick="setTool('RIDGE')" class="seg-btn" aria-pressed="false"><span data-i18n="sub_ridge">Terrass</span></button>
+            </div>
             <!-- Inställningar för skulptering -->
             <div id="sculpt-settings-group" class="prop-panel" style="display:flex;">
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between; width:100%;"><span data-i18n="tb_brush">Penselstorlek</span> <span id="brush-size-val" class="field-val">6 m</span></label>
@@ -1267,118 +1271,6 @@
                     if (window.refreshSplinePreview) window.refreshSplinePreview();
                 };
             </script>
-            <div id="mtn-paint-content" style="display:none;"><!-- (the old "Färga": the ground paints its own rock now, THE MOUNTAINS in the terrain shader) -->
-            <label data-i18n="mtn_colors" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">🏔️ Bergsfärger</label>
-            <input type="hidden" id="terrain-paint-preset" value="NORDIC">
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px;">
-                <!-- NORDIC -->
-                <div class="terrain-style-card active" data-preset="NORDIC" onclick="window._selectTerrainPreset('NORDIC', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #4ade80; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#A09060;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#7A7A6E;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#656059;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#95908A;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_nordic" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🌲 Nordisk</div>
-                </div>
-                <!-- ALPINE -->
-                <div class="terrain-style-card" data-preset="ALPINE" onclick="window._selectTerrainPreset('ALPINE', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#9B8B70;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#8A8478;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#706860;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#C0B8A8;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_alpine" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🏔️ Alpin</div>
-                </div>
-                <!-- DESERT -->
-                <div class="terrain-style-card" data-preset="DESERT" onclick="window._selectTerrainPreset('DESERT', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#C4A870;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#B89E78;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#8B7355;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#D4C4A0;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_desert" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🏜️ Öken</div>
-                </div>
-                <!-- VOLCANO -->
-                <div class="terrain-style-card" data-preset="VOLCANO" onclick="window._selectTerrainPreset('VOLCANO', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#6B5E50;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#4A4540;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#2D2825;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#5A5550;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_volcano" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🌋 Vulkan</div>
-                </div>
-                <!-- FOREST -->
-                <div class="terrain-style-card" data-preset="FOREST" onclick="window._selectTerrainPreset('FOREST', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#708A4D;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#3E5D2A;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#1E3618;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#90A872;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_forest" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🌲 Grönskande kulle</div>
-                </div>
-                <!-- HEATHER -->
-                <div class="terrain-style-card" data-preset="HEATHER" onclick="window._selectTerrainPreset('HEATHER', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#8C866B;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#596643;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#323D25;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#9E8394;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_heather" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🪻 Ljung & Hed</div>
-                </div>
-                <!-- JUNGLE -->
-                <div class="terrain-style-card" data-preset="JUNGLE" onclick="window._selectTerrainPreset('JUNGLE', this)" style="cursor:pointer; padding:6px; border-radius:6px; border:2px solid #334155; background:#1e293b; text-align:center;">
-                    <div style="display:flex; gap:2px; justify-content:center; margin-bottom:3px;">
-                        <span style="width:14px;height:14px;border-radius:3px;background:#608038;display:inline-block;" title="Earth"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#2A521E;display:inline-block;" title="Rock"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#0E250A;display:inline-block;" title="Cliff"></span>
-                        <span style="width:14px;height:14px;border-radius:3px;background:#85AD42;display:inline-block;" title="Peak"></span>
-                    </div>
-                    <div data-i18n="mtn_p_jungle" style="color:#e2e8f0; font-size:10px; font-weight:bold;">🌴 Djungel</div>
-                </div>
-            </div>
-            <script>
-                window._mtnPeakRatio = 0.55; // default: 55% peak coverage
-                window._selectTerrainPreset = function(key, el) {
-                    document.getElementById('terrain-paint-preset').value = key;
-                    document.querySelectorAll('.terrain-style-card').forEach(c => {
-                        c.style.borderColor = '#334155';
-                    });
-                    el.style.borderColor = '#4ade80';
-                };
-            </script>
-            <div style="margin-top:6px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between;">
-                    <span data-i18n="mtn_peak">⛰️ Toppar</span>
-                    <span id="mtn-peak-val" class="field-val">55%</span>
-                </label>
-                <input type="range" id="mtn-peak-slider" min="0" max="100" value="55" step="5"
-                    oninput="window._mtnPeakRatio = (100 - this.value) / 100; document.getElementById('mtn-peak-val').textContent = this.value + '%';"
-                    style="width:100%; cursor:pointer; margin-top:2px;" title="Hur mycket av berget som får den ljusa toppfärgen" data-i18n-title="tip_peak_color">
-                <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px; margin-top:-2px;">
-                    <span data-i18n="mtn_more_rock">Mer sten</span>
-                    <span data-i18n="mtn_more_peak">Mer topp</span>
-                </div>
-            </div>
-            <div style="margin-top:4px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between;">
-                    <span data-i18n="mtn_rough">🌊 Ojämn kant</span>
-                    <span id="mtn-rough-val" class="field-val">5 m</span>
-                </label>
-                <input type="range" id="mtn-rough-slider" min="0" max="15" value="5" step="1"
-                    oninput="window._mtnEdgeRoughness = parseFloat(this.value); document.getElementById('mtn-rough-val').textContent = window.fmtM(this.value);"
-                    style="width:100%; cursor:pointer; margin-top:2px;" title="Hur taggiga färgövergångarna är" data-i18n-title="tip_color_jagged">
-                <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px; margin-top:-2px;">
-                    <span data-i18n="mtn_clean">Ren</span>
-                    <span data-i18n="mtn_ragged">Ojämn</span>
-                </div>
-            </div>
-            </div> <!-- End mtn-paint-content -->
             <div id="mtn-spline-content" style="display:none; flex-direction:column; gap:6px;">
                 <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between;">
                     <span data-i18n="mtn_height">🏔️ Bergets höjd</span>
@@ -1450,7 +1342,6 @@
                 // setMtnMode stays for the callers that open the tool; any mode is the outline.
                 function setMtnMode(mode) {
                     window._mtnToolMode = 'SPLINE';
-                    document.getElementById('mtn-paint-content').style.display = 'none';
                     document.getElementById('mtn-spline-content').style.display = 'block';
                     document.getElementById('mtn-help-plateau').style.display = 'block';
                     document.getElementById('mtn-hill-preview-ctl').style.display = 'flex';
@@ -1479,8 +1370,8 @@
         <!-- Färg för block / Målning -->
         <div id="color-picker-group" class="prop-panel">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Byggblock Färg</label>
-                <button onclick="setTool('PROPS')" style="background:#334155; color:#38bdf8; border:none; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;">⬅️ Tillbaka</button>
+                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_block_color">Byggblockens färg</span></label>
+                <button onclick="setTool('PROPS')" style="background:#334155; color:#38bdf8; border:none; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_back">⬅️ Tillbaka</span></button>
             </div>
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
                 <div id="pal-ob" class="palette-btn active" style="background:#ef4444; color:#fff; position:relative;" onclick="setPaletteColor('ob', this)">OB <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('ob')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
@@ -1507,7 +1398,7 @@
                     // a second tap on Polygon keeps the points drawn (only switching to Polygon from another mode starts a new sketch)
                     var wasPolygon = window._propsToolMode === 'POLYGON';
                     window._propsToolMode = mode;
-                    ['SINGLE', 'BRUSH', 'POLYGON', 'FLOWERS'].forEach(function (k) { window.segPress(document.getElementById('props-mode-' + k.toLowerCase()), mode === k); });
+                    ['SINGLE', 'POLYGON', 'FLOWERS'].forEach(function (k) { window.segPress(document.getElementById('props-mode-' + k.toLowerCase()), mode === k); });
                     
                     document.getElementById('props-polygon-actions').style.display = mode === 'POLYGON' ? 'block' : 'none';
                     var fa = document.getElementById('props-flowers-actions');
@@ -1515,7 +1406,7 @@
                     if (mode === 'FLOWERS' && typeof window.syncFlowerBrushUI === 'function') window.syncFlowerBrushUI();
                     // the brush size and its circle on the ground: the same as the other brushes
                     var sg = document.getElementById('sculpt-settings-group');
-                    if (sg && typeof currentTool !== 'undefined' && currentTool === 'PROPS') sg.style.display = (mode === 'BRUSH' || mode === 'FLOWERS') ? 'flex' : 'none';
+                    if (sg && typeof currentTool !== 'undefined' && currentTool === 'PROPS') sg.style.display = mode === 'FLOWERS' ? 'flex' : 'none';
                     if(mode === 'POLYGON' && !wasPolygon && typeof window.clearSmartGreen === 'function') window.clearSmartGreen();
                 }
                 // the flower brush's panel (arcade-flowers.js): the kind (1 mixed, 2 poppy, 3 cornflower, 4 oxeye daisy, 5 buttercup), paint or erase
@@ -1545,7 +1436,6 @@
             </script>
             <div class="seg" role="group" style="margin-bottom:6px;">
                 <button type="button" id="props-mode-single" onclick="setPropsMode('SINGLE')" class="seg-btn is-active" aria-pressed="true"><span data-i18n="tb_single">🖱️ Enskild</span></button>
-                <button type="button" id="props-mode-brush" onclick="setPropsMode('BRUSH')" class="seg-btn" aria-pressed="false" hidden><span data-i18n="tb_brushmode">🖌️ Pensel</span></button>
                 <button type="button" id="props-mode-polygon" onclick="setPropsMode('POLYGON')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_polygon">📐 Polygon</span></button>
                 <button type="button" id="props-mode-flowers" onclick="setPropsMode('FLOWERS')" class="seg-btn" aria-pressed="false"><span data-i18n="tb_flowers">🌼 Blommor</span></button>
             </div>
@@ -1596,27 +1486,7 @@
                 <button onclick="if(window.executePropsPolygon) window.executePropsPolygon();" style="width:100%; background:linear-gradient(135deg, #10b981, #059669); color:#fff; border:none; padding:10px 0; border-radius:6px; font-weight:bold; font-size:12px; cursor:pointer; box-shadow:0 4px 15px rgba(16,185,129,0.4);"><span data-i18n="tb_fill">🌳 FYLL MED OBJEKT</span></button>
             </div>
             
-            <!-- Objekt-kategorier (Category Tabs) -->
-            <!-- one row of categories: the list at the top of the dock (Träd, Buskar & Växter, Stenar, Staket & Murar, Byggblock) chooses
-                 them; these tabs repeated it and stay only for setPropsCategory's active state -->
-            <div id="props-category-tabs" style="display:none; grid-template-columns: repeat(4, 1fr); gap:4px; margin-bottom:8px; border-bottom:1px solid #334155; padding-bottom:8px;">
-                <button class="props-cat-tab active" data-subcat="TREES" onclick="setPropsCategory('TREES', this)"><span data-i18n="tb_cat_trees">🌲 Träd</span></button>
-                <button class="props-cat-tab" data-subcat="PLANTS" onclick="setPropsCategory('PLANTS', this)"><span data-i18n="tb_cat_plants">🌿 Buskar</span></button>
-                <button class="props-cat-tab" data-subcat="ROCKS" onclick="setPropsCategory('ROCKS', this)"><span data-i18n="tb_cat_rocks">🪨 Stenar</span></button>
-                <button class="props-cat-tab" data-subcat="BLOCKS" onclick="setPropsCategory('BLOCKS', this)"><span data-i18n="tb_cat_blocks">🧱 Byggblock</span></button>
-            </div>
 
-            <!-- Byggblock Hjälpare (visas endast i 🧱 Byggblock fliken) -->
-            <div id="props-block-builder-helper" style="display:none; background:rgba(30,41,59,0.7); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:8px 10px; margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                    <span style="font-size:11px; font-weight:bold; color:#38bdf8;"><span data-i18n="tb_freehand">🧱 Frihandsblock</span></span>
-                    <span style="font-size:9px; color:#94a3b8;">Voxel</span>
-                </div>
-                <div style="font-size:10px; color:#cbd5e1; margin-bottom:6px; line-height:1.3;"><span data-i18n="tb_freehand_d">Bygg egna strukturer, hinder och väggar direkt med 3D-kuber.</span></div>
-                <button onclick="setTool('BLOCK')" style="width:100%; background:#0284c7; color:white; border:none; padding:7px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-                    <span>🧱</span> Starta Byggblock-läge
-                </button>
-            </div>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_objects">Objekt</span></label>
             <div id="nature-search-wrap" class="nature-search" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -1645,19 +1515,25 @@
                 <span style="color:#38bdf8; font-size:11px; font-weight:bold;"><span data-i18n="tb_tip">💡 Tips:</span></span><br>
                 <span style="color:#cbd5e1; font-size:10px;"><span data-i18n="tb_tip_d">Klicka på ett utlagt objekt på banan för att finjustera det och spara det som mall för nya.</span></span>
             </div>
+            <!-- the free-hand block builder (BLOCK), folded: the catalogue above is what a golf course needs. Only under Byggblock -->
+            <details id="props-block-builder-helper" style="display:none; border-top:1px solid rgba(255,255,255,0.1); padding-top:6px; margin-top:8px;">
+                <summary style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; cursor:pointer; padding:4px 0;"><span data-i18n="tb_freehand">Avancerat: frihandsblock</span></summary>
+                <div style="font-size:10px; color:#cbd5e1; margin:6px 0; line-height:1.3;"><span data-i18n="tb_freehand_d">Bygg egna strukturer, hinder och väggar direkt med 3D-kuber.</span></div>
+                <button type="button" onclick="setTool('BLOCK')" style="width:100%; background:#0284c7; color:white; border:none; padding:7px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_freehand_go">Bygg med block</span></button>
+            </details>
         </div>
 
         <!-- Färg för Objekt (COLORIZE) -->
         <div id="colorize-picker-group" class="prop-panel" style="display:none; flex-direction:column; gap:10px;">
             <div>
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Canopy / Leaves Color</label>
+                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="col_leaves">Kronans färg</span></label>
                 <input type="color" id="asset-color-picker" value="#ffffff" oninput="window.activeColorizeColor = this.value; if(currentTool==='COLORIZE' && typeof sculptBrushCursor !== 'undefined') sculptBrushCursor.material.color.setHex(parseInt(this.value.replace('#','0x')));" style="width:100%; height:40px; border:none; border-radius:6px; cursor:pointer;">
             </div>
             <div>
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Trunk / Base Color</label>
+                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="col_trunk">Stammens färg</span></label>
                 <input type="color" id="asset-trunk-picker" value="#ffffff" oninput="window.activeTrunkColor = this.value;" style="width:100%; height:40px; border:none; border-radius:6px; cursor:pointer;">
             </div>
-            <button onclick="document.getElementById('asset-color-picker').value='#ffffff'; window.activeColorizeColor='#ffffff'; document.getElementById('asset-trunk-picker').value='#ffffff'; window.activeTrunkColor='#ffffff'; if(currentTool==='COLORIZE' && typeof sculptBrushCursor !== 'undefined') sculptBrushCursor.material.color.setHex(0xffffff);" style="width:100%; padding:8px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">Reset Colors</button>
+            <button onclick="document.getElementById('asset-color-picker').value='#ffffff'; window.activeColorizeColor='#ffffff'; document.getElementById('asset-trunk-picker').value='#ffffff'; window.activeTrunkColor='#ffffff'; if(currentTool==='COLORIZE' && typeof sculptBrushCursor !== 'undefined') sculptBrushCursor.material.color.setHex(0xffffff);" style="width:100%; padding:8px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;"><span data-i18n="col_reset">Återställ färgerna</span></button>
         </div>
 
         <!-- STAKET & MURAR (SPLINE) PANEL -->
@@ -1759,7 +1635,7 @@
             <!-- Avancerade inställningar (Markdjup, Ljusstyrka, Tilt, Roll, Boost) -->
             <details style="border-top:1px solid rgba(255,255,255,0.1); padding-top:6px; margin-top:2px;">
                 <summary style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; cursor:pointer; padding:4px 0;">
-                    ⚙️ Fler inställningar (Höjd, Luta, Ljus)
+                    <span data-i18n="prop_more">⚙️ Fler inställningar (Höjd, Luta, Ljus)</span>
                 </summary>
                 <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
                     <!-- Markdjup (Y-Offset) -->
@@ -1825,28 +1701,6 @@
         #smart-green-action-panel::-webkit-scrollbar-thumb:hover { background: #475569; }
 
         /* Category tabs in Objekt (Props) */
-        .props-cat-tab {
-            background: #1e293b;
-            color: #94a3b8;
-            border: 1px solid #334155;
-            padding: 6px 2px;
-            font-size: 10.5px;
-            font-weight: bold;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            text-align: center;
-            white-space: nowrap;
-        }
-        .props-cat-tab:hover {
-            background: #334155;
-            color: #f8fafc;
-        }
-        .props-cat-tab.active {
-            background: #38bdf8;
-            color: #0f172a;
-            border-color: #38bdf8;
-        }
                 .flyout-btn.active .hm-mark { color: #0f172a !important; }
         .mtn-preset { flex:1; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:5px; padding:5px 2px; font-size:9px; font-weight:bold; cursor:pointer; }
     .mtn-preset:hover { border-color:#38bdf8; color:#fff; }
@@ -1955,19 +1809,9 @@
             </script>
         </div>
 
-        <!-- Inställningar för Test Putt -->
-        <div id="putt-settings-group" class="prop-panel" style="display:none; flex-direction:column; gap:5px;">
-            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">Green Speed (Stimp)</label>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-                <input type="range" id="stimp-slider" min="6" max="15" step="0.5" value="10" oninput="updateStimp(this.value)" style="width:140px; cursor:pointer;" title="Change Stimp">
-                <span id="stimp-val" style="color:#fff; font-weight:bold; font-size:12px; width:30px; text-align:right;">10.0</span>
-            </div>
-            <div style="color:#94a3b8; font-size:10px;">Higher stimp makes the ball roll faster and break more.</div>
-        </div>
-
         <!-- Hole Setup Panel -->
         <div id="hole-picker-group" class="prop-panel" style="display:none; flex-direction:column; gap:6px;">
-            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;">🎯 Range & Hole Setup</label>
+            <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="hp_header">🎯 Range och hål</span></label>
             <div style="display:flex; justify-content:space-between; align-items:center; background:#1e293b; border-radius:6px; padding:4px;">
                 <button onclick="changeHole(-1); updateSBHoleDisplay()" style="background:transparent; color:#94a3b8; border:none; font-weight:bold; cursor:pointer; padding:5px 10px;">&lt;</button>
                 <div id="hole-ui-num" style="color:#fff; font-weight:bold; font-size:11px;">Hole 1</div>
@@ -1980,11 +1824,11 @@
             </div>
             
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px; margin-top:5px;">
-                <button id="btn-set-tee-red" onclick="setHoleItem('TEE_RED')" class="hole-item-btn" style="background:#1e293b; color:#ef4444; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;">🔴 Red Tee</button>
-                <button id="btn-set-tee-yellow" onclick="setHoleItem('TEE_YELLOW')" class="hole-item-btn active" style="background:#facc15; color:#0f172a; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;">🟡 Yellow Tee</button>
-                <button id="btn-set-tee-white" onclick="setHoleItem('TEE_WHITE')" class="hole-item-btn" style="background:#1e293b; color:#fff; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;">⚪ White Tee</button>
-                <button id="btn-set-tee-black" onclick="setHoleItem('TEE_BLACK')" class="hole-item-btn" style="background:#1e293b; color:#94a3b8; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;">⚫ Black Tee</button>
-                <button id="btn-set-flag" onclick="setHoleItem('FLAG')" class="hole-item-btn" style="background:#1e293b; color:#94a3b8; border:1px solid #475569; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer; grid-column:1 / 2;">⛳ Flag</button>
+                <button id="btn-set-tee-red" onclick="setHoleItem('TEE_RED')" class="hole-item-btn" style="background:#1e293b; color:#ef4444; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="hp_red">🔴 Röd tee</span></button>
+                <button id="btn-set-tee-yellow" onclick="setHoleItem('TEE_YELLOW')" class="hole-item-btn active" style="background:#facc15; color:#0f172a; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="hp_yellow">🟡 Gul tee</span></button>
+                <button id="btn-set-tee-white" onclick="setHoleItem('TEE_WHITE')" class="hole-item-btn" style="background:#1e293b; color:#fff; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="hp_white">⚪ Vit tee</span></button>
+                <button id="btn-set-tee-black" onclick="setHoleItem('TEE_BLACK')" class="hole-item-btn" style="background:#1e293b; color:#94a3b8; border:none; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer;"><span data-i18n="hp_black">⚫ Svart tee</span></button>
+                <button id="btn-set-flag" onclick="setHoleItem('FLAG')" class="hole-item-btn" style="background:#1e293b; color:#94a3b8; border:1px solid #475569; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer; grid-column:1 / 2;"><span data-i18n="hp_flag">⛳ Flagga</span></button>
                 <button id="btn-set-range-tee" onclick="setHoleItem('TEE_RANGE')" class="hole-item-btn" style="background:#1e293b; color:#eab308; border:1px solid #eab308; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer; grid-column:2 / 3;">🎯 Range Tee</button>
                 <button id="btn-range-unit" onclick="toggleRangeUnit()" title="Avståndsenhet för hela spelet (skyltar, HUD, karta)" style="background:#1e293b; color:#eab308; border:1px solid #475569; padding:8px 4px; border-radius:6px; font-weight:bold; font-size:10px; cursor:pointer; grid-column:1 / -1; margin-top:5px;">📐 Yards</button>
             </div>
@@ -2063,7 +1907,7 @@
                 </div>
                 <input type="range" id="winddir-slider" min="0" max="359" value="0" step="1" oninput="updateWindDirPreview(this.value)" style="width:100%; cursor:pointer;">
                 <div style="display:flex; justify-content:space-between; color:#64748b; font-size:8px; margin-top:2px;">
-                    <span>N (0°)</span><span>Ö/E (90°)</span><span>S (180°)</span><span>V/W (270°)</span>
+                    <span>N (0°)</span><span data-i18n="env_wind_e">Ö (90°)</span><span>S (180°)</span><span data-i18n="env_wind_w">V (270°)</span>
                 </div>
             </div>
         </div>
@@ -3682,9 +3526,15 @@
 
     <!-- 📚 3D LIBRARY MODAL (HIDDEN / RETIRED IN FAVOR OF CURATED ADMIN ASSETS) -->
     <!-- Tool hint i botten -->
-    <div id="tool-hints">
-        Håll vänster: <b>Höj mark</b> | Håll höger: <b>Sänk mark</b>
-    </div>
+    <div id="tool-hints"></div>   <!-- written by setTool, in the language in use; not shown while empty -->
+    <script>
+        // the top bar's hole in the builder's language from the start, and when it is switched (the number itself: updateSBHoleDisplay, changeHoleTo).
+        // Not beside the element: arcade.css hides the dot that follows it on a phone (#topbar-hole-num + span)
+        (function () {
+            const el = document.getElementById('topbar-hole-num'), say = function () { el.textContent = el.textContent.replace(/^(HÅL|HOLE)/, builderSay('HÅL', 'HOLE')); };
+            say(); window.addEventListener('golf_lang_changed', say);
+        })();
+    </script>
     
     <!-- Spatial Grid Scale & Precision HUD (Contextual Guide for Builders - Shown when Grid is ON) -->
     <div id="grid-scale-legend" style="display:none; position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.94); border:1px solid #38bdf8; border-radius:12px; padding:10px 20px; font-family:'Inter',sans-serif; pointer-events:none; z-index:1000; box-shadow:0 8px 32px rgba(0,0,0,0.55), 0 0 15px rgba(56,189,248,0.15); backdrop-filter:blur(10px); flex-direction:column; align-items:center; gap:8px;">
@@ -5395,11 +5245,8 @@
     };
 
     window._activePropsCategory = 'TREES';
-    window.setPropsCategory = function(cat, el) {
+    window.setPropsCategory = function(cat) {
         window._activePropsCategory = cat;
-        document.querySelectorAll('.props-cat-tab').forEach(b => b.classList.remove('active'));
-        if (el) el.classList.add('active');
-        
         // Sync flyout buttons
         document.querySelectorAll('#flyout-objects-strip .flyout-btn').forEach(b => b.classList.remove('active'));
         let flyBtn = document.getElementById('flyout-obj-' + cat.toLowerCase());
@@ -5423,7 +5270,7 @@
             setTool('SPLINE');
         } else if (cat === 'BLOCKS') {
             // the building blocks catalogue, for everyone (it was the lower tab row's job); the free-hand block builder (BLOCK)
-            // is a button in that view (#props-block-builder-helper)
+            // is folded under the catalogue (#props-block-builder-helper)
             if (currentTool !== 'PROPS') setTool('PROPS');
             window.setPropsCategory('BLOCKS');
         } else if (cat === 'COLORIZE') {
@@ -5528,6 +5375,10 @@
         'Pelarträd (målat)': 'Columnar tree (painted)', 'Hängträd (målat)': 'Weeping tree (painted)', 'Ungt träd (målat)': 'Young tree (painted)',
         'Paraplyträd (målat)': 'Umbrella tree (painted)', 'Buske (målad)': 'Bush (painted)', 'Blommande buske (målad)': 'Flowering bush (painted)',
         'Låg buske, kant (målad)': 'Low bush, edge (painted)', 'Kaktus (målad)': 'Cactus (painted)', 'Tunnkaktusar (målade)': 'Barrel cacti (painted)',
+        'Azalea (målad)': 'Azalea (painted)', 'Azalea, vit (målad)': 'Azalea, white (painted)', 'Azalea, ljusrosa (målad)': 'Azalea, pale pink (painted)',
+        'Azalea, röd (målad)': 'Azalea, red (painted)', 'Körsbärsträd (målat)': 'Cherry tree (painted)', 'Blomsterkornell (målad)': 'Flowering dogwood (painted)',
+        'Japansk lönn (målad)': 'Japanese maple (painted)', 'Hög tall (målad)': 'Tall pine (painted)', 'Cypress (målad)': 'Cypress (painted)',
+        'Sten (målad)': 'Stone (painted)', 'Stenblock (målat)': 'Boulder (painted)', 'Stenhäll (målad)': 'Rock slab (painted)', 'Klippa (målad)': 'Cliff (painted)',
         'Vass (målad)': 'Reeds (painted)', 'Näckrosblad (målade)': 'Lily pads (painted)'
     };
     window.natureDisplayName = function(asset, key) {
@@ -9371,7 +9222,7 @@
         let t = (preferredType && hole.tees[preferredType]) ? hole.tees[preferredType] : (hole.tees.yellow || hole.tees.white || hole.tees.red || hole.tees.black || hole.tees.range);
         if (!t) {
             distEl.textContent = '---m';
-            distEl.title = 'Place Tee Box to calculate hole distance';
+            distEl.title = builderSay('Bygg en teebox för att få hålets längd', 'Build a tee box to get the length of the hole');
             return;
         }
         
@@ -9413,7 +9264,7 @@
     
     function createPersistentMeasure(p1, p2) {
         if (persistentMeasures.length >= 20) {
-            showBuildToast('⚠️ Max 20 lines! Clear some first.', '#ef4444');
+            showBuildToast(builderSay('⚠️ Högst 20 mätlinjer. Rensa några först.', '⚠️ 20 lines at most. Clear some first.'), '#ef4444');
             return;
         }
         let idx = persistentMeasures.length;
@@ -10597,7 +10448,7 @@
                 hole = courseHoles[otherIdx];
                 if (typeof window.changeHoleTo === 'function') window.changeHoleTo(targetHoleIdx);
             } else {
-                showBuildToast('ℹ️ Ingen Aim Point är utsatt på banan', '#94a3b8');
+                showBuildToast(builderSay('ℹ️ Ingen siktpunkt är utsatt på banan', 'ℹ️ There is no aim point on the course'), '#94a3b8');
                 return;
             }
         }
@@ -10610,7 +10461,7 @@
         hole.aimPoint = null;
         if (typeof window.autoAssignTeeColors === 'function') window.autoAssignTeeColors(hole); // ranking now uses the flag
         saveLevel();
-        showBuildToast('🗑️ Aim Point för Hål ' + (targetHoleIdx + 1) + ' är borttagen', '#4ade80');
+        showBuildToast(builderSay('🗑️ Siktpunkten för hål ' + (targetHoleIdx + 1) + ' är borttagen', '🗑️ The aim point of hole ' + (targetHoleIdx + 1) + ' is removed'), '#4ade80');
         if (typeof updateSBHoleDisplay === 'function') updateSBHoleDisplay();
         if (typeof window.updateTopbarHoleDistance === 'function') window.updateTopbarHoleDistance();
         if (window._smartBuilderType && typeof setSmartBuilderType === 'function') setSmartBuilderType(window._smartBuilderType);
@@ -10797,11 +10648,11 @@
         currentHoleIndex = targetIdx;
         let h = courseHoles[currentHoleIndex];
         let hNum = document.getElementById('hole-ui-num');
-        if(hNum) hNum.innerText = "Hole " + window.holeNumber(currentHoleIndex);
+        if(hNum) hNum.innerText = builderSay('Hål ', 'Hole ') + window.holeNumber(currentHoleIndex);
         let hPar = document.getElementById('hole-ui-par');
         if(hPar) hPar.innerText = "Par " + (h ? h.par : 4);
         let tbNum = document.getElementById('topbar-hole-num');
-        if(tbNum) tbNum.innerText = "Hole " + window.holeNumber(currentHoleIndex);
+        if(tbNum) tbNum.innerText = builderSay('HÅL ', 'HOLE ') + window.holeNumber(currentHoleIndex);
         let tbPar = document.getElementById('topbar-hole-par');
         if(tbPar) tbPar.innerText = "Par " + (h ? h.par : 4);
         if(typeof window.updateSBHoleDisplay === 'function') window.updateSBHoleDisplay();
@@ -10835,10 +10686,10 @@
             let hasAim = h.aimPoint;
             if(!hasTee || !hasFlag || !hasAim) {
                 let missing = [];
-                if(!hasAim) missing.push('Aim Point');
-                if(!hasTee) missing.push('Tee');
-                if(!hasFlag) missing.push('Green/Flag');
-                showBuildToast('⚠️ Finish Hole ' + (currentHoleIndex+1) + ' first! Missing: ' + missing.join(', '), '#ef4444');
+                if(!hasAim) missing.push(builderSay('siktpunkt', 'aim point'));
+                if(!hasTee) missing.push('tee');
+                if(!hasFlag) missing.push(builderSay('green med flagga', 'green with a flag'));
+                showBuildToast(builderSay('⚠️ Gör klart hål ', '⚠️ Finish hole ') + (currentHoleIndex+1) + builderSay(' först. Saknas: ', ' first. Missing: ') + missing.join(', '), '#ef4444');
                 return;
             }
         }
@@ -10941,7 +10792,7 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="arcade-save.js?v=36"></script>
+<script src="arcade-save.js?v=37"></script>
 <script src="builder-history.js?v=1"></script>
 <script src="builder-drafts.js?v=1"></script>
 <script src="builder-eraser.js?v=1"></script>
@@ -11189,7 +11040,7 @@
         }
 
         if(firstPlayableHole === -1) {
-            alert("Course has no playable holes! (Requires Tee and Flag)");
+            alert(builderSay('Banan har inget hål som går att spela. Ett hål behöver tee och flagga.', 'The course has no hole to play. A hole needs a tee and a flag.'));
             return;
         }
         
@@ -11305,7 +11156,7 @@
         let hole = courseHoles[index];
         let anyTee = hole ? (hole.tees.yellow || hole.tees.white || hole.tees.red || hole.tees.black) : null;
         if(!hole || !anyTee || !hole.flag) {
-            alert("Hole " + (index+1) + " is not fully built!");
+            alert(builderSay('Hål ' + (index+1) + ' är inte färdigbyggt.', 'Hole ' + (index+1) + ' is not finished.'));
             return;
         }
 
@@ -13854,7 +13705,7 @@
                 window._movingFlagMode = false;
                 window._movingFairwayMode = false;
                 window._movingBunkerMode = false;
-                let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                 showBuildToast(curLang === 'en' ? 'Action cancelled' : 'Handling avbruten', '#94a3b8');
                 return;
             }
@@ -14144,7 +13995,7 @@
                     resortTeesForAimPoint(hole);
                     
                     saveLevel();
-                    let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                    let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                     let aimToast = (curLang === 'en') ? ('🎯 Aim point set for Hole ' + (currentHoleIndex+1)) : ('🎯 Siktpunkt sparad för Hål ' + (currentHoleIndex+1));
                     showBuildToast(aimToast, '#4ade80');
                     if (typeof setSmartBuilderType === 'function') {
@@ -14188,7 +14039,7 @@
                             ch.aimPoint = null;
                             if (typeof window.autoAssignTeeColors === 'function') window.autoAssignTeeColors(ch);
                             saveLevel();
-                            showBuildToast('🗑️ Aim Point för Hål ' + (closestIdx + 1) + ' är borttagen', '#4ade80');
+                            showBuildToast(builderSay('🗑️ Siktpunkten för hål ' + (closestIdx + 1) + ' är borttagen', '🗑️ The aim point of hole ' + (closestIdx + 1) + ' is removed'), '#4ade80');
                             if (currentHoleIndex !== closestIdx) window.changeHoleTo(closestIdx);
                             if (typeof updateSBHoleDisplay === 'function') updateSBHoleDisplay();
                             if (window._smartBuilderType && typeof setSmartBuilderType === 'function') setSmartBuilderType(window._smartBuilderType);
@@ -14234,7 +14085,7 @@
                         hole.pins.hard = { ...hole.flag };
                         if (typeof window.autoAssignTeeColors === 'function') window.autoAssignTeeColors(hole); // ranking follows the flag
                         saveLevel();
-                        let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                        let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                         showBuildToast(curLang === 'en' ? '⛳ Flag repositioned!' : '⛳ Flagga flyttad!', '#4ade80');
                         // a steep pin replaces the message with a warning; the Green Studio row shows it too
                         if (typeof window.warnPinSlope === 'function') window.warnPinSlope(hole);
@@ -14285,7 +14136,7 @@
                         return;
                     }
                     if(curHole && curHole.greenData && curHole.greenData.points && curHole.greenData.points.length >= 3) {
-                        let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                        let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                         showBuildToast(curLang === 'en' ? 'ℹ️ Green is active. Drag golf balls, or click [✏️ Redraw green] in panel!' : 'ℹ️ Green är aktiv. Dra golfbollarna, eller klicka på [✏️ Rita om green] i panelen!', '#4ade80');
                         return;
                     } else if(curHole && curHole.greenData && (!curHole.greenData.points || curHole.greenData.points.length < 3)) {
@@ -14302,7 +14153,7 @@
                     }
                     let hasActiveFw = curHole && (curHole.activeFairwayIndex !== null && curHole.activeFairwayIndex !== undefined) && curHole.fairways && curHole.fairways[curHole.activeFairwayIndex];
                     if (hasActiveFw && curHole.fairways[curHole.activeFairwayIndex].points && curHole.fairways[curHole.activeFairwayIndex].points.length >= 3) {
-                        let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                        let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                         showBuildToast(curLang === 'en' ? 'ℹ️ Fairway is active. Drag golf balls, or click [+ New Fairway] to add another!' : 'ℹ️ Fairway är aktiv. Dra golfbollarna, eller klicka på [➕ Ny Fairway] för att rita en till!', '#79b84f');
                         return;
                     }
@@ -14317,7 +14168,7 @@
                     }
                     let hasActiveBk = curHole && (curHole.activeBunkerIndex !== null && curHole.activeBunkerIndex !== undefined) && curHole.bunkers && curHole.bunkers[curHole.activeBunkerIndex];
                     if (hasActiveBk && curHole.bunkers[curHole.activeBunkerIndex].points && curHole.bunkers[curHole.activeBunkerIndex].points.length >= 3) {
-                        let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                        let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                         showBuildToast(curLang === 'en' ? 'ℹ️ Bunker is active. Drag golf balls, or click [+ New Bunker] to add another!' : 'ℹ️ Bunker är aktiv. Dra golfbollarna, eller klicka på [➕ Ny Bunker] för att rita en till!', '#fbbf24');
                         return;
                     }
@@ -14332,7 +14183,7 @@
                     }
                     let hasActiveTb = curHole && (curHole.activeTeeBoxIndex !== null && curHole.activeTeeBoxIndex !== undefined) && curHole.teeBoxes && curHole.teeBoxes[curHole.activeTeeBoxIndex];
                     if (hasActiveTb && curHole.teeBoxes[curHole.activeTeeBoxIndex].points && curHole.teeBoxes[curHole.activeTeeBoxIndex].points.length >= 3) {
-                        let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                        let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                         showBuildToast(curLang === 'en' ? 'ℹ️ Tee box is active. Drag golf balls, or click [+ New Tee Box] to add another!' : 'ℹ️ Tee box är aktiv. Dra golfbollarna, eller klicka på [➕ Ny Tee Box] för att rita en till!', '#38bdf8');
                         return;
                     }
@@ -14407,9 +14258,7 @@
                 window.undoSmartGreenPoint();   // as the button "Ångra punkt"
             }
             controls.enabled = false;
-        } else if(currentTool === 'TEST_PUTT') {
-            // Legacy handler — no longer reachable from UI
-        } else if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || currentTool === 'RAMP') {
+        } else if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && window._propsToolMode === 'FLOWERS') || currentTool === 'RAMP') {
             if (e.button !== 0 && e.button !== 2) return; // SF-08: Only Left & Right buttons mutate terrain
             // Platta till: Alt-click takes the height under the cursor as the level to flatten to, without a stroke
             if (currentTool === 'FLATTEN' && e.altKey && e.button === 0 && lastHitPoint) {
@@ -14579,7 +14428,7 @@
         window.rampSnapshotHeights = null;
         window.rampStartPt = null;
         
-        if (wasBankStroke || currentTool === 'COLORIZE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS'))) {
+        if (wasBankStroke || currentTool === 'COLORIZE' || (currentTool === 'PROPS' && window._propsToolMode === 'FLOWERS')) {
             if (options.save) debounceSaveCourse(1500);
         } else if (currentTool === 'PAINT') {
             if (typeof pCtx !== 'undefined') window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
@@ -14882,7 +14731,7 @@
             if (!validHole) {
                 // Show inline toast instead of alert
                 let toast = document.createElement('div');
-                toast.innerHTML = '⚠️ Add at least <b>1 hole</b> with <b>Tee</b> and <b>Flag</b> (or a <b>Range Tee</b>) to test!';
+                toast.innerHTML = builderSay('⚠️ Bygg minst <b>ett hål</b> med <b>tee</b> och <b>flagga</b> (eller en <b>Range Tee</b>) för att testa', '⚠️ Build at least <b>one hole</b> with a <b>tee</b> and a <b>flag</b> (or a <b>Range Tee</b>) to test');
                 toast.style.cssText = 'position:fixed;top:80px;left:50%;transform:translateX(-50%);background:#ef4444;color:#fff;padding:14px 28px;border-radius:12px;font-weight:bold;font-size:16px;z-index:9999;box-shadow:0 4px 20px rgba(0,0,0,0.4);animation:fadeInUp 0.3s ease;';
                 document.body.appendChild(toast);
                 setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.5s'; }, 2500);
@@ -15142,7 +14991,7 @@
             if (activeClass) el.classList.add(activeClass);
         }
 
-        let tools = ['inspect', 'sculpt', 'smooth', 'flatten', 'ramp', 'noise', 'water', 'spline', 'paint', 'smartbuilder', 'testputt', 'ridge', 'props', 'block', 'hole', 'measure', 'eraser', 'colorize', 'mtn', 'poly', 'env'];
+        let tools = ['inspect', 'sculpt', 'smooth', 'flatten', 'ramp', 'noise', 'water', 'spline', 'paint', 'smartbuilder', 'ridge', 'props', 'block', 'hole', 'measure', 'eraser', 'colorize', 'mtn', 'poly', 'env'];
         
         tools.forEach(t => {
             let btn = document.getElementById('tool-' + t);
@@ -15154,7 +15003,6 @@
         if (activeBtn) {
             if (toolName === 'SMART_BUILDER' || toolName === 'HOLE') setToolBtnState(activeBtn, 'active-green');
             else if (toolName === 'MEASURE') setToolBtnState(activeBtn, 'active-yellow');
-            else if (toolName === 'TEST_PUTT') setToolBtnState(activeBtn, 'active');
             else if (toolName === 'ERASER') setToolBtnState(activeBtn, 'active-red');
             else if (toolName === 'MTN') setToolBtnState(activeBtn, 'active-yellow');
             else setToolBtnState(activeBtn, 'active');
@@ -15190,7 +15038,7 @@
 
             // Highlight sub-button in flyout
             document.querySelectorAll('#flyout-sculpt-strip .flyout-btn').forEach(b => b.classList.remove('active'));
-            let subBtn = document.getElementById('flyout-sculpt-' + toolName.toLowerCase());
+            let subBtn = document.getElementById('flyout-sculpt-' + (toolName === 'RIDGE' ? 'ramp' : toolName.toLowerCase()));   // Terrass is chosen in Ramp's panel
             if (subBtn) subBtn.classList.add('active');
         } else if (OBJECTS_FAMILY.includes(toolName)) {
             setToolBtnState(objectsGroupBtn, 'active');
@@ -15254,10 +15102,12 @@
         if (toolName === 'PAINT' && typeof initPaintToolPanel === 'function') initPaintToolPanel();
         safeSetDisplay('smart-green-action-panel', (toolName === 'SMART_BUILDER') ? 'flex' : 'none');
         
-        safeSetDisplay('putt-settings-group', (toolName === 'TEST_PUTT') ? 'flex' : 'none');
-        safeSetDisplay('sculpt-settings-group', (toolName === 'SCULPT' || toolName === 'SMOOTH' || toolName === 'FLATTEN' || (toolName === 'PAINT' && window._paintToolMode !== 'POLYGON') || toolName === 'WATER' || toolName === 'RIDGE' || toolName === 'NOISE' || (toolName === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || toolName === 'RAMP' || toolName === 'COLORIZE') ? 'flex' : 'none');
+        safeSetDisplay('sculpt-settings-group', (toolName === 'SCULPT' || toolName === 'SMOOTH' || toolName === 'FLATTEN' || (toolName === 'PAINT' && window._paintToolMode !== 'POLYGON') || toolName === 'WATER' || toolName === 'RIDGE' || toolName === 'NOISE' || (toolName === 'PROPS' && window._propsToolMode === 'FLOWERS') || toolName === 'RAMP' || toolName === 'COLORIZE') ? 'flex' : 'none');
         
         safeSetDisplay('ramp-settings', (toolName === 'RAMP') ? 'flex' : 'none');
+        safeSetDisplay('slope-kind-group', (toolName === 'RAMP' || toolName === 'RIDGE') ? 'grid' : 'none');
+        window.segPress(document.getElementById('slope-kind-ramp'), toolName === 'RAMP');
+        window.segPress(document.getElementById('slope-kind-ridge'), toolName === 'RIDGE');
         safeSetDisplay('noise-pattern-group', (toolName === 'NOISE') ? 'flex' : 'none');
         safeSetDisplay('water-settings-group', (toolName === 'WATER') ? 'flex' : 'none');
         if (bankActive()) safeSetDisplay('sculpt-settings-group', 'none');
@@ -15410,8 +15260,6 @@
             updateMeasureHudCount();
         }
         if(toolName !== 'SPLINE' && !(toolName === 'MTN' && window._mtnToolMode === 'SPLINE')) {
-            let pnl = document.getElementById('spline-action-panel');
-            if(pnl) pnl.style.display = 'none';
             if(typeof window.clearSpline === 'function') window.clearSpline();
         }
         if(toolName !== 'SMART_BUILDER') {
@@ -15445,17 +15293,6 @@
         }
     }
 
-    // Anropas när Stimp-reglaget i TEST_PUTT ändras
-    function updateStimp(val) {
-        document.getElementById('stimp-val').innerText = parseFloat(val).toFixed(1);
-        window.GREEN_STIMP = parseFloat(val);
-        if(typeof window.greenBeads !== 'undefined') {
-            if(typeof greenBeadsGroup !== 'undefined') {
-                window.greenBeads.forEach(b => greenBeadsGroup.remove(b));
-            }
-            window.greenBeads = [];
-        }
-    }
 
     window.setPaletteColor = function(type, btnEl) {
         let hexStr = window.CURRENT_BIOME_CONFIG[type + 'Color'] || '#ffffff';
@@ -15964,7 +15801,7 @@
                     poolsToRebuild.forEach(type => rebuildInstancePool(type));
                 }
                 
-                if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && (window._propsToolMode === 'BRUSH' || window._propsToolMode === 'FLOWERS')) || currentTool === 'RAMP' || currentTool === 'SPLINE' || currentTool === 'COLORIZE') {
+                if(currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || (currentTool === 'PAINT' && window._paintToolMode !== 'POLYGON') || currentTool === 'WATER' || currentTool === 'RIDGE' || currentTool === 'NOISE' || (currentTool === 'PROPS' && window._propsToolMode === 'FLOWERS') || currentTool === 'RAMP' || currentTool === 'SPLINE' || currentTool === 'COLORIZE') {
                     sculptBrushCursor.visible = true;
                     sculptBrushCursor.position.copy(intersects[0].point);
                     sculptBrushCursor.position.y += 0.5;
@@ -15987,7 +15824,7 @@
                         let slopePct = dist2D > 0.5 ? ((elev / dist2D) * 100).toFixed(1) : '0.0';
                         
                         let hudText = document.getElementById('measure-hud-text');
-                        if (hudText) hudText.textContent = 'Distance: ' + dist2D.toFixed(1) + 'm | Elev: ' + (elev >= 0 ? '+' : '') + elev.toFixed(1) + 'm | Slope: ' + slopePct + '%';
+                        if (hudText) hudText.textContent = builderSay('Avstånd: ', 'Distance: ') + dist2D.toFixed(1) + builderSay(' m | Höjd: ', ' m | Height: ') + (elev >= 0 ? '+' : '') + elev.toFixed(1) + builderSay(' m | Lutning: ', ' m | Slope: ') + slopePct + ' %';
                         
                         // Update active measure preview — straight line
                         let mPos = activeMeasureLines.geometry.attributes.position.array;
@@ -16038,13 +15875,13 @@
             let surfType = surf ? surf.type : 'UNKNOWN';
             
             if (currentHoleAction === 'TEE_RANGE' && (surfType === 'WATER' || surfType === 'OB')) {
-                showBuildToast('🎯 The Range Tee cannot stand in water or out of bounds', '#ef4444');
+                showBuildToast(builderSay('🎯 Range Tee kan inte stå i vatten eller out of bounds', '🎯 The Range Tee cannot stand in water or out of bounds'), '#ef4444');
                 return;
             }
             if (currentHoleAction.startsWith('TEE_')) {
                 // Tees can only be placed on TEE surface (the Range Tee brings its own hitting mat: any dry ground)
                 if (surfType !== 'TEE' && currentHoleAction !== 'TEE_RANGE') {
-                    showBuildToast('⛳ Tee markers can only be placed on TEE BOX surface!', '#ef4444');
+                    showBuildToast(builderSay('⛳ Teemarkeringar kan bara stå på en teebox', '⛳ Tee markers can only stand on a tee box'), '#ef4444');
                     return;
                 }
                 let teeType = currentHoleAction.replace('TEE_', '').toLowerCase();
@@ -16069,8 +15906,8 @@
                     let dx = lastHitPoint.x - hole.flag.x;
                     let dz = lastHitPoint.z - hole.flag.z;
                     let dist = Math.sqrt(dx*dx + dz*dz);
-                    let teeLabel = teeType.toUpperCase();
-                    showBuildToast('⛳ ' + teeLabel + ' TEE → ' + Math.round(dist) + 'm to flag', '#38bdf8');
+                    let teeLabel = builderSay({ red: 'Röd', yellow: 'Gul', white: 'Vit', black: 'Svart' }[teeType] || teeType, teeType.charAt(0).toUpperCase() + teeType.slice(1));
+                    showBuildToast('⛳ ' + teeLabel + ' tee: ' + Math.round(dist) + builderSay(' m till flaggan', ' m to the flag'), '#38bdf8');
                 }
                 
                 if (typeof window.updateTopbarHoleDistance === 'function') window.updateTopbarHoleDistance();
@@ -16733,8 +16570,6 @@
             let info = document.getElementById('mtn-hill-info'); if (info) { info.textContent = ''; info.style.color = '#facc15'; }
         }
 
-        let pnl = document.getElementById('spline-action-panel');
-        if(pnl) pnl.style.display = (splinePoints.length >= 2 && !isMtnSpline) ? 'block' : 'none';
         renderer.render(scene, camera); // Force draw
     }
 
@@ -17189,38 +17024,7 @@
                     updatePos = true;
                 }
 
-                if (currentTool === 'PROPS' && window._propsToolMode === 'BRUSH') {
-                    if (!window.lastForestDropTime) window.lastForestDropTime = 0;
-                    let now = performance.now();
-                    let dropRate = 80; 
-                    if (now - window.lastForestDropTime > dropRate) {
-                        window.lastForestDropTime = now;
-                        let angle = Math.random() * Math.PI * 2;
-                        let rad = Math.random() * radius * 0.8;
-                        let randX = p2.x + Math.cos(angle) * rad;
-                        let randZ = p2.z + Math.sin(angle) * rad;
-                        
-                        // QoL-8: Respect biomes - skip green/fairway/bunker/tee areas
-                        let skipBiome = false;
-                        if (window.forestRespectBiomes && window.treesKeptOff(randX, randZ)) skipBiome = true;
-                        
-                        if (!skipBiome) {
-                            let params = window.getPlacementParams(window.currentNatureType);
-                            if (params && params.type) {
-                                createTree(params.type, randX, randZ, params.scale, params.rot, '#ffffff', '#ffffff', params.yOffset, params.brightness, true, params.tilt, params.roll);
-                                if (!window._brushPlacedTypes) window._brushPlacedTypes = new Set();
-                                window._brushPlacedTypes.add(params.type);
-                                strokeHasModified = true;   // the state from before the stroke becomes its undo step (finalizeSculptStroke)
-                            } else {
-                                if (window.showBuildToast && !window._warnedBrushProps) {
-                                    window.showBuildToast('⚠️ Select an asset first!', '#f59e0b');
-                                    window._warnedBrushProps = true;
-                                    setTimeout(() => window._warnedBrushProps = false, 2000);
-                                }
-                            }
-                        }
-                    }
-                } else if (currentTool === 'FLATTEN') {
+                if (currentTool === 'FLATTEN') {
                     // SF-02 & SF-14: Locked anchor height with dtScale and strength control
                     let targetY = (window.sculptAnchorY !== null && window.sculptAnchorY !== undefined) ? window.sculptAnchorY : p2.y;
                     let strVal = toolStrength * 10; // baseline 2x = 0.02 * 10 = 0.2
@@ -19353,29 +19157,6 @@ window.triggerExplosion = function(x, y, z) {
     animate();
 </script>
 
-<div id="spline-action-panel" style="display:none; position:absolute; bottom:70px; right:20px; background:rgba(15,23,42,0.95); backdrop-filter:blur(12px); border:2px solid #38bdf8; border-radius:14px; padding:16px 20px; z-index:500; box-shadow:0 12px 30px rgba(0,0,0,0.6); text-align:center; width:300px;">
-    <h3 style="margin:0 0 4px 0; color:#fff; font-size:14px; font-weight:800; text-transform:uppercase; letter-spacing:1px;">🚧 Fences & Walls</h3>
-    <div style="color:#94a3b8; font-size:11px; margin-bottom:12px;">Select type to build along drawn spline line</div>
-    
-    <!-- Option buttons 2x2 grid -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-        <button onclick="executeSplinePath('WOOD_FENCE')" style="background:linear-gradient(135deg, #8b5a2b, #673e19); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🚧 Wood Fence</button>
-        <button onclick="executeSplinePath('STONE_WALL')" style="background:linear-gradient(135deg, #64748b, #475569); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🧱 Stone Wall</button>
-        <button onclick="executeSplinePath('OB_STAKES')" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">⛳ O.B. Stakes</button>
-        <button onclick="executeSplinePath('HEDGE')" style="background:linear-gradient(135deg, #16a34a, #15803d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌿 Leaf Hedge</button>
-        <button onclick="executeSplinePath('WHITE_FENCE')" style="background:linear-gradient(135deg, #e7e5df, #c9c6bd); color:#1f2937; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🤍 <span data-i18n="spline_white_fence">White fence</span></button>
-        <button onclick="executeSplinePath('STONE_BRIDGE')" style="background:linear-gradient(135deg, #9a9384, #6f695d); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🌉 <span data-i18n="spline_stone_bridge">Stone bridge</span></button>
-    </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-        <button onclick="executeSplinePath('ROAD_ASPHALT')" style="background:linear-gradient(135deg, #6b6862, #4b4844); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛣️ <span data-i18n="spline_road">Road</span></button>
-        <button onclick="executeSplinePath('ROAD_CART')" style="background:linear-gradient(135deg, #8a8a86, #64645f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🛺 <span data-i18n="spline_cart">Cart path</span></button>
-        <button onclick="executeSplinePath('ROAD_GRAVEL')" style="background:linear-gradient(135deg, #b8a77f, #8f7f5b); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🪨 <span data-i18n="spline_gravel">Gravel track</span></button>
-        <button onclick="executeSplinePath('ROAD_FOOT')" style="background:linear-gradient(135deg, #9c8462, #75603f); color:#fff; font-weight:bold; padding:12px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); cursor:pointer; font-size:12px;">🥾 <span data-i18n="spline_foot">Footpath</span></button>
-    </div>
-    
-    <!-- Clear Row -->
-    <button onclick="clearSpline()" style="width:100%; background:rgba(239,68,68,0.15); color:#f87171; font-weight:bold; padding:10px; border-radius:8px; border:1px solid rgba(239,68,68,0.3); cursor:pointer; font-size:12px;">❌ Clear Spline</button>
-</div>
     
 </div>
     <script>
@@ -19471,24 +19252,6 @@ window.triggerExplosion = function(x, y, z) {
         window._raisedTeeActive = false;
 
 
-        window._raisedGreenActive = false;
-
-        function toggleRaisedGreen() {
-            window._raisedGreenActive = !window._raisedGreenActive;
-            var sec = document.getElementById('sg-raised-section');
-            var btn = document.getElementById('sg-raised-toggle');
-            if (window._raisedGreenActive) {
-                sec.style.display = 'block';
-                btn.textContent = '\u25BC Raised Green';
-                btn.style.background = '#1e3a5f'; btn.style.color = '#60a5fa';
-                updateTiltGate();
-            } else {
-                sec.style.display = 'none';
-                btn.textContent = '\u25B6 Raised Green (optional)';
-                btn.style.background = '#334155'; btn.style.color = '#94a3b8';
-            }
-        }
-
         function updateTiltGate() {
             var hole = window.courseHoles && window.courseHoles[window.currentHoleIndex];
             var hasAim = hole && hole.aimPoint;
@@ -19539,7 +19302,7 @@ window.triggerExplosion = function(x, y, z) {
             // points drawn so far stay (they are built once the aim point is set); a draft from another tool is cleared there
             if (typeof setSmartBuilderType === 'function') setSmartBuilderType('AIM');
             else window._smartBuilderType = 'AIM';
-            let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+            let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
             // the tee box needs a direction: with no flag or fairway yet, the aim point is where it faces (the toast that sent the
             // builder here is replaced by this one, so it says why)
             let touch = !!(window.isTouchDevice && window.isTouchDevice());
@@ -19557,7 +19320,7 @@ window.triggerExplosion = function(x, y, z) {
             let aimBtnTxt = document.getElementById('sb-btn-set-aim-txt');
             let aimDelBtn = document.getElementById('sb-aim-clear-btn');
             let card = document.getElementById('sb-tee-aim-card');
-            let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+            let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
 
             let hasAim = hole && hole.aimPoint;
             if (aimBadge) {
@@ -19711,7 +19474,7 @@ window.triggerExplosion = function(x, y, z) {
             if (iconEl) iconEl.textContent = cfg.icon;
             if (titleEl) {
                 titleEl.setAttribute('data-i18n', cfg.titleKey);
-                let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                 if (window.i18n && window.i18n[curLang] && window.i18n[curLang][cfg.titleKey]) {
                     titleEl.textContent = window.i18n[curLang][cfg.titleKey];
                 } else if (typeof window.t === 'function' && window.t(cfg.titleKey) !== cfg.titleKey) {
@@ -19744,7 +19507,7 @@ window.triggerExplosion = function(x, y, z) {
                     buildBtn.style.display = '';
                     let curHole = (window.courseHoles && window.courseHoles[window.currentHoleIndex]);
                     let hasAim = curHole && curHole.aimPoint;
-                    let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                    let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                     if(!hasAim) {
                         buildBtn.textContent = (curLang === 'en') ? '⚠️ Set Aim Point First' : '⚠️ Sätt ut siktpunkt först';
                         buildBtn.style.background = 'linear-gradient(135deg, #64748b, #475569)';
@@ -19758,7 +19521,7 @@ window.triggerExplosion = function(x, y, z) {
                     }
                 } else {
                     buildBtn.style.display = '';
-                    let curLang = (typeof getLang === 'function') ? getLang() : (window.currentLang || 'sv');
+                    let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                     if (window.i18n && window.i18n[curLang] && window.i18n[curLang][cfg.btnKey]) {
                         buildBtn.textContent = window.i18n[curLang][cfg.btnKey];
                     } else {
@@ -20133,7 +19896,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=96"></script>
+<script src="smart-builder.js?v=97"></script>
 <script src="arcade-roads.js?v=1"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->

@@ -347,7 +347,7 @@ function resortTeesForAimPoint(hole) {
             let dz = hole.tees[k].z - ap.z;
             return colorEmoji[k] + ' ' + Math.round(Math.sqrt(dx*dx + dz*dz)) + 'm';
         }).join('  ');
-        window.showBuildToast('🔄 Tees sorted: ' + distText, '#a855f7');
+        window.showBuildToast(builderSay('🔄 Teerna är sorterade: ', '🔄 Tees sorted: ') + distText, '#a855f7');
     }
 }
 
@@ -399,7 +399,7 @@ function autoSortTees(hole) {
     if (alreadyCorrect) {
         // Show distances anyway
         let distText = placedTees.map((t, i) => colorEmoji[existingColors[i]] + ' ' + Math.round(t.dist) + 'm').join('  ');
-        window.showBuildToast('✅ Tees OK: ' + distText, '#22c55e');
+        window.showBuildToast(builderSay('✅ Teerna står rätt: ', '✅ Tees OK: ') + distText, '#22c55e');
         return;
     }
     
@@ -429,7 +429,7 @@ function autoSortTees(hole) {
     
     // Show result
     let distText = placedTees.map((t, i) => colorEmoji[assignedColors[i]] + ' ' + Math.round(t.dist) + 'm').join('  ');
-    window.showBuildToast('🔄 Tees auto-sorted! ' + distText, '#a855f7');
+    window.showBuildToast(builderSay('🔄 Teerna är sorterade: ', '🔄 Tees sorted: ') + distText, '#a855f7');
 }
 
 // === SMART GREEN SPLINE PREVIEW (separate from regular SPLINE) ===
@@ -4561,10 +4561,12 @@ window.executeSplinePath = function(pathType) {
     window.courseHoles[window.currentHoleIndex].envObjects.push(rObj);
     
     if (isRoad) window.Roads.changed();
-    let labels = { 'WOOD_FENCE': 'Wood Fence', 'STONE_WALL': 'Stone Wall', 'OB_STAKES': 'O.B. Stakes', 'HEDGE': 'Leaf Hedge', 'WHITE_FENCE': 'White fence', 'STONE_BRIDGE': 'Stone bridge',
-        'ROAD_ASPHALT': 'Road', 'ROAD_CART': 'Cart path', 'ROAD_GRAVEL': 'Gravel track', 'ROAD_FOOT': 'Footpath' };
-    let name = labels[pathType] || 'Fence/Wall';
-    if(typeof window.showBuildToast === 'function') window.showBuildToast('🚧 ' + name + ' placed!', '#38bdf8');
+    // the same names as on the panel's buttons
+    let labels = { WOOD_FENCE: ['Trästaket', 'Wood fence'], STONE_WALL: ['Stenmur', 'Stone wall'], OB_STAKES: ['OB-pinnar', 'O.B. stakes'], HEDGE: ['Häck', 'Hedge'],
+        WHITE_FENCE: ['Vitt staket', 'White fence'], STONE_BRIDGE: ['Stenbro', 'Stone bridge'], ROAD_ASPHALT: ['Väg', 'Road'], ROAD_CART: ['Bangång', 'Cart path'],
+        ROAD_GRAVEL: ['Grusväg', 'Gravel track'], ROAD_FOOT: ['Gångstig', 'Footpath'] };
+    let name = labels[pathType] || ['Staket', 'Fence'];
+    if(typeof window.showBuildToast === 'function') window.showBuildToast(builderSay('🚧 Byggt: ' + name[0], '🚧 Built: ' + name[1]), '#38bdf8');
     
     window.clearSpline();
 };
@@ -5722,9 +5724,9 @@ window.executeSplineSmartGreen = function() {
                 if(!ht || !h.flag || !h.aimPoint) { nextIdx = i; break; }
             }
             if(nextIdx >= 0) {
-                window.showBuildToast('✅ Hål ' + (window.currentHoleIndex+1) + ' är klart! Klicka [>] för att bygga Hål ' + (nextIdx+1), '#4ade80');
+                window.showBuildToast(builderSay('✅ Hål ' + (window.currentHoleIndex+1) + ' är klart! Klicka [>] för att bygga hål ' + (nextIdx+1), '✅ Hole ' + (window.currentHoleIndex+1) + ' is finished! Click [>] to build hole ' + (nextIdx+1)), '#4ade80');
             } else {
-                window.showBuildToast('🏆 Alla hål är färdigbyggda!', '#fbbf24');
+                window.showBuildToast(builderSay('🏆 Alla hål är färdigbyggda!', '🏆 Every hole is finished!'), '#fbbf24');
             }
         }
         updateSBHoleDisplay();
@@ -5820,8 +5822,8 @@ window.executeSplineSmartGreen = function() {
         if (window._terrainShells) window._terrainShells.refresh();
 
         // Show feedback toast
-        let nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:'Deep Rough', links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:'Water', ob:'OB', custom:'Custom'};
-        if (window.showBuildToast) window.showBuildToast('🎨 Painted ' + (nameMap[surface] || surface), '#a78bfa');
+        let nameMap = {foregreen:'Foregreen', fairway:'Fairway', semi:'Semi-rough', rough:'Rough', fescue:builderSay('Tjockruff', 'Deep rough'), links:'Fescue', green:'Green', bunker:'Sand', waste:'Waste', water:builderSay('Vatten', 'Water'), ob:'OB', custom:builderSay('Egen färg', 'Own colour')};
+        if (window.showBuildToast) window.showBuildToast(builderSay('🎨 Målat: ', '🎨 Painted: ') + (nameMap[surface] || surface), '#a78bfa');
 
         // Clear spline
         clearSmartGreen();

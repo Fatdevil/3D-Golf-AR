@@ -51,7 +51,7 @@ check('en platta med färre hål fylls ut till tre, en med fler kapas, trasiga d
 const arcade = read('arcade.html'), builder = read('smart-builder.js'), load = read('arcade-load.js');
 check('arcade.html har holeNumber() som lägger till plattans förskjutning', /window\.holeNumber\s*=\s*function\s*\(index\)\s*\{\s*return \(window\._holeNumberOffset \|\| 0\) \+ index \+ 1;/.test(arcade));
 check('förskjutningen sätts när samlingen laddas (plattnummer × hål per platta)', /_holeNumberOffset\s*=\s*plateIndex\s*\*\s*\(parseInt\(colRes\.plate_holes, 10\) === 1 \? 1 : MAX_HOLES\)/.test(load));
-check('rubriken, toppraden och flygningens stora hålnummer använder holeNumber()', /innerText = "Hole " \+ window\.holeNumber\(currentHoleIndex\)/.test(arcade) && /flyover-hole-big'\)\.innerText = window\.holeNumber\(playingHoleIndex\)/.test(arcade));
+check('rubriken, toppraden och flygningens stora hålnummer använder holeNumber()', /hNum\.innerText = builderSay\('Hål ', 'Hole '\) \+ window\.holeNumber\(currentHoleIndex\)/.test(arcade) && /tbNum\.innerText = builderSay\('HÅL ', 'HOLE '\) \+ window\.holeNumber\(currentHoleIndex\)/.test(arcade) && /flyover-hole-big'\)\.innerText = window\.holeNumber\(playingHoleIndex\)/.test(arcade));
 check('byggarens sidopanel och topprad använder holeNumber() också', (builder.match(/window\.holeNumber \? window\.holeNumber\(window\.currentHoleIndex\)/g) || []).length === 3);
 check('samlingens slagliste och "hål spelade" räknar med MAX_HOLES, inte ett hårdkodat 3', !/pIdx\s*\*\s*3|plateIndex\s*\*\s*3|i<3 && \(offset/.test(arcade));
 

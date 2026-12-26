@@ -4,7 +4,8 @@
 //      alone and gives new trees that size, also after a reload
 //   2. Sänk stays with Forma and never drains the water; water has its own Fyll igen; a pond on a hill lies on the hill; the flag stays on
 //      the green; the square brush plants, colours and ramps a square; a click on one tree colours that one
-//   npm run smoke:tools        TOOLS_PART=1|2 runs one part (CI runs them side by side)
+//   3. Terrass is chosen in Ramp's panel, the free-hand blocks are folded under the catalogue, and no tool shows text in the other language
+//   npm run smoke:tools        TOOLS_PART=1|2|3 runs one part (CI runs them side by side)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -282,9 +283,70 @@ async function shapes(browser, base, errors) {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------- 3. fewer buttons, one language
+async function tidy(browser, base, errors) {
+  const page = await openCourse(browser, base, errors);
+  const seen = "window.V = function (id) { const e = document.getElementById(id); return !!e && e.getBoundingClientRect().height > 0; }";
+  await page.evaluate(seen);
+  const k = await page.evaluate(async function () {
+    const o = {}, on = function (id) { const b = document.getElementById(id); return b.classList.contains('is-active') && b.getAttribute('aria-pressed') === 'true'; };
+    const brush = function (m) { document.getElementById('brush-slider').value = Math.log(m / 2) / Math.log(125) * 100; updateBrushSize(); };
+    setTool('SCULPT'); o.forma = V('slope-kind-group');
+    o.buttons = Array.from(document.querySelectorAll('#flyout-sculpt-strip .flyout-btn')).map(function (b) { return b.textContent.trim(); }).join();
+    document.getElementById('flyout-sculpt-ramp').click(); o.ramp = [currentTool, V('slope-kind-group'), on('slope-kind-ramp'), V('ramp-settings')];
+    await T.press('#slope-kind-ridge'); o.ridge = [currentTool, on('slope-kind-ridge'), on('slope-kind-ramp'), V('ramp-settings'), V('sculpt-strength-container'), document.getElementById('flyout-sculpt-ramp').classList.contains('active')];
+    brush(12); await T.hold(0, 0, 25); const g = []; for (let a = 0; a < 16; a++) g.push(getTerrainHeight(Math.cos(a / 8 * Math.PI) * 6, Math.sin(a / 8 * Math.PI) * 6)); o.step = [Math.max.apply(null, g), Math.min.apply(null, g)];
+    await T.press('#slope-kind-ramp'); o.back = currentTool;
+    setTool('PROPS'); selectObjectCategory('TREES'); o.trees = V('props-block-builder-helper');
+    o.modes = Array.from(document.querySelectorAll('#nature-picker-group [id^="props-mode-"]')).map(function (b) { return b.id.slice(11); }).join();
+    document.getElementById('flyout-obj-blocks').click(); const d = document.getElementById('props-block-builder-helper'), go = d.querySelector('button');
+    o.blocks = [V(d.id), d.open, go.checkVisibility({ contentVisibilityAuto: true, checkVisibilityCSS: true }), d.compareDocumentPosition(document.getElementById('nature-assets-grid')) === 2];
+    d.querySelector('summary').click(); o.unfolded = go.checkVisibility(); go.click(); o.tool = currentTool;
+    const n = targets.length; createTargetAbsolute(0, 2, 40, 0xff0000); o.built = targets.length - n;
+    setTool('SPLINE'); T.line([[-15, 60], [15, 60]]); executeSplinePath('HEDGE'); o.toast = T.toast();
+    return o;
+  });
+  check('3. Forma has one button for Ramp and Terrass', !k.forma && k.buttons.split(',').length === 6 && !/Terrass/.test(k.buttons) && k.ramp.join() === 'RAMP,true,true,true', [k.buttons, k.ramp]);
+  check('3. ... and its panel changes between them; Terrass raises one side and lowers the other', k.ridge.join() === 'RIDGE,true,false,false,true,true' && k.step[0] > 0.1 && k.step[1] < -0.1 && k.back === 'RAMP', [k.ridge, k.step, k.back]);
+  check('3. the free-hand blocks are folded away under the catalogue, only there, and still build', !k.trees && k.blocks.join() === 'true,false,false,true' && k.unfolded && k.tool === 'BLOCK' && k.built === 1, [k.trees, k.blocks, k.unfolded, k.tool, k.built]);
+  check('3. no hidden object brush', k.modes === 'single,polygon,flowers', k.modes);
+  check('3. a built hedge is named in Swedish', /Häck/.test(k.toast) && !/placed/.test(k.toast), k.toast);
+
+  // every tool opened in both languages: nothing on the screen in the other one. English words are looked for among the ones that stood there
+  const texts = function (lang) {
+    return page.evaluate(async function (lang) {
+      const out = {}, wrong = lang === 'en' ? /[åäöÅÄÖ]/ : /\b(Fences?|Walls?|Colou?r|Select|Clear|Reset|Speed|Higher|Leaves|Trunk|Setup|White|Black|Yellow|Red Tee|Flag|Hole \d|Distance|Elev|placed|Painted|sorted)\b/;
+      const look = function (where) {
+        document.querySelectorAll('#builder-dock-drawer *, #right-toolbar *, #left-flyout-toolbar *, #tool-hints, #tool-hints *, #measure-hud *, #build-toast, #cmd-palette *, #top-bar *').forEach(function (e) {
+          if (/^(SCRIPT|STYLE)$/.test(e.tagName) || !e.getBoundingClientRect().height) return;
+          const t = Array.from(e.childNodes).filter(function (n) { return n.nodeType === 3; }).map(function (n) { return n.data; }).concat([e.title || '', e.getAttribute('aria-label') || '']);
+          t.forEach(function (s) { s = s.trim().replace(/\s+/g, ' '); if (wrong.test(s) && !out[s]) out[s] = where; });
+        });
+      };
+      let n = 0;
+      const step = async function (name, f) { f(); n++; await T.wait(120); look(name); };
+      for (const t of ['INSPECT', 'SCULPT', 'SMOOTH', 'MTN', 'FLATTEN', 'RAMP', 'RIDGE', 'NOISE', 'PAINT', 'WATER', 'MEASURE', 'ERASER', 'COLORIZE', 'BLOCK', 'HOLE', 'SPLINE']) await step(t, function () { setTool(t); });
+      for (const c of ['TREES', 'PLANTS', 'ROCKS', 'BLOCKS']) await step(c, function () { setTool('PROPS'); selectObjectCategory(c); });
+      for (const m of ['POLYGON', 'FLOWERS', 'SINGLE']) await step(m, function () { setPropsMode(m); });
+      for (const c of ['SUN', 'WEATHER', 'SURROUND', 'GRASS']) await step(c, function () { setTool('ENV'); selectEnvCategory(c); });
+      for (const c of ['TEE', 'GREEN', 'FAIRWAY', 'BUNKER']) await step(c, function () { setTool('SMART_BUILDER'); selectHoleComponent(c); });
+      await step('a tree chosen', function () { if (!placedTrees.length) createTree('toon_oak', 60, 0, 1, 0, '#ffffff', '#ffffff', 0, 1); setTool('INSPECT'); selectPropAt(0); });
+      await step('a painted outline', function () { deselectProp(); setTool('PAINT'); setPaintMode('POLYGON'); setSmartPaintSurface('fescue'); T.draw([[-60, -60], [-30, -60], [-30, -30], [-60, -30]]); executeSmartPaint(); });
+      await step('a hole not finished', function () { changeHole(1); });
+      await step('an aim point taken away', function () { courseHoles[currentHoleIndex].aimPoint = null; clearCurrentHoleAimPoint(); });
+      return { steps: n, wrong: out };
+    }, lang);
+  };
+  for (const l of ['sv', 'en']) {
+    if (l === 'en') { await written(page); await page.addInitScript(function () { localStorage.setItem('golf_os_lang', 'en'); }); await reload(page); }
+    const r = await texts(l); check('3. ' + l + ': no text in the other language in any tool', r.steps === 35 && Object.keys(r.wrong).length === 0, r);
+  }
+  await page.context().close();
+}
+
 (async function () {
   const part = String(process.env.TOOLS_PART || '');
-  if (part && !/^[12]$/.test(part)) { console.error('TOOLS_PART must be 1 or 2: ' + part); process.exit(2); }
+  if (part && !/^[123]$/.test(part)) { console.error('TOOLS_PART must be 1, 2 or 3: ' + part); process.exit(2); }
   const srv = await serve();
   const base = 'http://127.0.0.1:' + srv.address().port;
   let browser;
@@ -298,7 +360,7 @@ async function shapes(browser, base, errors) {
     process.exit(2);
   }
   const errors = [];
-  for (const p of [[1, eraser], [2, shapes]]) {
+  for (const p of [[1, eraser], [2, shapes], [3, tidy]]) {
     if (part && +part !== p[0]) continue;
     try { await p[1](browser, base, errors); } catch (e) { check(p[0] + '. ran without an exception', false, e.message.split('\n').slice(0, 3).join(' ')); }
   }

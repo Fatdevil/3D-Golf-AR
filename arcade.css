@@ -1433,6 +1433,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   }
   #dropdown-menu button:hover { background: rgba(255,255,255,0.08); }
   
+  #tool-hints:empty { display: none !important; }
   #tool-hints {
       position: fixed; bottom: 20px; left: calc(var(--dock-offset) + (100vw - var(--dock-offset)) / 2); transform: translateX(-50%);
       max-width: calc(100vw - var(--dock-offset) - 24px);
