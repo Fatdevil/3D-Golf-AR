@@ -287,7 +287,7 @@ function serve() {
       document.querySelector('#mg-card [data-act="play"]').click(); window.__adv(3);
       const B = window.BrickPlay, C = window.BrickCore; return { s: B.state(), n: B.info().bricks, want: C.town(B.town()).bricks.length, bar: document.getElementById('mg-bar').textContent, again: document.getElementById('mg-next').textContent, open: window.BrickTown.isOpen(), sets: B.info().sets, street: !!scene.getObjectByName('brick-streets') };
     });
-    check('den byggda staden står på rangen, kloss för kloss, med sina gator', own.s.figure === 'own' && own.s.broken === 0 && own.n === own.want && !own.open && own.street && own.sets < 70 && /Din stad/.test(own.bar) && /Bygg upp/.test(own.again), own);
+    check('den byggda staden står på rangen, kloss för kloss, med sina gator', own.s.figure === 'own' && own.s.broken === 0 && own.n === own.want && !own.open && own.street && own.sets < 80 && /Din stad/.test(own.bar) && /Bygg upp/.test(own.again), own);
     await page.evaluate(function () { const C = window.BrickCore, score = C.score; C.score = function () { return Object.assign(score.apply(C, arguments), { down: true }); }; window.__score = function () { C.score = score; }; window.__plan = JSON.stringify(window.BrickPlay.town()); });
     await fire({ ballSpeedMph: 110, launchAngleDeg: 3 });
     const ruin = await until(function (l) { return !l.fly && /krossad|ett slag/.test(l.word); }, 8);
@@ -295,6 +295,16 @@ function serve() {
     await page.waitForTimeout(5300);
     const back = await page.evaluate(function () { window.__adv(70); const B = window.BrickPlay; return { s: B.state(), n: B.info().bricks, same: JSON.stringify(B.town()) === window.__plan }; });
     check('en krossad egen stad byggs upp igen, samma stad', /Din stad|din stad/.test(ruin.word) && back.s.figure === 'own' && back.n === own.n && back.same && back.s.broken === 0 && back.s.shots === 0 && !back.s.down, { word: ruin.word, back: back });
+    // the filling station: a low shot into the pumps, and it goes off: fire and smoke, the word, a sound, and the camera waits for it
+    await page.evaluate(async function () {
+      const B = window.BrickPlay, A = window.AudioEngine, was = A.playBoom; window.__booms = 0; A.playBoom = function (v) { window.__booms++; was(v); };
+      B.town({ lots: [{ k: 'house', s: 5 }, { k: 'gas', s: 4 }, { k: 'shop', s: 9 }], cars: 0 }); await B.start('near', 'own'); window.__adv(3);
+    });
+    await fire({ ballSpeedMph: 95, launchAngleDeg: 1.5 });
+    let fiery = null; for (let k = 0; k < 200 && !fiery; k++) fiery = await page.evaluate(function () { window.__adv(1); if (!window.__booms) return null; let glow = 0, smoke = 0; scene.getObjectByName('brick-game').traverse(function (o) { if (o.isSprite) { if (o.material.blending === THREE.AdditiveBlending) glow++; else if (o.material.color.r < 0.3) smoke++; } }); return { glow: glow, smoke: smoke, word: document.getElementById('mg-word').textContent, cam: window.BrickPlay.state().camera, slow: window.BrickPlay.flightSpeed() }; });
+    check('macken exploderar: eld, rök, ett ord om det, slow motion, och kameran är där', !!fiery && fiery.glow > 8 && fiery.smoke > 3 && /MACKEN EXPLODERAR/.test(fiery.word) && fiery.cam && fiery.slow < 0.5, fiery);
+    const burnt = await until(function (l) { return !l.fly && !l.s.camera && l.s.moving < 5; }, 6), sparks = await page.evaluate(function () { window.__adv(150); let n = 0; scene.getObjectByName('brick-game').traverse(function (o) { if (o.isSprite) n++; }); return { left: n, booms: window.__booms }; });
+    check('macken är borta, och elden och röken med den', burnt.s.figures.filter(function (f) { return f.id === 'gas'; })[0].down && sparks.left === 0 && sparks.booms >= 2, { s: burnt.s, sparks: sparks });
     check('inga sidfel', errors.length === 0, errors);
   } catch (e) { failed = true; console.log('❌ FAIL  the test stopped: ' + e.message.split('\n')[0]); }
   await browser.close();

@@ -22,6 +22,8 @@
     const SEAT = 0.25;                      // a loose brick this near its place still sits there, metres (settle)
     const FALL_WAIT = 0.12;                 // what loses its hold hangs a moment before it goes, seconds
 
+    const FUSE = 0.3;                       // from a tank being knocked loose until it goes off, seconds
+
     function create(R, s, opts) {
         const ground = (opts && opts.ground) || function () { return 0; }, rnd = (opts && opts.random) || Math.random;
         const cells = Math.round(FAR * 2 / CELL), row = cells + 1, H = new Float32Array(row * row);
@@ -31,7 +33,7 @@
             const u = Math.min(cells - 1e-3, Math.max(0, (x + FAR) / CELL)), v = Math.min(cells - 1e-3, Math.max(0, (z + FAR) / CELL)), a = Math.floor(u), b = Math.floor(v), p = u - a, q = v - b;
             return (H[a * row + b] * (1 - q) + H[a * row + b + 1] * q) * (1 - p) + (H[(a + 1) * row + b] * (1 - q) + H[(a + 1) * row + b + 1] * q) * p;
         };
-        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 }, hurt = [];   // push: the way the last hit went
+        let world = null, bodies = [], byCollider = new Map(), standing = [], events = null, acc = 0, time = 0, checkAt = Infinity, moved = 0, push = { x: 0, z: 1 }, hurt = [], fuses = [], spent = [];   // push: the way the last hit went; fuses: the tanks about to go off ({ i, at }), spent: those that have been knocked loose
         const api = {};
 
         function shape(b, q) {
@@ -49,7 +51,7 @@
             world = new R.World({ x: 0, y: -9.81, z: 0 });
             world.timestep = DT;
             events = new R.EventQueue(true);
-            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0; hurt = [];
+            byCollider = new Map(); acc = 0; time = 0; checkAt = Infinity; moved = 0; hurt = []; fuses = []; spent = [];
             const vs = new Float32Array(row * row * 3), ix = [];
             for (let a = 0; a < row; a++) for (let b = 0; b < row; b++) vs.set([-FAR + a * CELL, H[a * row + b], -FAR + b * CELL], (a * row + b) * 3);
             for (let a = 0; a < cells; a++) for (let b = 0; b < cells; b++) { const k = a * row + b; ix.push(k, k + 1, k + row, k + row, k + 1, k + row + 1); }
@@ -73,7 +75,22 @@
             b.setLinvel(v, true);
             b.setAngvel({ x: (rnd() - 0.5) * spin + (turn ? turn.x : 0), y: (rnd() - 0.5) * spin, z: (rnd() - 0.5) * spin + (turn ? turn.z : 0) }, true);
             checkAt = Math.min(checkAt, time + FALL_WAIT);
+            if (s.model.bricks[i].tank && !spent[i]) { spent[i] = true; fuses.push({ i: i, at: time + FUSE }); }
             return true;
+        }
+        // a tank goes off where it is now: standing bricks near it are thrown out, the loose ones are thrown again, and another tank among them is next
+        function goOff(i) {
+            const p = bodies[i].translation(), at = { x: p.x, y: p.y, z: p.z };
+            C.boom(s, standing, at, rnd).forEach(function (q) { release(q.i, q.v, 14); });
+            for (let k = 0; k < s.n; k++) {
+                if (standing[k]) continue;
+                const o = bodies[k].translation(), v = k === i ? { x: 0, y: 14, z: 0 } : C.thrust(s, k, o.x - at.x, o.y - at.y, o.z - at.z, rnd);
+                if (!v) continue;
+                const was = bodies[k].linvel();   // (never more than twice: three pumps at once would send a brick off the range)
+                if (bodies[k].isFixed()) continue;
+                if (Math.hypot(was.x, was.y, was.z) < 14) bodies[k].setLinvel({ x: was.x + v.x * 0.6, y: was.y + v.y * 0.6, z: was.z + v.z * 0.6 }, true);
+            }
+            return at;
         }
         // Which way a tall house in a town goes over: towards the nearest house still standing within 60 degrees of the way it was hit, so that it takes that
         // one with it; null when there is none that near
@@ -99,8 +116,10 @@
         function tick() {
             world.step(events);
             time += DT;
-            const out = { hits: 0, hard: 0, fell: 0, group: -1 };
+            const out = { hits: 0, hard: 0, fell: 0, group: -1, booms: [] };
             let gone = false;
+            const due = fuses.filter(function (f) { return f.at <= time; });
+            if (due.length) { fuses = fuses.filter(function (f) { return f.at > time; }); due.forEach(function (f) { out.booms.push(goOff(f.i)); }); gone = true; }
             events.drainContactForceEvents(function (e) {
                 const f = e.maxForceMagnitude() * DT / 8, a = byCollider.get(e.collider1()), b = byCollider.get(e.collider2());   // f: m/s taken from a 2 x 4 brick
                 out.hits++; out.hard = Math.max(out.hard, f);
@@ -148,12 +167,12 @@
             }
             return out;
         }
-        // Moves everything dt seconds on. What happened: { hits, hard, fell, group } (bricks striking something, the hardest strike in m/s, how many lost their hold and in which figure)
+        // Moves everything dt seconds on. What happened: { hits, hard, fell, group, booms } (bricks striking something, the hardest strike in m/s, how many lost their hold and in which figure, where tanks went off)
         api.step = function (dt) {
-            const sum = { hits: 0, hard: 0, fell: 0, group: -1 };
+            const sum = { hits: 0, hard: 0, fell: 0, group: -1, booms: [] };
             acc = Math.min(acc + dt, MAX_STEPS * DT);
             const until = opts && opts.budget ? performance.now() + opts.budget : Infinity;
-            while (acc >= DT) { if (performance.now() > until) { acc = 0; break; } acc -= DT; const o = tick(); sum.hits += o.hits; sum.hard = Math.max(sum.hard, o.hard); sum.fell += o.fell; if (o.fell) sum.group = o.group; }
+            while (acc >= DT) { if (performance.now() > until) { acc = 0; break; } acc -= DT; const o = tick(); sum.hits += o.hits; sum.hard = Math.max(sum.hard, o.hard); sum.fell += o.fell; if (o.fell) sum.group = o.group; o.booms.forEach(function (p) { sum.booms.push(p); }); }
             return sum;
         };
         // When the fall is over: a brick that let go but still sits where it was built, on others that do, stands after all (a piece of wall that came
@@ -171,8 +190,8 @@
             return n;
         };
         api.standing = function () { return standing; };
-        api.moving = function () { return checkAt < Infinity ? Math.max(1, moved) : moved; };       // how many bricks are on their way somewhere
-        api.asleep = function () { return checkAt === Infinity && bodies.every(function (b, i) { return standing[i] || b.isSleeping() || b.isFixed(); }); };
+        api.moving = function () { return fuses.length ? s.n : checkAt < Infinity ? Math.max(1, moved) : moved; };       // how many bricks are on their way somewhere
+        api.asleep = function () { return !fuses.length && checkAt === Infinity && bodies.every(function (b, i) { return standing[i] || b.isSleeping() || b.isFixed(); }); };
         api.pose = function (i) { return { p: bodies[i].translation(), q: bodies[i].rotation() }; };
         api.awake = function (i) { return !standing[i] && !bodies[i].isFixed() && !bodies[i].isSleeping(); };
         api.rebuild = build;
