@@ -3,7 +3,7 @@
 //
 //  The map is the town itself: the bricks brick-core.js town(plan) gives the game are the ones drawn here, so what is built is what stands on the
 //  range. The tee is below the map, and left on it is left from the tee. A tap on a lot picks it (a tap on a house picks the house, also where it hides the lot behind it), and the buttons below put a house, a
-//  shop, a block, a tower, a park or a parking place there. The same button again, or the dice, gives another one of the same sort; it can be
+//  shop, a block, a tower, a filling station, a park or a parking place there. The same button again, or the dice, gives another one of the same sort; it can be
 //  turned, and every change can be undone. The streets are there from the start and belong to the lots; the cars on them are one button for all.
 //
 //  open({ plan, onChange(plan), onPlay(plan), onClose }): each change is handed to the game to keep (brick-play.js), so nothing is lost when the page
@@ -16,10 +16,10 @@
     if (!C || !S) return;
     const TXT = {
         sv: { title: 'Bygg din stad', pick: 'Tryck på en tomt och välj ett hus.', lot: 'Tomt {n}', rows: ['fram', 'i mitten', 'längst bak'], empty: 'tom', back: 'Tillbaka',
-              kind: { house: '🏠 Hus', shop: '🏪 Affär', block: '🏢 Höghus', tower: '🗼 Torn', park: '🌳 Park', parking: '🅿️ Parkering', fir: '🌲 Gran', none: '✖️ Ta bort' },
+              kind: { house: '🏠 Hus', shop: '🏪 Affär', block: '🏢 Höghus', tower: '🗼 Torn', gas: '⛽ Mack', park: '🌳 Park', parking: '🅿️ Parkering', fir: '🌲 Gran', none: '✖️ Ta bort' },
               dice: '🎲 Ny variant', turn: '🔄 Vrid', undo: '↶ Ångra', fill: '✨ Fyll resten', cars: '🚗 Bilar', clear: '🧹 Börja om', play: 'Krossa staden', nothing: 'Bygg något först', full: 'Alla tomter är redan fyllda' },
         en: { title: 'Build your town', pick: 'Tap a lot and choose a house.', lot: 'Lot {n}', rows: ['at the front', 'in the middle', 'at the back'], empty: 'empty', back: 'Back',
-              kind: { house: '🏠 House', shop: '🏪 Shop', block: '🏢 Block', tower: '🗼 Tower', park: '🌳 Park', parking: '🅿️ Parking', fir: '🌲 Fir', none: '✖️ Remove' },
+              kind: { house: '🏠 House', shop: '🏪 Shop', block: '🏢 Block', tower: '🗼 Tower', gas: '⛽ Gas', park: '🌳 Park', parking: '🅿️ Parking', fir: '🌲 Fir', none: '✖️ Remove' },
               dice: '🎲 Another one', turn: '🔄 Turn', undo: '↶ Undo', fill: '✨ Fill the rest', cars: '🚗 Cars', clear: '🧹 Start over', play: 'Smash the town', nothing: 'Build something first', full: 'Every lot is taken already' }
     };
     function L() { return TXT[S.lang()]; }
@@ -119,7 +119,7 @@
                 return '<button data-pick="' + i + '" class="' + (E.plan.lots[i] ? 'full' : '') + (i === E.sel ? ' sel' : '') + '" aria-label="' + e(lotName(i)) + '" style="left:' + pc(q.x, W) + ';top:' + pc(q.y, H) + ';width:' + pc(q.w, W) + ';height:' + pc(q.h, H) + '">' + (E.plan.lots[i] ? '' : '+') + '</button>';
             }).join('') + '</div><div class="bt-side"><div class="bt-kinds">' +
             kinds.concat(l ? ['none'] : []).map(function (k) { return '<button data-act="kind:' + k + '" class="' + (l && l.k === k ? 'sel' : '') + '" aria-pressed="' + !!(l && l.k === k) + '">' + two(t.kind[k]) + '</button>'; }).join('') + '</div>' +
-            '<div class="mg-row bt-tools">' + tool('dice', !l || l.k === 'fir') + tool('turn', !l || l.k === 'fir' || l.k === 'park') + tool('undo', !E.undo.length) + '</div>' +
+            '<div class="mg-row bt-tools">' + tool('dice', !l || l.k === 'fir') + tool('turn', !l || C.turnsOf(l.k).length < 2) + tool('undo', !E.undo.length) + '</div>' +
             '<div class="mg-row bt-tools">' + tool('fill') + tool('cars', false, !!E.plan.cars) + tool('clear', !E.plan.cars && !E.plan.lots.some(Boolean)) + '</div></div></div>' +
             '<div class="mg-foot"><div class="mg-row"><button data-act="back">' + e(t.back) + '</button><button class="go" data-act="play">' + e(t.play) + ' 🧱</button></div></div>', act, 'town');
         const box = document.querySelector('#mg-card .mg-box'), map = box.querySelector('.bt-map');
@@ -151,7 +151,7 @@
         else if (a === 'kind:none') change(function (p) { p.lots[i] = null; });
         else if (a.indexOf('kind:') === 0) change(function (p) { const l = p.lots[i], k = a.slice(5); p.lots[i] = { k: k, s: seed(), t: l && l.k === k ? l.t : 0 }; });
         else if (a === 'dice') change(function (p) { p.lots[i].s = seed(); });
-        else if (a === 'turn') change(function (p) { p.lots[i].t = (p.lots[i].t + 1) % 4; });
+        else if (a === 'turn') change(function (p) { const l = p.lots[i], w = C.turnsOf(l.k); l.t = w[(w.indexOf(l.t) + 1) % w.length]; });
         else if (a === 'undo') { if (E.undo.length) { E.plan = C.readTown(JSON.parse(E.undo.pop())); E.o.onChange(E.plan); } }
         else if (a === 'fill') { if (E.plan.lots.every(Boolean)) S.word(t.full, '#e2e8f0', 1600); else change(function (p) { p.lots = C.fillTown(p).lots; }); }
         else if (a === 'cars') change(function (p) { p.cars = p.cars ? 0 : seed(); });
