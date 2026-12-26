@@ -138,7 +138,8 @@ function serve() {
     const pts = s3.after.players.map(function (p) { return p.points; });
     check('alla har slagit: Lukas får 2 till, nästa flagga står uppe utan märken, siktet följer med, och nästa spelare börjar', pts[1] === 5 && pts[2] === 0 && s3.after.players[1].nearest === 1 && s3.info.marks === 0 && s3.info.flag.along === s3.after.flags[1].along &&
       await page.evaluate(function () { const i = window.PinPlay.flagInfo(); return window.PinCore.turn(window.PinPlay.state()) === 1 && Math.hypot(window.aimTarget.x - i.at.x, window.aimTarget.z - i.at.z) < 0.05; }), { pts: pts, info: s3.info });
-    const word = await page.waitForFunction(function () { return window._words.find(function (w) { return /Lukas närmast! \+2/.test(w); }) || null; }, null, { timeout: 10000, polling: 50 }).then(function (h) { return h.jsonValue(); }, function () { return null; });
+    // the game says it 1.2 s after the ball stopped, but a CI machine drawing with the CPU has taken more than ten seconds to get there
+    const word = await page.waitForFunction(function () { return window._words.find(function (w) { return /Lukas närmast! \+2/.test(w); }) || null; }, null, { timeout: 60000, polling: 50 }).then(function (h) { return h.jsonValue(); }, function () { return null; });
     check('ordet efteråt: Lukas närmast! +2', !!word, word || await page.evaluate(function () { return window._words; }));
     await page.evaluate(function () {
       const S = window.MiniGameShell;

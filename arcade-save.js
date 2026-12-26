@@ -373,12 +373,16 @@
     };
     window.addEventListener('golf_lang_changed', function() { window.refreshSaveStatus(); });
 
+    // Every change marks the course as unsaved (unsavedMark counts them); a save says which of them it holds (savedMark)
+    let unsavedMark = 0, savedMark = 0, unsavedSince = 0, writing = 0;   // since when something waits (Date.now); saves being written now
+
     async function saveLevel(isAuto = false, noEdit = false) {
         if (window._courseLoading) return null; // not now: see above
         if (window._practiceOnly) return null;  // the ready practice range played from the hub: the player's own draft stays as it was
         if (!isAuto && !noEdit) window._editRev = (window._editRev || 0) + 1; // the next-step guide: a direct save (panorama, quick save) means the course changed
         if (window.refreshSaveStatus) window.refreshSaveStatus('saving');
         window._copyRev = window._editRev || 0;   // the changes this save holds
+        const holds = unsavedMark;
 
         let dumpTargets = targets.map(t => ({ x: t.mesh.position.x, y: t.mesh.position.y, z: t.mesh.position.z, c: t.defColor }));
         let dumpHoles = window.serializeHolesFull();
@@ -457,12 +461,14 @@
                 enableOrganicNoise: !!window.ENABLE_ORGANIC_NOISE,
                 shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined,   // the water tool's "Kantväxter" (arcade-shore.js)
                 shoreStyle: window.currentShoreStyle || undefined,   // the water tool's "Strandkant" (arcade-water.js)
-                shoreWidth: window.currentShoreWidth || undefined   // and its "Bredd"
+                shoreWidth: window.currentShoreWidth || undefined,   // and its "Bredd"
+                propDefaults: window.PropDefaults ? window.PropDefaults.toSave() : undefined, env: window.CourseEnv ? window.CourseEnv.toSave() : undefined   // the light, the fog and the wind set in the builder (builder-history.js)
             }
         };
 
         if (window.ArcadeStorage && window.ArcadeStorage.saveFullDraft) {
-            await window.ArcadeStorage.saveFullDraft('quick_draft', fullData);
+            writing++;
+            try { await window.ArcadeStorage.saveFullDraft('quick_draft', fullData); } finally { writing--; }
         } else if (window.ArcadeStorage) {
             window.ArcadeStorage.saveCustomLevel(fullData);
         }
@@ -475,7 +481,8 @@
             }
         } catch(e) {}
 
-        window.hasUnsavedChanges = false;
+        savedMark = Math.max(savedMark, holds);
+        if (unsavedMark === holds) window.hasUnsavedChanges = false;   // something changed while it was being written is still unsaved
 
         setTimeout(() => { if (window.refreshSaveStatus) window.refreshSaveStatus(); }, 200);
         return fullData;
@@ -488,15 +495,36 @@
     // Debounced course saver: coalesces rapid operations (e.g. sculpt strokes) so UI never stutters
     window.debounceSaveCourse = function(delay = 1500) {
         window._editRev = (window._editRev || 0) + 1; // the next-step guide: the course changed since any playtest
+        window.scheduleCourseSave(delay);
+        if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
+    };
+    // The same without counting a change: for an undo step, which counts itself. Every undo step comes through here (arcade.html), so what a
+    // tool builds is saved also when the tool does not ask for it.
+    window.scheduleCourseSave = function(delay = 1500) {
+        if (window._courseLoading || window._practiceOnly) return;   // nothing is saved then (saveLevel)
+        if (savedMark >= unsavedMark) unsavedSince = Date.now();
+        unsavedMark++;
         window.hasUnsavedChanges = true;
         window._serverDirty = true;   // changed since the course was last saved to the server (the local autosave does not clear it)
-        if (window.refreshSaveStatus) window.refreshSaveStatus('dirty');
-
-        if (window._saveDebounceTimer) clearTimeout(window._saveDebounceTimer);
-        window._saveDebounceTimer = setTimeout(() => {
+        let waits = 0;
+        const fire = () => {
             window._saveDebounceTimer = null;
+            if (savedMark >= unsavedMark) return;   // a save made meanwhile holds it already
+            // not in the middle of a stroke or a drag: when the button is let go (or after 20 s, should that never be told)
+            if (waits++ < 40 && window.BuilderHistory && window.BuilderHistory.busy()) { window._saveDebounceTimer = setTimeout(fire, 500); return; }
             saveLevel(false, true);   // the change was counted above: counted again here, a course published meanwhile looked changed
-        }, delay);
+        };
+        if (window._saveDebounceTimer) clearTimeout(window._saveDebounceTimer);
+        window._saveDebounceTimer = setTimeout(fire, delay);
+    };
+    // Once a minute (arcade.html), for what the save above does not reach: a change that asked for no save, and work so steady that the save
+    // is put off again and again. Not in the middle of a drag, and not beside a save that is on its way: the course was then written half
+    // changed, or twice.
+    window.autosaveBackstop = function() {
+        if (!window.hasUnsavedChanges || writing || (window.BuilderHistory && window.BuilderHistory.busy())) return false;
+        if (window._saveDebounceTimer && Date.now() - unsavedSince < 60000) return false;
+        saveLevel(true, true);
+        return true;
     };
     
     
@@ -742,7 +770,7 @@
             return;
         }
         let hasExistingDraft = !!currentEditCode;
-        publishCourse({ isDraft: true, overwrite: hasExistingDraft });
+        return publishCourse({ isDraft: true, overwrite: hasExistingDraft });   // done when the working copy on this device knows it too
     };
 
     // Only the person who built the course gets to its builder: a course someone else owns is played, never edited
@@ -973,7 +1001,7 @@
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
                 builder_holes: options.isDraft ? undefined : window.serializeHolesFull(),
                 is_range: (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode,
-                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, mapSource: window._mapSource || undefined, landCover: window._landCover || undefined, mapBuildings: window._mapBuildings || undefined, mapHorizon: window._mapHorizon || undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined },
+                theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, mapSource: window._mapSource || undefined, landCover: window._landCover || undefined, mapBuildings: window._mapBuildings || undefined, mapHorizon: window._mapHorizon || undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined, propDefaults: window.PropDefaults ? window.PropDefaults.toSave() : undefined, env: window.CourseEnv ? window.CourseEnv.toSave() : undefined },
                 owner_id: window.GolfAuth?.userId || null,
                 cover_image: (window.capturedPhotos && window.capturedPhotos.length > 0) 
                     ? window.capturedPhotos[window.coverImageIndex || 0] 

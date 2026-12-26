@@ -185,8 +185,9 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     await pageA.evaluate(() => { window._pause3D = true; });
     await pageB.evaluate(() => { window._pause3D = true; });
     const pageC = await open(ctxC);
-    await pageA.evaluate(() => { window._pause3D = false; });
-    await pageB.evaluate(() => { window._pause3D = false; });
+    // and all three rest until C has its answer: none of this needs a picture, and with three scenes drawing the page came to send the shot
+    // only between slow frames (measured on two cores: 8 s, against 0.3 s at rest), past the 120 s below on the slowest runners
+    await pageC.evaluate(() => { window._pause3D = true; });
     await hit(pageC, { club: 'SW', carry: 70, total: 72 });
     // the page sends it as soon as it can (a slow machine: give it time), and the server refuses it. The wait polls on a timer, not on
     // frames (three pages drawing with the CPU made the frames, and so the frame-polled wait, too slow for its 60 s in CI)
@@ -198,6 +199,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
       JSON.stringify([st, read, bagRead, await count(idA)]));
     const clubsC = await pageC.evaluate(() => window.PlayerBag.clubs().map(r => r.club).join());
     check('och får inte A:s bag', clubsC.indexOf('7i') < 0 && clubsC.indexOf('4i') < 0, clubsC);
+    for (const p of [pageA, pageB]) await p.evaluate(() => { window._pause3D = false; });   // C is not used any more
 
     console.log('\n6. Träningspass och fysikens version');
     const rowsA = (await pool.query("SELECT club, training_session_id AS s, physics_version AS p, range_key FROM shots WHERE player_id = $1 ORDER BY shot_at", [idA])).rows;
