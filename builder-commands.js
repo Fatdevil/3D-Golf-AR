@@ -68,6 +68,7 @@
             { group: L('Bana', 'Course'), label: L('Ångra', 'Undo'), kw: 'ångra undo tillbaka', keys: isMac ? '⌘Z' : 'Ctrl+Z', run: call('undoLastAction') },
             { group: L('Bana', 'Course'), label: L('Gör om', 'Redo'), kw: 'gör om redo', keys: isMac ? '⇧⌘Z' : 'Ctrl+Y', run: call('performRedo') },
             { group: L('Bana', 'Course'), label: range ? L('Testspela', 'Test play') : L('Spara & spela', 'Save & play'), kw: 'spela play testa test spara save', run: function () { click('btn-mode-play'); } },
+            { group: L('Bana', 'Course'), label: L('Kontrollera banan', 'Check the course'), kw: 'kontrollera kolla check spelbar playable fel problem varning warning', when: !range, run: function () { root.CourseCheck.open(); } },
             { group: L('Bana', 'Course'), label: L('Publicera', 'Publish'), kw: 'publicera publish dela share', when: visible(document.getElementById('btn-publish')), run: function () { click('btn-publish'); } },
             { group: L('Ljus', 'Light'), label: L('Ljus: gryning', 'Light: dawn'), kw: 'gryning dawn morgon morning sol sun', run: light(5) },
             { group: L('Ljus', 'Light'), label: L('Ljus: dag', 'Light: day'), kw: 'dag day middag noon sol sun', run: light(12) },
