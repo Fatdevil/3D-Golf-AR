@@ -2157,15 +2157,15 @@ function serve() {
     });
     checks.push({ name: 'undo: the clicks of the next steps land on the ground, not on the builder\'s dock', ok: UX !== null, detail: String(UX) });
     const emptyU = {};
-    for (const tool of ['ERASER', 'COLORIZE', 'PROPS', 'BLOCK']) {
+    for (const tool of ['ERASER', 'COLORIZE', 'PROPS', 'HOUSE']) {
       await pu.evaluate(function (t) { if (t === 'PROPS') { window._propsToolMode = 'SINGLE'; window.currentNatureType = null; } setTool(t); }, tool);
       const before = await snapU();
-      await pu.mouse.click(UX, 430, { button: tool === 'BLOCK' ? 'right' : 'left' }); await pu.waitForTimeout(300);
+      await pu.mouse.click(UX, 430, { button: tool === 'HOUSE' ? 'right' : 'left' }); await pu.waitForTimeout(300);
       const after = await snapU();
       emptyU[tool] = after.undo - before.undo + (after.redo !== before.redo ? 100 : 0);
     }
-    checks.push({ name: 'undo: a click that erases, colours, places or removes nothing leaves no undo step (eraser, colour, single object, block)',
-      ok: emptyU.ERASER === 0 && emptyU.COLORIZE === 0 && emptyU.PROPS === 0 && emptyU.BLOCK === 0, detail: JSON.stringify(emptyU) });
+    checks.push({ name: 'undo: a click that erases, colours, places or removes nothing leaves no undo step (eraser, colour, single object, house)',
+      ok: emptyU.ERASER === 0 && emptyU.COLORIZE === 0 && emptyU.PROPS === 0 && emptyU.HOUSE === 0, detail: JSON.stringify(emptyU) });
     undoStep = 'objects';
     const objU = await (async function () {
       await pu.evaluate(function () {
@@ -2194,7 +2194,7 @@ function serve() {
     })();
     checks.push({ name: 'undo: placing, colouring (one step per press, none for the same colour again) and erasing an object are one undo step each, and undo brings the earlier state back',
       ok: objU.placed[0] === 1 && objU.placed[1] === 1 && objU.red[0] && objU.red[1] === 1 && objU.sameColour === 0 && objU.green[0] && objU.green[1] === 1 && objU.backRed && objU.erased[0] === -1 && objU.erased[1] === 1 && objU.back === 0, detail: JSON.stringify(objU) });
-    // a right-click with the block tool (or the mountain tool) on the ground around the course used to take that ground out of the
+    // a right-click with the house tool (or the mountain tool) on the ground around the course used to take that ground out of the
     // picture until the page was reloaded: only a block is removed
     undoStep = 'right-click on the surroundings';
     await pu.evaluate(function () { camera.position.set(300, 70, 160); controls.target.set(300, 0, 0); controls.update(); });
@@ -2211,12 +2211,12 @@ function serve() {
       return null;
     });
     const surU = { point: !!surPt };
-    for (const tool of ['BLOCK', 'MTN']) {
+    for (const tool of ['HOUSE', 'MTN']) {
       await pu.evaluate(function (t) { setTool(t); }, tool);
       if (surPt) { await pu.mouse.move(surPt.x, surPt.y); await pu.waitForTimeout(200); await pu.mouse.click(surPt.x, surPt.y, { button: 'right' }); await pu.waitForTimeout(300); }
       surU[tool] = await pu.evaluate(function () { const inScene = !!window.surroundPlane.parent; if (!inScene) scene.add(window.surroundPlane); return inScene; });
     }
-    checks.push({ name: 'a right-click with the block tool or the mountain tool on the ground around the course leaves that ground in the picture', ok: surU.point && surU.BLOCK === true && surU.MTN === true, detail: JSON.stringify(surU) });
+    checks.push({ name: 'a right-click with the house tool or the mountain tool on the ground around the course leaves that ground in the picture', ok: surU.point && surU.HOUSE === true && surU.MTN === true, detail: JSON.stringify(surU) });
     // The shadows under the belt's 2D trees share a material with the shadows under the far-away trees on the plate. Those carry a
     // colour per tree; the belt's did not, and three.js r128 keeps one program per material: once a plate shadow had been drawn, the
     // belt's shadow threw in every frame and the rest of the picture was not drawn. Here: far trees on the plate drawn as cards first,

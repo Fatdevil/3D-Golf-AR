@@ -162,6 +162,7 @@
         holes().forEach(function (h) { if (h && h.flag) { spots.push(h.flag); teesOf(h).forEach(function (t) { spots.push(t); }); } });
         const near = list.filter(function (o) { return o && spots.some(function (p) { return Math.abs(o.x - p.x) < SHOT_CLEAR + 25 && Math.abs(o.z - p.z) < SHOT_CLEAR + 25; }); });
         return function (x, z, over) {
+            if (root.BuilderHouses && root.BuilderHouses.hitAt(x, z, over)) return true;
             for (let k = 0; k < near.length; k++) {
                 const o = near[k];
                 if (Math.abs(o.x - x) < 25 && Math.abs(o.z - z) < 25 && root.propHitAt(o, x, z, over)) return true;

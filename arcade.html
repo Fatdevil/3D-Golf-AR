@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=73">
+<link rel="stylesheet" href="arcade.css?v=74">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,8 +22,8 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=116"></script>
-<script src="physics.js?v=19"></script>
+<script src="i18n.js?v=117"></script>
+<script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
 <script src="prop-collision.js?v=4"></script>
@@ -1078,7 +1078,7 @@
             <button id="flyout-obj-plants" class="flyout-btn" onclick="selectObjectCategory('PLANTS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c0-7 5-12 14-13-1 9-6 13-12 13"/><path d="M5 20l8-8"/></svg> <span data-i18n="flyout_obj_plants">Buskar & Växter</span></button>
             <button id="flyout-obj-rocks" class="flyout-btn" onclick="selectObjectCategory('ROCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 6.5 10l5.5-3.5 6 3.5 3 8z"/><path d="m6.5 10 3.5 4 4-2"/></svg> <span data-i18n="flyout_obj_rocks">Stenar</span></button>
             <button id="flyout-obj-fences" class="flyout-btn" onclick="selectObjectCategory('FENCES', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V6l1.5-2.5L9 6v15"/><path d="M15 21V6l1.5-2.5L18 6v15"/><path d="M3 10h18"/><path d="M3 16h18"/></svg> <span data-i18n="flyout_obj_fences">Staket & Murar</span></button>
-            <button id="flyout-obj-blocks" class="flyout-btn" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggblock</span></button>
+            <button id="flyout-obj-blocks" class="flyout-btn" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggnader</span></button>
             <button id="flyout-obj-colorize" class="flyout-btn" onclick="selectObjectCategory('COLORIZE', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-1-1-1.6-1-2.6 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg> <span data-i18n="flyout_obj_colorize">Färga</span></button>
         </div>
 
@@ -1367,27 +1367,6 @@
             </div>
         </div>
 
-        <!-- Färg för block / Målning -->
-        <div id="color-picker-group" class="prop-panel">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_block_color">Byggblockens färg</span></label>
-                <button onclick="setTool('PROPS')" style="background:#334155; color:#38bdf8; border:none; padding:3px 8px; border-radius:4px; font-size:10px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_back">⬅️ Tillbaka</span></button>
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
-                <div id="pal-ob" class="palette-btn active" style="background:#ef4444; color:#fff; position:relative;" onclick="setPaletteColor('ob', this)">OB <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('ob')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-bunker" class="palette-btn" style="background:#e0d8a4; color:#fff; position:relative;" onclick="setPaletteColor('bunker', this)">Bunker <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('bunker')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-waste" class="palette-btn" style="background:#c2af7c; color:#fff; position:relative;" onclick="setPaletteColor('waste', this)">Waste <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('waste')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-tee" class="palette-btn" style="display:none; background:#7cb54c; color:#fff; position:relative;" onclick="setPaletteColor('tee', this)">Tee Box <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('tee')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-green" class="palette-btn" style="display:none; background:#8acf72; color:#fff; position:relative;" onclick="setPaletteColor('green', this)">Green <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('green')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-foregreen" class="palette-btn" style="background:#9acb67; color:#fff; position:relative;" onclick="setPaletteColor('foregreen', this)">Foregreen <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('foregreen')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-fairway" class="palette-btn" style="background:#79b84f; color:#fff; position:relative;" onclick="setPaletteColor('fairway', this)">Fairway <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('fairway')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-semi" class="palette-btn" style="background:#659a3f; color:#fff; position:relative;" onclick="setPaletteColor('semi', this)">Semi-Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('semi')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-rough" class="palette-btn" style="background:#4c7d32; color:#fff; position:relative;" onclick="setPaletteColor('rough', this)">Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('rough')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-fescue" class="palette-btn" style="background:#315b2b; color:#fff; position:relative;" onclick="setPaletteColor('fescue', this)">Deep Rough <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('fescue')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                <div id="pal-links" class="palette-btn" style="background:#a8984e; color:#fff; position:relative;" onclick="setPaletteColor('links', this)">Fescue <span class="color-edit-icon" onclick="event.stopPropagation(); window.openColorPicker('links')" style="position:absolute; top:2px; right:4px; font-size:10px; cursor:pointer; display:none;">⚙️</span></div>
-                
-            </div>
-        </div>
 
 
         <!-- Naturväljare / PROPS -->
@@ -1515,12 +1494,59 @@
                 <span style="color:#38bdf8; font-size:11px; font-weight:bold;"><span data-i18n="tb_tip">💡 Tips:</span></span><br>
                 <span style="color:#cbd5e1; font-size:10px;"><span data-i18n="tb_tip_d">Klicka på ett utlagt objekt på banan för att finjustera det och spara det som mall för nya.</span></span>
             </div>
-            <!-- the free-hand block builder (BLOCK), folded: the catalogue above is what a golf course needs. Only under Byggblock -->
-            <details id="props-block-builder-helper" style="display:none; border-top:1px solid rgba(255,255,255,0.1); padding-top:6px; margin-top:8px;">
-                <summary style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; cursor:pointer; padding:4px 0;"><span data-i18n="tb_freehand">Avancerat: frihandsblock</span></summary>
-                <div style="font-size:10px; color:#cbd5e1; margin:6px 0; line-height:1.3;"><span data-i18n="tb_freehand_d">Bygg egna strukturer, hinder och väggar direkt med 3D-kuber.</span></div>
-                <button type="button" onclick="setTool('BLOCK')" style="width:100%; background:#0284c7; color:white; border:none; padding:7px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;"><span data-i18n="tb_freehand_go">Bygg med block</span></button>
-            </details>
+            <button type="button" id="props-ready-houses" class="house-link" onclick="setTool('HOUSE')" style="display:none;"><span data-i18n="house_ready">← Färdiga hus</span></button>
+        </div>
+
+        <!-- BYGGNADER (HOUSE, builder-houses.js): the kind the next click puts out, and the chosen house's size, roof and colours -->
+        <div id="house-panel" class="prop-panel" style="display:none;">
+            <div id="house-new">
+                <div class="house-note" data-i18n="house_note">Välj ett hus och klicka på marken. Dra ett hus för att flytta det.</div>
+                <div class="seg seg-3" role="group" aria-label="Sorts hus" data-i18n-aria="house_kind">
+                    <button type="button" id="house-kind-club" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('CLUB')"><span data-i18n="house_club">Klubbhus</span></button>
+                    <button type="button" id="house-kind-house" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('HOUSE')"><span data-i18n="house_villa">Villa</span></button>
+                    <button type="button" id="house-kind-shed" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('SHED')"><span data-i18n="house_shed">Bod</span></button>
+                    <button type="button" id="house-kind-shop" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('SHOP')"><span data-i18n="house_shop">Butik</span></button>
+                    <button type="button" id="house-kind-hotel" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('HOTEL')"><span data-i18n="house_hotel">Hotell</span></button>
+                </div>
+                <button type="button" id="house-models" class="house-link" onclick="openBuildingModels()" style="display:none;"><span data-i18n="house_models">Uppladdade modeller →</span></button>
+            </div>
+            <div id="house-edit" style="display:none; flex-direction:column; gap:10px;">
+                <div id="house-title"></div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="house-length"><span data-i18n="house_length">Längd</span></label><span id="house-length-val" class="field-val"></span></div>
+                    <input type="range" id="house-length" step="0.5" oninput="BuilderHouses.set('l', this.value)">
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="house-width"><span data-i18n="house_width">Bredd</span></label><span id="house-width-val" class="field-val"></span></div>
+                    <input type="range" id="house-width" step="0.5" oninput="BuilderHouses.set('w', this.value)">
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="house-eaves"><span data-i18n="house_eaves">Vägghöjd</span></label><span id="house-eaves-val" class="field-val"></span></div>
+                    <input type="range" id="house-eaves" step="0.2" oninput="BuilderHouses.set('e', this.value)">
+                </div>
+                <div>
+                    <label><span data-i18n="house_roof">Tak</span></label>
+                    <div class="seg" role="group" aria-label="Tak" data-i18n-aria="house_roof" style="margin-top:3px;">
+                        <button type="button" id="house-roof-0" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.set('t', 0)"><span data-i18n="house_roof_flat">Platt</span></button>
+                        <button type="button" id="house-roof-1" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.set('t', 1)"><span data-i18n="house_roof_gable">Sadeltak</span></button>
+                        <button type="button" id="house-roof-2" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.set('t', 2)"><span data-i18n="house_roof_hip">Valmat</span></button>
+                    </div>
+                </div>
+                <div id="house-roof-h-row">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="house-roof-h"><span data-i18n="house_roof_h">Takhöjd</span></label><span id="house-roof-h-val" class="field-val"></span></div>
+                    <input type="range" id="house-roof-h" step="0.1" oninput="BuilderHouses.set('p', this.value)">
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;"><label for="house-turn"><span data-i18n="house_turn">Vridning</span></label><span id="house-turn-val" class="field-val"></span></div>
+                    <input type="range" id="house-turn" step="1" min="0" max="359" oninput="BuilderHouses.set('r', +this.value)">
+                </div>
+                <div><label><span data-i18n="house_walls">Väggar</span></label><div id="house-walls" class="house-swatches"></div></div>
+                <div><label><span data-i18n="house_roof_color">Takets färg</span></label><div id="house-roofs" class="house-swatches"></div></div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="house-act house-del" onclick="BuilderHouses.remove(BuilderHouses.selected())"><span data-i18n="house_remove">Ta bort huset</span></button>
+                    <button type="button" class="house-act" onclick="BuilderHouses.select(null)"><span data-i18n="house_done">Klar</span></button>
+                </div>
+            </div>
         </div>
 
         <!-- Färg för Objekt (COLORIZE) -->
@@ -3384,8 +3410,9 @@
             if (tool === 'HOLE') return isRange ? 'Range Tee' : tr('flyout_holes_header', 'Hålbyggare');
             if (tool === 'PAINT') return tr('tool_paint', 'Måla yta');
             if (tool === 'WATER') return tr('tool_water', 'Vatten');
-            if (tool === 'PROPS' || tool === 'SPLINE' || tool === 'BLOCK' || tool === 'COLORIZE') return tr('flyout_objects_header', 'Objekt & Dekoration');
+            if (tool === 'PROPS' || tool === 'SPLINE' || tool === 'HOUSE' || tool === 'COLORIZE') return tr('flyout_objects_header', 'Objekt & Dekoration');
             if (tool === 'ENV') return tr('flyout_env_header', 'Miljö & Atmosfär');
+            if (tool === 'INSPECT' && window.BuilderHouses && window.BuilderHouses.selected() !== null) return tr('flyout_obj_blocks', 'Byggnader');
             if (tool === 'INSPECT') return hasVisiblePropEditor() ? tr('tool_props', 'Redigera objekt') : tr('tool_inspect', 'Markera');
             if (tool === 'ERASER') return tr('tool_eraser', 'Radera');
             if (tool === 'MEASURE') return tr('tool_measure', 'Mät');
@@ -3393,13 +3420,13 @@
         }
 
         function toolHasPanel(tool) {
-            if (tool === 'INSPECT') return hasVisiblePropEditor();
+            if (tool === 'INSPECT') return hasVisiblePropEditor() || (window.BuilderHouses && window.BuilderHouses.selected() !== null);
             if (tool === 'ERASER' || tool === 'MEASURE') return false;
             return true;
         }
 
         const SCULPT_FAMILY = ['SCULPT', 'SMOOTH', 'FLATTEN', 'RAMP', 'RIDGE', 'MTN', 'NOISE'];
-        const OBJECTS_FAMILY = ['PROPS', 'COLORIZE', 'BLOCK', 'SPLINE'];
+        const OBJECTS_FAMILY = ['PROPS', 'COLORIZE', 'HOUSE', 'SPLINE'];
         const ENV_FAMILY = ['ENV'];
 
         function syncFlyoutForTool(tool) {
@@ -5261,15 +5288,15 @@
         let flyBtn = document.getElementById('flyout-obj-' + cat.toLowerCase());
         if (flyBtn) flyBtn.classList.add('active');
         
-        const blockHelper = document.getElementById('props-block-builder-helper');
-        if (blockHelper) {
-            blockHelper.style.display = (cat === 'BLOCKS') ? 'block' : 'none';
-        }
+        safeSetDisplay('props-ready-houses', (cat === 'BLOCKS') ? 'block' : 'none');   // back to the houses' panel
         
         if (typeof window.buildNatureUI === 'function') {
             window.buildNatureUI();
         }
     };
+
+    // The uploaded buildings (the asset catalogue's BLOCKS), from the houses' panel
+    window.openBuildingModels = function() { setTool('PROPS'); window.setPropsCategory('BLOCKS'); };
 
     window.selectObjectCategory = function(cat, el) {
         document.querySelectorAll('#flyout-objects-strip .flyout-btn').forEach(b => b.classList.remove('active'));
@@ -5278,10 +5305,7 @@
         if (cat === 'FENCES') {
             setTool('SPLINE');
         } else if (cat === 'BLOCKS') {
-            // the building blocks catalogue, for everyone (it was the lower tab row's job); the free-hand block builder (BLOCK)
-            // is folded under the catalogue (#props-block-builder-helper)
-            if (currentTool !== 'PROPS') setTool('PROPS');
-            window.setPropsCategory('BLOCKS');
+            setTool('HOUSE');   // the ready houses (builder-houses.js); its panel opens the uploaded models (openBuildingModels)
         } else if (cat === 'COLORIZE') {
             setTool('COLORIZE');
         } else {
@@ -10820,11 +10844,12 @@
     }
 </script>
 <script src="draft-guard.js?v=5"></script>
-<script src="course-check.js?v=1"></script>
-<script src="arcade-save.js?v=38"></script>
-<script src="builder-history.js?v=1"></script>
+<script src="course-check.js?v=2"></script>
+<script src="arcade-save.js?v=39"></script>
+<script src="builder-history.js?v=2"></script>
 <script src="builder-drafts.js?v=1"></script>
-<script src="builder-eraser.js?v=1"></script>
+<script src="builder-eraser.js?v=2"></script>
+<script src="builder-houses.js?v=1"></script>   <!-- Byggnader: the builder's own houses (BuilderHouses) -->
 <script>
 
 </script>
@@ -10833,7 +10858,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=63"></script>
+<script src="arcade-load.js?v=64"></script>
 <script>
     
     let isFlying = false;
@@ -12575,6 +12600,12 @@
                     if (bh) return bh;
                 }
 
+                // the builder's own houses (builder-houses.js)
+                if (window.BuilderHouses) {
+                    let hh = window.BuilderHouses.hitAt(threeX, threeZ, z);
+                    if (hh) return hh;
+                }
+
                 // === SPLINE OBJECTS COLLISION (Fences, Walls, OB Stakes) ===
                 // every hole of the plate stands in the same world, so the fences, walls and stakes of all of them are in the way
                 // (not only those of the hole the builder happened to have selected)
@@ -12743,11 +12774,6 @@
     let currentBuildColor = 0xef4444; 
     let currentBuildSurface = { what: 'OB', tone: 0 };   // what that colour is on the ground (ground-paint.js), set together with it
     
-    const ghostGeo = new THREE.BoxGeometry(3, 4, 3);
-    const ghostMat = new THREE.MeshBasicMaterial({ color: currentBuildColor, opacity: 0.5, transparent: true, wireframe: false });
-    const ghostBlock = new THREE.Mesh(ghostGeo, ghostMat);
-    ghostBlock.visible = false;
-    scene.add(ghostBlock);
 
     const ghostTree = new THREE.Mesh(new THREE.IcosahedronGeometry(2.0, 1), new THREE.MeshBasicMaterial({ color: 0x4ade80, wireframe: true, transparent:true, opacity: 0.7 }));
     ghostTree.visible = false;
@@ -13456,6 +13482,7 @@
             trees: treesCopy,
             holes: holesCopy,
             env: window.CourseEnv ? window.CourseEnv.keep() : null,   // the light, the fog, the weather and the wind (builder-history.js)
+            houses: window.BuilderHouses ? window.BuilderHouses.keep() : null,   // builder-houses.js
             flowers: window.FlowerPaint ? window.FlowerPaint.encode() : null   // the painted flowers (arcade-flowers.js), as runs
         };
     }
@@ -13517,6 +13544,7 @@
             state.blocks.forEach(b => createTargetAbsolute(b.x, b.y, b.z, b.color));
         }
         
+        if (window.BuilderHouses) window.BuilderHouses.restore(state.houses);
         window.placedTrees.length = 0;
         destroyAllPools();
         if (state.trees) {
@@ -13829,8 +13857,11 @@
             let pickedIdx = (currentTool === 'INSPECT' || window._propsToolMode === 'SINGLE') ? window.pickPropIndex(raycaster, [plane, window.surroundPlane]) : -1;
             if (pickedIdx >= 0) {
                 window.selectPropAt(pickedIdx);
+                if (window.BuilderHouses) window.BuilderHouses.select(null);
                 window._justSelectedProp = true;
                 return;
+            } else if (currentTool === 'INSPECT' && window.BuilderHouses && window.BuilderHouses.down(raycaster, e)) {
+                return;   // a house (builder-houses.js)
             } else if (lastHitPoint) {
                 let closest = null; let minDist = 1.8;
                 for (let i = 0; i < window.placedTrees.length; i++) {
@@ -13850,6 +13881,9 @@
         
         if(currentTool === 'INSPECT' || currentTool === 'ENV') return;
         
+        // === BUILDINGS === (builder-houses.js: a click puts one out when it is let go, a drag on a house moves it)
+        if (currentTool === 'HOUSE' && e.button === 0) { window.BuilderHouses.down(raycaster, e); return; }
+
         // === ERASER TOOL === (builder-eraser.js: exactly what is pointed at, one undo step)
         if (currentTool === 'ERASER' && e.button === 0) {
             window.BuilderEraser.erase(raycaster, e.pointerType === 'touch');
@@ -13927,7 +13961,7 @@
         let clickPre = null, clickSig = null;
         const clickSignature = () => { const h = courseHoles[currentHoleIndex]; return window.placedTrees.length + '|' + targets.length + '|' + JSON.stringify([h.tees, h.flag]); };
         if(!isSculptFamily && isModifyingClick) { 
-             if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') || currentTool === 'BLOCK' || currentTool === 'HOLE' || currentTool === 'ERASER') { clickPre = captureEditorState(); clickSig = clickSignature(); }
+             if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') || currentTool === 'HOUSE' || currentTool === 'HOLE' || currentTool === 'ERASER') { clickPre = captureEditorState(); clickSig = clickSignature(); }
         }
 
         if(currentTool === 'MEASURE') {
@@ -14580,6 +14614,7 @@
         }
         appMode = mode;
         if (window.SurroundVeg) window.SurroundVeg.modeChanged();   // the trees in the OB areas show in play and test only
+        if (window.BuilderHouses) window.BuilderHouses.modeChanged();   // no outline round a chosen house in a round
         if (window.CourseEnv) window.CourseEnv.showInBuilder();   // back from a round with its own light and wind: the course's
         if (typeof window.updateActiveFairwayOutline === 'function') window.updateActiveFairwayOutline();
         if (typeof window.updateActiveBunkerOutline === 'function') window.updateActiveBunkerOutline();
@@ -14771,7 +14806,6 @@
             }
             
             controls.enabled = true;
-            ghostBlock.visible = false;
             playState = 'ROUND_IDLE';
             window.ballLocked = false;   // a lock left from an earlier round
             window._pendingDrop = null;
@@ -14874,7 +14908,6 @@
         } else {
             // PLAY MODE
             controls.enabled = true; // Tillåt zoom och rotering!
-            ghostBlock.visible = false;
             
             // Default vy från tee mot banan
             camera.position.set(0, 4, 10); 
@@ -14912,6 +14945,7 @@
             }
             poolsDirty.forEach(type => rebuildInstancePool(type));
         }
+        if (window.BuilderHouses && window.BuilderHouses.count()) window.BuilderHouses.build();   // level on the new ground
         for(let h of courseHoles) {
             for(let key in h.tees) {
                 if(h.teeMeshes[key] && h.tees[key]) {
@@ -14966,6 +15000,7 @@
         if (toolName === 'HOLE' && !isRangeModeActive) {
             toolName = 'SMART_BUILDER';
         }
+        if (toolName === 'BLOCK') toolName = 'HOUSE';   // the free-hand blocks' tool is gone: Byggnader (builder-houses.js) took its place
 
         if (typeof controls !== 'undefined' && controls) {
             controls.enabled = true;
@@ -15046,7 +15081,7 @@
         
         // --- FLYOUT CONTROLS & GROUP HIGHLIGHTS (Nivå 1 & 2) ---
         const SCULPT_FAMILY = ['SCULPT', 'SMOOTH', 'FLATTEN', 'RAMP', 'RIDGE', 'MTN', 'NOISE'];
-        const OBJECTS_FAMILY = ['PROPS', 'COLORIZE', 'BLOCK', 'SPLINE'];
+        const OBJECTS_FAMILY = ['PROPS', 'COLORIZE', 'HOUSE', 'SPLINE'];
         const ENV_FAMILY = ['ENV'];
         const HOLES_FAMILY = ['SMART_BUILDER', 'HOLE'];
 
@@ -15080,7 +15115,7 @@
             if (toolName === 'SPLINE') {
                 let btn = document.getElementById('flyout-obj-fences');
                 if (btn) btn.classList.add('active');
-            } else if (toolName === 'BLOCK') {
+            } else if (toolName === 'HOUSE') {
                 let btn = document.getElementById('flyout-obj-blocks');
                 if (btn) btn.classList.add('active');
             } else if (toolName === 'COLORIZE') {
@@ -15122,7 +15157,7 @@
         }
 
         
-        safeSetDisplay('color-picker-group', (toolName === 'BLOCK') ? 'flex' : 'none');
+        if (window.BuilderHouses) window.BuilderHouses.toolChanged(toolName);   // its panel, and no house chosen from the tool before
         safeSetDisplay('nature-picker-group', (toolName === 'PROPS') ? 'flex' : 'none');
         safeSetDisplay('hole-picker-group', (toolName === 'HOLE') ? 'flex' : 'none');
         safeSetDisplay('colorize-picker-group', (toolName === 'COLORIZE') ? 'flex' : 'none');
@@ -15202,8 +15237,8 @@
         const eraseByTool = H('Ta bort: <b>Suddverktyget i toppmenyn</b>', 'Remove: <b>the Eraser in the top bar</b>');
         if (toolName === 'INSPECT') hintHtml = H('<b>Markera</b>: titta runt utan att ändra banan', '<b>Select</b>: look around without changing the course');
         else if (toolName === 'ENV') hintHtml = H('<b>Miljö & atmosfär</b>: ljus, väder, horisont och gräsets utseende. Enhetens grafik finns i menyn ☰', '<b>Environment</b>: light, weather, horizon and the grass\'s look. The device\'s graphics are in the ☰ menu');
-        else if (toolName === 'BLOCK') hintHtml = touchUI ? tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + eraseByTool
-            : tap + ': <b>' + H('Bygg block', 'Build a block') + '</b><br>' + H('Högerklick: <b>Ta bort</b>', 'Right click: <b>Remove</b>');
+        else if (toolName === 'HOUSE') hintHtml = tap + H(' på marken: <b>Ställ ut huset</b><br>Dra ett hus: <b>Flytta det</b>', ' the ground: <b>Put out the house</b><br>Drag a house: <b>Move it</b>') + '<br>'
+            + (touchUI ? eraseByTool : H('Högerklick: <b>Ta bort huset</b>', 'Right click: <b>Remove the house</b>'));
         else if (toolName === 'PROPS') hintHtml = touchUI ? tap + ': <b>' + H('Placera objekt', 'Place an object') + '</b><br>' + eraseByTool
             : tap + ': <b>' + H('Placera objekt', 'Place an object') + '</b><br>' + H('Högerklick: <b>Ta bort objekt</b>', 'Right click: <b>Remove the object</b>');
         else if (toolName === 'SCULPT') {
@@ -15271,7 +15306,6 @@
             window.updateBottomHUDLayout();
         }
         
-        ghostBlock.visible = false;
         sculptBrushCursor.visible = false;
         ghostTree.visible = false;
         if(toolName !== 'FLATTEN') {
@@ -15332,7 +15366,6 @@
 
     function setBlockColor(hexCol, btnEl) {
         currentBuildColor = hexCol;
-        ghostBlock.material.color.setHex(hexCol);
         if(currentTool === 'PAINT') {
             sculptBrushCursor.material.color.setHex(hexCol);
         }
@@ -15391,6 +15424,8 @@
             window.placedTrees.length = 0;
             destroyAllPools();
         }
+        
+        if (window.BuilderHouses) window.BuilderHouses.load(null);
         
         // Reset flag cloth animation registry to prevent memory leak and CPU waste
         window._allFlagCloths = [];
@@ -15649,35 +15684,21 @@
 
 
         if (currentTool === 'ERASER') {
-            ghostBlock.visible = ghostTree.visible = sculptBrushCursor.visible = false;
+            ghostTree.visible = sculptBrushCursor.visible = false;
             if (event.pointerType === 'touch') return;   // a finger has no hover
             raycaster.setFromCamera(mouse, camera);
             window.BuilderEraser.hover(raycaster);   // what a click would take, in red
             return;
         }
 
-        if (currentTool === 'BLOCK') {
-            sculptBrushCursor.visible = false;
-            let hit = getIntersect();
-            if(hit) {
-                ghostBlock.visible = true;
-                let rawX = hit.point.x;
-                let rawZ = hit.point.z;
-                let snapX = Math.round(rawX / 3) * 3;
-                let snapZ = Math.round(rawZ / 3) * 3;
-                if (hit.object === plane) {
-                    ghostBlock.position.set(snapX, hit.point.y + 2, snapZ);
-                } else {
-                    ghostBlock.position.copy(hit.object.position);
-                    ghostBlock.position.y += 4;
-                }
-            } else {
-                ghostBlock.visible = false;
-            }
+        if (currentTool === 'HOUSE') {
+            ghostTree.visible = sculptBrushCursor.visible = false;
+            raycaster.setFromCamera(mouse, camera);
+            window.BuilderHouses.hover(raycaster, event);   // where the next house would stand
+
     // (getGlobalPropIndex moved to global scope near getPlacementParams)
 
     } else if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') || currentTool === 'INSPECT') {
-        ghostBlock.visible = false;
         sculptBrushCursor.visible = false;
         raycaster.setFromCamera(mouse, camera);
         
@@ -15732,7 +15753,6 @@
             }
         }
     } else if (currentTool === 'SCULPT' || currentTool === 'SMOOTH' || currentTool === 'FLATTEN' || currentTool === 'PAINT' || currentTool === 'WATER' || currentTool === 'MEASURE' || currentTool === 'HOLE' || currentTool === 'RIDGE' || currentTool === 'NOISE' || currentTool === 'PROPS' || currentTool === 'RAMP' || currentTool === 'SPLINE' || currentTool === 'COLORIZE' || currentTool === 'ERASER' || currentTool === 'SMART_BUILDER' || currentTool === 'MTN') {
-            ghostBlock.visible = false;
             ghostTree.visible = false;
             
             // Check for prop hover if COLORIZE is active
@@ -15982,9 +16002,6 @@
             return;
         }
 
-        if(currentTool === 'BLOCK' && ghostBlock.visible) {
-            createTargetAbsolute(ghostBlock.position.x, ghostBlock.position.y, ghostBlock.position.z, currentBuildColor);
-        }
     }
     
     function onRightClick(event) {
@@ -16037,7 +16054,13 @@
             return;
         }
 
-        // A right-click removes the block under the pointer, and only a block: the ray also meets the ground around the course
+        if (currentTool === 'HOUSE') {
+            raycaster.setFromCamera(mouse, camera);
+            const house = window.BuilderHouses.pick(raycaster);
+            if (house) { window.BuilderHouses.remove(house.index); return; }
+        }
+
+        // A right-click removes the block under the pointer (an older course can have some), and only a block: the ray also meets the ground around the course
         // (surroundPlane) and the hole's scenery objects, which used to be taken out of the picture here until the page was reloaded.
         let hit = getIntersect();
         let idx = hit ? targets.findIndex(t => t.mesh === hit.object) : -1;
@@ -16045,7 +16068,6 @@
             scene.remove(hit.object);
             targets.splice(idx, 1);
             saveLevel();
-            ghostBlock.visible = false;
         }
     }
     
@@ -19930,15 +19952,15 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-fences.js?v=1"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
 <script src="arcade-landcover.js?v=3"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
-<script src="arcade-house-kit.js?v=1"></script>   <!-- the houses in the painted style (HouseKit) -->
+<script src="arcade-house-kit.js?v=2"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
 <script src="arcade-horizon.js?v=3"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
 <script src="voice-commands.js?v=4"></script>
-<script src="builder-commands.js?v=12"></script>
+<script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>
 <script src="studio-reanchor.js?v=10"></script>
-<script src="hole-generator.js?v=51"></script>
+<script src="hole-generator.js?v=52"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->

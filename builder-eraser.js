@@ -2,7 +2,7 @@
  * The eraser (the Radera tool): takes exactly what is pointed at, and shows it in red before the click.
  *
  * What is under the pointer is the thing nearest the camera along the ray: an object (tree, rock ...), a line (fence, wall, hedge, stakes,
- * bridge, road, path: envObjects, on any hole) or a block. Something the ground hides is not under it. Nothing there: a click beside a thing
+ * bridge, road, path: envObjects, on any hole), a house (builder-houses.js) or a block of an older course. Something the ground hides is not under it. Nothing there: a click beside a thing
  * still takes the nearest one within about a finger's or a pointer's width on the screen (never more than MAX_NEAR metres).
  * It used to take any tree within 10 m of the click before it looked at a road, could not take a fence or a wall at all (a group of
  * instanced pieces) and saw only the lines of the chosen hole.
@@ -69,6 +69,8 @@
         const all = lines();
         all.forEach(function (l) { const h = rc.intersectObject(l.object.mesh, true)[0]; if (h) hits.push(Object.assign({ distance: h.distance }, l)); });
         targets.forEach(function (t) { if (!t.mesh) return; const h = rc.intersectObject(t.mesh, true)[0]; if (h) hits.push({ kind: 'block', distance: h.distance, block: t }); });
+        const house = root.BuilderHouses ? root.BuilderHouses.pick(rc) : null;
+        if (house) hits.push({ kind: 'house', distance: house.distance, house: root.BuilderHouses.list()[house.index] });
         const hit = nearest(hits, gd);
         if (hit || !g) return hit;
         const px = touch ? NEAR_PX.touch : NEAR_PX.mouse, view = renderer.domElement.clientHeight || 800;
@@ -81,7 +83,7 @@
 
     // ---- what would go, in red ----
     let mark = null, marked = null;
-    function thing(t) { return t ? (t.prop || t.block || t.object) : null; }
+    function thing(t) { return t ? (t.prop || t.block || t.object || t.house) : null; }
     function clear() {
         if (mark) { scene.remove(mark); mark.traverse(function (n) { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); }
         mark = marked = null;
@@ -114,6 +116,7 @@
             return strip(c.getSpacedPoints(Math.max(2, Math.min(400, Math.ceil(c.getLength())))), isRoad(o.type) ? root.Roads.widthOf(o.type, o.width) / 2 : 0.4);
         }
         if (t.kind === 'block') return box(new THREE.Box3().setFromObject(t.block.mesh));
+        if (t.kind === 'house') return box(new THREE.Box3().setFromObject(root.BuilderHouses.meshes()[root.BuilderHouses.list().indexOf(t.house)]));
         const p = t.prop, m = root.customModels && root.customModels[p.type], s = p.scale || 1, b = new THREE.Box3();
         if (m && m.isObject3D) { b.setFromObject(m); b.min.multiplyScalar(s); b.max.multiplyScalar(s); }
         else b.set(new THREE.Vector3(-s, 0, -s), new THREE.Vector3(s, 2 * s, s));
@@ -131,6 +134,7 @@
         const k = sv() ? 0 : 1;
         if (t.kind === 'line') return (NAMES[t.object.type] || ['Linjen', 'The line'])[k];
         if (t.kind === 'block') return ['Blocket', 'The block'][k];
+        if (t.kind === 'house') return ['Huset', 'The house'][k];
         return ['Objektet', 'The object'][k];
     }
 
@@ -144,7 +148,7 @@
             const t = pick(rc, touch);
             clear();
             if (!t) {
-                root.showBuildToast(sv() ? 'Inget att radera här. Peka på ett träd, ett staket, en väg eller ett block' : 'Nothing to erase here. Point at a tree, a fence, a road or a block', '#94a3b8');
+                root.showBuildToast(sv() ? 'Inget att radera här. Peka på ett träd, ett staket, en väg eller ett hus' : 'Nothing to erase here. Point at a tree, a fence, a road or a house', '#94a3b8');
                 return null;
             }
             root.saveUndoState();
@@ -160,6 +164,8 @@
                 list.splice(list.indexOf(t.object), 1);
                 scene.remove(t.object.mesh);   // kept whole: the undo step puts this very mesh back
                 if (root.Roads) root.Roads.changed();
+            } else if (t.kind === 'house') {
+                root.BuilderHouses.take(root.BuilderHouses.list().indexOf(t.house));
             } else {
                 targets.splice(targets.indexOf(t.block), 1);
                 scene.remove(t.block.mesh);

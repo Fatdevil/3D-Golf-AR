@@ -1,5 +1,5 @@
 // Browser smoke test for the two promises the builder makes about what is built in it: nothing is lost, and Undo can be trusted.
-//   1. saved: a fence, a block, a painted outline, a marked object, the light, the fog, the weather and the wind are there after a reload
+//   1. saved: a fence, a house, a painted outline, a marked object, the light, the fog, the weather and the wind are there after a reload
 //      without the tool asking for a save; so is an Undo; a change made while the course is being written is not forgotten
 //   2. one undo step per change: every slider and button of the Studios, the flag, the aim point, the par, a marked object and the light;
 //      dragging a slider is one step, and a tab or a value that is there already is none
@@ -145,20 +145,20 @@ async function saved(browser, base, errors) {
     setTool('ENV');
     await T.slide('sun-slider', [14, 17]); await T.slide('set-fog-env', [2]); await T.slide('wind-slider', [10, 20]); await T.slide('winddir-slider', [90]);
     await T.slide('set-weather', ['OVERCAST']);
-    // a block, by a click in the view: the tool's own step
-    setTool('BLOCK'); controls.target.set(0, 0, 40); camera.position.set(0, 60, 75); controls.update(); camera.updateMatrixWorld(true);
+    // a house, by a click in the view: the tool's own step
+    setTool('HOUSE'); controls.target.set(0, 0, 40); camera.position.set(0, 60, 75); controls.update(); camera.updateMatrixWorld(true);
   });
   await page.waitForTimeout(500);
   await page.mouse.move(700, 420); await page.waitForTimeout(400); await page.mouse.click(700, 420);
   const look = function () {
     return page.evaluate(function () {
-      return { fences: courseHoles[0].envObjects.map(function (o) { return o.type; }).join(), blocks: targets.length, paint: (localGetTerrainAt(-45, 45) || {}).type,
+      return { fences: courseHoles[0].envObjects.map(function (o) { return o.type; }).join(), houses: BuilderHouses.count(), paint: (localGetTerrainAt(-45, 45) || {}).type,
         size: placedTrees.map(function (t) { return +t.scale.toFixed(1); }).join(), sun: currentTimeOfDay, slider: +document.getElementById('sun-slider').value, fog: +document.getElementById('set-fog-env').value,
         wind: currentWindMph, dir: currentWindDir, weather: ParticleEngine.getWeather() };
     });
   };
   const before = await look();
-  check('1. the course has a fence, a block, a painted outline, a larger tree, evening light, fog, wind and clouds', before.fences === 'WOOD_FENCE' && before.blocks === 1 &&
+  check('1. the course has a fence, a house, a painted outline, a larger tree, evening light, fog, wind and clouds', before.fences === 'WOOD_FENCE' && before.houses === 1 &&
     before.paint === 'SAND' && before.size === '3' && before.sun === 17 && before.fog === 2 && before.wind === 20 && before.dir === 90 && before.weather === 'OVERCAST', before);
   await written(page);
   await reload(page);
