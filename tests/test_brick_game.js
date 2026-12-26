@@ -229,6 +229,9 @@ console.log('\n4. De lösa klossarna (Rapier)');
   check('en mack vrids bara mot gatan eller från den', C.readTown({ lots: [{ k: 'gas', s: 1, t: 1 }] }).lots[0].t === 0 && C.readTown({ lots: [{ k: 'gas', s: 1, t: 2 }] }).lots[0].t === 2);
   const withGas = [...Array(60).keys()].filter(i => C.city(i + 1).groups.some(g => g.id === 'gas')).length;
   check('ungefär två av tre slumpade städer har en mack', withGas > 25 && withGas < 55, withGas);
+  const figs1 = m => m.groups.map((g, k) => g.id + JSON.stringify(m.bricks.filter(b => b.group === k).map(b => [b.x, b.y, b.z, b.w, b.d, b.shape, b.color])));
+  const other = [...Array(120).keys()].filter(i => { const m = C.city(i + 1), a = figs1(m), b = figs1(C.city(i + 1, true)); return a.length !== b.length || a.filter((v, k) => v !== b[k]).length !== (m.groups.some(g => g.id === 'gas') ? 1 : 0); });
+  check('macken byter ut ett enda hus, resten av staden är densamma', other.length === 0, other.slice(0, 5));
   // a house on each side of it; only the pump nearest to the sign is knocked loose
   const gs = C.structure(C.town({ lots: [{ k: 'house', s: 5 }, { k: 'gas', s: 4 }, { k: 'shop', s: 9 }] })), gk = gs.groups.findIndex(g => g.id === 'gas'), tank = gs.model.bricks.findIndex(b => b.tank), tanks = gs.model.bricks.filter(b => b.tank).length;
   const smash = (k, tanked) => {

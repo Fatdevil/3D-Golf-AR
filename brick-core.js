@@ -272,18 +272,19 @@
     }
     // The town of a seed (a whole number): three rows of lots with a street in front of each. The middle row stands between the others, so that no gap goes
     // straight through; something tall stands in the front and in the middle, with something to fall on behind it. down: whole (score())
-    function city(seed) {
+    // (plain: without the filling station, for the test that the rest of the town is the same)
+    function city(seed, plain) {
         const r = dice(seed), pick = function (l) { return l[Math.floor(r() * l.length)]; }, q = site(), put = q.put;
         // (in two towns of three one of the low houses in the front row is a filling station; its dice are its own, so that the rest of the town does not mind)
-        const r2 = dice(seed + 5000011), gas = r2() < 0.67 ? Math.floor(r2() * 2) : -1;
+        const r2 = dice(seed + 5000011), gas = !plain && r2() < 0.67 ? Math.floor(r2() * 2) : -1;
         let last = -1, low1 = 0;
         const lot = function (sort, x, row) {
             const o = SORTS[sort](r, pick); let c = Math.floor(r() * WALLS.length);
             if (c === last) c = (c + 1) % WALLS.length;   // never the neighbour's colour
             last = c;
-            const m = painted(sort, o, c, pick);
+            const m = painted(sort, o, c, pick), in1 = o.roof === 'gable' ? 0 : 2 * Math.floor(r() * 2);   // (all of a house's dice are thrown before a station takes its place)
             if (row === 0 && (sort === 'house' || sort === 'shop') && low1++ === gas) { put(stationOf(r2, function (l) { return l[Math.floor(r2() * l.length)]; }), x + 1, 8); return; }
-            put(m, x + 2 * Math.round((LOT - m.w) / 4), row * ROW + 8 + (o.roof === 'gable' ? 0 : 2 * Math.floor(r() * 2)));
+            put(m, x + 2 * Math.round((LOT - m.w) / 4), row * ROW + 8 + in1);
         };
         const tall = Math.floor(r() * 3), low = ['house', 'shop', 'house'];
         [0, 1, 2].forEach(function (i) { lot(i === tall ? pick(['tower', 'block']) : pick(low), i * LOT, 0); });
