@@ -52,7 +52,7 @@
 <script src="terrain-shells.js?v=107"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
-<script src="arcade-terrain-overlays.js?v=7"></script>
+<script src="arcade-terrain-overlays.js?v=8"></script>
 <script src="arcade-scene-engine.js?v=26"></script>
 <script src="arcade-clouds.js?v=7"></script>
 <script src="arcade-eagles.js?v=2"></script>
@@ -1102,7 +1102,7 @@
 
         <!-- HOLES FLYOUT STRIP -->
         <div id="flyout-holes-strip" class="flyout-strip">
-            <div class="flyout-header" style="display:flex; align-items:center; gap:6px;"><img src="icons/hole_3d.png" style="width:16px; height:16px; object-fit:contain;" alt=""><span data-i18n="flyout_holes_header">Hålbyggare</span></div>
+            <div class="flyout-header" style="display:flex; align-items:center; gap:6px;"><img src="icons/hole_3d-64.webp" style="width:16px; height:16px; object-fit:contain;" alt=""><span data-i18n="flyout_holes_header">Hålbyggare</span></div>
             <div class="hole-step" data-step="TEE">
                 <button id="flyout-hole-tee" type="button" class="flyout-btn hole-step-head" onclick="selectHoleComponent('TEE', this)" aria-expanded="false" aria-controls="hole-step-body-tee"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="7" rx="2"/><path d="M12 11V5"/><circle cx="12" cy="4" r="1"/></svg> <span data-i18n="sb_type_tee">Tee</span><span id="hm-mark-tee" class="hm-mark"></span><svg class="hole-step-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
                 <div id="hole-step-body-tee" class="hole-step-body"></div>
@@ -17266,9 +17266,19 @@
     
 // === EXPLOSION PROTOTYPE ===
 window.activeExplosions = [];
-const expTextureOrange25 = new THREE.TextureLoader().load('explosion_sprite_orange_25.png');
+// its picture (0.9 MB) is fetched the first time one goes off, not at every start
+let expTextureOrange25 = null, expWaiting = null;
 
 window.triggerExplosion = function(x, y, z) {
+    if (!expTextureOrange25) {
+        if (expWaiting) { expWaiting.push([x, y, z]); return; }
+        expWaiting = [[x, y, z]];
+        new THREE.TextureLoader().load('explosion_sprite_orange_25.png', function (t) {
+            const at = expWaiting; expWaiting = null; expTextureOrange25 = t;
+            at.forEach(function (p) { window.triggerExplosion(p[0], p[1], p[2]); });
+        }, undefined, function () { expWaiting = null; });
+        return;
+    }
     let tex = expTextureOrange25.clone();
     tex.needsUpdate = true;
     tex.wrapS = THREE.RepeatWrapping;
