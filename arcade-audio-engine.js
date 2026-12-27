@@ -238,6 +238,20 @@
         let n = Math.round(8 + 26 * p);
         for (let i = 0; i < n; i++) _clack(now + 0.01 + Math.pow(Math.random(), 1.6) * (0.35 + 0.9 * p), (0.1 + 0.16 * p) * (0.4 + 0.6 * Math.random()));
     }
+    function playBoom(power) {   // something goes off (Klosskrossen's filling station): a deep thump and a long rumble (0..1)
+        if (!_ensureCtx()) return;
+        let p = Math.max(0, Math.min(1, power)), now = _ctx.currentTime;
+        let osc = _ctx.createOscillator(), og = _ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(95, now); osc.frequency.exponentialRampToValueAtTime(28, now + 0.5);
+        og.gain.setValueAtTime(0.7 * p, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+        osc.connect(og); og.connect(_masterGain); osc.start(now); osc.stop(now + 0.72);
+        let src = _ctx.createBufferSource(), lp = _ctx.createBiquadFilter(), g = _ctx.createGain();
+        src.buffer = _noiseBuffer(1.6);
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(1400, now); lp.frequency.exponentialRampToValueAtTime(110, now + 1.3);
+        g.gain.setValueAtTime(0.6 * p, now); g.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+        src.connect(lp); lp.connect(g); g.connect(_masterGain); src.start(now); src.stop(now + 1.6);
+    }
     function playClack(level) {   // one brick striking something (0..1)
         if (_ensureCtx()) _clack(_ctx.currentTime, 0.04 + 0.16 * Math.max(0, Math.min(1, level)));
     }
@@ -632,6 +646,7 @@
         playCrash,
         playClink,
         playBricks,
+        playBoom,
         playClack,
         startAmbient,
         stopAmbient,

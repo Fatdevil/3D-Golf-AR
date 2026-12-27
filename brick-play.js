@@ -27,9 +27,10 @@
                   own: { pick: '🏗️ Din stad', name: 'Din stad', intro: 'Bygg en egen stad och slå sönder den. Ställ ett torn bredvid ett hus, så kan det ta huset med sig. Staden är krossad när 70 % ligger i spillror.', build: '🏗️ Bygg din stad', down: 'Din stad är krossad på {n} slag! 🎉', down1: 'Hela din stad på ett slag! 🤯' },
                   shop: { fall: 'Affären rasar!', gone: 'Affären är nere!' },
                   block: { fall: 'Höghuset rasar!', gone: 'Höghuset är nere!' },
+                  gas: { fall: 'Macken rasar!', gone: 'Macken är borta!' },
                   tower: { fall: 'Tornet faller!', gone: 'Tornet är nere!' }
               },
-              level: { near: 'Nära', middle: 'Mellan', far: 'Långt', full: 'Full sving' }, shot: 'slag {n}', chip: '{n} av {m}', hit: 'KRASCH!', big: 'KABOOM!',
+              level: { near: 'Nära', middle: 'Mellan', far: 'Långt', full: 'Full sving' }, shot: 'slag {n}', chip: '{n} av {m}', hit: 'KRASCH!', big: 'KABOOM!', boom: 'MACKEN EXPLODERAR! 🔥',
               gain: '{n} klossar!', none: 'Inga nya klossar',
               miss: { short: 'Förbi! {d} för kort', long: 'Förbi! {d} för långt', left: 'Förbi! {d} till vänster', right: 'Förbi! {d} till höger', near: 'Så nära!' },
               rebuild: '🧱 Bygg upp igen', dice: '🎲 Slumpa en ny stad', many: '{n} på en gång! 💥', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
@@ -43,9 +44,10 @@
                   own: { pick: '🏗️ Your town', name: 'Your town', intro: 'Build a town of your own and smash it. Put a tower next to a house and it may take the house with it. The town is smashed when 70 % of it is rubble.', build: '🏗️ Build your town', down: 'Your town is smashed in {n} shots! 🎉', down1: 'All of your town in one shot! 🤯' },
                   shop: { fall: 'The shop is coming down!', gone: 'The shop is down!' },
                   block: { fall: 'The block is coming down!', gone: 'The block is down!' },
+                  gas: { fall: 'The gas station is coming down!', gone: 'The gas station is gone!' },
                   tower: { fall: 'The tower is falling!', gone: 'The tower is down!' }
               },
-              level: { near: 'Near', middle: 'Middle', far: 'Far', full: 'Full swing' }, shot: 'shot {n}', chip: '{n} of {m}', hit: 'CRASH!', big: 'KABOOM!',
+              level: { near: 'Near', middle: 'Middle', far: 'Far', full: 'Full swing' }, shot: 'shot {n}', chip: '{n} of {m}', hit: 'CRASH!', big: 'KABOOM!', boom: 'THE GAS STATION BLOWS UP! 🔥',
               gain: '{n} bricks!', none: 'No new bricks',
               miss: { short: 'Missed! {d} short', long: 'Missed! {d} long', left: 'Missed! {d} left', right: 'Missed! {d} right', near: 'So close!' },
               rebuild: '🧱 Build it up again', dice: '🎲 Roll a new town', many: '{n} in one go! 💥', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
@@ -273,9 +275,10 @@
 
     // ---- dust ---------------------------------------------------------------------------------------------------------------------------
     let dustTex = null;
-    function puff(p, n, size, speed) {   // p in the house's metres
-        const THREE = root.THREE;
-        if (!group || puffs.length > 70) return;
+    // look: { color, life, rise (m/s), opacity, glow: it shines (fire) }, all optional: dust without it
+    function puff(p, n, size, speed, look) {   // p in the house's metres
+        const THREE = root.THREE, o = look || {};
+        if (!group || puffs.length > (look ? 130 : 70)) return;
         if (!dustTex) {
             const cv = document.createElement('canvas'), x = cv.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
             cv.width = cv.height = 64;
@@ -284,10 +287,10 @@
             dustTex = new THREE.CanvasTexture(cv);
         }
         for (let k = 0; k < n; k++) {
-            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: 0xe9dcc4, transparent: true, opacity: 0, depthWrite: false }));
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, color: o.color || 0xe9dcc4, transparent: true, opacity: 0, depthWrite: false, blending: o.glow ? THREE.AdditiveBlending : THREE.NormalBlending }));
             s.position.set(p.x + (Math.random() - 0.5) * size, p.y + (Math.random() - 0.3) * size * 0.6, p.z + (Math.random() - 0.5) * size);
             const a = Math.random() * Math.PI * 2;
-            puffs.push({ s: s, t: 0, life: 0.9 + Math.random() * 1.3, size: size * (0.7 + Math.random() * 0.8), v: { x: Math.cos(a) * speed, y: speed * (0.2 + Math.random() * 0.5), z: Math.sin(a) * speed } });
+            puffs.push({ s: s, t: 0, life: (o.life || 1) * (0.9 + Math.random() * 1.3), rise: o.rise || 0, opacity: o.opacity || 0.55, size: size * (0.7 + Math.random() * 0.8), v: { x: Math.cos(a) * speed, y: speed * (0.2 + Math.random() * 0.5), z: Math.sin(a) * speed } });
             group.add(s);
         }
     }
@@ -297,11 +300,21 @@
             const k = q.t / q.life;
             if (k >= 1) { group.remove(q.s); q.s.material.dispose(); return false; }   // (the texture is shared)
             const drag = Math.exp(-2.2 * dt); q.v.x *= drag; q.v.y *= drag; q.v.z *= drag;
-            q.s.position.x += q.v.x * dt; q.s.position.y += q.v.y * dt; q.s.position.z += q.v.z * dt;
+            q.s.position.x += q.v.x * dt; q.s.position.y += (q.v.y + q.rise) * dt; q.s.position.z += q.v.z * dt;
             const sc = q.size * (0.6 + 1.6 * Math.sqrt(k)); q.s.scale.set(sc, sc, 1);
-            q.s.material.opacity = 0.55 * Math.min(1, k * 8) * (1 - k);
+            q.s.material.opacity = q.opacity * Math.min(1, k * 8) * (1 - k);
             return true;
         });
+    }
+    // a pump of the filling station goes off: a ball of fire, and black smoke that rises out of it. The first of a shot in slow motion, and in words
+    function explode(p) {
+        const at1 = { x: p.x, y: Math.max(0.8, p.y), z: p.z };
+        puff(at1, 5, 4.5, 3, { color: 0x3b3430, life: 2.2, rise: 2.2, opacity: 0.7 });
+        puff(at1, 9, 2.6, 7, { color: 0xff7a1f, life: 0.42, rise: 1.5, opacity: calm ? 0.45 : 0.9, glow: true });
+        puff(at1, 4, 2, 3, { color: 0xffe08a, life: 0.28, opacity: calm ? 0.35 : 0.8, glow: true });
+        sound('playBoom', 1);
+        if (settle) settle.t = Math.min(settle.t, 1);   // (the camera stays to see what it did)
+        if (shot && !shot.boom) { shot.boom = shot.said = true; if (!calm) slowAt = performance.now(); S.word(L().boom, '#ffb35c', 1600); }
     }
     function sound(name, v) { const A = root.AudioEngine; if (A && A[name]) try { A[name](v); } catch (e) { /* no sound */ } }
 
@@ -444,13 +457,14 @@
             const o = sim.step(dt * slow);
             for (let i = 0; i < structure.n; i++) if (sim.awake(i)) { const q = sim.pose(i); place(i, q.p, q.q); }
             renderer.shadowMap.needsUpdate = true;
+            o.booms.forEach(explode);
             if (o.hits && now - lastClack > 45) { lastClack = now; sound('playClack', Math.min(1, o.hard / 25)); }
             if (o.fell) {
                 const g = structure.groups[o.group];
                 puff({ x: g.cx, y: 0.8, z: g.cz }, Math.min(22, Math.round(o.fell / 5)), 4, 5);
                 if (shot) { shot.fell += o.fell; if (shot.fell >= Math.min(40, g.n * 0.3) && !shot.said) { shot.said = true; S.word(L().figure[g.id].fall, COLOR, 1400); } }
             }
-            if (o.hits || o.fell) bar();
+            if (o.hits || o.fell || o.booms.length) bar();
             if (sim.asleep()) { still = true; if (!settle && sim.settle()) bar(); placeAll(); }   // (a last brick that came to rest in its place counts now, not at the next shot)
         }
         if (puffs.length) movePuffs(dt * slow);

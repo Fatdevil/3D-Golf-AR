@@ -204,7 +204,7 @@ console.log('\n4. De lösa klossarna (Rapier)');
     if (C.falling(q, new Array(q.n).fill(true)).length) off.push([seed, 'faller']);
     m.bricks.forEach(b => { const g = m.groups[b.group]; if (b.y === 0 && g.plot >= 0 && m.roads.some(r => hit(b, r))) off.push([seed, g.id, 'i gatan']); if (g.plot >= 0 && g.row !== C.PLOTS[g.plot].row) off.push([seed, 'rad']); });
   }
-  check('150 byggda städer, alla sorter vridna åt alla håll: ingen kloss krockar, allt står, inget hus i gatan', off.length === 0 && seen.size === 28 && many <= 2100, { bad: off.slice(0, 4), seen: seen.size, many: many });
+  check('150 byggda städer, alla sorter vridna åt alla håll: ingen kloss krockar, allt står, inget hus i gatan', off.length === 0 && seen.size === 32 && many <= 2100, { bad: off.slice(0, 4), seen: seen.size, many: many });
   const flat = m => JSON.stringify(m.bricks.map(b => [b.x, b.y, b.z, b.w, b.d, b.shape]));
   check('fyra kvarts varv: samma hus som från början, ett kvarts varv ett annat', flat(C.turn(C.house(), 4)) === flat(C.house()) && flat(C.turn(C.turn(C.house(), 1), 3)) === flat(C.house()) && C.turn(C.house(), 1).w === C.house().d && flat(C.turn(C.house(), 1)) !== flat(C.house()));
   const wild = [null, 7, 'x', [], { lots: 'x' }, { lots: [{ k: 'constructor', s: 1 }, { k: 'fir', s: 1 }, { k: 'house', s: 'q', t: 9 }, { k: 'house', s: 1 }], cars: -3 }, { lots: new Array(99).fill({ k: 'tower', s: 1e12, t: -1 }), cars: 'NaN' }].map(C.readTown);
@@ -221,6 +221,37 @@ console.log('\n4. De lösa klossarna (Rapier)');
   const lowest = tc.model.bricks.reduce((m, b, i) => Math.min(m, tr.pose(i).p.y), 9);
   check('en vriden bil går sönder och lägger sig på marken som en ovriden', th.loose > 10 && tr.asleep() && lowest > 0, { loose: th.loose, low: lowest });
   tr.free();
+
+  console.log('\n11. Bensinmacken');
+  const sick = []; let pumps = 0;
+  for (let i = 1; i <= 200; i++) { const q = C.structure(C.town({ lots: [null, { k: 'gas', s: i, t: i % 2 * 2 }] })), t = q.model.bricks.filter(b => b.tank).length; pumps |= 1 << t; if (C.falling(q, new Array(q.n).fill(true)).length || q.n > 170) sick.push(i); }
+  check('200 mackar åt båda hållen står, med två eller tre pumpar', sick.length === 0 && pumps === 12, { sick: sick.slice(0, 5), pumps: pumps });
+  check('en mack vrids bara mot gatan eller från den', C.readTown({ lots: [{ k: 'gas', s: 1, t: 1 }] }).lots[0].t === 0 && C.readTown({ lots: [{ k: 'gas', s: 1, t: 2 }] }).lots[0].t === 2);
+  const withGas = [...Array(60).keys()].filter(i => C.city(i + 1).groups.some(g => g.id === 'gas')).length;
+  check('ungefär två av tre slumpade städer har en mack', withGas > 25 && withGas < 55, withGas);
+  const figs1 = m => m.groups.map((g, k) => g.id + JSON.stringify(m.bricks.filter(b => b.group === k).map(b => [b.x, b.y, b.z, b.w, b.d, b.shape, b.color])));
+  const other = [...Array(120).keys()].filter(i => { const m = C.city(i + 1), a = figs1(m), b = figs1(C.city(i + 1, true)); return a.length !== b.length || a.filter((v, k) => v !== b[k]).length !== (m.groups.some(g => g.id === 'gas') ? 1 : 0); });
+  check('macken byter ut ett enda hus, resten av staden är densamma', other.length === 0, other.slice(0, 5));
+  // a house on each side of it; only the pump nearest to the sign is knocked loose
+  const gs = C.structure(C.town({ lots: [{ k: 'house', s: 5 }, { k: 'gas', s: 4 }, { k: 'shop', s: 9 }] })), gk = gs.groups.findIndex(g => g.id === 'gas'), tank = gs.model.bricks.findIndex(b => b.tank), tanks = gs.model.bricks.filter(b => b.tank).length;
+  const smash = (k, tanked) => {
+    const sm = Sim.create(R, gs, { random: random(k) }), loose = tanked ? tank : gs.model.bricks.findIndex((b, i) => gs.of[i] === gk && !b.tank && b.y > 7);
+    const hits = { loose: [{ i: loose, v: { x: 0, y: 1, z: 3 } }] }; let booms = 0, first = 0, t = 0;
+    sm.hit(hits); const waits = sm.moving() > 5 && !sm.asleep();
+    for (; t < 1500 && !sm.asleep(); t++) { const o = sm.step(1 / 60); if (o.booms.length && !first) first = t + 1; booms += o.booms.length; }
+    return { sm: sm, booms: booms, first: first, waits: waits, t: t, gone: C.scores(gs, sm.standing()).map(z => z.share) };
+  };
+  const g1 = smash(1, true), others = g1.gone.filter((v, i) => i !== gk);
+  check('en pump som slås loss exploderar strax efter, och tar med sig de andra pumparna', g1.booms === tanks && g1.first > 12 && g1.first < 30 && g1.waits, { booms: g1.booms, tanks: tanks, first: g1.first });
+  check('macken är borta, grannarna skadade men inte utplånade, och klossarna lägger sig', g1.gone[gk] > 0.8 && others.some(v => v > 0.05) && others.every(v => v < 0.95) && g1.sm.asleep(), g1.gone);
+  let wild1 = 0; for (let i = 0; i < gs.n; i++) { const p = g1.sm.pose(i).p; if (!isFinite(p.x + p.y + p.z) || p.y < -0.2 || Math.hypot(p.x, p.z) > 69) wild1++; }
+  check('ingen kloss kastas ner i marken eller av banan', wild1 === 0, wild1);
+  g1.sm.rebuild(); for (let i = 0; i < 60; i++) if (g1.sm.step(1 / 60).booms.length) wild1++;
+  check('uppbyggd igen: ingen pump exploderar av sig själv', wild1 === 0 && g1.sm.standing().every(Boolean) && g1.sm.asleep());
+  g1.sm.hit({ loose: [{ i: tank, v: { x: 0, y: 1, z: 3 } }] }); let twice1 = 0; for (let i = 0; i < 90; i++) twice1 += g1.sm.step(1 / 60).booms.length;
+  check('och de exploderar nästa gång också', twice1 === tanks, twice1);
+  g1.sm.free();
+  const g2 = smash(2, false); check('en takplanka som lossnar spränger inte macken', g2.booms === 0 && g2.gone[gk] < 0.5, { booms: g2.booms, gone: g2.gone[gk] }); g2.sm.free();
   console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
   process.exit(failed ? 1 : 0);
 })();
