@@ -4,6 +4,7 @@
 - **Namn:** 3D-Golf-AR / Golf OS
 - **Sökväg:** `c:\Antigravety projekt\3D-Golf-AR\`
 - **Deploy:** Railway (auto-deploy från GitHub `main`)
+- **Testmiljö:** en publicerad sida frågar alltid sin egen server (`api-base.js`, `window.GOLF_API`); bara sidor öppnade på den egna datorn (localhost, fil) visar det riktiga spelets banor. Skriv aldrig in produktionsadressen i en sida (`tests/test_api_base.js`). En testmiljö ska ha en egen databas: `DATABASE_URL` som referens till miljöns Postgres, aldrig produktionens adress.
 - **Repo:** `https://github.com/Fatdevil/3D-Golf-AR.git`
 - **Stack:** Express + PostgreSQL + Vanilla JS (zero-toolchain, inga bundlers)
 - **Entrypoint:** `server.js` → serverar statiska filer + API
