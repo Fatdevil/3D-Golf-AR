@@ -21,6 +21,7 @@
     "smoke:offline": "node tests/smoke/offline-smoke.js",
     "smoke:view": "node tests/smoke/blueprint-surround-smoke.js",
     "smoke:ground": "node tests/smoke/blueprint-ground-smoke.js",
+    "smoke:uneven": "node tests/smoke/blueprint-uneven-smoke.js",
     "smoke:types": "node tests/smoke/blueprint-types-smoke.js",
     "smoke:dock": "node tests/smoke/builder-ui-smoke.js",
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
