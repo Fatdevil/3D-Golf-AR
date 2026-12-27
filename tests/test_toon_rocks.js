@@ -34,6 +34,12 @@ const ROCKS = [
   ['toon_slab_b', 'slab-b', [200, 1500]],
   ['toon_cliff_b', 'cliff-b', [800, 4000]]
 ];
+const BOX = {
+  stone: [[-0.531, 0, -0.358], [0.82, 0.613, 0.45]], boulder: [[-1.649, 0, -1.241], [1.963, 1.527, 1.163]], slab: [[-1.98, 0, -1.508], [2.114, 0.873, 1.489]],
+  cliff: [[-5.419, 0, -2.88], [5.599, 7.684, 3.126]], 'stone-b': [[-0.72, 0, -0.363], [0.681, 0.529, 0.326]], 'stone-c': [[-0.434, 0, -0.497], [0.804, 0.523, 0.701]],
+  'boulder-b': [[-0.99, 0, -0.968], [1.601, 2.261, 1.115]], 'boulder-c': [[-1.159, 0, -1.579], [2.758, 1.374, 1.271]],
+  'slab-b': [[-1.985, 0, -1.522], [1.924, 0.836, 1.627]], 'cliff-b': [[-6.864, 0, -2.69], [6.763, 5.32, 2.906]]
+};
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 check('the builder is in the repository', fs.existsSync(path.join(root, 'tools', 'rocks', 'build_toon_rocks.py')));
 const pending = [];
@@ -54,6 +60,11 @@ ROCKS.forEach(function (r) {
   check('light: ' + lim[0] + '-' + lim[1] + ' triangles', tris >= lim[0] && tris <= lim[1], String(tris));
   check('the file is under 400 kB', buf.length < 400 * 1024, String(buf.length));
   check('it stands on y = 0 (+y up)', Math.abs(m.bbox.min[1]) < 0.05 && m.bbox.max[1] > 0.3, JSON.stringify(m.bbox));
+  // the box it has always had: a rock made anew keeps its size, its place and the ball's cylinder on every saved course
+  const box = BOX[kind];
+  check('it fills the box it always had (saved courses keep their rocks\' size and place)', [0, 1, 2].every(function (i) {
+    return Math.abs(m.bbox.min[i] - box[0][i]) < 0.02 && Math.abs(m.bbox.max[i] - box[1][i]) < 0.02; }), JSON.stringify(m.bbox));
+  check('a picture of its own (the earth\'s rocks are painted by the place on the rock)', (json.images || [])[0].mimeType === 'image/jpeg', JSON.stringify(json.images));
   const mm = new RegExp("toonRock\\('" + key + "', '[^']+', '" + kind + "', ([\\d.]+), ([\\d.]+), [\\d.]+(, \\{[^}]*\\})?\\);").exec(html);
   check('arcade.html registers it (toonRock)', !!mm);
   if (mm) {
