@@ -477,7 +477,7 @@
 
         _hasGreen(gxS, gzS, gxE, gzE) {
             const M = window.SurfaceMap;
-            if (!M || !window.terrainBiomeData) return true;
+            if (!M || !(window.terrainBiomeData || window.biomeDataCache)) return true;   // the surfaces are not known yet (biomeDataCache: arcade_mobile.html)
 
             let segs = window.TERRAIN_SEGS;
             let pxS = Math.floor((gxS/segs)*4096), pxE = Math.ceil((gxE/segs)*4096);

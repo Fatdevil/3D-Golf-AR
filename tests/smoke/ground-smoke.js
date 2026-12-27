@@ -15,7 +15,8 @@ const HELP = `
   window.__drawn = function (x, z) {
     const ray = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0)), t = _terrainChunks;
     t.chunks.forEach(function (c) { c.mesh.updateMatrixWorld(); });
-    const near = t.chunks.filter(function (c) { return x + 300 >= c.gxStart - 1 && x + 300 <= c.gxEnd + 1 && z + 300 >= c.gzStart - 1 && z + 300 <= c.gzEnd + 1; }).map(function (c) { return c.mesh; });
+    const k = TERRAIN_SEGS / 600, X = (x + 300) * k, Z = (z + 300) * k;   // arcade_mobile.html has 400 points along a side
+    const near = t.chunks.filter(function (c) { return X >= c.gxStart - 1 && X <= c.gxEnd + 1 && Z >= c.gzStart - 1 && Z <= c.gzEnd + 1; }).map(function (c) { return c.mesh; });
     const h = ray.intersectObjects(near); return h.length ? h[0].point.y : NaN;
   };
   // drawn against known, a point every 2.9 m over the plate: the worst and how many are off by more than 2 cm, by surface
@@ -129,6 +130,18 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
       check('and out of it: it flies and comes to rest on the drawn ground', b.m > 15 && lies(b.end.ground), b);
     }
     check('no page errors while it was played', B.errors.length === 0, B.errors.slice(0, 3));
+    await B.browser.close(); B = null;
+
+    // the phone's own player draws the same ground the same way
+    B = await C.browserPage(phone); page = B.page;
+    await B.ctx.route(/\/api\/courses\/GROUND1/, function (r) { r.fulfill({ contentType: 'application/json', body: body }); });
+    await page.goto(base.replace('arcade.html', 'arcade_mobile.html') + 'course=GROUND1', { waitUntil: 'load', timeout: T });
+    await page.waitForFunction(function () { return window._biomePending === false && window._terrainChunks; }, null, { timeout: T });
+    await page.evaluate(HELP);
+    const m = await page.evaluate(function () { return Object.assign(__ground(), { whole: _terrainChunks.masterMesh.visible, inScene: _terrainChunks.chunks.every(function (c) { return !!c.mesh.parent; }) }); });
+    check('arcade_mobile.html: thin too, its greens known, and drawn where the ball lies', m.tris < 160000 && m.greens < 20 && !m.whole && m.inScene && m.worst < 6 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return m.by[k] && m.by[k].off <= m.by[k].n * 0.02; }), { tris: m.tris, greens: m.greens, worst: m.worst, sand: m.by.SAND });
+    await shot(page, 'mobile');
+    check('arcade_mobile.html: no page errors', B.errors.length === 0, B.errors.slice(0, 3));
   } catch (e) { check('ran to the end', false, e.message.split('\n')[0]); }
   if (B) await B.browser.close(); srv.close();
   console.log(failed ? failed + ' of ' + n + ' checks FAILED' : 'All ' + n + ' checks passed.');

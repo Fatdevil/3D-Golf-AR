@@ -259,6 +259,7 @@
     <script src="water-core.js?v=7"></script>
     <script src="heightmap-codec.js?v=3"></script>
     <script src="surface-map.js?v=4"></script>
+    <script src="terrain-chunks.js"></script>
     <script src="map-attribution.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
@@ -426,6 +427,8 @@
             const TERRAIN_SIZE = (courseHeightmap && Number.isFinite(courseHeightmap.size) && courseHeightmap.size >= 100 && courseHeightmap.size <= 5000) ? courseHeightmap.size : 600;
             const TERRAIN_SEGS = 400; 
             window.TERRAIN_SIZE = TERRAIN_SIZE;   // as in arcade.html
+            window.TERRAIN_SEGS = TERRAIN_SEGS;
+            let groundPieces = null;   // the ground as it is drawn (terrain-chunks.js, below)
             const planeGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
             planeGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
             
@@ -567,6 +570,7 @@
                             mapTex.dispose();
                             pCanvas.width = 1; pCanvas.height = 1;
                             window._groundTex = tex;
+                            if (groundPieces) groundPieces.refreshGreenDetection();   // the surfaces are known now
                         } catch(e) { console.warn("Could not cache biome data (CORS/taint issue)", e); }
                         biomeDone();
                     };
@@ -588,6 +592,11 @@
                         }
                         pos.needsUpdate = true;
                         planeGeo.computeVertexNormals();
+                        // drawn as in arcade.html: in pieces, only those in view, thin where the ground is even. The heights stay in planeGeo
+                        if (window.TerrainChunkManager) {
+                            window._terrainChunks = groundPieces = new TerrainChunkManager(planeGeo, plane, scene, planeMat, 8, {});
+                            groundPieces.setEnabled(true);
+                        }
                     }
                     const waterArr = !Array.isArray(mapData) && mapData.water && typeof mapData.water !== 'string' && mapData.water.length ? mapData.water : null;   // an array or a Float32Array
                     if (waterArr) {

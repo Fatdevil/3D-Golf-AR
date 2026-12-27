@@ -1468,6 +1468,7 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
 - Telefon och dator ritar samma mark på nära håll. `terrainGrid` (350 på telefon) styr bara bitar långt bort i byggläget. Fältet sparas med banan men läses inte: det är enhetens egen sak.
 - Medan marken formas läggs punkter till direkt (`syncDirtyPositions`); de som inte behövs tas bort när handen släpper (`syncDirty`, `syncAll`).
 - En laddad bana frågar om greenerna igen när markkartan är läst (`refreshGreenDetection` i `arcade-load.js`). Utan det räknas alla bitar som green: 720 000 trianglar i stället för cirka 150 000.
+- `arcade_mobile.html` ritar sin mark (400 × 400) med samma kod: cirka 47 000 trianglar i bild i stället för 322 000.
 - Test: `tests/test_terrain_flat.js`, `tests/smoke/ground-smoke.js` (ny kuperad bana med många bunkrar från Blueprint, sparad och spelad).
 
 ## Fysiklabbet: siffror bara för att testa bollfysiken (2026-11)
