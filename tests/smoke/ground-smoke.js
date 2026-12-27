@@ -38,6 +38,13 @@ const HELP = `
     return null;
   };
 `;
+// a mark of the ground under each shape (origHeights), as the builder has it in memory
+const __under = function () {
+  const out = [];
+  courseHoles.forEach(function (h, i) { [].concat(h.greenData || [], h.fairways || [], h.bunkers || [], h.teeBoxes || []).forEach(function (o) {
+    const f = Float32Array.from(o.origHeights || []), u = new Uint32Array(f.buffer); let m = 7; for (let k = 0; k < u.length; k++) m = Math.imul(m ^ u[k], 16777619); out.push(i + ':' + f.length + ':' + (m >>> 0)); }); });
+  return out;
+};
 const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOTS + '/ground_' + name + '.png' }) : null; };
 (async function () {
   const srv = await C.serve(), base = 'http://127.0.0.1:' + srv.address().port + '/arcade.html?', phone = { width: 390, height: 700 };
@@ -79,10 +86,29 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     });
     check('a pit dug by hand shows at once with its edge, and the ground is thin again when it is undone', dug.during[0] > dug.before + 5 && Math.abs(dug.during[1] - 1.5) < 0.05 && dug.during[2] < 0.05 && dug.after >= dug.before + 5 && dug.back === dug.before && dug.h === 0, dug);
 
+    const under = await page.evaluate(__under);
     await page.evaluate(function () { window.publishCourse({ isDraft: true }); });
     for (let i = 0; i < 200 && !saved; i++) await page.waitForTimeout(250);
     check('the course is saved', !!saved);
+    const kept = JSON.stringify(JSON.parse(saved).holes);
+    check('the ground under its shapes is saved as what differs from the plate\'s (8-10 MB of numbers before)', kept.length < 1.6e6 && /"origPacked":"f32g:/.test(kept) && !/origHeights/.test(kept), (kept.length / 1e6).toFixed(2) + ' MB');
     check('no page errors while it was built', B.errors.length === 0, B.errors.slice(0, 3));
+    await B.browser.close(); B = null;
+
+    // opened in the builder again: the same ground under every shape, and a bunker taken away leaves it as it was
+    B = await C.browserPage(phone); page = B.page;
+    await B.ctx.route(/\/api\/courses\/GROUND1$/, function (r) { r.fulfill({ contentType: 'application/json', body: JSON.stringify(Object.assign(JSON.parse(saved), { share_code: 'GROUND1', edit_code: 'GROUND1', can_edit: true })) }); });
+    await page.goto(base + 'autorun=edit_build&edit=GROUND1', { waitUntil: 'load', timeout: T });
+    await page.waitForFunction(function () { return window._courseLoading === false && window._terrainChunks && courseHoles.some(function (h) { return h.greenData; }); }, null, { timeout: T });
+    const again = await page.evaluate(__under);
+    check('opened in the builder again, the ground under every shape is the same to the last bit', again.length === under.length && under.length > 20 && again.join() === under.join(), { shapes: again.length });
+    const gone = await page.evaluate(function () {
+      const h = courseHoles.find(function (h) { return h.bunkers && h.bunkers.length; }), b = h.bunkers[h.bunkers.length - 1], A = _arcadePlaneGeo.attributes.position.array, bb = b.bbox;
+      const orig = Float32Array.from(b.origHeights), off = function () { let m = 0; for (let z = 0; z < bb.gHeight; z++) for (let x = 0; x < bb.gWidth; x++) m = Math.max(m, Math.abs(A[((z + bb.gzStart) * 601 + x + bb.gxStart) * 3 + 2] - orig[z * bb.gWidth + x])); return +m.toFixed(3); };
+      const before = off(); window.restoreBunkerBase(h, false, b); return [before, off()];
+    });
+    check('a bunker lifted out gives the ground back', gone[0] > 0.2 && gone[1] < 0.001, gone);
+    check('no page errors in the builder', B.errors.length === 0, B.errors.slice(0, 3));
     await B.browser.close(); B = null;
 
     // the saved course, as one saved on a computer (drawn with every point there), played on a phone

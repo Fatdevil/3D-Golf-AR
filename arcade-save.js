@@ -925,6 +925,9 @@
         for (let i = 0; i < hmF.length; i++) hmF[i] = posArr[i * 3 + 2];
         const codec = window.HeightmapCodec;
         let hm = codec ? codec.encode(hmF) : Array.from(hmF);
+        // the ground under the builder's shapes is mostly the ground above: only what differs is sent (8-10 MB of numbers for three holes before)
+        const forBuilder = function (holes) { return codec ? codec.packHoles(holes, hmF, TERRAIN_SEGS) : holes; };
+        if (options.isDraft) forBuilder(dumpHoles);
         let w_hm = window.waterData ? (codec ? codec.encode(window.waterData) : Array.from(window.waterData)) : [];
         let biome = pCtx.canvas.toDataURL('image/jpeg', 0.8), surface = window.SurfaceMap.pack();   // the picture, and what it is
 
@@ -946,7 +949,7 @@
                 terrain_biomemap: biome,
                 is_draft: options.isDraft,
                 // a published course's holes keep only what is played; the builder's own definitions go along for its owner
-                builder_holes: options.isDraft ? undefined : window.serializeHolesFull(),
+                builder_holes: options.isDraft ? undefined : forBuilder(window.serializeHolesFull()),
                 is_range: (new URLSearchParams(window.location.search)).get('mode') === 'range' || !!window._isRangeMode,
                 theme_data: { _playCopy: window._savingPlayCopy ? true : undefined, _playCopyOf: window._savingPlayCopy ? (window._playCopySource || undefined) : undefined, collectionSlot: window.CollectionBuild ? window.CollectionBuild.themeData() : undefined, mapSource: window._mapSource || undefined, landCover: window._landCover || undefined, mapBuildings: window._mapBuildings || undefined, houses: window.BuilderHouses ? window.BuilderHouses.toSave() : undefined, mapHorizon: window._mapHorizon || undefined, biomeId: window.ACTIVE_BIOME, config: window.CURRENT_BIOME_CONFIG, particleIntensity: window.ParticleEngine ? window.ParticleEngine.getIntensity() : 0.6, particleSize: window.ParticleEngine ? window.ParticleEngine.getSize() : 1.0, grass: window._terrainShells && window._terrainShells.courseLook ? window._terrainShells.courseLook() : undefined, weatherMode: window.ParticleEngine ? window.ParticleEngine.getWeather() : 'CLEAR', enableOrganicNoise: window.ENABLE_ORGANIC_NOISE, shorePlants: window.ShorePlants ? window.ShorePlants.getLevel() : undefined, shoreStyle: window.currentShoreStyle || undefined, shoreWidth: window.currentShoreWidth || undefined, propDefaults: window.PropDefaults ? window.PropDefaults.toSave() : undefined, env: window.CourseEnv ? window.CourseEnv.toSave() : undefined },
                 owner_id: window.GolfAuth?.userId || null,

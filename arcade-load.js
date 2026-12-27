@@ -1352,6 +1352,12 @@ window.plateEdgePartWet = function (side) {
                 }
                 
                 if (arr.holes && Array.isArray(arr.holes)) {
+                    // the ground under the builder's shapes, saved as what differs from the plate's own (heightmap-codec.js packHoles)
+                    if (window.HeightmapCodec && window.HeightmapCodec.hasPacked(arr.holes) && arr.terrain_heightmap) {
+                        if (typeof arr.terrain_heightmap === 'string') arr.terrain_heightmap = JSON.parse(arr.terrain_heightmap);
+                        const under = window.HeightmapCodec.decodeMap(arr.terrain_heightmap);
+                        window.HeightmapCodec.unpackHoles(arr.holes, under.ground, under.segs || Math.round(Math.sqrt((under.ground || []).length) - 1));
+                    }
                     // the painted flowers (arcade-flowers.js) are on the first hole; a course without them has none
                     if (window.FlowerPaint) window.FlowerPaint.decode((arr.holes[0] && arr.holes[0].flowers) || null);
                     for(let i=0; i<MAX_HOLES && i<arr.holes.length; i++) {
