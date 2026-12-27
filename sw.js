@@ -1,6 +1,8 @@
 // Golf OS service worker.
 // - Pages, scripts and styles: network first, so a deploy is picked up at once; the cached copy is used only offline.
 // - Images, models, fonts and the CDN libraries: cache first (big, rarely changing); refreshed in the background.
+// - One copy of each file: a page is kept under its path alone (every link to the game carries ?v=<now>, so each visit used to leave
+//   another 1.4 MB copy behind, for good), and a new version of a script or a model takes the old version's place.
 // - API calls (any origin) and everything that is not a GET: never touched.
 const VERSION = 'golfos-v2';
 const PAGES = ['/', '/hub.html', '/arcade_hub.html', '/arcade_mobile_hub.html', '/arcade_mobile.html', '/arcade.html', '/build.html', '/courses.html', '/new_course.html'];
@@ -12,6 +14,35 @@ const CDN = /^(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com|cdn\.tailwin
 function cacheable(res) {
   // opaque = a cross-origin <script> without CORS (the CDN libraries): the status is hidden, so it is kept as it comes
   return res && ((res.ok && (res.type === 'basic' || res.type === 'cors')) || res.type === 'opaque');
+}
+
+function isPage(req, url) { return req.mode === 'navigate' || /\.html$/i.test(url.pathname) || url.pathname === '/'; }
+function pageKey(url) { return url.origin + url.pathname; }
+
+// Keeps res as the one copy of its file. The new one is in place before the old ones go, so there is always one to start from offline
+function keep(cache, req, res) {
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return cache.put(req, res);
+  const key = isPage(req, url) ? pageKey(url) : req.url;
+  return cache.put(key, res).then(function () { return cache.keys(key, { ignoreSearch: true, ignoreVary: true }); }).then(function (all) {
+    return Promise.all(all.filter(function (k) { return k.url !== key; }).map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+  });
+}
+
+// The copies earlier versions of this file left behind: every page kept with a query (its plain path is precached at the install), and
+// all but the last kept version of a script, a model or a picture
+function sweep(cache) {
+  return cache.keys().then(function (all) {
+    const last = new Map(), drop = [];
+    all.forEach(function (k) {
+      const url = new URL(k.url);
+      if (url.origin !== self.location.origin) return;
+      if (isPage(k, url)) { if (url.search) drop.push(k); return; }
+      if (last.has(url.pathname)) drop.push(last.get(url.pathname));
+      last.set(url.pathname, k);
+    });
+    return Promise.all(drop.map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+  });
 }
 
 // Every script and stylesheet a page names, so the game can start offline the first time it is installed
@@ -57,7 +88,7 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(function () { return caches.open(VERSION).then(sweep); }).then(function () { return self.clients.claim(); }));
 });
 
 // fetches, keeps a copy, and hands back the response; the cache write is part of the event so the worker is not stopped before it ends
@@ -65,7 +96,7 @@ function fetchAndStore(e, req) {
   return fetch(req).then(function (res) {
     if (cacheable(res)) {
       const copy = res.clone();
-      e.waitUntil(caches.open(VERSION).then(function (c) { return c.put(req, copy); }));
+      e.waitUntil(caches.open(VERSION).then(function (c) { return keep(c, req, copy); }));
     }
     return res;
   });
@@ -93,7 +124,7 @@ self.addEventListener('fetch', function (e) {
   }
 
   e.respondWith(fetchAndStore(e, req).catch(function () {
-    return caches.match(req).then(function (hit) {
+    return caches.match(isPage(req, url) ? pageKey(url) : req).then(function (hit) {
       return hit || caches.match(req, { ignoreSearch: true });
     }).then(function (hit) {
       if (hit) return hit;
