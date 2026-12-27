@@ -138,8 +138,14 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     await page.goto(base.replace('arcade.html', 'arcade_mobile.html') + 'course=GROUND1', { waitUntil: 'load', timeout: T });
     await page.waitForFunction(function () { return window._biomePending === false && window._terrainChunks; }, null, { timeout: T });
     await page.evaluate(HELP);
-    const m = await page.evaluate(function () { return Object.assign(__ground(), { whole: _terrainChunks.masterMesh.visible, inScene: _terrainChunks.chunks.every(function (c) { return !!c.mesh.parent; }) }); });
-    check('arcade_mobile.html: thin too, its greens known, and drawn where the ball lies', m.tris < 160000 && m.greens < 20 && !m.whole && m.inScene && m.worst < 6 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return m.by[k] && m.by[k].off <= m.by[k].n * 0.02; }), { tris: m.tris, greens: m.greens, worst: m.worst, sand: m.by.SAND });
+    // its heights have a point every 1.5 m, so even the whole grid is a little off in the sand: the thin ground is held against that
+    const m = await page.evaluate(function () {
+      const t = _terrainChunks, o = { thin: __ground(), whole: t.masterMesh.visible, inScene: t.chunks.every(function (c) { return !!c.mesh.parent; }) };
+      const has = t._hasGreen; t._hasGreen = function () { return true; }; t._buildChunks(); t.setEnabled(true);
+      o.full = __ground(); t._hasGreen = has; t._buildChunks(); t.setEnabled(true); return o;
+    });
+    check('arcade_mobile.html: thin too, and its greens known', m.thin.tris < 160000 && m.full.tris === 320000 && m.thin.greens < 20 && !m.whole && m.inScene, { tris: m.thin.tris, greens: m.thin.greens });
+    check('arcade_mobile.html: drawn as near the ball\'s ground as with every point', m.thin.worst <= m.full.worst + 2 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return m.thin.by[k] && m.thin.by[k].off <= m.full.by[k].off + 2; }), { worst: [m.thin.worst, m.full.worst], sand: [m.thin.by.SAND, m.full.by.SAND] });
     await shot(page, 'mobile');
     check('arcade_mobile.html: no page errors', B.errors.length === 0, B.errors.slice(0, 3));
   } catch (e) { check('ran to the end', false, e.message.split('\n')[0]); }
