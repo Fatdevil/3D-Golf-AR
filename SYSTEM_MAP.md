@@ -891,14 +891,20 @@ Fyra stenar i den målade stilen, byggda i Blender (`python tools/rocks/build_to
 
 | Nyckel | Vad | Höjd i spelet | Trianglar |
 |---|---|---|---|
-| `toon_stone` | liten sten med en mindre bredvid | 0,6 m | ca 370 |
-| `toon_boulder` | stenblock med två mindre stenar intill, mossa på toppen | 1,5 m | ca 660 |
-| `toon_slab` | flat häll med en mindre häll lutad mot sig | 0,85 m | ca 380 |
+| `toon_stone` | liten sten med en mindre bredvid | 0,6 m | ca 290 |
+| `toon_boulder` | stenblock med två mindre stenar intill, mossa på toppen | 1,5 m | ca 440 |
+| `toon_slab` | flat häll med en mindre häll lutad mot sig | 0,85 m | ca 300 |
 | `toon_cliff` | klippa: en båge av höga kantiga pelare med nedfallna block vid foten | 7,5 m | ca 1 700 |
 
 **Varianter** (som granens A/B/C): `toon_stone_b` (avlång), `toon_stone_c` (tre i en hög), `toon_boulder_b` (upprätt), `toon_boulder_c` (kluvet), `toon_slab_b` (trappsteg) och `toon_cliff_b` (låg avsats, 13 m lång). Varje variant har en egen form, inte bara andra ytor. När en sten placeras slumpas den eller en av dess varianter fram (`variants` / `variantOf`, `getPlacementParams`), och katalogen visar bara den första.
 
-**Så byggs en sten:**
+**Slitna stenar (2026-12, `WEATHERED`).** Stenarna var för kantiga bredvid de målade träden: smala faser, ett hopp i ljuset vid varje kant, och mossa som färgade hela ytor och slutade i raka streck. Nu gäller det här för jordens stenar (månens byggs som förut, med `--palette=moon`):
+- **Rundare kanter, färre trianglar** (stenblocket 436 mot 656, utan konturen): ytor närmare varandra än 21° (`PLANES`) blir en, så att några stora plana ytor finns kvar, och fasen är 17 % (`BEVEL_SOFT`) med mjuka normaler viktade efter ytornas storlek. Klipporna behåller sina hårda pelare.
+- **En egen målad bild per sten** (`paint_picture`, 512 px, klipporna 1024, JPEG): varje punkt målas efter var på stenen den sitter och vart ytan vetter, i samma toner som förut. Mossan kryper över kanterna med ojämn gräns, slitna kanter är ljusa och avbrutna, och rostfläckarna går över flera ytor.
+- **Tjocka hällar** (`slab_points`): brant sida hela vägen runt i stället för en tunn skiva med vass spets.
+- **Samma mått** (`BOX`): varje sten passas in i den låda den alltid har haft, så storlek, plats och bollens cylinder är oförändrade på sparade banor.
+
+**Så byggs en sten** (grunden; månens stenar, och jordens före det ovan):
 - Slumpade punkter på en tillplattad boll (pelare för klippan) slås in i sitt konvexa hölje, vilket ger de stora plana ytorna.
 - Nästan plana trianglar slås ihop till en yta, och varje kant får en fas (`bevel`, 9 %). Fasen fångar ljuset som en målad kant.
 - Varje yta får en ton efter hur den vetter och hur högt den sitter: ljus varm topp, sidor som mörknar nedåt, kall blågrå undersida, ljus kant på faserna, mossa på en del toppar (block och klippa) och en rostvarm yta här och där.
