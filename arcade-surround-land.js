@@ -323,6 +323,7 @@
             gs.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); gs.boundingSphere.radius += 4;
             mesh.name = 'surround_grass';
             mesh.castShadow = false; mesh.receiveShadow = false;
+            mesh.frustumCulled = true;   // three.js r128 turns it off for an InstancedMesh: all eight halves were drawn, also behind the camera
             mesh.raycast = function () {};
             scene.add(mesh); grass.push(mesh);
         });
@@ -364,6 +365,7 @@
         V: V, KINDS: KINDS, C: C, clean: clean, land: land, grids: grids, sync: sync, clear: clear, readEdge: readEdge,
         active: function () { return !!cur; }, kind: function () { return cur ? cur.kind : null; }, shrub: function (x, z) { return cur ? cur.shrub(x, z) : 0; },
         sea: function () { return !!cur && cur.sea; }, seaY: function () { return cur ? cur.seaY : 0; },
+        grassMeshes: function () { return grass; },   // the dune grass (the minimap leaves it out)
         info: function () { return cur ? { ms: ms, light: cur.light, seaY: cur.seaY } : null; }, tower: function () { return tower; }, grass: function () { return grass.reduce(function (a, g) { return a + g.count; }, 0); }, setShare: setShare
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.SurroundLand;

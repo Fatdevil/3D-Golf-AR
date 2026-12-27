@@ -49,7 +49,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=2"></script>
-<script src="terrain-shells.js?v=107"></script>
+<script src="terrain-shells.js?v=108"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=8"></script>
@@ -10014,10 +10014,11 @@
         topGeo.translate(cx, box.min.y + size.y * 0.8, cz);
         const topMat = new THREE.MeshLambertMaterial({ map: rtTop.texture, alphaTest: 0.5, side: THREE.DoubleSide });
         topMat.onBeforeCompile = function (shader) {
+            shader.uniforms.uMapMode = window.terrainShaderUniforms ? window.terrainShaderUniforms.uMapMode : { value: 0 };
             cardWindUniforms(shader);
             toonUniforms(shader, type);
             shader.vertexShader = shader.vertexShader
-                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vTopFade;\nvarying float vCardNear;\nuniform float uPropToon;\n' + CARD_WIND_PARS)
+                .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 instanceTrunkColor;\nvarying vec3 vInstanceTrunkColor;\nvarying float vTopFade;\nvarying float vCardNear;\nuniform float uMapMode;\nuniform float uPropToon;\n' + CARD_WIND_PARS)
                 .replace('#include <color_vertex>', '#include <color_vertex>\nvInstanceTrunkColor = instanceTrunkColor;')
                 .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n' + TOON_CARD_SUN_GLSL)   // lit like the standing card
                 .replace('#include <project_vertex>', [
@@ -10030,6 +10031,7 @@
                     'gl_Position = projectionMatrix * mvPosition;',
                     CARD_CAM_GLSL,
                     'vTopFade = smoothstep(' + PROP_TOP_FADE[0].toFixed(3) + ', ' + PROP_TOP_FADE[1].toFixed(3) + ', normalize(cardCam - tWorld.xyz).y);',
+                    'vTopFade = max(vTopFade, uMapMode);',   // the minimap looks straight down everywhere: no card thins there
                     'vCardNear = smoothstep(' + f3(PROP_CARD_NEAR[0]) + ', ' + f3(PROP_CARD_NEAR[1]) + ', length(cardCam - (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz));'
                 ].join('\n'));
             shader.fragmentShader = '#define TOON_CARD\n' + shader.fragmentShader
@@ -10099,23 +10101,25 @@
         }
         if (window.SurroundVeg && window.SurroundVeg.updateLying) window.SurroundVeg.updateLying(cp, lyingCardsCanShow);   // the 2D trees around the course
     };
-    // Draws fn with every square showing its models (the minimap looks from above, where a card is only a line); puts the cards back after
-    window.withFullProps = function (fn) {
-        const back = [];
+    // Draws fn as the minimap shows the world, from straight above: every tree is its lying card (the photograph of its crown from above;
+    // the models, near or far, gave the same picture for up to 300 000 triangles), a type without a card its models, and the grass (the
+    // tufts, the flowers, a links land's dune grass) is left out: from there it covers less than a pixel. All is put back after.
+    window.withMapProps = function (fn) {
+        const was = [];
+        const show = function (m, on) { if (m && m.visible !== on) { was.push(m, m.visible); m.visible = on; } };
         for (const type in window.instancePools) {
             const pool = window.instancePools[type];
-            if (pool && pool.chunks) pool.chunks.forEach(ch => { if (ch.far) back.push(ch); });
+            if (pool && pool.chunks) pool.chunks.forEach(ch => {
+                if (!ch.topMesh) return;
+                ch.meshes.forEach(m => show(m, false));
+                show(ch.impostorMesh, false); show(ch.shadowMesh, false); show(ch.topMesh, true);
+            });
         }
-        const tops = back.map(ch => !!(ch.topMesh && ch.topMesh.visible));
-        const cards = function (ch, on, top) { ch.impostorMesh.visible = on; if (ch.topMesh) ch.topMesh.visible = top; if (ch.shadowMesh) ch.shadowMesh.visible = on; };
         // the lying cards of the 2D trees around the course that the main camera does not see: from above they are what shows
-        const lying = window.SurroundVeg && window.SurroundVeg.lyingHidden ? window.SurroundVeg.lyingHidden() : [];
-        back.forEach(ch => { ch.meshes.forEach(m => { m.visible = !(m.userData.ink && !window.inkOn()); }); cards(ch, false, false); });
-        lying.forEach(m => { m.visible = true; });
-        try { return fn(); } finally {
-            back.forEach((ch, i) => { ch.meshes.forEach(m => { m.visible = false; }); cards(ch, true, tops[i]); });
-            lying.forEach(m => { m.visible = false; });
-        }
+        if (window.SurroundVeg && window.SurroundVeg.lyingHidden) window.SurroundVeg.lyingHidden().forEach(m => show(m, true));
+        if (window._terrainShells && window._terrainShells.grassMeshes) window._terrainShells.grassMeshes().forEach(m => show(m, false));
+        if (window.SurroundLand && window.SurroundLand.grassMeshes) window.SurroundLand.grassMeshes().forEach(m => show(m, false));
+        try { return fn(); } finally { for (let i = was.length - 2; i >= 0; i -= 2) was[i].visible = was[i + 1]; }
     };
 
     function disposeChunk(ch) {
@@ -19253,7 +19257,7 @@ window.triggerExplosion = function(x, y, z) {
                 if (mmU && mmU.uMapMode) mmU.uMapMode.value = 1;
                 if (mmInk) mmInk.value = 1;
                 if (mmCs) mmCs.value.z = 0;   // no cloud shadows on the map (the surroundings and the tufts too)
-                window.withFullProps(function () {   // from above a card is only a line: the minimap draws the models
+                window.withMapProps(function () {   // from above: the trees' lying cards, no grass
                     if (window.RangeMarkers && window.RangeMarkers.withAllSigns) {
                         window.RangeMarkers.withAllSigns(courseHoles.map(function (h) { return h && h.teeMeshes && h.teeMeshes.range; }), function () { renderer.render(scene, minimapCamera); });
                     } else {
@@ -20074,7 +20078,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
 <script src="arcade-horizon.js?v=4"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
-<script src="arcade-surround-land.js?v=1"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
+<script src="arcade-surround-land.js?v=2"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>

@@ -1416,6 +1416,15 @@
             return { mesh: mesh, count: count };
         }
 
+        // the grass in the scene now: the tufts, the ring of grass round the ball and the flowers (the minimap leaves them out)
+        grassMeshes() {
+            const out = [];
+            for (const c of this.cards.values()) if (c.mesh) out.push(c.mesh);
+            for (const c of this.flowers.values()) if (c.mesh) out.push(c.mesh);
+            if (this._collar) out.push(this._collar);
+            return out;
+        }
+
         // the chunks within reach of the camera exist (at most two new ones per frame, so moving never stalls a frame); the rest are dropped
         _updateCards(camera, time, lx, ly, lz, dirR, dirG, dirB, ambR, ambG, ambB) {
             const preset = this._cardPreset();
