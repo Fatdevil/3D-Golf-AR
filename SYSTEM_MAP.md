@@ -1463,6 +1463,13 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
 ## Terrängens rutnät: samma på alla enheter (2026-11)
 `arcade.html` bygger terrängen med 600 × 600 rutor på alla enheter (`window.TERRAIN_SEGS`). Förut byggde en telefon eller en iPad (iPadOS räknas som mobil i `arcade.html`, och hubben skickar den inte till mobilsidan) 400 × 400, varefter `initAutoPerformanceLOD` satte `TERRAIN_SEGS = 600` utan att ändra geometrin. Alla höjduppslag, fysiken och terrängbitarna indexerar geometrin med `TERRAIN_SEGS`, så bitarna läste förbi slutet (NaN-höjder: hål där himlen syntes, de blå ränderna) och uppslagen läste fel hörn (0 eller NaN i stället för markens höjd). `initAutoPerformanceLOD` sätter nu bara värdet innan terrängen finns; en terräng med annan storlek samplas om med `updateTerrainResolution` (geometri, bitar, gräs och värde tillsammans). En telefon ritar marken med lägre detalj via terrängbitarna (350). `arcade_mobile.html` (dit hubben skickar telefoner) har sin egen konsekventa 400 × 400. Test: `tests/test_terrain_size.js`.
 
+**Hur tätt marken ritas (`terrain-chunks.js`, 64 bitar om 75 m):** höjderna (`_arcadePlaneGeo`, en punkt per meter) är de bollen räknar med; bitarna är bara det som ritas.
+- En bit med en green har alla sina punkter. Övriga har en punkt var tredje meter, och alla punkter bara i de rutor (3 × 3 m) där marken annars skulle ritas mer än 2 cm fel (`FLAT_ERR`: bollen är 4,3 cm). Det blir bunkrar, tees, vallar och tvära kullar. Mellan täta och glesa rutor ligger solfjädrar, så inga springor uppstår.
+- Telefon och dator ritar samma mark på nära håll. `terrainGrid` (350 på telefon) styr bara bitar långt bort i byggläget. Fältet sparas med banan men läses inte: det är enhetens egen sak.
+- Medan marken formas läggs punkter till direkt (`syncDirtyPositions`); de som inte behövs tas bort när handen släpper (`syncDirty`, `syncAll`).
+- En laddad bana frågar om greenerna igen när markkartan är läst (`refreshGreenDetection` i `arcade-load.js`). Utan det räknas alla bitar som green: 720 000 trianglar i stället för cirka 150 000.
+- Test: `tests/test_terrain_flat.js`, `tests/smoke/ground-smoke.js` (ny kuperad bana med många bunkrar från Blueprint, sparad och spelad).
+
 ## Fysiklabbet: siffror bara för att testa bollfysiken (2026-11)
 Slagsättet NUMBERS i `arcade-swing-engine.js` (exakta inskrivna slag, utan brus) är ett verktyg för att testa fysiken, inte ett sätt att spela.
 - **Brytare:** `?lab=1` i adressen slår på den och sparar `golfos_lab` i localStorage, `?lab=0` slår av den (`SwingEngine.isLabEnabled()`). Utan brytaren syns knappen "Fysiklabb" inte i menyn (`body.lab-allowed`, satt av SwingEngine), och `setInputMode('NUMBERS')` gör ingenting.

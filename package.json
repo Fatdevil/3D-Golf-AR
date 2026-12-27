@@ -16,6 +16,7 @@
     "smoke:look": "node tests/smoke/hole-preview-smoke.js",
     "smoke:map": "node tests/smoke/map-smoke.js",
     "smoke:start": "node tests/smoke/light-start-smoke.js",
+    "smoke:ground": "node tests/smoke/ground-smoke.js",
     "smoke:offline": "node tests/smoke/offline-smoke.js",
     "smoke:view": "node tests/smoke/blueprint-surround-smoke.js",
     "smoke:ground": "node tests/smoke/blueprint-ground-smoke.js",

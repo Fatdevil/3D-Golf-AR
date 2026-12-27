@@ -240,6 +240,7 @@ window.plateEdgePartWet = function (side) {
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
+                            if (window._terrainChunks) window._terrainChunks.refreshGreenDetection();   // built before the greens were known: every chunk was taken for one
                             done();
                         };
                         img.src = data.terrain_biomemap;
@@ -1525,15 +1526,8 @@ window.plateEdgePartWet = function (side) {
                         setTimeout(() => { if (window.setWaterType) window.setWaterType(mapData.waterType); }, 100);
                     }
 
-                    // Restore terrain grid LOD setting
-                    if (mapData.terrainGrid && window._terrainChunks) {
-                        window._terrainGridSegs = mapData.terrainGrid;
-                        window._terrainChunks.updateLOD(mapData.terrainGrid);
-                        let tSlider = document.getElementById('terrain-res-slider');
-                        let tVal = document.getElementById('terrain-res-val');
-                        if (tSlider) tSlider.value = mapData.terrainGrid;
-                        if (tVal) tVal.textContent = mapData.terrainGrid + 'x' + mapData.terrainGrid;
-                    }
+                    // (mapData.terrainGrid, how densely the ground was drawn where the course was saved, is not read: that is this device's
+                    // own business, initAutoPerformanceLOD. A course saved on a computer was drawn with every point on a phone)
 
                     if(arr.terrain_biomemap) {
                         let img = new Image();
@@ -1547,6 +1541,7 @@ window.plateEdgePartWet = function (side) {
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
+                            if (window._terrainChunks) window._terrainChunks.refreshGreenDetection();   // built before the greens were known: every chunk was taken for one
                         };
                         img.src = arr.terrain_biomemap;
                     }
