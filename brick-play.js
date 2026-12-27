@@ -27,6 +27,9 @@
                   own: { pick: '🏗️ Din stad', name: 'Din stad', intro: 'Bygg en egen stad och slå sönder den. Ställ ett torn bredvid ett hus, så kan det ta huset med sig. Staden är krossad när 70 % ligger i spillror.', build: '🏗️ Bygg din stad', down: 'Din stad är krossad på {n} slag! 🎉', down1: 'Hela din stad på ett slag! 🤯' },
                   shop: { fall: 'Affären rasar!', gone: 'Affären är nere!' },
                   block: { fall: 'Höghuset rasar!', gone: 'Höghuset är nere!' },
+                  church: { fall: 'Kyrkan rasar!', gone: 'Kyrkan är nere!' }, castle: { fall: 'Slottet rasar!', gone: 'Slottet är erövrat!' }, water: { fall: 'Vattentornet faller!', gone: 'Vattentornet är nere!' },
+                  stadium: { fall: 'Stadion rasar!', gone: 'Stadion är nere!' }, pond: { fall: 'Dammen!', gone: 'Dammen är borta!' }, play: { fall: 'Lekplatsen rasar!', gone: 'Lekplatsen är nere!' },
+                  fountain: { fall: 'Fontänen faller!', gone: 'Fontänen är nere!' }, fair: { fall: 'Pariserhjulet välter!', gone: 'Pariserhjulet är nere!' },
                   gas: { fall: 'Macken rasar!', gone: 'Macken är borta!' },
                   tower: { fall: 'Tornet faller!', gone: 'Tornet är nere!' }
               },
@@ -44,6 +47,9 @@
                   own: { pick: '🏗️ Your town', name: 'Your town', intro: 'Build a town of your own and smash it. Put a tower next to a house and it may take the house with it. The town is smashed when 70 % of it is rubble.', build: '🏗️ Build your town', down: 'Your town is smashed in {n} shots! 🎉', down1: 'All of your town in one shot! 🤯' },
                   shop: { fall: 'The shop is coming down!', gone: 'The shop is down!' },
                   block: { fall: 'The block is coming down!', gone: 'The block is down!' },
+                  church: { fall: 'The church is coming down!', gone: 'The church is down!' }, castle: { fall: 'The castle is coming down!', gone: 'The castle is taken!' }, water: { fall: 'The water tower is falling!', gone: 'The water tower is down!' },
+                  stadium: { fall: 'The stadium is coming down!', gone: 'The stadium is down!' }, pond: { fall: 'The pond!', gone: 'The pond is gone!' }, play: { fall: 'The playground is coming down!', gone: 'The playground is down!' },
+                  fountain: { fall: 'The fountain is falling!', gone: 'The fountain is down!' }, fair: { fall: 'The big wheel tips over!', gone: 'The big wheel is down!' },
                   gas: { fall: 'The gas station is coming down!', gone: 'The gas station is gone!' },
                   tower: { fall: 'The tower is falling!', gone: 'The tower is down!' }
               },
@@ -522,7 +528,7 @@
             pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : figure === 'own' ? [{ act: 'build', label: F1().build }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } else if (act === 'build') openTown(); }, sharedLabel: t.dist, onStart: function () { if (figure === 'own' && !built()) openTown(); else start(); },
             levels: C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(C.LEVELS[k]) }; }) });
     }
-    function isHouse(g) { return g.id !== 'tree' && g.id !== 'car'; }
+    function isHouse(g) { return ['tree', 'car', 'pond', 'play', 'fountain', 'fair'].indexOf(g.id) < 0; }
     function bar() {
         if (!api.active()) { S.hideBar(); S.aimButton(null); return; }
         const s = C.score(sim.standing(), structure), each = C.scores(structure, sim.standing()), key = [state.shots, s.broken, Object.keys(state.gone).length, S.lang(), S.lmUp(), S.inputMode()].join();
