@@ -34,7 +34,7 @@ check('mmText fills in, mmNum writes a Swedish decimal comma', W.mmText('mm_hole
 check('surfaceLabel and surfaceColour', W.surfaceLabel('SEMI-ROUGH') === 'Semiruff' && W.surfaceColour('WATER') === '#38bdf8' && W.surfaceLabel('X') === 'X');
 
 console.log('The map');
-check('MAP MODE on while the map is drawn, put back after (the ink and the cloud shadows too)', /mmU\.uMapMode\.value = 1;[\s\S]*renderer\.render\(scene, minimapCamera\)[\s\S]*mmU\.uMapMode\.value = 0;/.test(pass) && /mmInk\.value = mmInkWas;/.test(pass) && /mmCs\.value\.z = mmCsWas;/.test(pass));
+check('MAP MODE on while the map is drawn, put back after (the ink and the cloud shadows too)', /mmU\.uMapMode\.value = 1;[\s\S]*mmWorld\(minimapCamera\)[\s\S]*mmU\.uMapMode\.value = 0;/.test(pass) && /mmInk\.value = mmInkWas;/.test(pass) && /mmCs\.value\.z = mmCsWas;/.test(pass));
 check('the shader: no cloud shadows, no painted rough, faint fields on the map', /cloudShade\(vTerrW\.xz\) \* \(1\.0 - uMapMode\)/.test(html) && /\(1\.0 - uMapMode\);   \/\/ none on the minimap/.test(html) && /pAmp \*= 1\.0 - 0\.75 \* uMapMode;/.test(html));
 check('the shader: outlines round the short grass (faded close in) and the green, from five taps', /gMapEdge = max\(fwidth\(step\(2\.5, sh\)\) \* smoothstep\(0\.22, 0\.35, pxm\), fwidth\(step\(2\.5, gn\)\)\);/.test(html) && /float mapShort\(vec4 k\)/.test(html) && /float mapGreen\(vec4 k\)/.test(html));
 check('a rounded box: the border and the copy\'s corners', /id="minimap-container"[^>]*border-radius:12px/.test(html) && /uniform vec2 uSize; uniform float uR;/.test(pass) && /renderer\.clear\(false, true, false\);/.test(pass));

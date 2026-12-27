@@ -61,6 +61,7 @@
 <script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
 <script src="arcade-tracer-engine.js?v=1"></script>
+<script src="arcade-map-still.js?v=1"></script>
 <script src="arcade-audio-engine.js?v=4"></script>
 <script src="arcade-particle-engine.js?v=4"></script>
 <script src="arcade-wind-sway.js?v=5"></script>
@@ -19257,13 +19258,22 @@ window.triggerExplosion = function(x, y, z) {
                 if (mmU && mmU.uMapMode) mmU.uMapMode.value = 1;
                 if (mmInk) mmInk.value = 1;
                 if (mmCs) mmCs.value.z = 0;   // no cloud shadows on the map (the surroundings and the tufts too)
-                window.withMapProps(function () {   // from above: the trees' lying cards, no grass
-                    if (window.RangeMarkers && window.RangeMarkers.withAllSigns) {
-                        window.RangeMarkers.withAllSigns(courseHoles.map(function (h) { return h && h.teeMeshes && h.teeMeshes.range; }), function () { renderer.render(scene, minimapCamera); });
-                    } else {
-                        renderer.render(scene, minimapCamera);
-                    }
-                });
+                const mmWorld = function (cam) {
+                    window.withMapProps(function () {   // from above: the trees' lying cards, no grass
+                        if (window.RangeMarkers && window.RangeMarkers.withAllSigns) {
+                            window.RangeMarkers.withAllSigns(courseHoles.map(function (h) { return h && h.teeMeshes && h.teeMeshes.range; }), function () { renderer.render(scene, cam); });
+                        } else {
+                            renderer.render(scene, cam);
+                        }
+                    });
+                };
+                // in the air the world is drawn a few times and moved (arcade-map-still.js); the tracer and the ball's dot over it
+                if (mmFlying && window.MapStill) {
+                    window.MapStill.draw(renderer, mmc.rt, minimapCamera, mmHard, [window.flightTracer, window.glowTracer, window._ballBeacon, window.ballMesh], mmWorld);
+                } else {
+                    if (window.MapStill) window.MapStill.end();
+                    mmWorld(minimapCamera);
+                }
                 if (window.PerfHud) window.PerfHud.extraPass('map', renderer);   // the performance meter: what the minimap costs
                 if (mmU && mmU.uMapMode) mmU.uMapMode.value = 0;
                 if (mmInk) mmInk.value = mmInkWas;
