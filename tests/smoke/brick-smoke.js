@@ -272,6 +272,14 @@ function serve() {
       const x = s.left + s.width / 2, y = s.top + s.height * 0.2; o.above = y > m.top; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y })); o.high = T.state().sel;
       act('fill'); act('cars'); o.full = T.state().plan.lots.every(Boolean) && T.state().plan.cars > 0 && JSON.stringify(lot(1)) === JSON.stringify(a);
       o.kept = JSON.stringify(kept()) === JSON.stringify(T.state().plan);
+      // six storeys with each roof on the back row: all of it, and the frame round it, is inside the picture
+      const before = JSON.stringify(T.state().plan); act('clear');
+      o.top = 99; [7, 8, 9].forEach(function (i) {
+        by('#mg-card [data-pick="' + i + '"]').click(); act('drawer:0'); act('kind:block'); act('edit');
+        for (let n = 0; n < 6 && !by('[data-act="f:1"]').disabled; n++) act('f:1');
+        [0, 1, 2].forEach(function (r) { act('r:' + r); o.top = Math.min(o.top, parseFloat(by('#mg-card .bt-map button.sel').style.top)); }); o.six = by('.bt-edit b').textContent; act('edit');
+      });
+      for (let n = 0; n < 60 && JSON.stringify(T.state().plan) !== before; n++) act('undo');
       act('back'); o.back = !T.isOpen() && !!by('#mg-card [data-act="start"]'); act('build'); o.again = JSON.stringify(T.state().plan) === JSON.stringify(kept());
       return o;
     });
@@ -279,6 +287,7 @@ function serve() {
     check('kartan: varje tomt går att trycka på, och ett torn också där det skymmer tomten bakom', built.taps.join() === '0,1,2,3,4,5,6,7,8,9' && built.above && built.high === 1 && built.keyboard === 0 && built.narrow === 2, built);
     check('kartan: ny variant, vrid och ångra', built.dice && built.undo, built);
     check('kartan: byggnader i flikar, och Ändra byter våningar, tak och färg', built.castle === 'castle' && built.fair === 'fair' && built.noEdit && built.edit, built);
+    check('kartan: ett hus med sex våningar på bakersta raden syns hela', built.six === '6' && built.top >= 0, { six: built.six, top: built.top });
     check('kartan: Fyll resten rör inte tornet, och staden sparas på enheten', built.full && built.kept && built.back && built.again, built);
     const small = [];
     for (const v of [[375, 667], [360, 640], [844, 390]]) {

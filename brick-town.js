@@ -26,7 +26,8 @@
     };
     function L() { return TXT[S.lang()]; }
     // The picture: a unit across is one, a unit inwards goes up by IN, a unit of height by UP. x0, x1, z0, z1: the ground that is shown, over: room for what is tall at the back
-    const IN = 0.62, UP = 0.72, VIEW = { x0: -6, x1: 78, z0: -8, z1: 78, over: 15 }, W = VIEW.x1 - VIEW.x0, H = (VIEW.z1 - VIEW.z0) * IN + VIEW.over;
+    // (six storeys with a pointed roof on the back row just fit, with the frame round them: a taller picture would not leave room for the buttons on a small phone)
+    const IN = 0.54, UP = 0.62, VIEW = { x0: -6, x1: 78, z0: -8, z1: 78, over: 22 }, W = VIEW.x1 - VIEW.x0, H = (VIEW.z1 - VIEW.z0) * IN + VIEW.over;
     const KEEP = 60;   // changes that can be undone
     let E = null;      // the open map: { plan, sel, undo, o, drawn }
 
