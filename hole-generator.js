@@ -108,7 +108,7 @@
     }
 
     // ---- centre line --------------------------------------------------------
-    // bends: [{ s, side, deg }] sorted by s (distance from the back tee along the line); side +1 turns left (+l), -1 right
+    // bends: [{ s, side, deg }] sorted by s (distance from the back tee along the line); side +1 turns right (+l), -1 left
     function makePath(L, bends) {
         let segs = [], knees = [], a = { f: 0, l: 0 }, dir = { f: 1, l: 0 }, ang = 0, s0 = 0;
         (bends || []).forEach(function (b) {
@@ -440,7 +440,7 @@
         let c = Math.cos(heading), s = Math.sin(heading);
         return { x: origin.x + pt.f * c - pt.l * s, z: origin.z + pt.f * s + pt.l * c };
     }
-    // Where the back / middle / front boxes stand: { f: along the line toward the aim, l: to the left } from the back tee (m).
+    // Where the back / middle / front boxes stand: { f: along the line toward the aim, l: to the right } from the back tee (m).
     // Long holes spread the boxes further (about 13 % of the length); a short par 3 steps them sideways instead, so the front tee
     // keeps at least PAR3_FRONT of the hole while every pair of boxes stays TEE_PITCH apart.
     function teeSlots(plan) {
