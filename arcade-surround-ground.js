@@ -45,19 +45,24 @@
         return { n: n, step: step, zero: zero, scale: scale, dm: dm };
     }
 
+    // a land made round a new course (arcade-surround-land.js): { made, n, step, zero, scale, cm (Int16Array, centimetres), seaY }. Its
+    // finer grid (10 m) is drawn whole near the plate and every other line beyond NEAR
+    const NEAR = 560;
     // the grid's height at x, z over the plate's level (bilinear), the sea's level where the map has sea
-    function seaY() { return -cur.zero * cur.scale - SEA_DROP; }
+    function seaY() { return cur.made ? cur.seaY : -cur.zero * cur.scale - SEA_DROP; }
     function gridY(x, z) {
         const n = cur.n, ext = (n - 1) * cur.step, fx = (x + ext / 2) / cur.step, fz = (z + ext / 2) / cur.step;
         const c = Math.max(0, Math.min(n - 2, Math.floor(fx))), r = Math.max(0, Math.min(n - 2, Math.floor(fz))), tx = Math.max(0, Math.min(1, fx - c)), tz = Math.max(0, Math.min(1, fz - r));
-        const h = ((hs[r * n + c] * (1 - tx) + hs[r * n + c + 1] * tx) * (1 - tz) + (hs[(r + 1) * n + c] * (1 - tx) + hs[(r + 1) * n + c + 1] * tx) * tz) / 10;
+        const h = ((hs[r * n + c] * (1 - tx) + hs[r * n + c + 1] * tx) * (1 - tz) + (hs[(r + 1) * n + c] * (1 - tx) + hs[(r + 1) * n + c + 1] * tx) * tz) / (cur.made ? 100 : 10);
+        if (cur.made) return h - cur.zero;   // (its sea is in the heights)
         const sea = root.LandCover && root.LandCover.at ? root.LandCover.at(x, z) === 'sea' : false;
         if (sea || h <= 0.3) return seaY();
         return (h - cur.zero) * cur.scale;
     }
     function plateEdge(x, z) {
         const H = half(), ex = Math.max(-H, Math.min(H, x)), ez = Math.max(-H, Math.min(H, z));
-        return (typeof root.getTerrainHeight === 'function' ? (root.getTerrainHeight(ex, ez) || 0) : 0) - UNDER;
+        const y = (typeof root.getTerrainHeight === 'function' ? (root.getTerrainHeight(ex, ez) || 0) : 0) - UNDER;
+        return cur.made ? Math.max(y, cur.seaY) : y;   // the plate's own sea at its edge: its surface, not its bed
     }
     let meshStep = 20;
     // the ground at x, z outside the plate: in the first band blended from the plate's edge to the grid (as the mesh is sewn)
@@ -100,7 +105,7 @@
         clear();
         if (!THREE || !scene || !cur || !root.surroundMat) return 0;
         const ultra = !!(root.AutoQuality && root.AutoQuality.ultra && root.AutoQuality.ultra());
-        const H = half(), s = meshStep = ultra ? 10 : 20, E = (cur.n - 1) * cur.step / 2, Q = H + s;
+        const H = half(), made = !!cur.made, s = meshStep = ultra || made ? 10 : 20, E = (cur.n - 1) * cur.step / 2, Q = H + s;
         const pos = [], idx = [], keys = new Map();
         const vert = function (x, z, y) {
             const k = Math.round(x * 10) + ',' + Math.round(z * 10);
@@ -118,7 +123,22 @@
         // the grid
         const N = Math.round(2 * E / s);
         const gv = function (i, j) { const x = -E + i * s, z = -E + j * s; return vert(x, z, gridY(x, z)); };
+        const wide = made && !ultra;   // beyond NEAR in cells twice as wide
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+            if (wide && Math.max(-E + i * s < 0 ? E - i * s : -E + (i + 1) * s, -E + j * s < 0 ? E - j * s : -E + (j + 1) * s) > NEAR) {
+                if (i % 2 || j % 2) continue;
+                // the cell's four corners; along the near square's edge the two halves of that side, so no gap opens there
+                const X0 = -E + i * s, Z0 = -E + j * s, X1 = X0 + 2 * s, Z1 = Z0 + 2 * s, on = function (a, b, c) { return Math.abs(Math.abs(a) - NEAR) < 1e-6 && Math.min(Math.abs(b), Math.abs(c)) < NEAR; };
+                const ring = [gv(i, j)];
+                if (on(Z0, X0, X1)) ring.push(gv(i + 1, j)); ring.push(gv(i + 2, j));
+                if (on(X1, Z0, Z1)) ring.push(gv(i + 2, j + 1)); ring.push(gv(i + 2, j + 2));
+                if (on(Z1, X0, X1)) ring.push(gv(i + 1, j + 2)); ring.push(gv(i, j + 2));
+                if (on(X0, Z0, Z1)) ring.push(gv(i, j + 1));
+                if (ring.length === 4) { tri(ring[0], ring[1], ring[3]); tri(ring[1], ring[2], ring[3]); continue; }
+                const mid = gv(i + 1, j + 1);
+                for (let k = 0; k < ring.length; k++) tri(mid, ring[k], ring[(k + 1) % ring.length]);
+                continue;
+            }
             const x0 = -E + i * s, x1 = x0 + s, z0 = -E + j * s, z1 = z0 + s;
             // a cell inside the band's outer square is left to the band
             if (x0 >= -Q - 1e-6 && x1 <= Q + 1e-6 && z0 >= -Q - 1e-6 && z1 <= Q + 1e-6) continue;
@@ -149,7 +169,7 @@
         mesh.receiveShadow = true;
         mesh.raycast = function () {};   // not picked by the builder's tools
         scene.add(mesh);
-        setPlaneHole(E);
+        setPlaneHole(made ? E - 4 : E);   // (made: the plane lies a hair lower and runs in under the edge, so no seam shows in the sea)
         edgeSig = signature();
         return idx.length / 3;
     }
@@ -171,8 +191,8 @@
 
     // set (plate.surround.relief, or as saved), or clear with null
     function set(r, extent) {
-        cur = clean(r, extent);
-        hs = cur ? b64ToInt16(cur.dm) : null;
+        cur = r && r.made ? r : clean(r, extent);
+        hs = cur ? (cur.made ? cur.cm : b64ToInt16(cur.dm)) : null;
         if (!cur) { clear(); return null; }
         if (sceneOf() && root.THREE && root.surroundMat) build();
         watchEdge();

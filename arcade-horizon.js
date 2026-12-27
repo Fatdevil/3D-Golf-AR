@@ -105,17 +105,26 @@
     // free: the plate's ground runs on into the ground round it at its real heights (arcade-surround-ground.js), out to its square;
     // the ring takes over there at its real heights too
     function square(c) { return c.free ? SQUARE_FREE : SQUARE; }
+    // made: the ring round a land made here (arcade-surround-land.js; h: metres over its sea). Its points inside the square are drawn out to
+    // the square's edge and lie there on the ground that ends there, so no ditch opens between the two
+    function onEdge(c, i, sq) {
+        const t = i * 2 * Math.PI / c.na, m = Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))), x = Math.cos(t) / m * (sq - 6), z = Math.sin(t) / m * (sq - 6);
+        const y = root.SurroundGround.heightAt(x, z);
+        return [x, y - 0.6, z, Math.max(50, y), y <= root.SurroundGround.get().seaY + 0.01 ? 1 : 0, y + c.zero];
+    }
     function vertices(c) {
-        const v = b64ToInt16(c.h), out = [], sq = square(c);
+        const v = c.made ? c.h : b64ToInt16(c.h), out = [], sq = square(c);
         for (let j = 0; j < c.nr; j++) {
             const r = radius(c, j), lift = c.free ? 1 : smooth(c.r0, c.r0 + LIFT, r);
             for (let i = 0; i < c.na; i++) {
                 const t = i * 2 * Math.PI / c.na, x = r * Math.cos(t), z = r * Math.sin(t);
-                const h = v[j * c.na + i] / c.unit, sea = h <= SEA;
+                const h = v[j * c.na + i] / (c.unit || 1), sea = h <= SEA;
                 const rel = ((sea ? 0 : h) - c.zero) * c.scale;
-                let y = rel * lift;
+                if (c.made && Math.max(Math.abs(x), Math.abs(z)) < sq + 40 && root.SurroundGround && root.SurroundGround.active()) { out.push(onEdge(c, i, sq)); continue; }
+                let y = (sea && c.made ? rel - 0.3 : rel) * lift;
                 if (Math.max(Math.abs(x), Math.abs(z)) < sq) y = c.free ? rel - 80 : HIDE;   // under the plane or the ground round the plate, which is the ground there
-                out.push([x, y, z, rel, sea ? 1 : 0, h]);
+                // (the haze takes low ground whole, into the sky: an island far out stood on a strip of sky)
+                out.push([x, y, z, c.made ? Math.max(50, rel) : rel, sea ? 1 : 0, h]);
             }
         }
         return out;
@@ -129,8 +138,9 @@
         const tmp = new THREE.Color();
         const face = function (a, b, c) {
             const seaN = a[4] + b[4] + c[4], h = (a[5] + b[5] + c[5]) / 3;
-            if (seaN >= 2) tmp.copy(P.sea);
-            else if (seaN === 1 && h < 6) tmp.copy(P.shore);
+            if (cur.made && seaN === 3) return;   // the surroundings' plane is the sea there, in the same water as near by
+            if (seaN >= 2 && !cur.made) tmp.copy(P.sea);
+            else if (seaN === 1 && h < 6 && !(cur.made && a[0] * a[0] + a[2] * a[2] > 4e6)) tmp.copy(P.shore);
             else {
                 tmp.copy(P.low).lerp(P.hill, smooth(15, 120, h)).lerp(P.rock, smooth(250, 900, h));
             }
@@ -154,6 +164,10 @@
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         g.setAttribute('hzRel', new THREE.Float32BufferAttribute(rel, 1));
         g.computeVertexNormals();
+        if (cur.made) {   // painted hills, not facets: each face leans half as much
+            const n = g.attributes.normal;
+            for (let i = 0; i < n.count; i++) { const x = n.getX(i) * 0.4, y = n.getY(i) * 0.4 + 0.6, z = n.getZ(i) * 0.4, l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); }
+        }
         g.computeBoundingSphere();
         mesh = new THREE.Mesh(g, material());
         mesh.name = 'map_horizon';
@@ -166,14 +180,14 @@
             if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; }
         };
         scene.add(mesh);
-        setPlane(square(cur));
+        setPlane(cur.made ? 0 : square(cur));
         return pos.length / 9;
     }
 
     // set (plate.horizon, or as saved), or clear with null; builds it when the scene is there
     function set(s) {
-        cur = clean(s);
-        root._mapHorizon = cur || undefined;   // saved with the course (arcade-save.js theme_data.mapHorizon)
+        cur = s && s.made ? s : clean(s);
+        root._mapHorizon = cur && !cur.made ? cur : undefined;   // saved with the course (arcade-save.js theme_data.mapHorizon)
         if (!cur) { clear(); return null; }
         let tries = 0;
         const go = function () {
@@ -187,6 +201,7 @@
     function refresh() { if (cur && mesh) build(); }
 
     root.MapHorizon = {
+        real: function () { return !!cur && !cur.made; },
         set: set, get: function () { return cur; }, build: build, clear: clear, refresh: refresh, clean: clean,
         mesh: function () { return mesh; }, _vertices: vertices, SQUARE: SQUARE
     };

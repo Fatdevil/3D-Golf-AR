@@ -615,7 +615,8 @@
         const ev = cur().ev;
         if (S.busy && S.autoFill) setStatus(tr('bp_suggesting', '⏳ Föreslår hål {i} av {n}…').replace('{i}', S.sketches.length).replace('{n}', S.holes.length), null);
         else if (S.busy) setStatus(tr('bp_searching', '⏳ Letar bra plats…'), null);
-        else if (S.note) setStatus(S.noteBad ? '⛔ ' + S.note : S.note, !S.noteBad);
+        else if (S.viewLoading) setStatus(tr('bp_wait_surround', '⏳ Omgivningen laddas… Ångra avbryter.'), null);   // building waits for it: it is one step of its own
+        else if (S.note) setStatus(S.noteBad && !/^(⚠️|⏳)/.test(S.note) ? '⛔ ' + S.note : S.note, !S.noteBad);
         else if (cur().failed) setStatus('⛔ ' + tr('bp_failed_hole', 'Hål {h} byggdes inte: {why}').replace('{h}', holeNo(S.sel)).replace('{why}', cur().failed), false);
         else if (ev && ev.ok && ev.shaped && ev.shaped.length) setStatus('⚠️ ' + tr('bp_shape', 'Kräver utplaning'), 'warn');
         else if (ev && ev.ok) setStatus('✓ ' + tr('bp_ok', 'Bra plats!'), true);
@@ -623,7 +624,7 @@
         const allOk = S.sketches.every(function (s) { return s.ev && s.ev.ok; }) && !S.busy;
         const n = S.sketches.length;
         S.dom.build.textContent = '⛳ ' + (n > 1 ? tr('bp_build_n', 'Bygg {n} hål').replace('{n}', n) : tr('bp_build', 'Bygg hålet'));
-        enable(S.dom.build, allOk);
+        enable(S.dom.build, allOk && !S.viewLoading);
         enable(S.dom.look, !S.busy && !!(ev && ev.world));
         const hasPar6 = S.sketches.some(function (s) { return s.par === 6; });
         S.dom.parBtns.forEach(function (b) {
@@ -1208,7 +1209,7 @@
 
     // ---- build -------------------------------------------------------------------------------------------
     function build() {
-        if (!S || S.busy || !S.sketches.length || !S.sketches.every(function (s) { return s.ev && s.ev.ok; })) return;
+        if (!S || S.busy || S.viewLoading || !S.sketches.length || !S.sketches.every(function (s) { return s.ev && s.ev.ok; })) return;
         const jobs = S.sketches.map(function (s, i) {
             return { idx: S.holes[i], par: s.par, seed: s.seed, shape: s.shape, mow: S.mow, placement: { x: s.origin.x, z: s.origin.z, heading: s.heading } };
         });
@@ -1448,6 +1449,8 @@
     // ---- the surrounding, from here (backdrop.js) ---------------------------------------------------------------
     function surroundLabel() {
         const SP = root.SurroundPresets, p = SP && SP.get((root.surroundConfig || {}).set), loading = S && S.viewLoading && SP.get(S.viewLoading);
+        const gone = !loading && p && root.Backdrop.missingRanges && root.Backdrop.missingRanges().length;
+        if (gone) return p.icon + ' ' + root.Backdrop.presetName(p) + ' · ⚠️ ' + tr('bp_surround_gone', 'berg saknas');
         return loading ? '⏳ ' + root.Backdrop.presetName(loading) : (p ? p.icon + ' ' + root.Backdrop.presetName(p) : '🖼️ ' + tr('bp_surround_own', 'Egen'));
     }
     function refreshSurround() {
@@ -1467,8 +1470,12 @@
         st.viewLoading = p.id;
         refreshUi();
         root.Backdrop.applyPreset(p.id, function (ok) {
-            if (S !== st) return;
-            if (!ok) flashNote(tr('bd_set_partly', '⚠️ {s} är på plats, men bergen gick inte att ladda. Tryck igen för att försöka på nytt.').replace('{s}', root.Backdrop.presetName(p)), true);
+            const partly = tr('bd_set_partly', '⚠️ {s} är på plats, men bergen gick inte att ladda. Tryck igen för att försöka på nytt.').replace('{s}', root.Backdrop.presetName(p));
+            if (S !== st) {   // the map was closed meanwhile: it is told all the same
+                toast(ok ? tr('bd_set_done', '✓ {s} är på plats. Ångra tar tillbaka det som var.').replace('{s}', root.Backdrop.presetName(p)) : partly, ok ? '#4ade80' : '#f59e0b');
+                return;
+            }
+            if (!ok) flashNote(partly, true);
             refreshUi();
         }, true);
     }
@@ -2030,7 +2037,7 @@
         showPart(0);
         [row1, row2, more].forEach(function (el) { parts[0].appendChild(el); });
         // the surrounding: the same ready-made ones as on the tab Omgivning, folded away under a button that says which one it is
-        const BD = root.Backdrop, canSurround = !!(BD && BD.presetCards && root.SurroundPresets) && !(root.LandCover && root.LandCover.active && root.LandCover.active());
+        const BD = root.Backdrop, canSurround = !!(BD && BD.presetCards && root.SurroundPresets) && !(root.LandCover && root.LandCover.real && root.LandCover.real());
         const surrBox = document.createElement('div'), surrCards = document.createElement('div');
         surrBox.style.cssText = 'display:' + (canSurround ? 'flex' : 'none') + '; flex-direction:column; gap:6px;';
         surrCards.dataset.role = 'surround-cards';
@@ -2115,5 +2122,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, searchEnv: function (i) { return searchEnv(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { note: function (text) { if (!S) return false; flashNote(text, true); refreshUi(); return true; }, surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, searchEnv: function (i) { return searchEnv(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

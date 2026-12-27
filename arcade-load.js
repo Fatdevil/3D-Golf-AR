@@ -22,6 +22,17 @@ window.plateEdgeWet = function (side) {
     }
     return wet * 2 >= n;
 };
+// Does the plate's water run out over a part of this side only (a coast that crosses the edge)?
+window.plateEdgePartWet = function (side) {
+    if (typeof window.waterSampleAt !== 'function') return false;
+    const H = ((window.TERRAIN_SIZE || 600) / 2) - 4;
+    let wet = 0, dry = 0;
+    for (let t = -H + 10; t <= H - 10; t += 20) {
+        const p = side === 'N' ? [t, -H] : side === 'S' ? [t, H] : side === 'E' ? [H, t] : [-H, t];
+        const w = window.waterSampleAt(p[0], p[1]); if (w && w.wet > 0.5) wet++; else dry++;
+    }
+    return wet > 1 && dry > 1;
+};
     // === HEIGHTMAP RESAMPLE UTILITY (top-level — used by ALL load paths) ===
     // Bilinear interpolation to convert heightmap between different TERRAIN_SEGS
     window._resampleHeightmap = function(srcArr, srcSegs, dstSegs) {
@@ -896,9 +907,11 @@ window.plateEdgeWet = function (side) {
             if (!practice && typeof window.updateSurroundColors === 'function') {
                 if (presetId) {
                     const plan = SP.plan(presetId, { biome: biome });
-                    window.setSurround(plan.sides, presetId);
+                    window.setSurround(plan.sides, presetId, plan.land);
                     if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
                     window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                    // and on the holes until then: a page reloaded meanwhile asks for them again (backdrop.js resumeRanges)
+                    if (Object.keys(plan.ranges).length) [window.surroundConfig].concat(courseHoles.map(function (h) { return h && h.surroundConfig; })).forEach(function (c) { if (c) c.coming = Object.assign({}, plan.ranges); });
                     window._rangesComing = Object.keys(plan.ranges).length ? plan.ranges : null;   // the map of the holes counts them before they stand there (backdrop.js)
                     // its mountains, once their models are here (and the library, whose own backdrop mountains come first: up to 10 s)
                     (function go(tries) {
@@ -1590,6 +1603,7 @@ window.plateEdgeWet = function (side) {
             if (typeof startRound === 'function') setTimeout(startRound, 500);
         } else if (autoRun === 'edit_build' || autoRun === 'build') {
             setMode('BUILD');
+            if (window.Backdrop && window.Backdrop.resumeRanges) window.Backdrop.resumeRanges();   // mountains that had not come when it was closed
         } else if (courseCode || editCode || autoRun === 'setup') {
             if (window._isRangeMode) {
                 setMode('TEST');

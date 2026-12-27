@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=119"></script>
+<script src="i18n.js?v=120"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -67,8 +67,8 @@
 <script src="arcade-post.js?v=4"></script>
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
-<script src="arcade-auto-quality.js?v=11"></script>
-<script src="arcade-surround-veg.js?v=18"></script>
+<script src="arcade-auto-quality.js?v=12"></script>
+<script src="arcade-surround-veg.js?v=19"></script>
 <script src="arcade-leaves.js?v=3"></script>
 </head>
 <body>
@@ -7525,6 +7525,11 @@
     // Extend Game Context with terrain objects
     Object.assign(window.G, { camera, renderer, plane, planeGeo, TERRAIN_SIZE, TERRAIN_SEGS });
     
+    // The ground under a figure outside the plate where a land was made round the course (arcade-surround-land.js); null elsewhere
+    window.outsideGround = function (x, z) {
+        const half = TERRAIN_SIZE / 2, L = window.SurroundLand;
+        return L && L.active() && window.SurroundGround.active() && (Math.abs(x) > half || Math.abs(z) > half) ? window.SurroundGround.heightAt(x, z) : null;
+    };
     // Fast terrain height lookup (reads vertex array directly, no raycasting)
     // PlaneGeometry is rotated -90° on X, so vertex layout:
     //   vertex[i*3]   = local X (= world X)
@@ -7832,6 +7837,7 @@
         shader.uniforms.uLandTex = window.surroundMat.userData.landTex;
         shader.uniforms.uLandFlag = window.surroundMat.userData.landFlag;
         shader.uniforms.uLandRect = window.surroundMat.userData.landRect;
+        shader.uniforms.uFesLinks = window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };   // the plate's links fescue, on the dunes round it
         shader.uniforms.uHorizonR = window.surroundMat.userData.horizonR;
         shader.uniforms.uHoleR = window.surroundMat.userData.holeR;
         // THE PAINTED STYLE (2026-12): the surroundings were lit as a realistic ground, a lighter, yellower green than the plate's rough
@@ -7874,6 +7880,8 @@
             uniform float uHorizonR;
             uniform float uHoleR;
             uniform float uRoughSward;
+            uniform vec4 uFesLinks;
+            ${window.GRASS_PATCH_GLSL}   // terrain-shells.js: fescueField
             ${window.GrassCharacter.PARS}
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
@@ -7929,7 +7937,7 @@
                  if (luv.x > 0.0 && luv.y > 0.0 && luv.x < 1.0 && luv.y < 1.0) {
                      vec4 lc = texture2D(uLandTex, luv);
                      vec2 le = min(luv, 1.0 - luv) * uLandRect.z;
-                     sLandW = lc.a * smoothstep(0.0, 150.0, min(le.x, le.y));
+                     sLandW = lc.a * (uLandRect.w > 1.5 ? 1.0 : smoothstep(0.0, 150.0, min(le.x, le.y)));   // (2: a land made round a new course, which ends at the horizon's)
                      sLandF = texture2D(uLandFlag, luv);
                      if (lc.a > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, lc.rgb / lc.a, sLandW);
                      sOceanW = mix(sOceanW, sLandF.r, sLandW);
@@ -7968,6 +7976,22 @@
                  float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                  tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * (1.15 * 0.83));
                  diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
+             }
+             // the dunes of a land made round the course (arcade-surround-land.js; flag.a 0): the plate's own links fescue on past its edge (LINKS
+             // FESCUE and fescueField in the ground shader), paler on the crests and deeper in the hollows
+             float sLinks = (1.0 - sLandF.a) * sLandW;
+             if (uToonWorld > 0.5 && sLinks > 0.01) {
+                 vec2 gp = vSurroundWorldPos.xz;
+                 float pxm = length(fwidth(gp));
+                 vec3 lc = diffuseColor.rgb;
+                 float fesN = sNoise(gp * 0.09) * 0.6 + sNoise(gp * 0.31 + 7.0) * 0.4;
+                 float fesDry = uFesLinks.w * (0.45 + 0.55 * smoothstep(0.3, 0.68, fesN));
+                 float fesLift = mix(0.85, 0.45, smoothstep(0.08, 0.3, dot(lc, vec3(0.299, 0.587, 0.114))));
+                 vec3 straw = uFesLinks.rgb;
+                 lc = mix(max(lc, mix(lc, straw * 0.62, uFesLinks.w * fesLift)), straw * 0.8, fesDry * 0.7);
+                 lc *= mix(vec3(1.0), vec3(0.95, 1.05, 1.08), uFesLinks.w * 0.34);
+                 lc = fescueField(lc, gp, 0.0, clamp((vSurroundWorldPos.y - 2.5) / 6.0, -0.8, 0.8), 1.0 - smoothstep(0.15, 0.65, pxm));
+                 diffuseColor.rgb = mix(diffuseColor.rgb, lc, sLinks);
              }
              // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's
              // lawn a little its own green, soft beds of earth with dabs of flowers in them
@@ -8163,9 +8187,11 @@
         window.updateSurroundColors();
     };
     // All four sides at once, saved on every hole. set: the ready-made surrounding they belong to (null: the plate's own start)
-    window.setSurround = function (sides, set) {
+    window.setSurround = function (sides, set, land) {
         ['N', 'E', 'S', 'W'].forEach(function (k) { const el = document.getElementById('surr-' + k); if (el && sides[k]) el.value = sides[k]; });
         if (set) window.surroundConfig.set = set; else delete window.surroundConfig.set;
+        if (land) window.surroundConfig.land = Object.assign({}, land); else delete window.surroundConfig.land;   // the land made round the course (arcade-surround-land.js)
+        delete window.surroundConfig.coming;   // the mountains the one before was waiting for
         window.updateSurroundColors();
     };
     // the colours of the four sides from window.surroundConfig and the biome (no saving: updateSurroundColors reads the selects and saves)
@@ -8213,8 +8239,9 @@
         let cW = getCol(wK);
         
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // AUTO vegetation follows the ground colour of its side
-        if (window.LandCover && window.LandCover.active()) window.LandCover.refresh();   // the map's colours follow the biome too
-        if (window.MapHorizon) window.MapHorizon.refresh();   // and the horizon's (arcade-horizon.js)
+        const newLand = window.SurroundLand ? window.SurroundLand.sync() : false;   // the land round a new course follows its recipe, the sides and the plate's edge
+        if (!newLand && window.LandCover && window.LandCover.active()) window.LandCover.refresh();   // the map's colours follow the biome too
+        if (!newLand && window.MapHorizon) window.MapHorizon.refresh();   // and the horizon's (arcade-horizon.js)
         if(window.surroundMat.userData.colorN) {
             window.surroundMat.userData.colorN.value.copy(cN);
             window.surroundMat.userData.colorE.value.copy(cE);
@@ -8234,6 +8261,14 @@
                 const anySea = sea(eK) + sea(sK) + sea(wK) + sea(nK) > 0;
                 const mapSea = window.LandCover && window.LandCover.active() && window.LandCover.hasSea();
                 window.surroundPlane.position.y = (anySea || mapSea) ? -0.6 : -0.1;   // the plate's sea lies at -0.5
+                // a land made round the course reaches to the horizon: beyond it the plane is its sea, all round
+                if (window.SurroundLand && window.SurroundLand.active()) {
+                    const u = window.surroundMat.userData, sea = window.SurroundLand.sea(), k = sea ? (anySea && ![nK, eK, sK, wK].includes('oceanColor') ? 'waterColor' : 'oceanColor') : sK;
+                    window.surroundPlane.position.y = window.SurroundLand.seaY() - 0.06;
+                    [u.colorN, u.colorE, u.colorS, u.colorW].forEach(function (c) { c.value.copy(getCol(k)); });
+                    u.oceanSides.value.setScalar(k === 'oceanColor' ? 1 : 0);
+                    u.grassSides.value.setScalar(0);
+                }
             }
         }
     };
@@ -10290,6 +10325,7 @@
             const downRay = new THREE.Raycaster(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
             const hits = downRay.intersectObject(plane);
             if (hits.length > 0) groundY = hits[0].point.y;
+            else if (window.outsideGround(x, z) !== null) groundY = window.outsideGround(x, z);
         }
         groundY = window.propFootY(type, x, z, groundY);   // a lily pad lies on the water, not on the lake bed
 
@@ -10903,8 +10939,8 @@
 <script src="arcade-round-config.js?v=4"></script>
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
-<script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=64"></script>
+<script src="surround-presets.js?v=2"></script>
+<script src="arcade-load.js?v=65"></script>
 <script>
     
     let isFlying = false;
@@ -15012,7 +15048,7 @@
         function getH(x, z) {
             downRay.set(new THREE.Vector3(x, 200, z), downDir);
             let hits = downRay.intersectObject(plane);
-            return hits.length > 0 ? hits[0].point.y : 0;
+            return hits.length > 0 ? hits[0].point.y : (window.outsideGround(x, z) || 0);
         }
 
         if(window.placedTrees) {
@@ -20022,12 +20058,13 @@ window.triggerExplosion = function(x, y, z) {
 <script src="smart-builder.js?v=99"></script>
 <script src="arcade-roads.js?v=2"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=2"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
-<script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
-<script src="arcade-landcover.js?v=3"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-surround-ground.js?v=2"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
+<script src="arcade-landcover.js?v=4"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=2"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
-<script src="arcade-horizon.js?v=3"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-horizon.js?v=4"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-surround-land.js?v=1"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>
@@ -20041,8 +20078,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
-<script src="blueprint.js?v=49"></script>
-<script src="backdrop.js?v=26"></script>
+<script src="blueprint.js?v=50"></script>
+<script src="backdrop.js?v=27"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
 

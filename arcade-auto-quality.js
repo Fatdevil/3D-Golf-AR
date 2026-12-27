@@ -163,6 +163,7 @@
         }
         if (root.SurroundVeg && root.SurroundVeg.setAutoScale) root.SurroundVeg.setAutoScale(L.veg);
         if (root.Gardens && root.Gardens.setAutoScale) root.Gardens.setAutoScale(L.veg);
+        if (root.SurroundLand) root.SurroundLand.setShare(L.veg);   // the dune grass round a links course
         if (typeof root.setGrassAutoCap === 'function') root.setGrassAutoCap(L.cards);
         root._autoCardFar = L.far;
         // the water's mirror: a cap on the player's choice (arcade-water.js may load after the first apply: then it reads _waterAutoCap)
