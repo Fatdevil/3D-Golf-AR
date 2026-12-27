@@ -49,10 +49,11 @@ function serve() {
   }); });
 }
 
-async function browserPage(viewport) {
+// more: anything else for the context (a phone: hasTouch, isMobile, userAgent)
+async function browserPage(viewport, more) {
   const { chromium } = require(NM + 'playwright-core');
   const browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext(Object.assign({ viewport: viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1, serviceWorkers: 'block' }, more));
   // locked: no automatic graphics level, light & colour LOW, no stored style
   await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_post_q', 'LOW'); localStorage.removeItem('golf_style'); } catch (e) { /* storage blocked */ } });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {

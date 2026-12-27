@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=120"></script>
+<script src="i18n.js?v=121"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -266,10 +266,20 @@
     <div id="score-popup">+500 POP!</div>
     
     <!-- GSPRO PLAYER BANNER (Top Left) -->
+    <style>
+        /* on a phone the menu button stands in the same row: the banner ends before it, and a long name is cut short */
+        #pb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #pb-shot, #pb-dist { white-space: nowrap; }
+        @media (max-width: 600px) {
+            #pb-row { width: calc(100vw - 96px); }
+            #pb-row > #pb-info { flex: 1 1 auto; min-width: 0 !important; padding: 10px 14px !important; }
+            #pb-row > #pb-side { flex: none; min-width: 52px !important; padding: 0 10px !important; }
+        }
+    </style>
     <div id="player-banner" style="display:none; position:absolute; top:70px; left:20px; pointer-events:none; z-index:999; font-family:'Inter',sans-serif;">
-        <div style="display:flex; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
+        <div id="pb-row" style="display:flex; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
             <!-- Name & Info Section -->
-            <div style="background:rgba(15,23,42,0.95); padding:10px 20px; border-top-left-radius:8px; border-bottom-left-radius:8px; display:flex; flex-direction:column; justify-content:center; border:1px solid rgba(255,255,255,0.1); border-right:none; min-width:200px;">
+            <div id="pb-info" style="background:rgba(15,23,42,0.95); padding:10px 20px; border-top-left-radius:8px; border-bottom-left-radius:8px; display:flex; flex-direction:column; justify-content:center; border:1px solid rgba(255,255,255,0.1); border-right:none; min-width:200px;">
                 <div style="color:#fff; font-weight:900; font-size:18px; display:flex; justify-content:space-between; align-items:center;">
                     <span id="pb-name">Stellan</span>
                     <!-- Flash Pop-up bredvid namnet (Birdie, Bogey etc) -->
@@ -283,7 +293,7 @@
                 </div>
             </div>
             <!-- Score Section -->
-            <div style="background:#38bdf8; min-width:60px; padding: 0 15px; border-top-right-radius:8px; border-bottom-right-radius:8px; display:flex; align-items:center; justify-content:center;">
+            <div id="pb-side" style="background:#38bdf8; min-width:60px; padding: 0 15px; border-top-right-radius:8px; border-bottom-right-radius:8px; display:flex; align-items:center; justify-content:center;">
                 <span id="pb-score" style="color:#0f172a; font-weight:900; font-size:24px;">E</span>
             </div>
         </div>

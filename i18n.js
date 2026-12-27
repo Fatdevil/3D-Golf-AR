@@ -154,6 +154,11 @@
             "mh_next": "Choose players",
             "mh_back": "Back",
             "mh_starting": "Starting…",
+            "mh_gfx": "Graphics",
+            "mh_gfx_full": "Full",
+            "mh_gfx_simple": "Simple",
+            "mh_gfx_full_text": "Trees and the surroundings, as on a computer.",
+            "mh_gfx_simple_text": "Only the ground, the water and the ball. For phones where the game is slow.",
             // The course list on a computer (courses.html, course-list.js); the phone's own page uses some of them
             "cl_sub": "Whole courses, short courses and your own drafts.",
             "cl_search": "Search courses",
@@ -1470,6 +1475,11 @@
             "mh_next": "Välj spelare",
             "mh_back": "Tillbaka",
             "mh_starting": "Startar…",
+            "mh_gfx": "Grafik",
+            "mh_gfx_full": "Full",
+            "mh_gfx_simple": "Enkel",
+            "mh_gfx_full_text": "Träd och omgivning, som på datorn.",
+            "mh_gfx_simple_text": "Bara marken, vattnet och bollen. För telefoner där spelet går trögt.",
             // Banlistan på dator (courses.html, course-list.js); telefonens sida använder några av dem
             "cl_sub": "Hela banor, korta banor och dina egna utkast.",
             "cl_search": "Sök bana",
