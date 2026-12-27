@@ -26,14 +26,14 @@ function get(port, p, headers) {
 
 (async function () {
   const port = 30000 + Math.floor(Math.random() * 20000);
-  const env = Object.assign({}, process.env, { PORT: String(port) });
+  const env = Object.assign({}, process.env, { PORT: String(port), STATIC_PACK: '0' });   // as before the packing thread is done
   delete env.DATABASE_URL;
   const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: env, stdio: 'ignore' });
   try {
     let up = false;
     for (let i = 0; i < 60 && !up; i++) { try { await get(port, '/api/health'); up = true; } catch (e) { await new Promise(function (r) { setTimeout(r, 250); }); } }
     check('the server started (no database)', up);
-    const file = fs.readFileSync(path.join(ROOT, 'arcade.html'));
+    const file = Buffer.from(require('../static-files').create(ROOT).page('/arcade.html'));   // the file, its scripts named by their marks
     const gz = await get(port, '/arcade.html', { 'Accept-Encoding': 'gzip' });
     const unpacked = gz.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(gz.body) : null;
     check('a page asked for with gzip comes gzipped, several times smaller, and unpacks to the file', gz.status === 200 && !!unpacked && unpacked.equals(file) && gz.body.length < file.length / 3,
