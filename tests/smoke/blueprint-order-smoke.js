@@ -159,6 +159,8 @@ async function build(page, load) {
     openHoleBlueprint(); await __rest(); await change(1); await change(0);
     HoleGenerator.typesFor = real;
     out.nos = __nos(); out.sel = __S().sel; out.pond = [__S().sketches[0].shape.pond, !!__S().sketches[0].shape.pondAuto]; out.ok = __oks();
+    // (a par 5 does not always fit where a par 4 stood: then the map says so and does not build)
+    out.told = out.ok.every(Boolean) ? !__S().dom.build.disabled : __S().dom.build.disabled && /^⛔/.test(__S().dom.status.textContent);
     // undo in the plan and again, close, open
     __by(__S().dom.sandBtns, 'sand', 'FEW').click(); await __rest(); const few = JSON.stringify(__seeds()); __S().dom.undo.click(); await __rest(); out.undone = !__S().sketches[0].shape.sand || __S().sketches[0].shape.sand !== 'FEW';
     HoleBlueprint.close(false, true, true); openHoleBlueprint(); await __rest(); out.reopened = __nos() + (JSON.stringify(__seeds()) === few); out.redo = !__S().dom.redo.disabled;
@@ -169,7 +171,7 @@ async function build(page, load) {
     out.failed = _bpLastBuild.failed.length; out.end = __empty();
     return out;
   });
-  check('"Byt ut" on hole 2 and then on hole 1: the plan is in the order of the round', swap.nos === '1,2' && swap.sel === 0 && swap.ok.every(Boolean), swap);
+  check('"Byt ut" on hole 2 and then on hole 1: the plan is in the order of the round', swap.nos === '1,2' && swap.sel === 0 && swap.told, swap);
   check('the pond hole 1 had is the player\'s own in the new plan', swap.pond[0] === 'SIDE' && !swap.pond[1], swap.pond);
   check('undo, close, open: the same plan and its steps', swap.undone && swap.reopened === '1,2true' && swap.redo, swap);
   check('undo in the builder brings hole 1 back, the map keeps hole 2, and it is built', swap.standing.join() === 'false,true,false' && swap.left === '2' && swap.seed && swap.ready && swap.failed === 0 && swap.end.every(function (e) { return !e; }), swap);
