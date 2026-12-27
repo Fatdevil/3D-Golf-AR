@@ -33,7 +33,7 @@ const get = function (u, h) { return new Promise(function (ok) { http.get({ port
   check('no dot files, nothing outside, no folders', no.every(function (x) { return x.s === 404; }), no.map(function (x) { return x.s; }));
 
   // packed
-  const alive = setInterval(function () {}, 1000), done = await files.packAll(); clearInterval(alive);
+  const done = await files.packAll();
   check('packed in the thread, a script that cannot be read too', done.files === 4 && !done.error, done);
   const br = await get('/a.js?v=' + a, { 'Accept-Encoding': 'gzip, br' }), gz = await get('/a.js?v=' + a, { 'Accept-Encoding': 'gzip' }), plain = await get('/a.js?v=' + a), text = plain.b.toString();
   check('brotli, gzip or plain as asked, the same text', br.h['content-encoding'] === 'br' && gz.h['content-encoding'] === 'gzip' && !plain.h['content-encoding'] && zlib.brotliDecompressSync(br.b).equals(plain.b) && zlib.gunzipSync(gz.b).equals(plain.b) && /accept-encoding/i.test(br.h.vary));

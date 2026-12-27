@@ -131,7 +131,6 @@ function create(root) {
             let w, n = 0;
             const bytes = { from: 0, to: 0 };
             try { w = new Worker(__filename, { workerData: { staticFiles: true, list: work() }, resourceLimits: { maxOldGenerationSizeMb: 384 } }); } catch (e) { return resolve({ files: 0, error: e.message }); }
-            w.unref();
             w.on('message', function (x) {
                 const b = function (u) { return Buffer.from(u.buffer, u.byteOffset, u.byteLength); };
                 packed.set(x.mark, { plain: b(x.plain), gzip: b(x.gzip), br: b(x.br) });
