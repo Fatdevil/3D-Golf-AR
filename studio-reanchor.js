@@ -252,7 +252,8 @@
 
     // Terrain tools that do not go through the sculpt stroke (the mountain outline): whatever they change inside a
     // fairway must be baked into its baseline, otherwise a later slope-cap / wave edit restores the ground from before the tool.
-    // Green and tee are left to their own handling (bake only, no re-run).
+    // A mountain never covers a green or a tee (mtnCovers), but its foot can reach the ground round one: that goes into their baselines too
+    // (nothing is built anew), or the next change of the green took the foot away again.
     ['executeSplineMountain'].forEach(function (name) {
         var orig = window[name];
         if (typeof orig !== 'function' || orig._fairwayBaking) return;
@@ -261,7 +262,7 @@
             var pre = geo ? new Float32Array(geo.attributes.position.array) : null;
             var result = orig.apply(this, arguments);
             if (pre) {
-                try { window.reanchorStudiosAfterSculpt(pre, { bakeFairwaysOnly: true }); } catch (err) { console.error('[reanchor]', name, err); }
+                try { window.reanchorStudiosAfterSculpt(pre, { bakeFairwaysOnly: true, bakeAll: true }); } catch (err) { console.error('[reanchor]', name, err); }
                 // the builders save before returning, i.e. before the baselines above were updated: save again
                 if (typeof window.debounceSaveCourse === 'function') window.debounceSaveCourse(1500);
             }

@@ -5571,7 +5571,8 @@ window.adoptExistingGreen = function(holeIndex, immediateSave) {
 };
 
 // Initial Green Build triggered from UI button
-window.executeSplineSmartGreen = function() {
+window.NEW_GREEN = { difficulty: 'FLAT', elevationOffset: 0, blendDistance: 8, tiltPct: 0.02, tiltAim: true, mowPattern: 'SOLID', foregreenWidth: 1 };
+window.executeSplineSmartGreen = function(mow) {
     if(smartGreenPoints.length < 3) {
         let isSv = (window.getGolfLanguage && window.getGolfLanguage() === 'sv');
         if (typeof window.showBuildToast === 'function') {
@@ -5586,24 +5587,12 @@ window.executeSplineSmartGreen = function() {
     let hole = window.courseHoles[window.currentHoleIndex];
     if (!hole) return;
 
-    let difficulty = window.greenDifficulty || 'FLAT';
-    let mowPattern = window._smartMowPattern || 'SOLID';
-
-    let fgSlider = document.getElementById('gs-foregreen-slider') || document.getElementById('sg-foregreen-width');
-    let foregreenWidth = fgSlider ? parseFloat(fgSlider.value) : 1.0;
-
-    let elevSlider = document.getElementById('gs-elev-slider') || document.getElementById('sg-elevation-offset');
-    let elevationOffset = elevSlider ? parseFloat(elevSlider.value) : 0.0;
-
-    let blendSlider = document.getElementById('gs-blend-slider') || document.getElementById('sg-blend-dist');
-    let blendDist = blendSlider ? parseFloat(blendSlider.value) : 8.0;
-
-    let tiltSlider = document.getElementById('gs-tilt-slider') || document.getElementById('sg-tilt-pct');
-    let tiltPct = tiltSlider ? parseFloat(tiltSlider.value) / 100 : 0.02;
-
-    let tiltAim = true;
-    let tiltCb = document.getElementById('gs-tilt-to-flag-cb') || document.getElementById('sg-tilt-aim-cb');
-    if (tiltCb) tiltAim = tiltCb.checked;
+    // its own start values, or those of the green it is drawn anew for. Read from the Green Studio's sliders they were the last green's:
+    // hole 2 came out two metres up because hole 1 was
+    const start = function(key) { const old = hole.greenData && hole.greenData[key]; return old !== undefined && old !== null ? old : window.NEW_GREEN[key]; };
+    let difficulty = start('difficulty'), foregreenWidth = start('foregreenWidth'), elevationOffset = start('elevationOffset');
+    let blendDist = start('blendDistance'), tiltPct = start('tiltPct'), tiltAim = start('tiltAim');
+    let mowPattern = typeof mow === 'string' ? mow : start('mowPattern');   // mow: the blueprint's course style
 
     // Capture pristine terrain & canvas snapshot before any modification
     let snap = window.captureGreenSnapshot(hole, smartGreenPoints, 25);
@@ -6193,6 +6182,28 @@ window.mtnHillField = function(points, height, jagMul, opts) {
     return { inside: inside, maxD: maxD, height: window.mtnHeightFor(height, maxD, window.mtnIsGrass(opts)), grass: window.mtnIsGrass(opts), work: work, stride: stride, gxMin: gxMin, gxMax: gxMax, gzMin: gzMin, gzMax: gzMax, step: step };
 };
 
+// What the mountain would lift of what is built: { hole, kind: 'green' | 'tee' | 'bunker' }, or null. A foot that hardly rises (LIFT) may reach in.
+window.mtnCovers = function(inside) {
+    const LIFT = 0.1, up = inside.filter(function(v) { return v.newH - v.origH > LIFT; });
+    if (!up.length) return null;
+    const within = function(pts) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        pts.forEach(function(p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+        return up.some(function(v) { return v.x >= x0 && v.x <= x1 && v.z >= z0 && v.z <= z1 && window.pointInPolygon(v.x, v.z, pts); });
+    };
+    // a flag or a marker that stands on ground painted by hand: the ground a metre round it
+    const round = function(p) { return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function(o) { return { x: p.x + o[0] * 1.5, z: p.z + o[1] * 1.5 }; }); };
+    const holes = window.courseHoles || [];
+    for (let i = 0; i < holes.length; i++) {
+        const h = holes[i]; if (!h) continue;
+        const ok = function(o) { return o && o.points && o.points.length >= 3; }, gd = h.greenData;
+        if (ok(gd) ? within(getDenseGreenPoints(gd.points, gd.tension)) : (h.flag && within(round(h.flag)))) return { hole: i, kind: 'green' };
+        if ((h.teeBoxes || []).filter(ok).some(function(t) { return within(teeDensePts(t)); }) ||
+            Object.keys(h.tees || {}).some(function(k) { return h.tees[k] && within(round(h.tees[k])); })) return { hole: i, kind: 'tee' };
+        if ((h.bunkers || []).filter(ok).some(function(b) { return within(getDenseBunkerPoints(b.points)); })) return { hole: i, kind: 'bunker' };
+    }
+    return null;
+};
 window.executeSplineMountain = function() {
         if (!window.splinePoints || window.splinePoints.length < 3) {
             if (window.showBuildToast) {
@@ -6217,6 +6228,14 @@ window.executeSplineMountain = function() {
         const field = window.mtnHillField(window.splinePoints, mtnHeight, jaggedMultiplier);
         if (field.inside.length === 0 || field.maxD === 0) {
             if (window.showBuildToast) window.showBuildToast(_mtnT('mtn_none_inside', '⚠️ Ingen mark hittades inuti formen!'), '#f59e0b');
+            return;
+        }
+        const over = window.mtnCovers(field.inside);
+        if (over) {   // it lifted a finished green up its side; the outline stays, so it can be drawn in
+            const sv = !(window.getGolfLanguage && window.getGolfLanguage() === 'en'), n = window.holeNumber ? window.holeNumber(over.hole) : over.hole + 1;
+            const what = { green: ['greenen', 'the green'], tee: ['en tee', 'a tee'], bunker: ['en bunker', 'a bunker'] }[over.kind];
+            if (window.showBuildToast) window.showBuildToast(sv ? '⛰️ Berget täcker ' + what[0] + ' på hål ' + n + '. Dra in konturen, eller bygg berget först.'
+                : '⛰️ The mountain covers ' + what[1] + ' on hole ' + n + '. Pull the outline in, or build the mountain first.', '#ef4444');
             return;
         }
         if (typeof window.saveUndoState === 'function') window.saveUndoState();   // only now: an outline with no ground in it changes nothing

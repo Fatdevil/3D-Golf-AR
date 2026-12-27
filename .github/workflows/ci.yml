@@ -143,6 +143,8 @@ jobs:
             command: TOOLS_PART=5 node tests/smoke/builder-tools-smoke.js
           - name: tools-6
             command: TOOLS_PART=6 node tests/smoke/builder-tools-smoke.js
+          - name: tools-7
+            command: TOOLS_PART=7 node tests/smoke/builder-tools-smoke.js
           - name: surround
             command: node tests/smoke/surround-presets-smoke.js
           - name: plan

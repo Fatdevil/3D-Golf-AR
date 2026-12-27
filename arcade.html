@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=118"></script>
+<script src="i18n.js?v=119"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -1244,6 +1244,10 @@
 
         <!-- Noise Pattern Selector (visible when NOISE tool active) -->
         <div id="noise-pattern-group" class="prop-panel" style="display:none;">
+            <div class="seg" role="group" style="margin-bottom:8px;">
+                <button type="button" id="noise-shape" class="seg-btn is-active" aria-pressed="true" data-i18n="noise_shape" onclick="setNoiseCarve(false)">Forma kupering</button>
+                <button type="button" id="noise-carve" class="seg-btn" aria-pressed="false" data-i18n="noise_carve" onclick="setNoiseCarve(true)">Gröp ur</button>
+            </div>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_noise">🎲 Kuperingsmönster</span></label>
             <div class="seg seg-2" role="group">
                 <button type="button" class="seg-btn is-active noise-pat-btn" onclick="setNoisePattern('PERLIN', this)" aria-pressed="true"><span data-i18n="tb_n_perlin">🌊 Mjuk</span></button>
@@ -1361,6 +1365,8 @@
 
         <!-- RAMP SPECIFIC SETTINGS -->
         <div id="ramp-settings" class="prop-panel" style="display:none; flex-direction:column; gap:5px; margin-top:10px; padding-top:10px; border-top:1px solid #334155;">
+            <label for="ramp-strength" style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase; display:flex; justify-content:space-between;"><span data-i18n="ramp_strength">Styrka</span><span id="ramp-strength-val" class="field-val">100 %</span></label>
+            <input type="range" id="ramp-strength" min="10" max="100" step="10" value="100" oninput="window.rampStrength = this.value / 100; document.getElementById('ramp-strength-val').textContent = this.value + ' %'" style="width:100%; cursor:pointer;" title="Hur långt marken dras mot rampen: 100 % hela vägen" data-i18n-title="tip_ramp_strength">
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;" data-i18n="ramp_end_height">Rampens sluthöjd</label>
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#f8fafc;">
                 <input type="checkbox" id="ramp-snap-cb" checked onchange="window.rampSnapToGround = this.checked; document.getElementById('ramp-offset-container').style.opacity = this.checked ? '0.3' : '1'; document.getElementById('ramp-offset-slider').disabled = this.checked;" style=" cursor:pointer;">
@@ -12965,12 +12971,21 @@
     window.brushBaseDir = function() {
         if (bankActive()) return 1;
         if (currentTool === 'WATER') return window.waterErase ? -1 : 1;
+        if (currentTool === 'NOISE') return window.noiseCarve ? -1 : 1;
         return (currentTool === 'SCULPT' || currentTool === 'RIDGE') && window.ipadSculptDir === -1 ? -1 : 1;
     };
     window.setWaterErase = function(erase) {
         window.waterErase = !!erase;
         window.segPress(document.getElementById('water-draw'), !erase);
         window.segPress(document.getElementById('water-drain'), !!erase);
+    };
+    // Kupering likewise: hollows only (a finger has no right button)
+    window.noiseCarve = false;
+    window.rampStrength = 1;   // the ramp panel's slider: how far the ground is pulled to the ramp
+    window.setNoiseCarve = function(carve) {
+        window.noiseCarve = !!carve;
+        window.segPress(document.getElementById('noise-shape'), !carve);
+        window.segPress(document.getElementById('noise-carve'), !!carve);
     };
     window.toggleIpadSculpt = function() {
         window.ipadSculptDir = window.ipadSculptDir === 1 ? -1 : 1;
@@ -13549,7 +13564,8 @@
         }
         
         let posArr = planeGeo.attributes.position.array;
-        for(let i=0; i<posArr.length; i++) posArr[i] = state.heights[i];
+        let groundMoved = false;
+        for(let i=0; i<posArr.length; i++) { if (posArr[i] !== state.heights[i]) { posArr[i] = state.heights[i]; groundMoved = true; } }
         if ('hills' in state && window.GroundHills) window.GroundHills.restore(state.hills);
         if ('paintedWater' in state) window._paintedWaterOnly = state.paintedWater;
         planeGeo.attributes.position.needsUpdate = true;
@@ -13670,6 +13686,7 @@
             }
         }
         
+        if (groundMoved) { planeGeo.computeBoundingBox(); planeGeo.computeBoundingSphere(); layLines(); }
         if (window.CourseEnv) window.CourseEnv.restore(state.env);
         if (window.BuilderLines) window.BuilderLines.restored();   // the chosen line's dots and panel likewise
         // the marked object as it is now: its panel and ring follow (or close, if the object is gone)
@@ -13815,7 +13832,10 @@
     window.addEventListener('keydown', e => {
         if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
         let key = e.key.toUpperCase();
-        if(['W','A','S','D'].includes(key)) {
+        // Ctrl+S saves on this device (it moved the camera, and the browser offered to save the page)
+        if (key === 'S' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+            if (appMode === 'BUILD') { e.preventDefault(); if (!e.repeat) window.saveQuickDraft(); }
+        } else if(['W','A','S','D'].includes(key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
             moveDir = key;
         } else if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -13834,12 +13854,9 @@
                 if (typeof window.closeTopbarMenus === 'function') window.closeTopbarMenus();
                 return;
             }
-            if (window._placingTeeLayout) { window._placingTeeLayout = false; }
-            if (window._movingGreenMode || window._movingFlagMode || window._movingFairwayMode || window._movingBunkerMode) {
-                window._movingGreenMode = false;
-                window._movingFlagMode = false;
-                window._movingFairwayMode = false;
-                window._movingBunkerMode = false;
+            // what is waiting for a click is called off, and the tool stays
+            if (window._placingTeeLayout || window._movingGreenMode || window._movingFlagMode || window._movingFairwayMode || window._movingBunkerMode) {
+                window._placingTeeLayout = window._movingGreenMode = window._movingFlagMode = window._movingFairwayMode = window._movingBunkerMode = false;
                 let curLang = window.getGolfLanguage ? window.getGolfLanguage() : 'sv';
                 showBuildToast(curLang === 'en' ? 'Action cancelled' : 'Handling avbruten', '#94a3b8');
                 return;
@@ -13939,7 +13956,6 @@
             if (pickedIdx >= 0) {
                 window.selectPropAt(pickedIdx);
                 if (window.BuilderHouses) window.BuilderHouses.select(null);
-                window._justSelectedProp = true;
                 return;
             } else if (currentTool === 'INSPECT' && window.BuilderHouses && window.BuilderHouses.down(raycaster, e)) {
                 return;   // a house (builder-houses.js)
@@ -13953,8 +13969,7 @@
                 }
                 if (closest !== null) {
                     window.selectPropAt(closest);
-                    window._justSelectedProp = true;
-                    return;
+                        return;
                 }
             }
             window.deselectProp();
@@ -15022,7 +15037,12 @@
             }
         }
         
-        // Dynamically snap and rebuild any fences and OB stakes to the new terrain
+        layLines();
+        if (window.BuilderLines) window.BuilderLines.refresh();   // the points of the chosen one follow the ground
+    }
+    // The fences, walls, roads ... are built anew on the ground as it is now. Undo and redo do it too, when they change the ground: the undo
+    // steps share the lines themselves, and those stood in the air after a mountain under them was undone
+    function layLines() {
         for(let h of courseHoles) {
             if(h.envObjects) {
                 for(let i=0; i<h.envObjects.length; i++) {
@@ -15046,7 +15066,6 @@
                 }
             }
         }
-        if (window.BuilderLines) window.BuilderLines.refresh();   // the points of the chosen one follow the ground
     }
 
     // the width of the next road or path drawn (0: its type's own: a road 6 m, a cart path 2.4, gravel 3, a footpath 1.4; arcade-roads.js)
@@ -15364,7 +15383,7 @@
                 'Left click: <b>Place a point</b><br>Right click: <b>Remove the last point</b><br>Draw the line and choose a fence or wall in the panel');
         else if (toolName === 'FOREST') hintHtml = hold + ': <b>' + H('Strö ut träd', 'Scatter trees') + '</b> ' + H('(följer miljövalet)', '(follows the biome setting)');
         else if (toolName === 'NOISE') hintHtml = touchUI
-            ? H('Håll fingret: <b>Forma kupering</b><br>Gröpa ur kräver mus (högerknappen)', 'Hold your finger: <b>Add undulations</b><br>Carving hollows needs a mouse (right button)')
+            ? H('Håll fingret: <b>Forma kupering</b><br>Gröpa ur: <b>välj Gröp ur i panelen</b>', 'Hold your finger: <b>Add undulations</b><br>Hollows: <b>choose Carve in the panel</b>')
             : H('Håll vänster: <b>Forma kupering</b><br>Håll höger: <b>Gröp ur och erodera</b>', 'Hold left: <b>Add undulations</b><br>Hold right: <b>Erode and carve hollows</b>');
         else if (toolName === 'MTN') hintHtml = (typeof window.mtnHintHtml === 'function') ? window.mtnHintHtml() : '';
         
@@ -16051,10 +16070,6 @@
         }
         
         if ((currentTool === 'PROPS' && window._propsToolMode === 'SINGLE') && lastHitPoint) {
-            if (window._justSelectedProp) {
-                window._justSelectedProp = false;
-                return;
-            }
             let params = window.getPlacementParams(currentNatureType);
             if (!params.type) return; // No asset selected
             createTree(params.type, lastHitPoint.x, lastHitPoint.z, params.scale, params.rot, '#ffffff', '#ffffff', params.yOffset, params.brightness, false, params.tilt, params.roll);
@@ -16237,7 +16252,7 @@
 
         // Ctrl/Cmd+Z is handled once, by the keydown handler further up (it also restores a discarded drawing and does Shift+Z redo):
         // undoing here as well took two steps back for one press
-        if (e.ctrlKey && e.key.toLowerCase() === 'z') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;   // (nor does any other shortcut move the camera)
 
         const panSpeed = 2.0;
         
@@ -16892,7 +16907,7 @@
                         
                         // Gör mitten av rampen helt plan, så bilar/bollar kan köra på den
                         let coreR = R * 0.5; // Innersta 50% är helt plan
-                        let falloff = 1.0;
+                        let falloff = 1.0;   // (times the ramp's strength below)
                         if (dist > coreR) {
                             let norm = (dist - coreR) / (R - coreR);
                             falloff = 1.0 - norm;
@@ -16900,7 +16915,7 @@
                         }
                         
                         let origY = window.rampSnapshotHeights[idx*3+2]; 
-                        let newY = origY + (targetY - origY) * falloff;
+                        let newY = origY + (targetY - origY) * falloff * window.rampStrength;
                         
                         // Respektera Floor Lock för att undvika "vatten-klippning" (samma som andra verktyg)
                         if (window.terrainFloorEnabled !== false) {
@@ -17145,10 +17160,7 @@
                     positions[i*3 + 2] += (targetY - positions[i*3 + 2]) * flattenRate;
                     updatePos = true;
                 } else if (currentTool === 'RIDGE') {
-                    if(wPosArray) {
-                        wPosArray[i] = -99;
-                        window.waterBaseZ[i] = -99;
-                    }
+                    // (the water's height is kept, as by the other tools: a terrace beside a pond took the pond's edge away for good)
                     // SF-10: Stable direction vector across trajectory
                     let rDir = window.ridgeDir || { x: 1, z: 0 };
                     let nX = -rDir.z;
@@ -20007,7 +20019,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="fairway-studio.js?v=12"></script>
 <script src="bunker-studio.js?v=7"></script>
 <script src="tee-studio.js?v=9"></script>
-<script src="smart-builder.js?v=98"></script>
+<script src="smart-builder.js?v=99"></script>
 <script src="arcade-roads.js?v=2"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=2"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=1"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
@@ -20019,8 +20031,8 @@ window.triggerExplosion = function(x, y, z) {
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>
-<script src="studio-reanchor.js?v=10"></script>
-<script src="hole-generator.js?v=52"></script>
+<script src="studio-reanchor.js?v=11"></script>
+<script src="hole-generator.js?v=53"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
