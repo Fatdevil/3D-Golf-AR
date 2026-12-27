@@ -6,10 +6,11 @@
  * cylinders in a realistic light; they are now built like the painted rocks and trees:
  *  - the game's painted light (TOON_LIGHT_GLSL: the lit colour in flat steps, a cool shade, the time of day's tints), on faceted shapes
  *    (a normal a face), so each face is one tone;
- *  - a few fixed tones per material, not a random grey: a dry-stone wall of irregular stones with its cope of upright stones, a
- *    post-and-rail fence of darker posts and lighter rails, white stakes, a hedge of rounded clumps in three greens;
+ *  - a few fixed tones per material, not a random grey: a dry-stone wall of large irregular stones in the painted boulders' own tones
+ *    (pale chamfers, moss on some of the cope), a post-and-rail fence of darker posts and lighter rails, white stakes, a clipped hedge
+ *    covered with the painted bush's own leaves (trees/toon-hedge-leaves.webp: its leaf picture, four levels of light);
  *  - a dark ink outline (an inverted shell round each piece, no shadow), shown with the other outlines (Konturer: setInk / inkOn);
- *  - the stones of a wall sit on a dark core, so the joints between them read as dark lines whatever the outline setting;
+ *  - the stones of a wall sit close together on a core in their shade, so only the joints between them read as dark lines;
  *  - the same wall is built the same way every time (a random sequence seeded by its line), so moving the ground does not reshuffle it.
  * The collision is unchanged: the same points (every 3 m for a fence, 2 m for a wall, 5 m for stakes) and the same heights in
  * arcade.html (fence 1.2 m, wall 0.85 m, stakes 1.2 m); a hedge has none, as before. The shapes keep inside those heights.
@@ -43,12 +44,13 @@
     }
     function pick(r, list) { return list[Math.min(list.length - 1, Math.floor(r() * list.length))]; }
 
-    // the world's palette for stone: grey in the green worlds, warm sandstone in the desert, pale grey on the moon
+    // the world's palette for stone: the painted boulders' tones in the green worlds (tools/rocks/build_toon_rocks.py), warm sandstone in
+    // the desert, pale grey on the moon. moss: none where nothing grows
     function stoneTones() {
         const b = String(root.ACTIVE_BIOME || 'GLOBAL');
-        if (b.indexOf('DESERT') === 0) return { stone: ['#c49a6c', '#b88c5f', '#d0a77a', '#a97e55'], cope: ['#a27650', '#956b47'], core: '#7a5a3e', ink: '#2e2016' };
-        if (b === 'MOON') return { stone: ['#a3a3a8', '#93939a', '#b2b2b6', '#86868e'], cope: ['#7d7d85', '#707078'], core: '#55555c', ink: '#1c1c20' };
-        return { stone: ['#b3ad9f', '#a49e91', '#c0b9a9', '#978f82', '#aba999'], cope: ['#8f8a7e', '#9a9487', '#847f74'], core: '#5e5a51', ink: '#24221e' };
+        if (b.indexOf('DESERT') === 0) return { stone: ['#c49a6c', '#b88c5f', '#d0a77a', '#a97e55'], cope: ['#c99f70', '#bb8f62'], core: '#7a5a3e', ink: '#2e2016', moss: null };
+        if (b === 'MOON') return { stone: ['#a3a3a8', '#93939a', '#b2b2b6', '#86868e'], cope: ['#a9a9ae', '#9a9aa1'], core: '#55555c', ink: '#1c1c20', moss: null };
+        return { stone: ['#a0957f', '#8f877c', '#b0a58f', '#7f7a75', '#9c8470', '#8a8272', '#a79c88'], cope: ['#aba08a', '#9a9180', '#8f8674', '#b3a992'], core: '#5f5a52', ink: '#24221e', moss: ['#6a8f43', '#5d8240', '#769a4a'] };
     }
 
     // geometry pieces put into one (non-indexed, so flat shading gives one tone a face)
@@ -64,22 +66,50 @@
         out.computeVertexNormals();
         return out;
     }
-    // a stone: a block 1 long (z), 1 wide (x), 0.87 high (y), six faces round its length (a flat top and bottom, two faces either side,
-    // so the light falls on it in steps) and its ends bevelled in
-    function stoneGeometry() {
-        const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 2, false);
-        const a = g.attributes.position;
-        for (let i = 0; i < a.count; i++) {
-            if (Math.abs(a.getY(i)) > 0.49) { a.setX(i, a.getX(i) * 0.72); a.setZ(i, a.getZ(i) * 0.72); a.setY(i, a.getY(i) * 0.86); }
-        }
-        g.rotateX(Math.PI / 2);   // its length along z
-        g.rotateZ(Math.PI / 6);   // a flat face up and one down
-        g.computeBoundingBox();
-        const b = g.boundingBox, sz = new THREE.Vector3(); b.getSize(sz);
-        g.scale(1 / sz.x, 0.87 / sz.y, 1 / sz.z);
-        g.userData = { dims: [1, 0.87, 1] };
+    // A stone: a block 1 x 1 x 1 with uneven corners and its edges cut off, so stones laid end to end fill the wall (only the cut edges make
+    // a joint), as the painted boulders are cut. Its own colours are a tone to multiply the stone's with, by the way a face looks: a pale
+    // rim on the upper edges, a cool dark underside.
+    function stoneGeometry(seed, cut) {
+        const r = rng(seed || 7), C = cut || 0.11, corner = {}, pos = [], col = [];
+        [-1, 1].forEach(function (x) { [-1, 1].forEach(function (y) { [-1, 1].forEach(function (z) {
+            corner[[x, y, z]] = new THREE.Vector3(x * (0.5 - r() * 0.09), y * (0.5 - r() * 0.13), z * (0.5 - r() * 0.09));
+        }); }); });
+        // the corner's point on one of its three faces: drawn in along the other two
+        const at = function (c, axis) {
+            const p = corner[c].clone();
+            [0, 1, 2].forEach(function (k) { if (k !== axis) p.setComponent(k, p.getComponent(k) - c[k] * C * (k === 2 ? 0.75 : 1)); });
+            return p;
+        };
+        const face = function (list) {
+            const n = new THREE.Vector3().crossVectors(list[1].clone().sub(list[0]), list[2].clone().sub(list[0])), mid = new THREE.Vector3();
+            list.forEach(function (p) { mid.add(p); });
+            if (n.dot(mid) < 0) { list.reverse(); n.negate(); }
+            n.normalize();
+            const edge = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) < 0.94;
+            const t = n.y < -0.3 ? [0.66, 0.68, 0.78] : (edge ? (n.y > 0.3 ? [1.2, 1.18, 1.12] : [1.08, 1.07, 1.04]) : (n.y > 0.5 ? [1.06, 1.05, 1.0] : [0.97, 0.97, 0.98]));
+            for (let i = 1; i + 1 < list.length; i++) [list[0], list[i], list[i + 1]].forEach(function (p) { pos.push(p.x, p.y, p.z); col.push(t[0], t[1], t[2]); });
+        };
+        const mk = function (axis, a, u, v) { const c = [0, 0, 0]; c[axis] = a; c[(axis + 1) % 3] = u; c[(axis + 2) % 3] = v; return c; };
+        [0, 1, 2].forEach(function (ax) {
+            [-1, 1].forEach(function (s) {
+                face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (q) { return at(mk(ax, s, q[0], q[1]), ax); }));
+                // the four edges along this axis
+                [-1, 1].forEach(function (v) {
+                    const a = mk(ax, -1, s, v), b = mk(ax, 1, s, v), m = (ax + 1) % 3, n = (ax + 2) % 3;
+                    face([at(a, m), at(b, m), at(b, n), at(a, n)]);
+                });
+            });
+        });
+        Object.keys(corner).forEach(function (k) { const c = k.split(',').map(Number); face([at(c, 0), at(c, 1), at(c, 2)]); });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals();
+        g.userData = { dims: [1, 1, 1] };
         return g;
     }
+    // stone and leaves take the light as the painted rocks and bushes do (uPropToon)
+    function stoneMaterial() { const m = paintedMaterial('fence_stone', { prop: true }); m.vertexColors = true; return m; }
     // a square post 1 m tall (origin at its foot), a little narrower at the top, with a pointed cap of four faces
     function postGeometry(w, capH) {
         const body = new THREE.CylinderGeometry(w * 0.5 * 0.9 * Math.SQRT2, w * 0.5 * Math.SQRT2, 1, 4, 1, true);
@@ -95,6 +125,7 @@
     function faceted(g) {
         const dims = g.userData && g.userData.dims;
         const n = g.index ? g.toNonIndexed() : g;
+        if (g.userData && g.userData.leaves) return n;   // leaves keep the light's direction they were given
         n.deleteAttribute('normal'); n.computeVertexNormals();
         n.userData = { dims: dims };
         return n;
@@ -102,17 +133,33 @@
 
     // ---- materials ----
     // the painted light of the props (TOON_LIGHT_GLSL), with the instances' own colours; realistic light when the player chose it
-    function paintedMaterial(name) {
+    function paintedMaterial(name, opts) {
         const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
         m.name = name;
         m.onBeforeCompile = function (shader) {
             if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
             root.toonUniforms(shader, null);
             shader.uniforms.uKeepColors = { value: 1.0 };
+            if (opts && opts.prop) shader.uniforms.uPropToon = { value: 1.0 };
+            if (opts && opts.crown) {
+                shader.uniforms.uCrownTint = CROWN_TINT;
+                shader.fragmentShader = 'uniform vec3 uCrownTint;\n' + shader.fragmentShader.replace('#include <color_fragment>',
+                    '#include <color_fragment>\n if (uCrownTint.r >= 0.0) diffuseColor.rgb = uCrownTint * (dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) / 0.42);');
+            }
             shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
         };
-        m.customProgramCacheKey = function () { return 'painted-fence'; };
+        m.customProgramCacheKey = function () { return opts && opts.crown ? 'painted-fence-crown' : (opts && opts.prop ? 'painted-fence-prop' : 'painted-fence'); };
         return m;
+    }
+    // The hedge's green follows the world as the bushes' does (window._currentBiomeTint, the props' tint in arcade.html): dry in the
+    // desert, frosted in winter, grey on the moon. Evergreen: in the autumn it is a dark green, as the spruces (its summer green was too
+    // fresh among the red crowns). r < 0: its own green.
+    const AUTUMN_HEDGE = '#385a35';
+    const CROWN_TINT = { value: new THREE.Color(-1, -1, -1) };
+    function crownTint() {
+        const t = root._currentBiomeTint, c = t && t.canopy ? (t.deciduous ? AUTUMN_HEDGE : t.canopy[0]) : '#ffffff';
+        if (c === '#ffffff') CROWN_TINT.value.setRGB(-1, -1, -1); else CROWN_TINT.value.set(c);
+        return CROWN_TINT.value;
     }
     function inkMaterial(color) {
         const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), side: THREE.BackSide });
@@ -133,7 +180,13 @@
     Pieces.prototype.build = function (group, opts) {
         const n = this.mats.length;
         if (!n) return;
-        const big = new THREE.Sphere(new THREE.Vector3(), 99999);
+        // seen or not: by a sphere round all the pieces (three.js asks the geometry's, which is one piece's at the course's middle: a wall
+        // was not drawn when that point was out of the picture). A ray asks for each piece's own
+        this.geo.computeBoundingSphere();
+        const own = this.geo.boundingSphere, all = new THREE.Box3(), q = new THREE.Vector3();
+        this.mats.forEach(function (it) { const e = own.radius * Math.max(it.s.x, it.s.y, it.s.z) + own.center.length() * 2; all.expandByPoint(q.copy(it.p).addScalar(e)); all.expandByPoint(q.copy(it.p).addScalar(-e)); });
+        this.geo.boundingSphere = all.getBoundingSphere(new THREE.Sphere());
+        const ray = function (rc, hits) { const g = this.geometry, b = g.boundingSphere; g.boundingSphere = own; THREE.InstancedMesh.prototype.raycast.call(this, rc, hits); g.boundingSphere = b; };
         const mesh = new THREE.InstancedMesh(this.geo, this.mat, n);
         const ink = opts.ink ? new THREE.InstancedMesh(this.geo, opts.ink, n) : null;
         const m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
@@ -155,11 +208,11 @@
         }
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        mesh.castShadow = opts.shadow !== false; mesh.receiveShadow = true; mesh.boundingSphere = big;
+        mesh.castShadow = opts.shadow !== false; mesh.receiveShadow = true; mesh.raycast = ray;
         group.add(mesh);
         if (ink) {
             ink.instanceMatrix.needsUpdate = true;
-            ink.castShadow = false; ink.receiveShadow = false; ink.boundingSphere = big;
+            ink.castShadow = false; ink.receiveShadow = false; ink.raycast = ray;
             ink.userData.fenceInk = true;
             ink.visible = inkShown();
             group.add(ink);
@@ -184,55 +237,62 @@
     }
 
     // ---- the four kinds ----
-    // A dry-stone wall (a dyke, as round the links): 0.85 m (the collision's height), battered from 0.7 m at the foot to 0.45 m under
-    // the cope; three courses of flat irregular stones in a few greys, each course with its own joints, and a cope of upright stones
-    // on edge. The stones sit on a dark core, so the joints read as dark lines.
+    // the line's frame at u: the point, its direction, the ground, and how the ground slopes along a piece `l` long (radians, up is minus)
+    function at(curve, u, l) {
+        const p = curve.getPointAt(u), t = curve.getTangentAt(u);
+        t.y = 0; if (t.lengthSq() < 1e-8) t.set(1, 0, 0); t.normalize();
+        const h = Math.max(0.2, l / 2), a = groundAt(p.x - t.x * h, p.z - t.z * h), b = groundAt(p.x + t.x * h, p.z + t.z * h);
+        return { p: p, t: t, g: (a + b) / 2, pitch: -Math.atan2(b - a, 2 * h) };
+    }
+    // A dry-stone wall (a dyke, as round the links): 0.85 m (the collision's height), 0.7 m thick at the foot and 0.52 m under the cope.
+    // Large uneven stones fitted together, never in even rows: a single one the height of the wall, two on each other, or one and two; on
+    // them a cope of flat stones a little wider than the wall, with moss on some, a few in a row.
     function stoneWall(group, curve, r) {
-        const T = stoneTones();
-        const len = curve.getLength();
-        const stoneGeo = stoneGeometry();   // a faceted stone (scaled flat and long per stone)
-        const stones = new Pieces(stoneGeo, paintedMaterial('fence_stone'));
-        const coreGeo = new THREE.BoxGeometry(1, 1, 1);
-        const core = new Pieces(coreGeo, paintedMaterial('fence_core'));
-        const H = 0.85, COPE = 0.24, BODY = H - COPE, COURSES = 3, CH = BODY / COURSES;
-        const widthAt = function (y) { return 0.7 - (0.7 - 0.47) * Math.min(1, y / BODY); };
-        // the core: a dark box along the line, a little inside the stones, every metre
-        const pts = along(curve, 1.0);
-        for (let i = 0; i < pts.length - 1; i++) {
-            const a = pts[i], b = pts[i + 1], mid = a.p.clone().lerp(b.p, 0.5), dir = b.p.clone().sub(a.p);
-            const dl = Math.hypot(dir.x, dir.z);
-            mid.y = Math.min(a.p.y, b.p.y) - 0.1 + (BODY + 0.1) / 2;
-            core.add(mid, facing(dir), new THREE.Vector3(widthAt(BODY * 0.5) * 0.6, BODY + 0.05, dl + 0.02), T.core);
+        const T = stoneTones(), len = curve.getLength();
+        const mat = stoneMaterial(), kinds = [new Pieces(stoneGeometry(7), mat), new Pieces(stoneGeometry(23), mat)], core = new Pieces(new THREE.BoxGeometry(1, 1, 1), paintedMaterial('fence_core', { prop: true }));
+        const moss = new Pieces(stoneGeometry(5, 0.2), mat);
+        const BODY = 0.62, COPE = 0.21, thick = function (y) { return 0.7 - 0.18 * Math.min(1, y / BODY); };
+        // the core: in the stones' shade, well inside them and a little short of the ends (the end is stone too)
+        const n = Math.max(1, Math.round(len));
+        for (let i = 0; i < n; i++) {
+            const a = i ? i / n : Math.min(0.4, 0.2 / len), b = i + 1 < n ? (i + 1) / n : 1 - Math.min(0.4, 0.2 / len), l = (b - a) * len, f = at(curve, (a + b) / 2, l);
+            core.add(new THREE.Vector3(f.p.x, f.g + (BODY - 0.1) / 2, f.p.z), facing(f.t, { x: f.pitch }), new THREE.Vector3(0.44, BODY + 0.2, l + 0.04), T.core);
         }
-        // the courses: stones laid end to end, each 0.32-0.62 m, the course started at a random place so the joints do not line up
-        for (let c = 0; c < COURSES; c++) {
-            const y0 = c * CH, w = widthAt(y0 + CH / 2);
-            let d = -r() * 0.4;
-            while (d < len) {
-                const sl = 0.32 + r() * 0.3, d0 = Math.max(0, d), d1 = Math.min(len, d + sl);
-                if (d1 - d0 > 0.08) {
-                    const u = ((d0 + d1) / 2) / len, p = curve.getPointAt(u), t = curve.getTangentAt(u);
-                    const g = groundAt(p.x, p.z);
-                    const h = CH * (1.05 + r() * 0.35);
-                    const pos = new THREE.Vector3(p.x, g + y0 + CH * 0.5 - (c === 0 ? 0.05 : 0), p.z);
-                    const tilt = { x: (r() - 0.5) * 0.08, y: (r() - 0.5) * 0.1, z: (r() - 0.5) * 0.1 };
-                    stones.add(pos, facing(t, tilt), new THREE.Vector3(w * (0.98 + r() * 0.06), h / 0.87, (d1 - d0) * 1.0), pick(r, T.stone));
-                }
-                d += sl;
+        // a stone from d0 to d1 along the wall, y0 to y1 up it: a little larger than its place, so its neighbours meet it
+        const lay = function (d0, d1, y0, y1) {
+            const l = d1 - d0, f = at(curve, (d0 + d1) / 2 / len, l), foot = y0 < 0.01 ? 0.12 : 0;   // the lowest go into the ground
+            const tilt = { x: f.pitch + (r() - 0.5) * 0.1, y: (r() - 0.5) * 0.1 + (r() < 0.5 ? Math.PI : 0), z: (r() - 0.5) * 0.06 };
+            if (Math.abs(tilt.y) > 1) tilt.x = -tilt.x;   // turned end for end, it leans the other way
+            kinds[r() < 0.5 ? 0 : 1].add(new THREE.Vector3(f.p.x, f.g + (y0 + y1 - foot) / 2, f.p.z), facing(f.t, tilt), new THREE.Vector3(thick((y0 + y1) / 2) * (0.98 + r() * 0.16), y1 - y0 + foot + 0.06, l + 0.06), pick(r, T.stone));
+        };
+        for (let d = 0; d < len - 0.01;) {
+            let w = 0.5 + r() * 0.6; if (len - d - w < 0.4) w = len - d;
+            const e = d + w, y = BODY * (0.42 + r() * 0.2), m = d + w * (0.38 + r() * 0.24), k = r();
+            if (w > 1.15) { lay(d, m, 0, BODY); lay(m, e, 0, y); lay(m, e, y, BODY); }
+            else if (k < 0.24) lay(d, e, 0, BODY);
+            else if (k < 0.52 || w < 0.62) { lay(d, e, 0, y); lay(d, e, y, BODY); }
+            else if (k < 0.78) { lay(d, e, 0, y); lay(d, m, y, BODY); lay(m, e, y, BODY); }
+            else { lay(d, m, 0, y); lay(m, e, 0, y); lay(d, e, y, BODY); }
+            d = e;
+        }
+        let mossy = 0;
+        for (let d = 0; d < len - 0.01;) {
+            let w = 0.36 + r() * 0.42; if (len - d - w < 0.3) w = len - d;
+            const f = at(curve, (d + w / 2) / len, w), h = COPE * (0.88 + r() * 0.24), tilt = { x: f.pitch + (r() - 0.5) * 0.08, y: (r() - 0.5) * 0.1, z: (r() - 0.5) * 0.07 };
+            const q = facing(f.t, tilt), wide = 0.6 + r() * 0.07;
+            kinds[r() < 0.5 ? 0 : 1].add(new THREE.Vector3(f.p.x, f.g + BODY + h / 2 - 0.02, f.p.z), q, new THREE.Vector3(wide, h, w + 0.05), pick(r, T.cope));
+            if (mossy <= 0 && r() < 0.16) mossy = 1 + Math.floor(r() * 4);
+            if (mossy-- > 0 && T.moss) {   // a cushion over the stone's top, down a little on one side
+                const o = new THREE.Vector3((r() - 0.5) * 0.16, h * 0.5 - 0.045, 0).applyQuaternion(q);
+                moss.add(new THREE.Vector3(f.p.x, f.g + BODY + h / 2 - 0.02, f.p.z).add(o), q, new THREE.Vector3(wide * (0.9 + r() * 0.2), 0.15, w * (0.9 + r() * 0.24)), pick(r, T.moss));
             }
+            d += w;
         }
-        // the cope: narrow stones on edge, 0.12-0.2 m along the wall, leaning a little as a real cope does
-        let d = r() * 0.1;
-        while (d < len) {
-            const sl = 0.12 + r() * 0.08, u = Math.min(1, (d + sl / 2) / len), p = curve.getPointAt(u), t = curve.getTangentAt(u);
-            const g = groundAt(p.x, p.z), h = COPE * (0.85 + r() * 0.25);
-            const pos = new THREE.Vector3(p.x, g + BODY + h * 0.4, p.z);
-            stones.add(pos, facing(t, { x: (r() - 0.5) * 0.18, y: (r() - 0.5) * 0.12, z: 0 }), new THREE.Vector3(widthAt(BODY) * 0.95, h / 0.87, sl * 1.05), pick(r, T.cope));
-            d += sl;
-        }
-        const ink = inkMaterial(T.ink);
+        // the shadow is the core's: the stones' own fell on their faces in jagged marks (a shadow map's texel is as large as their edges)
         core.build(group, { ink: null });
-        stones.build(group, { ink: ink, grow: 0.025 });
+        const ink = inkMaterial(T.ink);
+        kinds.forEach(function (k) { k.build(group, { ink: ink, grow: 0.02, shadow: false }); });
+        moss.build(group, { ink: null, shadow: false });
     }
 
     // A post-and-rail fence: square posts with a pointed top every 2.4 m (a darker wood), two rails (a lighter wood) from post to post
@@ -282,22 +342,72 @@
         stakes.build(group, { ink: inkMaterial('#3a3a3a'), grow: 0.014, footed: true });
     }
 
-    // A hedge: rounded faceted clumps every 0.8 m, 1.2-1.5 m tall, in three greens (the darker low), a few smaller clumps on top
-    function hedge(group, curve, r) {
-        const clumpGeo = new THREE.IcosahedronGeometry(0.5, 1);
-        clumpGeo.userData = { dims: [0.95, 0.95, 0.95] };
-        const clumps = new Pieces(clumpGeo, paintedMaterial('fence_hedge'));
-        const GREEN = ['#3f7a3a', '#4b8843', '#367034'], TOP = ['#5a9a4c', '#65a653'];
-        along(curve, 0.8).forEach(function (a) {
-            const s = 1.25 + r() * 0.3;
-            clumps.add(new THREE.Vector3(a.p.x, a.p.y + s * 0.42, a.p.z), facing(a.t, { y: r() * 6 }), new THREE.Vector3(1.3 + r() * 0.2, s, 1.15 + r() * 0.2), pick(r, GREEN));
-            if (r() < 0.55) {
-                const off = (r() - 0.5) * 0.5;
-                clumps.add(new THREE.Vector3(a.p.x + a.t.z * off * 0.4, a.p.y + s * 0.82, a.p.z - a.t.x * off * 0.4), facing(a.t, { y: r() * 6 }),
-                    new THREE.Vector3(0.8, 0.55 + r() * 0.2, 0.8), pick(r, TOP));
-            }
+    // the painted bush's leaf picture (2 x 2 clusters: deep shade, shade, lit, the lightest), read once; the leaves show when it is in
+    let LEAVES = null;
+    function leafMaterial() {
+        if (LEAVES) return LEAVES;
+        const m = LEAVES = paintedMaterial('fence_hedge_leaves', { prop: true, crown: true });
+        m.alphaTest = 0.5; m.visible = false;
+        if (typeof document !== 'undefined' && THREE.TextureLoader) new THREE.TextureLoader().load('trees/toon-hedge-leaves.webp?v=1', function (t) {
+            t.anisotropy = 4; m.map = t; m.visible = true; m.needsUpdate = true;
         });
-        clumps.build(group, { ink: inkMaterial('#1d3a1c'), grow: 0.04 });
+        return m;
+    }
+    // A metre of a clipped hedge, 1 wide and 1 high (scaled to its size): clusters of leaves over its sides and top, each facing out and a
+    // little up or down so the light falls on it in patches; the light clusters on top, the dark ones low, as they are painted in the bush
+    function leavesGeometry(seed) {
+        const r = rng(seed), pos = [], nor = [], uv = [];
+        const card = function (p, n, size, cell) {
+            const q = new THREE.Quaternion().setFromUnitVectors(Z, n.clone().normalize()), a = r() * Math.PI * 2, u0 = cell % 2 * 0.5, v0 = cell < 2 ? 0.5 : 0;
+            const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (k) {
+                return new THREE.Vector3(k[0] * Math.cos(a) - k[1] * Math.sin(a), k[0] * Math.sin(a) + k[1] * Math.cos(a), 0).multiplyScalar(size / 2).applyQuaternion(q).add(p);
+            });
+            const l = n.clone().add(new THREE.Vector3(0, 0.25, 0)).normalize();
+            [0, 1, 2, 0, 2, 3].forEach(function (k) {
+                pos.push(c[k].x, c[k].y, c[k].z); nor.push(l.x, l.y, l.z);
+                uv.push(u0 + (k === 1 || k === 2 ? 0.5 : 0), v0 + (k > 1 ? 0.5 : 0));
+            });
+        };
+        const N = 4, M = 5;
+        for (let i = 0; i < N; i++) {
+            const z = (i + 0.5) / N - 0.5;
+            [-1, 1].forEach(function (s) {
+                for (let k = 0; k < M; k++) {
+                    const y = 0.08 + k / (M - 1) * 0.84, lit = y + (r() - 0.5) * 0.55;
+                    card(new THREE.Vector3(s * (0.47 + r() * 0.05), y + (r() - 0.5) * 0.08, z + (r() - 0.5) * 0.12 + (k % 2 ? 0.06 : -0.06)),
+                        new THREE.Vector3(s, (r() - 0.45) * 0.7 + (k === M - 1 ? 0.5 : 0), (r() - 0.5) * 0.7), 0.46 + r() * 0.12, lit < 0.02 ? 0 : (lit < 0.42 ? 1 : (lit < 0.86 ? 2 : 3)));
+                }
+            });
+            for (let k = 0; k < 4; k++) card(new THREE.Vector3((k + 0.5) / 4 - 0.5 + (r() - 0.5) * 0.08, 0.97 + r() * 0.04, z + (r() - 0.5) * 0.14),
+                new THREE.Vector3((r() - 0.5) * 0.7, 1, (r() - 0.5) * 0.7), 0.44 + r() * 0.12, r() < 0.6 ? 3 : 2);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        g.userData = { dims: [1, 1, 1], leaves: true };
+        return g;
+    }
+    // A clipped hedge: about 1.3 m high and 1 m wide, a green body in the leaves' shade with leaves all over it
+    function hedge(group, curve, r) {
+        const body = new Pieces(new THREE.BoxGeometry(1, 1, 1), paintedMaterial('fence_hedge', { prop: true, crown: true })), leaves = [new Pieces(leavesGeometry(11), leafMaterial()), new Pieces(leavesGeometry(29), leafMaterial())];
+        const BODY = ['#2f6b34', '#2b6330'], LEAF = [[1.1, 1.08, 0.98], [1.06, 1.05, 0.96], [1.03, 1.05, 1.0], [1.13, 1.09, 0.95]].map(function (c) { return new THREE.Color(c[0], c[1], c[2]); });
+        const put = function (p, dir, tilt, size) { const turn = r() < 0.5; leaves[r() < 0.5 ? 0 : 1].add(p, facing(dir, { x: turn ? -(tilt.x || 0) : tilt.x, y: (tilt.y || 0) + (turn ? Math.PI : 0) }), size, pick(r, LEAF)); };
+        const len = curve.getLength(), n = Math.max(1, Math.round(len));
+        for (let i = 0; i < n; i++) {
+            const l = len / n, f = at(curve, (i + 0.5) / n, l), h = 1.24 + r() * 0.08, w = 0.98 + r() * 0.08, tilt = { x: f.pitch, y: (r() - 0.5) * 0.03 };
+            const end = (i === 0 || i === n - 1) ? 0.06 : 0;
+            body.add(new THREE.Vector3(f.p.x, f.g + h * 0.45, f.p.z), facing(f.t, tilt), new THREE.Vector3(w * 0.86, h * 0.98, l + 0.05 - end), pick(r, BODY));
+            put(new THREE.Vector3(f.p.x, f.g - 0.02, f.p.z), f.t, tilt, new THREE.Vector3(w, h, l));
+            // the two ends: the same leaves, turned across the line
+            if (i === 0 || i === n - 1) {
+                const s = i === 0 ? -1 : 1, e = curve.getPointAt(i === 0 ? 0 : 1), o = w * 0.5;
+                put(new THREE.Vector3(e.x - f.t.x * s * o, groundAt(e.x, e.z) - 0.02, e.z - f.t.z * s * o), new THREE.Vector3(f.t.z, 0, -f.t.x), {}, new THREE.Vector3(w, h, w * 0.92));
+            }
+        }
+        body.build(group, { ink: null });
+        leaves.forEach(function (k) { k.build(group, { ink: null, shadow: false }); });
+        group.children.forEach(function (m) { m.onBeforeRender = crownTint; });
     }
 
     // A stone footbridge (as the Swilken Bridge over its burn): a humped single arch, drawn along a line from bank to bank.
@@ -308,7 +418,7 @@
     function stoneBridge(group, curve, r) {
         // old weathered stone, paler and warmer than a dyke's, some of it grey-green with lichen
         const T0 = stoneTones(), green = String(root.ACTIVE_BIOME || 'GLOBAL').indexOf('DESERT') !== 0 && root.ACTIVE_BIOME !== 'MOON';
-        const T = green ? { stone: ['#cfc6b4', '#c3b9a5', '#d8d0bf', '#b8ae9a', '#c9c3ae', '#b7b4a0'], cope: ['#bdb4a2', '#c8bfad', '#ada592'], core: T0.core, ink: '#3a362f' } : T0;
+        const T = green ? { stone: ['#a99f8b', '#9a9182', '#b4a993', '#8c867d', '#a3987f', '#94917d'], cope: ['#b5ab95', '#a89e8a', '#9b9280'], core: T0.core, ink: '#3a362f' } : T0;
         const len = Math.max(2, curve.getLength());
         const HW = 1.55, PAR = 0.34, PH = 0.5;                 // half its width, the parapets' thickness and height above the deck
         const ga = groundAt(curve.getPointAt(0).x, curve.getPointAt(0).z), gb = groundAt(curve.getPointAt(1).x, curve.getPointAt(1).z);
@@ -327,7 +437,7 @@
         for (let i = 0; i <= N; i++) { const f = frame(i / N), g = Math.min(groundAt(f.p.x, f.p.z), bedAt(f.p.x, f.p.z)); if (g < low) { low = g; lowU = i / N; } }
         const crown = deck(0.5) - 0.55, spring = low - 0.15, archH = crown - spring;
         const half = Math.min(0.32, 0.5 * (archH + 0.6) / len);   // the arch's half span, as a share of the length
-        const hasArch = archH > 0.45 && Math.min(ga, gb) - low > 0.3;   // only over a dip (a burn, a ditch)
+        const hasArch = archH > 0.45;   // over a dip (a burn, a ditch), and over level ground where the hump is high enough
         const archAt = function (u) {   // the arch's soffit at u, or null outside it
             if (!hasArch) return null;
             const x = (u - 0.5) / half;
@@ -335,31 +445,20 @@
             return spring + archH * Math.sqrt(1 - x * x);
         };
         void lowU;
-        // the faces: quads of about 0.45 m along by 0.3 m up, each a stone
+        // the body behind the stones: a plain core in their shade, cut out where the arch is
         const pos = [], col = [], c = new THREE.Color();
-        const tone = function (dark) { c.set(pick(r, T.stone)); if (dark) c.multiplyScalar(0.4); const k = 0.95 + r() * 0.1; return [c.r * k, c.g * k, c.b * k]; };
+        const tone = function (dark) { c.set(T.core); if (dark) c.multiplyScalar(0.7); return [c.r, c.g, c.b]; };
         const quad = function (a, b, cc, d, rgb) {   // a b c d counter-clockwise seen from the outside
             [a, b, cc, a, cc, d].forEach(function (v) { pos.push(v.x, v.y, v.z); col.push(rgb[0], rgb[1], rgb[2]); });
         };
         const V = function (f, side, y) { return new THREE.Vector3(f.p.x + f.n.x * side, y, f.p.z + f.n.z * side); };
-        const CH = 0.3;
-        const NS = Math.max(4, Math.ceil(len / 0.45));
+        const NS = Math.max(8, Math.ceil(len / 0.25)), IN = HW - 0.12;
+        const under = function (u, f) { const a = archAt(u); return a !== null ? a : groundAt(f.p.x, f.p.z) - 0.4; };
         for (let i = 0; i < NS; i++) {
-            const u0 = i / NS, u1 = (i + 1) / NS, f0 = frame(u0), f1 = frame(u1);
-            const top0 = deck(u0), top1 = deck(u1);
-            const bot0 = archAt(u0) !== null ? archAt(u0) : groundAt(f0.p.x, f0.p.z) - 0.4;
-            const bot1 = archAt(u1) !== null ? archAt(u1) : groundAt(f1.p.x, f1.p.z) - 0.4;
-            [-1, 1].forEach(function (s) {
-                const side = s * HW;
-                const rows = Math.max(1, Math.ceil(Math.max(top0 - bot0, top1 - bot1) / CH));
-                const stagger = (i % 2) * 0.5;
-                for (let k = 0; k < rows; k++) {
-                    const ka = Math.min(1, (k + (k ? stagger : 0)) / rows), kb = Math.min(1, (k + 1 + (k + 1 < rows ? stagger : 0)) / rows);
-                    const ya0 = bot0 + (top0 - bot0) * ka, yb0 = bot0 + (top0 - bot0) * kb, ya1 = bot1 + (top1 - bot1) * ka, yb1 = bot1 + (top1 - bot1) * kb;
-                    const A = V(f0, side, ya0), B = V(f1, side, ya1), C = V(f1, side, yb1), D = V(f0, side, yb0);
-                    if (s > 0) quad(A, B, C, D, tone(false)); else quad(B, A, D, C, tone(false));
-                }
-            });
+            const u0 = i / NS, u1 = (i + 1) / NS, f0 = frame(u0), f1 = frame(u1), top0 = deck(u0) - 0.05, top1 = deck(u1) - 0.05, bot0 = under(u0, f0), bot1 = under(u1, f1);
+            quad(V(f0, IN, bot0), V(f1, IN, bot1), V(f1, IN, top1), V(f0, IN, top0), tone(false));
+            quad(V(f1, -IN, bot1), V(f0, -IN, bot0), V(f0, -IN, top0), V(f1, -IN, top1), tone(false));
+            quad(V(f0, IN, top0), V(f1, IN, top1), V(f1, -IN, top1), V(f0, -IN, top0), tone(false));
             // the vault's underside (dark) where the arch is, the ground's hidden part elsewhere
             if (archAt(u0) !== null || archAt(u1) !== null) {
                 quad(V(f0, -HW, bot0), V(f0, HW, bot0), V(f1, HW, bot1), V(f1, -HW, bot1), tone(true));
@@ -375,12 +474,29 @@
         body.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         body.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         body.computeVertexNormals();
-        const bm = paintedMaterial('fence_bridge'); bm.vertexColors = true; bm.side = THREE.DoubleSide;
+        const bm = paintedMaterial('fence_bridge', { prop: true }); bm.vertexColors = true; bm.side = THREE.DoubleSide;
         const bodyMesh = new THREE.Mesh(body, bm);
-        bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+        bodyMesh.castShadow = true; bodyMesh.receiveShadow = false;   // (its own shadow fell on it in dots)
         group.add(bodyMesh);
         // the pieces: voussoirs, parapets, cope and deck
-        const stones = new Pieces(stoneGeometry(), paintedMaterial('fence_stone'));
+        const stones = new Pieces(stoneGeometry(), stoneMaterial());
+        // the two faces: the wall's stones, set into the core, from the ground (or the arch) up to the deck
+        [-1, 1].forEach(function (s) {
+            for (let d = 0; d < len - 0.01;) {
+                let w = 0.4 + r() * 0.35; if (len - d - w < 0.3) w = len - d;
+                const u = (d + w / 2) / len, f = frame(u), ends = [frame(d / len), frame(Math.min(1, (d + w) / len))];
+                const slope = -Math.atan2(deck(Math.min(1, u + 0.01)) - deck(Math.max(0, u - 0.01)), 0.02 * len), top = deck(u) + 0.02;
+                // where the arch springs beside it, down to the higher of the two (the arch's own stones close the rest)
+                const bot = Math.max(under(u, f), under(d / len, ends[0]), under(Math.min(1, (d + w) / len), ends[1]));
+                for (let y = top; y > bot + 0.03;) {
+                    let h = 0.24 + r() * 0.2; if (y - h - bot < 0.14) h = y - bot;
+                    const k = (top - y + h / 2) / 1.2;   // the upper ones follow the deck, the lower ones lie level
+                    stones.add(V(f, s * (HW - 0.12 + r() * 0.03), y - h / 2), facing(f.t, { x: slope * Math.max(0, 1 - k), y: (r() - 0.5) * 0.05, z: 0 }), new THREE.Vector3(0.28, h + 0.03, w + 0.03), pick(r, T.stone));
+                    y -= h;
+                }
+                d += w;
+            }
+        });
         if (hasArch) {
             const NV = 13;
             [-1, 1].forEach(function (s) {
@@ -392,7 +508,7 @@
                     p.addScaledVector(f.t, out.x * 0.16);
                     const q = new THREE.Quaternion().setFromUnitVectors(Z, f.n.clone().multiplyScalar(s));
                     q.multiply(new THREE.Quaternion().setFromAxisAngle(Z, -Math.atan2(out.x, out.y)));
-                    stones.add(p, q, new THREE.Vector3(0.22 + r() * 0.05, 0.4 / 0.87, 0.16), pick(r, T.cope));
+                    stones.add(p, q, new THREE.Vector3(0.25 + r() * 0.05, 0.36, 0.2), pick(r, T.cope));
                 }
             });
         }
@@ -406,16 +522,17 @@
                     const slope = Math.atan2(deck(Math.min(1, u + 0.01)) - deck(Math.max(0, u - 0.01)), 0.02 * len);
                     const p = V(f, off, deck(u) + PH * 0.36);
                     const q = facing(f.t, { x: -slope + (r() - 0.5) * 0.05, y: (r() - 0.5) * 0.06, z: (r() - 0.5) * 0.06 });
-                    stones.add(p, q, new THREE.Vector3(PAR, PH * 0.74 / 0.87, (d1 - d0) * 1.02), pick(r, T.stone));
+                    stones.add(p, q, new THREE.Vector3(PAR, PH * 0.74, (d1 - d0) * 1.02), pick(r, T.stone));
                 }
                 d += sl;
             }
             d = r() * 0.1;
             while (d < len) {
-                const sl = 0.3 + r() * 0.25, u = Math.min(1, (d + sl / 2) / len), f = frame(u);
+                const sl = Math.min(0.3 + r() * 0.25, len - d), u = (d + sl / 2) / len, f = frame(u);
+                if (sl < 0.12) break;
                 const slope = Math.atan2(deck(Math.min(1, u + 0.01)) - deck(Math.max(0, u - 0.01)), 0.02 * len);
                 const p = V(f, off, deck(u) + PH * 0.86);
-                stones.add(p, facing(f.t, { x: -slope + (r() - 0.5) * 0.08, y: (r() - 0.5) * 0.08, z: 0 }), new THREE.Vector3(PAR * 1.12, 0.17 / 0.87, sl * 1.04), pick(r, T.cope));
+                stones.add(p, facing(f.t, { x: -slope + (r() - 0.5) * 0.08, y: (r() - 0.5) * 0.08, z: 0 }), new THREE.Vector3(PAR * 1.12, 0.17, sl * 1.04), pick(r, T.cope));
                 d += sl;
             }
         });
@@ -431,8 +548,8 @@
             }
         }
         const ink = inkMaterial(T.ink);
-        stones.build(group, { ink: ink, grow: 0.025 });
-        flags.build(group, { ink: null });
+        stones.build(group, { ink: ink, grow: 0.025, shadow: false });   // (the body behind them casts the shadow)
+        flags.build(group, { ink: null, shadow: false });
         group.userData.bridge = { len: len, rise: RISE, arch: hasArch ? archH : 0 };
     }
 
@@ -480,5 +597,5 @@
         const t = setInterval(function () { if (hookInk() || ++tries > 120) clearInterval(t); }, 500);
     }
 
-    root.PaintedFences = { stoneTones: stoneTones, seedOf: seedOf, rng: rng, showInk: showInk };
+    root.PaintedFences = { stoneTones: stoneTones, seedOf: seedOf, rng: rng, showInk: showInk, crownTint: crownTint };
 })(typeof window !== 'undefined' ? window : globalThis);
