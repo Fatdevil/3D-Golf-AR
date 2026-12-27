@@ -178,6 +178,8 @@ jobs:
             command: node tests/smoke/map-smoke.js
           - name: offline store (service worker)
             command: node tests/smoke/offline-smoke.js
+          - name: minimap with the packed scripts the server sends
+            command: STATIC_PACK=1 node tests/smoke/map-smoke.js
           - name: light start (overlays, pictures on demand)
             command: node tests/smoke/light-start-smoke.js
           - name: courses-e2e

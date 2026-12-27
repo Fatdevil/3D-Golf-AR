@@ -8,6 +8,12 @@
 - **Stack:** Express + PostgreSQL + Vanilla JS (zero-toolchain, inga bundlers)
 - **Entrypoint:** `server.js` → serverar statiska filer + API
 - **Komprimering:** servern komprimerar sina svar med gzip (`compression`) när anroparen tar emot det, utom små svar (under 1 kB). Sidor och skript blir ungefär en fjärdedel, och en riktig banplatta går från 2,4 till 1,4 MB över nätet. Test: `tests/test_compression.js`.
+- **Sidor, skript och stilar som de skickas (`static-files.js`):** källfilerna i repot är oförändrade; inget byggsteg.
+    - Sidorna namnger varje eget skript med ett märke av innehållet (`arcade-aim.js?v=3f2a90c1d4`); numren som står i sidorna (`?v=12`) byts ut när sidan skickas och behöver inte räknas upp för skript och stilar. **För modeller och bilder gäller `?v=N` som förut.** Under sitt märke får ett skript behållas för gott och frågas inte om igen; under alla andra adresser frågas det om varje gång.
+    - Kommentarer och blanksteg tas bort (terser, namnen är kvar) och filerna packas hårt (brotli) en gång i en egen tråd efter starten, cirka 8 s. Tills dess, och för en fil som inte går att läsa, skickas den som den är skriven. `STATIC_PACK=0` eller `npm run dev`: ingen packning.
+    - `sw.js`: märkta skript tas ur lagret utan fråga; en sida frågas om med sitt ETag ("samma?" = 304); våra bilder och modeller hämtas om i bakgrunden högst en gång i timmen.
+    - `STATIC_PACK=1` före ett webbläsartest som använder `tools/reference-hole/common.js` kör det mot de packade filerna.
+    - Test: `tests/test_static_files.js`, `tests/smoke/offline-smoke.js`.
 
 ---
 
