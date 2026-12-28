@@ -124,7 +124,7 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     check('the saved course on a phone: its greens are known, the rest is thin', p.greens === g.greens && p.tris < 200000 && p.grid === 350, { tris: p.tris, greens: p.greens, grid: p.grid });
     check('and drawn where the ball lies', p.worst < 6 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return p.by[k] && p.by[k].off <= p.by[k].n * 0.02; }), { worst: p.worst, sand: p.by.SAND });
 
-    await page.click('#setup-tee-off');
+    await page.click('#setup-tee-off', { timeout: T });   // as long as the steps round it: 5 s on a quick machine, over 30 on a slow one
     await page.waitForFunction(function () { return window.players && window.players[0] && window.players[0].lie && playState === 'ROUND_IDLE'; }, null, { timeout: T });
     await shot(page, 'round');
     // real shots: off the tee over the hills, and out of the sand
