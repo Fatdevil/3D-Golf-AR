@@ -503,7 +503,15 @@
                     bool links = vMeadow.x > 2.5;
                     inkW *= links ? 0.35 : 0.30;
                     tip = mix(tip, vGround, links ? 0.14 : 0.34);
-                    if (links) tip = mix(tip, fesStraw, vFesDry * 0.36 * smoothstep(0.2, 0.86, vT));
+                    if (links) {
+                        tip = mix(tip, fesStraw, vFesDry * 0.36 * smoothstep(0.2, 0.86, vT));
+                        // the blades stand out from the straw ground they grow on (they had its very tone, and the fescue read as a
+                        // colour without grass): shade in the tussock's foot, pale gold blades, a thin line; less of it where the
+                        // tufts are about to end, or they end in a bright band
+                        float read = 1.0 - 0.6 * smoothstep(uMaxDist * 0.25, uMaxDist * 0.75, vDist);
+                        tip *= mix(vec3(1.0), mix(vec3(0.68, 0.64, 0.52), mix(vec3(1.1), vec3(1.4, 1.33, 1.15), vMeadow.y), smoothstep(0.06, 0.5, vT)), read);
+                        inkW = max(inkW, a.b * 0.45 * smoothstep(0.15, 0.4, vT) * (1.0 - smoothstep(uMaxDist * 0.25, uMaxDist * 0.6, vDist)));
+                    }
                     else tip *= mix(vec3(0.72, 0.79, 0.86), vec3(1.04, 1.06, 1.02), smoothstep(0.12, 0.86, vT));
                 }
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
@@ -525,7 +533,7 @@
                 float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft);
                 // (the wild grass on waste too: its foot was a pale cut-off patch wherever the sand under it had another tone)
                 if (vMeadow.x > 1.5 || vMeadow.w > 0.5) {
-                    coverage = smoothstep(0.0, 0.48, vT);
+                    coverage = smoothstep(0.0, vMeadow.x > 2.5 ? 0.3 : 0.48, vT);
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }

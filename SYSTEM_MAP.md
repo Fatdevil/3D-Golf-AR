@@ -1755,7 +1755,7 @@ Registrets `brightness` är en ljusförstärkning på materialet. För inbyggda 
 Fescue är ett eget underlag, skilt från djup rough, och mildare än den.
 - **Palett:** nyckeln `links`, färgen `linksColor` i varje värld (`arcade-biomes.js`), knapparna `pal-links` och `sp-links` ("Fescue"), en egen färgväljare i adminens temaredigerare. `fescueColor` är fortfarande djup rough (namnet är historiskt). En bana sparad utan `linksColor` får världens färg när den laddas (`arcade-load.js`).
 - **Underlaget:** `arcade-surface.js` ger `FESCUE` för färgen. Lie (`physics.js` `lieMultipliers`): 82-92 % av farten (djup rough 75-90 %), 50-85 % av spinnet (djup rough 40-80 %), ingen flyer. Rullbroms 4,50 (djup rough 5,89), studs som förut, bollen sjunker 45 % (djup rough 60 %). Lie-rutan visar FESCUE med egen gul ikon.
-- **Gräset:** gräsets klasskarta har fescue som klass 5 (`rebuildRoughMask`, närmaste färg `linksColor`); `terrain-shells.js` ger den iClass 4 med egna tuvor (cell 4 och 5) och egna reglage för mängd och höjd (Miljö → Gräs & blommor; länk dit under Måla yta när Deep Rough eller Fescue är vald). Reglagen ändrar bara utseendet, inte lien. Djup rough har kvar sina täta tuvor (cell 1, 0, 3).
+- **Gräset:** gräsets klasskarta har fescue som klass 5 (`rebuildRoughMask`, närmaste färg `linksColor`); `terrain-shells.js` ger den iClass 4 med egna tuvor (cell 4 och 5) och egna reglage för mängd och höjd (Miljö → Gräs & blommor; länk dit under Måla yta när Deep Rough eller Fescue är vald). Reglagen ändrar bara utseendet, inte lien. Djup rough har kvar sina täta tuvor (cell 1, 0, 3). Stråna är ljusare än marken och tuvans fot mörkare (`CARD_FRAG`, `read`), annars syns bara färgen.
 
 ## Linksfescue, utseendet (2026-12)
 
