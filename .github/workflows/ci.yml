@@ -165,6 +165,8 @@ jobs:
             command: node tests/smoke/blueprint-types-smoke.js
           - name: links land (the ground, coast and dune grass of its own)
             command: node tests/smoke/surround-land-smoke.js
+          - name: the next plate of a course (ground, land and mountains of the plate before it)
+            command: node tests/smoke/collection-plates-smoke.js
           - name: uneven
             command: node tests/smoke/blueprint-uneven-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
