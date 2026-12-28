@@ -835,6 +835,22 @@
             if (done) done(!missing);
         });
     }
+    // Another plate's ranges in place of the ones here (collection-build.js): as saved ({ type, x, z, s, r, ... }) or as they stood ({ scale })
+    function takeOverRanges(list) {
+        const was = viewSig(), old = root.placedTrees.length, types = {};
+        takeAway(rangesOn(null));
+        const from = root.placedTrees.length;
+        list.forEach(function (t) {
+            if (!reg(t.type)) return;
+            if (t.scale !== undefined) root.placedTrees.push(Object.assign({}, t));
+            else root.createTree(t.type, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, t.brightness !== undefined ? t.brightness : 1.0, true, t.tilt, t.roll);
+            types[t.type] = 1;
+        });
+        Object.keys(types).forEach(rebuild);
+        const placed = root.placedTrees.slice(from);
+        if (placed.length || from !== old) settle(placed, was);
+        return placed.length;
+    }
     // Never mind the ready-made surrounding whose mountains are still loading: what is there stays. The mountains a new course was waiting for
     // when it was tapped are asked for again
     function cancelPick() {
@@ -1233,5 +1249,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, cancelPick: cancelPick, resumeRanges: resumeRanges, missingRanges: missingRanges, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, cancelPick: cancelPick, resumeRanges: resumeRanges, takeOverRanges: takeOverRanges, missingRanges: missingRanges, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);
