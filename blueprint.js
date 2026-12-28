@@ -1657,6 +1657,13 @@
         redoSigns();
         refreshUi();
     }
+    // the plate got another season or another ground while the map was open (collection-build.js: those of the plate before it)
+    function groundChanged() {
+        if (!S) return;
+        groundMoved();
+        S.sketches.forEach(function (s, i) { if (s.ev) evaluate(i); });
+        refreshUi();
+    }
     // Where hole 1 should play for the best view, as a unit vector with how much there is to see; null when it already does, or there is nothing
     const TOWARDS = { S: { x: 0, z: -1, to: 'N' }, N: { x: 0, z: 1, to: 'S' }, W: { x: 1, z: 0, to: 'E' }, E: { x: -1, z: 0, to: 'W' } };
     function betterWay() {
@@ -2295,5 +2302,5 @@
     }
 
     root.openHoleBlueprint = open;
-    root.HoleBlueprint = { note: function (text) { if (!S) return false; flashNote(text, true); refreshUi(); return true; }, surroundChanged: surroundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, searchEnv: function (i) { return searchEnv(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
+    root.HoleBlueprint = { note: function (text) { if (!S) return false; flashNote(text, true); refreshUi(); return true; }, surroundChanged: surroundChanged, groundChanged: groundChanged, keptPlan: function () { return root._bpKeep; }, snapshot: snapshot, planMarkers: function () { planMarkers(); return marker; }, editBuilt: function (i) { if (S) editBuilt(i); }, shapeGround: function () { if (S) shapeGround(); }, restart: function () { if (S && !S.busy) restartPlan(); }, undo: function () { stepPlan(false); }, redo: function () { stepPlan(true); }, envFor: function (i) { return envFor(i); }, searchEnv: function (i) { return searchEnv(i); }, treesOf: function (i) { return S ? treesOf(i) : []; }, pondsNow: function () { return S ? pondsNow() : []; }, renderTerrain: renderTerrain, open: open, close: close, state: function () { return S; }, build: build, addHole: addHole, evaluate: function (i) { evaluate(i); refreshUi(); } };
 })(typeof window !== 'undefined' ? window : globalThis);

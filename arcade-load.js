@@ -296,6 +296,7 @@ window.plateEdgePartWet = function (side) {
             let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
             
             window.Ground.fillAll(startKey, baseColor);
+            window._plateStart = startKey;   // (none for a plate from Admin, which has its own ground)
         }
 
         // Helper to add water
@@ -828,6 +829,7 @@ window.plateEdgePartWet = function (side) {
         window._courseLoading = true;
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
+        window._plateStart = null;
         window._restoredServerDirty = undefined;
         if (window.GroundHills) window.GroundHills.reset();   // what was known about the ground is the last course's (ground-hills.js)
         window._draftEdited = false;   // the working copy's own flag comes back with it (below); a new course or a server copy starts untouched

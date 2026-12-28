@@ -110,32 +110,42 @@
     }
     // back again: true, or false (and nothing changed) when s is not a whole map
     function unpack(s) {
-        if (typeof s !== 'string') return false;
+        const d = decode(s);
+        if (d === null) return false;
+        if (typeof d === 'number') fill(d); else { data = d; reader = one = null; touchAll(); }
+        return true;
+    }
+    // Which of `types` there is most of in a saved map (another course's): its name, or null when s is not a map or has none of them
+    function mostOf(s, types) {
+        const d = decode(s), n = new Float64Array(32);
+        if (d === null) return null;
+        if (typeof d === 'number') n[d & TYPE_MASK] = 1; else for (let i = 0; i < N; i += 7) n[d[i] & TYPE_MASK]++;   // every 7th is plenty
+        return types.reduce(function (best, t) { return n[CODE[t]] > (best ? n[CODE[best]] : 0) ? t : best; }, null);
+    }
+    // a saved map's numbers: one number (a plate that is one surface), all of them, or null
+    function decode(s) {
+        if (typeof s !== 'string') return null;
         if (s.indexOf(PACKED_ONE) === 0) {
             const c = parseInt(s.slice(PACKED_ONE.length), 10);
-            if (!(c > 0 && c < 256)) return false;
-            fill(c);
-            return true;
+            return c > 0 && c < 256 ? c : null;
         }
-        if (s.indexOf(PACKED) !== 0) return false;
+        if (s.indexOf(PACKED) !== 0) return null;
         let b;
-        try { b = base64().fromBase64(s.slice(PACKED.length)); } catch (e) { return false; }
+        try { b = base64().fromBase64(s.slice(PACKED.length)); } catch (e) { return null; }
         const d = new Uint8Array(N);
         let i = 0, o = 0;
         while (o < b.length) {
             let n = 0, shift = 0, c;
             do { c = b[o++]; n += (c & 127) * Math.pow(2, shift); shift += 7; } while (c & 128 && o < b.length && shift < 35);
             const v = n & 1 ? b[o++] : 0, end = i + Math.floor(n / 2);
-            if (end === i || end > N || v === undefined) return false;
+            if (end === i || end > N || v === undefined) return null;
             if (v) for (; i < end; i++) d[i] = i < W ? v : d[i - W] ^ v;
             else {
                 if (i < W) i = Math.min(end, W);   // the first row stands against nothing
                 while (i < end) { const k = Math.min(W, end - i); d.copyWithin(i, i - W, i - W + k); i += k; }
             }
         }
-        if (i !== N) return false;
-        data = d; reader = one = null; touchAll();
-        return true;
+        return i === N ? d : null;
     }
 
     // ---- shapes: the pixels whose middle lies inside, a row at a time (the same half-covered rule the eye reads an edge by) ----
@@ -259,7 +269,7 @@
         // by pixel of the painted map
         at: at, typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
         toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
-        contains: contains, ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, touch: touch, takeChanges: takeChanges,
+        contains: contains, ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, mostOf: mostOf, touch: touch, takeChanges: takeChanges,
         spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
