@@ -54,7 +54,7 @@ console.log('\nSaved with the course');
 check('a saved choice comes back; nonsense does not', JSON.stringify(C.clean({ kind: 'dry', strength: 1.2 })) === '{"kind":"dry","strength":1.2}' && C.clean({ kind: 'x' }) === null && C.clean(null) === null && C.clean({ kind: 'lush' }).strength === 1 && C.clean({ kind: 'lush', strength: 9 }).strength === 1.5 && C.clean({ kind: 'constructor' }) === null);
 const shells = read('terrain-shells.js'), html = read('arcade.html'), load = read('arcade-load.js'), page = read('new_course.html'), i18n = read('i18n.js');
 check('it goes with the grass\'s look (theme_data.grass), both ways', /character: window\.GrassCharacter && window\.GrassCharacter\.get\(\)/.test(shells) && /window\.GrassCharacter\.set\(l\.character\)/.test(shells));
-check('a new course starts as natural, or as picked on the page', /kind: params\.get\('grass'\) \}\) \|\| \{ kind: 'natural' \}/.test(load) && /'&grass=' \+ grassNow\(\)/.test(page));
+check('a new course starts as natural, or as picked on the page', /kind: params\.get\('grass'\) \}\) \|\| \{ kind: 'natural' \}/.test(load) && /gNow = grassNow\(\)/.test(page) && /'&grass=' \+ gNow/.test(page));
 check('the ground, the ground outside the plate and the tufts all follow it', /GrassCharacter\.GROUND\(/.test(html) && /GrassCharacter\.OUTSIDE/.test(html) && /GrassCharacter\.step\(/.test(shells));
 check('a course without a character gets the form when it has fescue anywhere, however narrow', /SM\.contains\('FESCUE'\)/.test(read('grass-character.js')));
 check('nothing in the rules of the game reads it', ['physics-core.js', 'arcade-surface.js', 'surface-map.js', 'arcade_mobile.html'].every(function (f) { return !fs.existsSync(path.join(__dirname, '..', f)) || !/GrassCharacter/.test(read(f)); }));
