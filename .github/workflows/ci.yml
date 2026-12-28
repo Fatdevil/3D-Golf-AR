@@ -149,6 +149,8 @@ jobs:
             command: node tests/smoke/surround-presets-smoke.js
           - name: plan
             command: node tests/smoke/blueprint-plan-smoke.js
+          - name: order
+            command: node tests/smoke/blueprint-order-smoke.js
           - name: pond
             command: node tests/smoke/hole-pond-smoke.js
           - name: water
@@ -161,6 +163,8 @@ jobs:
             command: node tests/smoke/blueprint-ground-smoke.js
           - name: types
             command: node tests/smoke/blueprint-types-smoke.js
+          - name: links land (the ground, coast and dune grass of its own)
+            command: node tests/smoke/surround-land-smoke.js
           - name: uneven
             command: node tests/smoke/blueprint-uneven-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)

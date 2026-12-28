@@ -260,21 +260,34 @@ function serve() {
       act('play'); o.nothing = !window.BrickPlay.active() && T.isOpen() && document.getElementById('mg-word').textContent;
       o.taps = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(tapLot);
       tapLot(3); o.narrow = document.querySelectorAll('#mg-card .bt-kinds button').length;
-      tapLot(1); act('kind:tower'); const a = lot(1); act('dice'); const b = lot(1); act('turn'); const c = lot(1);
+      tapLot(1); act('drawer:1'); act('kind:castle'); o.castle = lot(1).k; act('drawer:2'); act('kind:fair'); o.fair = lot(1).k; o.noEdit = by('#mg-card [data-act="edit"]').disabled; act('drawer:0'); act('kind:tower'); const a = lot(1); act('dice'); const b = lot(1); act('turn'); const c = lot(1);
       o.dice = a.k === 'tower' && b.k === 'tower' && a.s !== b.s && c.s === b.s && c.t === 1;
       act('undo'); act('undo'); o.undo = JSON.stringify(lot(1)) === JSON.stringify(a);
+      act('edit'); const f0 = Number(by('.bt-edit b').textContent), step = f0 > 1 ? -1 : 1; act('f:' + step); act('r:0'); act('c:4'); const d = lot(1);
+      o.edit = d.f === f0 + step && d.r === 0 && d.c === 4 && d.s === a.s && by('.bt-edit b').textContent === String(d.f) && by('[data-act="c:4"]').getAttribute('aria-pressed') === 'true';
+      act('undo'); act('undo'); act('undo'); act('edit'); o.edit = o.edit && JSON.stringify(lot(1)) === JSON.stringify(a) && !document.querySelector('.bt-edit');
       by('#mg-card [data-pick="0"]').click(); o.keyboard = T.state().sel;   // (no place on the screen: as the keyboard does it)
       // a tap high up on the tower, over the lot behind it, is still the tower
       const m = by('#mg-card .bt-map').getBoundingClientRect(), s = (tapLot(1), by('#mg-card .bt-map button.sel').getBoundingClientRect()); by('#mg-card [data-pick="8"]').click();
       const x = s.left + s.width / 2, y = s.top + s.height * 0.2; o.above = y > m.top; document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y })); o.high = T.state().sel;
       act('fill'); act('cars'); o.full = T.state().plan.lots.every(Boolean) && T.state().plan.cars > 0 && JSON.stringify(lot(1)) === JSON.stringify(a);
       o.kept = JSON.stringify(kept()) === JSON.stringify(T.state().plan);
+      // six storeys with each roof on the back row: all of it, and the frame round it, is inside the picture
+      const before = JSON.stringify(T.state().plan); act('clear');
+      o.top = 99; [7, 8, 9].forEach(function (i) {
+        by('#mg-card [data-pick="' + i + '"]').click(); act('drawer:0'); act('kind:block'); act('edit');
+        for (let n = 0; n < 6 && !by('[data-act="f:1"]').disabled; n++) act('f:1');
+        [0, 1, 2].forEach(function (r) { act('r:' + r); o.top = Math.min(o.top, parseFloat(by('#mg-card .bt-map button.sel').style.top)); }); o.six = by('.bt-edit b').textContent; act('edit');
+      });
+      for (let n = 0; n < 60 && JSON.stringify(T.state().plan) !== before; n++) act('undo');
       act('back'); o.back = !T.isOpen() && !!by('#mg-card [data-act="start"]'); act('build'); o.again = JSON.stringify(T.state().plan) === JSON.stringify(kept());
       return o;
     });
     check('Din stad: en tom öppnar kartan, och en tom stad går inte att krossa', built.open && !built.playing && /Bygg något/.test(built.nothing), built);
-    check('kartan: varje tomt går att trycka på, och ett torn också där det skymmer tomten bakom', built.taps.join() === '0,1,2,3,4,5,6,7,8,9' && built.above && built.high === 1 && built.keyboard === 0 && built.narrow === 1, built);
+    check('kartan: varje tomt går att trycka på, och ett torn också där det skymmer tomten bakom', built.taps.join() === '0,1,2,3,4,5,6,7,8,9' && built.above && built.high === 1 && built.keyboard === 0 && built.narrow === 2, built);
     check('kartan: ny variant, vrid och ångra', built.dice && built.undo, built);
+    check('kartan: byggnader i flikar, och Ändra byter våningar, tak och färg', built.castle === 'castle' && built.fair === 'fair' && built.noEdit && built.edit, built);
+    check('kartan: ett hus med sex våningar på bakersta raden syns hela', built.six === '6' && built.top >= 0, { six: built.six, top: built.top });
     check('kartan: Fyll resten rör inte tornet, och staden sparas på enheten', built.full && built.kept && built.back && built.again, built);
     const small = [];
     for (const v of [[375, 667], [360, 640], [844, 390]]) {
@@ -283,7 +296,9 @@ function serve() {
     }
     await page.setViewportSize({ width: 1000, height: 700 });
     check('kartan på en liten telefon, stående och liggande: inget sticker ut, knapparna minst 44 px', small.every(function (q) { return !q.wide && !q.cut && q.keys >= 44 && q.map > 200; }), small);
+    // (a castle in the line of fire: the rest is filled in at random, and a low shot can go between two towers)
     const own = await page.evaluate(function () {
+      ['[data-pick="1"]', '[data-act="drawer:1"]', '[data-act="kind:castle"]'].forEach(function (q) { document.querySelector('#mg-card ' + q).click(); });
       document.querySelector('#mg-card [data-act="play"]').click(); window.__adv(3);
       const B = window.BrickPlay, C = window.BrickCore; return { s: B.state(), n: B.info().bricks, want: C.town(B.town()).bricks.length, bar: document.getElementById('mg-bar').textContent, again: document.getElementById('mg-next').textContent, open: window.BrickTown.isOpen(), sets: B.info().sets, street: !!scene.getObjectByName('brick-streets') };
     });

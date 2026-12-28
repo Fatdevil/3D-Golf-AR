@@ -1386,6 +1386,7 @@ window.plateEdgePartWet = function (side) {
                         }
                         h.plannedGreen = hSync.plannedGreen ? { x: hSync.plannedGreen.x, z: hSync.plannedGreen.z, r: hSync.plannedGreen.r } : null;
                         h.ponds = Array.isArray(hSync.ponds) ? hSync.ponds : null;
+                        h._bpType = typeof hSync.bpType === 'string' ? hSync.bpType : null;
                         if(hSync.aimPoint) {
                             h.aimPoint = { x: hSync.aimPoint.x, y: hSync.aimPoint.y, z: hSync.aimPoint.z };
                             h.aimMesh = createAimPointMarker(h.aimPoint.x, h.aimPoint.y, h.aimPoint.z, i + 1);

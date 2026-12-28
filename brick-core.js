@@ -248,6 +248,129 @@
         block: function (r, pick) { return { id: 'block', w: pick([12, 14, 16]), d: 12, floors: pick([3, 4]), roof: 'flat', topples: 1.2, margin: 1.6 }; },
         tower: function (r, pick) { return { id: 'tower', w: 8, d: 8, floors: pick([3, 4, 5]), roof: 'point', topples: 1.2, margin: 1.8 }; }
     };
+
+    // ---- the other buildings and the parks: each at most a lot wide (24) and 16 deep. c: a colour of its own, w: a pair of WALLS ----------------------
+    const WATER = '#7fa9b8', STONE = ['#a9a49a', '#9b968c'], BRASS = '#d3a445', LEAF = '#5f7c4a';
+    // a list of bricks being laid: put(x, y, z, w, d, colour, h, shape); row: a wall from x to x + w cut in fours, phase as cuts()
+    function laying() {
+        const bricks = [], put = function (x, y, z, w, d, color, h, shape) { bricks.push({ x: x, y: y, z: z, w: w, d: d, h: h || 1, shape: shape || 'brick', color: color }); };
+        return { bricks: bricks, put: put,
+            row: function (x, y, z, w, d, color, phase) { cuts(x, x + w, phase).forEach(function (c) { put(c[0], y, z, c[1] - c[0], d, color); }); },
+            deep: function (x, y, z, w, d, color, phase) { cuts(z, z + d, phase).forEach(function (c) { put(x, y, c[0], w, c[1] - c[0], color); }); },
+            add: function (m, x, y, z) { m.bricks.forEach(function (b) { bricks.push(Object.assign({}, b, { x: b.x + x, y: b.y + y, z: b.z + z })); }); },
+            // a round-ish slab of n x n units: its corners cut off, across in one layer and inwards in the next
+            disc: function (x, y, z, n, color) { for (let r = 0; r < n; r += 2) { const e = r === 0 || r === n - 2 ? 2 : 0; if (y % 2) put(x + r, y, z + e, 2, n - 2 * e, color); else put(x + e, y, z + r, n - 2 * e, 2, color); } } };
+    }
+    // a tower with a spire, a low way between them, and the nave
+    function church(o) {
+        const q = laying(), wall = { wall: o.w[0], wall2: o.w[1], band: BEECH, top: o.c, door: o.door };
+        q.add(building(Object.assign({ w: 8, d: 8, floors: 3, roof: 'point' }, wall)), 0, 0, 4);
+        for (let k = 0; k < 2; k++) q.put(3, 19 + 2 * k, 7, 2, 2, k ? BRASS : o.c, 2 - k);
+        for (let y = 0; y < 4; y++) q.put(8, y, 6, 2, 4, o.w[y % 2]);
+        q.add(building(Object.assign({ w: 12, d: 12, floors: 1, roof: 'gable' }, wall)), 10, 0, 2);
+        return { id: 'church', w: 24, d: 16, margin: 1.7, topples: 1, bricks: q.bricks };
+    }
+    // four corner towers, a wall with a gate between them, and a keep in the yard
+    function castle(o) {
+        const q = laying(), H = 9;
+        [[0, 0], [18, 0], [0, 10], [18, 10]].forEach(function (p) {
+            for (let y = 0; y < H; y++) { const c = STONE[y % 2]; [0, 4].forEach(function (k) { if (y % 2) { q.put(p[0] + k, y, p[1], 2, 6, c); q.put(p[0] + 2, y, p[1] + k, 2, 2, c); } else { q.put(p[0], y, p[1] + k, 6, 2, c); q.put(p[0] + k, y, p[1] + 2, 2, 2, c); } }); }
+            [0, 2, 4].forEach(function (k) { q.put(p[0] + k, H, p[1], 2, 6, BEECH); });
+            [[0, 0], [4, 0], [0, 4], [4, 4]].forEach(function (k) { q.put(p[0] + k[0], H + 1, p[1] + k[1], 2, 2, STONE[0]); });
+            q.put(p[0] + 2, H + 1, p[1] + 2, 1, 1, COLORS.chimney, 4); q.put(p[0] + 1, H + 5, p[1] + 2, 3, 1, o.c, 2);   // a flag
+        });
+        for (let y = 0; y < 5; y++) {
+            const c = STONE[y % 2], f = y % 2 ? 0 : 2;
+            if (y < 4) { q.row(6, y, 2, 4, 2, c, f); q.row(14, y, 2, 4, 2, c, f); } else q.row(6, y, 2, 12, 2, c, f);
+            q.row(6, y, 12, 12, 2, c, f); [2, 20].forEach(function (x) { q.put(x, y, 6, 2, 4, c); });
+        }
+        q.put(10, 0, 2, 4, 1, o.door, 4, 'pane');
+        [6, 10, 12, 16].forEach(function (x) { q.put(x, 5, 2, 1, 2, STONE[0]); });
+        q.add(building({ w: 8, d: 8, floors: 2, roof: 'point', wall: STONE[0], wall2: STONE[1], band: BEECH, top: o.c, door: o.door }), 8, 0, 4);
+        return { id: 'castle', w: 24, d: 16, margin: 1.7, bricks: q.bricks };
+    }
+    // a tank on four legs: it goes over as a tower does
+    function waterTower(o) {
+        const q = laying(), legs = [[2, 2], [8, 2], [2, 8], [8, 8]];
+        [0, 5].forEach(function (y) {
+            legs.forEach(function (p) { [0, 2].forEach(function (k) { q.put(p[0], y + k, p[1], 2, 2, o.w[k / 2], 2); }); });
+            [2, 8].forEach(function (k) { if (y) q.put(2, y + 4, k, 8, 2, BEECH); else q.put(k, y + 4, 2, 2, 8, BEECH); });
+        });
+        for (let y = 10; y < 15; y++) q.disc(0, y, 0, 12, y === 10 || y === 14 ? BEECH : y % 2 ? o.c : WATER);
+        for (let k = 0; k < 3; k++) { const n = 8 - 2 * k; for (let r = 0; r < n; r += 2) if (k % 2) q.put(2 + k + r, 15 + k, 2 + k, 2, n, o.c); else q.put(2 + k, 15 + k, 2 + k + r, n, 2, o.c); }
+        return { id: 'water', w: 12, d: 12, margin: 1.8, topples: 1.2, bricks: q.bricks };
+    }
+    // rows of seats round a pitch, and lamps on masts
+    function stadium(o) {
+        const q = laying(), seat = [STONE[0], o.c, o.w[0], o.c];
+        for (let y = 0; y < 4; y++) {
+            const n = 4 - y, f = y % 2 ? 0 : 2;
+            q.row(0, y, 0, 24, n, seat[y], f); q.row(0, y, 16 - n, 24, n, seat[y], f);
+            q.deep(0, y, 4, n, 8, seat[y], f); q.deep(24 - n, y, 4, n, 8, seat[y], f);
+        }
+        [4, 12].forEach(function (x) { [4, 8].forEach(function (z) { q.put(x, 0, z, 8, 4, (x + z) % 16 ? '#6d8c55' : '#7c9961'); }); });
+        [[0, 0], [23, 0], [0, 15], [23, 15]].forEach(function (p) { for (let k = 0; k < 4; k++) q.put(p[0], 4 + 2 * k, p[1], 1, 1, COLORS.under, 2); q.put(p[0] ? 21 : 0, 12, p[1], 3, 1, COLORS.lamp, 2); });
+        [6, 17].forEach(function (x) { q.put(x, 1, 7, 1, 1, '#e9e5da', 1); q.put(x, 1, 9, 1, 1, '#e9e5da', 1); q.put(x, 2, 7, 1, 3, '#e9e5da'); });   // the goals
+        return { id: 'stadium', w: 24, d: 16, margin: 2.5, lean: 1.5, kick: 1.1, bricks: q.bricks };
+    }
+    // water with stones round it, a jetty, two ducks and bushes
+    function pond(o) {
+        const q = laying();
+        [[4, 2, 6, 10], [10, 0, 6, 12], [16, 2, 4, 10]].forEach(function (p) { q.put(p[0], 0, p[1], p[2], p[3], WATER); });
+        q.row(4, 0, 12, 16, 2, STONE[0], 2); q.row(4, 0, 0, 6, 2, STONE[1], 2); q.row(16, 0, 0, 4, 2, STONE[1], 0); q.deep(2, 0, 2, 2, 10, STONE[0], 0); q.deep(20, 0, 2, 2, 10, STONE[1], 0);
+        [2, 6].forEach(function (x) { q.put(x, 1, 8, 4, 2, BEECH); });   // the jetty
+        [[12, 4], [16, 8]].forEach(function (p, i) { q.put(p[0], 1, p[1], 2, 1, i ? o.c : '#e9e5da'); q.put(p[0], 2, p[1], 1, 1, i ? LEAF : BRASS); });
+        [[0, 0], [21, 13], [0, 13]].forEach(function (p, i) { for (let k = 0; k < 2 + i % 2; k++) q.put(p[0], k, p[1], 2 + (i + k) % 2, 2, COLORS.leaf[(i + k) % 4]); });
+        q.put(8, 1, 12, 1, 2, COLORS.trunk); q.put(12, 1, 12, 1, 2, COLORS.trunk); q.put(8, 2, 12, 5, 2, o.c);   // a bench
+        return { id: 'pond', w: 24, d: 16, margin: 3, lean: 1, look: 0.5, bricks: q.bricks };
+    }
+    // swings, a tower with a slide, a sandpit and blocks to climb on
+    function playground(o) {
+        const q = laying();
+        [0, 9].forEach(function (x) { for (let k = 0; k < 3; k++) q.put(x, 2 * k, 2, 1, 2, k % 2 ? o.w[0] : o.c, 2); });
+        q.put(0, 6, 2, 10, 2, BEECH);
+        [2, 6].forEach(function (x) { q.put(x, 4, 2, 1, 1, COLORS.under, 2); q.put(x, 2, 2, 1, 1, COLORS.under, 2); q.put(x - 1, 1, 2, 3, 1, BRASS); });   // (they hang from the beam)
+        [[14, 2], [18, 2], [14, 6], [18, 6]].forEach(function (p) { for (let k = 0; k < 2; k++) q.put(p[0], 2 * k, p[1], 2, 2, k ? BEECH : o.w[0], 2); q.put(p[0], 5, p[1], 2, 2, o.w[0], 2); });
+        [14, 17].forEach(function (x) { q.put(x, 4, 2, 3, 6, BEECH); });
+        for (let k = 0; k < 3; k++) { const n = 6 - 2 * k; for (let r = 0; r < n; r += 2) if (k % 2) q.put(14 + k + r, 7 + k, 2 + k, 2, n, o.c); else q.put(14 + k, 7 + k, 2 + k + r, n, 2, o.c); }
+        for (let y = 0; y < 4; y++) { const n = 2 * (4 - y); q.put(20, y, 4, n > 4 ? 2 : n, 2, BRASS); }
+        q.row(0, 0, 9, 10, 1, COLORS.trunk, 2); q.row(0, 0, 15, 10, 1, COLORS.trunk, 2); [0, 9].forEach(function (x) { q.put(x, 0, 10, 1, 5, COLORS.trunk); }); q.put(1, 0, 10, 8, 5, COLORS.lamp);   // the sandpit
+        [[12, 12, 3], [15, 13, 2], [18, 11, 4], [21, 12, 1]].forEach(function (p, i) { for (let y = 0; y < p[2]; y++) q.put(p[0], y, p[1], 2, 2, PAINTS[(i + y) % 4][0]); });
+        return { id: 'play', w: 24, d: 16, margin: 3, lean: 1.5, look: 0.5, bricks: q.bricks };
+    }
+    // a basin, a pillar with a bowl on it, and a ball of brass at the top: 10 x 10, for a narrow lot too
+    function fountain(o) {
+        const q = laying();
+        [0, 1].forEach(function (y) { const c = STONE[y]; [0, 8].forEach(function (k) { q.row(2, y, k, 6, 2, c, y ? 0 : 2); q.deep(k, y, 2, 2, 6, c, y ? 0 : 2); }); });
+        [2, 6].forEach(function (z) { q.put(2, 0, z, 6, 2, WATER); }); [2, 6].forEach(function (x) { q.put(x, 0, 4, 2, 2, WATER); });
+        for (let k = 0; k < 3; k++) q.put(4, 2 * k, 4, 2, 2, o.w[k % 2], 2);
+        [2, 4, 6].forEach(function (z) { q.put(2, 6, z, 6, 2, STONE[0]); });
+        [2, 6].forEach(function (x) { q.put(x, 7, 2, 2, 6, WATER); }); q.put(4, 7, 4, 2, 2, o.w[0], 2); q.put(4, 9, 4, 2, 2, BRASS);
+        return { id: 'fountain', w: 10, d: 10, margin: 2.5, lean: 0.5, topples: 0.8, look: 0.5, bricks: q.bricks };
+    }
+    // a big wheel on two legs, its eight cars in colours of their own round the rim, and a ticket booth
+    function fair(o) {
+        const q = laying(), R = 10, rim = '#e9e5da', cars1 = [o.c, BRASS, '#4f7294', '#ad4a3c'];
+        q.row(2, 0, 3, 16, 6, BEECH, 2);
+        for (let y = 0; y < 2 * R; y++) {   // layer by layer: what of the wheel lies in this one, in runs of one colour
+            const color = function (x) {
+                const dx = x + 0.5 - R, dy = y + 0.5 - R, l = Math.hypot(dx, dy), turn1 = (Math.atan2(dy, dx) / Math.PI * 4 + 8.5) % 8, car1 = Math.abs(turn1 % 1 - 0.5) < 0.24;
+                if (x < 0 || x >= 2 * R || l > R + 0.2) return null;
+                if (l > R - 2.7 && car1) return cars1[Math.floor(turn1) % 4];
+                if (l > R - 1.9) return rim;
+                return l < 2 ? o.c : Math.abs(dx) < 1 ? COLORS.trunk : null;
+            };
+            // (whole planks across the middle and at the top: they carry the upper half and hold it together)
+            if (y === R - 1) { q.put(0, y + 1, 5, 2 * R, 2, COLORS.trunk); continue; }
+            if (y === 2 * R - 1) { q.put(R - 5, y + 1, 5, 10, 2, rim); continue; }
+            for (let x = 0, from = 0; x <= 2 * R; x++) if (color(x) !== color(from)) { if (color(from)) cuts(from, x, y % 2 ? 0 : 2).forEach(function (c) { q.put(c[0], y + 1, 5, c[1] - c[0], 2, color(from)); }); from = x; }
+        }
+        [3, 7].forEach(function (z) { for (let k = 0; k < 5; k++) q.put(9, 1 + 2 * k, z, 2, 2, o.w[k % 2], 2); });
+        for (let y = 0; y < 4; y++) q.put(0, y, 10, 4, 4, y % 3 ? o.w[0] : o.c);
+        return { id: 'fair', w: 20, d: 14, margin: 4, lean: 1, topples: 1, bricks: q.bricks };
+    }
+    const OTHERS = { church: church, castle: castle, water: waterTower, stadium: stadium, pond: pond, play: playground, fountain: fountain, fair: fair };
+    function otherOf(k, r, pick) { return OTHERS[k]({ c: pick(ROOFS), w: k === 'church' ? pick([WALLS[0], WALLS[4], WALLS[5]]) : pick(WALLS), door: pick(DOORS) }); }
     // dice of a seed (a whole number): the same row of numbers 0..1 every time
     function dice(seed) {
         let a = (seed >>> 0) || 1;
@@ -315,9 +438,14 @@
     // left to the right as the player at the tee sees them, which is from the high x to the low (x is to the right seen from the other side)
     const PLOTS = [[48, 0], [24, 0], [0, 0], [60, 1, 1], [36, 1], [12, 1], [0, 1, 1], [48, 2], [24, 2], [0, 2]].map(function (p) { return { x: p[0], row: p[1], z: p[1] * ROW, w: p[2] ? LOT / 2 : LOT, small: !!p[2] }; });
     // what can stand on a lot, and on a narrow one
-    const KINDS = ['house', 'shop', 'block', 'tower', 'gas', 'park', 'parking'], KINDS_SMALL = ['fir'];
-    // the ways a kind can be turned: the filling station, which is wider than a lot is deep, to the street or away from it, a tree any way at all
-    function turnsOf(k) { return k === 'gas' ? [0, 2] : k === 'fir' || k === 'park' ? [0] : [0, 1, 2, 3]; }
+    const KINDS = ['house', 'shop', 'block', 'tower', 'gas', 'church', 'castle', 'water', 'stadium', 'park', 'pond', 'play', 'fountain', 'fair', 'parking'], KINDS_SMALL = ['fir', 'fountain'];
+    // the same in the map's three drawers
+    const DRAWERS = [['house', 'shop', 'block', 'tower'], ['gas', 'church', 'castle', 'water', 'stadium'], ['park', 'pond', 'play', 'fountain', 'fair', 'parking']];
+    // the ways a kind can be turned: one that is wider than a lot is deep to the street or away from it only; one that looks the same all round not at all
+    function turnsOf(k) { return ['gas', 'church', 'castle', 'stadium', 'pond', 'play', 'fair'].indexOf(k) >= 0 ? [0, 2] : ['fir', 'park', 'water', 'fountain'].indexOf(k) >= 0 ? [0] : [0, 1, 2, 3]; }
+    // what the player can choose about a house: how many storeys (at most), the roof (one of these) and the colour (one of WALLS)
+    const TOPS = ['gable', 'flat', 'point'], STOREYS = { house: 3, shop: 3, block: 6, tower: 6 };
+    const FULL = 2600;   // no more bricks than this in a town of the player's own: what a phone can move is not known yet
     function kindsOf(i) { return PLOTS[i].small ? KINDS_SMALL : KINDS; }
     // What a lot holds: [{ m, x, z }], a figure and its place on the lot. o: { k: the kind, s: the seed of its dice, t: quarters turned }
     function onPlot(o) {
@@ -325,32 +453,60 @@
         if (o.k === 'fir') return [{ m: fir(), x: 1, z: 10 }];
         if (o.k === 'park') return r() < 0.5 ? [{ m: tree(), x: 2, z: 5 }] : [{ m: fir(), x: 1, z: 8 + 2 * Math.floor(r() * 4) }, { m: fir(), x: 13, z: 8 + 2 * Math.floor(r() * 4) }];
         if (o.k === 'gas') return [{ m: turn(stationOf(r, pick), o.t), x: 1, z: 8 }];
+        if (OTHERS[o.k]) { const m = turn(otherOf(o.k, r, pick), o.t), wide = PLOTS[o.i || 0].w; return [{ m: m, x: Math.floor((wide - m.w) / 2), z: 8 + Math.max(0, Math.floor((16 - m.d) / 4) * 2) }]; }
         if (o.k === 'parking') {   // three side by side, or (turned) two one behind the other
             const from = Math.floor(r() * PAINTS.length), flip = 2 * Math.floor(r() * 2);
             return (o.t % 2 ? [[5, 8], [5, 17]] : [[1, 9], [9, 9], [17, 9]]).map(function (p, i) { return { m: turn(car(PAINTS[(from + i) % PAINTS.length]), (o.t % 2 ? 0 : 1) + (i % 2 ? flip : 0) + (o.t > 1 ? 2 : 0)), x: p[0], z: p[1] }; });
         }
-        const c = Math.floor(r() * WALLS.length), q = SORTS[o.k](r, pick), in1 = 2 * Math.floor(r() * 2);
+        let c = Math.floor(r() * WALLS.length);
+        const q = SORTS[o.k](r, pick), in1 = 2 * Math.floor(r() * 2);
+        if (o.f) q.floors = o.f;
+        if (o.r !== undefined) { q.roof = TOPS[o.r]; if (q.roof === 'gable') q.d -= q.d % 4; if (q.roof !== 'gable') q.chimney = false; }
+        if (o.c !== undefined) c = o.c;
+        if (q.floors > 2 && !q.topples) Object.assign(q, { topples: 1.2, margin: 1.6 });
         if (o.t % 2) q.w = Math.min(16, q.w);   // (a longer one, turned, would stand out in the street)
         const m = turn(painted(o.k, q, c, pick), o.t);
         return [{ m: m, x: 2 * Math.round((LOT - m.w) / 4), z: Math.min(8 + (q.roof === 'gable' ? 0 : in1), 24 - m.d) }];
+    }
+    // how a house on a lot looks now, for the map's buttons: { f, r, c } as chosen(), whether the player or the dice chose them
+    function looksOf(o) {
+        if (!o || !STOREYS[o.k]) return null;
+        const r = dice(o.s), pick = function (l) { return l[Math.floor(r() * l.length)]; }, c = Math.floor(r() * WALLS.length), q = SORTS[o.k](r, pick);
+        return { f: o.f || q.floors, r: o.r === undefined ? TOPS.indexOf(q.roof) : o.r, c: o.c === undefined ? c : o.c };
     }
     // The plan as it may have been kept (anything at all) as one that can be built: { v, lots: [{ k, s, t } or null for each of PLOTS], cars: the seed of the cars'
     // dice, 0: none }
     function readTown(o) {
         const whole = function (v, max) { v = Math.floor(Number(v)); return v > 0 && v <= max ? v : 0; }, lots = o && Array.isArray(o.lots) ? o.lots : [];
-        return { v: 1, lots: PLOTS.map(function (p, i) { const l = lots[i]; return l && kindsOf(i).indexOf(l.k) >= 0 ? { k: l.k, s: whole(l.s, 999999) || 1, t: turnsOf(l.k).indexOf(whole(l.t, 3)) >= 0 ? whole(l.t, 3) : 0 } : null; }), cars: whole(o && o.cars, 999999) };
+        return { v: 1, lots: PLOTS.map(function (p, i) { const l = lots[i]; return l && kindsOf(i).indexOf(l.k) >= 0 ? { k: l.k, s: whole(l.s, 999999) || 1, t: turnsOf(l.k).indexOf(whole(l.t, 3)) >= 0 ? whole(l.t, 3) : 0 } : null; }).map(function (l, i) { return l && STOREYS[l.k] ? chosen(l, lots[i]) : l; }), cars: whole(o && o.cars, 999999) };
+    }
+    // the player's own choices for a house, as far as they are any: f (storeys, 1 ..), r (roof, in TOPS), c (colour, in WALLS)
+    function chosen(l, o) {
+        const ok = function (v, a, b) { return typeof v === 'number' && v % 1 === 0 && v >= a && v <= b; };
+        if (ok(o.f, 1, STOREYS[l.k])) l.f = o.f;
+        if (ok(o.r, 0, TOPS.length - 1)) l.r = o.r;
+        if (ok(o.c, 0, WALLS.length - 1)) l.c = o.c;
+        return l;
     }
     // the town of a plan: each group knows its lot (plot, -1 for a car in the street) and its row
     function town(plan) {
         const p = readTown(plan), q = site();
-        p.lots.forEach(function (l, i) { if (l) onPlot(l).forEach(function (f) { q.put(f.m, PLOTS[i].x + f.x, PLOTS[i].z + f.z, { plot: i, row: PLOTS[i].row }); }); });
+        p.lots.forEach(function (l, i) { if (l) onPlot(Object.assign({ i: i }, l)).forEach(function (f) { q.put(f.m, PLOTS[i].x + f.x, PLOTS[i].z + f.z, { plot: i, row: PLOTS[i].row }); }); });
         if (p.cars) { const r = dice(p.cars); cars(r, function (l) { return l[Math.floor(r() * l.length)]; }, function (m, x, z, own) { q.put(m, x, z, { plot: -1, row: own.row }); }); }
         return laid('own', q);
     }
-    // the empty lots filled at random (rnd: 0..1); the others are left as they are
+    // the empty lots filled at random (rnd: 0..1), as far as the bricks go (FULL); the others are left as they are
     function fillTown(plan, rnd) {
-        const p = readTown(plan), r = rnd || Math.random, mix = ['house', 'house', 'house', 'shop', 'shop', 'block', 'block', 'tower', 'tower', 'gas', 'park', 'parking'];
-        p.lots = p.lots.map(function (l, i) { if (l) return l; const k = PLOTS[i].small ? 'fir' : mix[Math.floor(r() * mix.length)], s = 1 + Math.floor(r() * 999998), t = [0, 0, 1, 3][Math.floor(r() * 4)]; return { k: k, s: s, t: turnsOf(k).indexOf(t) >= 0 ? t : 0 }; });
+        const p = readTown(plan), r = rnd || Math.random, mix = ['house', 'house', 'house', 'shop', 'block', 'block', 'tower', 'tower', 'gas', 'church', 'castle', 'water', 'stadium', 'park', 'pond', 'play', 'fountain', 'fair', 'parking'];
+        let n = town(p).bricks.length;
+        p.lots.forEach(function (l, i) {
+            for (let k = 0; !p.lots[i] && k < 6; k++) {
+                const kind = PLOTS[i].small ? (r() < 0.7 ? 'fir' : 'fountain') : mix[Math.floor(r() * mix.length)], s = 1 + Math.floor(r() * 999998), t = [0, 0, 1, 3][Math.floor(r() * 4)];
+                if (!PLOTS[i].small && k < 4 && ['house', 'shop', 'block', 'tower'].indexOf(kind) < 0 && p.lots.some(function (o) { return o && o.k === kind; })) continue;   // (one of each of the others, as long as there is something else)
+                const lot = { k: kind, s: s, t: turnsOf(kind).indexOf(t) >= 0 ? t : 0 }, m = onPlot(Object.assign({ i: i }, lot)).reduce(function (a, f) { return a + f.m.bricks.length; }, 0);
+                if (n + m <= FULL) { p.lots[i] = lot; n += m; }
+            }
+        });
         return p;
     }
     const FIGURES = { house: house, tree: tree, car: car, street: street, city: city, own: town }, FIGURE_KEYS = ['house', 'tree', 'car', 'street', 'city', 'own'];   // (own: the player's plan is given to it)
@@ -642,7 +798,7 @@
         return s.groups.map(function (g, k) { return Object.assign({ id: g.id }, score(standing.filter(function (v, i) { return s.of[i] === k; }))); });
     }
 
-    const api = { UNIT: UNIT, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, building: building, fir: fir, station: station, turnsOf: turnsOf, boom: boom, thrust: thrust, BOOM: BOOM, city: city, turn: turn, SIDEWAYS: SIDEWAYS, PROFILE: PROFILE, PLOTS: PLOTS, LOT: LOT, ROW: ROW, kindsOf: kindsOf, readTown: readTown, town: town, fillTown: fillTown, box: box, structure: structure, footing: footing, falling: falling,
+    const api = { UNIT: UNIT, LAYER: LAYER, COLORS: COLORS, LEVELS: LEVELS, LEVEL_KEYS: LEVEL_KEYS, DOWN: DOWN, FIGURES: FIGURES, FIGURE_KEYS: FIGURE_KEYS, house: house, tree: tree, car: car, street: street, building: building, fir: fir, station: station, OTHERS: OTHERS, otherOf: otherOf, turnsOf: turnsOf, boom: boom, thrust: thrust, BOOM: BOOM, city: city, turn: turn, SIDEWAYS: SIDEWAYS, PROFILE: PROFILE, PLOTS: PLOTS, DRAWERS: DRAWERS, TOPS: TOPS, STOREYS: STOREYS, WALLS: WALLS, FULL: FULL, looksOf: looksOf, LOT: LOT, ROW: ROW, kindsOf: kindsOf, readTown: readTown, town: town, fillTown: fillTown, box: box, structure: structure, footing: footing, falling: falling,
         sweep: sweep, power: power, radius: radius, blast: blast, flight: flight, score: score, scores: scores };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     root.BrickCore = api;
