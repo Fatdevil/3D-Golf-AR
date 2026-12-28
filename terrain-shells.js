@@ -565,6 +565,15 @@
         HIGH: { radius: 50, density: 3.5 },
         ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
+    // A phone draws 70 % of the reach, but on a plate that is mostly fescue twice that (at most 50 m): the camera behind the ball looks
+    // over the first 22 m, so a links course had no blade of grass in the picture, only its colour. The narrow picture holds few of the
+    // tufts: 22 to 45 m is about 6 % more triangles
+    const FESCUE_PLATE = 0.25, FESCUE_REACH = 2, FESCUE_REACH_MAX = 50;
+    function cardReach(radius, phone, fescue) {
+        if (!phone) return radius;
+        const r = radius * 0.7;
+        return fescue >= FESCUE_PLATE ? Math.max(r, Math.min(FESCUE_REACH_MAX, r * FESCUE_REACH)) : r;
+    }
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough, links fescue): amount 0-600 % of the quality's density (0 = none on that class),
     // height 25-300 % of the class heights (the menu stops at 200 % for deep rough and fescue, where more hides the view from the shot
@@ -1177,7 +1186,7 @@
         _cardPreset() {
             const p = CARDS[this.cardLevel()];
             if (!p) return null;
-            return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density * this.cardAmountScale() };
+            return { radius: cardReach(p.radius, _isMobile, this._fescueShare), density: p.density * this.cardAmountScale() };
         }
         // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
         cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount, this.cardTune.links.amount)); }
@@ -1755,6 +1764,9 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
+            let fescue = 0;
+            for (let i = 0; i < cls.length; i++) if (cls[i] === 5) fescue++;
+            this._fescueShare = fescue / cls.length;   // how far out a phone draws the tufts (cardReach)
             this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }
