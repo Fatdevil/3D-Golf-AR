@@ -30,6 +30,12 @@ async function land() {
   const o = await open('land', 'template=flat&surround=links'), page = o.page;
   const a = await page.evaluate(async function () { await __until(function () { return SurroundLand.active(); }, 15000); return __land(); });
   check('a new links course has dunes, a horizon, a lighthouse and tall grass', a.on && a.mesh && a.tower && a.horizon && a.grass > 1500, a);
+  const tufts = await page.evaluate(function () {
+    const cls = window._terrainShells._cls, T = { 1: 'ROUGH', 2: 'DEEP ROUGH', 3: 'SEMI-ROUGH', 4: 'WASTE', 5: 'FESCUE' }, kinds = {}; let off = 0;
+    for (let y = 0; y < 1024; y += 16) for (let x = 0; x < 1024; x += 16) { const k = T[cls[y * 1024 + x]]; kinds[k] = 1; if (k !== SurfaceMap.typeAt(x * 4 + 2, y * 4 + 2)) off++; }
+    return { off: off, kinds: Object.keys(kinds) };
+  });
+  check('the tufts on a new plate are its own ground\'s: fescue on the fescue', tufts.off === 0 && tufts.kinds.join() === 'FESCUE', tufts);
   check('the recipe is on every hole, the grids are not saved', a.land && a.land.kind === 'links' && a.holes && !a.saved, a);
   const g = await page.evaluate(async function () {
     await __until(function () { return SurroundVeg.count() > 0; }, 30000);

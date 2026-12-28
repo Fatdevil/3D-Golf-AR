@@ -815,6 +815,9 @@ window.plateEdgePartWet = function (side) {
         if (window.mapTex) window.mapTex.needsUpdate = true;
         if (window.waterTex) window.waterTex.needsUpdate = true;
         if (window.pCtx) window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
+        // the tufts follow the new ground: the grass class map was still the cleared plate's, so deep rough grew all over a new plate
+        // (green tufts on a links course's fescue) until something was built on it
+        if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
 
         // 6. Save level so builder opens with active state
         saveLevel();
