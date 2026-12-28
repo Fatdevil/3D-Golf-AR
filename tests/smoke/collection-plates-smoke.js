@@ -26,7 +26,7 @@ async function open(srv, q, course, late) {
   const json = function (r, o) { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) }); };
   if (course) await B.ctx.route(/\/api\/(courses|collections)\//, async function (r) {
     const u = new URL(r.request().url()).pathname;
-    if (/courses\/PLATE1$/.test(u)) { if (late) await new Promise(function (ok) { setTimeout(ok, late); }); return json(r, course); }
+    if (/courses\/PLATE1$/.test(u)) { if (late) await late; return json(r, course); }
     if (/collections\/COL\/card$/.test(u)) return json(r, { id: 'COL', name: 'Min bana', type: '18', room: 6, filled: 1, plateHoles: 3, is_mine: true, holes: [], plates: [{ code: 'PLATE1', name: 'Ett', world: 'grass' }] });
     return r.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
   });
@@ -48,8 +48,9 @@ async function plates(srv, name, first, second, mountains) {
   B = await open(srv, second, course);
   const page = B.page;
   const bare = await page.evaluate(function () { return document.getElementById('cb-inherit') ? null : SurfaceMap.typeAt(2048, 2048); });
-  await page.waitForFunction(function () { return document.getElementById('cb-inherit'); }, null, { timeout: T });
-  const two = await page.evaluate(state);
+  // (the card goes away by itself: its text is read as it comes, a slow machine had lost it by the next step)
+  const card = await page.waitForFunction(function () { const c = document.getElementById('cb-inherit'); return c && c.textContent; }, null, { timeout: T }).then(function (h) { return h.jsonValue(); });
+  const two = await page.evaluate(state); two.card = card;
   check(name + ': plate 2 is made of the same ground as plate 1, in the same colour, and its own grass grows on it', two.most === one.most && two.px === one.px && two.biome === one.biome && two.off === 0, { one: one, two: two, bare: bare });
   check(name + ': the same land and mountains stand round it', two.set === one.set && JSON.stringify(two.land) === JSON.stringify(one.land) && two.ranges === one.ranges && one.ranges.split(' ').filter(Boolean).length === (mountains || 0), { one: one, two: two });
   check(name + ': the card says what came along', /1/.test(two.card) && (!mountains || /bergen|mountains/.test(two.card)) && !/bakgrundsfigurerna|backdrop figures/.test(two.card), two.card);
@@ -81,15 +82,16 @@ const parts = {
     check('links: a forest picked for plate 2 is a forest on rough', s.most === 'ROUGH' && s.set === 'forest' && !s.land && s.off === 0, s);
     await B.browser.close();
     // the map of the holes opened before the earlier plate has come: it is drawn in the season it became. And a plate from Admin keeps its own
-    const slow = await open(srv, 'template=flat&biome=GLOBAL', Object.assign({}, course, { theme_data: { biomeId: 'WINTER' } }), 6000);
-    const map = await slow.page.evaluate(async function () {
-      const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, px = function () { const t = HoleBlueprint.state().terrain, d = t.getContext('2d').getImageData(t.width >> 1, t.height >> 1, 1, 1).data; return [d[0], d[1], d[2]]; };
-      openHoleBlueprint(); await wait(300);
-      const early = !document.getElementById('cb-inherit'), a = px();
-      for (let i = 0; i < 300 && !document.getElementById('cb-inherit'); i++) await wait(100);
-      return { early: early, a: a, b: px(), biome: ACTIVE_BIOME };
-    });
-    check('links: a map of the holes that was open already is drawn again in the season that came', map.early && map.biome === 'WINTER' && map.a.join() !== map.b.join(), map);
+    let send; const held = new Promise(function (ok) { send = ok; });
+    const slow = await open(srv, 'template=flat&biome=GLOBAL', Object.assign({}, course, { theme_data: { biomeId: 'WINTER' } }), held);
+    const mid = function () { const t = HoleBlueprint.state().terrain, d = t.getContext('2d').getImageData(t.width >> 1, t.height >> 1, 1, 1).data; return { px: [d[0], d[1], d[2]].join(), biome: ACTIVE_BIOME }; };
+    await slow.page.evaluate(function () { openHoleBlueprint(); });
+    await slow.page.waitForFunction(function () { return HoleBlueprint.state() && HoleBlueprint.state().terrain; }, null, { timeout: T });
+    const map = { before: await slow.page.evaluate(mid) };
+    send();
+    await slow.page.waitForFunction(function () { return document.getElementById('cb-inherit'); }, null, { timeout: T });
+    map.after = await slow.page.evaluate(mid);
+    check('links: a map of the holes that was open already is drawn again in the season that came', map.before.biome === 'GLOBAL' && map.after.biome === 'WINTER' && map.before.px !== map.after.px, map);
     await slow.browser.close();
     const own = await open(srv, 'template=OWN&template_id=OWN&biome=GLOBAL', course);
     await own.page.waitForFunction(function () { return document.getElementById('cb-inherit'); }, null, { timeout: T });
