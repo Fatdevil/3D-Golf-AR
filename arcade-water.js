@@ -160,7 +160,8 @@
             // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = (depth + 2 m) / 5 m.
             float wWet = 1.0, wDepth = 1.5;
             #ifdef USE_ALPHAMAP
-                vec4 wPic = texture2D(alphaMap, vUv);
+                vec2 wUv = clamp(vUv, 0.0035, 0.9965);   // 2 m in from the plate's edge: the picture thins out in its last pixels, and the sea got a light rim there
+                vec4 wPic = texture2D(alphaMap, wUv);
                 wWet = wPic.g;
                 wDepth = wPic.b * 5.0 - 2.0;
             #endif
@@ -184,8 +185,8 @@
                 float r1 = 1.8 + 0.45 * wob, r2 = 4.5 + 0.9 * wob;
                 for (int k = 0; k < 8; k++) {
                     vec2 d = vec2(cos(float(k) * 0.7853982 + 0.39), sin(float(k) * 0.7853982 + 0.39));
-                    float a1 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r1 / 600.0)).g);
-                    float a2 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r2 / 600.0)).g);
+                    float a1 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, clamp(vUv + d * (r1 / 600.0), 0.0035, 0.9965)).g);
+                    float a2 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, clamp(vUv + d * (r2 / 600.0), 0.0035, 0.9965)).g);
                     wNear1 += a1; wNear2 += a2;
                     wBankDir += vec2(d.x, -d.y) * (a1 + a2 * 0.6);   // uv y runs against world z
                 }

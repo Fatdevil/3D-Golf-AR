@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=75">
+<link rel="stylesheet" href="arcade.css?v=76">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=1"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=124"></script>
+<script src="i18n.js?v=125"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -69,7 +69,7 @@
 <script src="arcade-render-scale.js?v=2"></script>
 <script src="arcade-fps-cap.js?v=2"></script>
 <script src="arcade-auto-quality.js?v=12"></script>
-<script src="arcade-surround-veg.js?v=19"></script>
+<script src="arcade-surround-veg.js?v=20"></script>
 <script src="arcade-leaves.js?v=3"></script>
 </head>
 <body>
@@ -2073,9 +2073,10 @@
             <div data-i18n="env_surround_desc" style="font-size:10px; color:#cbd5e1; line-height:1.4;">
                 Välj vad som möter ögat vid banans kanter. Sparas automatiskt med hålet.
             </div>
+            <div id="env-world-lock" role="note"></div>   <!-- a plate of a ready-made world (arcade-worlds.js): its surroundings are not changed -->
             <button type="button" id="env-backdrop-btn" class="env-backdrop-btn" onclick="openBackdropMap()"><span data-i18n="bd_button">🏔️ Välj omgivning på kartan</span></button>
 
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:4px;">
+            <div class="env-own" style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:4px;">
                 <div>
                     <div data-i18n="env_surround_north" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Norr (N)</div>
                     <select id="surr-N" onchange="window.surroundSideChanged('N', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
@@ -2139,8 +2140,8 @@
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🌲 <span data-i18n="env_veg_header">VEGETATION I OMGIVNINGEN</span></label>
                 </div>
-                <div data-i18n="env_veg_desc" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:2px;">2D-träd utanför banan. "Efter marken": skog på rough, palmer på waste/sand (kaktusar i öknen), gles skog vid bergshorisont, inget på vatten.</div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
+                <div class="env-own" data-i18n="env_veg_desc" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:2px;">2D-träd utanför banan. "Efter marken": skog på rough, palmer på waste/sand (kaktusar i öknen), gles skog vid bergshorisont, inget på vatten.</div>
+                <div class="env-own" style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:6px;">
                 <div>
                     <div data-i18n="env_surround_north" style="color:#94a3b8; font-size:10px; font-weight:bold; margin-bottom:2px;">Norr (N)</div>
                     <select id="veg-N" onchange="window.SurroundVeg && window.SurroundVeg.setSide('N', this.value)" style="width:100%; background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:6px; padding:5px; font-size:11px; cursor:pointer;">
@@ -2198,10 +2199,10 @@
                     </select>
                     <div data-i18n="env_veg_ob_desc" style="font-size:9px; color:#64748b; line-height:1.4; margin-top:2px;">2D-träd i OB-målade områden, 10 m in från linjen. Syns i spel och test.</div>
                 </div>
-                <div style="display:flex; justify-content:space-between; margin-top:8px;"><span data-i18n="env_veg_density" style="color:#94a3b8; font-size:9px; font-weight:bold;">Täthet</span><span id="veg-density-val" class="field-val">100%</span></div>
-                <input type="range" id="veg-density" min="0" max="3" step="0.1" value="1" oninput="window.SurroundVeg && window.SurroundVeg.setDensity(this.value, false)" onchange="window.SurroundVeg && window.SurroundVeg.setDensity(this.value, true)" style="width:100%; cursor:pointer;">
-                <div style="display:flex; justify-content:space-between; margin-top:6px;"><span data-i18n="env_veg_depth" style="color:#94a3b8; font-size:9px; font-weight:bold;">Bältets djup</span><span id="veg-depth-val" class="field-val">250 m</span></div>
-                <input type="range" id="veg-depth" min="40" max="700" step="10" value="250" oninput="window.SurroundVeg && window.SurroundVeg.setDepth(this.value, false)" onchange="window.SurroundVeg && window.SurroundVeg.setDepth(this.value, true)" style="width:100%; cursor:pointer;">
+                <div class="env-own" style="display:flex; justify-content:space-between; margin-top:8px;"><span data-i18n="env_veg_density" style="color:#94a3b8; font-size:9px; font-weight:bold;">Täthet</span><span id="veg-density-val" class="field-val">100%</span></div>
+                <input class="env-own" type="range" id="veg-density" min="0" max="3" step="0.1" value="1" oninput="window.SurroundVeg && window.SurroundVeg.setDensity(this.value, false)" onchange="window.SurroundVeg && window.SurroundVeg.setDensity(this.value, true)" style="width:100%; cursor:pointer;">
+                <div class="env-own" style="display:flex; justify-content:space-between; margin-top:6px;"><span data-i18n="env_veg_depth" style="color:#94a3b8; font-size:9px; font-weight:bold;">Bältets djup</span><span id="veg-depth-val" class="field-val">250 m</span></div>
+                <input class="env-own" type="range" id="veg-depth" min="40" max="700" step="10" value="250" oninput="window.SurroundVeg && window.SurroundVeg.setDepth(this.value, false)" onchange="window.SurroundVeg && window.SurroundVeg.setDepth(this.value, true)" style="width:100%; cursor:pointer;">
                 <div id="veg-custom-list" style="display:none; grid-template-columns:repeat(2,1fr); gap:4px; margin-top:8px; max-height:140px; overflow-y:auto;"></div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:6px;">
                     <span id="veg-status" style="color:#64748b; font-size:9px;"></span>
@@ -2209,7 +2210,7 @@
                 </div>
             </div>
 
-            <div style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
+            <div class="env-own" style="margin-top:6px; padding-top:10px; border-top:1px solid #334155;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                     <label style="color:#94a3b8; font-size:10px; font-weight:bold;">🔀 <span data-i18n="env_surround_blend">ÖVERGÅNG TILL HORISONT</span></label>
                     <span id="blend-val" class="field-val">1.5</span>
@@ -7862,6 +7863,11 @@
         const wsu = window.waterShaderUniforms || {};
         shader.uniforms.uSkyColor = wsu.uSkyColor || { value: new THREE.Color(0x7dd3fc) };
         shader.uniforms.uWaterQuality = wsu.uWaterQuality || { value: 1 };
+        shader.uniforms.sSeaTime = wsu.uTime || { value: 0 };   // the strokes on the sea (arcade-water.js)
+        shader.uniforms.sSeaWind = wsu.uWindDir || { value: new THREE.Vector2(1, 0) };
+        shader.uniforms.sSeaBlow = wsu.uWindSpeed || { value: 0 };
+        shader.uniforms.sSeaSun = wsu.uSunDir || { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() };
+        shader.uniforms.sSeaSunColor = wsu.uSunColor || { value: new THREE.Color(0xfffbeb) };
         shader.uniforms.uToonWorld = window.toonWorldUniform || { value: 1 };
         shader.uniforms.uCloudSh = window.cloudShadowUniform;   // the cloud shadows drift on over the surroundings (terrain-shells.js)
         shader.uniforms.uGrassWind = window.grassWindUniform;   // and the wind waves roll on over its grass
@@ -7896,6 +7902,11 @@
             ${window.GrassCharacter.PARS}
             uniform vec3 uSkyColor;
             uniform float uWaterQuality;
+            uniform float sSeaTime;
+            uniform vec2 sSeaWind;
+            uniform float sSeaBlow;
+            uniform vec3 sSeaSun;
+            uniform vec3 sSeaSunColor;
             varying vec3 vSurroundWorldPos;
             float sHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
             float sNoise(vec2 p) {   // the plate's gdNoise
@@ -8002,6 +8013,9 @@
                  lc = mix(max(lc, mix(lc, straw * 0.62, uFesLinks.w * fesLift)), straw * 0.8, fesDry * 0.7);
                  lc *= mix(vec3(1.0), vec3(0.95, 1.05, 1.08), uFesLinks.w * 0.34);
                  lc = fescueField(lc, gp, 0.0, clamp((vSurroundWorldPos.y - 2.5) / 6.0, -0.8, 0.8), 1.0 - smoothstep(0.15, 0.65, pxm));
+                 // the plate's painted ground has more colour in it (PAINTED GROUND): without it the dunes lay grey along its edge
+                 float ll = dot(lc, vec3(0.299, 0.587, 0.114));
+                 lc = max(vec3(0.0), vec3(ll) + (lc - vec3(ll)) * 1.2);
                  diffuseColor.rgb = mix(diffuseColor.rgb, lc, sLinks);
              }
              // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's
@@ -8030,6 +8044,14 @@
             `
         );
         shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);   // the plate's painted light
+        // the air over a land made round the course (arcade-surround-land.js): as thin as over its horizon (arcade-horizon.js), or the ground
+        // between the course and its hills lay in the sky's colour, a white lake
+        shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+            #ifdef USE_FOG
+             float sFog = smoothstep(fogNear, fogFar, fogDepth);
+             if (uLandRect.w > 1.5) sFog = mix(sFog, min(sFog, 0.32 + 0.5 * smoothstep(1500.0, 12000.0, fogDepth)), 0.76);
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, sFog);
+            #endif`);
         // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <dithering_fragment>',
@@ -8048,8 +8070,35 @@
                          fresnel = fresnel < 0.1 ? 0.0 : (fresnel < 0.4 ? 0.28 : 0.55);
                          skyReflect = mix(horizonSky, uSkyColor, step(0.35, skyFactor));
                      }
+                     // round a land made here the plate's own sea goes on: its strokes of sky, sun and wind (the same lines as in
+                     // arcade-water.js), or the plate lay in the sea as a square. Gone where they are finer than the picture
+                     float sStroke = sToon && uLandRect.w > 1.5 ? 1.0 - smoothstep(0.7, 1.6, length(fwidth(vSurroundWorldPos.xz))) : 0.0;
+                     float sGlint = 0.0;
+                     if (sStroke > 0.0) {
+                         vec2 wp = vSurroundWorldPos.xz, sunXZ = normalize(sSeaSun.xz + vec2(0.0001));
+                         vec3 sH = normalize(V + sSeaSun);
+                         sGlint = step(0.9, pow(max(0.0, sH.y), 60.0)) * step(0.15, sin(dot(wp, vec2(-sunXZ.y, sunXZ.x)) * 1.7 + sin(dot(wp, sunXZ) * 0.4) * 1.5));
+                         vec2 vxz = normalize(-vec2(viewMatrix[0][2], viewMatrix[2][2]) + vec2(0.0001));
+                         float sAlong = dot(wp, vxz), sAcross = dot(wp, vec2(-vxz.y, vxz.x));
+                         float sRow = sin(sAlong * 1.5 + sin(sAcross * 0.09 + sSeaTime * 0.05) * 2.0 + sin(sAcross * 0.33) * 0.6);
+                         float sGap = sin(sAcross * 1.25 + sin(sAcross * 0.21) * 2.0 + floor(sAlong * 0.48) * 2.3);
+                         float sStreak = step(0.86, sRow) * step(0.35, sGap) * step(0.2, fresnel) * sStroke;
+                         skyReflect = mix(skyReflect, mix(skyReflect, vec3(1.0), 0.3), sStreak);
+                         fresnel = max(fresnel, sStreak * 0.45);
+                     }
                      sea = mix(sea, skyReflect, fresnel);
+                     sea += mix(sSeaSunColor, vec3(1.0), 0.5) * sGlint * 0.85 * sStroke;
+                     float sBlow = clamp(sSeaBlow / 25.0, 0.0, 1.0);
+                     if (sStroke > 0.0 && sBlow > 0.01) {
+                         vec2 wd = normalize(sSeaWind + vec2(0.0001));
+                         float along = dot(vSurroundWorldPos.xz, wd), side = dot(vSurroundWorldPos.xz, vec2(-wd.y, wd.x));
+                         float row = sin(along * 1.1 - sSeaTime * (0.6 + sSeaBlow * 0.03) + sin(side * 0.31) * 2.2);
+                         float gap = sin(side * 0.9 + along * 0.13 + floor(along * 0.55) * 1.7);
+                         float dash = step(0.94 - 0.05 * sBlow, row) * step(0.25, gap) * sStroke;
+                         sea = mix(sea, min(sea * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * sBlow));
+                     }
                  }
+                 if (sToon && uLandRect.w > 1.5) sea *= vec3(0.967, 0.97, 0.926);   // the tone of the plate's deep water
                  gl_FragColor.rgb = mix(gl_FragColor.rgb, sea, sOceanW);
              }
             `
@@ -8249,6 +8298,7 @@
         let cS = getCol(sK);
         let cW = getCol(wK);
         
+        if (window.CourseWorlds) window.CourseWorlds.syncUI();   // a plate of a ready-made world: its surroundings are locked
         if (window.SurroundVeg) window.SurroundVeg.schedule();   // AUTO vegetation follows the ground colour of its side
         const newLand = window.SurroundLand ? window.SurroundLand.sync() : false;   // the land round a new course follows its recipe, the sides and the plate's edge
         if (!newLand && window.LandCover && window.LandCover.active()) window.LandCover.refresh();   // the map's colours follow the biome too
@@ -8461,7 +8511,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=20"></script>
+<script src="arcade-water.js?v=21"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=10"></script>
 <script src="arcade-shore-brush.js?v=1"></script>
@@ -10953,9 +11003,10 @@
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=4"></script>
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
-<script src="arcade-plates.js?v=4"></script>
+<script src="arcade-plates.js?v=5"></script>
+<script src="arcade-worlds.js?v=1"></script>   <!-- ready-made worlds: six plates in one landscape, and the land round each (CourseWorlds) -->
 <script src="surround-presets.js?v=2"></script>
-<script src="arcade-load.js?v=68"></script>
+<script src="arcade-load.js?v=69"></script>
 <script>
     
     let isFlying = false;
@@ -15559,6 +15610,7 @@
     }
     
     async function executeClear() {
+        const inWorld = window.CourseWorlds ? window.CourseWorlds.here() : null;   // a plate of a ready-made world is cleared to the world's own ground (below)
         window._surroundTouched = false; // the backdrop is back to its defaults
         if (window.Backdrop && window.Backdrop.cancelJobs) window.Backdrop.cancelJobs();   // mountains still on their way belong to the course being cleared
         if (window.ToolDrafts) window.ToolDrafts.forget(); // drawings put aside belong to the course being cleared
@@ -15723,6 +15775,13 @@
         if(window.slopeOverlayActive && typeof window.updateSlopeOverlay === 'function') window.updateSlopeOverlay();
         if(window.contourLinesActive && typeof window.updateContourLines === 'function') window.updateContourLines();
         if(window.elevationHeatmapActive && typeof window.updateElevationHeatmap === 'function') window.updateElevationHeatmap();
+
+        // the world's plate and what lies round it stay: they are not the builder's work
+        if (inWorld && window.startWorldPlate) {
+            await window.applyStarterTemplate(inWorld.world.id + '-' + inWorld.plate.n, window.ACTIVE_BIOME);
+            if (window.GroundHills) window.GroundHills.fresh();
+            window.startWorldPlate(inWorld.world.id + '-' + inWorld.plate.n);
+        }
 
         // Update all UI elements & tool states
         if (typeof window.changeHoleTo === 'function') window.changeHoleTo(0);
@@ -20103,13 +20162,13 @@ window.triggerExplosion = function(x, y, z) {
 <script src="smart-builder.js?v=99"></script>
 <script src="arcade-roads.js?v=2"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=2"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
-<script src="arcade-surround-ground.js?v=2"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
-<script src="arcade-landcover.js?v=4"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-surround-ground.js?v=3"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
+<script src="arcade-landcover.js?v=5"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=2"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
-<script src="arcade-horizon.js?v=4"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
-<script src="arcade-surround-land.js?v=2"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
+<script src="arcade-horizon.js?v=5"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-surround-land.js?v=3"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>
@@ -20119,12 +20178,12 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
 <script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=13"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=14"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
-<script src="course-map.js?v=10"></script>
+<script src="course-map.js?v=11"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
-<script src="blueprint.js?v=53"></script>
-<script src="backdrop.js?v=28"></script>
+<script src="blueprint.js?v=54"></script>
+<script src="backdrop.js?v=29"></script>
 <script src="guide.js?v=21"></script>
 <script src="arcade-lm-bridge.js"></script>
 

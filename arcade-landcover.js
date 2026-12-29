@@ -15,13 +15,13 @@
  */
 (function (root) {
     'use strict';
-    const NAMES = ['unknown', 'sea', 'sand', 'dune', 'grass', 'fairway', 'green', 'forest', 'farm', 'town', 'road', 'building', 'water', 'deep', 'hollow'];   // deep, hollow: only in a land made here (arcade-surround-land.js)
+    const NAMES = ['unknown', 'sea', 'sand', 'dune', 'grass', 'fairway', 'green', 'forest', 'farm', 'town', 'road', 'building', 'water', 'deep', 'hollow', 'rock'];   // deep, hollow, rock: only in a land made here (arcade-surround-land.js)
     const K = {}; NAMES.forEach(function (n, i) { K[n] = i; });
     const MAX_N = 1024;
     // the colour of a class: a key of the biome's palette, or a colour of its own (the town and its roads have no key there)
     const COLOR = {
         sea: 'oceanColor', sand: 'wasteColor', dune: 'linksColor', grass: 'roughColor', fairway: 'fairwayColor', green: 'greenColor',
-        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#7c9452', road: '#75726b', building: '#85706a', water: 'waterColor', deep: 'fescueColor', hollow: 'roughColor', bunker: 'bunkerColor'
+        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#7c9452', road: '#75726b', building: '#85706a', water: 'waterColor', deep: 'fescueColor', hollow: 'roughColor', rock: '#7d766b', bunker: 'bunkerColor'
     };
     // how much of the plate's painted grass a class gets (the shader's sGrass: 1 rough, 0.6 deep rough)
     const GRASS = { dune: 0.6, grass: 1, fairway: 1, green: 1, forest: 0.6, farm: 0.4, town: 0.75, deep: 0.6, hollow: 0.5 };

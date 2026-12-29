@@ -2369,3 +2369,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
 /* MINIMAP distance labels (2026-12): small dark pills beside the lines, in the line's colour */
 #minimap-container .mm-dist { position: absolute; z-index: 2; transform: translate(0, -50%); font-size: 11px; font-weight: 800; white-space: nowrap;
   background: rgba(15, 23, 42, 0.82); padding: 1px 7px; border-radius: 9px; pointer-events: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+
+/* a plate of a ready-made world (arcade-worlds.js): its surroundings are said and not chosen */
+#env-world-lock { display:none; padding:10px; border-radius:8px; border:1px solid #334155; background:#0f172a; color:#e2e8f0; font-size:12px; line-height:1.45; }
+#env-surround-group.in-world #env-world-lock { display:block; }
+#env-surround-group.in-world .env-own, #env-surround-group.in-world #env-backdrop-btn, #env-surround-group.in-world [data-i18n="env_surround_desc"] { display:none !important; }

@@ -57,6 +57,7 @@
             low: colorOf('roughColor', 0x4c7d32).lerp(colorOf('linksColor', 0x8a9a5b), 0.3),
             hill: colorOf('fescueColor', 0x6b7d3a),
             rock: new THREE.Color(0x8a8172),
+            snow: new THREE.Color(0xf2f5f8),
             shore: colorOf('wasteColor', 0xd9c48f)
         };
     }
@@ -142,7 +143,8 @@
             if (seaN >= 2 && !cur.made) tmp.copy(P.sea);
             else if (seaN === 1 && h < 6 && !(cur.made && a[0] * a[0] + a[2] * a[2] > 4e6)) tmp.copy(P.shore);
             else {
-                tmp.copy(P.low).lerp(P.hill, smooth(15, 120, h)).lerp(P.rock, smooth(250, 900, h));
+                tmp.copy(P.low).lerp(P.hill, smooth(15, 120, h)).lerp(P.rock, smooth(cur.snow ? 110 : 250, cur.snow ? 260 : 900, h));
+                if (cur.snow) tmp.lerp(P.snow, smooth(210, 300, h));   // (a land of its own with snow on its peaks: arcade-worlds.js)
             }
             // a painted variation from face to face
             const k = 1 + (Math.sin(a[0] * 0.013 + a[2] * 0.017) * 0.5 + Math.sin(a[0] * 0.0041 - a[2] * 0.0057) * 0.5) * (seaN >= 2 ? 0.02 : 0.05);
