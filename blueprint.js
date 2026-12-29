@@ -231,7 +231,9 @@
         return isFinite(d) ? d + 0 : null;
     }
     function riseText(up) { return up === null ? '–' : (up > 0 ? '+' + up : (up < 0 ? '−' + -up : '0')); }
+    // null in a ready-made world too (arcade-worlds.js): its holes are played one by one and lie where they are at their finest
     function walkOf(i) {
+        if (root.CourseWorlds && root.CourseWorlds.here()) return null;
         const g = prevGreen(i), o = S.sketches[i].origin;
         return g && S.sketches[i].ev ? Math.round(Math.hypot(o.x - g.x, o.z - g.z)) : null;
     }
@@ -522,7 +524,9 @@
                 }
             }
         }
+        const noWalk = !!(root.CourseWorlds && root.CourseWorlds.here());
         rows.forEach(function (r, ri) {
+            if (ri === 3 && noWalk) return;
             const tr_ = document.createElement('tr');
             if (r.head) tr_.style.background = '#14532d';
             const lab = cell(tr_, r.label, { head: r.head, style: 'text-align:left; padding-left:8px; width:64px; border-left:none; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'color:#3f4d3a;') });
@@ -1103,13 +1107,24 @@
     // holes took it). Then all of them are looked for together: spots each hole could have on the ground alone, more and more of them, and the
     // set that stands clear of each other with the shortest walks. A par 5, then a par 4, gives way to a shorter hole when the ground has no
     // such set (not a par the player gave the hole). Last, the holes that do fit are kept. In slices, like suggest: the map stays alive.
-    const REPLAN = { first: 5000, then: 3500, polish: 1200, pool: 70 };
+    function scenicPlate() { return root.CourseWorlds && root.CourseWorlds.scenic ? root.CourseWorlds.scenic() : null; }
+    const REPLAN = { first: 5000, then: 3500, polish: 1200, scenic: 3000, pool: 70 };
     function replan(i) {
         const HG = root.HoleGenerator, token = ++S.findToken, holes = S.holes.slice().sort(function (a, b) { return a - b; }), n = holes.length, limit = S.half - 25;   // in the order they are played
-        const pars = holes.map(function (idx) { const sk = S.sketches[S.holes.indexOf(idx)]; return sk ? sk.par : suggestPar(idx, S.holes, S.sketches); });
+        // the pars of the holes without a sketch, one after the other: each is chosen with the ones before it
+        const known = S.holes.slice(0, S.sketches.length), drawn = S.sketches.slice();
+        const pars = holes.map(function (idx) {
+            const k = known.indexOf(idx);
+            if (k >= 0) return drawn[k].par;
+            const par = suggestPar(idx, known, drawn);
+            known.push(idx); drawn.push({ par: par });
+            return par;
+        });
         const fixed = holes.map(function (idx) { const h = root.courseHoles && root.courseHoles[idx]; return !!(h && h.par && h.par !== 4); });
         const envs = holes.map(function (idx) { return Object.assign({}, S.baseEnv, { others: HG.neighbourOthers(S.baseEnv.others, idx) }); });
-        const start = root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null;
+        // on a plate of a ready-made world the finest spots decide, greens by the sea, and not how close the holes lie: they are played one by one
+        const scenic = scenicPlate();
+        const start = !scenic && root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null;
         let pools = pars.map(function () { return []; }), draws = pars.map(function () { return null; }), best = null, some = null, had = null, turn = 0, shorter = [];   // had: the most that had room before a hole was made shorter
         let until = Date.now() + REPLAN.first;
         S.busy = true; S.searchIdx = i; refreshUi();
@@ -1123,7 +1138,8 @@
             let c = 0;
             set.forEach(function (o, k) {
                 if (!o) return;
-                if (o.shaped) c += 40;
+                if (o.shaped) c += scenic ? 15 : 40;
+                if (scenic) { c -= o.fine; return; }
                 const next = set[k + 1];
                 if (next && holes[k + 1] === holes[k] + 1) c += Math.hypot(next.origin.x - o.world.greenCenter.x, next.origin.z - o.world.greenCenter.z);
             });
@@ -1163,6 +1179,10 @@
             const o = { x: (Math.random() * 2 - 1) * limit, z: (Math.random() * 2 - 1) * limit }, h = Math.random() * Math.PI * 2, ev = HG.evaluateSite(d.plan, o, h, envs[p]);
             if (!ev.ok) return;
             const spot = { par: d.par, seed: d.seed, shape: d.shape, plan: d.plan, origin: o, heading: h, world: ev.world, shaped: !!(ev.shaped && ev.shaped.length) };
+            if (scenic) {   // the green counts most, then the way there
+                const g = ev.world.greenCenter, l = ev.world.centerline, m = l[Math.floor(l.length / 2)];
+                spot.fine = 100 * scenic(g.x, g.z) + 40 * scenic((o.x + g.x) / 2, (o.z + g.z) / 2) + (m ? 20 * scenic(m.x, m.z) : 0);
+            }
             join(spot, p);
             if (pools[p].length < REPLAN.pool) pools[p].push(spot); else pools[p][Math.floor(Math.random() * REPLAN.pool)] = spot;
         };
@@ -1196,7 +1216,7 @@
                 if (turn % 2) pools.forEach(function (q, k) { if (q.length < pools[p].length) p = k; });
                 const was = !!best;
                 sample(p);
-                if (best && !was) until = Math.min(until, Date.now() + REPLAN.polish);   // a little longer for shorter walks
+                if (best && !was) until = Math.min(until, Date.now() + (scenic ? REPLAN.scenic : REPLAN.polish));   // a little longer for shorter walks
             }
             if (Date.now() < until) { setTimeout(tick, 0); return; }
             if (best) return done(best.set);
@@ -1391,7 +1411,7 @@
     }
     // After a build that went through: a small card that offers the next step, the Omgivning tab (it goes away by itself)
     function offerNextStep(n) {
-        if (!root.CourseMap || typeof root.openBackdropMap !== 'function') return;
+        if (!root.CourseMap || typeof root.openBackdropMap !== 'function' || (root.CourseWorlds && root.CourseWorlds.here())) return;   // (a ready-made world has its surroundings)
         const old = document.getElementById('bp-next');
         if (old) old.remove();
         const card = document.createElement('div');
@@ -1622,6 +1642,12 @@
         return loading ? '⏳ ' + root.Backdrop.presetName(loading) : (p ? p.icon + ' ' + root.Backdrop.presetName(p) : '🖼️ ' + tr('bp_surround_own', 'Egen'));
     }
     function refreshSurround() {
+        const world = root.CourseWorlds && root.CourseWorlds.here();
+        if (world) {   // a plate of a ready-made world (arcade-worlds.js): said here, not chosen
+            S.dom.surrBtn.textContent = '🔒 ' + root.CourseWorlds.label(world);
+            S.dom.surrCards.style.display = 'none';
+            return;
+        }
         const d = S.dom, open = d.surrCards.style.display !== 'none';
         d.surrBtn.textContent = tr('bp_surround', 'Omgivning') + ': ' + surroundLabel() + (open ? ' ▾' : ' ▸');
         d.surrBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -2222,7 +2248,9 @@
         surrBox.style.cssText = 'display:' + (canSurround ? 'flex' : 'none') + '; flex-direction:column; gap:6px;';
         surrCards.dataset.role = 'surround-cards';
         surrCards.style.cssText = 'display:none; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:6px;';
+        const world = root.CourseWorlds && root.CourseWorlds.here();
         const surrBtn = btn('', function () {
+            if (root.CourseWorlds && root.CourseWorlds.locked()) return;
             const on = surrCards.style.display === 'none';
             surrCards.style.display = on ? 'grid' : 'none';
             refreshSurround();
@@ -2230,7 +2258,7 @@
         }, 'min-height:44px; border:2px solid #334155; text-align:left; padding:0 12px;');
         surrBtn.dataset.role = 'surround';
         surrBox.appendChild(surrBtn); surrBox.appendChild(surrCards);
-        if (!canSurround || !root.GroundHills) rowHills.style.display = 'none';   // a real course keeps its real ground
+        if (!canSurround || !root.GroundHills || world) rowHills.style.display = 'none';   // a real course keeps its real ground
         [rowCourse, surrBox, rowHills, rowTrees, rowMow].forEach(function (el) { parts[1].appendChild(el); });
         [infoRow, card, tabRow].concat(parts).forEach(function (el) { shell.panel.appendChild(el); });
         const look = btn(CM.words('👁️', tr('bp_look', 'Se i 3D'), '3D'), function () { if (S) look3D(); }, 'min-height:52px; background:#0369a1; color:#fff;');
@@ -2290,7 +2318,8 @@
                 if (root.GroundHills && root.GroundHills.state().sig !== steps.hills) rebaseHills(steps.hills);
             }
             refreshUi();
-            if (goOn) suggest(keep.searching);
+            if (goOn && S.autoFill && S.sketches.length === 1 && scenicPlate()) replan(0);
+            else if (goOn) suggest(keep.searching);
             else if (S.autoFill) addHole();   // it was suggesting the holes one by one when the map closed: the rest now
             return;
         }
@@ -2298,7 +2327,10 @@
         S.busy = !overview;   // the first suggestion is where the steps to undo begin (trackPlan)
         refreshUi();
         // a fresh plan suggests every empty hole on the plate, one after the other (see autoFillNext); each can then be changed
-        if (!overview) { S.autoFill = S.holes.length > 1; suggest(0); }
+        if (!overview) {
+            S.autoFill = S.holes.length > 1;
+            if (S.autoFill && scenicPlate()) replan(0); else suggest(0);
+        }
     }
 
     root.openHoleBlueprint = open;

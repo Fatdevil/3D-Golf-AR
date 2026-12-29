@@ -16,7 +16,7 @@
     // course reads as desert on the map too. Each map colour is a palette colour nudged for the small picture (greens a little
     // lighter, the fringe and the fairway edge a little darker so they show); the summer palette gives the old hand-picked colours.
     const SUMMER = { roughColor: '#4C7D32', semiColor: '#659A3F', fairwayColor: '#79B84F', foregreenColor: '#9ACB67', greenColor: '#8ACF72',
-        bunkerColor: '#E0D8A4', wasteColor: '#C2AF7C', teeColor: '#7cb54c', obColor: '#ef4444', fescueColor: '#315B2B' };
+        bunkerColor: '#E0D8A4', wasteColor: '#C2AF7C', teeColor: '#7cb54c', obColor: '#ef4444', fescueColor: '#315B2B', linksColor: '#A8954F' };
     function rgbOf(hex, fb) {
         const h = String(hex || fb || '').replace('#', '');
         if (!/^[0-9a-fA-F]{6}$/.test(h)) return fb ? rgbOf(fb) : [76, 125, 50];
@@ -39,7 +39,7 @@
     // The ground under the holes on the terrain picture: the painted surface, in its palette colour. Rough, semi and deep rough all
     // read as rough (the plain ground of a grass plate); a desert plate starts as waste and reads as waste. OB is rough with a red cast.
     const GROUND_KEY = { 'SAND': 'bunkerColor', 'WASTE': 'wasteColor', 'GREEN': 'greenColor', 'TEE': 'teeColor', 'FOREGREEN': 'foregreenColor',
-        'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'roughColor', 'DEEP ROUGH': 'roughColor', 'FESCUE': 'roughColor', 'ROUGH': 'roughColor' };
+        'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'roughColor', 'DEEP ROUGH': 'roughColor', 'FESCUE': 'linksColor', 'ROUGH': 'roughColor' };
     function groundRgb(type) {
         if (type === 'OB') { const r = palRgb('roughColor'), o = palRgb('obColor'); return [r[0] * 0.6 + o[0] * 0.4, r[1] * 0.6 + o[1] * 0.4, r[2] * 0.6 + o[2] * 0.4]; }
         return palRgb(GROUND_KEY[type] || 'roughColor');
@@ -483,6 +483,7 @@
             if (typeof root.openHoleBlueprint === 'function') root.openHoleBlueprint();
             return true;
         }
+        if (root.CourseWorlds && root.CourseWorlds.locked()) return false;   // a ready-made world's surroundings are not changed: the map of the holes stays
         if (root.HoleBlueprint && root.HoleBlueprint.state && root.HoleBlueprint.state()) root.HoleBlueprint.close(false, true, true);
         if (typeof root.openBackdropMap === 'function') root.openBackdropMap();
         return true;
@@ -563,7 +564,8 @@
             b.type = 'button';
             b.textContent = t[1];
             b.dataset.tab = t[0];
-            const on = t[0] === active, off = false;
+            const on = t[0] === active, off = t[0] === 'surround' && !!(root.CourseWorlds && root.CourseWorlds.here());   // (a ready-made world's are not changed)
+            if (off) { b.textContent = '🔒 ' + tr('cm_tab_surround', 'Omgivning'); b.setAttribute('aria-disabled', 'true'); b.onclick = function () { root.CourseWorlds.locked(); }; }
             b.setAttribute('role', 'tab');
             b.setAttribute('aria-selected', on ? 'true' : 'false');
             b.style.cssText = 'flex:1; min-height:38px; border:none; border-radius:9px; font-weight:bold; font-size:14px; white-space:nowrap; cursor:' + (on || off ? 'default' : 'pointer') + ';' +
