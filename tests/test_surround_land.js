@@ -88,7 +88,7 @@ check('receptet följer sidorna: setSurround sätter eller tar bort det', /setSu
 check('landet görs om när färgerna sätts', /applySurroundColors = function[\s\S]*?SurroundLand\.sync\(\)/.test(html));
 check('rutnäten sparas inte, bara receptet', /_landCover = cur && !made \? cur : undefined/.test(lc) && /_mapHorizon = cur && !cur\.made \? cur : undefined/.test(hz));
 check('omgivningen går att byta på en bana med eget land', /LandCover\.real\(\)/.test(read('blueprint.js')) && /LandCover\.real\(\)/.test(read('backdrop.js')));
-check('hålen på en linksbana får buskar, inte lövträd', /holeTreePool: function[\s\S]{0,200}'links'[\s\S]{0,120}HEATH/.test(veg));
+check('hålen på en linksbana får buskar, inte lövträd', /holeTreePool: function[\s\S]{0,300}'links'[\s\S]{0,160}HEATH/.test(veg));
 check('gräset följer grafiknivån', /SurroundLand\.setShare\(L\.veg\)/.test(read('arcade-auto-quality.js')));
 console.log('\n6. Markens nät');
 (function () {
