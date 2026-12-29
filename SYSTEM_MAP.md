@@ -828,6 +828,11 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 - Bilderna på korten: `plates/klippkusten-N.webp`, tagna i spelet.
 - Test: `tests/test_worlds.js`, `tests/smoke/worlds-smoke.js [2|3]` (`world-2`, `world-3`).
 
+### Vintern på nya banor (2026-12)
+- **`LandCover.snowy()`** svarar om marken är snö: vinter, och plattan har minst lika mycket djupruff (vit på vintern) som ruff. En platta som börjar på vintern är snö. En som får vinter i efterhand behåller sin gröna ruff, och då är även marken runt om grön. Läses om när markkartan ändras (`snowStale`).
+- **Fescuen:** `fescueSnow` i `GRASS_PATCH_GLSL` lägger drivor av snö mellan blek halm, djupare i sänkor och tunnare på krön. Samma funktion i markshadern, omgivningen och stråna, styrd av `window.fescueSnowUniform` (1 bara när `snowy()`). På minikartan är fescuen frostgrå. Färgerna är bara utseende (`LOOK.linksColor`, `FESCUE_LINKS`), palettens nycklar är orörda.
+- **Bergen runt ett eget landskap** (`winterLook` i `arcade-horizon.js`): snö överallt, sten där det är brant, färg och ljus per hörn i stället för per yta. Formen är densamma. Sommar, höst och kartbanorna är orörda.
+
 ### Eget landskap runt en ny bana (`arcade-surround-land.js`, `window.SurroundLand`, 2026-12)
 
 Omgivningen var fyra färger på ett platt plan, så plattan syntes som en fyrkant och havet slutade i en rak linje. En färdig omgivning kan nu ha ett eget landskap: höjder, kust och horisont som spelet räknar fram. **Links** är pilot; de andra kan byggas på samma grund.

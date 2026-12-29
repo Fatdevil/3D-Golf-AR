@@ -310,7 +310,7 @@
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), cfg = (root.ColourPlan ? root.ColourPlan.shown(root.CURRENT_BIOME_CONFIG) : root.CURRENT_BIOME_CONFIG) || {};
         const straw = new THREE.Color(parseInt(String(cfg.linksColor || '#a8984e').replace('#', '0x'))), green = new THREE.Color(parseInt(String(cfg.roughColor || '#4c7d32').replace('#', '0x'))), c = new THREE.Color();
-        const halves = [];
+        const halves = [], snowy = /^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || ''));   // winter: bleached straw, none of the green
         SIDES.forEach(function (k) { [-1, 1].forEach(function (e) { halves.push(sides[k].filter(function (p) { return (AXIS[k](p[0], p[1])[1] < 0) === (e < 0); })); }); });
         halves.forEach(function (list) {
             if (!list.length) return;
@@ -320,7 +320,7 @@
                 q.setFromAxisAngle(up, p[3] * 6.283); ps.set(p[0], G.heightAt(p[0], p[1]), p[1]); sc.set(s * 1.25, s, s * 1.25);
                 box.expandByPoint(ps);
                 mesh.setMatrixAt(i, m.compose(ps, q, sc));
-                mesh.setColorAt(i, c.copy(straw).lerp(green, 0.05 + 0.22 * p[2]).multiplyScalar(1.05 + 0.25 * p[3]));
+                mesh.setColorAt(i, c.copy(straw).lerp(green, snowy ? 0 : 0.05 + 0.22 * p[2]).multiplyScalar(1.05 + 0.25 * p[3]));
             });
             gs.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); gs.boundingSphere.radius += 4;
             mesh.name = 'surround_grass';

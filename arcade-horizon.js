@@ -102,7 +102,7 @@
         setPlane(0);
     }
 
-    // the ring's vertices: [x, y, z, rel, sea] for angle i, radius j
+    // the ring's vertices: [x, y, z, rel, sea, height, its own number] for angle i, radius j
     // free: the plate's ground runs on into the ground round it at its real heights (arcade-surround-ground.js), out to its square;
     // the ring takes over there at its real heights too
     function square(c) { return c.free ? SQUARE_FREE : SQUARE; }
@@ -121,21 +121,40 @@
                 const t = i * 2 * Math.PI / c.na, x = r * Math.cos(t), z = r * Math.sin(t);
                 const h = v[j * c.na + i] / (c.unit || 1), sea = h <= SEA;
                 const rel = ((sea ? 0 : h) - c.zero) * c.scale;
-                if (c.made && Math.max(Math.abs(x), Math.abs(z)) < sq + 40 && root.SurroundGround && root.SurroundGround.active()) { out.push(onEdge(c, i, sq)); continue; }
+                if (c.made && Math.max(Math.abs(x), Math.abs(z)) < sq + 40 && root.SurroundGround && root.SurroundGround.active()) { out.push(onEdge(c, i, sq).concat(out.length)); continue; }
                 let y = (sea && c.made ? rel - 0.3 : rel) * lift;
                 if (Math.max(Math.abs(x), Math.abs(z)) < sq) y = c.free ? rel - 80 : HIDE;   // under the plane or the ground round the plate, which is the ground there
                 // (the haze takes low ground whole, into the sky: an island far out stood on a strip of sky)
-                out.push([x, y, z, c.made ? Math.max(50, rel) : rel, sea ? 1 : 0, h]);
+                out.push([x, y, z, c.made ? Math.max(50, rel) : rel, sea ? 1 : 0, h, out.length]);
             }
         }
         return out;
+    }
+    // THE MOUNTAINS IN WINTER, of a land made round the course: snow all over, bare rock only where it is steep. Colour and light are even over
+    // each corner of the mesh (its own colour per face, by height alone, drew stripes and put the snow half way up under bare tops).
+    function winterLook(V, c, P) {
+        const THREE = root.THREE, na = c.na, nr = c.nr, N = V.map(function () { return new THREE.Vector3(); }), a = new THREE.Vector3(), b = new THREE.Vector3();
+        const tri = function (i, j, k) {   // by the ground's own height (what lies under the plate is sunk)
+            a.set(V[j][0] - V[i][0], V[j][5] - V[i][5], V[j][2] - V[i][2]); b.set(V[k][0] - V[i][0], V[k][5] - V[i][5], V[k][2] - V[i][2]); a.cross(b);
+            N[i].add(a); N[j].add(a); N[k].add(a);
+        };
+        for (let j = 0; j < nr - 1; j++) for (let i = 0; i < na; i++) { const i2 = (i + 1) % na; tri(j * na + i, j * na + i2, (j + 1) * na + i); tri(j * na + i2, (j + 1) * na + i2, (j + 1) * na + i); }
+        const white = !root.LandCover || !root.LandCover.snowy || root.LandCover.snowy();   // else the plate's rough is green: so is the low land, up to the snow
+        const rock = new THREE.Color(0x5d6675), shade = new THREE.Color(0x8499bd);
+        return V.map(function (p, k) {
+            const n = N[k].normalize(), slope = Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.05, n.y), at = 0.5 + 0.5 * Math.sin(p[0] * 0.011 + p[2] * 0.017) * Math.sin(p[0] * 0.0057 - p[2] * 0.0083);
+            const col = (white ? P.hill.clone() : P.low.clone().lerp(P.hill, smooth(15, 120, p[5]))).lerp(rock, 0.85 * smooth(0.36, 0.72, slope + 0.22 * at) * smooth(60, 170, p[5]));
+            // the relief is painted in, a cool shade on the sides that face away: the painted light's own steps cut the large faces into shards
+            col.lerp(shade, 0.7 * smooth(-0.12, 0.34, n.x * 0.55 + n.z * 0.45) * smooth(20, 120, p[5]));
+            return { n: [n.x * 0.12, n.y * 0.12 + 0.88, n.z * 0.12], c: col };
+        });
     }
     function build() {
         const THREE = root.THREE, scene = sceneOf();
         clear();
         if (!THREE || !scene || !cur) return 0;
         const V = vertices(cur), na = cur.na, P = palette();
-        const pos = [], col = [], rel = [];
+        const pos = [], col = [], rel = [], nor = [], W = cur.made && /^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || '')) ? winterLook(V, cur, P) : null;
         const tmp = new THREE.Color();
         const face = function (a, b, c) {
             const seaN = a[4] + b[4] + c[4], h = (a[5] + b[5] + c[5]) / 3;
@@ -149,7 +168,11 @@
             // a painted variation from face to face
             const k = 1 + (Math.sin(a[0] * 0.013 + a[2] * 0.017) * 0.5 + Math.sin(a[0] * 0.0041 - a[2] * 0.0057) * 0.5) * (seaN >= 2 ? 0.02 : 0.05);
             tmp.multiplyScalar(k);
-            [a, b, c].forEach(function (p) { pos.push(p[0], p[1], p[2]); col.push(tmp.r, tmp.g, tmp.b); rel.push(p[3]); });
+            [a, b, c].forEach(function (p) {
+                const w = W && W[p[6]], q = w && !(seaN === 1 && h < 6) ? w.c : tmp;
+                pos.push(p[0], p[1], p[2]); col.push(q.r, q.g, q.b); rel.push(p[3]);
+                if (w) { const l = Math.hypot(w.n[0], w.n[1], w.n[2]) || 1; nor.push(w.n[0] / l, w.n[1] / l, w.n[2] / l); }
+            });
         };
         for (let j = 0; j < cur.nr - 1; j++) for (let i = 0; i < na; i++) {
             const i2 = (i + 1) % na;
@@ -165,8 +188,8 @@
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         g.setAttribute('hzRel', new THREE.Float32BufferAttribute(rel, 1));
-        g.computeVertexNormals();
-        if (cur.made) {   // painted hills, not facets: each face leans half as much
+        if (W) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
+        if (cur.made && !W) {   // painted hills, not facets: each face leans half as much
             const n = g.attributes.normal;
             for (let i = 0; i < n.count; i++) { const x = n.getX(i) * 0.4, y = n.getY(i) * 0.4 + 0.6, z = n.getZ(i) * 0.4, l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); }
         }

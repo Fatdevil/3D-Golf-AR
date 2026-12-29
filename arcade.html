@@ -40,7 +40,7 @@
 <script src="surface-tones.js?v=2"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
 <script src="surface-look.js?v=4"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=5"></script>   <!-- the only way to paint the ground: colour and number together -->
-<script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
+<script src="arcade-colour-plan.js?v=2"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=7"></script>
 <script src="heightmap-codec.js?v=4"></script>
 <script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
@@ -49,7 +49,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=11"></script>
 <script src="arcade-flowers.js?v=2"></script>
-<script src="terrain-shells.js?v=110"></script>
+<script src="terrain-shells.js?v=111"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=8"></script>
@@ -6708,6 +6708,7 @@
         window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };   // LINKS FESCUE (terrain-shells.js)
         if (window.updateFescueLinks) window.updateFescueLinks();
         shader.uniforms.uFesLinks = window.fescueLinksUniform;
+        shader.uniforms.uFesSnow = window.fescueSnowUniform = window.fescueSnowUniform || { value: 0 };
         shader.uniforms.uGdCols = window.terrainShaderUniforms.uGdCols;
         Object.assign(shader.uniforms, window.SurfaceLook.uniforms, window.GrassCharacter.uniforms);
         shader.uniforms.uGdPlan = window.terrainShaderUniforms.uGdPlan;
@@ -7119,13 +7120,19 @@
                     // join where deep rough meets fescue near the camera. Not on the map or the moon.
                     if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
                         if (gType == 6.0) tc = fescueField(tc, gp, 0.75 * fesShade, uGrassForm > 0.5 ? texture2D(uGrassMap, gp / 600.0 + 0.5).g * 2.0 - 1.0 : 0.0, 1.0 - smoothstep(0.15, 0.65, pxm));
-                        tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));
+                        if (gType == 6.0 && uFesSnow > 0.5) {   // snow between the straw in a winter world
+                            float fSnow = fescueSnow(gp, uGrassForm > 0.5 ? texture2D(uGrassMap, gp / 600.0 + 0.5).g * 2.0 - 1.0 : 0.0, 1.0 - smoothstep(0.15, 0.65, pxm));
+                            tc = mix(tc, FES_SNOW, fSnow);
+                            gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow);
+                        }
+                        if (uFesSnow < 0.5) tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));   // (a green join: not in the snow)
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
                     // the minimap's outline: round the short grass (where the fairway or the fringe meets the rough) and round the green.
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
                     // where their share crosses a half.
                     if (uMapMode > 0.5) {
+                        if (gType == 6.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.78, 0.74), 0.7 * uFesSnow);   // winter: the fescue a frosted grey beside the snow, not gold
                         vec2 mo = vec2(1.2 / 600.0, 0.0);
                         vec4 t0 = gK, t1 = surfAt(vUv + mo.xy), t2 = surfAt(vUv - mo.xy);
                         vec4 t3 = surfAt(vUv + mo.yx), t4 = surfAt(vUv - mo.yx);
@@ -7379,6 +7386,11 @@
                 } else if (uToonWorld > 0.5 && uMapMode < 0.5) {   // no ground detail (the lowest quality levels turn it off): THE COLOUR PLAN all the same, or the ground parts from the tufts and the surroundings
                     diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
                     gPlanShade = gPlanShadeOf(sType, rawColor.rgb);
+                    if (sType == 6.0 && uFesSnow > 0.5) {   // snow between the straw, as with the ground detail
+                        float fSnow = fescueSnow(vTerrW.xz, 0.0, 0.0);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, FES_SNOW, fSnow);
+                        gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow);
+                    }
                 }
                 
                 // --- THE MOUNTAINS (2026-12): the ground paints its own rock ---
@@ -7849,6 +7861,7 @@
         shader.uniforms.uLandTex = window.surroundMat.userData.landTex;
         shader.uniforms.uLandFlag = window.surroundMat.userData.landFlag;
         shader.uniforms.uLandRect = window.surroundMat.userData.landRect;
+        shader.uniforms.uFesSnow = window.fescueSnowUniform = window.fescueSnowUniform || { value: 0 };
         shader.uniforms.uFesLinks = window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };   // the plate's links fescue, on the dunes round it
         shader.uniforms.uHorizonR = window.surroundMat.userData.horizonR;
         shader.uniforms.uHoleR = window.surroundMat.userData.holeR;
@@ -8016,6 +8029,11 @@
                  // the plate's painted ground has more colour in it (PAINTED GROUND): without it the dunes lay grey along its edge
                  float ll = dot(lc, vec3(0.299, 0.587, 0.114));
                  lc = max(vec3(0.0), vec3(ll) + (lc - vec3(ll)) * 1.2);
+                 if (uFesSnow > 0.5) {   // snow between the straw in a winter world, as on the plate
+                     float fSnow = fescueSnow(gp, clamp((vSurroundWorldPos.y - 2.5) / 6.0, -0.8, 0.8), 1.0 - smoothstep(0.15, 0.65, pxm));
+                     lc = mix(lc, FES_SNOW, fSnow);
+                     gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow * sLinks);
+                 }
                  diffuseColor.rgb = mix(diffuseColor.rgb, lc, sLinks);
              }
              // the town's gardens (arcade-landcover.js flag.b; arcade-gardens.js grows their hedges, bushes and trees): each plot's
@@ -8213,6 +8231,8 @@
         const t = window.mapTex;
         if (!t || !window.surroundMat || t.version === window._surroundEdgeVer) return;
         window._surroundEdgeVer = t.version;
+        if (window.updateFescueLinks) window.updateFescueLinks();   // snow between the straw or not: the plate's grass may have changed
+        if (window.LandCover && window.LandCover.snowStale()) { window.applySurroundColors(); return; }
         if (JSON.stringify(window.surroundEdgeGrass()) !== window._surroundEdgeSig) window.applySurroundColors();
     }, 1000);
     window.updateSurroundColors = function() {
@@ -20163,12 +20183,12 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-roads.js?v=2"></script>   <!-- roads and paths drawn along a line, in the painted style (Roads) -->
 <script src="arcade-fences.js?v=2"></script>   <!-- walls, fences, OB stakes and hedges in the painted style (buildFenceMesh) -->
 <script src="arcade-surround-ground.js?v=3"></script>   <!-- the ground round a real course's plate at its real heights (SurroundGround) -->
-<script src="arcade-landcover.js?v=5"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
+<script src="arcade-landcover.js?v=6"></script>   <!-- the surroundings painted from the map round a real course (LandCover) -->
 <script src="arcade-house-kit.js?v=2"></script>   <!-- the houses in the painted style (HouseKit) -->
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
-<script src="arcade-horizon.js?v=5"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
-<script src="arcade-surround-land.js?v=3"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
+<script src="arcade-horizon.js?v=6"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
+<script src="arcade-surround-land.js?v=4"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>

@@ -183,6 +183,17 @@
         // and any green, read as camouflage. They lie still; the gusts that roll over them are WIND WAVES.
         // calm: 0 as it is, 0.75 where a shade is painted (its colour stays one; surface-tones.js). form: -1 hollow, 0 flat, 1 crest
         // (grass-character.js). fine: 1 close by, 0 where a thin streak is less than a pixel or two
+        // THE FESCUE IN WINTER (uFesSnow 1 on a snowy plate): snow in drifts between bleached straw, never a yellow field beside the snow. The
+        // drifts follow the combed streaks, lie deeper in the hollows and leave the crests blown bare. Used by the same three as fescueField.
+        uniform float uFesSnow;
+        float fescueSnow(vec2 p, float form, float fine) {
+            vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+            q.y += 14.0 * (gpNoise(q * 0.045 + 7.0) - 0.5);
+            float n = gpNoise(q * vec2(0.06, 0.14) + 43.0) * 0.6 + gpNoise(q * vec2(0.17, 0.42) + 3.0) * 0.4;
+            n += (gpNoise(q * vec2(0.5, 2.1) + 13.0) - 0.5) * 0.42 * fine;
+            return uFesSnow * mix(0.42, 0.97, smoothstep(0.3, 0.56, n - form * 0.16));
+        }
+        const vec3 FES_SNOW = vec3(0.90, 0.93, 0.98);
         vec3 fescueField(vec3 c, vec2 p, float calm, float form, float fine) {
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
             float lay = gpNoise(q * 0.045 + 7.0), much = mix(0.25, 1.0, smoothstep(0.32, 0.62, lay));   // much: combed here, nearly smooth there (alike everywhere they read as a ploughed field)
@@ -521,6 +532,10 @@
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
                 if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)), vFesForm, 1.0);   // the fescue: its ground's streaks
+                if (vMeadow.x > 2.5 && uFesSnow > 0.5) {   // winter: its foot in the snow, the blades out of it frosted, not gold
+                    col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.06, 1.03, 0.98) + 0.05, 0.55 * up);
+                    col = mix(col, FES_SNOW * mix(1.0, 0.94, up), fescueSnow(vRootW.xz, vFesForm, 1.0) * (1.0 - 0.85 * smoothstep(0.1, 0.55, vT)));
+                }
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
@@ -601,14 +616,16 @@
     const LINKS_HEIGHT = 0.95;    // x the deep rough's base height (the fescue's slider scales it)
     // LINKS FESCUE per world: the straw colour and how dry the fescue's tussocks are (0: all its own colour)
     const FESCUE_LINKS = {
-        GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85], WINTER: ['#d8cfae', 0.6], SNOW: ['#d8cfae', 0.6],
+        GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85], WINTER: ['#c4b79c', 0.6], SNOW: ['#c4b79c', 0.6],
         DESERT: ['#d8c08a', 0.9], DESERT_SUNSET: ['#d2a96c', 0.9], DESERT_AUTUMN: ['#d2a96c', 0.9],
         DESERT_COLD: ['#cfc6a8', 0.85], DESERT_WINTER: ['#cfc6a8', 0.85], MOON: ['#b4ab96', 0.4]
     };
     function fescueLinksFor(biome) { return FESCUE_LINKS[String(biome || 'GLOBAL')] || null; }
     // one uniform shared with the ground shader (arcade.html, LINKS FESCUE), so the ground under the fescue and the tussocks match
     window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };
+    window.fescueSnowUniform = window.fescueSnowUniform || { value: 0 };   // 1 where the ground is snow (GRASS_PATCH_GLSL fescueSnow, arcade-landcover.js snowy)
     function updateFescueLinks() {
+        window.fescueSnowUniform.value = window.LandCover && window.LandCover.snowy() ? 1 : 0;   // a winter plate with green rough: bleached straw only
         const f = fescueLinksFor(window.ACTIVE_BIOME), v = window.fescueLinksUniform.value;
         if (!f) { v.w = 0; return; }
         const n = parseInt((window.ColourPlan ? window.ColourPlan.straw(window.ACTIVE_BIOME, f[0]) : f[0]).slice(1), 16);
@@ -1469,7 +1486,7 @@
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
                         uGrassMap: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassMap : { value: null }, uGrassForm: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassForm : { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uFesSnow: window.fescueSnowUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1780,7 +1797,7 @@
             this._hexToVec(look('roughColor', cfg.roughColor || '#4c7d32'), this._roughCol);
             this._hexToVec(look('fescueColor', cfg.fescueColor || '#315b2b'), this._deepCol);
             this._hexToVec(look('semiColor', cfg.semiColor || '#659a3f'), this._semiCol);
-            this._hexToVec(cfg.linksColor || '#a8984e', this._linksCol);
+            this._hexToVec(look('linksColor', cfg.linksColor || '#a8984e'), this._linksCol);
             ['roughColor', 'fescueColor', 'semiColor', 'wasteColor', 'linksColor'].forEach((k, i) => this._hexToVec(cfg[k] || '#4c7d32', this._mapCols[i]));
             // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;

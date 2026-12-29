@@ -71,17 +71,31 @@
         else c = hex('#4c7d32');
         return c.multiplyScalar(mul);
     }
+    // a new winter plate starts as snow (its deep rough, arcade-load.js plateStartKey); one that was given its winter later keeps its green
+    // rough. Which of the two the plate has most of says how the land round it looks (its edge alone may be sea and links from end to end)
+    let snowNow = false;
+    function snowy() {
+        if (!/^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || ''))) return false;
+        const M = root.SurfaceMap;
+        let rough = 0, deep = 0;
+        if (M && M.typeAt) for (let y = 32; y < M.SIZE; y += 64) for (let x = 32; x < M.SIZE; x += 64) {
+            const t = M.typeAt(x, y);
+            if (t === 'ROUGH') rough++; else if (t === 'DEEP ROUGH') deep++;
+        }
+        return deep >= rough;
+    }
     // the textures from the grid: colour (alpha: the map has something there) and kind (r: sea, g: grass, b: gardens)
     function paint(skipGround) {
         const THREE = root.THREE, mat = root.surroundMat;
         if (!THREE || !mat || !mat.userData.landRect) return false;
         if (!cur || !cls) { mat.userData.landRect.value.w = 0; return true; }
         const n = cur.n, col = new Uint8Array(n * n * 4), flag = new Uint8Array(n * n * 4);
+        const snow = snowNow = !!cur.made && snowy();   // the grass of a made land is snow when the plate is
         const pal = NAMES.map(function (nm, i) {
             if (!i) return [0, 0, 0, 0];
-            const c = colorOf(nm);
+            const c = colorOf(snow && (nm === 'grass' || nm === 'hollow') ? 'deep' : nm);
             if (cur.made && nm === 'sand') c.lerp(colorOf('bunker'), 0.55);     // a dry white beach against the straw
-            if (cur.made && nm === 'hollow') c.lerp(colorOf('dune'), 0.62);     // greener grass down between the dunes
+            if (cur.made && nm === 'hollow' && !snow) c.lerp(colorOf('dune'), 0.62);     // greener grass down between the dunes
             return [Math.round(Math.min(1, c.r) * 255), Math.round(Math.min(1, c.g) * 255), Math.round(Math.min(1, c.b) * 255), 255];
         });
         const fl = NAMES.map(function (nm) { return [nm === 'sea' ? 255 : 0, Math.round((cur.made && nm === 'dune' ? 0 : GRASS[nm] || 0) * 255), Math.round((GARDEN[nm] || 0) * 255), cur.made && nm === 'dune' ? 0 : 255]; });
@@ -155,6 +169,7 @@
     }
 
     root.LandCover = {
+        snowy: snowy, snowStale: function () { return !!cur && !!cur.made && snowy() !== snowNow; },
         set: set, get: function () { return cur; }, active: function () { return !!cur; }, at: at, trees: trees,
         real: real, made: function () { return !!cur && !!cur.made; },
         refresh: function () { return paint(); }, clean: clean, hasSea: hasSea, NAMES: NAMES

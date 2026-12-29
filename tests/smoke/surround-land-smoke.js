@@ -69,6 +69,10 @@ async function land() {
   await o.reload();
   const b = await page.evaluate(async function () { await __until(function () { return SurroundLand.active(); }, 15000); await __W(2500); return __land(); });
   check('the same land after a reload', b.on && b.hash === a.hash && b.set === 'links', [a.hash, b]);
+  const w = await page.evaluate(async function () {
+    const v = window.fescueSnowUniform, a = v.value; setSeason('WINTER'); await __W(1500); const b = v.value, h = __land().hash; setSeason('GLOBAL'); await __W(1500); return { summer: a, winter: b, back: v.value, hash: h };
+  });
+  check('winter puts snow between the straw, summer takes it away; the land is the same', w.summer === 0 && w.winter === 1 && w.back === 0 && w.hash === a.hash, w);
   const c = await page.evaluate(async function () { await executeClear(); await __W(2500); return __land(); });
   check('a cleared course has no land left', !c.on && !c.mesh && !c.tower && !c.grass, c);
   await o.end();
