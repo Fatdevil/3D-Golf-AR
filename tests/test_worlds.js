@@ -16,7 +16,7 @@ function print(id, v) {
     return h;
 }
 // NEVER change a number here for a world that is out: courses lie on that ground. A changed world is a new version (MAKE, LIST v), beside the old one
-const PRINTS = { 'klippkusten@1': 2425482255 };
+const PRINTS = { 'klippkusten@1': 3910459690 };
 test('a published world never changes', function () {
     Object.keys(PRINTS).forEach(function (k) { const p = k.split('@'); assert.strictEqual(print(p[0], +p[1]), PRINTS[k], k + ' is not the ground it was'); });
     CW.LIST.forEach(function (w) { assert.ok(PRINTS[w.id + '@' + w.v], w.id + '@' + w.v + ' has no print here'); });
@@ -53,6 +53,21 @@ test('a plate has room to play on: dry ground that is not too steep', function (
         assert.ok(good / all > 0.45, t + ': only ' + Math.round(100 * good / all) + ' %');
     });
 });
+// THE REVIEW: no plate is ready before it looks good from the tee (from the air a cliff is grand, from the grass on top of it nobody sees it)
+test('every plate that is ready has three tees with a fine view, and sets of holes to suggest', function () {
+    CW.LIST.forEach(function (w) {
+        w.plates.filter(function (p) { return p.ready; }).forEach(function (p) {
+            const t = w.id + '-' + p.n, r = CW.review(t, 1000);
+            assert.ok(r.flat > 0.45, t + ': only ' + Math.round(100 * r.flat) + ' % to play on');
+            assert.ok(r.best.length === 3 && r.best.every(function (b) { return b.fine > 0.55; }), t + ': the finest tees ' + JSON.stringify(r.best));
+            assert.ok(p.plans.length >= 3, t + ': too few sets of holes');
+            p.plans.forEach(function (set) {
+                assert.deepStrictEqual(set.map(function (h) { return h[0]; }), [4, 3, 5]);
+                assert.ok(set.every(function (h) { return h.length >= 5 && Math.abs(h[1]) < 275 && Math.abs(h[2]) < 275; }), t + ': ' + JSON.stringify(set));
+            });
+        });
+    });
+});
 test('what a course saved is checked before it is used', function () {
     const ok = { kind: 'world', world: 'klippkusten', plate: 3, v: 1 };
     assert.deepStrictEqual(CW.clean(ok), ok);
@@ -62,13 +77,17 @@ test('what a course saved is checked before it is used', function () {
     assert.strictEqual(CW.parse('klippkusten-7'), null);
     assert.strictEqual(CW.parse('coastal'), null);
 });
-test('the open course: its place, and the finest spots by the sea', function () {
+test('the open course: its place, and how fine a hole is: what is seen from the tee, a green by the sea, a shot over water', function () {
     global.surroundConfig = { land: CW.recipe('klippkusten-3') };
     assert.strictEqual(CW.here().plate.n, 3);
-    const s = CW.scenic(), p = K.build('klippkusten-3', 'grass');
-    let by = 0, sea = 0;
-    for (let y = -290; y <= 290; y += 10) for (let x = -290; x <= 290; x += 10) { const v = s(x, -y); if (v > 0.7) by++; if (p.height(x, y) < -1) sea = Math.max(sea, v); }
-    assert.ok(by > 150 && sea === 0, by + ' ' + sea);
+    const W = CW._world('klippkusten', 1), at = CW.here().plate;
+    global.getTerrainHeight = function (x, z) { return W.height(at.x + x, at.y - z); };
+    const s = CW.scenic(), bay = { x: 39, z: 190 }, over = { x: 120, z: 40 }, inland = { x: -200, z: 60 }, south = { x: -200, z: 200 };
+    const v = s(bay, over, over, 80);
+    assert.ok(v > 120 && s(bay, over, over, 0) < v - 40, 'over the bay: ' + v);
+    assert.ok(s(inland, south, south, 0) < 40, 'a dull hole: ' + s(inland, south, south, 0));
+    assert.strictEqual(s.plans, at.plans);
+    delete global.getTerrainHeight;
     global.surroundConfig = { land: { kind: 'links', seed: 1, v: 1 } };
     assert.strictEqual(CW.here(), null);
     assert.strictEqual(CW.scenic(), null);

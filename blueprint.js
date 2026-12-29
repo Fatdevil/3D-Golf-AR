@@ -162,7 +162,8 @@
     // ---- hole types (HoleGenerator.TYPES): what a hole is about -------------------------------------------------
     // A type for a new hole: one no other hole on the plate has, planned or built; not: one more to stay clear of. null for a par without types
     function dealType(par, me, not) {
-        const HG = root.HoleGenerator, all = HG.typesFor(par), used = {};
+        const HG = root.HoleGenerator, used = {}, W = root.CourseWorlds && root.CourseWorlds.here();
+        const all = HG.typesFor(par).filter(function (t) { return !(W && W.plate.bare && HG.TYPES[t].trees); });   // no trees to play between on a bare plate
         if (S) {
             S.sketches.forEach(function (s) { if (s !== me && s.shape && s.shape.type) used[s.shape.type] = 1; });
             Object.keys(S.pending || {}).forEach(function (k) { const p = S.pending[k]; if (p && p !== me && p.shape && p.shape.type) used[p.shape.type] = 1; });
@@ -1108,12 +1109,13 @@
     // set that stands clear of each other with the shortest walks. A par 5, then a par 4, gives way to a shorter hole when the ground has no
     // such set (not a par the player gave the hole). Last, the holes that do fit are kept. In slices, like suggest: the map stays alive.
     function scenicPlate() { return root.CourseWorlds && root.CourseWorlds.scenic ? root.CourseWorlds.scenic() : null; }
-    const REPLAN = { first: 5000, then: 3500, polish: 1200, scenic: 3000, pool: 70 };
+    const REPLAN = { first: 5000, then: 3500, polish: 1200, scenic: 3500, tees: 150, pool: 70 };
+    let planTurn = Math.floor(Math.random() * 100);   // which of the chosen sets comes next
     function replan(i) {
         const HG = root.HoleGenerator, token = ++S.findToken, holes = S.holes.slice().sort(function (a, b) { return a - b; }), n = holes.length, limit = S.half - 25;   // in the order they are played
         // the pars of the holes without a sketch, one after the other: each is chosen with the ones before it
         const known = S.holes.slice(0, S.sketches.length), drawn = S.sketches.slice();
-        const pars = holes.map(function (idx) {
+        let pars = holes.map(function (idx) {
             const k = known.indexOf(idx);
             if (k >= 0) return drawn[k].par;
             const par = suggestPar(idx, known, drawn);
@@ -1124,9 +1126,16 @@
         const envs = holes.map(function (idx) { return Object.assign({}, S.baseEnv, { others: HG.neighbourOthers(S.baseEnv.others, idx) }); });
         // on a plate of a ready-made world the finest spots decide, greens by the sea, and not how close the holes lie: they are played one by one
         const scenic = scenicPlate();
+        // a fresh plate of a world starts from one of its chosen sets of holes, the next one each time (arcade-worlds.js plans)
+        const sets = scenic && n === 3 && S.sketches.length < 2 && !fixed.some(Boolean) && envs.every(function (e) { return !(e.others && e.others.polygons && e.others.polygons.length); }) ? scenic.plans : [];
+        const pins = sets.length ? sets[planTurn++ % sets.length] : null;
+        if (pins) pars = pins.map(function (q) { return q[0]; });
         const start = !scenic && root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null;
         let pools = pars.map(function () { return []; }), draws = pars.map(function () { return null; }), best = null, some = null, had = null, turn = 0, shorter = [];   // had: the most that had room before a hole was made shorter
         let until = Date.now() + REPLAN.first;
+        const tees = [], teesUntil = Date.now() + (pins ? 0 : 1500);   // on a plate of a world: tees with a fine view, found first; most holes are then tried from one of them
+        const pinsUntil = Date.now() + 3000;   // a set with no room after that gets help from the rest of the plate
+        let longer = !!pins;
         S.busy = true; S.searchIdx = i; refreshUi();
         // does a (the hole at place p) stand clear of b (at q), seen from both?
         const seenFrom = function (a, p, b, q) {
@@ -1139,7 +1148,7 @@
             set.forEach(function (o, k) {
                 if (!o) return;
                 if (o.shaped) c += scenic ? 15 : 40;
-                if (scenic) { c -= o.fine; return; }
+                if (scenic) { c -= o.fine - 1.5 * Math.max(0, 60 - o.fine); return; }   // three good ones rather than one great and two dull
                 const next = set[k + 1];
                 if (next && holes[k + 1] === holes[k] + 1) c += Math.hypot(next.origin.x - o.world.greenCenter.x, next.origin.z - o.world.greenCenter.z);
             });
@@ -1176,15 +1185,23 @@
                 d = draws[p] = { par: pars[p], shape: withType({ dogleg: null, len: null, keep: true }, dealType(pars[p])), n: 0 };
                 redraw(d, Math.random() < 0.6 ? 2 : 0);   // an ordinary hole asks for less than one with a type
             }
-            const o = { x: (Math.random() * 2 - 1) * limit, z: (Math.random() * 2 - 1) * limit }, h = Math.random() * Math.PI * 2, ev = HG.evaluateSite(d.plan, o, h, envs[p]);
-            if (!ev.ok) return;
+            const over = d.par === 3 && Math.random() < 0.5 ? tees.filter(function (t) { return t.over; }) : [], some = over.length ? over : tees;   // a short hole over water, where there is one
+            const pin = pins && (best || Date.now() < pinsUntil || Math.random() < 0.5) && pars[p] === pins[p][0] && pins[p].length > 1 ? { x: pins[p][1], z: pins[p][2], heading: pins[p][3] * Math.PI / 180 } : null;
+            const from = pin || some.length && Math.random() < 0.85 ? some[Math.floor(Math.random() * some.length)] : null, near5 = function (v) { return v + (Math.random() * 2 - 1) * (pin ? 3 : 5); };
+            const o = from ? { x: near5(from.x), z: near5(from.z) } : { x: (Math.random() * 2 - 1) * limit, z: (Math.random() * 2 - 1) * limit };
+            const h = from ? from.heading + (Math.random() * 2 - 1) * (pin ? 0.05 : 0.12) : Math.random() * Math.PI * 2, ev = HG.evaluateSite(d.plan, o, h, envs[p]);
+            if (ev.ok) offer(p, d, o, h, ev);
+        };
+        const offer = function (p, d, o, h, ev) {
             const spot = { par: d.par, seed: d.seed, shape: d.shape, plan: d.plan, origin: o, heading: h, world: ev.world, shaped: !!(ev.shaped && ev.shaped.length) };
-            if (scenic) {   // the green counts most, then the way there
-                const g = ev.world.greenCenter, l = ev.world.centerline, m = l[Math.floor(l.length / 2)];
-                spot.fine = 100 * scenic(g.x, g.z) + 40 * scenic((o.x + g.x) / 2, (o.z + g.z) / 2) + (m ? 20 * scenic(m.x, m.z) : 0);
-            }
+            if (scenic) spot.fine = scenic(ev.world.tee, ev.world.aim || ev.world.greenCenter, ev.world.greenCenter, ev.carry ? ev.carry.back : 0);
             join(spot, p);
-            if (pools[p].length < REPLAN.pool) pools[p].push(spot); else pools[p][Math.floor(Math.random() * REPLAN.pool)] = spot;
+            if (pools[p].length < REPLAN.pool) pools[p].push(spot);
+            else if (scenic) {   // the finest are kept
+                let w = 0;
+                pools[p].forEach(function (b, k) { if (b.fine < pools[p][w].fine) w = k; });
+                if (pools[p][w].fine < spot.fine) pools[p][w] = spot;
+            } else pools[p][Math.floor(Math.random() * REPLAN.pool)] = spot;
         };
         const done = function (set) {
             S.busy = false; S.searchIdx = null; S.pending = null; S.autoFill = false; S.treeCache = {};
@@ -1207,9 +1224,25 @@
             else flashNote(tr('bp_filled', '{n} hål föreslagna. Tryck på ett hål för att ändra det.').replace('{n}', n), false);
             refreshUi();
         };
+        let whole = !!pins && pins.every(function (q) { return q.length > 4; });
         const tick = function () {
             if (!S || token !== S.findToken) return;
             const t0 = Date.now();
+            if (whole) {   // the chosen set as it was found, shapes and all; without room for one of them (another hole generator) the search goes on from its tees
+                whole = false;
+                pins.forEach(function (q, p) {
+                    const d = { par: q[0], seed: q[4], shape: withType({ dogleg: null, len: null, keep: true }, q[5] || null) }, o = { x: q[1], z: q[2] }, h = q[3] * Math.PI / 180;
+                    d.plan = HG.planFor(d.par, d.seed, d.shape);
+                    const ev = HG.evaluateSite(d.plan, o, h, envs[p]);
+                    if (ev.ok) offer(p, d, o, h, ev);
+                });
+                if (best) return done(best.set);
+            }
+            if (scenic && tees.length < REPLAN.tees && t0 < teesUntil) {
+                while (Date.now() - t0 < 25) { const t = scenic.tee(limit); if (t) tees.push(t); }
+                setTimeout(tick, 0);
+                return;
+            }
             while (Date.now() - t0 < 25) {
                 // the hole with the fewest spots every other time: it is the one that decides
                 let p = turn++ % n;
@@ -1219,6 +1252,7 @@
                 if (best && !was) until = Math.min(until, Date.now() + (scenic ? REPLAN.scenic : REPLAN.polish));   // a little longer for shorter walks
             }
             if (Date.now() < until) { setTimeout(tick, 0); return; }
+            if (scenic && best && !longer && best.cost > -60 * n) { longer = true; until = Date.now() + REPLAN.scenic; setTimeout(tick, 0); return; }   // not fine enough yet: once more
             if (best) return done(best.set);
             // the longest hole that may change gives way: a par 5 to a par 4, then a par 4 to a par 3
             let k = -1;

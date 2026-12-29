@@ -64,6 +64,19 @@ async function plate(srv, n) {
     });
     check(name + ': the surroundings are locked in the builder and it says why', !locked.map && /🔒/.test(locked.note) && locked.sides === 'none' && locked.season !== 'none' && locked.stays && /🔒/.test(locked.said) && locked.cards === 'none' && !locked.hills, JSON.stringify(locked));
     check(name + ': three holes suggested, all with room', locked.plan.length === 3 && locked.plan.every(function (x) { return / ok$/.test(x); }), locked.plan.join(', '));
+    // the chosen sets of holes: each has room as it is, at once, and at least two of its three holes look out over something
+    const sets = await page.evaluate(async function () {
+      const plans = CourseWorlds.here().plate.plans, f = CourseWorlds.scenic(), seen = {}, bad = [];
+      for (let k = 0; k < plans.length; k++) {
+        HoleBlueprint.close(); window._bpKeep = null; openHoleBlueprint(); await __rest();
+        const now = __S().sketches, i = plans.findIndex(function (q) { return q.every(function (h, j) { return now[j] && now[j].seed === h[4] && now[j].origin.x === h[1]; }); });
+        const v = now.map(function (s) { const w = s.ev.world; return Math.round(f(w.tee, w.aim || w.greenCenter, w.greenCenter, s.ev.carry ? s.ev.carry.back : 0)); });
+        seen[i] = v;
+        if (i < 0 || !now.every(function (s) { return s.ev.ok; }) || v.filter(function (x) { return x >= 55; }).length < 2) bad.push([i, v]);
+      }
+      return { of: plans.length, seen: seen, bad: bad };
+    });
+    check(name + ': every chosen set of holes has room as it is, with a fine view from two tees or more', !sets.bad.length && Object.keys(sets.seen).length === sets.of, JSON.stringify(sets));
     const b = await page.evaluate(async function () {
       window._bpLastBuild = null; HoleBlueprint.build();
       await __until(function () { return window._bpLastBuild; }, 120, 'the build');
