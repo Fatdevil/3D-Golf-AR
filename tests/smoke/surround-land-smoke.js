@@ -84,6 +84,26 @@ async function land() {
     return { land: __land(), bad: bad, all: all };
   });
   check('the coastal plate by the sea: water meets water and land meets land all along the edges', e.land.land && e.land.land.kind === 'coast' && e.bad <= 4, e);
+  // the same colour on both sides of the plate's edge, from the air, whatever the season and the hour (it lay in the sea as a lighter square)
+  const col = await k.page.evaluate(async function () {
+    if (HoleBlueprint.state()) HoleBlueprint.close(true, true);
+    const out = [];
+    for (const q of [['GLOBAL', 12], ['WINTER', 12], ['GLOBAL', 18.5]]) {
+      if (window.ACTIVE_BIOME !== q[0]) setSeason(q[0]); setTimeOfDay(q[1]); await __W(1500);
+      const R = renderer, S = window.scene || G.scene, cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 20000), W = 960, H = 540, was = R.getSize(new THREE.Vector2()), pr = R.getPixelRatio();
+      cam.position.set(300, 420, 60); cam.lookAt(300, 0, 0); cam.updateMatrixWorld(); R.setPixelRatio(1); R.setSize(W, H, false); R.render(S, cam);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.drawImage(R.domElement, 0, 0); const D = x.getImageData(0, 0, W, H).data;
+      R.setPixelRatio(pr); R.setSize(was.x, was.y, false);
+      const sum = [0, 0, 0, 0, 0, 0]; let n = 0;
+      for (let z = -120; z <= 120; z += 2) for (let d = 5; d <= 20; d += 3) {
+        if (getTerrainHeight(300 - d, z) > SurroundLand.seaY() - 1.5 || LandCover.at(300 + d, z) !== 'sea') continue;
+        [-d, d].forEach(function (s, o) { const v = new THREE.Vector3(300 + s, SurroundLand.seaY(), z).project(cam), p = (Math.round((1 - v.y) * H / 2) * W + Math.round((v.x + 1) * W / 2)) * 4; for (let c = 0; c < 3; c++) sum[o * 3 + c] += D[p + c]; }); n++;
+      }
+      out.push({ at: q.join(' '), n: n, off: Math.max(Math.abs(sum[0] - sum[3]), Math.abs(sum[1] - sum[4]), Math.abs(sum[2] - sum[5])) / Math.max(1, n), lit: sum[5] / Math.max(1, n) });
+    }
+    return out;
+  });
+  check('the sea has one colour on and round the plate: noon, winter and evening', col.every(function (q) { return q.n > 100 && q.lit > 40 && q.off < 2; }), col);
   await k.end();
 }
 async function late() {

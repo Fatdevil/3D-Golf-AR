@@ -7896,7 +7896,7 @@
             `
         );
         
-        shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + `
+        shader.fragmentShader = '#define TOON_GROUND\n' + window.TOON_PARS_GLSL + window.SEA_GLSL + `
             uniform vec3 colorN;
             uniform vec3 colorE;
             uniform vec3 colorS;
@@ -8053,7 +8053,8 @@
                  gc = mix(gc, bedc, bed * 0.85);
                  diffuseColor.rgb = mix(diffuseColor.rgb, gc, sGard);
              }
-             diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz));
+             float sMadeSea = uLandRect.w > 1.5 ? sOceanW : 0.0;   // the sea round a land made here: the plate's own sea goes on (arcade-water.js), in the same light and air
+             diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz) * (1.0 - sMadeSea));
              {   // WIND WAVES on over the plate's edge, on the surroundings' rough (the plate's own: GROUND WAVES in the ground shader)
                  float sWv = groundWave(vSurroundWorldPos.xz) * clamp(sGrass, 0.0, 1.0);
                  diffuseColor.rgb *= 1.0 + sWv * 0.3;
@@ -8062,12 +8063,14 @@
             `
         );
         shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', window.TOON_LIGHT_GLSL);   // the plate's painted light
+        // but water is lit evenly, on the plate and here, not in the ground's steps (the sea was up to 23 of 255 off, most in the evening)
+        shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, outgoingLight, sMadeSea);\n#include <tonemapping_fragment>');
         // the air over a land made round the course (arcade-surround-land.js): as thin as over its horizon (arcade-horizon.js), or the ground
         // between the course and its hills lay in the sky's colour, a white lake
         shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
             #ifdef USE_FOG
              float sFog = smoothstep(fogNear, fogFar, fogDepth);
-             if (uLandRect.w > 1.5) sFog = mix(sFog, min(sFog, 0.32 + 0.5 * smoothstep(1500.0, 12000.0, fogDepth)), 0.76);
+             if (uLandRect.w > 1.5) sFog = MADE_AIR(sFog, fogDepth);
              gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, sFog);
             #endif`);
         // the sea: deep water (the plate's coast is deep at its edge) with the sky in it, the same steps as the plate's water shader
@@ -8077,7 +8080,7 @@
              if (sOceanW > 0.001) {
                  vec3 sea = gl_FragColor.rgb;
                  bool sToon = uToonWorld > 0.5;
-                 if (sToon) sea *= vec3(0.64, 0.73, 0.84);
+                 if (sToon) sea *= mix(vec3(0.64, 0.73, 0.84), vec3(0.52, 0.6, 0.7), sMadeSea);   // (the plate's deep water)
                  if (uWaterQuality > 0.5) {
                      vec3 V = normalize(cameraPosition - vSurroundWorldPos);
                      float fresnel = 0.04 + 0.94 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
@@ -8090,7 +8093,7 @@
                      }
                      // round a land made here the plate's own sea goes on: its strokes of sky, sun and wind (the same lines as in
                      // arcade-water.js), or the plate lay in the sea as a square. Gone where they are finer than the picture
-                     float sStroke = sToon && uLandRect.w > 1.5 ? 1.0 - smoothstep(0.7, 1.6, length(fwidth(vSurroundWorldPos.xz))) : 0.0;
+                     float sStroke = sToon && uLandRect.w > 1.5 ? SEA_STROKE(vSurroundWorldPos.xz) : 0.0;
                      float sGlint = 0.0;
                      if (sStroke > 0.0) {
                          vec2 wp = vSurroundWorldPos.xz, sunXZ = normalize(sSeaSun.xz + vec2(0.0001));
@@ -8116,7 +8119,6 @@
                          sea = mix(sea, min(sea * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * sBlow));
                      }
                  }
-                 if (sToon && uLandRect.w > 1.5) sea *= vec3(0.967, 0.97, 0.926);   // the tone of the plate's deep water
                  gl_FragColor.rgb = mix(gl_FragColor.rgb, sea, sOceanW);
              }
             `
@@ -8531,7 +8533,7 @@
     };
     
 </script>
-<script src="arcade-water.js?v=21"></script>
+<script src="arcade-water.js?v=22"></script>
 <script src="arcade-waste-decor.js?v=3"></script>
 <script src="arcade-shore.js?v=10"></script>
 <script src="arcade-shore-brush.js?v=1"></script>
@@ -20188,7 +20190,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="arcade-gardens.js?v=1"></script>   <!-- the gardens round them: hedges, paths, bushes, trees (Gardens) -->
 <script src="arcade-map-buildings.js?v=3"></script>   <!-- the buildings round a real course from the map (MapBuildings) -->
 <script src="arcade-horizon.js?v=7"></script>   <!-- the hills, coast and sea beyond a real course (MapHorizon) -->
-<script src="arcade-surround-land.js?v=4"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
+<script src="arcade-surround-land.js?v=5"></script>   <!-- a land made round a new course: dunes, coast and hills from a recipe (SurroundLand) -->
 <script src="voice-commands.js?v=4"></script>
 <script src="builder-commands.js?v=13"></script>
 <script src="dock-icons.js?v=5"></script>

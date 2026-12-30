@@ -85,6 +85,9 @@
             wet[k] = function (v) { const f = Math.max(0, Math.min(n - 1.001, (v + H) / st)), i = Math.floor(f); return mix(out[i], out[i + 1], f - i); };
         });
         function shore(x, z) {
+            // under the plate: as at its nearest edge (it was land all over, and a strip of grass lay in the sea along a wet edge)
+            const m = Math.max(Math.abs(x), Math.abs(z));
+            if (anyWet && m < H) { if (Math.abs(x) >= Math.abs(z)) x = x < 0 ? -H : H; else z = z < 0 ? -H : H; }
             let s = 600;
             seaSides.forEach(function (k) {
                 const a = AXIS[k](x, z);
