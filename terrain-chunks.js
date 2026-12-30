@@ -1,12 +1,10 @@
 // ================================================================
-//  TERRAIN CHUNK MANAGER v3 — 8×8 grid + distance LOD + green detection
+//  TERRAIN CHUNK MANAGER v4: 8x8 pieces, each drawn after its ground and its distance
 //
-//  Master PlaneGeometry (invisible) = single source of truth.
-//  Chunks render with per-chunk LOD based on:
-//    1. Green detection (green chunks = higher base res)
-//    2. The ground itself: a point every third metre, and every metre only where the ground bends (bunkers, banks, tees, sharp hills)
-//    3. Camera distance (far chunks = extra downsampled)
-//  Skirt geometry hides cracks between different LOD levels.
+//  Master PlaneGeometry (invisible) = single source of truth (a point every metre, the ball's own heights).
+//  A piece is drawn in cells of two triangles; a cell gets all its points where the ground bends (bunkers, banks, tees, sharp hills) and
+//  under a green. The further off, the larger the cells and the more they may miss (LEVELS).
+//  Skirt geometry hides cracks between pieces of different levels.
 // ================================================================
 (function() {
     'use strict';
@@ -19,16 +17,19 @@
         return (Math.abs(x) >= rim || Math.abs(y) >= rim) ? Math.min(z - SKIRT_DEPTH, -1) : z - SKIRT_DEPTH;
     }
 
-    // Near ground without a green is drawn in cells of FLAT_STEP metres, two triangles each. A cell where some point of the master would then be
-    // off by more than FLAT_ERR gets all its points: the ball (4.3 cm), the trees and everything else stand on the master's heights.
-    const FLAT_STEP = 3, FLAT_ERR = 0.02;
-
-    // Distance LOD tiers (meters from camera to chunk center)
-    const LOD_TIERS = [
-        { maxDist: 120, multiplier: 1 },   // Close: base resolution
-        { maxDist: 250, multiplier: 2 },   // Medium: half
-        { maxDist: Infinity, multiplier: 4 } // Far: quarter
+    // How a piece is drawn, in metres (points of the master): cells of `cell`, two triangles each. A cell where some point of the master would
+    // then be off by more than `err` is drawn with a point every `step`. Near, the ball (4.3 cm) and everything else stand on the master's
+    // heights, so 2 cm is all it may miss. `near`: a piece whose nearest edge is closer than this (m) to the camera, the ball or the
+    // hole being played has the level. A quarter of a metre is less than a pixel at 200 m on a phone.
+    // `most`: where even a point every `step` would be off by more than this, as on a cliff, the piece keeps the level before. (It used to be
+    // even squares of 8 m far off, wherever the ground bent: a cliff stood up to 11 m wrong.)
+    const LEVELS = [
+        { cell: 3, step: 1, err: 0.02, near: 70 },
+        { cell: 3, step: 1, err: 0.12, near: 200 },
+        { cell: 15, step: 3, err: 0.25, near: Infinity, most: 0.8 }
     ];
+    const HOLD = 1.25;   // a piece keeps its level until it is this much further off, so it does not flip back and forth
+    const DECIDE_EVERY = 16;   // frames between two looks at the distances
 
     class TerrainChunkManager {
         constructor(masterGeo, masterMesh, scene, material, gridSize, options) {
@@ -138,66 +139,50 @@
 
         refreshGreenDetection() {
             let changed = false;
-            let segs = window.TERRAIN_SEGS, cs = Math.ceil(segs / this.gridSize);
             for (let c of this.chunks) {
-                let g = this._hasGreen(c.cx * cs, c.cz * cs,
-                    Math.min(c.cx * cs + cs, segs), Math.min(c.cz * cs + cs, segs));
-                if (g !== c.isGreen) changed = true;
+                let g = this._greenCells(c), was = c.greens;
+                if (!g !== !was || (g && (g.length !== was.length || g.some(function (v, i) { return v !== was[i]; })))) { c.greens = g; c.isGreen = !!g; changed = true; }
             }
-            if (changed) { this._buildChunks(); if (this.enabled) this.setEnabled(true); }
+            if (changed) this.syncAll();
         }
 
-        /** Call in render loop — updates distance-based LOD (throttled internally) */
-        updateDistanceLOD(camera) {
-            // Only check every 30 frames (~0.5s at 60fps)
-            if (++this._lodCheckFrame % 30 !== 0) return;
-            if (!camera) return;
-
-            // LOCK: skip LOD updates during ball flight to prevent physics stutter
-            if (window.appMode === 'PLAY' || window.appMode === 'TEST') return;
-
-            let size = window.TERRAIN_SIZE, segs = window.TERRAIN_SEGS;
-            let half = size / 2, step = size / segs;
-            let camX = camera.position.x, camZ = camera.position.z;
-
-            // Hysteresis margins: upgrade (closer) uses normal threshold,
-            // downgrade (farther) requires 20% beyond threshold to prevent flip-flop
-            let HYSTERESIS = 1.2;
-            let MAX_REBUILDS = 2; // Max geometry rebuilds per cycle
-            let rebuilds = 0;
-
-            for (let c of this.chunks) {
-                if (rebuilds >= MAX_REBUILDS) break;
-
-                let ccx = -half + ((c.gxStart + c.gxEnd) * 0.5) * step;
-                let ccz = -half + ((c.gzStart + c.gzEnd) * 0.5) * step;
-                let dx = camX - ccx, dz = camZ - ccz;
-                let dist = Math.sqrt(dx * dx + dz * dz);
-
-                // Determine target tier with hysteresis
-                let tier = LOD_TIERS.length - 1;
-                for (let t = 0; t < LOD_TIERS.length; t++) {
-                    // Upgrading (going to higher detail = lower tier number)
-                    if (t < c.lodTier) {
-                        if (dist < LOD_TIERS[t].maxDist) { tier = t; break; }
-                    }
-                    // Same tier — stay
-                    else if (t === c.lodTier) {
-                        if (dist < LOD_TIERS[t].maxDist) { tier = t; break; }
-                    }
-                    // Downgrading (lower detail) — require hysteresis overshoot
-                    else {
-                        if (dist < LOD_TIERS[t - 1].maxDist * HYSTERESIS) { tier = t - 1; break; }
-                        if (dist < LOD_TIERS[t].maxDist) { tier = t; break; }
-                    }
+        /** Call in the render loop. focus: a function that gives the points ([x, z]) that must be near ground beside the camera: the ball and the
+            hole being played. One piece at most every other frame, the ones that need more points first; while the ball flies only those */
+        updateDistanceLOD(camera, focus) {
+            if (!camera || ++this._lodCheckFrame % 2) return;
+            if (this._lodCheckFrame % DECIDE_EVERY === 0) this._decide([[camera.position.x, camera.position.z]].concat((focus && focus()) || []));
+            let flying = typeof window.isBallFlying === 'function' && window.isBallFlying(), next = null;
+            for (let k = 0; k < this.chunks.length; k++) {
+                next = null;
+                for (let c of this.chunks) {
+                    if (c.want === c.lodTier || c.dirty || (flying && c.want > c.lodTier)) continue;
+                    let more = c.want < c.lodTier;
+                    if (!next || (more && !(next.want < next.lodTier)) || (more === (next.want < next.lodTier) && c.dist < next.dist)) next = c;
                 }
-
-                if (tier !== c.lodTier) {
-                    c.lodTier = tier;
-                    this._rebuildChunkGeo(c);
-                    rebuilds++;
-                }
+                if (!next) return;
+                next.lodTier = next.want;
+                if (this._refit(next)) return;   // (one that looks the same at its new level costs nothing: the next one)
             }
+        }
+
+        // the level each piece should have, by how far its nearest edge is from the nearest point
+        _decide(points) {
+            let half = window.TERRAIN_SIZE / 2, step = window.TERRAIN_SIZE / window.TERRAIN_SEGS;
+            for (let c of this.chunks) {
+                let x0 = c.gxStart * step - half, x1 = c.gxEnd * step - half, z0 = c.gzStart * step - half, z1 = c.gzEnd * step - half, d = Infinity;
+                for (let p of points) d = Math.min(d, Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(z0 - p[1], 0, p[1] - z1)));
+                c.dist = d;
+                c.want = LEVELS.findIndex(function (L, i) { return d < L.near * (c.lodTier <= i ? HOLD : 1); });
+            }
+        }
+
+        // the piece drawn at its level. The master's normals are kept by whoever shapes the ground (syncDirty): they are not worked out here
+        // (it took 60 ms and more, for every piece). True when it has a new geometry
+        _refit(chunk) {
+            let mP = this.masterGeo.attributes.position.array;
+            if (!this._fit(chunk, mP)) return false;
+            this._syncFull(chunk, mP, this.masterGeo.attributes.normal.array, window.TERRAIN_SEGS + 1);
+            return true;
         }
 
         getStats() {
@@ -224,28 +209,24 @@
 
             let segs = window.TERRAIN_SEGS, gs = this.gridSize;
             let chunkSegs = Math.ceil(segs / gs);
-            let lodRatio = Math.max(1, Math.round(this.greenGrid / this.terrainGrid));
 
             for (let cz = 0; cz < gs; cz++) {
                 for (let cx = 0; cx < gs; cx++) {
                     let gxS = cx * chunkSegs, gzS = cz * chunkSegs;
                     let gxE = Math.min(gxS + chunkSegs, segs);
                     let gzE = Math.min(gzS + chunkSegs, segs);
-                    let isGreen = this._hasGreen(gxS, gzS, gxE, gzE);
-                    let baseLodStep = isGreen ? 1 : lodRatio;
-
                     let chunk = {
                         cx, cz, gxStart: gxS, gzStart: gzS, gxEnd: gxE, gzEnd: gzE,
-                        isGreen, baseLodStep, fine: null, gridTris: 0,   // fine: which cells have all their points; null = evenly spaced
-                        lodTier: 0, lodSegs: 0,
+                        isGreen: false, greens: null,   // greens: which cells of the nearest level have a green in them
+                        fine: null, gridTris: 0,        // fine: which cells have a point every step
+                        lodTier: 0, want: 0, dist: 0, steep: false,
                         gridVertCount: 0, masterIndices: null,
                         skirtGridMap: null, skirtVertCount: 0,
                         geo: null, mesh: null, dirty: true
                     };
-
-                    // Compute initial LOD segs
+                    chunk.greens = this._greenCells(chunk);
+                    chunk.isGreen = !!chunk.greens;
                     chunk.fine = this._bends(chunk, this.masterGeo.attributes.position.array);
-                    chunk.lodSegs = this._segsOf(chunk);
 
                     // Build geometry
                     this._createChunkGeo(chunk);
@@ -261,50 +242,55 @@
                 'Tris:', stats.totalTris.toLocaleString());
         }
 
-        /** How many squares a chunk is drawn with along each side when they are evenly spaced: its base and its distance */
-        _segsOf(chunk) {
-            let masterSegs = Math.min(chunk.gxEnd - chunk.gxStart, chunk.gzEnd - chunk.gzStart);
-            return Math.max(4, Math.round(masterSegs / (chunk.baseLodStep * LOD_TIERS[chunk.lodTier].multiplier)));
+        /** The piece's level (the far one is not for a cliff, and needs pieces that its cells divide: 75 points on the ordinary plate) */
+        _level(chunk) {
+            let L = LEVELS[chunk.lodTier], nx = chunk.gxEnd - chunk.gxStart, nz = chunk.gzEnd - chunk.gzStart;
+            return L.step === 1 || (!chunk.steep && nx % L.cell === 0 && nz % L.cell === 0) ? L : LEVELS[chunk.lodTier - 1];
         }
 
-        /** Cells along each side of a chunk drawn after its ground */
-        _cellsOf(chunk) { return Math.max(1, Math.round(Math.min(chunk.gxEnd - chunk.gxStart, chunk.gzEnd - chunk.gzStart) / FLAT_STEP)); }
+        /** Cells along each side of a piece */
+        _cellsOf(chunk, L) { return Math.max(1, Math.round(Math.min(chunk.gxEnd - chunk.gxStart, chunk.gzEnd - chunk.gzStart) / (L || this._level(chunk)).cell)); }
 
-        /** Which cells of the chunk bend too much for two triangles (Uint8Array, a row at a time); null for a green's chunk and a far one */
+        /** Which cells of the chunk bend too much for two triangles (Uint8Array, a row at a time), and those with a green, near enough */
         _bends(chunk, mP) {
-            if (chunk.isGreen || chunk.lodTier > 0) return null;
+            let far = LEVELS[chunk.lodTier];
+            chunk.steep = false;
+            if (far.most) chunk.steep = this._missing(chunk, mP, far.step, far.most, null, true);
+            let L = this._level(chunk);
+            return this._missing(chunk, mP, L.cell, L.err, L.cell === LEVELS[0].cell ? chunk.greens : null);
+        }
+
+        /** Which cells of this size miss some point of the master by more than err (and those already marked in `also`). any: only whether one does */
+        _missing(chunk, mP, cell, err, also, any) {
             let nx = chunk.gxEnd - chunk.gxStart, nz = chunk.gzEnd - chunk.gzStart, stride = window.TERRAIN_SEGS + 1;
-            let n = this._cellsOf(chunk), fine = new Uint8Array(n * n);
+            let n = this._cellsOf(chunk, { cell: cell }), out = new Uint8Array(n * n);
             for (let j = 0; j < n; j++) {
                 let z0 = Math.round(j * nz / n), z1 = Math.round((j + 1) * nz / n);
                 for (let i = 0; i < n; i++) {
                     let x0 = Math.round(i * nx / n), x1 = Math.round((i + 1) * nx / n);
                     let r0 = (chunk.gzStart + z0) * stride + chunk.gxStart, r1 = (chunk.gzStart + z1) * stride + chunk.gxStart;
-                    let a = mP[(r0 + x0) * 3 + 2], b = mP[(r0 + x1) * 3 + 2], c = mP[(r1 + x0) * 3 + 2], d = mP[(r1 + x1) * 3 + 2], bend = false;
+                    let a = mP[(r0 + x0) * 3 + 2], b = mP[(r0 + x1) * 3 + 2], c = mP[(r1 + x0) * 3 + 2], d = mP[(r1 + x1) * 3 + 2], bend = !!(also && also[j * n + i]);
                     for (let z = z0; z <= z1 && !bend; z++) {
                         let v = (z - z0) / (z1 - z0), row = (chunk.gzStart + z) * stride + chunk.gxStart;
                         for (let x = x0; x <= x1; x++) {
                             let u = (x - x0) / (x1 - x0);
                             // the two triangles _groundCells draws: a c b, b c d
                             let h = u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
-                            if (!(Math.abs(mP[(row + x) * 3 + 2] - h) <= FLAT_ERR)) { bend = true; break; }
+                            if (!(Math.abs(mP[(row + x) * 3 + 2] - h) <= err)) { bend = true; break; }
                         }
                     }
-                    if (bend) fine[j * n + i] = 1;
+                    if (bend) { if (any) return true; out[j * n + i] = 1; }
                 }
             }
-            return fine;
+            return any ? false : out;
         }
 
         /** The ground has changed: the chunk gets the points it needs now (its heights and normals are written by the caller). grow: only
             adds points. True when the chunk has a new geometry */
         _fit(chunk, mP, grow) {
-            let was = chunk.fine, now = this._bends(chunk, mP), same = !was === !now;
-            if (was && now) {
-                if (grow) for (let i = 0; i < now.length; i++) now[i] |= was[i];
-                same = was.length === now.length;
-                for (let i = 0; same && i < now.length; i++) same = was[i] === now[i];
-            }
+            let was = chunk.fine, now = this._bends(chunk, mP), same = was.length === now.length;
+            if (grow && same) for (let i = 0; i < now.length; i++) now[i] |= was[i];
+            for (let i = 0; same && i < now.length; i++) same = was[i] === now[i];
             if (same) return false;
             chunk.fine = now;
             this._replaceGeo(chunk);
@@ -320,23 +306,7 @@
             if (wasInScene) this.scene.add(chunk.mesh);
         }
 
-        /** Rebuild a single chunk's geometry at its current LOD tier */
-        _rebuildChunkGeo(chunk) {
-            let segs = this._segsOf(chunk), fine = this._bends(chunk, this.masterGeo.attributes.position.array);
-            if (segs === chunk.lodSegs && !fine && !chunk.fine) return; // No change needed
-            chunk.lodSegs = segs;
-            chunk.fine = fine;
-            this._replaceGeo(chunk);
-
-            // Sync from master
-            this.masterGeo.computeVertexNormals();
-            let mP = this.masterGeo.attributes.position.array;
-            let mN = this.masterGeo.attributes.normal.array;
-            this._syncFull(chunk, mP, mN, window.TERRAIN_SEGS + 1);
-            chunk.dirty = false;
-        }
-
-        /** Create geometry + mesh for a chunk at its current lodSegs */
+        /** Create geometry + mesh for a chunk after its fine cells */
         _createChunkGeo(chunk) {
             let segs = window.TERRAIN_SEGS;
             let masterStride = segs + 1;
@@ -347,7 +317,7 @@
             let gxE = chunk.gxEnd, gzE = chunk.gzEnd;
             let masterSegsX = gxE - gxS, masterSegsZ = gzE - gzS;
             // which points of the master it has, its triangles, and its rim as pairs of neighbours (for the skirt)
-            let grid = chunk.fine ? this._groundCells(chunk, masterSegsX, masterSegsZ) : this._evenCells(chunk.lodSegs, masterSegsX, masterSegsZ);
+            let grid = this._groundCells(chunk, masterSegsX, masterSegsZ);
             let gridVertCount = grid.points.length / 2;
             let masterIndices = new Int32Array(gridVertCount);
             for (let i = 0; i < gridVertCount; i++) masterIndices[i] = (gzS + grid.points[i * 2 + 1]) * masterStride + gxS + grid.points[i * 2];
@@ -405,22 +375,11 @@
             chunk.skirtVertCount = skirt.vertCount;
         }
 
-        /** segs x segs squares of the same size. { points: [x, z, ...] in the chunk's own grid steps, indices, rim } */
-        _evenCells(segs, nx, nz) {
-            let W = segs + 1, points = [], indices = [], rim = [];
-            for (let z = 0; z <= segs; z++) for (let x = 0; x <= segs; x++) points.push(Math.round(x * nx / segs), Math.round(z * nz / segs));
-            for (let z = 0; z < segs; z++) for (let x = 0; x < segs; x++) {
-                let a = z * W + x, b = a + 1, c = a + W, d = c + 1;
-                indices.push(a, c, b, b, c, d);
-            }
-            for (let i = 0; i < segs; i++) rim.push(i, i + 1, segs * W + i + 1, segs * W + i, (i + 1) * W, i * W, i * W + segs, (i + 1) * W + segs);
-            return { points, indices, rim };
-        }
-
-        /** The chunk's cells after its ground: two triangles; all its points where it bends; and beside such a cell a fan from an inner
-            point to every point on the cell's edges, so no gap opens between them */
+        /** The chunk's cells after its ground: two triangles; a point every step where it bends; and beside such a cell a fan from an
+            inner point to every point on the cell's edges, so no gap opens between them.
+            { points: [x, z, ...] in the chunk's own grid steps, indices, rim (pairs of neighbours) } */
         _groundCells(chunk, nx, nz) {
-            let n = this._cellsOf(chunk), fine = chunk.fine, W = nx + 1, num = new Int32Array(W * (nz + 1)).fill(-1);
+            let s = this._level(chunk).step, n = this._cellsOf(chunk), fine = chunk.fine, W = nx + 1, num = new Int32Array(W * (nz + 1)).fill(-1);
             let points = [], indices = [], rim = [];
             let pt = function (x, z) { let k = z * W + x; if (num[k] < 0) { num[k] = points.length / 2; points.push(x, z); } return num[k]; };
             let at = function (i, j) { return i >= 0 && j >= 0 && i < n && j < n && fine[j * n + i] === 1; };
@@ -430,24 +389,24 @@
                     let x0 = Math.round(i * nx / n), x1 = Math.round((i + 1) * nx / n), full = at(i, j);
                     let up = full || at(i, j - 1), down = full || at(i, j + 1), left = full || at(i - 1, j), right = full || at(i + 1, j);
                     if (full) {
-                        for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
-                            let a = pt(x, z), b = pt(x + 1, z), c = pt(x, z + 1), d = pt(x + 1, z + 1);
+                        for (let z = z0; z < z1; z += s) for (let x = x0; x < x1; x += s) {
+                            let a = pt(x, z), b = pt(x + s, z), c = pt(x, z + s), d = pt(x + s, z + s);
                             indices.push(a, c, b, b, c, d);
                         }
                     } else if (up || down || left || right) {
                         // round the cell: down its left side, along the bottom, up the right side, back along the top
                         let ring = [];
-                        for (let z = z0; z < z1; z += left ? 1 : z1 - z0) ring.push(pt(x0, z));
-                        for (let x = x0; x < x1; x += down ? 1 : x1 - x0) ring.push(pt(x, z1));
-                        for (let z = z1; z > z0; z -= right ? 1 : z1 - z0) ring.push(pt(x1, z));
-                        for (let x = x1; x > x0; x -= up ? 1 : x1 - x0) ring.push(pt(x, z0));
-                        let mid = pt(x0 + 1, z0 + 1);
+                        for (let z = z0; z < z1; z += left ? s : z1 - z0) ring.push(pt(x0, z));
+                        for (let x = x0; x < x1; x += down ? s : x1 - x0) ring.push(pt(x, z1));
+                        for (let z = z1; z > z0; z -= right ? s : z1 - z0) ring.push(pt(x1, z));
+                        for (let x = x1; x > x0; x -= up ? s : x1 - x0) ring.push(pt(x, z0));
+                        let mid = pt(x0 + s, z0 + s);
                         for (let k = 0; k < ring.length; k++) indices.push(mid, ring[k], ring[(k + 1) % ring.length]);
                     } else {
                         let a = pt(x0, z0), b = pt(x1, z0), c = pt(x0, z1), d = pt(x1, z1);
                         indices.push(a, c, b, b, c, d);
                     }
-                    let sx = full ? 1 : x1 - x0, sz = full ? 1 : z1 - z0;
+                    let sx = full ? s : x1 - x0, sz = full ? s : z1 - z0;
                     if (j === 0) for (let x = x0; x < x1; x += sx) rim.push(pt(x, z0), pt(x + sx, z0));
                     if (j === n - 1) for (let x = x0; x < x1; x += sx) rim.push(pt(x + sx, z1), pt(x, z1));
                     if (i === 0) for (let z = z0; z < z1; z += sz) rim.push(pt(x0, z + sz), pt(x0, z));
@@ -491,6 +450,23 @@
                 }
             }
             return false;
+        }
+
+        /** Which cells of the nearest level have a green in them; null without a green; every one while the surfaces are not known */
+        _greenCells(c) {
+            if (!this._hasGreen(c.gxStart, c.gzStart, c.gxEnd, c.gzEnd)) return null;
+            const M = window.SurfaceMap, n = this._cellsOf(c, LEVELS[0]), out = new Uint8Array(n * n);
+            if (!M || !(window.terrainBiomeData || window.biomeDataCache)) return out.fill(1);
+            const k = 4096 / window.TERRAIN_SEGS, nx = c.gxEnd - c.gxStart, nz = c.gzEnd - c.gzStart;
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+                let x0 = (c.gxStart + Math.round(i * nx / n)) * k, x1 = (c.gxStart + Math.round((i + 1) * nx / n)) * k;
+                let z0 = (c.gzStart + Math.round(j * nz / n)) * k, z1 = (c.gzStart + Math.round((j + 1) * nz / n)) * k;
+                for (let b = 0; b < 6 && !out[j * n + i]; b++) for (let a = 0; a < 6; a++) {
+                    const t = M.typeAt(Math.min(4095, Math.floor(x0 + (x1 - x0) * a / 5)), Math.min(4095, Math.floor(z0 + (z1 - z0) * b / 5)));
+                    if (t === 'GREEN' || t === 'FOREGREEN') { out[j * n + i] = 1; break; }
+                }
+            }
+            return out;
         }
 
         // ─────────────────────────────────────────────────────────────
