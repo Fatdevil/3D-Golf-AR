@@ -22,13 +22,24 @@ function cacheable(res) {
 function isPage(req, url) { return req.mode === 'navigate' || /\.html$/i.test(url.pathname) || url.pathname === '/'; }
 function pageKey(url) { return url.origin + url.pathname; }
 
+// Writes to the store wait their turn, one file at a time: two versions that came together each took the other's copy away, and none was left
+const waiting = new Map();   // '/arcade-aim.js' -> the write that is under way
+function inTurn(path, write) {
+  const mine = (waiting.get(path) || Promise.resolve()).then(write), done = mine.catch(function () { /* the next one is still kept */ });
+  waiting.set(path, done);
+  done.then(function () { if (waiting.get(path) === done) waiting.delete(path); });
+  return mine;
+}
+
 // Keeps res as the one copy of its file. The new one is in place before the old ones go, so there is always one to start from offline
 function keep(cache, req, res) {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return cache.put(req, res);
   const key = isPage(req, url) ? pageKey(url) : req.url;
-  return cache.put(key, res).then(function () { return cache.keys(key, { ignoreSearch: true, ignoreVary: true }); }).then(function (all) {
-    return Promise.all(all.filter(function (k) { return k.url !== key; }).map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+  return inTurn(url.pathname, function () {
+    return cache.put(key, res).then(function () { return cache.keys(key, { ignoreSearch: true, ignoreVary: true }); }).then(function (all) {
+      return Promise.all(all.filter(function (k) { return k.url !== key; }).map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+    });
   });
 }
 
@@ -36,15 +47,16 @@ function keep(cache, req, res) {
 // all but the last kept version of a script, a model or a picture
 function sweep(cache) {
   return cache.keys().then(function (all) {
-    const last = new Map(), drop = [];
-    all.forEach(function (k) {
-      const url = new URL(k.url);
-      if (url.origin !== self.location.origin) return;
-      if (isPage(k, url)) { if (url.search) drop.push(k); return; }
-      if (last.has(url.pathname)) drop.push(last.get(url.pathname));
-      last.set(url.pathname, k);
-    });
-    return Promise.all(drop.map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+    const paths = new Set();
+    all.forEach(function (k) { const url = new URL(k.url); if (url.origin === self.location.origin) paths.add(url.pathname); });
+    return Promise.all(Array.from(paths).map(function (p) {
+      return inTurn(p, function () {
+        return cache.keys(self.location.origin + p, { ignoreSearch: true, ignoreVary: true }).then(function (kept) {
+          const old = kept.filter(function (k, i) { const url = new URL(k.url); return isPage(k, url) ? url.search : i < kept.length - 1; });
+          return Promise.all(old.map(function (k) { return cache.delete(k, { ignoreVary: true }); }));
+        });
+      });
+    }));
   });
 }
 
