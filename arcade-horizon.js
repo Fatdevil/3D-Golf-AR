@@ -68,7 +68,7 @@
         mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, fog: false });
         mat.name = 'map_horizon';
         mat.extensions = { derivatives: true };   // fwidth in the snow's edge (WebGL 1)
-        mat.userData.haze = { uHzColor: { value: new THREE.Color(0xc8d6e5) }, uHzNear: { value: 200 }, uHzFar: { value: 1800 } };
+        mat.userData.haze = { uHzColor: { value: new THREE.Color(0xc8d6e5) }, uHzNear: { value: 200 }, uHzFar: { value: 1800 }, uHzThick: { value: 0 } };
         mat.onBeforeCompile = function (shader) {
             Object.assign(shader.uniforms, mat.userData.haze);
             shader.vertexShader = 'attribute float hzRel;\nattribute vec2 hzTop;\nvarying float vHzRel;\nvarying vec2 vHzTop;\nvarying vec3 vHzWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
@@ -78,7 +78,7 @@
                 'float hzScene = smoothstep(uHzNear, uHzFar, hzD);',
                 'float hzLight = 0.32 + 0.5 * smoothstep(1500.0, 12000.0, hzD);',
                 'float hzUp = smoothstep(4.0, 70.0, abs(vHzRel));',
-                'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHzColor, mix(hzScene, min(hzScene, hzLight), hzUp));'
+                'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHzColor, mix(hzScene, min(hzScene, hzLight), hzUp * (1.0 - uHzThick)));'
             ].join('\n');
             // a made land's peaks (madeLook; zero elsewhere): the shaded sides and the snow with a painted edge, a little ragged, never the mesh's own
             const top = [
@@ -92,7 +92,7 @@
                 '  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.88, 0.91, 0.96), vec3(0.74, 0.81, 0.94), hs), smoothstep(0.5 - hv, 0.5 + hv, vHzTop.y + hn * 0.8));',
                 '}'
             ].join('\n');
-            shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nvarying float vHzRel;\nvarying vec2 vHzTop;\nvarying vec3 vHzWorld;\n' +
+            shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nuniform float uHzThick;\nvarying float vHzRel;\nvarying vec2 vHzTop;\nvarying vec3 vHzWorld;\n' +
                 shader.fragmentShader.replace('#include <color_fragment>', top).replace('#include <fog_fragment>', haze);
             if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
             root.toonUniforms(shader, null);
@@ -226,7 +226,7 @@
         mesh.raycast = function () {};   // not picked by the builder's tools
         mesh.onBeforeRender = function (renderer, sc) {
             const hz = mat.userData.haze, fog = sc && sc.fog;
-            if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; }
+            if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; const air = root.FogAir; if (air && air.x) { hz.uHzFar.value = Math.abs(fog.far); hz.uHzThick.value = air.y; } else hz.uHzThick.value = 0; }   // (negative in the main picture: arcade-painted-depth.js; a real map's hills have stood clear of the haze there)
         };
         scene.add(mesh);
         setPlane(cur.made ? 0 : square(cur));

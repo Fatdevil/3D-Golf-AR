@@ -10,6 +10,11 @@
  * far negative just for the main picture and end(scene) turns it back, so nothing else (the minimap, the water's mirror, the
  * code that reads scene.fog) ever sees the sign. It costs a few instructions a pixel and nothing else: no texture, no pass.
  *
+ * THE AIR OF A LAND MADE ROUND A NEW COURSE (2026-12): the ordinary fog hides everything past ~1 km (260 m in the morning mist), so over such
+ * a land (Links, a coast, a world: arcade-landcover.js) the same chunk thins it: `fogAir`, one uniform shared by every material, x 1 = such a
+ * land, y how thick the mist is (arcade-scene-engine.js), 1 = nothing thinned. It holds for all that is drawn there, the plate, its trees and
+ * the ground and sea outside alike. Never give one material a fog of its own: the plate stood white in a clear land.
+ *
  * Off on the moon (no air), without the painted air (paintedAirOn), and when mist is thick (the mist is its own air).
  * AutoQuality follows the tier’s detail flag (arcade-auto-quality.js, apply). ?depth=1 / ?depth=0 forces it on or off (tests).
  */
@@ -21,9 +26,18 @@
     var flipped = false;
     var forced = null;
 
+    var AIR = root.FogAir = { x: 0, y: 0, z: 0, w: 0 };   // a plain object: UniformsUtils copies the reference, so every material reads this one
+    var THIN = [
+        '\t\tif ( fogAir.x > 0.5 ) {',
+        '\t\t\t// a land made round the course: the far hills and the sea are seen through the air',
+        '\t\t\tfloat thin = mix( fogFactor, min( fogFactor, 0.32 + 0.5 * smoothstep( 1500.0, 12000.0, fogDepth ) ), 0.76 );',
+        '\t\t\tfogFactor = mix( thin, fogFactor, fogAir.y );',
+        '\t\t}'
+    ].join('\n');
     var PAINT = [
         '\t\tfloat fogFarA = abs( fogFar );',
         '\t\tfloat fogFactor = smoothstep( fogNear, fogFarA, fogDepth );',
+        THIN,
         '\t\tif ( fogFar < 0.0 ) {',
         '\t\t\t// the painted depth: from 60 m the colour softens, cools toward the air and its shadows lift',
         '\t\t\tfloat dp = 0.75 * smoothstep( 60.0, max( 200.0, fogFarA * 0.7 ), fogDepth );',
@@ -41,6 +55,8 @@
         var src = THREE.ShaderChunk.fog_fragment;
         var line = 'float fogFactor = smoothstep( fogNear, fogFar, fogDepth );';
         if (src.indexOf(line) < 0) return false;
+        THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace('uniform vec3 fogColor;', 'uniform vec3 fogColor;\n\tuniform vec4 fogAir;');
+        [THREE.UniformsLib && THREE.UniformsLib.fog].concat(Object.keys(THREE.ShaderLib || {}).map(function (k) { return THREE.ShaderLib[k].uniforms; })).forEach(function (u) { if (u && u.fogColor) u.fogAir = { value: AIR }; });
         THREE.ShaderChunk.fog_fragment = src.replace('\t\t' + line, PAINT).replace(line, PAINT);
         return true;
     }

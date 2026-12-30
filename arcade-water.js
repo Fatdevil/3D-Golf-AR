@@ -88,7 +88,7 @@
     // THE SEA ON AND ROUND THE PLATE of a land made here (arcade-surround-land.js) is one sea, drawn by two materials: this one and the
     // surroundings' (arcade.html surroundMat). What both must do alike: the air over it (thinner than over the plate alone), and where the
     // painted strokes fade out, finer than the picture
-    window.SEA_GLSL = '#define MADE_AIR(f, d) mix(f, min(f, 0.32 + 0.5 * smoothstep(1500.0, 12000.0, d)), 0.76)\n#define SEA_STROKE(p) (1.0 - smoothstep(0.7, 1.6, length(fwidth(p))))\n';
+    window.SEA_GLSL = '#ifdef USE_FOG\n#define SEA_MIST(c) c = mix(c, fogColor, fogFactor * fogAir.x * fogAir.y);\n#else\n#define SEA_MIST(c)\n#endif\n#define SEA_STROKE(p) (1.0 - smoothstep(0.7, 1.6, length(fwidth(p))))\n';
     window.waterMat.onBeforeCompile = (shader) => {
         shader.uniforms.uLandRect = window.surroundMat ? window.surroundMat.userData.landRect : { value: new THREE.Vector4(0, 0, 1, 0) };   // w 2: a land made here
         shader.uniforms.uWaterQuality = window.waterShaderUniforms.uWaterQuality;
@@ -157,13 +157,6 @@
                 return vec2(d1, d2);
             }
         ` + shader.fragmentShader;
-
-        shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
-            #ifdef USE_FOG
-             float wFog = smoothstep(fogNear, fogFar, fogDepth);
-             if (uLandRect.w > 1.5) wFog = MADE_AIR(wFog, fogDepth);
-             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, wFog);
-            #endif`);
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <dithering_fragment>`,
             `
@@ -361,6 +354,7 @@
                 ice = mix(ice, min(ice * 1.2 + vec3(0.12), vec3(1.0)), rim * 0.8);
                 gl_FragColor.rgb = ice;
             }
+            SEA_MIST(gl_FragColor.rgb)   // the mist lies over the painted water too (the sea stood clear blue in thick fog)
             `
         );
     };

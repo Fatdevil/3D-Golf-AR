@@ -84,11 +84,12 @@
         }
         return deep >= rough;
     }
+    function air(made) { if (root.FogAir) root.FogAir.x = made ? 1 : 0; }   // a made land is seen through thinner air (arcade-painted-depth.js)
     // the textures from the grid: colour (alpha: the map has something there) and kind (r: sea, g: grass, b: gardens)
     function paint(skipGround) {
         const THREE = root.THREE, mat = root.surroundMat;
         if (!THREE || !mat || !mat.userData.landRect) return false;
-        if (!cur || !cls) { mat.userData.landRect.value.w = 0; return true; }
+        if (!cur || !cls) { mat.userData.landRect.value.w = 0; air(false); return true; }
         const n = cur.n, col = new Uint8Array(n * n * 4), flag = new Uint8Array(n * n * 4);
         const snow = snowNow = !!cur.made && snowy();   // the grass of a made land is snow when the plate is
         const pal = NAMES.map(function (nm, i) {
@@ -117,6 +118,7 @@
         mat.userData.landTex.value = colorTex;
         mat.userData.landFlag.value = flagTex;
         mat.userData.landRect.value.set(-cur.extent / 2, -cur.extent / 2, cur.extent, cur.made ? 2 : 1);
+        air(cur.made);
         // the ground beyond lies under the plate's water where the map has sea round it (as a sea side does: arcade.html applySurroundColors)
         if (root.surroundPlane && hasSea() && !cur.made) root.surroundPlane.position.y = -0.6;
         if (root.SurroundGround && !skipGround) root.SurroundGround.refresh();   // its sea and land follow the kinds

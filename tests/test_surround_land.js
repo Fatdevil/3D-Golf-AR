@@ -76,7 +76,7 @@ const cl = S.land({ kind: 'coast', seed: 1, half: H, sides: SEA, edge: coastal }
 check('under plattan följer marken dess kant: hav längs en våt kant, land längs en torr (annars stack ett streck av gräs upp i havet)', [-250, 0, 250].every(function (z) { return cl.shore(H - 4, z) <= 0; }) && cl.shore(200, -H + 4) <= 0 && cl.shore(-100, -H + 4) > 0 && cl.shore(-H + 4, 0) > 0);
 (function () {   // one sea, drawn by two materials: light, air and strokes from the same lines, no tone of its own to make up for the rest
   const h = read('arcade.html'), w = read('arcade-water.js');
-  check('havet på plattan och utanför ritas lika: samma luft och samma streck', /window\.SEA_GLSL = /.test(w) && [h, w].every(function (t) { return /= MADE_AIR\(/.test(t) && /SEA_STROKE\(v\w+\.xz\)/.test(t); }) && /window\.TOON_PARS_GLSL \+ window\.SEA_GLSL \+ `/.test(h));
+  check('havet på plattan och utanför ritas lika: samma luft och samma streck', /window\.SEA_GLSL = /.test(w) && [h, w].every(function (t) { return /SEA_MIST\((sea|gl_FragColor\.rgb)\)/.test(t) && /SEA_STROKE\(v\w+\.xz\)/.test(t); }) && /window\.TOON_PARS_GLSL \+ window\.SEA_GLSL \+ `/.test(h));
   check('havet utanför har plattans jämna ljus och djup, utan molnskugga', /mix\(gl_FragColor\.rgb, outgoingLight, sMadeSea\)/.test(h) && /vec3\(0\.52, 0\.6, 0\.7\), sMadeSea\)/.test(h) && /cloudShade\(vSurroundWorldPos\.xz\) \* \(1\.0 - sMadeSea\)/.test(h) && !/0\.967, 0\.97/.test(h));
 })();
 check('vattnet utanför ligger i nivå med plattans eget', cl.drop === 0.3 && cl.shore(H + 5, 0) < 0 && Math.abs(cl.seaY + 0.6) < 1e-9);
