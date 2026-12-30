@@ -15,7 +15,7 @@
     <meta name="description" content="Select your world and choose from a rich catalog of terrain layouts to start building.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="i18n.js?v=125"></script>
+    <script src="i18n.js?v=126"></script>
     <script src="surround-presets.js?v=2"></script>
     <script src="arcade-worlds.js?v=2"></script>
     <style>
@@ -813,6 +813,7 @@
         <div class="season-row" id="season-gallery">
             <!-- Rendered dynamically by JavaScript based on active world -->
         </div>
+        <div class="cw-locked" id="season-locked" style="display:none;"></div>
         <div class="moon-vacuum-banner" id="moon-vacuum-banner" style="display:none;">
             <div class="vacuum-icon">🌑</div>
             <div class="vacuum-content">
@@ -997,6 +998,15 @@
     const WORLD_BEFORE = new URLSearchParams(window.location.search).get('world');
     // 0: none, or it lies in another world (a desert plate picked after a grass one starts from its own suggestions)
     function plateBefore() { return IN_COLLECTION && (!WORLD_BEFORE || WORLD_BEFORE === activeWorld) ? IN_COLLECTION.slot : 0; }
+    // the season comes from the plate before it too (it was asked for here and then overridden): nothing to pick, and no mood that is a season
+    function syncSeasonLock() {
+        const p = activeWorld === 'moon' ? 0 : plateBefore(), box = document.getElementById('season-locked');
+        box.style.display = p ? '' : 'none';
+        if (p) { box.textContent = '🔗 ' + window.t('nc_season_same').replace('{p}', p); activeSeason = SEASONS[activeWorld][0].id; seasonPicked = false; }
+        document.getElementById('season-gallery').style.display = p || activeWorld === 'moon' ? 'none' : 'grid';
+        document.getElementById('season-header-sub').style.display = p ? 'none' : '';
+        document.querySelector('.mood-card[data-mood="winter"]').style.display = IN_COLLECTION && IN_COLLECTION.slot && (!WORLD_BEFORE || WORLD_BEFORE === 'grass') ? 'none' : '';
+    }
     // A plate of a ready-made world (arcade-worlds.js) is picked: { world, plate }, else null. It brings its surroundings
     function inWorld() { return window.CourseWorlds.parse(activeVariant); }
     // the plate before lies in a ready-made world: its surroundings belong to its place there and do not come along to a plate outside it
@@ -1246,6 +1256,7 @@
         if (sEl && sCard) sEl.textContent = sCard.icon + ' ' + (lang === 'sv' ? sCard.sv : sCard.en);
         renderSurrounds();
         renderGrass();
+        syncSeasonLock();
         const worldNames = {
             grass: lang === 'sv' ? 'Gräsmark' : 'Grassland',
             desert: lang === 'sv' ? 'Öken' : 'Desert',
@@ -1277,7 +1288,8 @@
             } else {
                 const seasons = SEASONS[activeWorld] || [];
                 const currentSeasonObj = seasons.find(s => s.id === activeSeason) || seasons[0];
-                if (currentSeasonObj) {
+                if (plateBefore()) seasonEl.textContent = '🔗 ' + window.t('nc_season_tag').replace('{p}', plateBefore());
+                else if (currentSeasonObj) {
                     const sName = (lang === 'sv' && currentSeasonObj.name_sv) ? currentSeasonObj.name_sv : currentSeasonObj.name_en;
                     seasonEl.textContent = `${currentSeasonObj.icon} ${sName}`;
                     seasonEl.style.background = 'rgba(245, 158, 11, 0.15)';

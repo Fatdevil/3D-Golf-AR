@@ -477,7 +477,7 @@ Kullens höjder räknas av en ren funktion, `window.mtnHillField(points, height,
       - Den automatiska lokala sparningen nollställer `hasUnsavedChanges` men inte den här flaggan.
     - Raden döljs i spel- och testläge.
   - **En ny platta ärver omgivningen** (`inheritFrom`, `inheritFromPlate`). Från plats 2 hämtar Bygg ny och → Bygg platta föregående platta (`GET /api/courses/:code`) när buildern har laddat klart (`window._levelLoadedAt`). Vad som tas över:
-    - Biomet (årstiden), men bara om den valda världen är densamma. En ökenplatta som valts med flit efter en gräsplatta förblir öken.
+    - Biomet (årstiden), men bara om den valda världen är densamma. Då visar Skapa ny bana ingen årstid att välja (`syncSeasonLock`: "Samma årstid som platta N") och stämningen Vinter är dold: valet skrevs förut över utan ett ord. En ökenplatta som valts med flit efter en gräsplatta förblir öken.
     - Horisontens markfärger och 2D-trädbältet (`surroundConfig`, `surroundVeg` på hålen), med samma bakgrundsberg på samma platser (`Backdrop.takeOverRanges`), men inte om en stämning eller en omgivning valdes på sidan Skapa ny bana.
     - Marken: en mallplattas startmark (`window._plateStart`) blir den mark föregående platta mest består av (`SurfaceMap.mostOf`, `Ground.become`), till exempel fescue på Links. Det mallen målat ovanpå ligger kvar. En platta från Admin behåller sin egen mark, och har spelaren redan ändrat något rörs marken inte. Är hålkartan öppen ritas den om (`HoleBlueprint.groundChanged`).
     - Vädret.

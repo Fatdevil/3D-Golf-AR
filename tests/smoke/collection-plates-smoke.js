@@ -109,6 +109,13 @@ const parts = {
     await at('?collection=COL&slot=1&world=grass');
     const a = await now(), ua = await go();
     check('page: plate 2 starts as "Same as plate 1", and the builder is left to take it over', a.surround === 'same' && a.grass === 'same' && /1/.test(a.text) && a.sum.indexOf(a.text) >= 0 && !ua.has('surround') && !ua.has('grass') && ua.get('slot') === '1', { a: a, u: ua.toString() });
+    const season = function () { return page.evaluate(function () { const vis = function (e) { return !!e && e.offsetParent !== null; }, q = function (s) { return document.querySelector(s); };
+      return { pick: vis(q('#season-gallery')), note: vis(q('#season-locked')) ? q('#season-locked').textContent : '', winter: vis(q('[data-mood="winter"]')), tag: q('#summary-season-tag').textContent }; }); };
+    const sa = await season();
+    check('page: plate 2 has no season to pick: it is plate 1\'s, and the page says so', !sa.pick && !sa.winter && /1/.test(sa.note) && /1/.test(sa.tag) && !ua.has('seasonPick'), sa);
+    await page.evaluate(function () { selectWorld('desert', null); });
+    const sd = await season(), ud = await go(); await page.evaluate(function () { selectWorld('grass', null); });
+    check('page: ... but in another world than plate 1 it is picked as before', sd.pick && !sd.note && ud.get('biome') === 'DESERT' && !(await season()).pick, sd);
     await page.click('[data-surround="links"]');
     const b = await now(), ub = await go();
     check('page: another one picked is sent', b.surround === 'links' && ub.get('surround') === 'links', { b: b, u: ub.toString() });
