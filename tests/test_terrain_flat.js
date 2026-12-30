@@ -123,6 +123,15 @@ check('a phone and a computer draw the same ground up close', plates[0][1].getSt
   check('a cliff far off keeps its shape', at(T, 2, 0).lodTier === 2 && w <= 0.81, w.toFixed(2) + ' m');
 }
 {
+  // ground folded across its cells (ridges and gullies on the slant, 20 and more degrees) beside rough patches: a cell beside a denser one keeps
+  // its fold, near and far
+  const T = plate(function (x, z) { const k = Math.floor((x + z) / 15), f = (x + z) / 15 - k, r = (k % 2 ? 1 - f : f) * 5; return r + (Math.floor(x / 45) % 2 && Math.floor(z / 45) % 2 && (x * 7 + z * 3) % 5 === 0 ? 0.5 : 0); }, 350);
+  const worst = function () { return Math.max.apply(null, T.chunks.map(function (c) { return off(T, c); })); };
+  const near = worst(); for (let i = 0; i < 160; i++) T.updateDistanceLOD({ position: { x: 290, z: 290 } });
+  const bad = T.chunks.map(whole).filter(function (o) { return o.gaps || o.down || o.skirt || Math.abs(o.area - 5625) > 0.5; });
+  check('folded ground beside dense ground keeps its fold, near and far', near <= 0.0401 && worst() <= 0.81 && !bad.length, near.toFixed(2) + ' m near, ' + worst().toFixed(2) + ' m far');
+}
+{
   // a plate of another size (a chunk of 50 is not a whole number of three metres)
   win.TERRAIN_SEGS = 400; win.greens = [];
   const geo = new THREE.PlaneGeometry(400, 400, 400, 400), a = geo.attributes.position.array;

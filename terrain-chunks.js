@@ -394,14 +394,23 @@
                             indices.push(a, c, b, b, c, d);
                         }
                     } else if (up || down || left || right) {
-                        // round the cell: down its left side, along the bottom, up the right side, back along the top
-                        let ring = [];
-                        for (let z = z0; z < z1; z += left ? s : z1 - z0) ring.push(pt(x0, z));
-                        for (let x = x0; x < x1; x += down ? s : x1 - x0) ring.push(pt(x, z1));
-                        for (let z = z1; z > z0; z -= right ? s : z1 - z0) ring.push(pt(x1, z));
-                        for (let x = x1; x > x0; x -= up ? s : x1 - x0) ring.push(pt(x, z0));
-                        let mid = pt(x0 + s, z0 + s);
-                        for (let k = 0; k < ring.length; k++) indices.push(mid, ring[k], ring[(k + 1) % ring.length]);
+                        // each of its two triangles (a c b, b c d) by itself, a fan where its edges have points, so the ground keeps the
+                        // fold _missing reckoned with (one fan over the whole cell cut across it: up to a metre wrong far off)
+                        let edge = function (ax, az, bx, bz, many) {   // the points from one corner to before the next
+                            let out = [], n = many ? Math.max(Math.abs(bx - ax), Math.abs(bz - az)) / s : 1;
+                            for (let k = 0; k < n; k++) out.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+                            return out;
+                        };
+                        let half = function (ring, mx, mz) {
+                            if (ring.length === 3) { indices.push(pt(ring[0][0], ring[0][1]), pt(ring[1][0], ring[1][1]), pt(ring[2][0], ring[2][1])); return; }
+                            for (let k = 0; k < ring.length; k++) {
+                                let p = ring[k], q = ring[(k + 1) % ring.length];
+                                if ((p[0] - mx) * (q[1] - mz) === (q[0] - mx) * (p[1] - mz)) continue;   // the inner point lies on the fold itself (a cell of 2 x 2)
+                                indices.push(pt(mx, mz), pt(p[0], p[1]), pt(q[0], q[1]));
+                            }
+                        };
+                        half(edge(x0, z0, x0, z1, left).concat([[x0, z1]], edge(x1, z0, x0, z0, up)), x0 + s, z0 + s);
+                        half(edge(x0, z1, x1, z1, down).concat(edge(x1, z1, x1, z0, right), [[x1, z0]]), x1 - s, z1 - s);
                     } else {
                         let a = pt(x0, z0), b = pt(x1, z0), c = pt(x0, z1), d = pt(x1, z1);
                         indices.push(a, c, b, b, c, d);
