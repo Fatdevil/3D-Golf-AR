@@ -514,7 +514,7 @@
         return { api: api, grid: paint(sd, proj, sur.bounds, core), buildings: buildings(sd, proj, core), landmarks: landmarks([sd, data], proj, core) };
     }
 
-    const api = { forCourse: forCourse, applyFix: applyFix, landmarks: landmarks, buildings: buildings, buildingShape: buildingShape, packBuildings: packBuildings, unpackBuildings: unpackBuildings, rgb565: rgb565, BU: BU, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, makeGrid: makeGrid };
+    const api = { forCourse: forCourse, applyFix: applyFix, landmarks: landmarks, buildings: buildings, buildingShape: buildingShape, packBuildings: packBuildings, unpackBuildings: unpackBuildings, rgb565: rgb565, BU: BU, C: C, NAMES: NAMES, SURROUND_M: SURROUND_M, EXTENT: EXTENT, STEP: STEP, areaClass: areaClass, reduce: reduce, paint: paint, at: at, plateCover: plateCover, sides: sides, rle: rle, unrle: unrle, fillPoly: fillPoly, stampLine: stampLine, makeGrid: makeGrid };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.OsmLandCover = api;
 })(typeof window !== 'undefined' ? window : globalThis);
