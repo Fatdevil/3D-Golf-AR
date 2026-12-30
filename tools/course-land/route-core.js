@@ -20,9 +20,16 @@
     };
 
     function rng32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-    const hyp = Math.hypot;
+    const hyp = function (a, b) { return Math.sqrt(a * a + b * b); };   // Math.hypot is many times slower
     function lineLen(p) { let s = 0; for (let i = 2; i < p.length; i += 2) s += hyp(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; }
 
+    // the ends of a hole moved, its bends carried along (turned and stretched with them)
+    function ends(p, ax, ay, bx, by) {
+        const e = p.length, ox = p[0], oy = p[1], dx = p[e - 2] - ox, dy = p[e - 1] - oy, q = dx * dx + dy * dy || 1, ex = bx - ax, ey = by - ay;
+        const c = (ex * dx + ey * dy) / q, s = (ey * dx - ex * dy) / q, out = [ax, ay];
+        for (let i = 2; i < e - 2; i += 2) { const u = p[i] - ox, v = p[i + 1] - oy; out.push(ax + u * c - v * s, ay + u * s + v * c); }
+        out.push(bx, by); return out;
+    }
     // nine pars that make a good half: never two par 3 after each other, the first hole no par 3
     function nine(rng, threes, fives) {
         for (let t = 0; t < 400; t++) {
@@ -43,8 +50,8 @@
         const style = STYLES[styleName], rng = rng32(seed), S = land.step, W = land.w, H = land.h, x0 = land.x0, y0 = land.y0;
         const gauss = function () { return Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(6.2832 * rng()); };
         const at = function (g, x, y, out) { const c = Math.floor((x - x0) / S), r = Math.floor((y - y0) / S); return c < 0 || r < 0 || c >= W || r >= H ? out : g[r * W + c]; };
-        const cells = []; for (let k = 0; k < land.inside.length; k++) if (land.inside[k] && land.dEdge[k] > 25 && !land.water[k] && land.dBuilding[k] > 30) cells.push(k);
-        const anywhere = function () { const k = cells[Math.floor(rng() * cells.length)]; return [x0 + (k % W + 0.5) * S, y0 + (Math.floor(k / W) + 0.5) * S]; };
+        const cells = [], ground = function () { if (cells.length) return cells; for (let k = 0; k < land.inside.length; k++) if (land.inside[k] && land.dEdge[k] > 25 && !land.water[k] && land.dBuilding[k] > 30) cells.push(k); return cells; };
+        const anywhere = function () { ground(); const k = cells[Math.floor(rng() * cells.length)]; return [x0 + (k % W + 0.5) * S, y0 + (Math.floor(k / W) + 0.5) * S]; };
         // the length the land holds: a hundred metres of golf need about a hectare with what lies round it
         const TOTAL = Math.max(4600, Math.min(6500, land.size.usable * 108 * style.length));
         const P = pars(rng, style.par), N = 18, holes = [];
@@ -136,26 +143,29 @@
         const starts = function (i) { return i === 0 || i === 9; };
         // a walk: over other holes, outside the boundary, through water
         const crosses = function (ax, ay, bx, by, cx, cy, dx, dy) { const o = function (px, py, qx, qy, rx, ry) { return (qx - px) * (ry - py) - (qy - py) * (rx - px) > 0; }; return o(ax, ay, bx, by, cx, cy) !== o(ax, ay, bx, by, dx, dy) && o(cx, cy, dx, dy, ax, ay) !== o(cx, cy, dx, dy, bx, by); };
-        function path(ax, ay, bx, by, i, j, f) {
+        function path(ax, ay, bx, by, i, j, f, u) {
             for (let k = 0; k < N; k++) {
                 const h = holes[k]; if (k === i || k === j || h.bx0 > Math.max(ax, bx) || h.bx1 < Math.min(ax, bx) || h.by0 > Math.max(ay, by) || h.by1 < Math.min(ay, by)) continue;
                 const p = h.p; for (let q = 2; q < p.length; q += 2) if (crosses(ax, ay, bx, by, p[q - 2], p[q - 1], p[q], p[q + 1])) { f.over++; break; }
             }
-            for (let t = 0.1; t < 0.95; t += 0.1) { const c = land.index(ax + (bx - ax) * t, ay + (by - ay) * t); if (c < 0 || land.dEdge[c] < 5) f.out += 0.1; else if (land.pond[c]) f.wet += 0.1; }
+            // the ground under it, kept while its ends stay
+            let g = under[u]; if (!g || g[0] !== ax || g[1] !== ay || g[2] !== bx || g[3] !== by) { g = under[u] = [ax, ay, bx, by, 0, 0]; for (let t = 0.1; t < 0.95; t += 0.1) { const c = land.index(ax + (bx - ax) * t, ay + (by - ay) * t); if (c < 0 || land.dEdge[c] < 5) g[4] += 0.1; else if (land.pond[c]) g[5] += 0.1; } }
+            f.out += g[4]; f.wet += g[5];
         }
+        const under = [];
         // the walks and the clubhouse, the turning of the holes, the total length
         function links(o) {
             let bad = 0, want = 0, walk = 0, total = 0; const w = o && (o.walks = []), f = { over: 0, out: 0, wet: 0 };
             const far = function (d, wish, max) { want += d > wish ? (d - wish) / 40 : 0; return d > max ? (d - max) / 30 : 0; };
             for (let i = 0; i < N; i++) {
                 const h = holes[i], p = h.p, e = p.length; total += h.L;
-                if (starts(i)) { const d = hyp(p[0] - club.x, p[1] - club.y); bad += far(d, CLUB, CLUB_MAX) + short(d, 35); if (w) w.push(d); walk += d; path(club.x, club.y, p[0], p[1], i, -1, f); }
+                if (starts(i)) { const d = hyp(p[0] - club.x, p[1] - club.y); bad += far(d, CLUB, CLUB_MAX) + short(d, 35); if (w) w.push(d); walk += d; path(club.x, club.y, p[0], p[1], i, -1, f, i); }
                 else {
-                    const q = holes[i - 1].p, d = hyp(p[0] - q[q.length - 2], p[1] - q[q.length - 1]); bad += far(d, WALK * 0.75, WALK_MAX); if (w) w.push(d); walk += d; path(q[q.length - 2], q[q.length - 1], p[0], p[1], i, i - 1, f); want += Math.max(0, land.heightAt(p[0], p[1]) - land.heightAt(q[q.length - 2], q[q.length - 1]) - 7) / 5;   // no long pull uphill between them
+                    const q = holes[i - 1].p, d = hyp(p[0] - q[q.length - 2], p[1] - q[q.length - 1]); bad += far(d, WALK * 0.75, WALK_MAX); if (w) w.push(d); walk += d; path(q[q.length - 2], q[q.length - 1], p[0], p[1], i, i - 1, f, i); want += Math.max(0, land.heightAt(p[0], p[1]) - land.heightAt(q[q.length - 2], q[q.length - 1]) - 7) / 5;   // no long pull uphill between them
                     let turn = Math.abs(h.dir - holes[i - 1].dir); if (turn > Math.PI) turn = 2 * Math.PI - turn;
                     if (turn < 0.5) want += (0.5 - turn) * 1.2;
                 }
-                if (i === 8 || i === 17) { const d = hyp(p[e - 2] - club.x, p[e - 1] - club.y); bad += far(d, CLUB, CLUB_MAX) + short(d, 45); walk += d; path(p[e - 2], p[e - 1], club.x, club.y, i, -1, f); }
+                if (i === 8 || i === 17) { const d = hyp(p[e - 2] - club.x, p[e - 1] - club.y); bad += far(d, CLUB, CLUB_MAX) + short(d, 45); walk += d; path(p[e - 2], p[e - 1], club.x, club.y, i, -1, f, 18 + i); }
             }
             want += f.over * 0.8 + f.wet * 1.5; bad += f.out * 4;
             const c = land.index(club.x, club.y);
@@ -192,27 +202,33 @@
             if (par === 4) { const t = Math.max(0.52, Math.min(0.7, 215 / d)); return [ax, ay, ax + dx * t + nx * k1, ay + dy * t + ny * k1, bx, by]; }
             return [ax, ay, ax + dx * 0.44 + nx * k1, ay + dy * 0.44 + ny * k1, ax + dx * 0.76 + nx * k2, ay + dy * 0.76 + ny * k2, bx, by];
         }
-        function start() {
+        // from: the course to go on from, its locked holes (and clubhouse) where they are; the others laid anew, with the pars they had
+        function start(from, locked, lockClub) {
             // the clubhouse: near a road, dry
-            let best = 1e9;
-            for (let t = 0; t < 40; t++) { const q = anywhere(), k = land.index(q[0], q[1]), v = land.dDrive[k] / 60 + short(land.dPond[k], 30) * 3 + rng() * 2.5; if (v < best) { best = v; club.x = q[0]; club.y = q[1]; } }
+            let best = 1e9; const held = function (i) { return locked && locked[i]; };
+            if (from) from.holes.forEach(function (h, i) { P[i] = h.par; if (held(i)) holes[i] = { par: h.par, p: h.pts.slice(), s: [] }; });
+            if (lockClub) { club.x = from.club.x; club.y = from.club.y; }
+            else if (locked && locked.some(Boolean) && rng() < 0.7) { club.x = from.club.x + gauss() * 40; club.y = from.club.y + gauss() * 40; }
+            else for (let t = 0; t < 40; t++) { const q = anywhere(), k = land.index(q[0], q[1]), v = land.dDrive[k] / 60 + short(land.dPond[k], 30) * 3 + rng() * 2.5; if (v < best) { best = v; club.x = q[0]; club.y = q[1]; } }
             let x = club.x, y = club.y;
             for (let i = 0; i < N; i++) {
                 if (starts(i)) { x = club.x; y = club.y; }
+                if (held(i)) { const q = holes[i].p; x = q[q.length - 2]; y = q[q.length - 1]; continue; }
                 const par = P[i], L = lenOf[par]; let b = null, bv = 1e9;
-                const back = 9 - (i % 9);
+                // where it has to come to: the next locked hole's tee, or home
+                let back = 9 - (i % 9), hx = club.x, hy = club.y; for (let j = i + 1; j % 9 !== 0; j++) if (held(j)) { back = j - i; hx = holes[j].p[0]; hy = holes[j].p[1]; break; }
                 for (let t = 0; t < 24; t++) {
                     const a = rng() * 6.2832, gx = x + Math.cos(a) * L, gy = y + Math.sin(a) * L, k = land.index(gx, gy);
                     if (k < 0) continue;
                     let v = short(land.dEdge[k], 30) * 6 + rng();
                     // home again in time
-                    v += Math.max(0, hyp(gx - club.x, gy - club.y) - 90 - (back - 1) * 230) / 60;
-                    for (let j = 0; j < i; j++) { const q = holes[j].p; for (let e = 0; e < q.length; e += 2) { const d = hyp(q[e] - gx, q[e + 1] - gy); if (d < 130) v += (130 - d) / 90; } }
+                    v += Math.max(0, hyp(gx - hx, gy - hy) - 90 - (back - 1) * 230) / 60;
+                    for (let j = 0; j < N; j++) { if (j === i || !holes[j] || j > i && !held(j)) continue; const q = holes[j].p; for (let e = 0; e < q.length; e += 2) { const d = hyp(q[e] - gx, q[e + 1] - gy); if (d < 130) v += (130 - d) / 90; } }
                     if (v < bv) { bv = v; b = [gx, gy]; }
                 }
                 if (!b) b = anywhere();
                 const h = { par: par, p: lay(par, x, y, b[0], b[1], gauss() * 25, gauss() * 25), s: [] };
-                holes.push(h);
+                holes[i] = h;
                 x = b[0] + gauss() * 30; y = b[1] + gauss() * 30;
             }
             for (let i = 0; i < N; i++) { alone(holes[i]); box(holes[i]); }
@@ -220,27 +236,27 @@
         }
 
         // ---------- the steps ----------
-        // the ends of a hole moved, its bends carried along (turned and stretched with them)
-        function ends(p, ax, ay, bx, by) {
-            const e = p.length, ox = p[0], oy = p[1], dx = p[e - 2] - ox, dy = p[e - 1] - oy, q = dx * dx + dy * dy || 1, ex = bx - ax, ey = by - ay;
-            const c = (ex * dx + ey * dy) / q, s = (ey * dx - ex * dy) / q, out = [ax, ay];
-            for (let i = 2; i < e - 2; i += 2) { const u = p[i] - ox, v = p[i + 1] - oy; out.push(ax + u * c - v * s, ay + u * s + v * c); }
-            out.push(bx, by); return out;
-        }
         const keep = function (i) { const h = holes[i]; return { h: Object.assign({}, h, { s: h.s.slice() }), i: i }; };
-        function run(steps) {
-            start();
+        // o (all optional): { from, locked: [18], lockClub, heat } go on from a course: with heat 0 the free holes are laid anew, with heat
+        // (0-1) they stay where they are and are only moved about (0.5: a good deal, 0.8: a little). Locked holes are never touched
+        function run(steps, o) {
+            o = o || {}; const locked = o.locked || [], heat = o.heat || 0, free = []; for (let i = 0; i < N; i++) if (!locked[i]) free.push(i);
+            if (o.from && (heat || !free.length)) restore({ club: o.from.club, holes: o.from.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); else start(o.from, o.locked, o.lockClub);
+            if (!free.length) return result();
+            // pars after each other that make no good order: none by the planner's own hand, what the locked holes bring is let be
+            const order = function () { let n = (holes[0].par === 3) + (holes[17].par === 3) + (holes[9].par === 3); for (let k = 1; k < N; k++) if (holes[k].par !== 4 && holes[k].par === holes[k - 1].par) n++; return n; };
+            let odd = order();
             let e = energy(), cur = e.bad * hard + e.want;
             let bestE = Infinity, best = null;
             for (let n = 0; n < steps; n++) {
-                const f = n / steps, T = 1.6 * Math.pow(0.012, f), sig = 6 + 75 * Math.pow(1 - f, 1.6);
+                const f = heat + (1 - heat) * n / steps, T = 1.6 * Math.pow(0.012, f), sig = 6 + 75 * Math.pow(1 - f, 1.6);
                 if (n % 500 === 0) { hard = 1 + (HARD - 1) * f; e = energy(); cur = e.bad * hard + e.want; }
-                const changed = [], old = [], oc = { x: club.x, y: club.y }, op = [];
-                const put = function (i, p, par) { if (changed.indexOf(i) < 0) { changed.push(i); old.push(keep(i)); } holes[i].p = p; if (par) holes[i].par = par; };
-                const i = Math.floor(rng() * N), h = holes[i], p = h.p, z = p.length, u = rng();
+                let barred = false; const changed = [], old = [], oc = { x: club.x, y: club.y }, op = [];
+                const put = function (i, p, par) { if (locked[i]) { barred = true; return; } if (changed.indexOf(i) < 0) { changed.push(i); old.push(keep(i)); } holes[i].p = p; if (par) holes[i].par = par; };
+                const i = free[Math.floor(rng() * free.length)], h = holes[i], p = h.p, z = p.length, u = rng();
                 if (u < 0.26) {           // the green, and the next tee with it
                     const dx = gauss() * sig, dy = gauss() * sig; put(i, ends(p, p[0], p[1], p[z - 2] + dx, p[z - 1] + dy));
-                    if (i < 17 && i !== 8) { const q = holes[i + 1].p, g = q.length; put(i + 1, ends(q, q[0] + dx, q[1] + dy, q[g - 2], q[g - 1])); }
+                    if (i < 17 && i !== 8 && !locked[i + 1]) { const q = holes[i + 1].p, g = q.length; put(i + 1, ends(q, q[0] + dx, q[1] + dy, q[g - 2], q[g - 1])); }
                 } else if (u < 0.44) {    // the tee
                     put(i, ends(p, p[0] + gauss() * sig * 0.7, p[1] + gauss() * sig * 0.7, p[z - 2], p[z - 1]));
                 } else if (u < 0.52) {    // the green alone
@@ -250,37 +266,36 @@
                     const k = 2 + 2 * Math.floor(rng() * ((z - 4) / 2)), q = p.slice(); q[k] += gauss() * sig * 0.6; q[k + 1] += gauss() * sig * 0.6; put(i, q);
                 } else if (u < 0.78) {    // the whole hole, its neighbours' ends with it
                     const dx = gauss() * sig, dy = gauss() * sig; put(i, p.map(function (v, k) { return v + (k % 2 ? dy : dx); }));
-                    if (!starts(i)) { const q = holes[i - 1].p, g = q.length; put(i - 1, ends(q, q[0], q[1], q[g - 2] + dx, q[g - 1] + dy)); }
-                    if (i < 17 && i !== 8) { const q = holes[i + 1].p, g = q.length; put(i + 1, ends(q, q[0] + dx, q[1] + dy, q[g - 2], q[g - 1])); }
+                    if (!starts(i) && !locked[i - 1]) { const q = holes[i - 1].p, g = q.length; put(i - 1, ends(q, q[0], q[1], q[g - 2] + dx, q[g - 1] + dy)); }
+                    if (i < 17 && i !== 8 && !locked[i + 1]) { const q = holes[i + 1].p, g = q.length; put(i + 1, ends(q, q[0] + dx, q[1] + dy, q[g - 2], q[g - 1])); }
                 } else if (u < 0.84) {    // a run of holes played the other way round
                     const s0 = i < 9 ? 0 : 9, a = s0 + Math.floor(rng() * 9), b = Math.min(s0 + 8, a + Math.floor(rng() * 5)), ps = [], pr = [];
                     for (let k = a; k <= b; k++) { const q = holes[k].p, r = []; for (let m = q.length - 2; m >= 0; m -= 2) r.push(q[m], q[m + 1]); ps.push(r); pr.push(holes[k].par); }
                     ps.reverse(); pr.reverse();
                     for (let k = a; k <= b; k++) put(k, ps[k - a], pr[k - a]);
                 } else if (u < 0.90) {    // two holes change their places in the order, the run of pars with them
-                    const j = Math.floor(rng() * N); if (j === i) continue; const q = holes[j].p, qp = holes[j].par, hp = h.par; put(i, q, qp); put(j, p, hp);
+                    const j = free[Math.floor(rng() * free.length)]; if (j === i) continue; const q = holes[j].p, qp = holes[j].par, hp = h.par; put(i, q, qp); put(j, p, hp);
                 } else if (u < 0.95) {    // a hole laid anew from the last green
                     const L = lenOf[h.par] * (0.88 + rng() * 0.24), a = rng() * 6.2832; let x = club.x, y = club.y;
                     if (!starts(i)) { const q = holes[i - 1].p; x = q[q.length - 2]; y = q[q.length - 1]; }
                     x += gauss() * 35; y += gauss() * 35; put(i, lay(h.par, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L, gauss() * 30, gauss() * 30));
-                } else if (u < 0.98) { club.x += gauss() * sig; club.y += gauss() * sig; }
+                } else if (o.lockClub) continue; else if (u < 0.98) { club.x += gauss() * sig; club.y += gauss() * sig; }
                 else { const q = anywhere(); if (rng() < f) continue; club.x = q[0]; club.y = q[1]; }
                 // the order of the pars stays a good one
-                let ok = holes[0].par !== 3 && holes[17].par !== 3 && holes[9].par !== 3;
-                for (let k = 1; ok && k < N; k++) if (holes[k].par === 3 && holes[k - 1].par === 3 || holes[k].par === 5 && holes[k - 1].par === 5) ok = false;
-                if (!ok) { old.forEach(function (o) { holes[o.i] = o.h; }); continue; }
+                const od = barred ? 99 : order();
+                if (od > odd) { old.forEach(function (o) { holes[o.i] = o.h; }); continue; }
                 changed.forEach(function (k) { for (let j = 0; j < N; j++) if (j !== k) { const a = Math.min(j, k) * N + Math.max(j, k); op.push(a, over[a]); } });
                 changed.forEach(function (k) { alone(holes[k]); box(holes[k]); });
                 changed.forEach(refresh1);
                 const e2 = energy(), next = e2.bad * hard + e2.want;
                 if (next <= cur || rng() < Math.exp((cur - next) / T)) {
-                    cur = next; e = e2;
-                    if (f > 0.6) { const v = e2.bad * HARD + e2.want; if (v < bestE) { bestE = v; best = snapshot(); } }
+                    cur = next; e = e2; odd = od;
+                    if (f > 0.6 && f >= heat) { const v = e2.bad * HARD + e2.want; if (v < bestE) { bestE = v; best = snapshot(); } }
                 } else {
                     old.forEach(function (o) { holes[o.i] = o.h; }); for (let k = op.length - 2; k >= 0; k -= 2) over[op[k]] = op[k + 1]; club.x = oc.x; club.y = oc.y;
                 }
             }
-            restore(best); return result();
+            if (best) restore(best); return result();
         }
         function refresh1(i) { for (let j = 0; j < N; j++) if (j !== i) { const a = Math.min(i, j), b = Math.max(i, j); over[a * N + b] = pair(holes[a], holes[b], b === a + 1 && b !== 9); } }
         const snapshot = function () { return { club: { x: club.x, y: club.y }, holes: holes.map(function (h) { return { par: h.par, p: h.p.slice() }; }) }; };
@@ -307,10 +322,11 @@
     }
     // how much the ground leans at a place (a share: 0.1 is ten in a hundred), over 28 m
     function tilt(land, x, y) { return hyp(land.heightAt(x + 14, y) - land.heightAt(x - 14, y), land.heightAt(x, y + 14) - land.heightAt(x, y - 14)) / 28; }
-    // the rules measured again on the finished lines, metre for metre and without the planner's own sums: what is wrong, [] when nothing is
-    function check(land, course) {
-        const bad = [], say = function (hole, rule, value) { bad.push({ hole: hole, rule: rule, value: Math.round(value) }); }, at = function (g, x, y) { return land.at(g, x, y, 0); };
-        const H = course.holes, pts = H.map(function (h) { return points(h.pts, 5); });
+    // the rules measured again on the finished lines, metre for metre and without the planner's own sums: what is wrong, [] when nothing is.
+    // step: m between the places looked at (5)
+    function check(land, course, step) {
+        const bad = [], say = function (hole, rule, value, other) { const o = { hole: hole, rule: rule, value: Math.round(value) }; if (other) o.other = other; bad.push(o); }, at = function (g, x, y) { return land.at(g, x, y, 0); };
+        const H = course.holes, pts = H.map(function (h) { return points(h.pts, step || 5); });
         if (H.length !== 18) say(0, 'holes', H.length);
         H.forEach(function (h, i) {
             const p = h.pts, q = pts[i], L = q[q.length - 1].d, n = i + 1, R = LEN[h.par];
@@ -321,14 +337,14 @@
             for (let k = 2; k < p.length; k += 2) { const t = tilt(land, p[k], p[k + 1]); if (t > STEEP + 0.03) say(n, k === p.length - 2 ? 'steep green' : 'steep landing', t * 100); }
             const up = land.heightAt(p[p.length - 2], p[p.length - 1]) - land.heightAt(p[0], p[1]); if (up > CLIMB + 2) say(n, 'climb', up); const down = land.heightAt(p[0], p[1]) - Math.min(land.heightAt(p[2], p[3]), land.heightAt(p[p.length - 2], p[p.length - 1])); if (down > FALL + 2) say(n, 'fall', down);
             // from each place the ball is played from to the far side of the water before the next
-            let from = 0, leg = 2, run = 0; q.forEach(function (o) { while (leg < p.length - 2 && o.d >= lineLen(p.slice(0, leg + 2)) - 0.01) { from = lineLen(p.slice(0, leg + 2)); leg += 2; } if (at(land.pond, o.x, o.y)) run = Math.max(run, o.d + 2.5 - from); }); if (run > CARRY + 8) say(n, 'carry', run);
+            let from = 0, leg = 2, run = 0; q.forEach(function (o) { while (leg < p.length - 2 && o.d >= lineLen(p.slice(0, leg + 2)) - 0.01) { from = lineLen(p.slice(0, leg + 2)); leg += 2; } if (at(land.pond, o.x, o.y)) run = Math.max(run, o.d + (step || 5) / 2 - from); }); if (run > CARRY + 8) say(n, 'carry', run);
             for (let j = i + 1; j < H.length; j++) {
                 const next = j === i + 1 && j !== 9; let near = 1e9, play = 1e9, tee = 1e9;
                 q.forEach(function (a) { pts[j].forEach(function (b) { const d = hyp(a.x - b.x, a.y - b.y); if (next && a.d > L - 105 && b.d < 105) return; near = Math.min(near, d); if (a.d < 10 && b.d > 50 || b.d < 10 && a.d > 50) tee = Math.min(tee, d); if (a.d > 115 && b.d > 115) play = Math.min(play, d); }); });
-                if (near < 33) say(n, 'too close to hole ' + (j + 1), near); else if (play < 50) say(n, 'fairway close to hole ' + (j + 1), play); else if (tee < 38) say(n, 'tee in the line of hole ' + (j + 1), tee);
+                if (near < 33) say(n, 'too close to hole ' + (j + 1), Math.floor(near), j + 1); else if (play < 50) say(n, 'fairway close to hole ' + (j + 1), Math.floor(play), j + 1); else if (tee < 38) say(n, 'tee in the line of hole ' + (j + 1), Math.floor(tee), j + 1);
             }
             const c = course.club, last = i ? H[i - 1].pts : null, d = i % 9 === 0 ? hyp(p[0] - c.x, p[1] - c.y) - (CLUB_MAX - WALK_MAX) : hyp(p[0] - last[last.length - 2], p[1] - last[last.length - 1]);
-            if (d > WALK_MAX + 12) say(n, 'walk to the tee', d);
+            if (d > WALK_MAX + 12) say(n, 'walk to the tee', d, i % 9 ? i : 0);
             if (i % 9 === 8) { const e = hyp(p[p.length - 2] - c.x, p[p.length - 1] - c.y); if (e > CLUB_MAX + 12) say(n, 'green far from the clubhouse', e); }
         });
         return bad;
@@ -367,9 +383,9 @@
         return { fairway: left.concat(right.reverse()), green: blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07), tees: tees, landings: landings, bunkers: bunkers, line: P };
     }
     // ponds to dig where the ground has little water of its own (the water style only): beside a landing or a green, clear of every line of play.
-    // want: holes with water aimed at. Returns [{ x, y, r, hole, ring }]
-    function dig(land, course, want) {
-        const H = course.holes, lines = H.map(function (h) { return points(h.pts, 6); }), out = []; let have = H.filter(function (h) { return h.water; }).length;
+    // want: holes with water aimed at; keep: ponds that are there already (a locked hole's) and stay while they are clear. Returns [{ x, y, r, hole, ring }]
+    function dig(land, course, want, keep) {
+        const H = course.holes, lines = H.map(function (h) { return points(h.pts, 6); }), clear = function (s) { return !lines.some(function (l) { return l.some(function (o) { return hyp(o.x - s.x, o.y - s.y) < s.r * 1.25 + 9; }); }) && hyp(course.club.x - s.x, course.club.y - s.y) >= s.r + 30; }, out = (keep || []).filter(clear); let have = H.filter(function (h) { return h.water; }).length;
         const spots = [];
         H.forEach(function (h, i) {
             if (h.water) return;
@@ -378,9 +394,9 @@
         });
         spots.sort(function (a, b) { return b.v - a.v; });
         spots.forEach(function (s) {
-            if (have + out.length >= want || out.some(function (o) { return o.hole === s.hole || hyp(o.x - s.x, o.y - s.y) < 90; })) return;
+            if (have + out.length >= want || out.some(function (o) { return o.hole === s.hole + 1 || hyp(o.x - s.x, o.y - s.y) < 90; })) return;
             const k = land.index(s.x, s.y); if (k < 0 || land.dEdge[k] < s.r + 8 || land.dBuilding[k] < s.r + 20 || land.dRoad[k] < s.r + 10 || tilt(land, s.x, s.y) > 0.08) return;
-            if (lines.some(function (l) { return l.some(function (o) { return hyp(o.x - s.x, o.y - s.y) < s.r * 1.25 + 9; }); }) || hyp(course.club.x - s.x, course.club.y - s.y) < s.r + 30) return;
+            if (!clear(s)) return;
             const c = Math.cos(s.a), n = Math.sin(s.a), ring = []; for (let q = 0; q < 26; q++) { const t = 6.2832 * q / 26, m = 1 + 0.1 * Math.sin(2 * t + s.hole) + 0.07 * Math.sin(3 * t + 2 * s.hole), u = Math.cos(t) * s.r * 1.25 * m, v = Math.sin(t) * s.r * 0.85 * m; ring.push({ x: s.x + u * c - v * n, y: s.y + u * n + v * c }); }
             out.push({ x: s.x, y: s.y, r: s.r, hole: s.hole + 1, ring: ring });
         });
@@ -398,14 +414,37 @@
             drop: Math.round(Math.max.apply(null, H.map(function (h) { return h.drop; })) * 10) / 10, longest: Math.round(Math.max.apply(null, H.map(function (h) { return h.length; }))), shortest: Math.round(Math.min.apply(null, H.map(function (h) { return h.length; }))) };
     }
     const score = function (c) { return c.bad * 6 + c.want; };
-    // the best of many routings in one style; o: { starts, steps, seed, first (skip this many), enough (stop after this many without a fault) }. rejected: how many broke a rule
+    // the best of many routings in one style; o: { starts, steps, seed, first (skip this many), enough (stop after this many without a fault) }. rejected: how many broke a rule; near: the one with the fewest faults, when none is without.
+    // from, locked, lockClub, heat: as run's; mend: a course with a fault is gone on with up to this many times
     function best(land, style, o) {
-        let win = null, rejected = 0, i = 0;
-        for (; i < o.starts && !(o.enough && i - rejected >= o.enough); i++) { const c = create(land, style, (o.seed || 1) * 1000 + (o.first || 0) + i).run(o.steps); if (check(land, c).length) { rejected++; continue; } if (!win || score(c) < score(win)) win = c; }
-        return { course: win, tried: i, rejected: rejected };
+        let win = null, rejected = 0, i = 0, near = null, least = 1e9;
+        // what the locked holes do wrong between themselves is not the planner's fault
+        const L = o.locked || [], mine = function (x) { return !L[x.hole - 1] || x.other && !L[x.other - 1]; };
+        for (; i < o.starts && !(o.enough && i - rejected >= o.enough); i++) { const seed = (o.seed || 1) * 1000 + (o.first || 0) + i; let c = create(land, style, seed).run(o.steps, o), wrong = check(land, c).filter(mine).length;
+            for (let m = 0; wrong && m < (o.mend || 0); m++) { const d = create(land, style, seed + 500 + m).run(o.steps / 2, { from: c, locked: o.locked, lockClub: o.lockClub, heat: 0.3 - 0.12 * m }), w = check(land, d).filter(mine).length; if (w <= wrong) { c = d; wrong = w; } }
+            if (wrong) { rejected++; if (wrong < least || wrong === least && score(c) < score(near)) { least = wrong; near = c; } continue; } if (!win || score(c) < score(win)) win = c; }
+        return { course: win, near: win ? null : near, tried: i, rejected: rejected };
     }
 
-    const api = { points: points, dig: dig, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
+    // a hole moved by hand: its par by its length now (the one it has, while that still fits), its line with the bends that par has
+    function refit(par, p) {
+        const L = lineLen(p), fits = function (q) { return L >= LEN[q][0] - 12 && L <= LEN[q][1] + 12; };
+        if (fits(par)) return { par: par, pts: p.slice() };
+        const to = L < 243 ? 3 : (L < 432 ? 4 : 5); return to === par ? { par: par, pts: p.slice() } : { par: to, pts: bent(to, p) };
+    }
+    // a hole given another par: as long as that par may be (the green moved along its line), with its bends
+    function repar(par, p) {
+        const L = lineLen(p), R = LEN[par], want = Math.max(R[0] + 5, Math.min(R[1] - 5, L)), z = p.length, s = want / L;
+        return { par: par, pts: bent(par, ends(p, p[0], p[1], p[0] + (p[z - 2] - p[0]) * s, p[1] + (p[z - 1] - p[1]) * s)) };
+    }
+    function bent(to, p) {
+        const L = lineLen(p), q = points(p, 4), at = function (s) { let b = q[0]; q.forEach(function (o) { if (Math.abs(o.d - s * L) < Math.abs(b.d - s * L)) b = o; }); return [b.x, b.y]; }, e = p.slice(-2);
+        return to === 3 ? [p[0], p[1]].concat(e) : (to === 4 ? [p[0], p[1]].concat(at(0.6), e) : [p[0], p[1]].concat(at(0.44), at(0.76), e));
+    }
+    // the figures of a course given by its lines alone ({ club, holes: [{ par, pts }] })
+    function measure(land, course, style) { const c = create(land, style || 'natur', 1); c.restore({ club: course.club, holes: course.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); return c.result(); }
+
+    const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CourseRoute = api;
 })(typeof window !== 'undefined' ? window : globalThis);

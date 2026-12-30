@@ -102,13 +102,19 @@
             if (!big && t.highway !== 'service') return;
             cover.stampLine(g, q.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean).map(P), 6, function (k) { (big ? road : drive)[k] = 1; });
         });
+        return finish({ w: w, h: h, x0: g.x0, y0: g.y0, proj: proj, ring: ring, cls: g.cls, C: C, inside: inside, wet: wet.cls, road: road, drive: drive, raw: raw });
+    }
+    // the land from its grids: what is worked out from them (distances, smoothed heights, the size)
+    function finish(g) {
+        const w = g.w, h = g.h, n = w * h, C = g.C, inside = g.inside, road = g.road, drive = g.drive, raw = g.raw, wet = { cls: g.wet };
+        const mask = function (fn) { const o = new Uint8Array(n); for (let k = 0; k < n; k++) if (fn(k)) o[k] = 1; return o; };
         const water = mask(function (k) { return g.cls[k] === C.WATER || g.cls[k] === C.SEA; });
         // lakes and ponds; a stream is a line of single cells: played over anywhere, only no green or landing in it
         const d1 = distance(mask(function (k) { return !water[k]; }), w, h, STEP), core2 = mask(function (k) { return d1[k] > 7.5; }), dc = distance(core2, w, h, STEP), pond = mask(function (k) { return water[k] && dc[k] <= 9; });
         const height = smooth(raw, w, h, 2), broad = smooth(raw, w, h, 12);   // 25 m: what a hole feels (the tiles have some of the treetops in them); 125 m: the lie of the land
         const out = distance(mask(function (k) { return !inside[k]; }), w, h, STEP);
         const land = {
-            step: STEP, w: w, h: h, x0: g.x0, y0: g.y0, proj: proj, ring: ring, cls: g.cls, C: C, inside: inside, pond: pond, water: water, wet: wet.cls, road: road, drive: drive, height: height, raw: raw, broad: broad,
+            step: STEP, w: w, h: h, x0: g.x0, y0: g.y0, proj: g.proj, ring: g.ring, cls: g.cls, C: C, inside: inside, pond: pond, water: water, wet: wet.cls, road: road, drive: drive, height: height, raw: raw, broad: broad,
             building: mask(function (k) { return g.cls[k] === C.BUILDING; }),
             dEdge: out, dWater: distance(water, w, h, STEP), dPond: distance(pond, w, h, STEP), dRoad: distance(road, w, h, STEP), dDrive: distance(mask(function (k) { return road[k] || drive[k]; }), w, h, STEP), dWet: distance(wet.cls, w, h, STEP)
         };
@@ -125,7 +131,7 @@
         for (let r = 1; r < h - 1; r++) for (let c = 1; c < w - 1; c++) {
             const k = r * w + c; if (!inside[k]) continue;
             S.total += ha;
-            const s = Math.hypot(height[k + 1] - height[k - 1], height[k + w] - height[k - w]) / (2 * STEP);
+            const s = Math.sqrt((height[k + 1] - height[k - 1]) * (height[k + 1] - height[k - 1]) + (height[k + w] - height[k - w]) * (height[k + w] - height[k - w])) / (2 * STEP);
             if (pond[k]) S.water += ha; else if (land.dBuilding[k] < 25 || land.dRoad[k] < 15) S.built += ha; else if (s > 0.2) S.steep += ha; else { S.usable += ha; if (wet.cls[k]) S.wet += ha; }
         }
         Object.keys(S).forEach(function (k) { S[k] = Math.round(S[k] * 10) / 10; });
@@ -133,7 +139,33 @@
         return land;
     }
 
-    const api = { STEP: STEP, ROUND: ROUND, build: build, stripGolf: stripGolf, distance: distance, smooth: smooth };
+    // a land as text, for the trial page: a byte a cell with what is there, run by run, and the heights in centimetres, each as the step from the one before
+    const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    // numbers as text, six bits a letter: 5 of the number and one that says there is more
+    const letters = function (v) { let s = ''; do { s += B64[(v & 31) | (v > 31 ? 32 : 0)]; v = Math.floor(v / 32); } while (v); return s; };
+    function pack(land) {
+        const n = land.w * land.h, kinds = []; let map = '', heights = '', run = 0, was = -1, z = 0;
+        const flush = function () { if (run) map += letters(was) + letters(run); };
+        for (let k = 0; k < n; k++) {
+            const key = [land.cls[k], land.inside[k], land.road[k], land.drive[k], land.wet[k]].join(); let i = kinds.indexOf(key); if (i < 0) i = kinds.push(key) - 1;
+            if (i !== was) { flush(); was = i; run = 0; } run++;
+            const c = Math.round(land.raw[k] * 100), d = c - z; z = c; heights += letters(d < 0 ? -2 * d - 1 : 2 * d);
+        }
+        flush();
+        return { format: 'course-land/1', w: land.w, h: land.h, x0: land.x0, y0: land.y0, C: land.C, ring: land.ring.map(function (p) { return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]; }), kinds: kinds, map: map, heights: heights };
+    }
+    function unpack(o) {
+        const n = o.w * o.h, back = {}, g = { w: o.w, h: o.h, x0: o.x0, y0: o.y0, C: o.C, ring: o.ring.map(function (p) { return { x: p[0], y: p[1] }; }), raw: new Float32Array(n) }, names = ['cls', 'inside', 'road', 'drive', 'wet'];
+        for (let i = 0; i < 64; i++) back[B64[i]] = i;
+        names.forEach(function (q) { g[q] = new Uint8Array(n); });
+        const reader = function (s) { let i = 0; return function () { let v = 0, m = 1, c; do { c = back[s[i++]]; v += (c & 31) * m; m *= 32; } while (c & 32); return v; }; };
+        const kinds = o.kinds.map(function (s) { return s.split(',').map(Number); }), m = reader(o.map), z = reader(o.heights);
+        for (let k = 0; k < n;) { const q = kinds[m()]; for (let r = m(); r > 0; r--, k++) names.forEach(function (name, i) { g[name][k] = q[i]; }); }
+        for (let k = 0, c = 0; k < n; k++) { const v = z(); c += v % 2 ? -(v + 1) / 2 : v / 2; g.raw[k] = c / 100; }
+        return finish(g);
+    }
+
+    const api = { pack: pack, unpack: unpack, STEP: STEP, ROUND: ROUND, build: build, stripGolf: stripGolf, distance: distance, smooth: smooth };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CourseLand = api;
 })(typeof window !== 'undefined' ? window : globalThis);
