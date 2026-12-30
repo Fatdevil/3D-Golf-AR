@@ -19,14 +19,22 @@ const HELP = `
     const near = t.chunks.filter(function (c) { return X >= c.gxStart - 1 && X <= c.gxEnd + 1 && Z >= c.gzStart - 1 && Z <= c.gzEnd + 1; }).map(function (c) { return c.mesh; });
     const h = ray.intersectObjects(near); return h.length ? h[0].point.y : NaN;
   };
-  // drawn against known, a point every 2.9 m over the plate: the worst and how many are off by more than 2 cm, by surface. Every piece as it is
+  // the plate with every point drawn: the master's own two triangles in each cell. (The ball's height is smooth between the four corners; in a
+  // steep bank of rough the two differ by 5-10 cm in the middle of a cell however many points are drawn, so that is not the thin ground's doing)
+  window.__every = function (x, z) {
+    const A = _terrainChunks.masterGeo.attributes.position.array, n = TERRAIN_SEGS, X = (x + 300) * n / 600, Z = (z + 300) * n / 600, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Z)), u = X - i, v = Z - j;
+    const h = function (a, b) { return A[((j + b) * (n + 1) + i + a) * 3 + 2]; };
+    return u + v <= 1 ? h(0, 0) + u * (h(1, 0) - h(0, 0)) + v * (h(0, 1) - h(0, 0)) : h(1, 1) + (1 - u) * (h(0, 1) - h(1, 1)) + (1 - v) * (h(1, 0) - h(1, 1));
+  };
+  // a point every 2.9 m over the plate. worst: the drawn ground against the one with every point; by surface: against the ground the ball knows,
+  // how many are off by more than 2 cm and the most. Every piece as it is
   // drawn when the player is there (the game does that by itself round the camera, the ball and the flag); asDrawn: as it is just now
   window.__ground = function (asDrawn) {
     if (!asDrawn) _terrainChunks.chunks.forEach(function (c) { c.lodTier = 0; _terrainChunks._refit(c); });
     const by = {}; let worst = 0;
     for (let z = -295; z < 295; z += 2.9) for (let x = -295; x < 295; x += 2.9) {
-      const e = Math.abs(__drawn(x, z) - getTerrainHeight(x, z)), k = SurfaceMap.typeAt(Math.floor((x + 300) / 600 * 4096), Math.floor((z + 300) / 600 * 4096));
-      const o = by[k] = by[k] || { n: 0, off: 0, cm: 0 }; o.n++; if (!(e <= 0.025)) o.off++; if (!(e * 100 <= o.cm)) o.cm = +(e * 100).toFixed(1); if (!(e <= worst)) worst = e;
+      const d = __drawn(x, z), e = Math.abs(d - getTerrainHeight(x, z)), k = SurfaceMap.typeAt(Math.floor((x + 300) / 600 * 4096), Math.floor((z + 300) / 600 * 4096));
+      const o = by[k] = by[k] || { n: 0, off: 0, cm: 0 }; o.n++; if (!(e <= 0.025)) o.off++; if (!(e * 100 <= o.cm)) o.cm = +(e * 100).toFixed(1); const w = Math.abs(d - __every(x, z)); if (!(w <= worst)) worst = w;
     }
     const s = _terrainChunks.getStats(); return { worst: +(worst * 100).toFixed(1), by: by, tris: s.totalTris, greens: s.hiRes, fine: s.fineCells };
   };
@@ -69,7 +77,7 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     check('the blueprint builds a hilly course with many bunkers', made.hills === 'HILLY' && made.bunkers.length === 3 && made.bunkers.reduce(function (a, b) { return a + b; }, 0) >= 12, made);
     const g = await page.evaluate(function () { return __ground(); });
     check('the ground is thin: a fifth of a point every metre', g.tris < 200000 && g.greens < 20 && g.fine > 100, { tris: g.tris, greens: g.greens, fine: g.fine });
-    check('no hole in it, and nowhere far from the ground the ball knows', g.worst < 6, g.worst + ' cm');
+    check('no hole in it, and nowhere far from the ground with every point', g.worst < 4.5, g.worst + ' cm');
     await page.waitForFunction(function () { _terrainChunks.updateDistanceLOD(camera, groundNear); return _terrainChunks.chunks.every(function (c) { return c.want === c.lodTier; }) && _terrainChunks.chunks.some(function (c) { return c.lodTier; }); }, null, { timeout: 60000 });
     const f = await page.evaluate(function () { const t = _terrainChunks, b = ballMesh.position, at = function (p) { return t.chunks.find(function (c) { return p.x + 300 >= c.gxStart && p.x + 300 <= c.gxEnd && p.z + 300 >= c.gzStart && p.z + 300 <= c.gzEnd; }).lodTier; };
       return Object.assign(__ground(true), { ball: at(b), flag: at(courseHoles[playingHoleIndex].flag) }); });
@@ -128,7 +136,7 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     await page.waitForFunction(function () { return _terrainChunks.getStats().hiRes < 64; }, null, { timeout: 30000 }).catch(function () { /* the check below says so */ });
     const p = await page.evaluate(function () { return Object.assign(__ground(), { grid: _terrainChunks.terrainGrid }); });
     check('the saved course on a phone: its greens are known, the rest is thin', p.greens === g.greens && p.tris < 200000 && p.grid === 350, { tris: p.tris, greens: p.greens, grid: p.grid });
-    check('and drawn where the ball lies', p.worst < 6 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return p.by[k] && p.by[k].off <= p.by[k].n * 0.02; }), { worst: p.worst, sand: p.by.SAND });
+    check('and drawn where the ball lies', p.worst < 4.5 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return p.by[k] && p.by[k].off <= p.by[k].n * 0.02; }), { worst: p.worst, sand: p.by.SAND });
 
     await page.click('#setup-tee-off', { timeout: T });   // as long as the steps round it: 5 s on a quick machine, over 30 on a slow one
     await page.waitForFunction(function () { return window.players && window.players[0] && window.players[0].lie && playState === 'ROUND_IDLE'; }, null, { timeout: T });
