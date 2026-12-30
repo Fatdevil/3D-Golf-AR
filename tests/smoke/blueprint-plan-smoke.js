@@ -138,6 +138,18 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return out;
       });
       check('a look at Omgivning while a new course is being suggested: the plan before it can still be brought back', away.every(function (a) { return a.searching && a.can && a.back; }) && !away[0].still, JSON.stringify(away));
+      // closed in the middle of the first search and opened again at once: that search is over, and the new one gives hole 1 its spot
+      const again = await page.evaluate(async function () {
+        const out = [];
+        for (let k = 0; k < 6; k++) {
+          HoleBlueprint.close(false, false); openHoleBlueprint(); const was = __S().findToken;
+          HoleBlueprint.close(false, true, true); openHoleBlueprint(); const s = __S(), other = s.findToken !== was;
+          for (let i = 0; i < 1200 && !(s.sketches.length > 1 || !s.busy); i++) await new Promise(function (r) { setTimeout(r, 50); });
+          out.push([other, !!(s.sketches[0].ev && s.sketches[0].ev.ok)]);
+        }
+        await __rest(); return out;
+      });
+      check('closed while it searches and opened again: hole 1 still gets a spot', again.every(function (a) { return a[0] && a[1]; }), JSON.stringify(again));
       check('the steps are still there after a look at Omgivning', tabs.n > 0 && tabs.m === tabs.n && tabs.same && tabs.moved, JSON.stringify(tabs));
     }),
     () => game(srv, 'phone', { width: 390, height: 844 }, async function (page) {

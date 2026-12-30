@@ -685,6 +685,7 @@
     // Every time the plan has come to rest (no search, no drag) it is compared with the plan before: a change is one step, with whatever
     // followed from it (a hole that slid to a free spot, a whole new suggestion). S.base is the plan the next change is measured from.
     const PLAN_STEPS = 60;
+    let opened = 0;   // each opening of the map numbers its searches from its own million, so one that was going when the map closed never takes a later map's search for its own (it left hole 1 without a spot)
     let lastSteps = null;   // the steps of the map that was closed with its plan kept: they come back with it
     function copySketch(s) { return { par: s.par, seed: s.seed, shape: Object.assign({}, s.shape), plan: s.plan, origin: { x: s.origin.x, z: s.origin.z }, heading: s.heading, failed: s.failed || null }; }
     function planState() {
@@ -2277,7 +2278,7 @@
             // trees along the holes: none, a sparse row or a dense one (hole-generator.js holeTrees); the last choice is kept
             trees: TREE_KINDS.indexOf(root._bpTrees) >= 0 ? root._bpTrees : 'SPARSE', treeCache: {},
             undo: [], redo: [], base: null,   // see trackPlan
-            drag: null, busy: false, snapToken: 0, findToken: 0, raf: 0, note: null, noteBad: false, handles: null
+            drag: null, busy: false, snapToken: ++opened * 1e6, findToken: opened * 1e6, raf: 0, note: null, noteBad: false, handles: null
         };
         S.baseEnv = makeEnv();
         S.terrain = renderTerrain(half);
