@@ -1575,6 +1575,7 @@ window.plateEdgePartWet = function (side) {
                         let wImg = new Image();
                         wImg.onload = () => {
                             if (typeof wCtx !== 'undefined') wCtx.drawImage(wImg, 0, 0, wCtx.canvas.width, wCtx.canvas.height);   // saved at 4096 before 2026-12
+                            if (window.waterMesh) window.waterMesh.visible = true;   // (rebuildWaterMask hides it where no height is wet)
                             if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                         };
                         wImg.src = arr.terrain_watermask;

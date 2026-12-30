@@ -711,4 +711,5 @@
         // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
         if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
+        waterMesh.visible = x1 >= 0;   // no wet point: nothing of it is seen, and it was 20 000 triangles in every picture
     }
