@@ -67,11 +67,12 @@
         const THREE = root.THREE;
         mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, fog: false });
         mat.name = 'map_horizon';
+        mat.extensions = { derivatives: true };   // fwidth in the snow's edge (WebGL 1)
         mat.userData.haze = { uHzColor: { value: new THREE.Color(0xc8d6e5) }, uHzNear: { value: 200 }, uHzFar: { value: 1800 } };
         mat.onBeforeCompile = function (shader) {
             Object.assign(shader.uniforms, mat.userData.haze);
-            shader.vertexShader = 'attribute float hzRel;\nvarying float vHzRel;\nvarying vec3 vHzWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
-                '#include <worldpos_vertex>\n vHzRel = hzRel;\n vHzWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+            shader.vertexShader = 'attribute float hzRel;\nattribute vec2 hzTop;\nvarying float vHzRel;\nvarying vec2 vHzTop;\nvarying vec3 vHzWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
+                '#include <worldpos_vertex>\n vHzRel = hzRel;\n vHzTop = hzTop;\n vHzWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
             const haze = [
                 'float hzD = length(vHzWorld.xz - cameraPosition.xz);',
                 'float hzScene = smoothstep(uHzNear, uHzFar, hzD);',
@@ -79,14 +80,26 @@
                 'float hzUp = smoothstep(4.0, 70.0, abs(vHzRel));',
                 'gl_FragColor.rgb = mix(gl_FragColor.rgb, uHzColor, mix(hzScene, min(hzScene, hzLight), hzUp));'
             ].join('\n');
-            shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nvarying float vHzRel;\nvarying vec3 vHzWorld;\n' +
-                shader.fragmentShader.replace('#include <fog_fragment>', haze);
+            // a made land's peaks (madeLook; zero elsewhere): the shaded sides and the snow with a painted edge, a little ragged, never the mesh's own
+            const top = [
+                '#include <color_fragment>',
+                'if (vHzTop.x + vHzTop.y > 0.001) {',
+                '  vec3 hp = vHzWorld * 0.021;',
+                '  float hn = (sin(hp.x * 1.3 + sin(hp.z * 1.7 + hp.y)) + sin(hp.z * 1.1 - sin(hp.x * 2.1 - hp.y * 1.6)) + 0.6 * sin(hp.x * 3.7 + hp.z * 2.9 + hp.y * 4.1)) * 0.055;',
+                '  float hw = 0.035 + fwidth(vHzTop.x), hv = 0.06 + fwidth(vHzTop.y);',
+                '  float hs = smoothstep(0.5 - hw, 0.5 + hw, vHzTop.x + hn);',
+                '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), hs);',
+                '  diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.88, 0.91, 0.96), vec3(0.74, 0.81, 0.94), hs), smoothstep(0.5 - hv, 0.5 + hv, vHzTop.y + hn * 0.8));',
+                '}'
+            ].join('\n');
+            shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nvarying float vHzRel;\nvarying vec2 vHzTop;\nvarying vec3 vHzWorld;\n' +
+                shader.fragmentShader.replace('#include <color_fragment>', top).replace('#include <fog_fragment>', haze);
             if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
             root.toonUniforms(shader, null);
             shader.uniforms.uKeepColors = { value: 1.0 };
             shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
         };
-        mat.customProgramCacheKey = function () { return 'painted-map-horizon'; };
+        mat.customProgramCacheKey = function () { return 'painted-map-horizon-2'; };
         return mat;
     }
 
@@ -130,19 +143,32 @@
         }
         return out;
     }
-    // THE MOUNTAINS IN WINTER, of a land made round the course: snow all over, bare rock only where it is steep. Colour and light are even over
-    // each corner of the mesh (its own colour per face, by height alone, drew stripes and put the snow half way up under bare tops).
-    function winterLook(V, c, P) {
+    // THE MOUNTAINS of a land made round the course, in every season: colour and light are even over each corner of the mesh (a colour of its
+    // own per face, by height alone, drew zigzags of snow and rock). Winter: snow all over, bare rock only where it is steep. Else: grass, then
+    // rock, and snow on the peaks of a land that has it (c.snow), lying lower on the gentle sides than on the steep ones.
+    function madeLook(V, c, P) {
         const THREE = root.THREE, na = c.na, nr = c.nr, N = V.map(function () { return new THREE.Vector3(); }), a = new THREE.Vector3(), b = new THREE.Vector3();
         const tri = function (i, j, k) {   // by the ground's own height (what lies under the plate is sunk)
             a.set(V[j][0] - V[i][0], V[j][5] - V[i][5], V[j][2] - V[i][2]); b.set(V[k][0] - V[i][0], V[k][5] - V[i][5], V[k][2] - V[i][2]); a.cross(b);
             N[i].add(a); N[j].add(a); N[k].add(a);
         };
         for (let j = 0; j < nr - 1; j++) for (let i = 0; i < na; i++) { const i2 = (i + 1) % na; tri(j * na + i, j * na + i2, (j + 1) * na + i); tri(j * na + i2, (j + 1) * na + i2, (j + 1) * na + i); }
+        const winter = /^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || ''));
         const white = !root.LandCover || !root.LandCover.snowy || root.LandCover.snowy();   // else the plate's rough is green: so is the low land, up to the snow
         const rock = new THREE.Color(0x5d6675), shade = new THREE.Color(0x8499bd);
         return V.map(function (p, k) {
             const n = N[k].normalize(), slope = Math.sqrt(Math.max(0, 1 - n.y * n.y)) / Math.max(0.05, n.y), at = 0.5 + 0.5 * Math.sin(p[0] * 0.011 + p[2] * 0.017) * Math.sin(p[0] * 0.0057 - p[2] * 0.0083);
+            if (!winter) {
+                const h = p[5], k = 1 + (Math.sin(p[0] * 0.013 + p[2] * 0.017) * 0.5 + Math.sin(p[0] * 0.0041 - p[2] * 0.0057) * 0.5) * 0.05;
+                const col = P.low.clone().lerp(P.hill, smooth(15, 120, h));
+                col.lerp(P.rock, c.snow ? Math.max(smooth(130, 230, h), 0.8 * smooth(0.45, 0.9, slope) * smooth(70, 150, h)) : smooth(250, 900, h)).multiplyScalar(k);
+                // the snow and the shade as amounts: the shader draws their edges where they pass a half
+                const snow = c.snow ? Math.max(0, Math.min(1, 0.5 + (h - 225 + 40 * (at - 0.5) - 60 * smooth(0.45, 1.0, slope)) / 90)) : 0;
+                // (seen from the plate every peak has a light side and a shaded one, whichever way one looks: the shade is on the sides that lean
+                // the same way round the ring, not on those that face away from the plate)
+                const lean = (n.z * p[0] - n.x * p[2]) / Math.max(1, Math.hypot(p[0], p[2]));
+                return { n: [n.x * 0.12, n.y * 0.12 + 0.88, n.z * 0.12], c: col, top: [snow, Math.max(0, Math.min(1, 0.4 + lean * 2.6)) * smooth(60, 170, h)] };
+            }
             const col = (white ? P.hill.clone() : P.low.clone().lerp(P.hill, smooth(15, 120, p[5]))).lerp(rock, 0.85 * smooth(0.36, 0.72, slope + 0.22 * at) * smooth(60, 170, p[5]));
             // the relief is painted in, a cool shade on the sides that face away: the painted light's own steps cut the large faces into shards
             col.lerp(shade, 0.7 * smooth(-0.12, 0.34, n.x * 0.55 + n.z * 0.45) * smooth(20, 120, p[5]));
@@ -154,7 +180,7 @@
         clear();
         if (!THREE || !scene || !cur) return 0;
         const V = vertices(cur), na = cur.na, P = palette();
-        const pos = [], col = [], rel = [], nor = [], W = cur.made && /^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || '')) ? winterLook(V, cur, P) : null;
+        const pos = [], col = [], rel = [], nor = [], tops = [], W = cur.made ? madeLook(V, cur, P) : null;
         const tmp = new THREE.Color();
         const face = function (a, b, c) {
             const seaN = a[4] + b[4] + c[4], h = (a[5] + b[5] + c[5]) / 3;
@@ -171,6 +197,7 @@
             [a, b, c].forEach(function (p) {
                 const w = W && W[p[6]], q = w && !(seaN === 1 && h < 6) ? w.c : tmp;
                 pos.push(p[0], p[1], p[2]); col.push(q.r, q.g, q.b); rel.push(p[3]);
+                if (w && w.top) tops.push(w.top[0], w.top[1]); else tops.push(0, 0);
                 if (w) { const l = Math.hypot(w.n[0], w.n[1], w.n[2]) || 1; nor.push(w.n[0] / l, w.n[1] / l, w.n[2] / l); }
             });
         };
@@ -188,11 +215,8 @@
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         g.setAttribute('hzRel', new THREE.Float32BufferAttribute(rel, 1));
+        g.setAttribute('hzTop', new THREE.Float32BufferAttribute(tops, 2));
         if (W) g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals();
-        if (cur.made && !W) {   // painted hills, not facets: each face leans half as much
-            const n = g.attributes.normal;
-            for (let i = 0; i < n.count; i++) { const x = n.getX(i) * 0.4, y = n.getY(i) * 0.4 + 0.6, z = n.getZ(i) * 0.4, l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); }
-        }
         g.computeBoundingSphere();
         mesh = new THREE.Mesh(g, material());
         mesh.name = 'map_horizon';

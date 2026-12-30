@@ -831,7 +831,7 @@ De två första målade träden hade få stora målade klumpar: eken såg ut som
 ### Vintern på nya banor (2026-12)
 - **`LandCover.snowy()`** svarar om marken är snö: vinter, och plattan har minst lika mycket djupruff (vit på vintern) som ruff. En platta som börjar på vintern är snö. En som får vinter i efterhand behåller sin gröna ruff, och då är även marken runt om grön. Läses om när markkartan ändras (`snowStale`).
 - **Fescuen:** `fescueSnow` i `GRASS_PATCH_GLSL` lägger drivor av snö mellan blek halm, djupare i sänkor och tunnare på krön. Samma funktion i markshadern, omgivningen och stråna, styrd av `window.fescueSnowUniform` (1 bara när `snowy()`). På minikartan är fescuen frostgrå. Färgerna är bara utseende (`LOOK.linksColor`, `FESCUE_LINKS`), palettens nycklar är orörda.
-- **Bergen runt ett eget landskap** (`winterLook` i `arcade-horizon.js`): snö överallt, sten där det är brant, färg och ljus per hörn i stället för per yta. Formen är densamma. Sommar, höst och kartbanorna är orörda.
+- **Bergen runt ett eget landskap** (`madeLook` i `arcade-horizon.js`, alla årstider): färg och ljus per hörn i stället för per yta, som gav sicksack. Vinter: snö överallt, sten där det är brant. Annars gräs, sten och snö på topparna i ett land med `snow`. Snögränsen och skuggsidan ritas i skuggaren ur attributet `hzTop` (snö, skugga; kanten går vid 0,5), så kanten är målad och följer inte nätet. Skuggan ligger på samma sida av varje topp runt hela ringen, så topparna har form från plattan åt alla håll. Formen är densamma, och kartbanorna är orörda (`hzTop` 0).
 
 ### Eget landskap runt en ny bana (`arcade-surround-land.js`, `window.SurroundLand`, 2026-12)
 

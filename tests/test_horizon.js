@@ -82,16 +82,19 @@ check('a new biome paints it again', /window\.MapHorizon\.refresh\(\)/.test(html
         if (x > 8000 && Math.abs(z) < 500) highEast = Math.max(highEast, y);
     }
     check('every face looks up', up);
-    // winter round a made land: one colour and one normal per corner of the mesh (its own colour per face drew stripes), snow on the high ground
+    // a made land, every season: one colour and one normal per corner of the mesh (its own colour per face drew zigzags of snow and rock)
     const wall = Buffer.from(ring.h, 'base64'), hs = new Int16Array(wall.buffer.slice(wall.byteOffset, wall.byteOffset + wall.length));
-    const shape = function (w) { win.ACTIVE_BIOME = w ? 'WINTER' : 'GLOBAL'; win.CURRENT_BIOME_CONFIG.fescueColor = w ? '#fafcff' : '#7a8a45'; win.MapHorizon.set({ na: ring.na, nr: ring.nr, r0: ring.r0, r1: ring.r1, zero: 0, max: ring.max, scale: 1, unit: ring.unit, h: hs, made: true });
+    const shape = function (w) { win.ACTIVE_BIOME = w ? 'WINTER' : 'GLOBAL'; win.CURRENT_BIOME_CONFIG.fescueColor = w ? '#fafcff' : '#7a8a45'; win.MapHorizon.set({ na: ring.na, nr: ring.nr, r0: ring.r0, r1: ring.r1, zero: 0, max: ring.max, scale: 1, unit: ring.unit, h: hs, made: true, snow: true });
         const g = MH.mesh().geometry, p = g.attributes.position, c = g.attributes.color, seen = {}; let split = 0;
         for (let k = 0; k < p.count; k++) { if (p.getY(k) < 20) continue; const id = [p.getX(k), p.getZ(k)].map(Math.round).join(), v = [c.getX(k), c.getY(k), c.getZ(k)].map(function (q) { return q.toFixed(3); }).join(); if (seen[id] && seen[id] !== v) split++; seen[id] = v; }
-        return { n: p.count, normals: g.attributes.normal.count, split: split, flat: Array.from(p.array).every(isFinite) }; };
+        return { n: p.count, normals: g.attributes.normal.count, split: split, flat: Array.from(p.array).every(isFinite), top: Array.from(g.attributes.hzTop.array).filter(function (q, k) { return k % 2 === 0 && q > 0.5; }).length, tops: g.attributes.hzTop.count, box: [0, 1, 2].map(function (o) { let t = 0; for (let k = o; k < p.array.length; k += 3) t += p.array[k]; return Math.round(t); }).join() }; };
     win.SurroundGround = { active: function () { return true; }, heightAt: function () { return 4; }, get: function () { return { seaY: -0.6 }; } };   // the ring's inner corners lie on the land's edge
     const wi = shape(true), su = shape(false);
-    check('winter: the mountains coloured evenly over their corners, the same mesh as in summer', wi.split === 0 && wi.n === su.n && wi.normals === wi.n && wi.flat, JSON.stringify([wi, su]));
+    const even = function (q) { return q.split === 0 && q.normals === q.n && q.tops === q.n && q.flat; };
+    check('the mountains round a made land: coloured evenly over their corners, winter and summer, the same mesh', even(wi) && even(su) && wi.box === su.box, JSON.stringify([wi, su]));
+    check('summer: snow on the peaks only (the shader draws its edge)', su.top > 0 && su.top < su.n && wi.top === 0, su.top + ' of ' + su.n);
     delete win.ACTIVE_BIOME; delete win.SurroundGround; win.CURRENT_BIOME_CONFIG.fescueColor = '#7a8a45'; MH.set(ring);
+    check('a real course\'s horizon has neither', Array.from(MH.mesh().geometry.attributes.hzTop.array).every(function (q) { return q === 0; }));
     check('inside the land cover\'s square it lies under the plane', hidden);
     check('the hills in the east stand at their height over the plate\'s level (300 - 10 m)', Math.abs(highEast - 290) < 0.5, String(highEast));
     const col = m.geometry.attributes.color, sea = new THREE.Color('#1e3a5f');
