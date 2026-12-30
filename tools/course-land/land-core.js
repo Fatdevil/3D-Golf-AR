@@ -58,7 +58,7 @@
         return src;
     }
 
-    // opts: { core: osm-course-core.js, cover: landcover.js, data (parseOsm), ring: [{ lat, lon }] the boundary, height(lat, lon) }
+    // opts: { core: osm-course-core.js, cover: landcover.js, data (parseOsm), ring: [{ lat, lon }] the boundary, height(lat, lon), course: true when there is a golf course on it now }
     function build(opts) {
         const core = opts.core, cover = opts.cover, G = core.geom, C = cover.C, ringLL = opts.ring;
         let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
@@ -89,8 +89,8 @@
             raw[k] = opts.height ? opts.height(q.lat, q.lon) : 0;
         }
         const mask = function (fn) { const o = new Uint8Array(n); for (let k = 0; k < n; k++) if (fn(k)) o[k] = 1; return o; };
-        // the ground the map knows nothing of, inside: woods (also where the course had cleared them)
-        for (let k = 0; k < n; k++) if (inside[k] && (g.cls[k] === C.UNKNOWN || g.cls[k] === C.GRASS || g.cls[k] === C.SAND || g.cls[k] === C.TOWN)) g.cls[k] = C.FOREST;
+        // the ground the map knows nothing of, inside: woods; where a course lies now (opts.course) also its clearings
+        for (let k = 0; k < n; k++) if (inside[k] && (g.cls[k] === C.UNKNOWN || opts.course && (g.cls[k] === C.GRASS || g.cls[k] === C.SAND || g.cls[k] === C.TOWN))) g.cls[k] = C.FOREST;
         // the wetlands (landcover.js paints them as dunes with the heaths): soft ground
         const wet = { x0: g.x0, y0: g.y0, step: STEP, w: w, h: h, cls: new Uint8Array(n) };
         data.ways.forEach(function (q) { if (q.tags.natural === 'wetland' && q.nodes[0] === q.nodes[q.nodes.length - 1]) cover.fillPoly(wet, q.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean).map(P), 1); });

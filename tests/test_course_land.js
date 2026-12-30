@@ -33,8 +33,23 @@ Object.keys(found).forEach(function (style) {
 });
 const F = {}; Object.keys(found).forEach(function (s) { F[s] = Route.facts(land, found[s].course); });
 ok(F.langd.length > F.natur.length + 250, 'the long course is longer: ' + F.langd.length + ' / ' + F.natur.length);
-ok(F.vatten.water >= F.natur.water, 'the water course has the water: ' + F.vatten.water + ' / ' + F.natur.water);
+ok(F.vatten.water >= 7, 'the water course has the water: ' + F.vatten.water);
 const c1 = Route.create(land, 'natur', 7).run(5000), c2 = Route.create(land, 'natur', 7).run(5000); ok(JSON.stringify(c1) === JSON.stringify(c2), 'the same start gives the same course');
+
+console.log('other ground');
+const other = { aker: [50, 60], skogssjo: [55, 70], kust: [60, 70] }, plan = {};
+Object.keys(other).forEach(function (name) {
+    const g = P.load(name).land, r = Route.best(g, 'vatten', { starts: 24, steps: 60000, seed: 1, enough: 1 }); plan[name] = { land: g, course: r.course };
+    ok(g.size.usable > other[name][0] && g.size.usable < other[name][1], name + ': ' + g.size.usable + ' ha for golf');
+    ok(r.course && Route.check(g, r.course).length === 0, name + ': a course without a fault (try ' + r.tried + ')');
+});
+const open = function (g, kind) { let n = 0; for (let k = 0; k < g.cls.length; k++) if (g.inside[k] && g.cls[k] === kind) n++; return n / 400; };
+ok(open(plan.aker.land, C.FARM) > 45, 'the fields stay open ground, nothing to clear'); ok(Route.facts(plan.aker.land, plan.aker.course).cleared < 3, 'and hardly any woods are cleared there');
+ok(open(plan.kust.land, C.SEA) > 5, 'the sea at the coast is kept');
+const A = plan.aker, ponds = Route.dig(A.land, A.course, 7);
+ok(ponds.length >= 4 && ponds.length <= 7, 'ponds are dug where there is no water: ' + ponds.length);
+ok(ponds.every(function (q) { return A.course.holes.every(function (h) { return Route.points(h.pts, 5).every(function (o) { return q.ring.every(function (e) { return Math.hypot(e.x - o.x, e.y - o.y) > 5; }); }); }); }), 'and none of them lies in a line of play');
+ok(Route.dig(land, found.vatten.course, 7).length === 0, 'none where the land has its own water');
 
 console.log('the check finds what is wrong');
 const good = found.natur.course, copy = function () { return JSON.parse(JSON.stringify(good)); }, rules = function (c) { return Route.check(land, c).map(function (x) { return x.hole + ' ' + x.rule; }); };

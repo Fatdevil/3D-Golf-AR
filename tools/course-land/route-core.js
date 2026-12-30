@@ -11,6 +11,7 @@
     const LEN = { 3: [115, 195], 4: [290, 420], 5: [440, 530] };   // m, back tee to green
     const WALK = 90, WALK_MAX = 140, CLUB = 130, CLUB_MAX = 190;      // m from a green to the next tee; from the clubhouse to the tees 1 and 10 and the greens 9 and 18
     const CARRY = 150, FORWARD = 0.72;                                // m of water carried from the back tee at most; the front tee, as a share of the hole's length
+    const STEEP = 0.18, CLIMB = 24, FALL = 26;                                  // the lean of a landing or a green at most (levelled when built); m from the tee up to the green, and down to a landing or the green
     // how the three proposals differ (weights on the wishes, and the length aimed at as a share of what the land holds)
     const STYLES = {
         natur: { water: 0.6, relief: 1.6, length: 0.93, bends: 1, par: [70, 71] },
@@ -45,7 +46,7 @@
         const cells = []; for (let k = 0; k < land.inside.length; k++) if (land.inside[k] && land.dEdge[k] > 25 && !land.water[k] && land.dBuilding[k] > 30) cells.push(k);
         const anywhere = function () { const k = cells[Math.floor(rng() * cells.length)]; return [x0 + (k % W + 0.5) * S, y0 + (Math.floor(k / W) + 0.5) * S]; };
         // the length the land holds: a hundred metres of golf need about a hectare with what lies round it
-        const TOTAL = Math.max(4600, Math.min(6500, land.size.usable * 108)) * style.length;
+        const TOTAL = Math.max(4600, Math.min(6500, land.size.usable * 108 * style.length));
         const P = pars(rng, style.par), N = 18, holes = [];
         const lenOf = {}; [3, 4, 5].forEach(function (p) { lenOf[p] = LEN[p][0] + (LEN[p][1] - LEN[p][0]) * 0.5; });
         const club = { x: 0, y: 0 };
@@ -92,7 +93,7 @@
                 d += q; from = d;
             }
             // played over a road now and then; never along it
-            h.roads = roads; want += roads * 0.9; if (along > 70) bad += (along - 70) / 60;
+            h.roads = roads; want += roads * 2.2 * Math.max(1, style.water / 2.4); if (along > 70) bad += (along - 70) / 60;
             if (carry > CARRY) bad += (carry - CARRY) / 20;
             const share = wet / L; if (share > 0.4) bad += (share - 0.4) * 5;
             h.carry = carry; h.wet = wet; h.water = wet > 5 || waterNear >= 2;
@@ -101,9 +102,9 @@
             const zt = land.heightAt(p[0], p[1]), zg = land.heightAt(p[p.length - 2], p[p.length - 1]), zl = p.length > 4 ? land.heightAt(p[2], p[3]) : zg;
             h.drop = zt - zl; h.rise = zg - zt;
             want -= style.relief * Math.max(-0.5, Math.min(0.45, (zt - zl) / 12));   // a tee above its landing: the view and the drive
-            if (zg - zt > 9) want += (zg - zt - 9) / 6;
-            const tilt = function (x, y) { return hyp(land.heightAt(x + 14, y) - land.heightAt(x - 14, y), land.heightAt(x, y + 14) - land.heightAt(x, y - 14)) / 28; };
-            for (let i = 2; i < p.length; i += 2) { const g = tilt(p[i], p[i + 1]); want += style.relief * Math.max(0, g - 0.05) * 7; if (g > 0.2) bad += (g - 0.2) * 8; }
+            if (zg - zt > 9) want += (zg - zt - 9) / 6; if (zg - zt > CLIMB) bad += (zg - zt - CLIMB) / 6;
+            const fall = zt - Math.min(zl, zg); if (fall > 15) want += (fall - 15) / 6; if (fall > FALL) bad += (fall - FALL) / 6;
+            for (let i = 2; i < p.length; i += 2) { const g = tilt(land, p[i], p[i + 1]); want += style.relief * Math.max(0, g - 0.05) * 7; if (g > STEEP) bad += (g - STEEP) * 12; }
             // the bends: gentle ones best, none sharper than 50 degrees; a drive of 190-255 m to the corner; a par 5 turns
             for (let i = 2; i < p.length - 2; i += 2) {
                 const a = hyp(p[i] - p[i - 2], p[i + 1] - p[i - 1]), ax = p[i] - p[i - 2], ay = p[i + 1] - p[i - 1], bx = p[i + 2] - p[i], by = p[i + 3] - p[i + 1], b = hyp(bx, by);
@@ -150,7 +151,7 @@
                 const h = holes[i], p = h.p, e = p.length; total += h.L;
                 if (starts(i)) { const d = hyp(p[0] - club.x, p[1] - club.y); bad += far(d, CLUB, CLUB_MAX) + short(d, 35); if (w) w.push(d); walk += d; path(club.x, club.y, p[0], p[1], i, -1, f); }
                 else {
-                    const q = holes[i - 1].p, d = hyp(p[0] - q[q.length - 2], p[1] - q[q.length - 1]); bad += far(d, WALK * 0.75, WALK_MAX); if (w) w.push(d); walk += d; path(q[q.length - 2], q[q.length - 1], p[0], p[1], i, i - 1, f);
+                    const q = holes[i - 1].p, d = hyp(p[0] - q[q.length - 2], p[1] - q[q.length - 1]); bad += far(d, WALK * 0.75, WALK_MAX); if (w) w.push(d); walk += d; path(q[q.length - 2], q[q.length - 1], p[0], p[1], i, i - 1, f); want += Math.max(0, land.heightAt(p[0], p[1]) - land.heightAt(q[q.length - 2], q[q.length - 1]) - 7) / 5;   // no long pull uphill between them
                     let turn = Math.abs(h.dir - holes[i - 1].dir); if (turn > Math.PI) turn = 2 * Math.PI - turn;
                     if (turn < 0.5) want += (0.5 - turn) * 1.2;
                 }
@@ -304,6 +305,8 @@
         }
         return out;
     }
+    // how much the ground leans at a place (a share: 0.1 is ten in a hundred), over 28 m
+    function tilt(land, x, y) { return hyp(land.heightAt(x + 14, y) - land.heightAt(x - 14, y), land.heightAt(x, y + 14) - land.heightAt(x, y - 14)) / 28; }
     // the rules measured again on the finished lines, metre for metre and without the planner's own sums: what is wrong, [] when nothing is
     function check(land, course) {
         const bad = [], say = function (hole, rule, value) { bad.push({ hole: hole, rule: rule, value: Math.round(value) }); }, at = function (g, x, y) { return land.at(g, x, y, 0); };
@@ -315,6 +318,8 @@
             const edge = Math.min.apply(null, q.map(function (o) { return at(land.dEdge, o.x, o.y) - (o.d < 40 ? 0 : 6); })); if (edge < 7) say(n, 'boundary', edge);
             const house = Math.min.apply(null, q.map(function (o) { return at(land.dBuilding, o.x, o.y); })); if (house < 22) say(n, 'house', house);
             for (let k = 0; k < p.length; k += 2) { const w = at(land.dPond, p[k], p[k + 1]); if (w < 7) say(n, k === 0 ? 'tee in water' : (k === p.length - 2 ? 'green in water' : 'landing in water'), w); }
+            for (let k = 2; k < p.length; k += 2) { const t = tilt(land, p[k], p[k + 1]); if (t > STEEP + 0.03) say(n, k === p.length - 2 ? 'steep green' : 'steep landing', t * 100); }
+            const up = land.heightAt(p[p.length - 2], p[p.length - 1]) - land.heightAt(p[0], p[1]); if (up > CLIMB + 2) say(n, 'climb', up); const down = land.heightAt(p[0], p[1]) - Math.min(land.heightAt(p[2], p[3]), land.heightAt(p[p.length - 2], p[p.length - 1])); if (down > FALL + 2) say(n, 'fall', down);
             // from each place the ball is played from to the far side of the water before the next
             let from = 0, leg = 2, run = 0; q.forEach(function (o) { while (leg < p.length - 2 && o.d >= lineLen(p.slice(0, leg + 2)) - 0.01) { from = lineLen(p.slice(0, leg + 2)); leg += 2; } if (at(land.pond, o.x, o.y)) run = Math.max(run, o.d + 2.5 - from); }); if (run > CARRY + 8) say(n, 'carry', run);
             for (let j = i + 1; j < H.length; j++) {
@@ -361,6 +366,26 @@
         for (let k = 0; k < n; k++) { const t = e.a + Math.PI + (k === 0 ? 0.9 * s0 : (k === 1 ? -1.5 * s0 : 2.6 * s0)); add(e.x + Math.cos(t) * 21, e.y + Math.sin(t) * 21, t + 1.57, 5.5); }
         return { fairway: left.concat(right.reverse()), green: blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07), tees: tees, landings: landings, bunkers: bunkers, line: P };
     }
+    // ponds to dig where the ground has little water of its own (the water style only): beside a landing or a green, clear of every line of play.
+    // want: holes with water aimed at. Returns [{ x, y, r, hole, ring }]
+    function dig(land, course, want) {
+        const H = course.holes, lines = H.map(function (h) { return points(h.pts, 6); }), out = []; let have = H.filter(function (h) { return h.water; }).length;
+        const spots = [];
+        H.forEach(function (h, i) {
+            if (h.water) return;
+            const L = h.length, at = h.par === 3 ? [[L * 0.62, 1], [L - 12, 0.9]] : [[L - 42, 1], [L - 12, 0.9], [hyp(h.pts[2] - h.pts[0], h.pts[3] - h.pts[1]) + 12, 0.7]];
+            at.forEach(function (t) { const o = lines[i].reduce(function (a, b) { return Math.abs(b.d - t[0]) < Math.abs(a.d - t[0]) ? b : a; }); [1, -1].forEach(function (s) { [22, 18, 14].forEach(function (r) { const d = r + 17, x = o.x - Math.sin(o.a) * d * s, y = o.y + Math.cos(o.a) * d * s; spots.push({ x: x, y: y, r: r, a: o.a, hole: i, v: t[1] + r / 40 }); }); }); });
+        });
+        spots.sort(function (a, b) { return b.v - a.v; });
+        spots.forEach(function (s) {
+            if (have + out.length >= want || out.some(function (o) { return o.hole === s.hole || hyp(o.x - s.x, o.y - s.y) < 90; })) return;
+            const k = land.index(s.x, s.y); if (k < 0 || land.dEdge[k] < s.r + 8 || land.dBuilding[k] < s.r + 20 || land.dRoad[k] < s.r + 10 || tilt(land, s.x, s.y) > 0.08) return;
+            if (lines.some(function (l) { return l.some(function (o) { return hyp(o.x - s.x, o.y - s.y) < s.r * 1.25 + 9; }); }) || hyp(course.club.x - s.x, course.club.y - s.y) < s.r + 30) return;
+            const c = Math.cos(s.a), n = Math.sin(s.a), ring = []; for (let q = 0; q < 26; q++) { const t = 6.2832 * q / 26, m = 1 + 0.1 * Math.sin(2 * t + s.hole) + 0.07 * Math.sin(3 * t + 2 * s.hole), u = Math.cos(t) * s.r * 1.25 * m, v = Math.sin(t) * s.r * 0.85 * m; ring.push({ x: s.x + u * c - v * n, y: s.y + u * n + v * c }); }
+            out.push({ x: s.x, y: s.y, r: s.r, hole: s.hole + 1, ring: ring });
+        });
+        return out;
+    }
     // the facts of a course: what the proposals are compared by
     function facts(land, course) {
         const H = course.holes, clear = new Uint8Array(land.w * land.h); let sum = 0;
@@ -369,17 +394,18 @@
         const by = function (p) { return H.filter(function (h) { return h.par === p; }).length; };
         return { par: H.reduce(function (s, h) { return s + h.par; }, 0), length: Math.round(course.total), out: Math.round(H.slice(0, 9).reduce(function (s, h) { return s + h.length; }, 0)), threes: by(3), fours: by(4), fives: by(5), water: H.filter(function (h) { return h.water; }).length, over: H.filter(function (h) { return h.wet > 5; }).length,
             roads: H.reduce(function (s, h) { return s + h.roads; }, 0), walk: Math.round(course.walk), longestWalk: Math.round(Math.max.apply(null, course.walks.filter(function (w, i) { return i % 9 !== 0; }))), walkOver: course.walkOver, cleared: Math.round(sum * land.step * land.step / 1e3) / 10,
+            climb: Math.round(Math.max.apply(null, H.map(function (h) { return h.rise; }))),
             drop: Math.round(Math.max.apply(null, H.map(function (h) { return h.drop; })) * 10) / 10, longest: Math.round(Math.max.apply(null, H.map(function (h) { return h.length; }))), shortest: Math.round(Math.min.apply(null, H.map(function (h) { return h.length; }))) };
     }
     const score = function (c) { return c.bad * 6 + c.want; };
-    // the best of many routings in one style; o: { starts, steps, seed, enough (stop after this many without a fault) }. rejected: how many broke a rule
+    // the best of many routings in one style; o: { starts, steps, seed, first (skip this many), enough (stop after this many without a fault) }. rejected: how many broke a rule
     function best(land, style, o) {
         let win = null, rejected = 0, i = 0;
-        for (; i < o.starts && !(o.enough && i - rejected >= o.enough); i++) { const c = create(land, style, (o.seed || 1) * 1000 + i).run(o.steps); if (check(land, c).length) { rejected++; continue; } if (!win || score(c) < score(win)) win = c; }
+        for (; i < o.starts && !(o.enough && i - rejected >= o.enough); i++) { const c = create(land, style, (o.seed || 1) * 1000 + (o.first || 0) + i).run(o.steps); if (check(land, c).length) { rejected++; continue; } if (!win || score(c) < score(win)) win = c; }
         return { course: win, tried: i, rejected: rejected };
     }
 
-    const api = { points: points, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
+    const api = { points: points, dig: dig, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CourseRoute = api;
 })(typeof window !== 'undefined' ? window : globalThis);

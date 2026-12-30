@@ -56,7 +56,8 @@ function map(o, width) {
     D.forEach(function (d) { const l = []; for (let i = 0; i < d.line.length; i += 2) l.push({ x: d.line[i], y: d.line[i + 1] }); s += '<polyline points="' + pts(l) + '" fill="none" stroke="#7fa35f" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".8"/>'; });
     D.forEach(function (d) { if (d.fairway.length) s += poly(d.fairway, 'fill="#a9d06c" stroke="#8db955" stroke-width="1.5"'); });
     s += water(land);
-    D.forEach(function (d) { d.bunkers.forEach(function (b) { s += poly(b, 'fill="#f0dfb0" stroke="#c9b27a" stroke-width="1"'); }); s += poly(d.green, 'fill="#d6f08c" stroke="#5f8f3a" stroke-width="1.5"'); });
+    (o.ponds || []).forEach(function (p) { s += poly(p.ring, 'fill="rgb(' + COL.water.join() + ')" stroke="#4d8199" stroke-width="1.5"'); });
+    D.forEach(function (d) { d.bunkers.forEach(function (b) { if ((o.ponds || []).some(function (q) { return b.some(function (c) { return Math.hypot(c.x - q.x, c.y - q.y) < q.r * 1.4; }); })) return; s += poly(b, 'fill="#f0dfb0" stroke="#c9b27a" stroke-width="1"'); }); s += poly(d.green, 'fill="#d6f08c" stroke="#5f8f3a" stroke-width="1.5"'); });
     s += '<polygon points="' + pts(land.ring) + '" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="11 8"/>';
     // the walks
     const C = [o.course.club.x, o.course.club.y];
