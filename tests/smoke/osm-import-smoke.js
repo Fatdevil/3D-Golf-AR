@@ -101,11 +101,14 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   const allBunkers = scen.bunkers.map(function (f) { return f.ring; });
   plate.holes.forEach(function (h) { allBunkers.push.apply(allBunkers, h.bunkers); });
   const nearBunker = function (x, z) { return allBunkers.some(function (b) { return inPolyN(x, z, b) || b.some(function (p) { return Math.hypot(p.x - x, p.z - z) < 4; }); }); };
+  const onRoad = function (x, z) { return (plate.roads || []).some(function (o) { return o.line.some(function (p, j) {
+    if (!j) return false; const q = o.line[j - 1], dx = p.x - q.x, dz = p.z - q.z, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - q.x) * dx + (z - q.z) * dz) / L)) : 0;
+    return Math.hypot(x - q.x - t * dx, z - q.z - t * dz) < o.width / 2 + 1.5; }); }); };
   const inner = function (r) {
     let best = null;
     const xs = r.map(function (p) { return p.x; }), zs = r.map(function (p) { return p.z; });
     for (let z = Math.ceil(Math.min.apply(null, zs)); z <= Math.max.apply(null, zs); z += 1) for (let x = Math.ceil(Math.min.apply(null, xs)); x <= Math.max.apply(null, xs); x += 1) {
-      if (!inPolyN(x, z, r) || nearBunker(x, z)) continue;
+      if (!inPolyN(x, z, r) || nearBunker(x, z) || plate.water.some(function (w) { return inPolyN(x, z, w); }) || onRoad(x, z)) continue;   // nor in a pond or on a road the fairway goes over
       let d = Infinity; r.forEach(function (p, j) { const q = r[(j + 1) % r.length]; const dx = q.x - p.x, dz = q.z - p.z, L = dx * dx + dz * dz; let t = L ? ((x - p.x) * dx + (z - p.z) * dz) / L : 0; t = Math.max(0, Math.min(1, t)); d = Math.min(d, Math.hypot(x - p.x - t * dx, z - p.z - t * dz)); });
       if (!best || d > best.d) best = { x: x, z: z, d: d };
     }

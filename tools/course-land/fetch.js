@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // A piece of ground fetched and kept for plan.js: the map (OpenStreetMap) and the heights (Terrain Tiles) round a boundary drawn by hand.
 //   node tools/course-land/fetch.js --name aker --title "Åkermark" --ring "63.80,20.18 63.81,20.19 ..." [--about "..."]     (lat,lon, at least three)
+//   node tools/course-land/fetch.js --wide aker     what lies further out round a land that is kept, for plates.js: <name>.wide.osm.gz (the map 1.3 km
+// round), .mid.dem.gz (heights 1.5 km round) and .far.dem.gz (the horizon)
 // Writes data/lands/<name>.json, .osm.gz and .dem.gz. Whole areas are fetched, also where they reach far outside: a lake or a field cut at the
 // edge of the box would be missing (landcover.js paints whole rings only).
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), dem = require('../osm-course/dem.js'), core = require('../osm-course/osm-course-core.js');
@@ -46,9 +48,16 @@ async function keep(o) {
     fs.writeFileSync(f + '.json', JSON.stringify({ name: o.title || o.name, about: (o.about ? o.about + ' ' : '') + 'Map: OpenStreetMap (ODbL). Heights: Terrain Tiles on AWS.', ring: o.ring }) + '\n');
     return { elements: json.elements.length, grid: [grid.w, grid.h] };
 }
-module.exports = { keep: keep, slim: slim, box: box };
+async function wide(name) {
+    const hz = require('../osm-course/horizon.js'), f = path.join(DIR, name), ring = JSON.parse(fs.readFileSync(f + '.json', 'utf8')).ring, m = function (d) { return box(ring, d / 111320); }, b = m(1300);
+    const got = await Promise.all([map(b), dem.gridFromTiles(m(1500), 20, dem.fetchTile, { zoom: 13, floor: hz.SEA_FLOOR }), dem.gridFromTiles(m(hz.FAR_M), hz.FAR_STEP, dem.fetchTile, { zoom: hz.FAR_ZOOM, floor: hz.SEA_FLOOR })]);
+    const json = slim(got[0]); json.bounds = b; fs.writeFileSync(f + '.wide.osm.gz', zlib.gzipSync(JSON.stringify(json), { level: 9 })); dem.writeGrid(f + '.mid.dem.gz', got[1]); dem.writeGrid(f + '.far.dem.gz', got[2]);
+    return { elements: json.elements.length, mid: [got[1].w, got[1].h], far: [got[2].w, got[2].h] };
+}
+module.exports = { map: map, wide: wide, keep: keep, slim: slim, box: box };
 if (require.main === module) (async function () {
     const a = {}; for (let i = 2; i < process.argv.length; i += 2) a[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
+    if (a.wide) { console.log(await wide(a.wide)); return; }
     if (!a.name || !a.ring) { console.error('Give --name and --ring "lat,lon lat,lon ..."'); process.exit(2); }
     a.ring = a.ring.trim().split(/\s+/).map(function (p) { return p.split(',').map(Number); }); console.log(await keep(a));
 })();

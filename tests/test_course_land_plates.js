@@ -1,0 +1,45 @@
+// A planned course as plates for the builder (tools/course-land/plates.js): the user's own course on Norrmjöle (data/lands/norrmjole.min.json, drawn on the
+// trial page), one hole a plate. Everything stands where the plan has it, the same from every plate, and the kept file is what the tool makes.
+// Run: node tests/test_course_land_plates.js
+const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const Plates = require('../tools/course-land/plates.js'), core = require('../tools/osm-course/osm-course-core.js'), Route = require('../tools/course-land/route-core.js'), G = core.geom;
+let failed = 0;
+function check(name, ok, detail) { console.log((ok ? '✅ ' : '❌ ') + name + (ok || detail === undefined ? '' : '  ' + JSON.stringify(detail))); if (!ok) failed++; }
+
+const plan = JSON.parse(read('data/lands/norrmjole.min.json')), NAME = 'Norrmjöle, min bana', R = Plates.build(plan, { name: NAME }), C = R.course, land = R.land;
+// from a plate back to the land's metres
+const proj = G.projector(C.origin.lat, C.origin.lon);
+const back = (p, q) => { const f = p.surround.frame, m = G.rot({ x: q.x - f.ox, y: -q.z - f.oy }, -f.angle), ll = proj.inv(m.x, m.y); return land.proj.fwd(ll.lat, ll.lon); };
+const P = C.plates, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+check('18 plates, every hole fits on its own', P.length === 18 && P.every((p, i) => !p.error && p.plate === i + 1 && p.holes.length === 1 && p.holes[0].num === i + 1), P.map(p => p.error));
+check('par as planned', C.par === 69 && P.every((p, i) => p.holes[0].par === plan.holes[i].par), C.par);
+const facts = P.map((p, i) => { const h = plan.holes[i], n = h.pts.length, l = p.holes[0]; return Math.max(far(back(p, l.line[0]), { x: h.pts[0], y: h.pts[1] }), far(back(p, l.line[l.line.length - 1]), { x: h.pts[n - 2], y: h.pts[n - 1] })); });
+check('tee and green where the plan has them (within half a metre)', Math.max(...facts) < 0.5, facts.map(v => +v.toFixed(2)));
+check('the length is the plan\'s (within 3 m)', P.every((p, i) => { const l = plan.holes[i].pts; let d = 0; for (let k = 2; k < l.length; k += 2) d += Math.hypot(l[k] - l[k - 2], l[k + 1] - l[k - 1]); return Math.abs(d - p.holes[0].length) <= 3; }));
+check('up or down as the land (within 2.5 m)', P.every((p, i) => { const l = plan.holes[i].pts, n = l.length; return Math.abs(land.heightAt(l[n - 2], l[n - 1]) - land.heightAt(l[0], l[1]) - p.holes[0].rise) < 2.5; }), P.map((p, i) => { const l = plan.holes[i].pts, n = l.length; return +(land.heightAt(l[n - 2], l[n - 1]) - land.heightAt(l[0], l[1]) - p.holes[0].rise).toFixed(1); }));
+check('the holes beside are seen from every plate', P.every(p => p.scenery.greens.length >= 3 && p.scenery.fairways.length >= 3));
+
+// the trees
+const keys = new Set(R.trees.map(t => Math.round(t.x * 5) + ',' + Math.round(t.y * 5))), has = t => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (keys.has((Math.round(t.x * 5) + a) + ',' + (Math.round(t.y * 5) + b))) return true; return false; };
+check('every tree on every plate is one of the land\'s, on its spot', P.every(p => p.trees.length > 100 && p.trees.length <= 700 && p.trees.every(t => has(back(p, t)))));
+check('the same trees every time', JSON.stringify(Plates.woods(land, R.clear)) === JSON.stringify(R.trees));
+const inLine = P.map(p => { const l = p.holes[0].line.slice(0, -1).concat([p.holes[0].flag]).map(q => ({ x: q.x, y: q.z })); return p.trees.filter(t => G.lineDist({ x: t.x, y: t.z }, l) < 10).length; });
+check('no tree within 10 m of a line of play', inLine.every(n => !n), inLine);
+check('no tree in water or on a green, a tee or a road', P.every(p => { const r = [p.holes[0].green].concat(p.holes[0].tees, p.scenery.greens, p.scenery.tees, p.water).map(q => q.map(v => ({ x: v.x, y: v.z }))); return p.trees.every(t => !r.some(q => G.inPoly({ x: t.x, y: t.z }, q)) && !p.roads.some(o => G.lineDist({ x: t.x, y: t.z }, o.line.map(v => ({ x: v.x, y: v.z }))) < o.width / 2)); }));
+
+// what the new course moves
+check('no old golf hole, path or track is left inside the course', P.every(p => p.roads.every(o => !/GRAVEL|FOOT|CART/.test(o.kind) || o.line.slice(1, -1).every(v => !G.inPoly(back(p, v), land.ring)))));
+check('small ponds under a fairway are filled in, the lakes are left', C.planned.filled === 3 && P.some(p => p.water.some(r => Math.abs(G.area(r.map(v => ({ x: v.x, y: v.z })))) > 5000)), C.planned);
+check('water goes on to 9 m from the plate\'s edge where it goes on outside', P.some(p => p.water.some(r => r.some(v => Math.max(Math.abs(v.x), Math.abs(v.z)) > 290))));
+const line = [{ x: -60, y: 283 }, { x: -200, y: 330 }], pools = Plates.pools(land, line);
+const mid = pools => pools.map(r => G.centroid(r)), lake = [{ x: -120, y: 250 }, { x: -90, y: 250 }, { x: -90, y: 350 }, { x: -120, y: 350 }];
+check('a stream ends where it runs into a pond', Plates.pools(land, line, [lake]).every(r => r.every(p => p.x < -117 || p.x > -93)) && mid(Plates.pools(land, line, [lake])).some(c => c.x < -120));
+check('a stream is laid as level pools', pools.length > 1 && pools.every(r => r.length >= 6 && G.bbox(r).x1 - G.bbox(r).x0 < 90), pools.length);
+
+// the kept file
+const three = Plates.build(plan, { name: NAME, holes: [7, 8, 9] }).course;
+check('data/osm-courses/norrmjole-min.json is what the tool makes', JSON.stringify(three) === read('data/osm-courses/norrmjole-min.json'));
+check('it is not in the list of real courses', read('data/osm-courses/index.json').indexOf('norrmjole-min') < 0);
+check('the plan is without faults', C.planned.faults === 0 && !Route.check(land, Route.measure(land, plan, plan.style)).length);
+console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed'); process.exit(failed ? 1 : 0);
