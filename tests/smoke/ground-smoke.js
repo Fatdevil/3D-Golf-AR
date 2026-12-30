@@ -19,8 +19,10 @@ const HELP = `
     const near = t.chunks.filter(function (c) { return X >= c.gxStart - 1 && X <= c.gxEnd + 1 && Z >= c.gzStart - 1 && Z <= c.gzEnd + 1; }).map(function (c) { return c.mesh; });
     const h = ray.intersectObjects(near); return h.length ? h[0].point.y : NaN;
   };
-  // drawn against known, a point every 2.9 m over the plate: the worst and how many are off by more than 2 cm, by surface
-  window.__ground = function () {
+  // drawn against known, a point every 2.9 m over the plate: the worst and how many are off by more than 2 cm, by surface. Every piece as it is
+  // drawn when the player is there (the game does that by itself round the camera, the ball and the flag); asDrawn: as it is just now
+  window.__ground = function (asDrawn) {
+    if (!asDrawn) _terrainChunks.chunks.forEach(function (c) { c.lodTier = 0; _terrainChunks._refit(c); });
     const by = {}; let worst = 0;
     for (let z = -295; z < 295; z += 2.9) for (let x = -295; x < 295; x += 2.9) {
       const e = Math.abs(__drawn(x, z) - getTerrainHeight(x, z)), k = SurfaceMap.typeAt(Math.floor((x + 300) / 600 * 4096), Math.floor((z + 300) / 600 * 4096));
@@ -68,6 +70,10 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     const g = await page.evaluate(function () { return __ground(); });
     check('the ground is thin: a fifth of a point every metre', g.tris < 200000 && g.greens < 20 && g.fine > 100, { tris: g.tris, greens: g.greens, fine: g.fine });
     check('no hole in it, and nowhere far from the ground the ball knows', g.worst < 6, g.worst + ' cm');
+    await page.waitForFunction(function () { _terrainChunks.updateDistanceLOD(camera, groundNear); return _terrainChunks.chunks.every(function (c) { return c.want === c.lodTier; }) && _terrainChunks.chunks.some(function (c) { return c.lodTier; }); }, null, { timeout: 60000 });
+    const f = await page.evaluate(function () { const t = _terrainChunks, b = ballMesh.position, at = function (p) { return t.chunks.find(function (c) { return p.x + 300 >= c.gxStart && p.x + 300 <= c.gxEnd && p.z + 300 >= c.gzStart && p.z + 300 <= c.gzEnd; }).lodTier; };
+      return Object.assign(__ground(true), { ball: at(b), flag: at(courseHoles[playingHoleIndex].flag) }); });
+    check('seen from the tee it is thinner far off, still without a hole, and not by the ball or the flag', f.tris < g.tris && f.worst < 90 && f.ball === 0 && f.flag === 0, { tris: [g.tris, f.tris], worst: f.worst + ' cm', ball: f.ball, flag: f.flag });
     check('the sand, the tees, the fairways and the greens are drawn where the ball lies', ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return g.by[k] && g.by[k].off <= g.by[k].n * 0.02; }), g.by);
     await shot(page, 'tee');
 
@@ -167,8 +173,8 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     // its heights have a point every 1.5 m, so even the whole grid is a little off in the sand: the thin ground is held against that
     const m = await page.evaluate(function () {
       const t = _terrainChunks, o = { thin: __ground(), whole: t.masterMesh.visible, inScene: t.chunks.every(function (c) { return !!c.mesh.parent; }) };
-      const has = t._hasGreen; t._hasGreen = function () { return true; }; t._buildChunks(); t.setEnabled(true);
-      o.full = __ground(); t._hasGreen = has; t._buildChunks(); t.setEnabled(true); return o;
+      const has = t._greenCells; t._greenCells = function (c) { return new Uint8Array(Math.pow(t._cellsOf(c, { cell: 3 }), 2)).fill(1); }; t._buildChunks(); t.setEnabled(true);
+      o.full = __ground(); t._greenCells = has; t._buildChunks(); t.setEnabled(true); return o;
     });
     check('arcade_mobile.html: thin too, and its greens known', m.thin.tris < 160000 && m.full.tris === 320000 && m.thin.greens < 20 && !m.whole && m.inScene, { tris: m.thin.tris, greens: m.thin.greens });
     check('arcade_mobile.html: drawn as near the ball\'s ground as with every point', m.thin.worst <= m.full.worst + 2 && ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return m.thin.by[k] && m.thin.by[k].off <= m.full.by[k].off + 2; }), { worst: [m.thin.worst, m.full.worst], sand: [m.thin.by.SAND, m.full.by.SAND] });
