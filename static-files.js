@@ -47,6 +47,18 @@ async function pack(text, ext) {
     };
 }
 
+// Which packed copy a request may have: 'br', 'gzip' or null. The smaller one when both are as welcome (a browser lists gzip first without
+// meaning it; Express's acceptsEncodings would send that one), and never one that is turned down (br;q=0)
+function packingFor(header) {
+    const q = {};
+    String(header || '').toLowerCase().split(',').forEach(function (part) {
+        const bits = part.split(';'), w = /^\s*q\s*=\s*([\d.]+)\s*$/.exec(bits.slice(1).find(function (b) { return /^\s*q\s*=/.test(b); }) || '');
+        if (bits[0].trim()) q[bits[0].trim()] = w ? +w[1] || 0 : 1;
+    });
+    const want = function (n) { return n in q ? q[n] : q['*'] || 0; }, br = want('br'), gzip = want('gzip');
+    return br > 0 && br >= gzip ? 'br' : gzip > 0 ? 'gzip' : null;
+}
+
 function create(root) {
     const files = new Map();    // '/arcade-aim.js' -> { stamp, mark }
     const packed = new Map();   // the mark of what is sent -> { plain, gzip, br }
@@ -101,11 +113,10 @@ function create(root) {
         else if (isPage || FRESH.has(url)) res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         else res.setHeader('Cache-Control', 'public, max-age=0');
         if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).indexOf(tag) >= 0) { res.statusCode = 304; res.end(); return true; }
-        const p = packed.get(m), takes = String(req.headers['accept-encoding'] || '');
+        const p = packed.get(m), as = p && packingFor(req.headers['accept-encoding']);
         let body = p ? p.plain : isPage ? Buffer.from(text) : fs.readFileSync(f.full);
         // (not packed yet: compression() in server.js does it on the way)
-        if (p && /\bbr\b/.test(takes)) { body = p.br; res.setHeader('Content-Encoding', 'br'); }
-        else if (p && /\bgzip\b/.test(takes)) { body = p.gzip; res.setHeader('Content-Encoding', 'gzip'); }
+        if (as) { body = p[as]; res.setHeader('Content-Encoding', as); }
         res.setHeader('Content-Length', body.length);
         res.statusCode = 200;
         res.end(req.method === 'HEAD' ? undefined : body);
