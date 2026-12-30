@@ -16,7 +16,6 @@
 
     const COLORS = { ok: '#4ade80', warn: '#fbbf24', bad: '#f87171' };
     const TAP_PX = 4;                           // canvas px a finger or the mouse may move and still only be a tap
-    const WALK_LONG = 150;                      // m from a green to the next tee: longer is flagged on the map
     const NEAR_RINGS = [35, 50, 65, 80, 100, 125, 155, 190, 220];
     const TEE_RINGS = [50, 65, 80, 95, 110, 125, 140, 155, 190, 230, 280, 340];   // round the next hole's tee, when that hole was planned first
     const AHEAD_RINGS = [35, 55, 80, 110];   // m from a candidate green where the next hole's tee is tried (look-ahead)
@@ -206,12 +205,12 @@
         return { par: par, seed: seed, shape: shape, plan: root.HoleGenerator.planFor(par, seed, shape), origin: { x: 0, z: 0 }, heading: 0, ev: null };
     }
 
-    // Where the player walks from to reach sketch i's tee: the green of the hole numbered just before it, a sketch or a built hole.
+    // The green of the hole numbered just before sketch i's, a sketch or a built hole: a new hole is suggested near it.
     // null when there is none.
     function prevGreen(i) {
         const j = S.holes.indexOf(S.holes[i] - 1);
         if (j >= 0 && j < S.sketches.length) { const ev = S.sketches[j].ev; return ev ? ev.world.greenCenter : null; }
-        if (j >= 0) return null;   // an empty hole without a sketch: no green to walk from
+        if (j >= 0) return null;   // an empty hole without a sketch: no green to start from
         const h = root.courseHoles && root.courseHoles[S.holes[i] - 1];
         if (!h) return null;
         if (h.flag && typeof h.flag.x === 'number') return { x: h.flag.x, z: h.flag.z };
@@ -232,13 +231,6 @@
         return isFinite(d) ? d + 0 : null;
     }
     function riseText(up) { return up === null ? '–' : (up > 0 ? '+' + up : (up < 0 ? '−' + -up : '0')); }
-    // null in a ready-made world too (arcade-worlds.js): its holes are played one by one and lie where they are at their finest
-    function walkOf(i) {
-        if (root.CourseWorlds && root.CourseWorlds.here()) return null;
-        const g = prevGreen(i), o = S.sketches[i].origin;
-        return g && S.sketches[i].ev ? Math.round(Math.hypot(o.x - g.x, o.z - g.z)) : null;
-    }
-
     // ---- geometry helpers --------------------------------------------------------------------------------
     function distToSegment(px, pz, a, b) {
         const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
@@ -374,21 +366,6 @@
         // fences, walls and OB lines
         ctx.strokeStyle = 'rgba(146,64,14,0.95)'; ctx.lineWidth = 2.5;
         (S.baseEnv.walls || []).forEach(function (w) { ctx.beginPath(); ctx.moveTo(cx(w.a.x), cz(w.a.z)); ctx.lineTo(cx(w.b.x), cz(w.b.z)); ctx.stroke(); });
-        // the walk from each green to the next tee, with its length (red when it is a long walk)
-        ctx.lineWidth = 2;
-        const labels = [];
-        for (let i = 0; i < S.sketches.length; i++) {
-            const g = prevGreen(i), d = walkOf(i);
-            if (!g || d === null) continue;
-            const o = S.sketches[i].origin, long = d > WALK_LONG;
-            ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = long ? 'rgba(248,113,113,0.95)' : 'rgba(254,243,199,0.9)';
-            ctx.beginPath(); ctx.moveTo(cx(g.x), cz(g.z)); ctx.lineTo(cx(o.x), cz(o.z)); ctx.stroke(); ctx.lineCap = 'butt';
-            // the label sits a third of the way from the green and a little to the side, clear of the tee marker at the far end
-            const gx = cx(g.x), gy = cz(g.z), tx = cx(o.x), ty = cz(o.z), seg = Math.hypot(tx - gx, ty - gy) || 1;
-            const nx = -(ty - gy) / seg, ny = (tx - gx) / seg;
-            labels.push({ x: gx + (tx - gx) * 0.35 + nx * 14, y: gy + (ty - gy) * 0.35 + ny * 14, text: '🚶 ' + d + ' m', long: long });
-        }
-        ctx.setLineDash([]);
         // the ponds the build will dig
         pondsNow().forEach(function (p) { if (p) CM.pond(ctx, proj(), p.points); });
         // the trees the build will plant along each hole: small canopies, drawn under the holes
@@ -402,27 +379,18 @@
         S.sketches.forEach(function (sk, i) { if (i !== S.sel) drawSketch(ctx, sk, i, false); });
         S.handles = null;
         if (S.sketches.length) drawSketch(ctx, cur(), S.sel, true);
-        // walk labels on top, so a hole drawn over the line cannot hide them
-        ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        labels.forEach(function (l) {
-            const w = l.w = ctx.measureText(l.text).width + 12;
-            ctx.fillStyle = l.long ? 'rgba(127,29,29,0.92)' : 'rgba(15,23,42,0.82)';
-            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(l.x - w / 2, l.y - 9, w, 18, 9); else ctx.rect(l.x - w / 2, l.y - 9, w, 18); ctx.fill();
-            ctx.fillStyle = l.long ? '#fecaca' : '#fef3c7';
-            ctx.fillText(l.text, l.x, l.y + 1);
-        });
         drawMapFurniture(ctx, C);
-        placeSigns(labels);
+        placeSigns();
     }
     // The signs at the map's edges (edgeMarks) stand in the middle of their side, and step aside along it for whatever is drawn there: the
-    // number and the flag of a hole, a walk label, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
+    // number and the flag of a hole, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
     const SIGN_AT = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
-    function placeSigns(labels) {
+    function placeSigns() {
         const C = S.C, taken = [[0, 0, 50, 132], [C - 40, 0, C, 40], [0, C - 34, 190, C]];
         const dot = function (p, r) { if (p) taken.push([cx(p.x) - r, cz(p.z) - r, cx(p.x) + r, cz(p.z) + r]); };
         S.sketches.forEach(function (sk, i) { const w = sk.ev && sk.ev.world; dot(sk.origin, i === S.sel ? 18 : 14); if (w) dot(w.greenCenter, i === S.sel ? 18 : 14); });
         (root.courseHoles || []).forEach(function (h, i) { if (S.holes.indexOf(i) >= 0) return; const sum = CM.holeSummary(i); if (sum) { dot(sum.tee, 13); dot(sum.green, 13); } });
-        labels.forEach(function (l) { taken.push([l.x - l.w / 2, l.y - 9, l.x + l.w / 2, l.y + 9]); });
+
         S.signs.forEach(function (s) {
             if (!s.w) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
             const w = s.w || 32, h = s.h || 22, flat = s.side === 'N' || s.side === 'S';
@@ -461,13 +429,11 @@
     function carryText(ev) {
         return tr('bp_carry', '💧 Över vatten: {f} m från främre tee, {b} m från bakre').replace('{f}', ev.carry.front).replace('{b}', ev.carry.back);
     }
-    // Total par and length of the planned holes, and the longest walk between them
+    // Total par and length of the planned holes
     function summaryText() {
-        let par = 0, len = 0, walk = 0;
-        S.sketches.forEach(function (sk, i) { par += sk.par; len += sk.plan.length; const d = walkOf(i); if (d !== null) walk = Math.max(walk, d); });
-        let t = 'Par ' + par + ' · ' + Math.round(len) + ' m';
-        if (walk) t += ' · ' + (walk > WALK_LONG ? '⚠️ ' + tr('bp_walk_long', 'lång promenad') + ' ' : '🚶 ' + tr('bp_walk_max', 'max') + ' ') + walk + ' m';
-        return t;
+        let par = 0, len = 0;
+        S.sketches.forEach(function (sk) { par += sk.par; len += sk.plan.length; });
+        return 'Par ' + par + ' · ' + Math.round(len) + ' m';
     }
     function setStatus(text, ok) {
         const el = S.dom.status;
@@ -481,8 +447,8 @@
         btn.style.opacity = on ? '1' : '0.4';
         btn.style.cursor = on ? 'pointer' : 'not-allowed';
     }
-    // The scorecard: one column per planned hole (tap to select it) with par, length and the walk to its tee, and the totals.
-    // A hole that does not fit is marked ⛔, one that needs reshaping ⚠️, a long walk in red.
+    // The scorecard: one column per planned hole (tap to select it) with par, length and rise, and the totals.
+    // A hole that does not fit is marked ⛔, one that needs reshaping ⚠️.
     function buildScorecard() {
         const box = S.dom.card;
         box.textContent = '';
@@ -499,10 +465,10 @@
         const select = function (i) { if (!S.busy) { S.sel = i; S.note = null; S.noteBad = false; refreshUi(); } };
         const rows = [
             { label: tr('bp_card_hole', 'Hål'), head: true },
-            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
+            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
         ];
         const pad = S.shell.overlay.classList.contains('cm-wide') ? 4 : 2;   // under the map the rows stand closer: the buttons need the room
-        let par = 0, len = 0, walk = 0;
+        let par = 0, len = 0;
         // a plate built for a place in a collection: the holes of the plates before and after it as one grey column each, and the whole
         // course (the other plates, this plate's built holes and the planned ones) in a last column
         const co = collectionOthers();
@@ -525,9 +491,7 @@
                 }
             }
         }
-        const noWalk = !!(root.CourseWorlds && root.CourseWorlds.here());
         rows.forEach(function (r, ri) {
-            if (ri === 3 && noWalk) return;
             const tr_ = document.createElement('tr');
             if (r.head) tr_.style.background = '#14532d';
             const lab = cell(tr_, r.label, { head: r.head, style: 'text-align:left; padding-left:8px; width:64px; border-left:none; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'color:#3f4d3a;') });
@@ -535,7 +499,6 @@
             if (co) greyCol(tr_, r, ri, co.before);
             S.sketches.forEach(function (sk, i) {
                 const on = i === S.sel, bad = (sk.ev && !sk.ev.ok) || !!sk.failed, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
-                const d = walkOf(i);
                 let text = '', style = on ? 'background:' + (r.head ? '#166534' : '#fde68a') + ';' : '';
                 if (r.head) {
                     const b = document.createElement('button');
@@ -551,17 +514,16 @@
                 }
                 if (ri === 1) { text = String(sk.par); par += sk.par; }
                 else if (ri === 2) { const m = Math.round(sk.plan.length); text = String(m); len += m; }   // the total adds the numbers shown
-                else if (ri === 4) { text = riseText(riseOf(i)); }
-                else { text = d === null ? '–' : String(d); if (d !== null) { walk += d; if (d > WALK_LONG) style += 'color:#b91c1c; font-weight:bold;'; } }
-                const td = cell(tr_, text, { style: style + 'cursor:pointer; color:' + (style.indexOf('color:#b91c1c') >= 0 ? '#b91c1c' : '#1f2d1f') + ';' });
+                else { text = riseText(riseOf(i)); }
+                const td = cell(tr_, text, { style: style + 'cursor:pointer; color:#1f2d1f;' });
                 td.onclick = function () { select(i); };
-                if (ri === 4) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
+                if (ri === 3) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
             });
             if (co) greyCol(tr_, r, ri, co.after);
-            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (ri === 4 ? '' : (walk ? String(walk) : '–'))));
+            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : ''));
             cell(tr_, tot, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'background:#ece5cf; color:#1f2d1f;') });
             if (course) {
-                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : (ri === 4 ? '' : '–')));
+                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : ''));
                 const c = cell(tr_, ct, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#fde68a;' : 'background:#e4dcc0; color:#1f2d1f;') });
                 if (r.head) c.title = tr('bp_card_course_t', 'Hela banan: {n} ({h} hål)').replace('{n}', co.name).replace('{h}', co.size);
             }
@@ -2007,7 +1969,7 @@
         const detail = document.createElement('div');
         detail.style.cssText = 'position:absolute; inset:0; overflow:hidden; color:#fde68a;';
         infoRow.appendChild(help); infoRow.appendChild(detail);
-        // the scorecard (hole / par / metres / walk) in a cream card, like the one in a golfer's pocket
+        // the scorecard (hole / par / metres / rise) in a cream card, like the one in a golfer's pocket
         const card = document.createElement('div');
         card.style.cssText = 'box-sizing:border-box; border-radius:10px; overflow:hidden; background:#f7f2e3; border:1px solid #d6cfb8; box-shadow:0 2px 0 rgba(0,0,0,0.25);';
         // zoom and pan (course-map.js): pinch / two fingers, the wheel, and +, - and show-all buttons over the map's corner

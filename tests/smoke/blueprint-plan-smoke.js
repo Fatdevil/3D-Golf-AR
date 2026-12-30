@@ -163,14 +163,14 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
     () => game(srv, 'hills', { width: 390, height: 844 }, async function (page) {
       await shot(page, 'hills');
       const rise = await page.evaluate(function () {
-        const s = __S(), row = s.dom.card.querySelectorAll('tr')[4], shown = Array.from(row.children).slice(1, 1 + s.sketches.length).map(function (c) { return c.textContent; });
+        const s = __S(), row = s.dom.card.querySelectorAll('tr')[3], shown = Array.from(row.children).slice(1, 1 + s.sketches.length).map(function (c) { return c.textContent; });
         const y = function (p) { return localGetTerrainAt(p.x, -p.z).z; };
         return { shown: shown, near: s.sketches.map(function (k) { return y(k.ev.world.greenCenter) - y(k.origin); }), label: row.children[0].textContent };
       });
       check('the scorecard says how much each hole rises from tee to green', /Höjd|Rise/.test(rise.label) && rise.shown.length === 3 && rise.shown.every(function (t, i) { return /^(0|[+−]\d+)$/.test(t) && Math.abs(Number(t.replace('−', '-')) - rise.near[i]) <= 1.6; }), JSON.stringify(rise));
       // raise the ground under the green: the number follows
       const up = await page.evaluate(function () {
-        const s = __S(), g = s.sketches[0].ev.world.greenCenter, was = s.baseEnv.heightAt, read = function () { return Number(s.dom.card.querySelectorAll('tr')[4].children[1].textContent.replace('−', '-')); };
+        const s = __S(), g = s.sketches[0].ev.world.greenCenter, was = s.baseEnv.heightAt, read = function () { return Number(s.dom.card.querySelectorAll('tr')[3].children[1].textContent.replace('−', '-')); };
         const a = read(); s.baseEnv.heightAt = function (x, z) { return was(x, z) + (Math.hypot(x - g.x, z - g.z) < 40 ? 7 : 0); }; HoleBlueprint.evaluate(0); const b = read(); s.baseEnv.heightAt = was; HoleBlueprint.evaluate(0); return [a, b];
       });
       check('and follows the ground', up[1] - up[0] === 7, JSON.stringify(up));
@@ -198,7 +198,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       }, others); };
       const signs = await signsWith([[[-90, -60], [90, -60]], [[90, 60], [-90, 60]]]);
       check('the signs at the edges step aside for a hole\'s number and flag', !signs.bad.length && signs.shown === 32 && signs.moved >= 4, JSON.stringify(signs));
-      const full = await signsWith([[[-98, 242], [101, 268]], [[240, 224], [100, -93]]]);
+      const full = await signsWith([[[60, 268], [120, 268]], [[180, 268], [100, -93]]]);
       check('a side with no free place shows no sign, and only that side', !full.bad.length && full.shown === 24 && full.hidden.S === 8, JSON.stringify(full));
       await shot(page, 'signs');
     }, 'hills')
