@@ -323,8 +323,9 @@
             if ((cfg || veg) && typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         }
         // the ground: what the earlier plate is mostly made of (the fescue of a links course), so the two are one course and match the land
-        // round them. A plate from Admin has its own ground, and so has a plate in another world
-        if (fresh && !inWorld && root._plateStart && root.Ground && root.Ground.become) {
+        // round them. A plate from Admin has its own ground, and so has a plate in another world. When either lies in a ready-made world the
+        // plate keeps its own kind of ground, but in the season that came along: snow under a winter sky, not a green cliff
+        if (fresh && root._plateStart && root.Ground && root.Ground.become) {
             const to = startGround(src, theme, picked), from = root._plateStart;
             if (to !== from && root.Ground.become(from, to)) { before.ground = from; root._plateStart = to; took.ground = true; groundIsNew(); }
         }
