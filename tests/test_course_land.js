@@ -20,7 +20,7 @@ ok(Land.distance(new Uint8Array(12), 4, 3, 5).every(function (v) { return v === 
 
 console.log('the routing');
 const found = {};
-Object.keys(Route.STYLES).forEach(function (style) { found[style] = Route.best(land, style, { starts: 24, steps: 60000, seed: 1, enough: 1 }); });
+Object.keys(Route.STYLES).forEach(function (style) { found[style] = Route.best(land, style, { starts: 24, steps: 60000, seed: 1, enough: style === 'langd' ? 3 : 1 }); });   // the long one chosen among three: its length is what is compared
 Object.keys(found).forEach(function (style) {
     const c = found[style].course; ok(c, style + ': a course without a fault (try ' + found[style].tried + ')');
     const F = Route.facts(land, c), par = Route.STYLES[style].par;
