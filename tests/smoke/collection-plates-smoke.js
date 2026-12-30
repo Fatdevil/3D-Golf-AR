@@ -21,8 +21,14 @@ const state = function () {
     px: [px[0], px[1], px[2]].join(), biome: ACTIVE_BIOME, set: surroundConfig.set || null, land: surroundConfig.land || null,
     ranges: Backdrop.rangesOn(null).map(function (o) { return [o.type, Math.round(o.x), Math.round(o.z)].join(); }).sort().join(' '), card: card ? card.textContent : null };
 };
-async function open(srv, q, course, late) {
+// The plate is in place `slow` ms later than it was (a slow phone): what comes along must wait for it.
+async function open(srv, q, course, late, slow) {
   const B = await C.browserPage({ width: 700, height: 460 }), page = B.page;
+  // the card goes away by itself after 30 s, and a slow machine had lost it by the next step: its text is kept as it comes
+  await B.ctx.addInitScript(function (slow) {
+    new MutationObserver(function () { const c = document.getElementById('cb-inherit'); if (c && !window.__card) window.__card = c.textContent; }).observe(document, { childList: true, subtree: true });
+    let v, at; if (slow) Object.defineProperty(window, '_levelLoadedAt', { configurable: true, get: function () { return v && Date.now() - at > slow ? v : undefined; }, set: function (x) { v = x; at = at || Date.now(); } });
+  }, slow || 0);
   const json = function (r, o) { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) }); };
   if (course) await B.ctx.route(/\/api\/(courses|collections)\//, async function (r) {
     const u = new URL(r.request().url()).pathname;
@@ -48,8 +54,7 @@ async function plates(srv, name, first, second, mountains) {
   B = await open(srv, second, course);
   const page = B.page;
   const bare = await page.evaluate(function () { return document.getElementById('cb-inherit') ? null : SurfaceMap.typeAt(2048, 2048); });
-  // (the card goes away by itself: its text is read as it comes, a slow machine had lost it by the next step)
-  const card = await page.waitForFunction(function () { const c = document.getElementById('cb-inherit'); return c && c.textContent; }, null, { timeout: T }).then(function (h) { return h.jsonValue(); });
+  const card = await page.waitForFunction(function () { return window.__card; }, null, { timeout: T }).then(function (h) { return h.jsonValue(); });
   const two = await page.evaluate(state); two.card = card;
   check(name + ': plate 2 is made of the same ground as plate 1, in the same colour, and its own grass grows on it', two.most === one.most && two.px === one.px && two.biome === one.biome && two.off === 0, { one: one, two: two, bare: bare });
   check(name + ': the same land and mountains stand round it', two.set === one.set && JSON.stringify(two.land) === JSON.stringify(one.land) && two.ranges === one.ranges && one.ranges.split(' ').filter(Boolean).length === (mountains || 0), { one: one, two: two });
@@ -89,12 +94,16 @@ const parts = {
     await slow.page.waitForFunction(function () { return HoleBlueprint.state() && HoleBlueprint.state().terrain; }, null, { timeout: T });
     const map = { before: await slow.page.evaluate(mid) };
     send();
-    await slow.page.waitForFunction(function () { return document.getElementById('cb-inherit'); }, null, { timeout: T });
+    await slow.page.waitForFunction(function () { return window.__card; }, null, { timeout: T });
     map.after = await slow.page.evaluate(mid);
     check('links: a map of the holes that was open already is drawn again in the season that came', map.before.biome === 'GLOBAL' && map.after.biome === 'WINTER' && map.before.px !== map.after.px, map);
     await slow.browser.close();
+    const late = await open(srv, 'template=flat&biome=GLOBAL', Object.assign({}, course, { theme_data: { biomeId: 'WINTER' } }), null, 33000);
+    const came = await late.page.waitForFunction(function () { return window.__card; }, null, { timeout: 20000 }).then(function () { return late.page.evaluate(function () { return ACTIVE_BIOME; }); }, function () { return 'nothing'; });
+    check('links: a plate that is long in loading still takes the season of the one before', came === 'WINTER', came);
+    await late.browser.close();
     const own = await open(srv, 'template=OWN&template_id=OWN&biome=GLOBAL', course);
-    await own.page.waitForFunction(function () { return document.getElementById('cb-inherit'); }, null, { timeout: T });
+    await own.page.waitForFunction(function () { return window.__card; }, null, { timeout: T });
     const o = await own.page.evaluate(state);
     check('links: a plate from Admin keeps the ground it was painted with', o.most === 'WASTE' && o.set === 'links', o);
     await own.browser.close();
