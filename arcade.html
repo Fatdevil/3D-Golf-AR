@@ -49,7 +49,7 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=13"></script>
 <script src="arcade-flowers.js?v=2"></script>
-<script src="terrain-shells.js?v=112"></script>
+<script src="terrain-shells.js?v=113"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=8"></script>
@@ -6687,8 +6687,10 @@
         // the mountains' rock (THE MOUNTAINS): its faces in three flat steps, a lit face, a mid face and a deep shade, as on the painted ranges
         float tRr = smoothstep(0.02, 0.05, tRl) * 0.12 - smoothstep(-0.02, -0.05, tRl) * 0.08 - smoothstep(-0.15, -0.18, tRl) * 0.07;
         tRl = mix(tRl, tRr, gRockLook);
+        tRl = mix(tRl, min(tRl, 0.0) * 0.7, gSnowLook);
         gl_FragColor.rgb *= 1.0 + tRl;
         gl_FragColor.rgb *= mix(vec3(1.0), mix(vec3(0.95, 0.97, 1.05), vec3(1.0, 0.975, 0.97), gSandWarm), gSandLook * smoothstep(-0.02, -0.08, tRl));
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.99, 1.06), gSnowLook * smoothstep(0.0, -0.18, tRl));
     }
     #endif
     #include <tonemapping_fragment>`;
@@ -6804,7 +6806,7 @@
             }
             // ... and its shade: warm on sand and waste, blue on snow (rough painted nearly white)
             vec3 gPlanShadeOf(float t, vec3 c) {
-                return mix(t == 4.0 || t == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), vec3(1.04, 1.12, 1.2), gRoughOf(t) * smoothstep(0.75, 0.88, min(c.r, min(c.g, c.b))));
+                return mix(t == 4.0 || t == 5.0 ? vec3(1.24, 1.08, 0.84) : vec3(1.0), SNOW_SHADE, gRoughOf(t) * smoothstep(0.75, 0.88, min(c.r, min(c.g, c.b))));
             }
             // a texture read inside a branch: at a given level of its mipmaps (inside, the GPU's own guess is undefined at the branch's
             // border and drew light hairlines there), and cheaper than the filtered read
@@ -6884,6 +6886,7 @@
             vec2 gGrassEdge = vec2(0.0);
             float gSandLook = 0.0;   // the painted sand's share (PAINTED SAND below): its relief is painted in flat steps (GROUND_RELIEF_GLSL)
             float gSandWarm = 0.0;   // a warm sand's shade is warm, a grey or white one's blue
+            float gSnowLook = 0.0;   // how much of it is snow (PAINTED SNOW): never lit past its own tone, and its slopes away from the sun blue, not grey (GROUND_RELIEF_GLSL)
             float gRockLook = 0.0;   // the mountains' rock (THE MOUNTAINS below): its faces in flat steps too (GROUND_RELIEF_GLSL)
             float gWaveOn = 0.0;     // WIND WAVES below: rough, deep rough and fescue 1, semi-rough 0.6, cut grass and sand 0
             #ifdef USE_MAP
@@ -7025,6 +7028,8 @@
                     // SNOW (the winter's deep rough is painted nearly white): none of the grass's warm drift and dry patches, which lay on it as
                     // yellow snow; its patches are blue-white (below)
                     float gSnow = gRough * smoothstep(0.75, 0.88, min(gc.r, min(gc.g, gc.b)));
+                    if (gType == 1.0 && uFesSnow > 0.5) gSnow = max(gSnow, smoothstep(0.0, 0.03, max(fescueShare(gK), surfMix(gK, uSurfCut[0], uSurfCut[1]))));   // beside the fescue and the cut grass its colour is a blend: snow all the same
+                    gSnowLook = gSnow * (1.0 - uMapMode);
                     hue *= 1.0 - gSnow;
                     // the painted fields (2026-12): large, rounded and soft. The old ones (one grid noise at 9 m, two hard steps) read as a
                     // square camouflage from above; now the noise is turned off the grid's axes and bent by a slow warp, so the fields are
@@ -7091,7 +7096,7 @@
                     float rAmt = ((gType == 0.0 || gType == 1.0 ? 1.0 : 0.0) + gSemi * 0.5) * (1.0 - uMapMode);   // none on the minimap
                     // GRASS CHARACTER (grass-character.js): dry crests and sunny slopes, lush hollows, or an even green; the fairway less
                     ${window.GrassCharacter.GROUND('max(rAmt, gFair * 0.45 * (1.0 - uMapMode)) * (1.0 - uMoonGround)')}
-                    if (rAmt > 0.0) {
+                    if (rAmt > 0.0 && (gSnow < 1.0 || uMapMode > 0.5)) {   // (snow has its own, below)
                         vec2 rq = mat2(0.6, 0.8, -0.8, 0.6) * gp;
                         rq += (vec2(gdNoise(gp * 0.011 + 61.0), gdNoise(gp * 0.011 + 83.0)) - 0.5) * 40.0;
                         float rf = gdNoise(rq * 0.022 + 17.0) * 0.7 + gdNoise(rq * 0.06 + 41.0) * 0.3;
@@ -7106,6 +7111,7 @@
                         tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * markStrength * sFade * rAmt * (1.0 - uMoonGround);
                     }
                     if (gType == 0.0 && uMapMode < 0.5 && uMoonGround < 0.5) tc *= roughLift;
+                    float snowFine = 1.0 - smoothstep(0.08, 0.35, pxm);
                     // the rough darkens toward the deep rough and the deep rough is lighter at its border: one slope of tone, as their heights
                     if (gType == 0.0) tc *= mix(vec3(1.0), vec3(0.92, 0.94, 0.94), smoothstep(0.05, 0.55, gTall));
                     else if (gType == 1.0 && uToonWorld > 0.5) tc *= mix(vec3(1.0), vec3(1.06, 1.06, 1.05), (1.0 - smoothstep(0.45, 0.95, gTall)) * (1.0 - uMapMode) * (1.0 - uMoonGround));
@@ -7116,15 +7122,24 @@
                     float grassGrade = max(fwGrade, rAmt) * (1.0 - uMoonGround);
                     float gradeK = mix(0.83, 0.90, fwGrade / max(fwGrade + rAmt, 0.0001));   // fairway 0.90, rough 0.83
                     tc = mix(tc, vec3(tl) + (tc - vec3(tl)) * gradeK, grassGrade);
+                    // PAINTED SNOW (terrain-shells.js paintSnow): its own drifts in place of the grass's strokes and patches, which lay on it as wheel tracks
+                    if (gSnow > 0.0 && uMapMode < 0.5) {
+                        tc = mix(tc, paintSnow(gp, snowFine), gSnow);
+                        gWaveOn *= 1.0 - gSnow;   // (the wind rolls over grass, not over snow)
+                    }
                     // FESCUE PATCHES AND THE SEAM (terrain-shells.js GRASS_PATCH_GLSL): the fescue's straw in patches of 3-8 m, and a soft
                     // join where deep rough meets fescue near the camera. Not on the map or the moon.
                     if ((gType == 1.0 || gType == 6.0) && uMapMode < 0.5 && uMoonGround < 0.5) {
                         if (gType == 6.0) tc = fescueField(tc, gp, 0.75 * fesShade, uGrassForm > 0.5 ? texture2D(uGrassMap, gp / 600.0 + 0.5).g * 2.0 - 1.0 : 0.0, 1.0 - smoothstep(0.15, 0.65, pxm));
                         if (gType == 6.0 && uFesSnow > 0.5) {   // snow between the straw in a winter world
                             float fSnow = fescueSnow(gp, uGrassForm > 0.5 ? texture2D(uGrassMap, gp / 600.0 + 0.5).g * 2.0 - 1.0 : 0.0, 1.0 - smoothstep(0.15, 0.65, pxm));
-                            tc = mix(tc, FES_SNOW, fSnow);
-                            gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow);
+                            fSnow = max(fSnow, 1.0 - smoothstep(0.55, 0.95, fescueShare(gK)));   // (its very edge is a blend with the white beside it)
+                            fSnow = max(fSnow, snowJoin(vUv, gp, false, distance(gp, cameraPosition.xz)));
+                            tc = mix(frostStraw(tc), paintSnow(gp, snowFine), fSnow);
+                            gSnowLook = fSnow;
+                            gPlanShade = mix(gPlanShade, SNOW_SHADE, fSnow);
                         }
+                        else if (uFesSnow > 0.5 && gSnow > 0.0) tc = mix(tc, vec3(0.86, 0.87, 0.92) * frostStraw(uFesLinks.rgb), 0.75 * snowJoin(vUv, gp, true, distance(gp, cameraPosition.xz)));   // straw standing up through the snow's edge
                         if (uFesSnow < 0.5) tc = grassSeam(tc, vUv, gp, gType == 1.0, distance(gp, cameraPosition.xz));   // (a green join: not in the snow)
                     }
                     diffuseColor.rgb = mix(tc, diffuseColor.rgb * (1.0 + pStep * 0.012), gGreen);
@@ -7386,10 +7401,12 @@
                 } else if (uToonWorld > 0.5 && uMapMode < 0.5) {   // no ground detail (the lowest quality levels turn it off): THE COLOUR PLAN all the same, or the ground parts from the tufts and the surroundings
                     diffuseColor.rgb = max(diffuseColor.rgb + gPlanAt(gK), vec3(0.0));
                     gPlanShade = gPlanShadeOf(sType, rawColor.rgb);
+                    float lSnow = sType == 1.0 ? smoothstep(0.75, 0.88, min(rawColor.r, min(rawColor.g, rawColor.b))) : 0.0;
+                    if (lSnow > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, paintSnow(vTerrW.xz, 0.0), lSnow);   // PAINTED SNOW
                     if (sType == 6.0 && uFesSnow > 0.5) {   // snow between the straw, as with the ground detail
                         float fSnow = fescueSnow(vTerrW.xz, 0.0, 0.0);
-                        diffuseColor.rgb = mix(diffuseColor.rgb, FES_SNOW, fSnow);
-                        gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, paintSnow(vTerrW.xz, 0.0), fSnow);
+                        gPlanShade = mix(gPlanShade, SNOW_SHADE, fSnow);
                     }
                 }
                 
@@ -7983,13 +8000,14 @@
              // the dry and lush patches, the brush strokes near the camera, the sward's slightly darker tone and the extra saturation
              float sGrass = (grassSides.x * wE + grassSides.y * wS + grassSides.z * wW + grassSides.w * wN) / sum;
              sGrass = mix(sGrass, sLandF.g, sLandW);
+             float sSnowW = 0.0;
              if (uToonWorld > 0.5 && sGrass > 0.0) {
                  vec2 gp = vSurroundWorldPos.xz;
                  float pxm = length(fwidth(gp));
                  float hue = sin(gp.x * 0.11 + gp.y * 0.07) * 0.5 + sin(gp.x * 0.031 - gp.y * 0.043) * 0.5;
                  float gSnow = smoothstep(0.75, 0.88, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));   // SNOW, as on the plate: no warm patches
                  hue *= 1.0 - gSnow;
-                 gPlanShade = mix(vec3(1.0), vec3(1.04, 1.12, 1.2), gSnow);
+                 gPlanShade = mix(vec3(1.0), SNOW_SHADE, gSnow);
                  vec3 tc = diffuseColor.rgb * (vec3(1.0) + vec3(0.07, 0.02, -0.08) * hue);
                  vec2 pq = mat2(0.80, -0.60, 0.60, 0.80) * gp;
                  pq += (vec2(sNoise(gp * 0.017 + 31.0), sNoise(gp * 0.017 + 47.0)) - 0.5) * 22.0;
@@ -8010,6 +8028,8 @@
                  tc *= 1.0 + (smoothstep(0.63, 0.67, sn) * 0.09 - smoothstep(0.35, 0.31, sn) * 0.09) * (1.0 - smoothstep(0.15, 0.6, pxm));
                  float tl = dot(tc, vec3(0.299, 0.587, 0.114));
                  tc = max(vec3(0.0), vec3(tl) + (tc - vec3(tl)) * (1.15 * 0.83));
+                 if (gSnow > 0.0) tc = mix(tc, paintSnow(gp, 1.0 - smoothstep(0.08, 0.35, pxm)), gSnow);   // PAINTED SNOW, as on the plate
+                 sSnowW = gSnow;
                  diffuseColor.rgb = mix(diffuseColor.rgb, tc, sGrass);
              }
              // the dunes of a land made round the course (arcade-surround-land.js; flag.a 0): the plate's own links fescue on past its edge (LINKS
@@ -8031,8 +8051,8 @@
                  lc = max(vec3(0.0), vec3(ll) + (lc - vec3(ll)) * 1.2);
                  if (uFesSnow > 0.5) {   // snow between the straw in a winter world, as on the plate
                      float fSnow = fescueSnow(gp, clamp((vSurroundWorldPos.y - 2.5) / 6.0, -0.8, 0.8), 1.0 - smoothstep(0.15, 0.65, pxm));
-                     lc = mix(lc, FES_SNOW, fSnow);
-                     gPlanShade = mix(gPlanShade, vec3(1.04, 1.12, 1.2), fSnow * sLinks);
+                     lc = mix(frostStraw(lc), paintSnow(gp, 1.0 - smoothstep(0.08, 0.35, pxm)), fSnow);
+                     gPlanShade = mix(gPlanShade, SNOW_SHADE, fSnow * sLinks);
                  }
                  diffuseColor.rgb = mix(diffuseColor.rgb, lc, sLinks);
              }
@@ -8056,7 +8076,7 @@
              float sMadeSea = uLandRect.w > 1.5 ? sOceanW : 0.0;   // the sea round a land made here: the plate's own sea goes on (arcade-water.js), in the same light and air
              diffuseColor.rgb *= mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vSurroundWorldPos.xz) * (1.0 - sMadeSea));
              {   // WIND WAVES on over the plate's edge, on the surroundings' rough (the plate's own: GROUND WAVES in the ground shader)
-                 float sWv = groundWave(vSurroundWorldPos.xz) * clamp(sGrass, 0.0, 1.0);
+                 float sWv = groundWave(vSurroundWorldPos.xz) * clamp(sGrass, 0.0, 1.0) * (1.0 - sSnowW);
                  diffuseColor.rgb *= 1.0 + sWv * 0.3;
                  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.03, 1.05, 0.9), sWv * 0.5);
              }

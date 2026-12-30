@@ -29,7 +29,7 @@ check('the ground: long grass only (rough, deep, fescue; semi-rough 0.6), not in
   /float gWv = groundWave\(vTerrW\.xz\) \* gWaveOn \* \(1\.0 - uMapMode\) \* \(1\.0 - uMoonGround\);/.test(html) &&
   /shader\.uniforms\.uGrassWind = window\.grassWindUniform;/.test(html));
 check('the surroundings\' grass too, so the wave runs on over the plate\'s edge',
-  /float sWv = groundWave\(vSurroundWorldPos\.xz\) \* clamp\(sGrass, 0\.0, 1\.0\);/.test(html) &&
+  /float sWv = groundWave\(vSurroundWorldPos\.xz\) \* clamp\(sGrass, 0\.0, 1\.0\) \* \(1\.0 - sSnowW\);/.test(html) &&
   (html.match(/\$\{window\.GROUND_WAVE_GLSL\}/g) || []).length === 2);
 check('a paler, warmer sweep, the same on both', (html.match(/Wv \* 0\.3;/g) || []).length === 2 &&
   (html.match(/vec3\(1\.03, 1\.05, 0\.9\), [gs]Wv \* 0\.5\)/g) || []).length === 2);

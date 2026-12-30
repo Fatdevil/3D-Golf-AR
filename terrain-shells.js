@@ -193,7 +193,20 @@
             n += (gpNoise(q * vec2(0.5, 2.1) + 13.0) - 0.5) * 0.42 * fine;
             return uFesSnow * mix(0.42, 0.97, smoothstep(0.3, 0.56, n - form * 0.16));
         }
-        const vec3 FES_SNOW = vec3(0.90, 0.93, 0.98);
+        // PAINTED SNOW (2026-12): one snow for the plate, the land round it, the tufts' feet and the drifts in the fescue. It was the palette's
+        // near white times the sun: 40-60 % of a view burnt out, with every stroke and form in it gone. Three tones, none of them white: warm in
+        // the sun, pale blue between and a clearer blue in the hollows, laid as long soft wind drifts (one bearing, wandering a little). Only
+        // drawn: the palette's white is the surface's key. fine: 1 close by, 0 where a small mark is less than a pixel or two
+        const vec3 SNOW_SHADE = vec3(1.03, 1.12, 1.17);   // the shade's tint on snow, on top of the time of day's
+        vec3 paintSnow(vec2 p, float fine) {
+            vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+            q.y += 18.0 * (gpNoise(q * 0.021 + 3.0) - 0.5);
+            float n = gpNoise(q * vec2(0.022, 0.06) + 57.0) * 0.62 + gpNoise(q * vec2(0.06, 0.19) + 23.0) * 0.38;
+            if (fine > 0.01) n += (gpNoise(q * vec2(0.35, 1.3) + 71.0) - 0.5) * 0.16 * fine;
+            vec3 c = mix(vec3(0.70, 0.79, 0.91), vec3(0.79, 0.85, 0.925), smoothstep(0.27, 0.36, n));
+            return mix(c, vec3(0.860, 0.888, 0.922), smoothstep(0.44, 0.56, n));
+        }
+        vec3 frostStraw(vec3 c) { return mix(c, dot(c, vec3(0.299, 0.587, 0.114)) * vec3(1.02, 1.0, 0.95), 0.6); }   // the straw beside it: bleached, not gold
         vec3 fescueField(vec3 c, vec2 p, float calm, float form, float fine) {
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
             float lay = gpNoise(q * 0.045 + 7.0), much = mix(0.25, 1.0, smoothstep(0.32, 0.62, lay));   // much: combed here, nearly smooth there (alike everywhere they read as a ploughed field)
@@ -230,6 +243,21 @@
             if (edgeMix <= 0.0) return tc;
             vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, gpNoise(gp * 1.65)));
             return mix(tc, joinTone, min(0.86, edgeMix * 0.78) * (1.0 - smoothstep(12.0, 22.0, dist)));
+        }
+    `;
+    // where the winter's fescue meets the snow: the two reach into each other in patches over about 4 m, instead of a cut edge between white and
+    // straw. How much of the other ground shows here, 0..1; faded out from 30 to 45 m and not looked for beyond (8 reads of the surfaces)
+    window.GRASS_SEAM_GLSL += `
+        float snowJoin(vec2 uv, vec2 gp, bool deep, float dist) {
+            if (dist >= 45.0) return 0.0;
+            vec4 lo = deep ? vec4(0.0) : vec4(0.0, 0.0, 1.0, 0.0), hi = deep ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0);
+            float near = 0.0;
+            for (int k = 0; k < 4; k++) {
+                vec2 dd = (k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) / 600.0;
+                near = max(near, max(surfMix(surfAt(uv + dd * 1.4), lo, hi), 0.8 * surfMix(surfAt(uv + dd * 4.0), lo, hi)));
+            }
+            float n = gpNoise(gp * vec2(0.9, 1.3) + 9.0) * 0.65 + gpNoise(gp * 3.1 + 4.0) * 0.35;
+            return smoothstep(0.62, 0.42, n / max(near, 0.001)) * near * (1.0 - smoothstep(30.0, 45.0, dist));
         }
     `;
     const PAINTED_FIELD_GLSL = `
@@ -531,18 +559,21 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
+                if (vMeadow.x < 2.5) col = mix(col, paintSnow(vRootW.xz, 1.0) * mix(1.0, 1.04, up), 0.85 * (1.0 - vMeadow.y));   // PAINTED SNOW: a snowy tuft in the snow's own tone
                 if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)), vFesForm, 1.0);   // the fescue: its ground's streaks
                 if (vMeadow.x > 2.5 && uFesSnow > 0.5) {   // winter: its foot in the snow, the blades out of it frosted, not gold
                     col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.06, 1.03, 0.98) + 0.05, 0.55 * up);
-                    col = mix(col, FES_SNOW * mix(1.0, 0.94, up), fescueSnow(vRootW.xz, vFesForm, 1.0) * (1.0 - 0.85 * smoothstep(0.1, 0.55, vT)));
+                    col = mix(col, paintSnow(vRootW.xz, 1.0) * mix(1.0, 0.94, up), fescueSnow(vRootW.xz, vFesForm, 1.0) * (1.0 - 0.85 * smoothstep(0.1, 0.55, vT)));
                 }
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
                 float tL = dot(uAmbColor + uDirColor * max(0.0, dot(vNrm, uLightDir)) * lit, lw) * uToonLit.w;
                 float tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
-                vec3 tTint = mix(uToonShade * mix(vec3(1.04, 1.12, 1.2), vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
-                float rel = dot(vNrm, uLightDir) - uLightDir.y;
+                vec3 tTint = mix(uToonShade * mix(SNOW_SHADE, vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
+                float relL = clamp((dot(vNrm, uLightDir) - uLightDir.y) * 6.5, -0.25, 0.14);
+                float snowT = vMeadow.x < 2.5 ? 1.0 - vMeadow.y : uFesSnow * (1.0 - up);
+                relL = mix(relL, min(relL, 0.0) * 0.7, snowT);   // (snow: never lit past its own tone, as the ground's gSnowLook)
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
                 float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft);
@@ -552,7 +583,7 @@
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + relL) * mix(vec3(1.0), vec3(0.95, 0.99, 1.06), snowT * smoothstep(0.0, -0.18, relL)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
