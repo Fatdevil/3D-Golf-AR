@@ -40,7 +40,19 @@
     // read as rough (the plain ground of a grass plate); a desert plate starts as waste and reads as waste. OB is rough with a red cast.
     const GROUND_KEY = { 'SAND': 'bunkerColor', 'WASTE': 'wasteColor', 'GREEN': 'greenColor', 'TEE': 'teeColor', 'FOREGREEN': 'foregreenColor',
         'FAIRWAY': 'fairwayColor', 'SEMI-ROUGH': 'roughColor', 'DEEP ROUGH': 'roughColor', 'FESCUE': 'linksColor', 'ROUGH': 'roughColor' };
+    // Winter: snow is snow on the map too (the season's deep rough, white in its palette), and the fescue bleached straw, with snow in it
+    // where the plate is snowy (LandCover.snowy, as in terrain-shells.js). Before, the one was dark green and the other a summer gold
+    const SNOW_RGB = [228, 235, 243], SNOWY_STRAW = [203, 198, 187];
+    function winterRgb(type) {
+        const deep = palRgb('fescueColor'), white = Math.min(deep[0], deep[1], deep[2]) > 200;
+        if (type === 'DEEP ROUGH') return white ? SNOW_RGB : null;
+        if (type !== 'FESCUE') return null;
+        if (white && (!root.LandCover || !root.LandCover.snowy || root.LandCover.snowy())) return SNOWY_STRAW;
+        return root.ColourPlan ? rgbOf(root.ColourPlan.look('linksColor', hexOf(palRgb('linksColor')))) : null;
+    }
     function groundRgb(type) {
+        const w = winterRgb(type);
+        if (w) return w;
         if (type === 'OB') { const r = palRgb('roughColor'), o = palRgb('obColor'); return [r[0] * 0.6 + o[0] * 0.4, r[1] * 0.6 + o[1] * 0.4, r[2] * 0.6 + o[2] * 0.4]; }
         return palRgb(GROUND_KEY[type] || 'roughColor');
     }

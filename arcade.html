@@ -7132,7 +7132,7 @@
                     // The short grass is read from five taps 1.2 m apart (a lone pixel of another colour would draw a speck), the line
                     // where their share crosses a half.
                     if (uMapMode > 0.5) {
-                        if (gType == 6.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.78, 0.74), 0.7 * uFesSnow);   // winter: the fescue a frosted grey beside the snow, not gold
+                        if (gType == 6.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.67, 0.68), 0.92 * uFesSnow);   // winter: the fescue a frosted grey beside the snow, not gold
                         vec2 mo = vec2(1.2 / 600.0, 0.0);
                         vec4 t0 = gK, t1 = surfAt(vUv + mo.xy), t2 = surfAt(vUv - mo.xy);
                         vec4 t3 = surfAt(vUv + mo.yx), t4 = surfAt(vUv - mo.yx);
@@ -20203,7 +20203,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=16"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
-<script src="course-map.js?v=11"></script>
+<script src="course-map.js?v=12"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->
 <script src="blueprint.js?v=56"></script>
 <script src="backdrop.js?v=29"></script>
