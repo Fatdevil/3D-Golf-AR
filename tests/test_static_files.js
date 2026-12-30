@@ -37,6 +37,9 @@ const get = function (u, h) { return new Promise(function (ok) { http.get({ port
   check('packed in the thread, a script that cannot be read too', done.files === 4 && !done.error, done);
   const br = await get('/a.js?v=' + a, { 'Accept-Encoding': 'gzip, br' }), gz = await get('/a.js?v=' + a, { 'Accept-Encoding': 'gzip' }), plain = await get('/a.js?v=' + a), text = plain.b.toString();
   check('brotli, gzip or plain as asked, the same text', br.h['content-encoding'] === 'br' && gz.h['content-encoding'] === 'gzip' && !plain.h['content-encoding'] && zlib.brotliDecompressSync(br.b).equals(plain.b) && zlib.gunzipSync(gz.b).equals(plain.b) && /accept-encoding/i.test(br.h.vary));
+  const as = {};
+  for (const h of ['gzip, deflate, br, zstd', 'gzip, br;q=0', 'gzip;q=1.0, br;q=0.5', 'br;q=0, gzip;q=0', '*', '*;q=0', 'identity', 'BR ; Q=1', 'x-br']) as[h] = (await get('/a.js?v=' + a, { 'Accept-Encoding': h })).h['content-encoding'] || '-';
+  check('a packing that is turned down is not sent, and a browser that takes both gets the smaller', Object.values(as).join() === 'br,gzip,gzip,-,br,-,-,br,-', as);
   check('comments out, names kept', text.indexOf('a comment that is not sent') < 0 && /function namedFunction\(argument\)/.test(text), text);
   const box = {}; vm.runInNewContext(text, box); check('the packed script does the same', box.namedFunction(2) === 3 && box.tpl === '// not a comment 1' && box.closing === '</script>', box);
   r = await get('/b.js'); check('a script that cannot be read is sent as written', r.b.toString() === 'var broken = ;\n');
