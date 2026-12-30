@@ -88,10 +88,10 @@ check('the ground changes only on the fescue (by its number)', /if \(gType == 6\
 check('the straw follows the biome also with the cards off', /update\(time, camera\) \{[\s\S]{0,500}if \(hex !== this\._lastHex\)[\s\S]{0,200}if \(!this\.cardsOn && !this\.flowersOn\) return;/.test(shells));
 
 console.log('The reach on a phone');
-const reachSrc = shells.match(/const FESCUE_PLATE = [\s\S]*?function cardReach[\s\S]*?\n    \}/);
+const reachSrc = shells.match(/const PHONE_REACH = [\s\S]*?function cardReach[\s\S]*?\n    \}/);
 const reach = reachSrc && new Function(reachSrc[0] + '; return cardReach;')();
-check('a phone sees the fescue past the ball on a links plate, never further than 50 m', reach && reach(32, true, 0.9) > 44 && reach(20, true, 0.9) === 28 && reach(120, true, 0.9) >= 50 && reach(50, true, 0.9) === 50);
-check('any other plate and a computer keep their reach', reach && Math.abs(reach(32, true, 0.1) - 22.4) < 1e-9 && reach(50, false, 0.9) === 50 && Math.abs(reach(32, true, undefined) - 22.4) < 1e-9);
+check('a phone sees the grass past the ball on every plate, never further than 50 m (Ultra keeps its own)', reach && Math.abs(reach(32, true) - 44.8) < 1e-9 && Math.abs(reach(20, true) - 28) < 1e-9 && reach(50, true) === 50 && Math.abs(reach(120, true) - 84) < 1e-9);
+check('a computer keeps its reach', reach && reach(50, false) === 50 && reach(32, false) === 32);
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ links fescue OK');
 process.exit(failed ? 1 : 0);

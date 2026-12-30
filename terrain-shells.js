@@ -580,14 +580,11 @@
         HIGH: { radius: 50, density: 3.5 },
         ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
-    // A phone draws 70 % of the reach, but on a plate that is mostly fescue twice that (at most 50 m): the camera behind the ball looks
-    // over the first 22 m, so a links course had no blade of grass in the picture, only its colour. The narrow picture holds few of the
-    // tufts: 22 to 45 m is about 6 % more triangles
-    const FESCUE_PLATE = 0.25, FESCUE_REACH = 2, FESCUE_REACH_MAX = 50;
-    function cardReach(radius, phone, fescue) {
-        if (!phone) return radius;
-        const r = radius * 0.7;
-        return fescue >= FESCUE_PLATE ? Math.max(r, Math.min(FESCUE_REACH_MAX, r * FESCUE_REACH)) : r;
+    // A phone draws 1.4 x the reach (at most 50 m): the camera behind the ball looks over the first 22 m (70 %, as it was), so a course had
+    // hardly a blade of grass in the picture, only its colour. The narrow picture holds few of the tufts: 22 to 45 m is a few % more triangles
+    const PHONE_REACH = 1.4, PHONE_REACH_MAX = 50;
+    function cardReach(radius, phone) {
+        return phone ? Math.max(radius * 0.7, Math.min(PHONE_REACH_MAX, radius * PHONE_REACH)) : radius;
     }
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough, links fescue): amount 0-600 % of the quality's density (0 = none on that class),
@@ -667,15 +664,19 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    // The rough's patches per level. The fuller rough (2026-12, VOLUME: about half the rough in patches, and a
-    // thin lower fill between them, so no stretch is bald) is drawn at Ultra only, which the automatic graphics turn on for a computer that
-    // keeps up. HIGH and below have fewer patches (about 36 % of the rough) and no fill; since THE GRASS GROWS WITH THE
-    // DISTANCE (below) with the same tufts and height in them.
-    // Measured on a CI runner's software renderer (rough-ab.yml): with the fuller rough at HIGH the shape test's Swing click timed out and
-    // the smoke test ran into its time limit; with the lighter rough both ran through.
-    const ROUGH_FULL = { thr: 0.49, height: 0.82, fill: 0.28, cells: [0, 0, 2] };   // thr: a patch where clusterNoise > this, full at + 0.08;
-    const ROUGH_LITE = { thr: 0.53, height: 0.82, fill: 0, cells: [0, 0, 2] };              // height: x the rough's tuft height; fill: x the level's
-                                                                                     // density between the patches; cells: the patches' tufts
+    // The rough's patches per level (2026-12: about 60 % of the rough in patches with a low fill between them; it had 36 % and nothing between
+    // below Ultra, so it looked like a lawn). The fill is a share of the level's own density, less of it where that is higher: 1-2 low
+    // tufts per square metre at every level.
+    // thr: a patch where clusterNoise > this, full at + 0.08; height: x the rough's tuft height; fill: x the level's density between the
+    // patches; cells: the patches' tufts
+    const ROUGH_FULL = { thr: 0.40, height: 0.9, fill: 0.4, cells: [0, 0, 2] };    // Ultra
+    const ROUGH_HIGH = { thr: 0.40, height: 0.9, fill: 0.5, cells: [0, 0, 2] };
+    const ROUGH_LITE = { thr: 0.40, height: 0.9, fill: 0.9, cells: [0, 0, 2] };    // the lower levels
+    // The rough thins out with the distance: all its tufts within ROUGH_NEAR of the reach, a quarter of them where the reach ends, the fill's
+    // first (the row at the short grass, the deep rough and the fescue keep theirs). Far off the rough's tufts melt into its ground anyway,
+    // and on a course that is mostly rough they were 40 % of the picture's triangles on a phone. d: from the camera, metres
+    const ROUGH_NEAR = 0.45, ROUGH_FAR_SHARE = 0.25;
+    function roughShare(d, radius) { return 1 - (1 - ROUGH_FAR_SHARE) * Math.min(1, Math.max(0, (d / radius - ROUGH_NEAR) / (1 - ROUGH_NEAR))); }
     const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
     // THE GRASS GROWS WITH THE DISTANCE (2026-12): the deep rough stood as a wall of full height at its border. The rough now rises from the
     // low row at the short grass to its patches' full height RISE_ROUGH metres in; the deep rough and the fescue start at RISE_FROM of theirs
@@ -708,7 +709,7 @@
         return d;
     }
     function rise(m, over) { const t = Math.min(1, Math.max(0, m / over)); return t * t * (3 - 2 * t); }
-    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
+    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : level === 'HIGH' ? ROUGH_HIGH : ROUGH_LITE); }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
@@ -958,7 +959,7 @@
 
             // the tufts' heights per class (metres; the grass menu's sliders scale them): stylised, taller than real grass so they read
             this.semiHeight  = 0.14;
-            this.roughHeight = 0.32;
+            this.roughHeight = 0.38;
             this.deepHeight  = 0.62;
 
             this._roughCol = new THREE.Vector3();
@@ -1203,7 +1204,7 @@
         _cardPreset() {
             const p = CARDS[this.cardLevel()];
             if (!p) return null;
-            return { radius: cardReach(p.radius, _isMobile, this._fescueShare), density: p.density * this.cardAmountScale() };
+            return { radius: cardReach(p.radius, _isMobile), density: p.density * this.cardAmountScale() };
         }
         // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
         cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount, this.cardTune.links.amount)); }
@@ -1354,7 +1355,7 @@
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-            const base = [], param = [], klass = [], tints = [], nrm = [];
+            const base = [], param = [], klass = [], tints = [], nrm = [], rank = [];   // rank: 0 drawn at every distance, 1 the rough's patches, 2 its fill (roughShare)
             const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             // the distances to the short grass and to the tall (THE GRASS GROWS WITH THE DISTANCE), for this square and what lies round it
@@ -1427,27 +1428,30 @@
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);
                 pushTint(wx, wz, c);
+                rank.push(near || !sward || c !== 1 || stray || lip ? 0 : fill ? 2 : 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
             if (!count) return { mesh: null, count: 0 };
+            const order = [0, 1, 2].reduce(function (a, v) { rank.forEach(function (k, i) { if (k === v) a.push(i); }); return a; }, []), keep = rank.filter(function (k) { return !k; }).length;
+            const sorted = function (from, n) { const out = new Float32Array(count * n); order.forEach(function (o, i) { for (let q = 0; q < n; q++) out[i * n + q] = from[o * n + q]; }); return out; };
             this._ensureCardTpl();
             const geo = new THREE.InstancedBufferGeometry();
             geo.setAttribute('position', this._cardTpl.pos);
             geo.setAttribute('uv', this._cardTpl.uv);
             geo.setIndex(this._cardTpl.idx);
-            geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
-            geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(new Float32Array(param), 4));
-            geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
-            geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(new Float32Array(tints), 3));
-            geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
+            geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(sorted(base, 3), 3));
+            geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(sorted(param, 4), 4));
+            geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(sorted(klass, 1), 1));
+            geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(sorted(tints, 3), 3));
+            geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(sorted(nrm, 2), 2));
             geo.instanceCount = count;
             geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2), size * 0.71 + (maxY - minY) + maxH * (near ? 2.5 : 1.5) * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
             const mesh = new THREE.Mesh(geo, this._cardMat);
             mesh.frustumCulled = true;
             mesh.renderOrder = 121;
             this.scene.add(mesh);
-            return { mesh: mesh, count: count };
+            return { mesh: mesh, count: count, keep: keep };
         }
 
         // the grass in the scene now: the tufts, the ring of grass round the ball and the flowers (the minimap leaves them out)
@@ -1526,7 +1530,9 @@
                 if (d > reach) continue;
                 const key = i * perAxis + j;
                 keep.add(key);
-                if (!this.cards.has(key)) want.push({ i: i, j: j, key: key, d: d });
+                const c = this.cards.get(key);
+                if (!c) want.push({ i: i, j: j, key: key, d: d });
+                else if (c.mesh) c.mesh.geometry.instanceCount = c.keep + Math.ceil((c.count - c.keep) * roughShare(d, preset.radius));
             }
             // Negative keys keep the two grids independent while sharing disposal, rock
             // exclusion, height sampling and the material. No new tiles on LOW or MED.
@@ -1781,9 +1787,6 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
-            let fescue = 0;
-            for (let i = 0; i < cls.length; i++) if (cls[i] === 5) fescue++;
-            this._fescueShare = fescue / cls.length;   // how far out a phone draws the tufts (cardReach)
             this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }
