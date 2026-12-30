@@ -275,7 +275,8 @@
             const res = await fetch('/api/courses/' + encodeURIComponent(code), { headers: headers() });
             if (!res.ok) return;
             const src = await res.json();
-            if (!(await waitForCourse(30000))) return;
+            // (a slow phone may need minutes for the plate itself: giving up at 30 s left it in another season than plate 1, without a word)
+            if (!(await waitForCourse(600000))) return;
             // its mountains are known by the library's list of figures: wait for that (10 s at most) when there is one it does not know
             const strange = outside(parse(src.trees)).some(function (t) { return !(root.ASSET_REGISTRY || {})[t.type]; });
             for (let i = 0; i < 50 && strange && root._cloudAssetsState === 'loading'; i++) await new Promise(function (r) { setTimeout(r, 200); });
