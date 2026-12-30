@@ -23,6 +23,7 @@
     const FALL_WAIT = 0.12;                 // what loses its hold hangs a moment before it goes, seconds
 
     const TIRED = 5, DONE = 8;              // a loose brick that has only rocked about (under 2 m/s) for this long is held back, and then put to rest, seconds (a ridge squeezed against the ground rocked for ever)
+    const BUSY = 5;                         // with this many bricks on their way the fall is not over (busy)
     const FUSE = 0.3;                       // from a tank being knocked loose until it goes off, seconds
 
     function create(R, s, opts) {
@@ -181,8 +182,10 @@
             return sum;
         };
         // When the fall is over: a brick that let go but still sits where it was built, on others that do, stands after all (a piece of wall that came
-        // through it): the ball meets it, and it does not count as down. It stays as it lies; the next hit asks the rules about it again. How many
+        // through it): the ball meets it, and it does not count as down. It stays as it lies; the next hit asks the rules about it again. How many.
+        // None while the fall goes on: a brick that has only just let go is still in its place, and a stump of a falling tower would freeze there
         api.settle = function () {
+            if (api.busy()) return 0;
             const home = standing.map(function (up, i) {
                 if (up) return true;
                 const p = bodies[i].translation(), q = bodies[i].rotation(), v = bodies[i].linvel(), b = s.boxes[i];
@@ -196,6 +199,7 @@
         };
         api.standing = function () { return standing; };
         api.moving = function () { return fuses.length ? s.n : checkAt < Infinity ? Math.max(1, moved) : moved; };       // how many bricks are on their way somewhere
+        api.busy = function () { return api.moving() >= BUSY; };
         api.asleep = function () { return !fuses.length && checkAt === Infinity && bodies.every(function (b, i) { return standing[i] || b.isSleeping() || b.isFixed(); }); };
         api.pose = function (i) { return { p: bodies[i].translation(), q: bodies[i].rotation() }; };
         api.awake = function (i) { return !standing[i] && !bodies[i].isFixed() && !bodies[i].isSleeping(); };

@@ -375,7 +375,8 @@
     // arcade.html: a finished range shot (the ball has stopped). A shot hit while the start card is up gives no result, only a word on what to do
     S.landed = function (tok, out, input) {
         if (!current || !ready) return null;
-        if (!tok && ui.card) { S.word((ui.card === 'setup' ? S.t().pressStart : S.t().pressAgain) + ' ' + (current.icon || ''), '#e2e8f0', 1600); return null; }
+        // (first(): the words for a card of the game's own, which has neither Start nor Play again: Klosskrossen's map)
+        if (!tok && ui.card) { S.word((ui.card === 'result' ? S.t().pressAgain : ui.card !== 'setup' && current.first ? current.first() : S.t().pressStart) + ' ' + (current.icon || ''), '#e2e8f0', 1600); return null; }
         return current.landed(tok, out, input);
     };
     // arcade.html: the ball of a shot has just come down for the first time (out: { landX, landZ }, the point landed() gets later)

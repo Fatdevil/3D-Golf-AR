@@ -36,7 +36,7 @@
               level: { near: 'Nära', middle: 'Mellan', far: 'Långt', full: 'Full sving' }, shot: 'slag {n}', chip: '{n} av {m}', hit: 'KRASCH!', big: 'KABOOM!', boom: 'MACKEN EXPLODERAR! 🔥',
               gain: '{n} klossar!', none: 'Inga nya klossar',
               miss: { short: 'Förbi! {d} för kort', long: 'Förbi! {d} för långt', left: 'Förbi! {d} till vänster', right: 'Förbi! {d} till höger', near: 'Så nära!' },
-              rebuild: '🧱 Bygg upp igen', dice: '🎲 Slumpa en ny stad', many: '{n} på en gång! 💥', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
+              first: 'Tryck Krossa staden först', rebuild: '🧱 Bygg upp igen', dice: '🎲 Slumpa en ny stad', many: '{n} på en gång! 💥', confirmQuit: 'Avsluta Klosskrossen?', loading: 'Hämtar klossarna …', failed: 'Klossarna gick inte att hämta. Kontrollera nätet och tryck Starta igen.' },
         en: { title: 'Brick Smash', dist: 'Distance', pick: 'What do you want to smash?',
               figure: {
                   house: { pick: '🏠 House', name: 'The house', intro: 'Knock the house down. The harder you hit, the more flies. Hit a wall low and all of it may fall.', down: 'The house is down in {n} shots! 🎉', down1: 'Down in one shot! 🤯', fall: 'It\'s coming down!', gone: 'The house is down!' },
@@ -56,7 +56,7 @@
               level: { near: 'Near', middle: 'Middle', far: 'Far', full: 'Full swing' }, shot: 'shot {n}', chip: '{n} of {m}', hit: 'CRASH!', big: 'KABOOM!', boom: 'THE GAS STATION BLOWS UP! 🔥',
               gain: '{n} bricks!', none: 'No new bricks',
               miss: { short: 'Missed! {d} short', long: 'Missed! {d} long', left: 'Missed! {d} left', right: 'Missed! {d} right', near: 'So close!' },
-              rebuild: '🧱 Build it up again', dice: '🎲 Roll a new town', many: '{n} in one go! 💥', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
+              first: 'Press Smash the town first', rebuild: '🧱 Build it up again', dice: '🎲 Roll a new town', many: '{n} in one go! 💥', confirmQuit: 'Quit Brick Smash?', loading: 'Fetching the bricks …', failed: 'The bricks could not be fetched. Check the connection and press Start again.' }
     };
     const RAPIER_URL = './vendor/rapier/rapier3d-compat-0.19.3.mjs';
     const ICON = { house: '🏠', tree: '🌳', car: '🚗' };
@@ -85,13 +85,16 @@
     try { mine = C.readTown(JSON.parse(localStorage.getItem(TOWN_KEY) || 'null')); } catch (e) { /* blocked, or not a plan: an empty one */ }
     function keepTown(p) { mine = p; try { localStorage.setItem(TOWN_KEY, JSON.stringify(p)); } catch (e) { /* not kept */ } }
     function built() { return mine.lots.some(Boolean); }
-    function openTown() { root.BrickTown.open({ plan: mine, onChange: keepTown, onPlay: function (p) { keepTown(p); start(); }, onClose: setupCard }); }
+    function openTown() { forget(); root.BrickTown.open({ plan: mine, onChange: keepTown, onPlay: function (p) { keepTown(p); start(); }, onClose: setupCard }); }
     // how far out its middle stands, metres down the range
     function out() { return C.LEVELS[state.level] + (house.ahead || 0); }
     function F() { return L().figure[house ? house.id : figure]; }
     let shot = null;       // the shot in the air: { token, hits, next, before, broken, first }
     let cam = null;        // the game's camera: { t0, last, look, from } while it shows the house
-    let slowAt = -1e9, leftAt = -1e9, lastClack = 0, settle = null, still = false;
+    let slowAt = -1e9, leftAt = -1e9, lastClack = 0, settle = null, still = false, recount = false;
+    // settle: what the last hits did is still to be told ({ t: seconds since the last one, first: the shot it is counted from }); recount: bricks were still falling when it was told, or a
+    // new shot came before it was: when all lies still it is asked once more what is down
+    let asked = 0, waiting = false;   // the Start that counts (start()), and whether it waits for the bricks to be fetched
     const calm = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     const api = { TXT: TXT };
@@ -329,9 +332,10 @@
     api.wall = function (launch) {
         if (!api.active()) return null;
         if (rising) finishRising();
-        if (sim.moving() < 5) sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
+        sim.settle();   // (a tap or a quick next shot: what still stands is in this ball's way)
         if (state.down || C.score(sim.standing(), structure).down) { if (!state.down) won(); if (house.id === 'city') newTown(true, true); else rebuild(true, true); }   // (down, but this shot came before it was said)
-        leave(); settle = null; clearTimeout(state.timer);
+        leave(); clearTimeout(state.timer);
+        if (settle) { settle = null; recount = true; }   // (what the shot before this one did is not told: this one's own result, or the recount, has it)
         const f = C.flight(structure, sim.standing(), (launch && launch.ballSpeedMph || 0) * 0.44704, null, pads);
         shot = { token: api.token(), hits: f.hits, next: 0, broken: C.score(sim.standing(), structure).broken, fell: 0, said: false };
         return function (p0, p1, v) {   // physics.js: [x, forward, up]; the scene: x, up, -forward
@@ -382,19 +386,30 @@
         S.word(shots === 1 ? F().down1 : fill(F().down, { n: shots }), '#ffffff', 3200);
         S.cheer();
     }
-    // The bricks have come to rest (or long enough has gone): what the shot did, and a house that is down is built up again by itself
-    // (a player with a launch monitor stands far from the screen)
+    // The shot has been shown (or the player has seen enough: a tap): the camera goes home. What the shot did is told now if the fall is over or all is down already,
+    // otherwise when it is
+    function finish() {
+        leave();
+        if (sim.busy() && !C.score(sim.standing(), structure).down) return;
+        const q = settle.first; settle = null;
+        settled(q);
+    }
+    // The bricks have come to rest: what the shot did, and a house that is down is built up again by itself
+    // (a player with a launch monitor stands far from the screen). Without q (the recount): only what is down and has not been told
     function settled(q) {
         sim.settle();
-        const s = C.score(sim.standing(), structure), n = s.broken - q.broken, gone = C.scores(structure, sim.standing()).map(function (g, k) { return Object.assign({ k: k }, g); }).filter(function (g) { return g.down && !state.gone[g.k]; });
+        recount = !sim.asleep();
+        const s = C.score(sim.standing(), structure), n = q ? s.broken - q.broken : 0, gone = C.scores(structure, sim.standing()).map(function (g, k) { return Object.assign({ k: k }, g); }).filter(function (g) { return g.down && !state.gone[g.k]; });
         gone.forEach(function (g) { state.gone[g.k] = true; });
         bar();
         if (s.down && !state.down) {
             won();
             const id = state.id;
             state.timer = setTimeout(function () { if (state && state.id === id && state.down) { if (house.id === 'city') newTown(); else rebuild(); } }, 5000);
-        } else if (!state.down && gone.length) S.word(gone.length > 2 ? fill(L().many, { n: gone.length }) : gone.map(function (g) { return L().figure[g.id].gone; }).join(' '), '#ffffff', 2200);
-        else if (!state.down) S.word(n > 0 ? fill(L().gain, { n: n }) : L().none, '#ffffff', 1500);
+        } else if (!state.down && gone.length) {
+            const said = gone.map(function (g) { return L().figure[g.id].gone; });
+            S.word(gone.length > 2 || said[0] === said[1] ? fill(L().many, { n: gone.length }) : said.join(' '), '#ffffff', 2200);   // (two houses: not the same words twice)
+        } else if (!state.down && q) S.word(n > 0 ? fill(L().gain, { n: n }) : L().none, '#ffffff', 1500);
     }
 
     // ---- building it up again -----------------------------------------------------------------------------------------------------------
@@ -406,7 +421,7 @@
         const from = structure.boxes.map(function (b, i) { const o = sim.pose(i); return { p: { x: o.p.x, y: o.p.y, z: o.p.z }, q: { x: o.q.x, y: o.q.y, z: o.q.z, w: o.q.w } }; });
         sim.rebuild();
         if (!shot) { state.id = S.newId('kk'); state.turn = 0; }
-        state.shots = 0; state.gone = {}; state.down = false; settle = null;
+        state.shots = 0; state.gone = {}; state.down = false; settle = null; recount = false;
         leave(); bar();
         if (now || calm) { placeAll(); return; }
         const top = structure.max[1];
@@ -421,7 +436,7 @@
         sim.free();
         stand();
         state = { id: onWay ? state.id : S.newId('kk'), shots: 0, turn: onWay ? state.turn : 0, gone: {}, level: state.level, down: false, timer: 0, bar: '' };
-        settle = null; still = true;
+        settle = null; recount = false; still = true;
         buildMeshes(); bar();
         if (!now && !calm) {
             const top = structure.max[1];
@@ -476,8 +491,8 @@
         if (puffs.length) movePuffs(dt * slow);
         if (settle) {
             settle.t += dt;
-            if ((settle.t > HOLD_MIN && sim.moving() < 5 || settle.t > HOLD_MAX) && !(root.isBallFlying && root.isBallFlying())) { const q = settle.first; settle = null; leave(); settled(q); }
-        }
+            if ((settle.t > HOLD_MIN && !sim.busy() || settle.t > HOLD_MAX) && !(root.isBallFlying && root.isBallFlying())) finish();
+        } else if (recount && still && !(root.isBallFlying && root.isBallFlying())) settled();
         film(camera, dt, now);
     };
     // The game's camera. On the way in it goes from the range's own flight camera over to a place in front of the house, there at the hit
@@ -517,15 +532,16 @@
     api.shadowAt = function () { return api.active() && (cam || rising) ? at : null; };
     // a tap or a key while the bricks lie still enough: back to the tee (the tap that skips the flight comes earlier and does not count)
     ['pointerdown', 'keydown'].forEach(function (ev) {
-        root.addEventListener(ev, function () { if (api.on() && cam && settle && settle.t > 0.8 && !(root.isBallFlying && root.isBallFlying())) { const q = settle.first; settle = null; leave(); settled(q); } }, true);
+        root.addEventListener(ev, function () { if (api.on() && cam && settle && settle.t > 0.8 && !(root.isBallFlying && root.isBallFlying())) finish(); }, true);
     });
 
     // ---- the cards and the bar -----------------------------------------------------------------------------------------------------------
     function setupCard() {
+        forget();
         const t = L(), F1 = function () { return L().figure[figure]; };
         load().catch(function () { /* said when Start is pressed */ });
         S.setupCard({ icon: '🧱', title: t.title, intro: function () { return L().figure[figure].intro; }, setup: setup,
-            pick: function () { return { label: L().pick, on: figure, set: function (k) { figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : figure === 'own' ? [{ act: 'build', label: F1().build }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } else if (act === 'build') openTown(); }, sharedLabel: t.dist, onStart: function () { if (figure === 'own' && !built()) openTown(); else start(); },
+            pick: function () { return { label: L().pick, on: figure, set: function (k) { if (k !== figure) forget(); figure = k; }, items: C.FIGURE_KEYS.map(function (k) { return { key: k, label: L().figure[k].pick }; }) }; }, solo: true, shared: true, extra: function () { return figure === 'city' ? [{ act: 'dice', label: L().dice }] : figure === 'own' ? [{ act: 'build', label: F1().build }] : []; }, onAct: function (act) { if (act === 'dice') { newSeed(); start(); } else if (act === 'build') openTown(); }, sharedLabel: t.dist, onStart: function () { if (figure === 'own' && !built()) openTown(); else start(); },
             levels: C.LEVEL_KEYS.map(function (k) { return { key: k, label: t.level[k], sub: S.dist(C.LEVELS[k]) }; }) });
     }
     function isHouse(g) { return ['tree', 'car', 'pond', 'play', 'fountain', 'fair'].indexOf(g.id) < 0; }
@@ -543,7 +559,7 @@
         if (state) clearTimeout(state.timer);
         clearMeshes();
         if (sim) sim.free();
-        sim = null; state = null; shot = null; cam = null; settle = null; rising = null;
+        sim = null; state = null; shot = null; cam = null; settle = null; rising = null; recount = false;
     }
     function quit() { clear(); mow(); bar(); setupCard(); }
     // the figure on its place: its list of bricks, where it stands and its physics
@@ -556,8 +572,10 @@
         sim = Sim.create(RAPIER, structure, { budget: STEP_MS, pads: pads, ground: function (x, z) { const p = toScene({ x: x, y: 0, z: z }); return S.groundY(p.x, p.z, at.y) - at.y; } });
         return a;
     }
+    // a Start that waits for the bricks to be fetched does not count any more: the player has gone to another card or chosen something else
+    function forget() { asked++; if (waiting) { waiting = false; S.word('', '#fff', 1); } }
     function start() {
-        const go = function () {
+        const n = ++asked, go = function () {
             tee = S.tee();
             if (!tee) return;
             clear();
@@ -574,8 +592,10 @@
             S.aimAt(tee, a, 0);
         };
         if (RAPIER) { go(); return Promise.resolve(true); }
+        waiting = true;
         S.word(L().loading, '#e2e8f0', 20000);
-        return load().then(function () { S.word('', '#fff', 1); go(); return true; }, function () { S.word(L().failed, '#fca5a5', 4500); return false; });
+        const mine = function () { if (n !== asked) return false; waiting = false; return true; };
+        return load().then(function () { if (!mine()) return false; S.word('', '#fff', 1); go(); return true; }, function () { if (mine()) S.word(L().failed, '#fca5a5', 4500); return false; });
     }
     api.start = function (level, fig) { if (C.FIGURES[fig]) figure = fig; if (!S.ready()) return Promise.resolve(false); if (C.LEVELS[level]) setup.levels[0] = level; return start(); };   // for tests
     api.rebuild = rebuild;
@@ -585,6 +605,6 @@
     api.info = function () { return at ? { at: Object.assign({}, at), sets: sets.length, pads: pads.length, bricks: structure ? structure.n : 0, visible: !!group, hits: shot ? shot.hits.map(function (h) { return { step: h.step, power: h.power, loose: h.loose.length }; }) : [] } : null; };
 
     root.BrickPlay = api;
-    S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing,
+    S.register('bricks', { icon: '🧱', start: setupCard, token: api.token, landed: api.landed, wall: api.wall, moving: api.flew, flightSpeed: api.flightSpeed, picture: api.picture, shadowAt: api.shadowAt, showing: api.showing, first: function () { return L().first; },
         refresh: function () { if (api.active()) bar(); else if (root.BrickTown) root.BrickTown.refresh(); } });
 })(typeof window !== 'undefined' ? window : globalThis);

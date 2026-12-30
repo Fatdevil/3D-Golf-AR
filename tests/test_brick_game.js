@@ -77,6 +77,18 @@ console.log('\n4. De lösa klossarna (Rapier)');
   const near = (i) => { const p = sim.pose(i).p, b = s.boxes[i]; return Math.hypot(p.x - b.cx, p.y - b.cy, p.z - b.cz); };
   const back = sim.settle(), now = sim.standing();
   check('en mur som stod emot raset står, och är i vägen för nästa boll', back > 0 && C.score(now).broken === broken - back && now.every((up, i) => loose[i] ? up : !up || near(i) < 0.25) && sim.settle() === 0, { back: back, broken: broken });
+  // a tower and a block whose foot is knocked away: asked in the middle of the fall, nothing that has just let go is put back
+  const frozen = ['tower', 'block'].map(k => {
+    const q = C.structure(C.town({ lots: [null, { k: k, s: 4, t: 0 }] })), fall = Sim.create(R, q, { random: random(3) });
+    fall.hit({ loose: q.boxes.map((b, i) => ({ i: i, v: { x: 0, y: 2, z: 9 } })).filter(h => q.boxes[h.i].cy > 0.3 && q.boxes[h.i].cy < 1.3) });
+    let put = 0;
+    for (let i = 0; i < 20; i++) { fall.step(1 / 60); put += fall.settle(); }
+    const busy = fall.busy();
+    for (let i = 0; i < 1500 && !fall.asleep(); i++) fall.step(1 / 60);
+    const over = !fall.busy(); fall.free();
+    return { k: k, put: put, busy: busy, over: over };
+  });
+  check('mitt i ett ras blir ingen kloss stående igen', frozen.every(q => q.put === 0 && q.busy && q.over), frozen);
   sim.rebuild();
   check('uppbyggt igen: varje kloss är på sin plats', sim.standing().every(Boolean) && s.boxes.every((b, i) => { const p = sim.pose(i).p; return Math.hypot(p.x - b.cx, p.y - b.cy, p.z - b.cz) < 1e-5; }));
   sim.free();

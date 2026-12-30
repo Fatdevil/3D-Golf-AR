@@ -182,7 +182,7 @@
         else if (a === 'dice') change(function (p) { const l = p.lots[i]; p.lots[i] = { k: l.k, s: seed(), t: l.t }; });   // (all of it new, what the player chose as well)
         else if (a === 'turn') change(function (p) { const l = p.lots[i], w = C.turnsOf(l.k); l.t = w[(w.indexOf(l.t) + 1) % w.length]; });
         else if (a === 'undo') { if (E.undo.length) { E.plan = C.readTown(JSON.parse(E.undo.pop())); E.o.onChange(E.plan); } }
-        else if (a === 'fill') { if (E.plan.lots.every(Boolean)) S.word(t.full, '#e2e8f0', 1600); else change(function (p) { p.lots = C.fillTown(p).lots; }); }
+        else if (a === 'fill') { if (E.plan.lots.every(Boolean)) S.word(t.full, '#e2e8f0', 1600); else { change(function (p) { p.lots = C.fillTown(p).lots; }); if (!E.plan.lots.every(Boolean)) S.word(t.packed, '#e2e8f0', 2000); } }   // (lots left over: no more bricks fit)
         else if (a === 'cars') change(function (p) { p.cars = p.cars ? 0 : seed(); });
         else if (a === 'clear') change(function (p) { p.lots = p.lots.map(function () { return null; }); p.cars = 0; });
         else if (a === 'back') { const o = E.o; E = null; o.onClose(); return; }
