@@ -79,7 +79,7 @@ async function gridFromTiles(box, stepM, fetchTile, opts) {
     let lo = Infinity;
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { let v = at(box.south + r * dLat, box.west + c * dLon); if (opts.floor != null) v = Math.max(opts.floor, v); vals[r * w + c] = v; lo = Math.min(lo, v); }
     const base = Math.floor(lo), dm = new Int16Array(w * h);
-    for (let k = 0; k < vals.length; k++) dm[k] = Math.round((vals[k] - base) * 10);   // decimetres above the base
+    for (let k = 0; k < vals.length; k++) dm[k] = Math.min(32767, Math.round((vals[k] - base) * 10));   // decimetres above the base (a peak more than 3 277 m above the lowest point is cut there)
     return {
         format: 'dem/1', source: 'Terrain Tiles on AWS (Terrarium, zoom ' + z + ')', west: box.west, south: box.south, dLat: dLat, dLon: dLon,
         w: w, h: h, base: base, dm: Buffer.from(dm.buffer).toString('base64')

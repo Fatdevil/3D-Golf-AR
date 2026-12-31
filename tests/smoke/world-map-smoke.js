@@ -2,7 +2,8 @@
 // move corners, the help when it is too small or too large, undo, save, reload, no connection. The page and the search are the real ones;
 // the map's tiles and the ground's answers are made here, so nothing outside is asked.
 // WORLD_SHOTS=<folder>: keep pictures. Needs a Chromium: CHROMIUM_PATH, or the one Playwright has.
-const fs = require('fs'), path = require('path'), express = require('express'), { chromium } = require('playwright-core'), ROOT = path.join(__dirname, '..', '..'), C = require('../../world-map-core.js');
+const fs = require('fs'), path = require('path'), express = require('express'), { chromium } = require('playwright-core'), ROOT = path.join(__dirname, '..', '..'), C = require('../../world-map-core.js'), zlib = require('zlib'), Land = require('../../tools/course-land/land-core.js');
+const LAND = { packed: Land.pack(require('../../tools/course-land/plan.js').load('norrmjole').land) };
 let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pass  ' : '  FAIL  ') + name + (ok ? '' : '  ' + JSON.stringify(detail))); if (!ok) bad++; };
 const near = function (a, b, d) { return Math.abs(a - b) <= d; };
 
@@ -12,11 +13,17 @@ const near = function (a, b, d) { return Math.abs(a - b) <= d; };
     const browser = await chromium.launch({ executablePath: found, args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
     async function run(kind) {
-        const app = express(); let share = 0.95, away = false, slow = 0;
+        const app = express(); let share = 0.95, away = false, slow = 0, landAway = false, asked = 0;
         app.use('/api', function (q, r, next) { if (away) return r.status(502).json({ error: 'away' }); next(); });
         require('../../world-server').mount(app, {
             tiles: { tile: async function () { return null; } }, places: require('../../world-server/places.js').create({ fetch: async function () { throw new Error('no network in the test'); } }),
-            ground: { look: async function (ring) { if (slow) await new Promise(function (ok) { setTimeout(ok, slow); }); const ha = C.hectares(ring); return { ha: ha, usable: ha * share, steep: 3, houses: 4, share: { woods: 60, open: 20, field: 15, built: 5, bare: 0, snow: 0, water: 0, wet: 0 }, low: 8, high: 27, fall: 2, heights: 30, quality: 'rough' }; } }
+            ground: { look: async function (ring) { if (slow) await new Promise(function (ok) { setTimeout(ok, slow); }); const ha = C.hectares(ring); return { ha: ha, usable: ha * share, steep: 3, houses: 4, share: { woods: 60, open: 20, field: 15, built: 5, bare: 0, snow: 0, water: 0, wet: 0 }, low: 8, high: 27, fall: 2, heights: 30, quality: 'rough' }; } },
+            // the land: two questions told how far it is, then a small real one from the planner's own kept ground, put where the boundary is
+            land: { ask: function (ring) {
+                if (landAway) throw new Error('away'); asked++; if (asked % 3) return { done: asked % 3 === 1 ? [] : ['map', 'heights'], waiting: false };
+                const la = ring.map(function (p) { return p[0]; }), lo = ring.map(function (p) { return p[1]; }), n = Math.max.apply(null, la), s = Math.min.apply(null, la), w = Math.min.apply(null, lo), e = Math.max.apply(null, lo);
+                return { land: zlib.gzipSync(JSON.stringify({ land: LAND.packed, at: ring[0], corners: [[n, w], [n, e], [s, e], [s, w]], size: { total: 70, water: 6, built: 0.2, steep: 3.4, wet: 0, usable: 58.4 }, heights: { name: 'EU-DEM', metres: 25, ground: false }, made: '2026-12-31' })) };
+            } }
         });
         app.use(express.static(ROOT));
         const srv = await new Promise(function (ok) { const s = app.listen(0, '127.0.0.1', function () { ok(s); }); }), url = 'http://127.0.0.1:' + srv.address().port + '/world_map.html';
@@ -91,10 +98,16 @@ const near = function (a, b, d) { return Math.abs(a - b) <= d; };
         await page.click('#cancel');
 
         // kept
-        await told(); await page.click('#save'); s = await S(); say('saved', s.mode === 'saved' && /Mina områden/.test(s.text), s.text); await page.fill('#name', 'Åkern <b>&'); await shot('saved');
+        await told(); await page.click('#save'); s = await S(); say('saved', s.mode === 'saved' && /Mina områden/.test(s.text), s.text); await page.fill('#name', 'Åkern <b>&'); await shot('fetching');
+        const have = function () { return page.waitForFunction(function () { const l = window.worldMapState.land; return l && (l.ready || l.failed); }, null, { timeout: 15000 }); }, painted = function () { return page.evaluate(function () { return worldMap.getLayoutProperty('found', 'visibility') === 'visible'; }); };
+        say('the land is fetched at once, step by step', /Hämtar marken/.test(s.text) && !await painted(), s.text); await page.waitForFunction(function () { return document.querySelectorAll('.steps li.ok').length === 2; }, null, { timeout: 8000 });
+        await have(); await page.waitForTimeout(150); s = await S(); say('then shown on the map, with its numbers and how sure the heights are', await painted() && /Går att bygga på\s+58 hektar/.test(s.text) && /25 m mellan punkterna \(EU-DEM\)\. Trädtoppar/.test(s.text) && !/Vid hus/.test(s.text), s.text); await shot('saved');
+        say('the name typed meanwhile is kept', await page.inputValue('#name') === 'Åkern <b>&', await page.inputValue('#name'));
         await page.reload(); await ready(); s = await S(); say('there after a new start, under its name', s.mode === 'find' && /Åkern <b>&/.test(s.text) && /70 hektar/.test(s.text), s.text);
         const list = await page.evaluate(function () { return JSON.parse(localStorage.getItem('golf_areas')); }); say('kept as the planner reads it', list.length === 1 && list[0].ring.length === 8 && near(list[0].ring[0][0], 63.8, 0.02), list);
-        await page.click('#go0'); await ready(); s = await S(); say('opened again on its place', s.mode === 'area' && near(s.at[0], 63.8, 0.02) && near(s.ha, 70, 0.5), s); await told(); await page.click('#save');
+        await page.click('#go0'); await ready(); s = await S(); say('opened again on its place', s.mode === 'saved' && near(s.at[0], 63.8, 0.02) && near(s.ha, 70, 0.5), s); await have(); say('with its land', await painted());
+        await page.click('#edit'); await ready(); s = await S(); say('the boundary can be changed again: the painted land goes away', s.mode === 'area' && !await painted() && await page.locator('.stake').count() > 3, s.mode); await told(); landAway = true; await page.click('#save'); await have(); s = await S();
+        say('no answer about the land: said, the area is kept', /gick inte att hämta/.test(s.text) && !await painted(), s.text); landAway = false; await page.click('#refetch'); await have(); say('and fetched when asked again', await painted());
         say('saved again it is still one', await page.evaluate(function () { return JSON.parse(localStorage.getItem('golf_areas')).length; }) === 1);
         await page.click('#new'); await page.click('[data-off="0"]'); s = await S(); say('taken away', !/70 hektar\s*$/m.test(s.text.split('Mina områden')[1] || '') && /är borttaget/.test(s.text), s.text); await page.click('#back-again'); s = await S(); say('and brought back', /Åkern/.test(s.text), s.text);
         await page.evaluate(function () { worldMap.jumpTo({ center: [179.999, -16.8], zoom: 13 }); }); await page.click('#ready'); await ready(); await told(); s = await S(); say('an area over the date line is whole', near(s.ha, 70, 0.5) && s.ring.every(function (p) { return Math.abs(p[1]) <= 180; }) && s.zoom > 11, s);

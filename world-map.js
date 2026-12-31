@@ -21,7 +21,9 @@
         const style = window.worldMapStyle(lang, location.origin), empty = { type: 'FeatureCollection', features: [] };
         style.sources.area = { type: 'geojson', data: empty }; style.sources.line = { type: 'geojson', data: empty };
         const round = { 'line-cap': 'round', 'line-join': 'round' };
+        style.sources.found = { type: 'image', url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] };   // the fetched land, painted
         style.layers.push({ id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': '#fff', 'fill-opacity': 0.22 } });
+        style.layers.push({ id: 'found', type: 'raster', source: 'found', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } });
         ['area', 'line'].forEach(function (s) { style.layers.push({ id: s + '-dark', type: 'line', source: s, layout: round, paint: { 'line-color': '#1b3325', 'line-width': 6 } }, { id: s + '-white', type: 'line', source: s, layout: round, paint: { 'line-color': '#fff', 'line-width': 3 } }); });
         map = new maplibregl.Map({ container: 'map', style: style, center: last.at || [12, 38], zoom: last.zoom || 1.4, minZoom: 0.8, maxZoom: 18, maxPitch: 0, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: true }, locale: { 'Map.Title': T('wm_map') } });
         map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
@@ -91,7 +93,7 @@
     // while a handle is held no answer about the ground may come: the panel would grow and the map move under the finger
     const hold = function () { clearTimeout(wait); asked++; keep(); };
     const remember = function () { const c = map.getCenter(); write(LAST, { at: [Core.wrap(c.lng), c.lat], zoom: map.getZoom(), ring: S.mode === 'area' ? S.ring : null, id: S.id }); };
-    function changed(focus) { S.mode = S.ring ? 'area' : 'find'; S.note = ''; look(); handles(focus); draw(); remember(); }
+    function changed(focus) { S.mode = S.ring ? 'area' : 'find'; S.note = ''; dropLand(); look(); handles(focus); draw(); remember(); }
     function fit(ring, now) {
         const P = lonLat(ring), b = P.reduce(function (o, p) { return o.extend(p); }, new maplibregl.LngLatBounds(P[0], P[0]));
         map.fitBounds(b, { padding: { top: 100, bottom: 40, left: 34, right: 78 }, maxZoom: 15.5, duration: now || calm() ? 0 : 600 }); S.held = true;
@@ -108,6 +110,43 @@
             fetch('/api/world/ground?ring=' + S.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';')).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(function (g) { if (n !== asked) return; S.ground = S.told = g; S.looking = false; draw(); }, function () { if (n !== asked) return; S.looking = false; S.failed = true; draw(); });
         }, 500);
+    }
+
+    // ---- the land itself, once the area is kept: fetched by the server, ready to plan holes on ----
+    // S.land: null, or { done: [the steps finished], ready: the answer, failed }
+    const STEPS = ['map', 'heights', 'kinds', 'ready'];
+    let turnOf = 0, helpers = null;
+    const load = function (src) { return new Promise(function (ok, no) { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = function () { e.remove(); no(new Error(src)); }; document.head.appendChild(e); }); };
+    const readers = function () { if (!helpers) { helpers = Promise.all([load('/lib/land-core.js'), load('/lib/draw.js')]); helpers.catch(function () { helpers = null; }); } return helpers; };
+    const landShown = function (on) { if (map.getLayer('found')) map.setLayoutProperty('found', 'visibility', on ? 'visible' : 'none'); };
+    function dropLand() { turnOf++; S.land = null; landShown(false); }
+    function fetchLand() {
+        dropLand(); const n = turnOf, L = S.land = { done: [], ready: null, failed: false }, url = '/api/world/land?ring=' + S.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';');
+        const ask = function (left) {
+            return fetch(url).then(function (r) {
+                if (n !== turnOf) return null; if (r.status === 200) return r.json(); if (r.status !== 202 || !left) throw new Error(r.status);
+                return r.json().then(function (a) { if (n !== turnOf) return null; if (a.done.length !== L.done.length) { L.done = a.done; draw(); } return new Promise(function (ok) { setTimeout(ok, 700); }).then(function () { return n === turnOf ? ask(left - 1) : null; }); });
+            });
+        };
+        Promise.all([ask(180), readers()]).then(function (a) { if (!a[0] || n !== turnOf) return; paint(a[0]); L.done = STEPS; L.ready = a[0]; draw(); }).catch(function () { if (n !== turnOf) return; L.failed = true; draw(); });
+    }
+    // the land as the planner sees it, in the game's colours, inside the boundary
+    function paint(a) {
+        const land = window.CourseLand.unpack(a.land), p = window.CourseDraw.pixels(land), c = document.createElement('canvas'), z = p.W / land.w; c.width = p.W; c.height = p.H;
+        const x = c.getContext('2d'), I = x.createImageData(p.W, p.H);
+        for (let r = 0, k = 0; r < p.H; r++) for (let q = 0; q < p.W; q++, k++) { I.data[4 * k] = p.rgb[3 * k]; I.data[4 * k + 1] = p.rgb[3 * k + 1]; I.data[4 * k + 2] = p.rgb[3 * k + 2]; I.data[4 * k + 3] = land.inside[(land.h - 1 - Math.floor(r / z)) * land.w + Math.floor(q / z)] ? 255 : 0; }
+        x.putImageData(I, 0, 0);
+        map.getSource('found').updateImage({ url: c.toDataURL('image/png'), coordinates: a.corners.map(function (q) { return [S.ring[0][1] + Core.wrap(q[1] - S.ring[0][1]), q[0]]; }) }); landShown(true);
+    }
+    function landHtml() {
+        const L = S.land; if (!L) return '';
+        if (L.failed) return '<p class="say" role="status">' + T('wm_land_failed') + '</p><div class="row">' + button('refetch', T('wm_look_again'), true) + '</div>';
+        if (!L.ready) return '<div role="status"><p class="say">' + T('wm_land_fetching') + '</p><ul class="steps">' + STEPS.map(function (s) { const ok = L.done.indexOf(s) >= 0; return '<li' + (ok ? ' class="ok"' : '') + '>' + T('wm_step_' + s) + (ok ? '<span class="off-screen"> ' + T('wm_step_done') + '</span>' : '') + '</li>'; }).join('') + '</ul></div>';
+        const z = L.ready.size, h = L.ready.heights, row = function (a, b) { return '<div><dt>' + T(a) + '</dt><dd>' + b + '</dd></div>'; }, ha = function (a, v) { return v >= 0.5 ? row(a, say('wm_ha', { n: num(v) })) : ''; };
+        // measured on the ground and close: good; closely or not, from above: the tree tops are in it; far apart: only the large shapes
+        const q = h.metres > 60 ? 'none' : h.ground && h.metres <= 20 ? 'yes' : 'rough', text = h.metres > 60 ? 'wm_h_far' : h.ground ? 'wm_h_ground' : 'wm_h_above';
+        return '<p class="say" role="status">' + T('wm_land_ready') + '</p><dl class="facts">' + ha('wm_f_golf', z.usable) + ha('wm_k_water', z.water) + ha('wm_f_steep', z.steep) + ha('wm_f_built', z.built) +
+            row('wm_f_quality', '<span class="dot ' + q + '">' + T(q === 'yes' ? 'wm_q_good' : q === 'rough' ? 'wm_q_rough' : 'wm_q_coarse') + '</span><small>' + say(text, { m: num(h.metres), name: esc(h.name) }) + '</small>') + '</dl>';
     }
 
     // ---- the panel ----
@@ -128,7 +167,7 @@
         const a = function (h, x) { return '<a href="' + h + '" target="_blank" rel="noopener">' + x + '</a>'; };
         return '<details id="about"><summary>' + T('wm_about') + '</summary>' + a('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors (ODbL)') + ', ' + a('https://protomaps.com', 'Protomaps') + ', ' + a('https://www.geonames.org', 'GeoNames') + ' (CC BY 4.0), ' +
             a('https://esa-worldcover.org', '© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium') + ' (CC BY 4.0). ' +
-            a('https://dataspace.copernicus.eu', 'Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved') + '.</details>';
+            a('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles') + '. ' + a('https://dataspace.copernicus.eu', 'Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved') + '.</details>';
     };
     function mineHtml() {
         const list = read(AREAS, []);
@@ -152,7 +191,7 @@
             const r = $('resize'); if (r) r.onclick = function () { keep(); S.ring = Core.resize(S.ring, Math.sqrt(v.to / v.ha)); changed(); fit(S.ring); };
         } else {
             const a = read(AREAS, []).find(function (q) { return q.id === S.id; });
-            panel.innerHTML = '<h1>' + T('wm_saved') + '</h1><label>' + T('wm_name') + '<input id="name" maxlength="60" value="' + esc(a ? a.name : '') + '"></label><p>' + T('wm_saved_d') + '</p>' + note + '<div class="row">' + button('new', T('wm_new'), true) + button('copy', T('wm_copy')) + '</div>' + mineHtml();
+            panel.innerHTML = '<h1>' + T('wm_saved') + '</h1><label>' + T('wm_name') + '<input id="name" maxlength="60" value="' + esc(a ? a.name : '') + '"></label>' + landHtml() + note + '<div class="row">' + button('edit', T('wm_edit')) + button('new', T('wm_new')) + button('copy', T('wm_copy')) + '</div>' + mineHtml() + about();
         }
         if (open && $('about')) $('about').open = true;
         if (focus && $(focus)) $(focus).focus({ preventScroll: true });
@@ -180,8 +219,10 @@
             const a = { id: i >= 0 ? S.id : 'a' + Date.now().toString(36), name: name, ring: S.ring };
             if (i >= 0) list[i] = a; else list.unshift(a);
             if (!write(AREAS, list)) { S.note = T('wm_full'); return draw(); }
-            S.id = a.id; S.mode = 'saved'; S.note = ''; S.removed = null; S.undo = []; asked++; handles(); shape(); draw(); remember();
+            S.id = a.id; S.mode = 'saved'; S.note = ''; S.removed = null; S.undo = []; asked++; clearTimeout(wait); handles(); shape(); fetchLand(); draw(); remember();
         },
+        edit: function () { changed(); fit(S.ring); },
+        refetch: function () { fetchLand(); draw(); },
         copy: function () {
             const a = read(AREAS, []).find(function (q) { return q.id === S.id; }), b = $('copy'); if (!a) return;
             const done = function (k) { if (b.isConnected) { b.textContent = T(k); setTimeout(function () { b.textContent = T('wm_copy'); }, 2000); } };
@@ -192,8 +233,8 @@
     };
     panel.addEventListener('click', function (e) {
         const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.go) { const a = read(AREAS, [])[+b.dataset.go]; if (!a) return; S.ring = a.ring; S.id = a.id; S.undo = []; S.removed = null; changed(); fit(a.ring); }
-        else if (b.dataset.off) { const list = read(AREAS, []), i = +b.dataset.off, a = list.splice(i, 1)[0]; write(AREAS, list); S.removed = { name: a.name, area: a, at: i }; if (S.id === a.id) { S.id = null; if (S.mode === 'saved') { S.mode = 'find'; S.ring = null; handles(); remember(); } } draw(); }
+        if (b.dataset.go) { const a = read(AREAS, [])[+b.dataset.go]; if (!a) return; S.ring = a.ring; S.id = a.id; S.undo = []; S.removed = null; S.mode = 'saved'; S.note = ''; asked++; clearTimeout(wait); handles(); fetchLand(); draw(); remember(); fit(a.ring); }
+        else if (b.dataset.off) { const list = read(AREAS, []), i = +b.dataset.off, a = list.splice(i, 1)[0]; write(AREAS, list); S.removed = { name: a.name, area: a, at: i }; if (S.id === a.id) { S.id = null; if (S.mode === 'saved') { S.mode = 'find'; S.ring = null; dropLand(); handles(); remember(); } } draw(); }
         else if (DO[b.id]) DO[b.id]();
     });
     panel.addEventListener('input', function (e) { if (e.target.id !== 'name') return; const list = read(AREAS, []), a = list.find(function (q) { return q.id === S.id; }), n = e.target.value.trim(); if (a && n) { a.name = n; write(AREAS, list); } });

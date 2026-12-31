@@ -58,7 +58,11 @@
         return src;
     }
 
-    // opts: { core: osm-course-core.js, cover: landcover.js, data (parseOsm), ring: [{ lat, lon }] the boundary, height(lat, lon), course: true when there is a golf course on it now }
+    // the kinds of ground kept as letters (world-server/ground.js cover): (lat, lon) -> its letter
+    function coverSampler(g) { return function (lat, lon) { const c = Math.floor((lon - g.west) / g.dLon), r = Math.floor((lat - g.south) / g.dLat); return c < 0 || r < 0 || c >= g.w || r >= g.h ? '-' : g.kinds[r * g.w + c]; }; }
+
+    // opts: { core: osm-course-core.js, cover: landcover.js, data (parseOsm), ring: [{ lat, lon }] the boundary, height(lat, lon), course: true when there is a golf course on it now,
+    //   kinds: what a satellite says the ground is (world-server/ground.js cover), for the ground the map says nothing of. Without it that ground is woods }
     function build(opts) {
         const core = opts.core, cover = opts.cover, G = core.geom, C = cover.C, ringLL = opts.ring;
         let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
@@ -71,10 +75,11 @@
         const g = cover.paint(data, proj, { south: sw.lat, west: sw.lon, north: ne.lat, east: ne.lon }, core, STEP), w = g.w, h = g.h, n = w * h;
         const X = function (c) { return g.x0 + (c + 0.5) * STEP; }, Y = function (r) { return g.y0 + (r + 0.5) * STEP; };
         // sea that reaches no coastline is a fault of the painting (each cell takes the side of the nearest piece of coast): it is land
-        const coast = new Uint8Array(n), seen = new Uint8Array(n);
+        // (sea that the map has as an area, as the world map's tiles do, is what it says)
+        const coast = new Uint8Array(n), seen = new Uint8Array(n), drawn = !data.ways.some(function (q) { return q.tags.natural === 'coastline'; }) && data.ways.some(function (q) { return q.tags.water === 'sea'; });
         data.ways.forEach(function (q) { if (q.tags.natural === 'coastline') cover.stampLine(g, q.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean).map(P), 3 * STEP, function (k) { coast[k] = 1; }); });
         for (let k0 = 0; k0 < n; k0++) {
-            if (g.cls[k0] !== C.SEA || seen[k0]) continue;
+            if (drawn || g.cls[k0] !== C.SEA || seen[k0]) continue;
             const list = [k0]; let touches = false; seen[k0] = 1;
             for (let i = 0; i < list.length; i++) {
                 const k = list[i], c = k % w; if (coast[k]) touches = true;
@@ -82,17 +87,20 @@
             }
             if (!touches) list.forEach(function (k) { g.cls[k] = C.UNKNOWN; });
         }
-        const inside = new Uint8Array(n), raw = new Float32Array(n);
+        const inside = new Uint8Array(n), raw = new Float32Array(n), soft = new Uint8Array(n), sky = opts.kinds ? coverSampler(opts.kinds) : null, AS = { w: C.FOREST, o: C.GRASS, f: C.FARM, b: C.TOWN, r: C.SAND, s: C.SAND, a: C.WATER, m: C.DUNE };
         for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
             const k = r * w + c, p = { x: X(c), y: Y(r) }, q = proj.inv(p.x, p.y);
             if (G.inPoly(p, ring)) inside[k] = 1;
             raw[k] = opts.height ? opts.height(q.lat, q.lon) : 0;
+            if (sky && g.cls[k] === C.UNKNOWN) { const m = sky(q.lat, q.lon); g.cls[k] = AS[m] === undefined ? C.UNKNOWN : AS[m]; if (m === 'm') soft[k] = 1; }
         }
-        const mask = function (fn) { const o = new Uint8Array(n); for (let k = 0; k < n; k++) if (fn(k)) o[k] = 1; return o; };
         // the ground the map knows nothing of, inside: woods; where a course lies now (opts.course) also its clearings
         for (let k = 0; k < n; k++) if (inside[k] && (g.cls[k] === C.UNKNOWN || opts.course && (g.cls[k] === C.GRASS || g.cls[k] === C.SAND || g.cls[k] === C.TOWN))) g.cls[k] = C.FOREST;
+        // the sea's floor is in the heights: the sea, and the strip by it that the floor bleeds into, is not under 0. Other land may be (a polder, the Dead Sea)
+        const dSea = distance(g.cls.map(function (v) { return v === C.SEA ? 1 : 0; }), w, h, STEP);
+        for (let k = 0; k < n; k++) if (raw[k] < 0 && dSea[k] <= 60) raw[k] = 0;
         // the wetlands (landcover.js paints them as dunes with the heaths): soft ground
-        const wet = { x0: g.x0, y0: g.y0, step: STEP, w: w, h: h, cls: new Uint8Array(n) };
+        const wet = { x0: g.x0, y0: g.y0, step: STEP, w: w, h: h, cls: soft };
         data.ways.forEach(function (q) { if (q.tags.natural === 'wetland' && q.nodes[0] === q.nodes[q.nodes.length - 1]) cover.fillPoly(wet, q.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean).map(P), 1); });
         data.relations.forEach(function (q) { if (q.tags.natural === 'wetland') core.relationRings(data, q).forEach(function (o) { if (o[0] === o[o.length - 1]) cover.fillPoly(wet, o.map(P), 1); }); });
         // roads cars drive on are kept clear of; tracks and drives can be moved
