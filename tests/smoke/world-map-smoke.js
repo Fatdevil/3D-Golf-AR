@@ -2,7 +2,7 @@
 // move corners, the help when it is too small or too large, undo, save, reload, no connection. The page and the search are the real ones;
 // the map's tiles and the ground's answers are made here, so nothing outside is asked.
 // WORLD_SHOTS=<folder>: keep pictures. Needs a Chromium: CHROMIUM_PATH, or the one Playwright has.
-const fs = require('fs'), path = require('path'), express = require('express'), { chromium } = require('playwright'), ROOT = path.join(__dirname, '..', '..'), C = require('../../world-map-core.js');
+const fs = require('fs'), path = require('path'), express = require('express'), { chromium } = require('playwright-core'), ROOT = path.join(__dirname, '..', '..'), C = require('../../world-map-core.js');
 let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pass  ' : '  FAIL  ') + name + (ok ? '' : '  ' + JSON.stringify(detail))); if (!ok) bad++; };
 const near = function (a, b, d) { return Math.abs(a - b) <= d; };
 
