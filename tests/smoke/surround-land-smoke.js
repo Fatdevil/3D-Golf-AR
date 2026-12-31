@@ -122,7 +122,7 @@ async function late() {
   check('the mountains on their way are written down with the course', a.n === 0 && a.coming === 4, a);
   slow = false;
   await o.reload();
-  const b = await page.evaluate(async function () { await __until(function () { return Backdrop.rangesOn(null).length >= 4; }, 30000); return { n: Backdrop.rangesOn(null).length, coming: surroundConfig.coming || null, set: surroundConfig.set }; });
+  const b = await page.evaluate(async function () { await __until(function () { return Backdrop.rangesOn(null).length >= 4; }, 120000); return { n: Backdrop.rangesOn(null).length, coming: surroundConfig.coming || null, set: surroundConfig.set }; });
   check('and stand there after a reload that came before them', b.n === 4 && !b.coming && b.set === 'alps', b);
   const h = await page.evaluate(async function () {
     Backdrop.open(); const st = Backdrop.state(); st.sel = Backdrop.rangesOn(null)[0]; st.dom.del.onclick(); Backdrop.close();

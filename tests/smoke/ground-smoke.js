@@ -78,7 +78,14 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     const g = await page.evaluate(function () { return __ground(); });
     check('the ground is thin: a fifth of a point every metre', g.tris < 200000 && g.greens < 20 && g.fine > 100, { tris: g.tris, greens: g.greens, fine: g.fine });
     check('no hole in it, and nowhere far from the ground with every point', g.worst < 4.5, g.worst + ' cm');
-    await page.waitForFunction(function () { _terrainChunks.updateDistanceLOD(camera, groundNear); return _terrainChunks.chunks.every(function (c) { return c.want === c.lodTier; }) && _terrainChunks.chunks.some(function (c) { return c.lodTier; }); }, null, { timeout: 60000 });
+    // the levels settle one piece every other frame: the frames are run here one after another, not drawn (drawn, they took 37 s of a minute on one of
+    // CI's machines and more than the minute on another)
+    const settled = await page.evaluate(function () {
+      const T = _terrainChunks, done = function () { return T.chunks.every(function (c) { return c.want === c.lodTier; }) && T.chunks.some(function (c) { return c.lodTier; }); };
+      let n = 0; while (n < 2000 && (n < 40 || !done())) { T.updateDistanceLOD(camera, groundNear); n++; }
+      return { frames: n, done: done() };
+    });
+    check('the ground far off is thinned within a few seconds of frames', settled.done && settled.frames < 400, settled);
     const f = await page.evaluate(function () { const t = _terrainChunks, b = ballMesh.position, at = function (p) { return t.chunks.find(function (c) { return p.x + 300 >= c.gxStart && p.x + 300 <= c.gxEnd && p.z + 300 >= c.gzStart && p.z + 300 <= c.gzEnd; }).lodTier; };
       return Object.assign(__ground(true), { ball: at(b), flag: at(courseHoles[playingHoleIndex].flag) }); });
     check('seen from the tee it is thinner far off, still without a hole, and not by the ball or the flag', f.tris < g.tris && f.worst < 90 && f.ball === 0 && f.flag === 0, { tris: [g.tris, f.tris], worst: f.worst + ' cm', ball: f.ball, flag: f.flag });
