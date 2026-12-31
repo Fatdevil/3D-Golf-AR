@@ -68,6 +68,18 @@ test('sea drawn as an area is sea; a boundary over the date line is whole', asyn
     near(a.size.total, 70, 0.6); assert(a.size.water > 10, 'the sea: ' + a.size.water); assert(a.size.usable > 30, String(a.size.usable));
 });
 
+test('dry land below the sea keeps its shape; the floor of the sea is no slope at the shore', async function () {
+    // heights as the tiles give them: a polder at -5 m with a hollow in it to the west, the sea with its floor at -40 m to the east, bled 30 m in over the shore
+    const low = { grid: async function (b, step, o) {
+        const g = await flat.grid(b, step), dm = new Int16Array(g.w * g.h); g.base = -500;
+        for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) { const x = (g.west + c * g.dLon - 20) / M1, v = x > 170 ? -40 : x < -200 && x > -300 ? -7 : x < -80 ? -5 : x < 80 ? -5 + 7 * (x + 80) / 160 : 2; dm[r * g.w + c] = Math.round((Math.max(o.floor, v) + 500) * 10); } g.dm = Buffer.from(dm.buffer).toString('base64'); return g; } };
+    const r = await Make.create({ tiles: tilesOf({ water: [{ kind: 'ocean', type: 3, props: {}, lines: [sq(0, 20.0074, 1250)] }] }), heights: low, ground: kinds(function () { return 'o'; }) }).make(C.readyMade([0, 20], 70), null, function () { }), a = read(r.land), g = a.grid, at = function (x) { return g.raw[g.index(x, 2)]; };
+    near(at(-100), -5, 0.11, 'the polder'); near(at(-250), -7, 0.11, 'the hollow'); near(at(100), 2, 0.11); assert.equal(at(185), 0, 'the shore'); assert.equal(at(300), 0, 'the sea'); assert.equal(a.size.steep, 0);
+});
+test('a peak far above the lowest point is cut, not turned into a hole', async function () {
+    const D = require('../tools/osm-course/dem.js'), box = { south: 0, north: 0.01, west: 0, east: 0.03 }, png = [tile(100), tile(4000)], g = await D.gridFromTiles(box, 100, async function (z, x) { return png[x % 2]; }), v = D.sampler(g); let lo = 1e9; for (let i = 0; i < 100; i++) lo = Math.min(lo, v(0.005, i * 3 / 1e4)); assert(lo > 99, String(lo));
+});
+
 // ---- the keeping and the asking ----
 const wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
 const until = async function (L, ring) { for (let i = 0; i < 400; i++) { const a = L.ask(ring); if (a.land) return a.land; await wait(5); } throw new Error('never'); };
@@ -93,11 +105,13 @@ test('the store in memory finds what is large enough, and keeps the last ones', 
 });
 test('the server answers with the right codes', async function () {
     let state = { done: ['map'], waiting: false }; const warn = console.warn; console.warn = function () { };
-    const app = require('express')(); require('../world-server').mount(app, { tiles: {}, ground: {}, places: {}, land: { ask: function (ring, may) { may(); if (state instanceof Error) throw state; return state; } } });
+    const app = require('express')(); require('../world-server').mount(app, { tiles: {}, ground: Ground.create({ open: async function () { return null; } }), places: {}, land: { ask: function (ring, may) { may(); if (state instanceof Error) throw state; return state; } } });
     const s = http.createServer(app); await new Promise(function (ok) { s.listen(0, '127.0.0.1', ok); }); const at = 'http://127.0.0.1:' + s.address().port, get = function (ring) { return fetch(at + '/api/world/land?ring=' + ring.map(function (p) { return p.join(','); }).join(';')); }, ring = C.readyMade([0, 20], 70);
     try {
         let r = await get(ring); assert.equal(r.status, 202); assert.deepEqual((await r.json()).done, ['map']); state = { land: zlib.gzipSync('{"a":1}') }; r = await get(ring); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { a: 1 });
         assert.equal((await get(C.readyMade([0, 20], 400))).status, 400); assert.equal((await get([[0, 0], [1, 1]])).status, 400); assert.equal((await get([[0, 0], [0, 1e-5], [1e-5, 0]])).status, 400); assert.equal((await get([[0, 0], [0, 0.1], [0.0005, 0]])).status, 400, 'a strip of eleven kilometres');
+        // far too large: said before any room is made for it (a square of 40 degrees would be 200 000 million cells)
+        for (const what of ['land', 'ground']) assert.equal((await fetch(at + '/api/world/' + what + '?ring=0,0;0,40;40,40;40,0')).status, 400, what);
         state = new Error('away'); assert.equal((await get(ring)).status, 502); let last = 0; for (let i = 0; i < 22; i++) last = (await get(ring)).status; assert.equal(last, 429);
         for (const n of ['land-core', 'draw']) assert.equal((await fetch(at + '/lib/' + n + '.js')).status, 200); assert.equal((await fetch(at + '/lib/plan.js')).status, 404);
     } finally { console.warn = warn; s.close(); }

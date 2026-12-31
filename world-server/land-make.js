@@ -7,6 +7,7 @@ const mapData = require('./map-data');
 // SPARE: m fetched beyond what is needed on every side, so that a boundary moved a little does not have to be fetched again.
 // What the planner reads reaches NEAR m out, what is seen from the finished holes much further (tools/course-land/plates.js)
 const SPARE = 300, NEAR = 360, MAP = 1300, MID = 1500, FAR = horizon.FAR_M;
+const LOWEST = -450;   // m: the shore of the Dead Sea is at -430. Deeper than that is only sea floor, which is in the heights too: land-core.js reads the sea as 0, and horizon.js everything under -2 as the sea
 const round = function (b, m) { const d = m / 111320, k = Math.max(0.02, Math.cos((b.south + b.north) / 2 * Math.PI / 180)); return { south: b.south - d, north: b.north + d, west: b.west - d / k, east: b.east + d / k }; };
 const wrap = function (lon) { return ((lon + 180) % 360 + 360) % 360 - 180; };
 // the corners with longitudes that go on past 180 instead of jumping, and the box round them
@@ -23,7 +24,7 @@ function create(o) {
         const own = round(box, SPARE), did = function (name) { return function (v) { step(name); return v; }; };
         const got = await Promise.all([
             mapData.fetch(tiles, round(own, MAP)).then(did('map')),
-            Promise.all([heights.grid(round(own, NEAR), 5, { floor: 0 }), heights.grid(round(own, MID), 20, { zoom: 13, floor: horizon.SEA_FLOOR }), heights.grid(round(own, FAR), horizon.FAR_STEP, { zoom: horizon.FAR_ZOOM, floor: horizon.SEA_FLOOR })]).then(did('heights')),
+            Promise.all([heights.grid(round(own, NEAR), 5, { floor: LOWEST }), heights.grid(round(own, MID), 20, { zoom: 13, floor: LOWEST }), heights.grid(round(own, FAR), horizon.FAR_STEP, { zoom: horizon.FAR_ZOOM, floor: LOWEST })]).then(did('heights')),
             ground.cover(round(own, NEAR)).then(did('kinds'))
         ]);
         return { box: own, made: new Date().toISOString().slice(0, 10), map: got[0], near: got[1][0], mid: got[1][1], far: got[1][2], kinds: got[2] };

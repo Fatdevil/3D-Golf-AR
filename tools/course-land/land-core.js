@@ -96,6 +96,9 @@
         }
         // the ground the map knows nothing of, inside: woods; where a course lies now (opts.course) also its clearings
         for (let k = 0; k < n; k++) if (inside[k] && (g.cls[k] === C.UNKNOWN || opts.course && (g.cls[k] === C.GRASS || g.cls[k] === C.SAND || g.cls[k] === C.TOWN))) g.cls[k] = C.FOREST;
+        // the sea's floor is in the heights: the sea, and the strip by it that the floor bleeds into, is not under 0. Other land may be (a polder, the Dead Sea)
+        const dSea = distance(g.cls.map(function (v) { return v === C.SEA ? 1 : 0; }), w, h, STEP);
+        for (let k = 0; k < n; k++) if (raw[k] < 0 && dSea[k] <= 60) raw[k] = 0;
         // the wetlands (landcover.js paints them as dunes with the heaths): soft ground
         const wet = { x0: g.x0, y0: g.y0, step: STEP, w: w, h: h, cls: soft };
         data.ways.forEach(function (q) { if (q.tags.natural === 'wetland' && q.nodes[0] === q.nodes[q.nodes.length - 1]) cover.fillPoly(wet, q.nodes.map(function (id) { return data.nodes.get(id); }).filter(Boolean).map(P), 1); });
