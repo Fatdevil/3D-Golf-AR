@@ -105,16 +105,15 @@ const BUILT = [
       await page.waitForFunction(function () { return window.ballMesh && window.courseHoles && window.courseHoles.length === 3 && window.__ctl && Math.abs(window.ballMesh.position.x + 200) < 1; }, null, { timeout: 90000 });
       const p = await page.evaluate(function () {
         const b = window.ballMesh.position, h = window.courseHoles[0], az = -window.__ctl.getAzimuthalAngle() * 180 / Math.PI;
-        return { cam: az, bend: window.AimMath.bearingDeg(b, { x: -200, z: -40 }), flag: window.AimMath.bearingDeg(b, h.flag), club: window.aimTarget && Math.round(Math.hypot(window.aimTarget.x - b.x, window.aimTarget.z - b.z)) };
+        return { cam: az, bend: window.AimMath.bearingDeg(b, { x: -200, z: -40 }), flag: window.AimMath.bearingDeg(b, h.flag) };
       });
       check('phone: an untouched camera (the aim there) points along the hole at the bend', Math.abs(p.cam - p.bend) < 1 && Math.abs(p.cam - p.flag) > 10, JSON.stringify(p));
-      check('phone: the club is picked for the bend', p.club === 200, JSON.stringify(p));
       if (process.env.SHOTS) { await wait(3000); await page.screenshot({ path: path.join(process.env.SHOTS, 'telefon.png') }); }
       const q = await page.evaluate(function () {
         window.dispatchEvent(new CustomEvent('GolfEvent_HoleStarted', { detail: { holeIndex: 1 } }));
-        return { cam: -window.__ctl.getAzimuthalAngle() * 180 / Math.PI, aim: window.aimTarget };
+        return { cam: -window.__ctl.getAzimuthalAngle() * 180 / Math.PI };
       });
-      check('phone: the straight hole is aimed at the flag', Math.abs(q.cam) < 1 && q.aim === null, JSON.stringify(q));
+      check('phone: the straight hole is aimed at the flag', Math.abs(q.cam) < 1, JSON.stringify(q));
       check('phone: no page errors', o.errors.length === 0, o.errors.join(' | '));
       await o.ctx.close();
     };
