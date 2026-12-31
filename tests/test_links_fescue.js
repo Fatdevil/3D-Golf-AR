@@ -81,8 +81,17 @@ check('the straw is light and warm (not red, not grey)', Object.values(table).ev
 console.log('Shaders');
 check('one shared uniform, also in the ground shader', /window\.fescueLinksUniform = window\.fescueLinksUniform \|\|/.test(shells) && /shader\.uniforms\.uFesLinks = window\.fescueLinksUniform;/.test(html) && /uniform vec4 uFesLinks;/.test(html));
 check('the tussock and the ground use the same noise', /float fesN = gdNoise\(iBase\.xz \* 0\.09\) \* 0\.6 \+ gdNoise\(iBase\.xz \* 0\.31 \+ 7\.0\) \* 0\.4;/.test(shells) && /float fesN = gdNoise\(gp \* 0\.09\) \* 0\.6 \+ gdNoise\(gp \* 0\.31 \+ 7\.0\) \* 0\.4;/.test(html));
+// the blades had the very tone of the straw ground under them: the fescue read as a colour without grass (2026-12)
+const blade = shells.match(/tip \*= mix\(vec3\(1\.0\), mix\(vec3\(([\d., ]+)\), mix\(vec3\([\d.]+\), vec3\(([\d., ]+)\), vMeadow\.y\)/), lum = q => { const v = q.split(',').map(Number); return v[0] * 0.299 + v[1] * 0.587 + v[2] * 0.114; };
+check('the blades stand out from the ground: shade at the foot, pale straw up the blade', blade && lum(blade[2]) > 1.25 && lum(blade[1]) < 0.75, blade && [blade[1], blade[2]]);
 check('the ground changes only on the fescue (by its number)', /if \(gType == 6\.0 && uFesLinks\.w > 0\.0\) \{/.test(html) && /float gType = sType > 6\.5 \? -1\.0 : sType;/.test(html));
 check('the straw follows the biome also with the cards off', /update\(time, camera\) \{[\s\S]{0,500}if \(hex !== this\._lastHex\)[\s\S]{0,200}if \(!this\.cardsOn && !this\.flowersOn\) return;/.test(shells));
+
+console.log('The reach on a phone');
+const reachSrc = shells.match(/const FESCUE_PLATE = [\s\S]*?function cardReach[\s\S]*?\n    \}/);
+const reach = reachSrc && new Function(reachSrc[0] + '; return cardReach;')();
+check('a phone sees the fescue past the ball on a links plate, never further than 50 m', reach && reach(32, true, 0.9) > 44 && reach(20, true, 0.9) === 28 && reach(120, true, 0.9) >= 50 && reach(50, true, 0.9) === 50);
+check('any other plate and a computer keep their reach', reach && Math.abs(reach(32, true, 0.1) - 22.4) < 1e-9 && reach(50, false, 0.9) === 50 && Math.abs(reach(32, true, undefined) - 22.4) < 1e-9);
 
 console.log(failed ? '\n❌ ' + failed + ' failed' : '\n✅ links fescue OK');
 process.exit(failed ? 1 : 0);

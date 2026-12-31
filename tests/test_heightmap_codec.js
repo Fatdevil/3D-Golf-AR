@@ -57,9 +57,32 @@ const win = { btoa: function (s) { return Buffer.from(s, 'binary').toString('bas
 win.window = win;
 vm.runInNewContext(read('heightmap-codec.js'), { window: win, globalThis: win, Float32Array: Float32Array, Uint8Array: Uint8Array, Uint32Array: Uint32Array, DataView: DataView, String: String });
 check('the page (btoa/atob) writes and reads the same text as node', win.HeightmapCodec.encode(ground) === enc && win.HeightmapCodec.decode(enc)[777] === ground[777]);
+
+// the ground under the builder's shapes (packHoles / unpackHoles)
+const box = function (x, z, w, h) { return { gxStart: x, gxEnd: x + w - 1, gzStart: z, gzEnd: z + h - 1, gWidth: w, gHeight: h }; };
+const under = function (b, change) { const f = new Float32Array(b.gWidth * b.gHeight); for (let z = 0; z < b.gHeight; z++) for (let x = 0; x < b.gWidth; x++) f[z * b.gWidth + x] = ground[(z + b.gzStart) * 401 + x + b.gxStart]; for (let i = 0; i < f.length; i += change) f[i] -= 0.37; return f; };
+const shapeOf = function (id, b, change) { return { id: id, points: [{ x: 1, y: 2, z: 3 }], bbox: b, origHeights: Array.from(under(b, change)) }; };
+const holesNow = function () {
+  const f = shapeOf('f', box(20, 30, 200, 150), 6), k = shapeOf('k', box(0, 0, 40, 40), 7), t = shapeOf('t', box(361, 361, 40, 40), 9);
+  return [{ par: 4, greenData: shapeOf('g', box(100, 100, 60, 70), 1), fairways: [f, shapeOf('f2', box(5, 200, 90, 60), 5)], fairwayData: JSON.parse(JSON.stringify(f)), bunkers: [k], bunkerData: JSON.parse(JSON.stringify(k)), teeBoxes: [t], teeData: JSON.parse(JSON.stringify(t)) },
+    { par: 3, fairways: [], fairwayData: shapeOf('alone', box(3, 3, 30, 30), 8), greenData: null }, null];
+};
+const was = JSON.stringify(holesNow()), sent = JSON.stringify(C.packHoles(holesNow(), ground, 400));
+check('the ground under the shapes: a small part of what it was, the double of the first of each is left out', sent.length < was.length * 0.2 && !/origHeights/.test(sent) && !('fairwayData' in JSON.parse(sent)[0]) && !('teeData' in JSON.parse(sent)[0]) && !!JSON.parse(sent)[1].fairwayData, Math.round(sent.length / 1024) + ' kB vs ' + Math.round(was.length / 1024) + ' kB');
+const back2 = C.unpackHoles(JSON.parse(sent), C.decode(C.encode(ground)), 400), first = holesNow();
+const sameUnder = function (a, b) { return a.origHeights instanceof Float32Array && !('origPacked' in a) && a.origHeights.length === b.origHeights.length && a.origHeights.every(function (v, i) { return Object.is(v, b.origHeights[i]); }); };
+check('and it comes back to the last bit, in every shape', sameUnder(back2[0].greenData, first[0].greenData) && back2[0].fairways.every(function (f, i) { return sameUnder(f, first[0].fairways[i]); }) && sameUnder(back2[0].bunkers[0], first[0].bunkers[0]) && sameUnder(back2[0].teeBoxes[0], first[0].teeBoxes[0]) && sameUnder(back2[1].fairwayData, first[1].fairwayData));
+const moved = Float32Array.from(ground); moved[110 * 401 + 110] += 1; moved[40 * 401 + 40] += 1;
+const wrong = C.unpackHoles(JSON.parse(sent), moved, 400);
+check('put together with another ground: no heights rather than wrong ones', !wrong[0].fairways[0].origHeights && !wrong[0].fairways[0].origPacked && sameUnder(wrong[0].bunkers[0], first[0].bunkers[0]));
+const odd = C.unpackHoles(JSON.parse(JSON.stringify(C.packHoles([{ greenData: { bbox: box(390, 390, 60, 60), origHeights: [1, 2, 3] }, teeBoxes: [{ origHeights: [4.5] }], bunkers: [{ bbox: box(1, 1, 2, 2) }] }], ground, 400))), ground, 400)[0];
+check('a shape whose box is not on the plate, or that has none, keeps its heights as they are; one without heights has none', Array.from(odd.greenData.origHeights).join() === '1,2,3' && odd.teeBoxes[0].origHeights[0] === 4.5 && !odd.bunkers[0].origHeights && !C.hasPacked([odd]));
+const oldHoles = holesNow();
+check('a course saved before is left as it was', !C.hasPacked(oldHoles) && JSON.stringify(C.unpackHoles(oldHoles, ground, 400)) === was);
 // the pages
 const save = read('arcade-save.js'), load = read('arcade-load.js'), mobile = read('arcade_mobile.html'), admin = read('admin_assets.html'), html = read('arcade.html');
 check('the save writes the ground and the water compactly', /let hm = codec \? codec\.encode\(hmF\)/.test(save) && /codec \? codec\.encode\(window\.waterData\)/.test(save) && /terrain_heightmap: JSON\.stringify\(\{ground: hm, water: w_hm,/.test(save));
+check('the save packs the ground under the shapes (a draft, and the builder\'s part of a published course), the load unpacks it', /if \(options\.isDraft\) forBuilder\(dumpHoles\)/.test(save) && /builder_holes: options\.isDraft \? undefined : forBuilder\(/.test(save) && load.indexOf('HeightmapCodec.unpackHoles(arr.holes') > 0 && load.indexOf('HeightmapCodec.unpackHoles(arr.holes') < load.indexOf('let hSync = arr.holes[i]'));
 check('the game decodes both ways in (a course, a starter plate)', (load.match(/mapData = window\.HeightmapCodec\.decodeMap\(mapData\)/g) || []).length === 2);
 check('the phone page and the asset studio decode, and load the codec', /courseHeightmap = window\.HeightmapCodec\.decodeMap\(courseHeightmap\)/.test(mobile) && /heightmap-codec\.js/.test(mobile) && /mapData = window\.HeightmapCodec\.decodeMap\(mapData\)/.test(admin) && /heightmap-codec\.js/.test(admin));
 check('the phone page takes a Float32Array of water (not only an Array)', !/Array\.isArray\(mapData\.water\)/.test(mobile));

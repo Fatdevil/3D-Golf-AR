@@ -18,15 +18,15 @@
         { id: 'sea', icon: '🌊', worlds: ['grass', 'desert'], sv: 'Hav', en: 'Sea', subSv: 'Öppet hav, land bakom tee', subEn: 'Open sea, land behind the tee',
             ground: { N: 'oceanColor', rest: 'oceanColor', S: 'GRASS' }, veg: 'AUTO' },
         { id: 'fjord', icon: '🛶', worlds: ['grass'], sv: 'Fjord', en: 'Fjord', subSv: 'Hav mellan branta väggar', subEn: 'Sea between steep walls',
-            ground: { N: 'horizonColor', rest: 'oceanColor' }, veg: 'AUTO', ranges: { E: 'toon_range_fjord', W: 'toon_range_fjord' } },
+            ground: { N: 'horizonColor', rest: 'oceanColor' }, veg: 'NONE', ranges: { E: 'toon_range_fjord', W: 'toon_range_fjord' } },
         { id: 'alps', icon: '🏔️', worlds: ['grass'], sv: 'Alper', en: 'Alps', subSv: 'Skog och berg på alla sidor', subEn: 'Forest and peaks on every side',
             ground: { N: 'roughColor', rest: 'roughColor' }, veg: 'AUTO', own: true,
             ranges: { N: 'toon_range_alps', E: 'toon_range_skiresort', W: 'toon_range_highland', S: 'toon_range_highland' } },
         { id: 'desert', icon: '🏜️', worlds: ['desert'], sv: 'Öken', en: 'Desert', subSv: 'Kaktusar och platåberg', subEn: 'Cacti and mesas',
             ground: { N: 'horizonColor', rest: 'wasteColor' }, veg: 'AUTO', own: true,
             ranges: { N: 'toon_range_mesa', E: 'toon_range_mesa-b', W: 'toon_range_mesa-b' } },
-        { id: 'links', icon: '🌾', worlds: ['grass'], sv: 'Links', en: 'Links', subSv: 'Hed och hav i norr', subEn: 'Fescue, the sea to the north',
-            ground: { N: 'oceanColor', rest: 'linksColor' }, veg: 'AUTO' },
+        { id: 'links', icon: '🌾', worlds: ['grass'], sv: 'Links', en: 'Links', subSv: 'Dyner, strand och fyr i norr', subEn: 'Dunes, a beach and a lighthouse to the north',
+            ground: { N: 'oceanColor', rest: 'linksColor' }, veg: 'AUTO', land: 'links' },
         { id: 'moon', icon: '🌙', worlds: ['moon'], sv: 'Kraterkant', en: 'Crater rim', subSv: 'Klippor och block runt om', subEn: 'Crags and boulders all round',
             ground: { N: 'roughColor', rest: 'roughColor' }, veg: 'AUTO' },
         { id: 'open', icon: '🟩', worlds: ['grass', 'desert', 'moon'], sv: 'Öppet', en: 'Open', subSv: 'Fri sikt, inga träd eller berg', subEn: 'Clear views, no trees or peaks',
@@ -76,6 +76,10 @@
         const list = (p.own ? Object.keys(reg).filter(function (t) { return reg[t].isCloud && fits(t); }) : [])
             .concat(order.map(function (s) { return p.ranges[s]; }).filter(fits));
         if (list.length) order.forEach(function (s, i) { out.ranges[s] = list[i % list.length]; });
+        // a land of its own round the plate (arcade-surround-land.js): the recipe, a new one each time the surrounding is picked. The sea
+        // only takes one where the plate's own coast runs out over its edge: the shore goes on there
+        const land = p.land || (id === 'sea' && SIDES.some(function (s) { return (env.partWet || root.plateEdgePartWet || function () { return false; })(s); }) ? 'coast' : null);
+        if (land) out.land = { kind: land, seed: env.seed || (1 + Math.floor(Math.random() * 999999)), v: 1 };
         return out;
     }
 

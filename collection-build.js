@@ -10,8 +10,8 @@
  * A bar under the top bar names the collection and the place and goes to the plate before and after it (or builds the next one once
  * this plate is in the collection), so a whole 18 hole course can be built in one go (navTargets, renderBar).
  * A new plate (from place 2 on) starts in the surroundings of the plate before it (inheritFrom): its biome when the world picked is
- * the same, the horizon's ground colours and the 2D trees around the plate unless a mood was picked, and the weather. A card says so and
- * offers that plate's backdrop figures (mountains, boats: the objects outside the plate) or a return to the start values.
+ * the same, the horizon with its mountains, the 2D trees around the plate and the ground unless a mood or a surrounding was picked, and
+ * the weather. A card says so and offers that plate's other backdrop figures (boats, a village) or a return to the start values.
  * The place is checked against the collection as it is now: a plate already in it keeps its own place, a new one goes right after the
  * plates there are (the list has no gaps), and a full collection drops the context.
  */
@@ -275,18 +275,23 @@
             const res = await fetch('/api/courses/' + encodeURIComponent(code), { headers: headers() });
             if (!res.ok) return;
             const src = await res.json();
-            if (!(await waitForCourse(30000))) return;
+            // (a slow phone may need minutes for the plate itself: giving up at 30 s left it in another season than plate 1, without a word)
+            if (!(await waitForCourse(600000))) return;
+            // its mountains are known by the library's list of figures: wait for that (10 s at most) when there is one it does not know
+            const strange = outside(parse(src.trees)).some(function (t) { return !(root.ASSET_REGISTRY || {})[t.type]; });
+            for (let i = 0; i < 50 && strange && root._cloudAssetsState === 'loading'; i++) await new Promise(function (r) { setTimeout(r, 200); });
             if (!ctx || ctx.slot !== place) return;
             const rev0 = root._editRev, untouched = root._editRevBase === rev0;
-            const done = inheritFrom(src);
+            const done = inheritFrom(src, untouched);
             // the surroundings taken over are the plate's starting point, not the builder's own work (draft-guard.js)
             if (done && untouched) root._editRevBase = root._editRev;
             if (done) showInheritCard(done, place);
         } catch (e) { /* the plate starts from the page's own choices */ }
     }
     // Take over the surroundings of src (a course as GET /api/courses/:code gives it). Returns what was taken ({ biome, horizon, trees,
-    // weather, grass, figures: number of backdrop figures it has }) or null when there was nothing to take.
-    function inheritFrom(src) {
+    // weather, grass, ground, ranges: number of its mountains, figures: number of other backdrop figures it has }) or null when there was
+    // nothing to take. fresh: nothing is built on this plate yet, so the ground it starts on may change too
+    function inheritFrom(src, fresh) {
         if (!src || !root.courseHoles) return null;
         const theme = parse(src.theme_data) || {}, holes = parse(src.holes) || [], trees = parse(src.trees) || [];
         const before = {
@@ -294,7 +299,7 @@
             biome: root.ACTIVE_BIOME, weather: root.ParticleEngine && root.ParticleEngine.getWeather ? root.ParticleEngine.getWeather() : null,
             holes: root.courseHoles.map(function (h) { return { surroundConfig: h.surroundConfig ? JSON.parse(JSON.stringify(h.surroundConfig)) : null, surroundVeg: h.surroundVeg ? JSON.parse(JSON.stringify(h.surroundVeg)) : null }; })
         };
-        const took = { biome: false, horizon: false, trees: false, weather: false, grass: false, figures: 0 };
+        const took = { biome: false, horizon: false, trees: false, weather: false, grass: false, ground: false, ranges: 0, figures: 0 };
         // the biome: only within the world that was picked (a desert plate picked on purpose after a grass one stays desert)
         const pickedWorld = query().get('world');
         if (theme.biomeId && theme.biomeId !== root.ACTIVE_BIOME && (!pickedWorld || worldOf(theme.biomeId) === pickedWorld) && typeof root.changeBiome === 'function') {
@@ -314,6 +319,12 @@
             took.horizon = !!cfg; took.trees = !!veg;
             if ((cfg || veg) && typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         }
+        // the ground: what the earlier plate is mostly made of (the fescue of a links course), so the two are one course and match the land
+        // round them. A plate from Admin has its own ground, and so has a plate in another world
+        if (fresh && root._plateStart && root.Ground && root.Ground.become) {
+            const to = startGround(src, theme, picked), from = root._plateStart;
+            if (to !== from && root.Ground.become(from, to)) { before.ground = from; root._plateStart = to; took.ground = true; groundIsNew(); }
+        }
         if (theme.weatherMode && root.ParticleEngine && root.ParticleEngine.setWeather && theme.weatherMode !== before.weather) {
             root.ParticleEngine.setWeather(theme.weatherMode);
             took.weather = true;
@@ -324,14 +335,39 @@
             took.grass = true;
             if (root.syncGrassExtraUI) root.syncGrassExtraUI();
         }
-        const half = plateHalf();
-        const figures = trees.filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half) && !(picked && ((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange); });
+        // the mountains belong to the horizon and come with it; other figures (a boat, a village) only when asked for
+        const isRange = function (t) { return !!((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange; }, all = outside(trees), figures = all.filter(function (t) { return !isRange(t); });
+        const BD = root.Backdrop, ranges = took.horizon ? all.filter(isRange) : [];
+        if (took.horizon && BD && BD.takeOverRanges) {
+            before.ranges = BD.rangesOn(null).map(function (o) { return Object.assign({}, o); });
+            took.ranges = BD.takeOverRanges(ranges);
+            if (BD.resumeRanges) BD.resumeRanges();   // the ones the earlier plate itself was still waiting for
+        }
         took.figures = figures.length;
-        if (!took.biome && !took.horizon && !took.trees && !took.weather && !took.grass && !figures.length) return null;
+        if (!took.biome && !took.horizon && !took.trees && !took.weather && !took.grass && !took.ground && !figures.length) return null;
         inherited = { before: before, figures: figures };
+        if (took.biome || took.ground) mapAgain();
         if (typeof root.debounceSaveCourse === 'function') root.debounceSaveCourse();
         return took;
     }
+    function outside(trees) { const half = plateHalf(); return (trees || []).filter(function (t) { return t && (Math.abs(t.x) > half || Math.abs(t.z) > half); }); }
+    // the ground (a palette key) a new plate after src starts on
+    const LAND = { 'ROUGH': 'roughColor', 'DEEP ROUGH': 'fescueColor', 'FESCUE': 'linksColor', 'WASTE': 'wasteColor' };
+    function startGround(src, theme, picked) {
+        const own = root.plateStartKey(root.ACTIVE_BIOME, picked && (query().get('mood') === 'links' || query().get('surround') === 'links') ? 'links' : null);
+        if (picked || worldOf(theme.biomeId) !== worldOf(root.ACTIVE_BIOME)) return own;
+        const map = parse(src.terrain_heightmap) || {}, most = root.SurfaceMap.mostOf(map.surface, Object.keys(LAND)), cfg = firstOf(parse(src.holes), 'surroundConfig') || {};
+        if (most) return LAND[most];
+        return root.plateStartKey(root.ACTIVE_BIOME, cfg.set === 'links' || (cfg.land && cfg.land.kind === 'links') ? 'links' : null);   // (a course from before the ground had numbers)
+    }
+    function groundIsNew() {
+        if (root.mapTex) root.mapTex.needsUpdate = true;
+        if (root.pCtx) root.terrainBiomeData = root.pCtx.getImageData(0, 0, 4096, 4096).data;
+        if (typeof root.rebuildRoughMask === 'function') root.rebuildRoughMask();
+        root._biomeDirty = true;
+    }
+    // a map of the holes that is open already is drawn in the new season and ground
+    function mapAgain() { if (root.HoleBlueprint && root.HoleBlueprint.groundChanged) root.HoleBlueprint.groundChanged(); }
     // the backdrop figures of the plate before (objects outside the plate), added on top of this plate's own
     function addInheritedFigures() {
         if (!inherited || !inherited.figures.length || typeof root.createTree !== 'function') return 0;
@@ -356,7 +392,10 @@
         if (typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         if (b.weather && root.ParticleEngine && root.ParticleEngine.setWeather) root.ParticleEngine.setWeather(b.weather);
         if (root.GrassCharacter && root.GrassCharacter.set(b.grass) && root.syncGrassExtraUI) root.syncGrassExtraUI();
+        if (b.ranges && root.Backdrop) { root.Backdrop.cancelJobs(); root.Backdrop.takeOverRanges(b.ranges); }
+        if (b.ground && root._plateStart && root.Ground.become(root._plateStart, b.ground)) { root._plateStart = b.ground; groundIsNew(); }
         inherited = null;
+        mapAgain();
         if (typeof root.debounceSaveCourse === 'function') root.debounceSaveCourse();
         return true;
     }
@@ -368,7 +407,9 @@
         const what = [];
         if (took.biome) what.push(tr('cb_inh_biome', 'miljö'));
         if (took.horizon) what.push(tr('cb_inh_horizon', 'horisont'));
+        if (took.ranges) what.push(tr('cb_inh_ranges', 'bergen'));
         if (took.trees) what.push(tr('cb_inh_trees', 'träden runt banan'));
+        if (took.ground) what.push(tr('cb_inh_ground', 'marken'));
         if (took.weather) what.push(tr('cb_inh_weather', 'väder'));
         if (took.grass) what.push(tr('cb_inh_grass', 'gräskaraktär'));
         const card = doc.createElement('div');

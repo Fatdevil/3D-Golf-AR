@@ -22,6 +22,17 @@ window.plateEdgeWet = function (side) {
     }
     return wet * 2 >= n;
 };
+// Does the plate's water run out over a part of this side only (a coast that crosses the edge)?
+window.plateEdgePartWet = function (side) {
+    if (typeof window.waterSampleAt !== 'function') return false;
+    const H = ((window.TERRAIN_SIZE || 600) / 2) - 4;
+    let wet = 0, dry = 0;
+    for (let t = -H + 10; t <= H - 10; t += 20) {
+        const p = side === 'N' ? [t, -H] : side === 'S' ? [t, H] : side === 'E' ? [H, t] : [-H, t];
+        const w = window.waterSampleAt(p[0], p[1]); if (w && w.wet > 0.5) wet++; else dry++;
+    }
+    return wet > 1 && dry > 1;
+};
     // === HEIGHTMAP RESAMPLE UTILITY (top-level — used by ALL load paths) ===
     // Bilinear interpolation to convert heightmap between different TERRAIN_SEGS
     window._resampleHeightmap = function(srcArr, srcSegs, dstSegs) {
@@ -229,6 +240,7 @@ window.plateEdgeWet = function (side) {
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
+                            if (window._terrainChunks) window._terrainChunks.refreshGreenDetection();   // built before the greens were known: every chunk was taken for one
                             done();
                         };
                         img.src = data.terrain_biomemap;
@@ -284,6 +296,7 @@ window.plateEdgeWet = function (side) {
             let baseColor = window.CURRENT_BIOME_CONFIG[startKey] || FALLBACK[startKey];
             
             window.Ground.fillAll(startKey, baseColor);
+            window._plateStart = startKey;   // (none for a plate from Admin, which has its own ground)
         }
 
         // Helper to add water
@@ -803,6 +816,9 @@ window.plateEdgeWet = function (side) {
         if (window.mapTex) window.mapTex.needsUpdate = true;
         if (window.waterTex) window.waterTex.needsUpdate = true;
         if (window.pCtx) window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
+        // the tufts follow the new ground: the grass class map was still the cleared plate's, so deep rough grew all over a new plate
+        // (green tufts on a links course's fescue) until something was built on it
+        if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
 
         // 6. Save level so builder opens with active state
         saveLevel();
@@ -813,6 +829,7 @@ window.plateEdgeWet = function (side) {
         window._courseLoading = true;
         const startsNew = new URLSearchParams(window.location.search).get('autorun') === 'new_build';
         window._loadedServerCopy = false;
+        window._plateStart = null;
         window._restoredServerDirty = undefined;
         if (window.GroundHills) window.GroundHills.reset();   // what was known about the ground is the last course's (ground-hills.js)
         window._draftEdited = false;   // the working copy's own flag comes back with it (below); a new course or a server copy starts untouched
@@ -896,9 +913,11 @@ window.plateEdgeWet = function (side) {
             if (!practice && typeof window.updateSurroundColors === 'function') {
                 if (presetId) {
                     const plan = SP.plan(presetId, { biome: biome });
-                    window.setSurround(plan.sides, presetId);
+                    window.setSurround(plan.sides, presetId, plan.land);
                     if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
                     window._surroundTouched = true;   // the next-step guide counts the surroundings as started
+                    // and on the holes until then: a page reloaded meanwhile asks for them again (backdrop.js resumeRanges)
+                    if (Object.keys(plan.ranges).length) [window.surroundConfig].concat(courseHoles.map(function (h) { return h && h.surroundConfig; })).forEach(function (c) { if (c) c.coming = Object.assign({}, plan.ranges); });
                     window._rangesComing = Object.keys(plan.ranges).length ? plan.ranges : null;   // the map of the holes counts them before they stand there (backdrop.js)
                     // its mountains, once their models are here (and the library, whose own backdrop mountains come first: up to 10 s)
                     (function go(tries) {
@@ -1338,6 +1357,12 @@ window.plateEdgeWet = function (side) {
                 }
                 
                 if (arr.holes && Array.isArray(arr.holes)) {
+                    // the ground under the builder's shapes, saved as what differs from the plate's own (heightmap-codec.js packHoles)
+                    if (window.HeightmapCodec && window.HeightmapCodec.hasPacked(arr.holes) && arr.terrain_heightmap) {
+                        if (typeof arr.terrain_heightmap === 'string') arr.terrain_heightmap = JSON.parse(arr.terrain_heightmap);
+                        const under = window.HeightmapCodec.decodeMap(arr.terrain_heightmap);
+                        window.HeightmapCodec.unpackHoles(arr.holes, under.ground, under.segs || Math.round(Math.sqrt((under.ground || []).length) - 1));
+                    }
                     // the painted flowers (arcade-flowers.js) are on the first hole; a course without them has none
                     if (window.FlowerPaint) window.FlowerPaint.decode((arr.holes[0] && arr.holes[0].flowers) || null);
                     for(let i=0; i<MAX_HOLES && i<arr.holes.length; i++) {
@@ -1513,15 +1538,8 @@ window.plateEdgeWet = function (side) {
                         setTimeout(() => { if (window.setWaterType) window.setWaterType(mapData.waterType); }, 100);
                     }
 
-                    // Restore terrain grid LOD setting
-                    if (mapData.terrainGrid && window._terrainChunks) {
-                        window._terrainGridSegs = mapData.terrainGrid;
-                        window._terrainChunks.updateLOD(mapData.terrainGrid);
-                        let tSlider = document.getElementById('terrain-res-slider');
-                        let tVal = document.getElementById('terrain-res-val');
-                        if (tSlider) tSlider.value = mapData.terrainGrid;
-                        if (tVal) tVal.textContent = mapData.terrainGrid + 'x' + mapData.terrainGrid;
-                    }
+                    // (mapData.terrainGrid, how densely the ground was drawn where the course was saved, is not read: that is this device's
+                    // own business, initAutoPerformanceLOD. A course saved on a computer was drawn with every point on a phone)
 
                     if(arr.terrain_biomemap) {
                         let img = new Image();
@@ -1535,6 +1553,7 @@ window.plateEdgeWet = function (side) {
                             window.terrainBiomeData = pCtx.getImageData(0, 0, 4096, 4096).data;
                             if (typeof window.rebuildRoughMask === 'function') window.rebuildRoughMask();
                             if (window._terrainShells) window._terrainShells.refresh();
+                            if (window._terrainChunks) window._terrainChunks.refreshGreenDetection();   // built before the greens were known: every chunk was taken for one
                         };
                         img.src = arr.terrain_biomemap;
                     }
@@ -1591,6 +1610,7 @@ window.plateEdgeWet = function (side) {
             if (typeof startRound === 'function') setTimeout(startRound, 500);
         } else if (autoRun === 'edit_build' || autoRun === 'build') {
             setMode('BUILD');
+            if (window.Backdrop && window.Backdrop.resumeRanges) window.Backdrop.resumeRanges();   // mountains that had not come when it was closed
         } else if (courseCode || editCode || autoRun === 'setup') {
             if (window._isRangeMode) {
                 setMode('TEST');

@@ -665,6 +665,7 @@
             color: rgba(255, 255, 255, 0.08);
         }
     </style>
+    <script src="api-base.js"></script>
     <script src="device-token.js"></script>
     <script src="arcade-auth.js"></script>
     <script src="i18n.js"></script>
@@ -742,7 +743,7 @@
 </div>
 
 <script>
-    const API_BASE = 'https://3d-golf-ar-production.up.railway.app';
+    const API_BASE = window.GOLF_API;
 
     // names are typed by whoever saved the course: shown as text, never as markup
     function escHtml(s) {

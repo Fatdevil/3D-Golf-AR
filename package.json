@@ -15,8 +15,14 @@
     "smoke:pond": "node tests/smoke/hole-pond-smoke.js",
     "smoke:water": "node tests/smoke/water-smoke.js",
     "smoke:look": "node tests/smoke/hole-preview-smoke.js",
+    "smoke:map": "node tests/smoke/map-smoke.js",
+    "smoke:start": "node tests/smoke/light-start-smoke.js",
+    "smoke:terrain": "node tests/smoke/ground-smoke.js",
+    "smoke:phone": "node tests/smoke/phone-course-smoke.js",
+    "smoke:offline": "node tests/smoke/offline-smoke.js",
     "smoke:view": "node tests/smoke/blueprint-surround-smoke.js",
     "smoke:ground": "node tests/smoke/blueprint-ground-smoke.js",
+    "smoke:uneven": "node tests/smoke/blueprint-uneven-smoke.js",
     "smoke:types": "node tests/smoke/blueprint-types-smoke.js",
     "smoke:dock": "node tests/smoke/builder-ui-smoke.js",
     "smoke:balloons": "node tests/smoke/balloon-smoke.js",
@@ -58,6 +64,7 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "pg": "^8.20.0"
+    "pg": "^8.20.0",
+    "terser": "^5.51.4"
   }
 }

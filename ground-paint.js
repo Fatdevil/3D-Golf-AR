@@ -75,6 +75,19 @@
         M.fill(code(what));
         draw(0, function (c) { c.fillStyle = color; c.fillRect(0, 0, W, W); });
     }
+    // All the ground that is one surface becomes another (both palette keys: 'roughColor' to 'linksColor'), soft edges to its neighbours
+    // too: the land a new plate starts on takes after the plate before it (collection-build.js)
+    function become(from, to) {
+        const cfg = root.CURRENT_BIOME_CONFIG || {}, a = code(from), b = code(to), other = {};
+        if (!ctx || a === b || !cfg[from] || !cfg[to]) return false;
+        other[from] = cfg[to];
+        toPalette(cfg, Object.assign({}, cfg, other));
+        if (!M.isMade() && !M.isWaiting()) { if (M.at(0, 0) === a) M.fill(b); return true; }
+        const d = M.ensure();
+        for (let i = 0; i < d.length; i++) if (d[i] === a) d[i] = b;
+        M.touch(0, 0, W, W);
+        return true;
+    }
     // a saved picture of the whole ground, and its numbers as they were saved with it (SurfaceMap.pack). A course from before the numbers
     // (or with numbers that can not be read): its surfaces are guessed from its colours, when something needs them
     function loaded(img, surface) {
@@ -305,7 +318,7 @@
     root.Ground = {
         typeAt: typeAt,
         open: function (canvasCtx) { ctx = canvasCtx; }, isOpen: function () { return !!ctx; },
-        fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, loaded: loaded, plate: plate, dryWater: dryWater,
+        fill: fill, ring: ring, line: line, ellipse: ellipse, decorate: decorate, fillAll: fillAll, become: become, loaded: loaded, plate: plate, dryWater: dryWater,
         capture: capture, put: put, restore: restore, captureAll: captureAll, restoreAll: restoreAll, bytes: bytes,
         putEdited: putEdited, recolour: recolour, toPalette: toPalette, pictureToPalette: pictureToPalette, beginStroke: beginStroke, stroke: stroke
     };

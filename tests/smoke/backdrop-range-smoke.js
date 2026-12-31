@@ -10,6 +10,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   const page = B.page;
   try {
     await page.goto('http://127.0.0.1:' + srv.address().port + '/arcade.html?autorun=edit_build&edit=REFHOLE', { waitUntil: 'load', timeout: 60000 });
+    // the course itself has loaded (its world decides what the shelf shows): 9 s alone was too short on a busy computer
+    await page.waitForFunction(function () { return window._levelLoadedAt; }, null, { timeout: 60000 });
     await page.waitForTimeout(9000);
     const r = await page.evaluate(async function () {
       const wait = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };

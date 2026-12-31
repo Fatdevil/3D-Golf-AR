@@ -4,7 +4,8 @@
 //  Master PlaneGeometry (invisible) = single source of truth.
 //  Chunks render with per-chunk LOD based on:
 //    1. Green detection (green chunks = higher base res)
-//    2. Camera distance (far chunks = extra downsampled)
+//    2. The ground itself: a point every third metre, and every metre only where the ground bends (bunkers, banks, tees, sharp hills)
+//    3. Camera distance (far chunks = extra downsampled)
 //  Skirt geometry hides cracks between different LOD levels.
 // ================================================================
 (function() {
@@ -17,6 +18,10 @@
         const rim = (window.TERRAIN_SIZE || 600) / 2 - 0.01;
         return (Math.abs(x) >= rim || Math.abs(y) >= rim) ? Math.min(z - SKIRT_DEPTH, -1) : z - SKIRT_DEPTH;
     }
+
+    // Near ground without a green is drawn in cells of FLAT_STEP metres, two triangles each. A cell where some point of the master would then be
+    // off by more than FLAT_ERR gets all its points: the ball (4.3 cm), the trees and everything else stand on the master's heights.
+    const FLAT_STEP = 3, FLAT_ERR = 0.02;
 
     // Distance LOD tiers (meters from camera to chunk center)
     const LOD_TIERS = [
@@ -63,6 +68,7 @@
             let mN = this.masterGeo.attributes.normal.array;
             let s = window.TERRAIN_SEGS + 1;
             for (let c of this.chunks) {
+                this._fit(c, mP);
                 this._syncFull(c, mP, mN, s);
                 c.dirty = false;
             }
@@ -80,7 +86,7 @@
             let mN = this.masterGeo.attributes.normal.array;
             let s = window.TERRAIN_SEGS + 1;
             for (let c of this.chunks) {
-                if (c.dirty) { this._syncFull(c, mP, mN, s); c.dirty = false; }
+                if (c.dirty) { this._fit(c, mP); this._syncFull(c, mP, mN, s); c.dirty = false; }
             }
             if (window._terrainShells) {
                 window._terrainShells.syncHeights();
@@ -90,7 +96,10 @@
         syncDirtyPositions() {
             let mP = this.masterGeo.attributes.position.array;
             for (let c of this.chunks) {
-                if (c.dirty) this._syncPos(c, mP);
+                if (!c.dirty) continue;
+                // ground being shaped gets its points where it bends at once (the ones no longer needed go when the hand lets go: syncDirty)
+                if (this._fit(c, mP, true)) this._syncFull(c, mP, this.masterGeo.attributes.normal.array, window.TERRAIN_SEGS + 1);
+                else this._syncPos(c, mP);
             }
             // Defer _terrainShells.syncHeights to pointerup (via syncDirty/syncAll) to ensure smooth 60fps sculpting
         }
@@ -192,12 +201,13 @@
         }
 
         getStats() {
-            let hiRes = 0, loRes = 0, totalTris = 0;
+            let hiRes = 0, loRes = 0, fineCells = 0, totalTris = 0;
             for (let c of this.chunks) {
                 if (c.isGreen) hiRes++; else loRes++;
-                totalTris += c.lodSegs * c.lodSegs * 2;
+                if (c.fine) for (let i = 0; i < c.fine.length; i++) fineCells += c.fine[i];
+                totalTris += c.gridTris;
             }
-            return { total: this.chunks.length, hiRes, loRes, totalTris,
+            return { total: this.chunks.length, hiRes, loRes, fineCells, totalTris,
                      greenGrid: this.greenGrid, terrainGrid: this.terrainGrid };
         }
 
@@ -226,7 +236,7 @@
 
                     let chunk = {
                         cx, cz, gxStart: gxS, gzStart: gzS, gxEnd: gxE, gzEnd: gzE,
-                        isGreen, baseLodStep,
+                        isGreen, baseLodStep, fine: null, gridTris: 0,   // fine: which cells have all their points; null = evenly spaced
                         lodTier: 0, lodSegs: 0,
                         gridVertCount: 0, masterIndices: null,
                         skirtGridMap: null, skirtVertCount: 0,
@@ -234,9 +244,8 @@
                     };
 
                     // Compute initial LOD segs
-                    let masterSegs = Math.min(gxE - gxS, gzE - gzS);
-                    let lodStep = baseLodStep * LOD_TIERS[0].multiplier;
-                    chunk.lodSegs = Math.max(4, Math.round(masterSegs / lodStep));
+                    chunk.fine = this._bends(chunk, this.masterGeo.attributes.position.array);
+                    chunk.lodSegs = this._segsOf(chunk);
 
                     // Build geometry
                     this._createChunkGeo(chunk);
@@ -252,25 +261,72 @@
                 'Tris:', stats.totalTris.toLocaleString());
         }
 
-        /** Rebuild a single chunk's geometry at its current LOD tier */
-        _rebuildChunkGeo(chunk) {
+        /** How many squares a chunk is drawn with along each side when they are evenly spaced: its base and its distance */
+        _segsOf(chunk) {
             let masterSegs = Math.min(chunk.gxEnd - chunk.gxStart, chunk.gzEnd - chunk.gzStart);
-            let lodStep = chunk.baseLodStep * LOD_TIERS[chunk.lodTier].multiplier;
-            let newLodSegs = Math.max(4, Math.round(masterSegs / lodStep));
+            return Math.max(4, Math.round(masterSegs / (chunk.baseLodStep * LOD_TIERS[chunk.lodTier].multiplier)));
+        }
 
-            if (newLodSegs === chunk.lodSegs) return; // No change needed
-            chunk.lodSegs = newLodSegs;
+        /** Cells along each side of a chunk drawn after its ground */
+        _cellsOf(chunk) { return Math.max(1, Math.round(Math.min(chunk.gxEnd - chunk.gxStart, chunk.gzEnd - chunk.gzStart) / FLAT_STEP)); }
 
-            // Remove old
+        /** Which cells of the chunk bend too much for two triangles (Uint8Array, a row at a time); null for a green's chunk and a far one */
+        _bends(chunk, mP) {
+            if (chunk.isGreen || chunk.lodTier > 0) return null;
+            let nx = chunk.gxEnd - chunk.gxStart, nz = chunk.gzEnd - chunk.gzStart, stride = window.TERRAIN_SEGS + 1;
+            let n = this._cellsOf(chunk), fine = new Uint8Array(n * n);
+            for (let j = 0; j < n; j++) {
+                let z0 = Math.round(j * nz / n), z1 = Math.round((j + 1) * nz / n);
+                for (let i = 0; i < n; i++) {
+                    let x0 = Math.round(i * nx / n), x1 = Math.round((i + 1) * nx / n);
+                    let r0 = (chunk.gzStart + z0) * stride + chunk.gxStart, r1 = (chunk.gzStart + z1) * stride + chunk.gxStart;
+                    let a = mP[(r0 + x0) * 3 + 2], b = mP[(r0 + x1) * 3 + 2], c = mP[(r1 + x0) * 3 + 2], d = mP[(r1 + x1) * 3 + 2], bend = false;
+                    for (let z = z0; z <= z1 && !bend; z++) {
+                        let v = (z - z0) / (z1 - z0), row = (chunk.gzStart + z) * stride + chunk.gxStart;
+                        for (let x = x0; x <= x1; x++) {
+                            let u = (x - x0) / (x1 - x0);
+                            // the two triangles _groundCells draws: a c b, b c d
+                            let h = u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
+                            if (!(Math.abs(mP[(row + x) * 3 + 2] - h) <= FLAT_ERR)) { bend = true; break; }
+                        }
+                    }
+                    if (bend) fine[j * n + i] = 1;
+                }
+            }
+            return fine;
+        }
+
+        /** The ground has changed: the chunk gets the points it needs now (its heights and normals are written by the caller). grow: only
+            adds points. True when the chunk has a new geometry */
+        _fit(chunk, mP, grow) {
+            let was = chunk.fine, now = this._bends(chunk, mP), same = !was === !now;
+            if (was && now) {
+                if (grow) for (let i = 0; i < now.length; i++) now[i] |= was[i];
+                same = was.length === now.length;
+                for (let i = 0; same && i < now.length; i++) same = was[i] === now[i];
+            }
+            if (same) return false;
+            chunk.fine = now;
+            this._replaceGeo(chunk);
+            return true;
+        }
+
+        /** A new geometry in the old one's place. Without normals until it is synced */
+        _replaceGeo(chunk) {
             let wasInScene = chunk.mesh && chunk.mesh.parent;
             if (wasInScene) this.scene.remove(chunk.mesh);
             if (chunk.geo) chunk.geo.dispose();
-
-            // Build new
             this._createChunkGeo(chunk);
-
-            // Re-add and sync
             if (wasInScene) this.scene.add(chunk.mesh);
+        }
+
+        /** Rebuild a single chunk's geometry at its current LOD tier */
+        _rebuildChunkGeo(chunk) {
+            let segs = this._segsOf(chunk), fine = this._bends(chunk, this.masterGeo.attributes.position.array);
+            if (segs === chunk.lodSegs && !fine && !chunk.fine) return; // No change needed
+            chunk.lodSegs = segs;
+            chunk.fine = fine;
+            this._replaceGeo(chunk);
 
             // Sync from master
             this.masterGeo.computeVertexNormals();
@@ -290,19 +346,13 @@
             let gxS = chunk.gxStart, gzS = chunk.gzStart;
             let gxE = chunk.gxEnd, gzE = chunk.gzEnd;
             let masterSegsX = gxE - gxS, masterSegsZ = gzE - gzS;
-            let lodSegs = chunk.lodSegs;
-            let cW = lodSegs + 1, cH = lodSegs + 1;
-            let gridVertCount = cW * cH;
-
-            // Precompute master index mapping
+            // which points of the master it has, its triangles, and its rim as pairs of neighbours (for the skirt)
+            let grid = chunk.fine ? this._groundCells(chunk, masterSegsX, masterSegsZ) : this._evenCells(chunk.lodSegs, masterSegsX, masterSegsZ);
+            let gridVertCount = grid.points.length / 2;
             let masterIndices = new Int32Array(gridVertCount);
-            for (let lz = 0; lz < cH; lz++) {
-                let mGz = gzS + Math.round(lz * masterSegsZ / lodSegs);
-                for (let lx = 0; lx < cW; lx++) {
-                    let mGx = gxS + Math.round(lx * masterSegsX / lodSegs);
-                    masterIndices[lz * cW + lx] = mGz * masterStride + mGx;
-                }
-            }
+            for (let i = 0; i < gridVertCount; i++) masterIndices[i] = (gzS + grid.points[i * 2 + 1]) * masterStride + gxS + grid.points[i * 2];
+            let gridIndices = grid.indices;
+            chunk.gridTris = gridIndices.length / 3;
 
             // Grid positions + UVs
             let positions = new Float32Array(gridVertCount * 3);
@@ -313,17 +363,8 @@
                 uvs[ci*2] = mUV[mi*2]; uvs[ci*2+1] = mUV[mi*2+1];
             }
 
-            // Grid indices
-            let gridIndices = [];
-            for (let z = 0; z < lodSegs; z++) {
-                for (let x = 0; x < lodSegs; x++) {
-                    let a = z * cW + x, b = a + 1, c = a + cW, d = c + 1;
-                    gridIndices.push(a, c, b, b, c, d);
-                }
-            }
-
             // Skirt
-            let skirt = this._buildSkirt(lodSegs, cW, gridVertCount);
+            let skirt = this._buildSkirt(grid.rim, gridVertCount);
 
             // Merge
             let totalVerts = gridVertCount + skirt.vertCount;
@@ -364,34 +405,70 @@
             chunk.skirtVertCount = skirt.vertCount;
         }
 
+        /** segs x segs squares of the same size. { points: [x, z, ...] in the chunk's own grid steps, indices, rim } */
+        _evenCells(segs, nx, nz) {
+            let W = segs + 1, points = [], indices = [], rim = [];
+            for (let z = 0; z <= segs; z++) for (let x = 0; x <= segs; x++) points.push(Math.round(x * nx / segs), Math.round(z * nz / segs));
+            for (let z = 0; z < segs; z++) for (let x = 0; x < segs; x++) {
+                let a = z * W + x, b = a + 1, c = a + W, d = c + 1;
+                indices.push(a, c, b, b, c, d);
+            }
+            for (let i = 0; i < segs; i++) rim.push(i, i + 1, segs * W + i + 1, segs * W + i, (i + 1) * W, i * W, i * W + segs, (i + 1) * W + segs);
+            return { points, indices, rim };
+        }
+
+        /** The chunk's cells after its ground: two triangles; all its points where it bends; and beside such a cell a fan from an inner
+            point to every point on the cell's edges, so no gap opens between them */
+        _groundCells(chunk, nx, nz) {
+            let n = this._cellsOf(chunk), fine = chunk.fine, W = nx + 1, num = new Int32Array(W * (nz + 1)).fill(-1);
+            let points = [], indices = [], rim = [];
+            let pt = function (x, z) { let k = z * W + x; if (num[k] < 0) { num[k] = points.length / 2; points.push(x, z); } return num[k]; };
+            let at = function (i, j) { return i >= 0 && j >= 0 && i < n && j < n && fine[j * n + i] === 1; };
+            for (let j = 0; j < n; j++) {
+                let z0 = Math.round(j * nz / n), z1 = Math.round((j + 1) * nz / n);
+                for (let i = 0; i < n; i++) {
+                    let x0 = Math.round(i * nx / n), x1 = Math.round((i + 1) * nx / n), full = at(i, j);
+                    let up = full || at(i, j - 1), down = full || at(i, j + 1), left = full || at(i - 1, j), right = full || at(i + 1, j);
+                    if (full) {
+                        for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
+                            let a = pt(x, z), b = pt(x + 1, z), c = pt(x, z + 1), d = pt(x + 1, z + 1);
+                            indices.push(a, c, b, b, c, d);
+                        }
+                    } else if (up || down || left || right) {
+                        // round the cell: down its left side, along the bottom, up the right side, back along the top
+                        let ring = [];
+                        for (let z = z0; z < z1; z += left ? 1 : z1 - z0) ring.push(pt(x0, z));
+                        for (let x = x0; x < x1; x += down ? 1 : x1 - x0) ring.push(pt(x, z1));
+                        for (let z = z1; z > z0; z -= right ? 1 : z1 - z0) ring.push(pt(x1, z));
+                        for (let x = x1; x > x0; x -= up ? 1 : x1 - x0) ring.push(pt(x, z0));
+                        let mid = pt(x0 + 1, z0 + 1);
+                        for (let k = 0; k < ring.length; k++) indices.push(mid, ring[k], ring[(k + 1) % ring.length]);
+                    } else {
+                        let a = pt(x0, z0), b = pt(x1, z0), c = pt(x0, z1), d = pt(x1, z1);
+                        indices.push(a, c, b, b, c, d);
+                    }
+                    let sx = full ? 1 : x1 - x0, sz = full ? 1 : z1 - z0;
+                    if (j === 0) for (let x = x0; x < x1; x += sx) rim.push(pt(x, z0), pt(x + sx, z0));
+                    if (j === n - 1) for (let x = x0; x < x1; x += sx) rim.push(pt(x + sx, z1), pt(x, z1));
+                    if (i === 0) for (let z = z0; z < z1; z += sz) rim.push(pt(x0, z + sz), pt(x0, z));
+                    if (i === n - 1) for (let z = z0; z < z1; z += sz) rim.push(pt(x1, z), pt(x1, z + sz));
+                }
+            }
+            return { points, indices, rim };
+        }
+
         // ─────────────────────────────────────────────────────────────
         //  SKIRT
         // ─────────────────────────────────────────────────────────────
 
-        _buildSkirt(lodSegs, cW, gvc) {
-            let edge = [];
-            for (let x = 0; x <= lodSegs; x++) edge.push(x);
-            for (let x = 0; x <= lodSegs; x++) edge.push(lodSegs * cW + x);
-            for (let z = 1; z < lodSegs; z++) edge.push(z * cW);
-            for (let z = 1; z < lodSegs; z++) edge.push(z * cW + lodSegs);
-
-            let vc = edge.length;
-            let gridMap = new Int32Array(vc);
-            for (let i = 0; i < vc; i++) gridMap[i] = edge[i];
-
-            let indices = [], sb = gvc;
-            let g2s = {};
-            for (let si = 0; si < vc; si++) g2s[edge[si]] = si;
-
-            function quad(g0, g1, s0, s1) {
-                indices.push(g0, g1, sb + s0, g1, sb + s1, sb + s0);
+        _buildSkirt(rim, gvc) {
+            let edge = [], own = {}, indices = [];
+            let below = function (g) { if (own[g] === undefined) { own[g] = gvc + edge.length; edge.push(g); } return own[g]; };
+            for (let i = 0; i < rim.length; i += 2) {
+                let g0 = rim[i], g1 = rim[i + 1], s0 = below(g0), s1 = below(g1);
+                indices.push(g0, g1, s0, g1, s1, s0);
             }
-            for (let x = 0; x < lodSegs; x++) { let g0=x, g1=x+1; quad(g0,g1,g2s[g0],g2s[g1]); }
-            for (let x = 0; x < lodSegs; x++) { let g0=lodSegs*cW+x, g1=g0+1; quad(g1,g0,g2s[g1],g2s[g0]); }
-            for (let z = 0; z < lodSegs; z++) { let g0=z*cW, g1=(z+1)*cW; quad(g1,g0,g2s[g1],g2s[g0]); }
-            for (let z = 0; z < lodSegs; z++) { let g0=z*cW+lodSegs, g1=(z+1)*cW+lodSegs; quad(g0,g1,g2s[g0],g2s[g1]); }
-
-            return { vertCount: vc, gridMap, indices };
+            return { vertCount: edge.length, gridMap: Int32Array.from(edge), indices };
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -399,9 +476,8 @@
         // ─────────────────────────────────────────────────────────────
 
         _hasGreen(gxS, gzS, gxE, gzE) {
-            if (this.terrainGrid >= this.greenGrid) return true;
             const M = window.SurfaceMap;
-            if (!M || !window.terrainBiomeData) return true;
+            if (!M || !(window.terrainBiomeData || window.biomeDataCache)) return true;   // the surfaces are not known yet (biomeDataCache: arcade_mobile.html)
 
             let segs = window.TERRAIN_SEGS;
             let pxS = Math.floor((gxS/segs)*4096), pxE = Math.ceil((gxE/segs)*4096);
