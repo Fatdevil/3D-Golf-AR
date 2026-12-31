@@ -22,7 +22,18 @@ check('the holes beside are seen from every plate', P.every(p => p.scenery.green
 
 // the trees
 const keys = new Set(R.trees.map(t => Math.round(t.x * 5) + ',' + Math.round(t.y * 5))), has = t => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (keys.has((Math.round(t.x * 5) + a) + ',' + (Math.round(t.y * 5) + b))) return true; return false; };
-check('every tree on every plate is one of the land\'s, on its spot', P.every(p => p.trees.length > 100 && p.trees.length <= 700 && p.trees.every(t => has(back(p, t)))));
+check('every tree on every plate is one of the land\'s, on its spot', P.every(p => p.trees.length > 100 && p.trees.length <= 1500 && p.trees.every(t => has(back(p, t)))), P.map(p => p.trees.length));
+// the forest is one: a tree on two plates is the same kind, size and turn on both, and none is missing on the next
+const over = P.map(p => { const f = p.surround.frame; return new Map(p.trees.map(t => [Math.round((t.x - f.ox) * 5) + ',' + Math.round((t.z + f.oy) * 5), t])); });
+let shared = 0; const odd = [];
+P.forEach((p, a) => P.forEach((q, b) => { if (a === b) return; const f = p.surround.frame, g = q.surround.frame; p.trees.forEach(t => {
+    const x = t.x - f.ox, z = t.z + f.oy; if (Math.abs(x + g.ox) > 295 || Math.abs(z - g.oy) > 295) return; shared++;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const u = over[b].get((Math.round(x * 5) + i) + ',' + (Math.round(z * 5) + j)); if (u && u.type === t.type && u.s === t.s && u.r === t.r) return; }
+    odd.push([a + 1, b + 1, Math.round(t.x), Math.round(t.z)]);
+}); }));
+check('the same tree is seen from every hole: kind, size and turn', shared > 50000 && !odd.length, { shared, odd: odd.length, first: odd.slice(0, 4) });
+const kinds = {}; R.trees.forEach(t => kinds[t.type] = (kinds[t.type] || 0) + 1);
+check('pine, spruce and birch, no more than half of one kind', Object.keys(kinds).length === 4 && Object.values(kinds).every(n => n > R.trees.length * 0.1 && n < R.trees.length * 0.5) && !kinds.toon_oak && !kinds.toon_umbrella, kinds);
 check('the same trees every time', JSON.stringify(Plates.woods(land, R.clear)) === JSON.stringify(R.trees));
 const inLine = P.map(p => { const l = p.holes[0].line.slice(0, -1).concat([p.holes[0].flag]).map(q => ({ x: q.x, y: q.z })); return p.trees.filter(t => G.lineDist({ x: t.x, y: t.z }, l) < 10).length; });
 check('no tree within 10 m of a line of play', inLine.every(n => !n), inLine);
@@ -38,8 +49,8 @@ check('a stream ends where it runs into a pond', Plates.pools(land, line, [lake]
 check('a stream is laid as level pools', pools.length > 1 && pools.every(r => r.length >= 6 && G.bbox(r).x1 - G.bbox(r).x0 < 90), pools.length);
 
 // the kept file
-const three = Plates.build(plan, { name: NAME, holes: [7, 8, 9] }).course;
-check('data/osm-courses/norrmjole-min.json is what the tool makes', JSON.stringify(three) === read('data/osm-courses/norrmjole-min.json'));
-check('it is not in the list of real courses', read('data/osm-courses/index.json').indexOf('norrmjole-min') < 0);
+check('data/osm-courses/norrmjole-min.json is what the tool makes', JSON.stringify(C) === read('data/osm-courses/norrmjole-min.json'));
+const line18 = JSON.parse(read('data/osm-courses/index.json')).find(c => c.id === 'norrmjole-min');
+check('it is in the list as a course of its own, 18 plates of one hole without an error', JSON.stringify(line18) === JSON.stringify(Plates.entry('norrmjole-min', C)) && line18.planned && line18.plates.length === 18 && line18.plates.every(p => !p.error));
 check('the plan is without faults', C.planned.faults === 0 && !Route.check(land, Route.measure(land, plan, plan.style)).length);
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed'); process.exit(failed ? 1 : 0);

@@ -151,7 +151,7 @@
             const sec = document.createElement('section');
             sec.className = 'course';
             sec.dataset.course = c.id;
-            sec.innerHTML = '<h2>' + esc(c.name) + '</h2><p class="meta">' + c.holes + ' hål · par ' + c.par + ' · ' + c.plates.length + ' plattor</p><div class="plates"></div>';
+            sec.innerHTML = '<h2>' + esc(c.name) + '</h2><p class="meta">' + c.holes + ' hål · par ' + c.par + ' · ' + c.plates.length + ' plattor' + (c.planned ? ' · egen bana, ritad på en karta' : '') + '</p><div class="plates"></div>';
             list.appendChild(sec);
             const grid = sec.querySelector('.plates');
             let course = null;

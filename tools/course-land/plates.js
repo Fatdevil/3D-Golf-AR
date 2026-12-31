@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // A course planned on real ground (route-core.js, or changed by hand on the trial page) as plates the builder can build, one hole a plate:
 // the plan is written into the map as if the course were there, and goes the way a real course goes (tools/osm-course, format osm-course/1).
-//   node tools/course-land/plates.js --plan data/lands/norrmjole.min.json --name "Norrmjöle, min bana" --holes 7,8,9 --out data/osm-courses/norrmjole-min.json
+//   node tools/course-land/plates.js --plan data/lands/norrmjole.min.json --name "Norrmjöle, min bana" --out data/osm-courses/norrmjole-min.json
 // --plan   what "Kopiera banan" gives (banritaren/1). --holes: which of them (all when left out); a plate has its hole's number.
 // Every plate is a window onto the one course: the real heights, the holes beside it, the woods. The trees are worked out once for the whole land
 // (woods below), so a tree that stands beside one hole stands on the same spot seen from the next.
 // The land needs its wide map and heights (fetch.js --wide): <land>.wide.osm.gz, .mid.dem.gz and .far.dem.gz.
-// The file is not put in the list of real courses (data/osm-courses/index.json): it opens with a link only.
+// All 18: the course is put in the list on osm_courses.html (data/osm-courses/index.json, planned: true), where it is built and published in one go.
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const core = require('../osm-course/osm-course-core.js'), cover = require('../osm-course/landcover.js'), dem = require('../osm-course/dem.js'), horizon = require('../osm-course/horizon.js'), bare = require('../osm-course/bare-earth.js');
 const P = require('./plan.js'), Land = require('./land-core.js'), Route = require('./route-core.js'), G = core.geom;
 const DIR = path.join(__dirname, '..', '..', 'data', 'lands');
-const TREES = 700, NEAR = 160;   // on a plate at most: the NEAR closest to its hole, the rest along the edges of the woods over the whole plate
 const EDGE = 291, SHORE = 120;   // m from the plate's middle: how far out its water goes (dug to the very edge, the ground outside stood a metre over its bed); points in a shore
 const gz = function (f) { return zlib.gunzipSync(fs.readFileSync(path.join(DIR, f))).toString('utf8'); };
 
@@ -34,10 +33,20 @@ function woods(land, clear) {
     for (let r = 0; r < land.h * land.step / CELL; r++) for (let c = 0; c < land.w * land.step / CELL; c++) {
         const x = land.x0 + (c + 0.5 + (rnd(c, r, 1) - 0.5) * 0.8) * CELL, y = land.y0 + (r + 0.5 + (rnd(c, r, 2) - 0.5) * 0.8) * CELL, k = land.index(x, y);
         if (k < 0 || clear[k] || land.water[k] || land.cls[k] !== land.C.FOREST || land.dRoad[k] < 6 || land.dBuilding[k] < 8) continue;
-        const e = d[k], p = e < 12 ? 0.95 : e < 25 ? 0.6 : e < 50 ? 0.28 : 0.12;
-        if (rnd(c, r, 3) < p) out.push({ x: x, y: y, e: e, k: rnd(c, r, 4) });
+        // the first rows are what is seen: behind them the ground is painted as forest
+        const e = d[k], p = e < 8 ? 0.85 : e < 12 ? 0.5 : e < 25 ? 0.2 : 0.07;
+        if (rnd(c, r, 3) < p) out.push({ x: x, y: y, e: e, type: kindOf(c, r, rnd), s: 0.85 + rnd(c, r, 5) * 0.4, r: rnd(c, r, 6) * Math.PI * 2 });
     }
     return out;
+}
+// the forest of the north: pine, spruce and birch, each in stands of its own some 45 m across
+const KINDS = [['toon_pine', 1], ['toon_tall_pine', 0.6], ['toon_spruce_b', 1], ['toon_birch', 0.6]];
+function kindOf(c, r, rnd) {
+    const S = 7, x = c / S, y = r / S, x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0;
+    const w = KINDS.map(function (k, i) { const q = function (a, b) { return rnd(x0 + a, y0 + b, 20 + i); }; return k[1] * Math.exp(4 * ((q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v - 0.5)); });
+    let t = rnd(c, r, 7) * w.reduce(function (a, b) { return a + b; }, 0), i = 0;
+    while (i < w.length - 1 && (t -= w[i]) > 0) i++;
+    return KINDS[i][0];
 }
 // a stream as pools a step down from each other (the builder's water lies level): rings 4.5 m wide, a new one where the ground has fallen 0.4 m
 function pools(land, line, lakes) {
@@ -103,32 +112,43 @@ function build(plan, o) {
     const out = core.convert(text, { name: o.name }, { perPlate: 1, height: height, heightSource: near.source + ', registry.opendata.aws/terrain-tiles', ground: ground, bareEarth: bare, horizon: { api: horizon, height: dem.sampler(dem.readGrid(path.join(DIR, plan.land + '.far.dem.gz'))) },
         landCover: { api: cover, grid: grid, buildings: cover.buildings(sd, ex.proj, core), landmarks: [] } });
     // the trees: those of the land that stand on the plate, off its shapes, water and roads
+    const felled = new Set();
     out.plates.forEach(function (p) {
-        if (p.error) return; const f = p.surround.frame, hole = p.holes[0], back = function (t) { const q = land.proj.inv(t.x, t.y), m = G.rot(ex.proj.fwd(q.lat, q.lon), f.angle); return { x: m.x + f.ox, z: -(m.y + f.oy), e: t.e, k: t.k }; };
+        if (p.error) return; const f = p.surround.frame, hole = p.holes[0], back = function (t, i) { const q = land.proj.inv(t.x, t.y), m = G.rot(ex.proj.fwd(q.lat, q.lon), f.angle); return { x: m.x + f.ox, z: -(m.y + f.oy), type: t.type, s: t.s, r: t.r + f.angle, i: i }; };
         // the water nearly out to the plate's edge (the converter stops 20 m short, for its lanes), towards the same lake outside
         p.water = ex.features.water.map(function (w) { return G.clipRect(w.ring.map(function (v) { const m = G.rot(v, f.angle); return { x: m.x + f.ox, y: m.y + f.oy }; }), { x0: -EDGE, x1: EDGE, y0: -EDGE, y1: EDGE }); })
             .filter(function (c) { return c.length >= 3 && Math.abs(G.area(c)) >= 40; }).map(function (c) { return G.simplifyRing(c, SHORE, 0.6).map(function (v) { return { x: +v.x.toFixed(2), z: +(-v.y).toFixed(2) }; }); });
         const rings = [hole.green].concat(hole.tees, hole.fairways, hole.bunkers, p.scenery.fairways.map(function (s) { return s.ring; }), p.scenery.bunkers.map(function (s) { return s.ring; }), p.scenery.greens, p.scenery.tees, p.water).map(function (r) { const q = r.map(function (v) { return { x: v.x, y: v.z }; }); return { r: q, b: G.bbox(q) }; });
-        const line = hole.line.map(function (v) { return { x: v.x, y: v.z }; });
         p.trees = all.map(back).filter(function (t) {
             if (Math.abs(t.x) > 296 || Math.abs(t.z) > 296) return false; const q = { x: t.x, y: t.z };
-            return !rings.some(function (s) { return q.x > s.b.x0 - 3 && q.x < s.b.x1 + 3 && q.y > s.b.y0 - 3 && q.y < s.b.y1 + 3 && G.polyDist(q, s.r) < 3; }) && !p.roads.some(function (r) { return G.lineDist(q, r.line.map(function (v) { return { x: v.x, y: v.z }; })) < r.width / 2 + 2; });
-        }).map(function (t) { return { t: t, d: G.lineDist({ x: t.x, y: t.z }, line) }; }).sort(function (a, b) { return a.d - b.d; });
-        p.woods = p.trees.length; const rest = p.trees.splice(NEAR).sort(function (a, b) { return (a.t.e + a.t.k * 30) - (b.t.e + b.t.k * 30); });
-        p.trees = p.trees.concat(rest.slice(0, TREES - NEAR)).map(function (q) { return { x: +q.t.x.toFixed(2), z: +q.t.z.toFixed(2), kind: 'wood' }; });
+            const ok = !rings.some(function (s) { return q.x > s.b.x0 - 3 && q.x < s.b.x1 + 3 && q.y > s.b.y0 - 3 && q.y < s.b.y1 + 3 && G.polyDist(q, s.r) < 3; }) && !p.roads.some(function (r) { return G.lineDist(q, r.line.map(function (v) { return { x: v.x, y: v.z }; })) < r.width / 2 + 2; });
+            if (!ok) felled.add(t.i); return ok;
+        });
         p.plate = hole.num;
+    });
+    // a tree in the way on one plate is gone from them all (at its edge a plate does not see the whole of the shape beside it)
+    out.plates.forEach(function (p) {
+        if (!p.error) p.trees = p.trees.filter(function (t) { return !felled.has(t.i); }).map(function (t) { return { x: +t.x.toFixed(2), z: +t.z.toFixed(2), kind: 'wood', type: t.type, s: +t.s.toFixed(2), r: +t.r.toFixed(2) }; });
     });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
     out.planned = { land: plan.land, faults: bad.length, filled: filled.length };
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }
-module.exports = { build: build, woods: woods, clearing: clearing, pools: pools };
+// the course's line in the list, as tools/osm-course/import.js writes it
+function entry(id, c) {
+    return { id: id, name: c.name, planned: true, holes: c.holeCount, par: c.par, plateHoles: c.plateHoles, plates: c.plates.map(function (p) { return { plate: p.plate, holes: (p.holes || []).map(function (h) { return h.num; }), error: p.error || null }; }) };
+}
+module.exports = { entry: entry, build: build, woods: woods, clearing: clearing, pools: pools };
 
 if (require.main === module) {
     const a = {}; for (let i = 2; i < process.argv.length; i += 2) a[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
     if (!a.plan || !a.out) { console.error('Give --plan <file> and --out <file>'); process.exit(2); }
     const r = build(JSON.parse(fs.readFileSync(a.plan, 'utf8')), { name: a.name || 'Min bana', holes: a.holes ? a.holes.split(',').map(Number) : null }), c = r.course;
     fs.writeFileSync(a.out, JSON.stringify(c)); console.log(c.name + ': par ' + c.par + ', ' + r.trees.length + ' trees on the land, ' + c.planned.filled + ' small ponds filled in, ' + Math.round(fs.statSync(a.out).size / 1024) + ' kB');
-    c.plates.forEach(function (p) { if (p.error) { console.log('  ' + p.plate + ': ' + p.error); return; } const h = p.holes[0]; console.log('  ' + p.plate + ': par ' + h.par + ', ' + h.length + ' m, ' + (h.rise > 0 ? '+' : '') + h.rise + ' m, turned ' + p.groups[0].turnDeg + ', ' + p.water.length + ' water, ' + p.roads.length + ' roads, ' + p.trees.length + ' of ' + p.woods + ' trees, ' + p.scenery.fairways.length + ' fairways and ' + p.scenery.greens.length + ' greens beside, ground ' + p.relief.min + ' to ' + p.relief.max); });
+    c.plates.forEach(function (p) { if (p.error) { console.log('  ' + p.plate + ': ' + p.error); return; } const h = p.holes[0]; console.log('  ' + p.plate + ': par ' + h.par + ', ' + h.length + ' m, ' + (h.rise > 0 ? '+' : '') + h.rise + ' m, turned ' + p.groups[0].turnDeg + ', ' + p.water.length + ' water, ' + p.roads.length + ' roads, ' + p.trees.length + ' trees, ' + p.scenery.fairways.length + ' fairways and ' + p.scenery.greens.length + ' greens beside, ground ' + p.relief.min + ' to ' + p.relief.max); });
     c.notes.forEach(function (n) { console.log('  note: ' + n); });
+    if (a.holes) return;   // some of the holes: opened with a link only
+    const list = path.join(path.dirname(a.out), 'index.json'), id = path.basename(a.out, '.json');
+    const idx = (fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, 'utf8')) : []).filter(function (q) { return q.id !== id; }); idx.push(entry(id, c));
+    fs.writeFileSync(list, JSON.stringify(idx.sort(function (x, y) { return x.name.localeCompare(y.name); }), null, 1) + '\n');
 }
