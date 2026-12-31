@@ -206,6 +206,8 @@ jobs:
           - name: osm-e2e
             command: node tests/e2e/osm-collection-e2e.js
             minutes: 90
+          - name: neighbours-e2e
+            command: node tests/e2e/neighbours-e2e.js
           - name: shots-e2e
             command: node tests/e2e/shots-browser-e2e.js
           - name: training-e2e

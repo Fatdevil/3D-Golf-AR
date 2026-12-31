@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Banritaren</title>
+<meta name="claude:search" content="A golf course planner on real maps, in Swedish. Pick one of four places, see 18 holes from above, drag tees, bends and greens, lock the holes you like and have the rest laid out again around them. A painted green map fills the screen with a scorecard strip and buttons below. Also: golfbanearkitekt, routing planner, course designer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#16261d;--panel:#1e3427;--line:#38533f;--ink:#f3f6e9;--soft:#b9c8b2;--lime:#d6f08c;--red:#ff8a73;--p3:#c8503c;--p4:#31553f;--p5:#2b5d8c}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.4 'Familjen Grotesk',system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);overflow:hidden}
+button,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px}
+h1{font-size:22px;line-height:1.05;margin:0}
+#land{font-size:16px;flex:1 1 150px;max-width:300px}
+.ico{flex:0 0 48px;padding:0;display:grid;place-items:center}.ico+.ico{margin-left:-6px}
+.seg{display:flex;flex:1 1 300px;max-width:460px}
+.seg button{flex:1;border-radius:0;padding:0 6px;margin-left:-1px;line-height:1.1}
+.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+[aria-pressed=true]{background:var(--lime);color:#17301f;border-color:var(--lime)}
+#map{position:relative;overflow:hidden;background:#4e6a4a}
+#svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:44px;padding:0;font-size:22px;background:#1e3427e6}
+#credit{position:absolute;left:8px;bottom:4px;font-size:13px;color:#fff;text-shadow:0 1px 2px #000}#credit a{color:inherit}
+#busy{position:absolute;left:10px;right:64px;top:10px;background:#1e3427f2;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--lime)}
+#panel{padding:8px 12px max(10px,env(safe-area-inset-bottom));display:grid;gap:8px}
+#card{display:flex;gap:5px;overflow-x:auto;padding:9px 6px 4px 5px;scrollbar-width:thin}
+#card button{flex:1 0 44px;min-height:50px;padding:2px 0;line-height:1.1;position:relative;color:#fff;border:2px solid transparent}
+#card button[data-par="3"]{background:var(--p3)}#card button[data-par="4"]{background:var(--p4)}#card button[data-par="5"]{background:var(--p5)}
+#card button[aria-pressed=true]{border-color:#fff}
+#card b{display:block;font-size:17px}#card span{font-size:13px}
+#card svg{position:absolute;right:-5px;top:-7px;width:18px;height:18px;padding:3px;border-radius:50%;background:#fff}
+#card .bad::after{content:"!";position:absolute;left:-5px;top:-7px;width:18px;height:18px;border-radius:50%;background:#fff;color:#b3261e;font:700 14px/18px sans-serif}
+#info{height:92px;overflow-y:auto}#info h2{font-size:20px;line-height:1.15;margin:0}#info p{margin:2px 0 0;color:var(--soft);font-size:15px}#info .bad{color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row>button{flex:1 1 auto}
+.main{background:var(--lime);color:#17301f;border-color:var(--lime);font-weight:700}
+.par{display:flex}.par button{width:46px;padding:0;border-radius:0;margin-left:-1px}.par button:first-child{border-radius:10px 0 0 10px}.par button:last-child{border-radius:0 10px 10px 0}
+details summary{cursor:pointer;min-height:32px;color:var(--soft)}
+#copybox{width:100%;height:70px;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+@media(max-height:760px) and (max-width:899px){h1{display:none}}
+@media(min-width:900px){body{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 380px}header{grid-column:1/-1}#panel{align-content:start;overflow-y:auto;gap:14px;padding:16px}#card{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;overflow:visible}#info{height:auto;min-height:120px}#info h2{font-size:26px}}
+@media(max-height:480px) and (max-width:899px){body{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 310px}header{grid-column:1/-1;padding:4px 12px}#panel{overflow-y:auto;align-content:start;grid-auto-rows:max-content}#info{height:auto;min-height:62px}.row>button{padding:0 8px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Banritaren</h1>
+  <select id="land" aria-label="Plats"></select>
+  <button id="undo" class="ico" aria-label="Ångra"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5L4 10l5 5M4 10h10a5.5 5.5 0 0 1 0 11h-3"/></svg></button><button id="again" class="ico" aria-label="Gör om det ångrade"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l5 5-5 5M20 10H10a5.5 5.5 0 0 0 0 11h3"/></svg></button>
+  <div class="seg" id="style" role="group" aria-label="Förslag"></div>
+</header>
+<main id="map">
+  <svg id="svg" role="img" aria-label="Banan sedd uppifrån" font-family="'Familjen Grotesk',sans-serif"></svg>
+  <div id="busy" role="status" hidden><span id="busytext"></span><button id="stop">Avbryt</button><div id="bar"><i></i></div></div>
+  <div class="zoom"><button id="zin" aria-label="Zooma in">+</button><button id="zout" aria-label="Zooma ut">−</button><button id="zfit" aria-label="Visa hela banan"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+  <div id="credit">Karta © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · höjder <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a></div>
+</main>
+<section id="panel">
+  <div id="card" role="group" aria-label="Hålen"></div>
+  <div id="info" aria-live="polite">Hämtar marken …</div>
+  <div class="row" id="hole" hidden>
+    <button id="lock"></button><button id="redo1">Gör om hålet</button>
+    <div class="par" id="par" role="group" aria-label="Par"><button data-p="3">3</button><button data-p="4">4</button><button data-p="5">5</button></div>
+  </div>
+  <div class="row" id="nohole"><button id="all">Lås alla</button><button id="none">Lås upp alla</button></div>
+  <div class="row">
+    <button id="fresh" class="main">Nya hål</button><button id="mend">Rätta till resten</button>
+  </div>
+  <details><summary>Mer</summary>
+    <div class="row"><button id="reset">Börja om från förslaget</button><button id="copy">Kopiera banan</button></div>
+    <p id="help">Dra i utslaget, böjen eller green på det valda hålet, eller i själva hålet för att flytta allt. Ett hål du flyttar låses. "Nya hål" lägger de olåsta på nytt. "Rätta till resten" flyttar de olåsta bara så mycket som behövs.</p>
+    <textarea id="copybox" aria-label="Banan som text" readonly hidden></textarea>
+  </details>
+</section>
+<script src="land-core.js"></script>
+<script src="route-core.js"></script>
+<script src="draw.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
