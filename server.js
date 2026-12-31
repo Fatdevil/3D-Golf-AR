@@ -13,6 +13,7 @@ const PlayerBag = require('./arcade-bag');
 const TrainingStats = require('./training-stats');
 const CombineCore = require('./combine-core');
 const ServerPhysics = require('./server-physics');
+const AimMath = require('./arcade-aim');   // where a hole is played (addPlayLines)
 const ShotReference = require('./shot-reference');
 const ShotDiagnostics = require('./shot-diagnostics');
 // the ball flight's version of this build (physics.js VERSION, recorded with its fingerprint by tests/test_physics_version.js): Training Lab's
@@ -1416,6 +1417,17 @@ app.post('/api/courses', requireDB, optionalAuth, async (req, res) => {
         res.status(500).json({ error: 'Internal Server Error' });
     }
 });
+// The played holes have only tees and flag: where a hole bends is taken from the builder's own definitions, so every course published with
+// them is aimed right without being published again
+function addPlayLines(row) {
+    try {
+        const parse = v => (typeof v === 'string' ? JSON.parse(v) : v);
+        const built = parse(row.builder_holes), holes = parse(row.holes);
+        if (!Array.isArray(built) || !Array.isArray(holes)) return;
+        holes.forEach((h, i) => { if (h && h.flag && built[i]) h.playLine = AimMath.playLine(Object.assign({}, built[i], { par: h.par, tees: h.tees, flag: h.flag })); });
+        row.holes = typeof row.holes === 'string' ? JSON.stringify(holes) : holes;
+    } catch (e) { console.warn('Play lines:', e.message); }   // the course is played without them
+}
 app.get('/api/courses/:share_code', requireDB, optionalAuth, async (req, res) => {
     try {
         const result = await pool.query("SELECT * FROM courses WHERE share_code = $1", [req.params.share_code.toUpperCase()]);
@@ -1425,6 +1437,7 @@ app.get('/api/courses/:share_code', requireDB, optionalAuth, async (req, res) =>
         const row = result.rows[0];
         // only the builder may open the course in the builder (saving is checked against the owner again by POST /api/courses)
         row.can_edit = !!row.owner_id && !!req.userId && req.userId === row.owner_id;
+        addPlayLines(row);
         if (!row.can_edit) delete row.builder_holes; // the builder's own definitions are for the builder only, players never download them
         res.json(hideOwner(row, req.userId));
     } catch(err) {
