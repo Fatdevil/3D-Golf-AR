@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=124"></script>
+<script src="i18n.js?v=125"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -35,7 +35,7 @@
 <script src="ratings.js?v=2"></script>
 <script src="arcade-storage-service.js?v=4"></script>
 <script src="arcade-surface.js?v=4"></script>
-<script src="surface-map.js?v=5"></script>   <!-- the ground's surfaces as numbers -->
+<script src="surface-map.js?v=6"></script>   <!-- the ground's surfaces as numbers -->
 <script src="grass-character.js?v=2"></script>   <!-- how the grass is kept: lush, natural or dry (the course's own choice): only looks -->
 <script src="surface-tones.js?v=2"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
 <script src="surface-look.js?v=4"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
@@ -43,7 +43,7 @@
 <script src="arcade-colour-plan.js?v=1"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=7"></script>
 <script src="heightmap-codec.js?v=4"></script>
-<script src="map-attribution.js?v=2"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
+<script src="map-attribution.js?v=3"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
 <script src="arcade-swing-engine.js?v=17"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=11"></script>
@@ -9682,7 +9682,10 @@
     // style: 'toon'. Its place and the lie are untouched; its shape (propShape: size and lean) is also what the ball meets
     // (prop-collision.js), its tone only how it looks.
     const PROP_VAR_NONE = { w: 1, h: 1, tiltX: 0, rollZ: 0, tone: null };
-    const propVarHash = (t, k) => { const v = Math.sin(t.x * (12.9898 + k * 3.17) + t.z * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
+    // On a course planned on a map the same tree stands on several plates (tools/course-land/plates.js): there it goes by the tree's own size and
+    // turn, which are the same on them all, and not by where it stands on this one
+    const propVarHash = (t, k) => { const own = window._mapSource && window._mapSource.planned && t.scale && t.rot, a = own ? t.scale * 97.3 : t.x, b = own ? t.rot * 61.7 : t.z;
+        const v = Math.sin(a * (12.9898 + k * 3.17) + b * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
     function propShape(t) {
         const r = window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
         if (!r || r.style !== 'toon' || window.propVariationOff) return PROP_VAR_NONE;
@@ -9742,6 +9745,10 @@
     // without the round shading of a crown. Only in play and test mode
     // (updatePropLod); building and the minimap always draw the models. The models stay in place (hidden), so a click still picks the tree.
     const PROP_IMPOSTOR_FAR = 150, PROP_IMPOSTOR_NEAR = 130;   // hysteresis: a square goes to cards beyond 150 m and back to models within 130 m
+    // in a real forest the cards come closer: a plate with more than 600 trees draws as many models as one with 600 would, down to half the
+    // distances (a course planned on wooded land has 1400 trees: a million triangles of models from the tee, most of them behind each other).
+    // At 75 m a tree is about as tall on the screen as its card is sharp
+    const propDense = function (trees) { return trees > 600 ? Math.max(0.5, Math.sqrt(600 / trees) * 0.75) : 1; };
     const PROP_IMPOSTOR_RES = 256;   // per view
     const PROP_IMPOSTOR_PAD = 0.04;  // of the tile, kept empty below the tree's foot (about 10 pixels: holds down to the 1/8 mipmap)
     // photographed from 8 sides (45 degrees apart), 4 views a row: the card shows the side of the model the camera is on, so a tree that is
@@ -10095,7 +10102,7 @@
     window.updatePropLod = function () {
         syncPropShadowSun();
         const useCards = (appMode === 'PLAY' || appMode === 'TEST') && !window._propLodOff;
-        const cp = camera.position;
+        const cp = camera.position, dense = propDense((window.placedTrees || []).length);
         for (const type in window.instancePools) {
             const pool = window.instancePools[type];
             if (!pool || !pool.chunks) continue;
@@ -10104,7 +10111,7 @@
                 if (useCards && ch.impostorMesh && ch.sphere) {
                     const d = cp.distanceTo(ch.sphere.center) - ch.sphere.radius;
                     // the automatic graphics level can bring the cards closer (window._autoCardFar, a share of the distances)
-                    const k = window._autoCardFar > 0 ? window._autoCardFar : 1;
+                    const k = Math.max(0.4, (window._autoCardFar > 0 ? window._autoCardFar : 1) * dense);
                     far = ch.far ? d > PROP_IMPOSTOR_NEAR * k : d > PROP_IMPOSTOR_FAR * k;
                 }
                 if (far !== ch.far) {
@@ -10160,13 +10167,13 @@
         if (!pool) return;
 
         // the props of this type per square, each with its index among the props of the type (the order picking counts in)
-        const bySquare = new Map();
+        const bySquare = new Map(), side = window.placedTrees.length > 600 ? PROP_CHUNK * 0.75 : PROP_CHUNK;   // a forest: smaller squares, fewer models near the camera (propDense)
         let typeIdx = 0;
         // the automatic shore plants (arcade-shore.js) are drawn from their own list: never saved, never hit, never picked. So are the
         // trees of a planned hole looked at in 3D (hole-preview.js), after the placed ones: the indices picking counts in stay
         ((rdef && rdef.shoreDecor) ? (window.shoreDecor || []) : window.placedTrees).concat(window.previewTrees || []).forEach(t => {
             if (t.type !== type) return;
-            const key = Math.floor(t.x / PROP_CHUNK) + ',' + Math.floor(t.z / PROP_CHUNK);
+            const key = Math.floor(t.x / side) + ',' + Math.floor(t.z / side);
             let list = bySquare.get(key);
             if (!list) { list = []; bySquare.set(key, list); }
             list.push({ t: t, id: typeIdx++ });
@@ -10519,7 +10526,7 @@
     let currentHoleIndex = 0;
     let currentHoleAction = 'TEE_YELLOW';
     
-    // Hole number label (floating sprite, BUILD mode only)
+    // Hole number label (floating sprite over a flag or an aim point, seen while building only: tee-numbers.js; a tee has its number on the ground)
     function createHoleLabel(number) {
         let canvas = document.createElement('canvas');
         canvas.width = 64; canvas.height = 64;
@@ -10649,13 +10656,6 @@
         group.add(meshLeft);
         group.add(meshRight);
         
-        // Hole number label (only in BUILD mode)
-        if (appMode === 'BUILD') {
-            let label = createHoleLabel(currentHoleIndex + 1);
-            label.position.set(0, 2.5, 0);
-            group.add(label);
-        }
-
         group.position.set(x, y, z);
         scene.add(group);
         return group;
@@ -10952,7 +10952,7 @@
 </script>
 <script src="draft-guard.js?v=5"></script>
 <script src="course-check.js?v=2"></script>
-<script src="arcade-save.js?v=42"></script>
+<script src="arcade-save.js?v=43"></script>
 <script src="builder-history.js?v=3"></script>
 <script src="builder-drafts.js?v=1"></script>
 <script src="builder-eraser.js?v=3"></script>
@@ -18797,6 +18797,7 @@ window.triggerExplosion = function(x, y, z) {
         if (window.MiniGameShell && window.MiniGameShell.on()) window.MiniGameShell.picture(camera, renderer, dt);   // a mini game's own things move, and its camera
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
+        if (window.TeeNumbers && (window._teeNumbersAt || 0) < performance.now()) { window._teeNumbersAt = performance.now() + 500; window.TeeNumbers.update(courseHoles, appMode === 'BUILD'); }
         window.syncGroundDetailColors();   // the biome's colours, for the sand, the seams and the drawn edges
         window.SurfaceLook.sync(renderer);  // what was painted since the last frame: the surfaces' numbers for the ground shader
         window.syncMountainLook();          // the mountains' rock colour follows the biome
@@ -20128,9 +20129,11 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=55"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=15"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=16"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=14"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->
+<script src="plate-neighbours.js?v=1"></script>   <!-- a change on one hole of a course is put on the holes it is seen from -->
 <script src="osm-batch.js?v=7"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>
 <script src="hole-preview.js?v=2"></script>   <!-- a planned hole seen from its tee before it is built (HolePreview) -->

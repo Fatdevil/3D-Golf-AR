@@ -93,7 +93,10 @@
     function base64() { return typeof module !== 'undefined' && module.exports ? require('./heightmap-codec.js') : root.HeightmapCodec; }
     function pack() {
         if (!data && !reader) return PACKED_ONE + uniform;
-        const d = ensure();
+        return packed(ensure());
+    }
+    // any map's numbers (W * W of them) in the same form (plate-neighbours.js)
+    function packed(d) {
         let out = new Uint8Array(1 << 16), o = 0;
         for (let i = 0; i < N;) {
             const v = i < W ? d[i] : d[i] ^ d[i - W];
@@ -269,7 +272,7 @@
         // by pixel of the painted map
         at: at, typeAt: function (px, py) { return api.typeOfCode(at(px, py)); },
         toneAt: function (px, py) { return api.toneOfCode(at(px, py)); },
-        contains: contains, ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, unpack: unpack, mostOf: mostOf, touch: touch, takeChanges: takeChanges,
+        contains: contains, ensure: ensure, isMade: function () { return !!data; }, isWaiting: function () { return !data && !!(reader || one); }, fill: fill, later: later, keep: keep, bring: bring, pack: pack, packed: packed, decode: decode, unpack: unpack, mostOf: mostOf, touch: touch, takeChanges: takeChanges,
         spans: spans, capsule: capsule, fillPolygon: fillPolygon, strokePath: strokePath, rect: rect, putRect: putRect, guess: guess
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

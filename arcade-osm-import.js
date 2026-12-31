@@ -300,12 +300,13 @@
         const R = rng(seed || 7), types = new Set();
         let n = 0;
         trees.forEach(function (t) {
-            const pick = (TREE_TYPES[t.kind] || TREE_TYPES.tree).filter(function (k) { return root.ASSET_REGISTRY && root.ASSET_REGISTRY[k]; });
+            // a tree that says its own type, size (s) and turn (r) is the same tree on every plate it is seen from (tools/course-land/plates.js)
+            const pick = (t.type ? [t.type] : TREE_TYPES[t.kind] || TREE_TYPES.tree).filter(function (k) { return root.ASSET_REGISTRY && root.ASSET_REGISTRY[k]; });
             if (!pick.length) return;
             const type = pick[Math.floor(R() * pick.length)];
             const reg = root.ASSET_REGISTRY[type];
             const bright = typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : (reg.brightness !== undefined ? reg.brightness : 1);
-            create(type, t.x, t.z, 0.85 + R() * 0.4, R() * Math.PI * 2, '#ffffff', '#ffffff', reg.yOffset || 0, bright, true);
+            create(type, t.x, t.z, t.s || 0.85 + R() * 0.4, t.r != null ? t.r : R() * Math.PI * 2, '#ffffff', '#ffffff', reg.yOffset || 0, bright, true);
             types.add(type); n++;
         });
         types.forEach(function (type) { if (typeof root.rebuildInstancePool === 'function') root.rebuildInstancePool(type); });
@@ -379,6 +380,9 @@
         root.saveUndoState = function () { };
         root.saveLevel = function () { };            // saved once at the end
         root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
+        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js). Set before the trees are
+        // planted: on a course planned on a map it says so, and each tree is drawn the same on every plate (arcade.html propVarHash)
+        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, planned: !!course.planned });
         try {
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
@@ -406,9 +410,6 @@
         const nameEl = root.document && root.document.getElementById('course-name-input');
         const nums = plate.holes.map(function (h) { return h.num; });
         if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + (nums.length > 1 ? '–' + nums[nums.length - 1] : '');
-        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js); set before the
-        // save below, so the working copy has it too
-        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
         // what lies round the plate on the map (arcade-landcover.js): the surroundings painted from it, its sides' colours and trees
         if (root.LandCover) summary.landCover = !!root.LandCover.set(plate.surround || null, true);
         // and its buildings (arcade-map-buildings.js), in the way of the ball on the plate
