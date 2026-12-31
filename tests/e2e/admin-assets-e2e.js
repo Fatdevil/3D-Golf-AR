@@ -33,7 +33,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
 (async function () {
   const pool = new Pool({ connectionString: URL_DB });
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const BASE = 'http://127.0.0.1:' + port;
   const PW = 'e2e-' + require('crypto').randomBytes(6).toString('hex');
   const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), DATABASE_URL: URL_DB, ADMIN_PASSWORD: PW, RATE_LIMIT_WRITES: '100000', RATE_LIMIT_REGISTER: '100000' }), stdio: 'ignore' });

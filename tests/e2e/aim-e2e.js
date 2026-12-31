@@ -27,7 +27,7 @@ const BUILT = [
 ];
 
 (async function () {
-  const pool = new Pool({ connectionString: URL_DB }), port = 20000 + Math.floor(Math.random() * 20000), BASE = 'http://127.0.0.1:' + port;
+  const pool = new Pool({ connectionString: URL_DB }), port = 20000 + Math.floor(Math.random() * 12000), BASE = 'http://127.0.0.1:' + port;
   const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), DATABASE_URL: URL_DB }), stdio: 'ignore' });
   const code = 'E2A' + require('crypto').randomBytes(3).toString('hex').toUpperCase();
   let browser = null;

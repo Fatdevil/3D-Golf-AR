@@ -25,7 +25,7 @@ function get(port, p, headers) {
 }
 
 (async function () {
-  const port = 30000 + Math.floor(Math.random() * 20000);
+  const port = 20000 + Math.floor(Math.random() * 12000);
   const env = Object.assign({}, process.env, { PORT: String(port), STATIC_PACK: '0' });   // as before the packing thread is done
   delete env.DATABASE_URL;
   const server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: env, stdio: 'ignore' });

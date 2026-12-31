@@ -9,7 +9,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : '❌ FAIL  ') + 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 (async function () {
-  const port = 21000 + Math.floor(Math.random() * 20000), base = 'http://127.0.0.1:' + port;
+  const port = 20000 + Math.floor(Math.random() * 12000), base = 'http://127.0.0.1:' + port;
   const env = Object.assign({}, process.env, { PORT: String(port) });
   delete env.DATABASE_URL;
   const server = spawn(process.execPath, ['server.js'], { cwd: root, env: env, stdio: 'ignore' });
@@ -18,10 +18,15 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(base + '/api/health')).ok; } catch (e) { /* not yet */ } if (!up) await wait(250); }
     check('the server started (no database)', up);
     if (!up) return;
+    // a second one on the same port stops and says why, instead of running without answering
+    const second = spawn(process.execPath, ['server.js'], { cwd: root, env: env, stdio: ['ignore', 'ignore', 'pipe'] }); let said = '';
+    second.stderr.on('data', d => { said += d; });
+    const code = await Promise.race([new Promise(r => second.on('close', r)), wait(15000).then(() => 'still running')]); second.kill();
+    check('a port that is taken: the server stops and says so', code === 1 && said.includes(String(port)), code + ' ' + said.slice(0, 200));
     const status = async p => (await fetch(base + p, { redirect: 'manual' })).status;
     // the game's own files are still served
     for (const p of ['/arcade.html', '/hub.html', '/physics.js', '/arcade-bag.js', '/combine-core.js', '/hitbox-fit.js', '/tree-stems.js',
-                     '/trees/toon-oak.glb', '/vendor/rapier/rapier3d-compat-0.19.3.mjs', '/data/osm-courses/index.json', '/data/valderrama.js', '/manifest.json', '/sw.js',
+                     '/trees/toon-oak.glb', '/vendor/rapier/rapier3d-compat-0.19.3.mjs', '/data/osm-courses/index.json', '/data/valderrama.js', '/manifest.json', '/sw.js', '/world_map.html', '/lib/maplibre-gl.js',
                      // the few files under tools/ that pages load (osm_courses.html, the reference holes)
                      '/tools/osm-course/preview.js', '/tools/reference-hole/reference-hole.json.gz', '/tools/reference-hole/reference-hole-2.json.gz']) {
       check('served: ' + p, (await status(p)) === 200, String(await status(p)));
@@ -32,7 +37,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     // the server's own code, its local store, the tests, tools, docs, backup, bridge, validation data and package files are not
     for (const p of ['/server.js', '/rate-limit.js', '/package.json', '/package-lock.json', '/data/starter_plates.json', '/SYSTEM_MAP.md',
                      '/CREDITS.md', '/Start-Bridge.bat', '/tests/run.js', '/tools/glb-mesh.js', '/tools/osm-course/import.js', '/tools/reference-hole/shoot.js', '/_GOLDEN_BACKUP/server.js', '/docs/plan-bantyper.md',
-                     '/physics-validation/validate.js', '/gspro-bridge/protocol.js', '/node_modules/express/package.json',
+                     '/physics-validation/validate.js', '/gspro-bridge/protocol.js', '/node_modules/express/package.json', '/world-server/index.js',
                      // the same, spelled another way
                      '/Server.js', '/SERVER.JS', '/%73erver.js', '/./server.js', '/trees/../server.js', '/%2e%2e/server.js', '/TESTS/run.js',
                      '/tests%2frun.js', '/_golden_backup/server.js', '/%E0%A4%A']) {
