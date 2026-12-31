@@ -116,6 +116,18 @@ async function plan(page) {
     return { nos: __nos(), same: __S().sketches.map(function (s) { return s.seed; }).join() === id.join(), sel: __S().sel };
   });
   check('a plan saved out of order comes back in order', old.nos === '1,2,3' && old.same && old.sel === 0, old);
+  // closed while it looks for a spot and opened again: the search of the map before is over, and no hole is left without a spot
+  const again = await page.evaluate(async function () {
+    HoleBlueprint.close(true, true); window._bpKeep = null; let bad = 0, same = 0;
+    for (let i = 0; i < 12; i++) {
+      openHoleBlueprint(); const was = __S().findToken; HoleBlueprint.close(true, true); openHoleBlueprint(); const st = __S(), t = Date.now(); if (st.findToken === was) same++;
+      while (st.sketches.length < 2 && st.busy && Date.now() - t < 20000) await new Promise(function (r) { setTimeout(r, 30); });
+      if (st.sketches.some(function (k, j) { return !(st.busy && j === st.searchIdx) && !(k.ev && k.ev.ok); })) bad++;   // (every hole but the one being looked for)
+      HoleBlueprint.close(true, true); window._bpKeep = null;
+    }
+    openHoleBlueprint(); await __rest(); return { bad: bad, same: same };
+  });
+  check('closed and opened again while it looks: the old search does not take part in the new plan', again.bad === 0 && again.same === 0, again);
 }
 
 async function build(page, load) {

@@ -38,6 +38,7 @@
     "smoke:undo": "node tests/smoke/builder-undo-smoke.js",
     "smoke:builder-keep": "node tests/smoke/builder-keep-smoke.js",
     "smoke:surface": "node tests/smoke/surface-map-smoke.js",
+    "smoke:world": "node tests/smoke/world-map-smoke.js",
     "smoke:osm": "node tests/smoke/osm-import-smoke.js",
     "osm:import": "node tools/osm-course/import.js",
     "e2e": "node tests/e2e/courses-e2e.js",
@@ -60,12 +61,17 @@
   },
   "homepage": "https://github.com/Fatdevil/3D-Golf-AR#readme",
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.5",
     "acorn": "^8.16.0",
     "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "geotiff": "^3.0.5",
+    "maplibre-gl": "^5.24.2",
+    "pbf": "^4.0.2",
     "pg": "^8.20.0",
+    "pmtiles": "^4.5.0",
     "terser": "^5.51.4"
   }
 }

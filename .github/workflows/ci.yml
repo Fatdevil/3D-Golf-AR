@@ -196,6 +196,8 @@ jobs:
             command: node tests/smoke/ground-smoke.js
           - name: a course of one's own on a phone (built, chosen in the hub, played in the full player)
             command: node tests/smoke/phone-course-smoke.js
+          - name: world map (search, mark out land, phone and computer)
+            command: node tests/smoke/world-map-smoke.js
           - name: light start (overlays, pictures on demand)
             command: node tests/smoke/light-start-smoke.js
           - name: courses-e2e
