@@ -905,6 +905,9 @@
             try { studioCover = await window.takeStudioScreenshot(); } catch (e) { studioCover = null; }
         }
 
+        // a hole of a course of one hole a plate: how it was published last, so what is new can be put on the holes beside it (plate-neighbours.js)
+        if (!options.isDraft && !window._savingPlayCopy && options.overwrite && currentEditCode && window.PlateNeighbours) await window.PlateNeighbours.remember(currentEditCode);
+
         // from here to the request nothing waits: what is sent is the course as it is at this count. A change made while the server is
         // answering is counted after it, and stays unsaved
         const sentRev = window._editRev || 0;
@@ -999,6 +1002,7 @@
                 // a plate built for a place in a collection goes into its place now that it is published (collection-build.js)
                 if (!options.isDraft && !window._savingPlayCopy && window.CollectionBuild && window.CollectionBuild.get()) {
                     try { await window.CollectionBuild.afterPublish(data.share_code, payload.name); } catch (e) { /* it says so itself */ }
+                    if (window.PlateNeighbours) window._neighboursDone = window.PlateNeighbours.spread(payload);   // goes on by itself, and says how it went
                 }
                 stat.style.color = '#4ade80';
                 stat.innerHTML = tx('pub_saved_link', 'Sparad! Din länk:') + "<br><a href='"+href+"' style='color:#38bdf8; word-break: break-all;'>" + href + "</a>";

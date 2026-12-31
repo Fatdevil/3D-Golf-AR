@@ -380,6 +380,9 @@
         root.saveUndoState = function () { };
         root.saveLevel = function () { };            // saved once at the end
         root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
+        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js). Set before the trees are
+        // planted: on a course planned on a map it says so, and each tree is drawn the same on every plate (arcade.html propVarHash)
+        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, planned: !!course.planned });
         try {
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
@@ -407,9 +410,6 @@
         const nameEl = root.document && root.document.getElementById('course-name-input');
         const nums = plate.holes.map(function (h) { return h.num; });
         if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + (nums.length > 1 ? '–' + nums[nums.length - 1] : '');
-        // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js); set before the
-        // save below, so the working copy has it too
-        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined });
         // what lies round the plate on the map (arcade-landcover.js): the surroundings painted from it, its sides' colours and trees
         if (root.LandCover) summary.landCover = !!root.LandCover.set(plate.surround || null, true);
         // and its buildings (arcade-map-buildings.js), in the way of the ball on the plate
