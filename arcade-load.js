@@ -1402,6 +1402,7 @@ window.plateEdgePartWet = function (side) {
                             h.flagMesh = createFlagObject(h.flag.x, h.flag.y, h.flag.z);
                         }
                         h.plannedGreen = hSync.plannedGreen ? { x: hSync.plannedGreen.x, z: hSync.plannedGreen.z, r: hSync.plannedGreen.r } : null;
+                        h.playLine = Array.isArray(hSync.playLine) ? hSync.playLine : null;   // where it is played (a published course has no builder definitions)
                         h.ponds = Array.isArray(hSync.ponds) ? hSync.ponds : null;
                         h._bpType = typeof hSync.bpType === 'string' ? hSync.bpType : null;
                         if(hSync.aimPoint) {
