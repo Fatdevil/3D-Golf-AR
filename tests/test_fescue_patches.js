@@ -35,7 +35,8 @@ check('the fescue has no tussock layer of its own (LINKS FESCUE in arcade.html s
   (function () { const f = std.slice(std.indexOf('vec3fescueField('), std.indexOf('vec3grassSeam(')); return f.length > 0 && !/gpNoise\(p\*0\.85/.test(f); })());
 
 const pg = flat(page), sh = flat(shells);
-check('the ground shader includes the patch GLSL (once)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 1);
+// (and the shader of the ground round the plate: the dunes of a links land, arcade-surround-land.js)
+check('the ground shader and the one round the plate include the patch GLSL (once each)', (pg.match(/\$\{window\.GRASS_PATCH_GLSL\}/g) || []).length === 2);
 const patch = /vec3 t = mix\(vec3\(([^)]*)\), vec3\(([^)]*)\)[\s\S]*?t = mix\(t, vec3\(([^)]*)\)/.exec(fs.readFileSync(path.join(__dirname, '..', 'terrain-shells.js'), 'utf8'));
 check('no patch of the fescue is green: none turns the straw from red toward green', !!patch && [1, 2, 3].every(function (i) { const c = patch[i].split(',').map(Number); return c[1] <= c[0] + 0.001; }), patch && patch.slice(1));
 // (all of it on unpainted fescue; calmer where a shade is painted, surface-tones.js)

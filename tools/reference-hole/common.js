@@ -29,9 +29,12 @@ function chromePath() {
   return undefined;
 }
 
+// STATIC_PACK=1: the pages and scripts as the real server sends them, without comments and packed (static-files.js)
 function serve() {
-  return new Promise(function (resolve) {
+  const files = process.env.STATIC_PACK === '1' ? require('../../static-files').create(ROOT) : null;
+  return (files ? files.packAll() : Promise.resolve()).then(function () { return new Promise(function (resolve) {
     const srv = http.createServer(function (req, res) {
+      if (files && files.handle(req, res)) return;
       const p = decodeURIComponent(req.url.split('?')[0]);
       const code = p.replace(/^\/api\/courses\//, '');
       if (code !== p && HOLES[code] && fs.existsSync(HOLES[code])) {
@@ -43,13 +46,14 @@ function serve() {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
       fs.createReadStream(f).pipe(res);
     }).listen(0, '127.0.0.1', function () { resolve(srv); });
-  });
+  }); });
 }
 
-async function browserPage(viewport) {
+// more: anything else for the context (a phone: hasTouch, isMobile, userAgent)
+async function browserPage(viewport, more) {
   const { chromium } = require(NM + 'playwright-core');
   const browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const ctx = await browser.newContext(Object.assign({ viewport: viewport || { width: 1280, height: 720 }, deviceScaleFactor: 1, serviceWorkers: 'block' }, more));
   // locked: no automatic graphics level, light & colour LOW, no stored style
   await ctx.addInitScript(function () { try { localStorage.setItem('golf_auto_q_on', '0'); localStorage.setItem('golf_post_q', 'LOW'); localStorage.removeItem('golf_style'); } catch (e) { /* storage blocked */ } });
   await ctx.route(/^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)\//, function (r) {

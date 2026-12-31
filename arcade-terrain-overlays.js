@@ -21,48 +21,64 @@
         }
 
         const TERRAIN_SIZE = G.TERRAIN_SIZE;
-        const TERRAIN_SEGS = G.TERRAIN_SEGS;
         const scene = G.scene;
-        const planeGeo = G.planeGeo;
+        // the ground as it is now: another resolution (updateTerrainResolution) puts a new geometry on the plane
+        let planeGeo = G.planeGeo, TERRAIN_SEGS = G.TERRAIN_SEGS;
 
-        // === SLOPE OVERLAY ===
-        let slopeOverlayGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
-        slopeOverlayGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-        let slopeColors = new Float32Array((TERRAIN_SEGS+1)*(TERRAIN_SEGS+1)*3);
-        slopeOverlayGeo.setAttribute('color', new THREE.BufferAttribute(slopeColors, 3));
-        let slopeOverlayMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-        let slopeOverlayMesh = new THREE.Mesh(slopeOverlayGeo, slopeOverlayMat);
-        slopeOverlayMesh.rotation.x = -Math.PI / 2;
-        slopeOverlayMesh.renderOrder = 1;
-        slopeOverlayMesh.visible = false;
-        scene.add(slopeOverlayMesh);
-
-        // === CONTOUR LINES ===
-        let contourCanvas = document.createElement('canvas');
-        contourCanvas.width = 2048; contourCanvas.height = 2048;
-        let contourCtx = contourCanvas.getContext('2d');
-        let contourTex = new THREE.CanvasTexture(contourCanvas);
-        contourTex.minFilter = THREE.LinearFilter;
-        let contourGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
-        contourGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-        let contourMat = new THREE.MeshBasicMaterial({ map: contourTex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-        let contourMesh = new THREE.Mesh(contourGeo, contourMat);
-        contourMesh.rotation.x = -Math.PI / 2;
-        contourMesh.renderOrder = 2;
-        contourMesh.visible = false;
-        scene.add(contourMesh);
-
-        // === ELEVATION HEATMAP ===
-        let elevHeatGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
-        elevHeatGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-        let elevHeatColors = new Float32Array((TERRAIN_SEGS+1)*(TERRAIN_SEGS+1)*3);
-        elevHeatGeo.setAttribute('color', new THREE.BufferAttribute(elevHeatColors, 3));
-        let elevHeatMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6 });
-        let elevHeatMesh = new THREE.Mesh(elevHeatGeo, elevHeatMat);
-        elevHeatMesh.rotation.x = -Math.PI / 2;
-        elevHeatMesh.renderOrder = 1;
-        elevHeatMesh.visible = false;
-        scene.add(elevHeatMesh);
+        // Each overlay is a mesh of the ground's 600 x 600 squares (20-25 MB) and the contours a 2048² canvas (17 MB) as well. They are made
+        // when one is switched on and let go when it is switched off: they used to be made at every start, also for a round.
+        // The squares and the picture's coordinates are the ground's own arrays; only the heights (and the colours) are an overlay's.
+        let slopeOverlayGeo = null, contourGeo = null, elevHeatGeo = null, contourCtx = null, contourTex = null;
+        const LAYERS = {
+            slope: { mesh: null, order: 1, colors: true, mat: { opacity: 0.55, polygonOffsetFactor: -1, polygonOffsetUnits: -4 } },
+            contour: { mesh: null, order: 2, colors: false, mat: { opacity: 0.85, polygonOffsetFactor: -2, polygonOffsetUnits: -8 } },
+            heat: { mesh: null, order: 1, colors: true, mat: { opacity: 0.55, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6 } }
+        };
+        function known() {
+            slopeOverlayGeo = LAYERS.slope.mesh && LAYERS.slope.mesh.geometry;
+            contourGeo = LAYERS.contour.mesh && LAYERS.contour.mesh.geometry;
+            elevHeatGeo = LAYERS.heat.mesh && LAYERS.heat.mesh.geometry;
+        }
+        function drop(kind) {
+            const L = LAYERS[kind], m = L.mesh;
+            if (!m) return;
+            scene.remove(m);
+            m.geometry.dispose();
+            if (m.material.map) { m.material.map.dispose(); contourCtx.canvas.width = contourCtx.canvas.height = 0; contourCtx = contourTex = null; }
+            m.material.dispose();
+            L.mesh = null;
+            known();
+        }
+        // the overlay's mesh, for the ground as it is now
+        function make(kind) {
+            const L = LAYERS[kind], ground = (G.plane && G.plane.geometry) || G.planeGeo, count = ground.attributes.position.count;
+            if (L.mesh && L.mesh.geometry.attributes.position.count !== count) drop(kind);
+            planeGeo = ground; TERRAIN_SEGS = Math.round(Math.sqrt(count)) - 1;
+            if (L.mesh) return L.mesh;
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+            geo.setAttribute('uv', new THREE.BufferAttribute(ground.attributes.uv.array, 2));
+            geo.setIndex(new THREE.BufferAttribute(ground.index.array, 1));
+            geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), TERRAIN_SIZE);
+            const opts = Object.assign({ transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true }, L.mat);
+            if (L.colors) { geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3)); opts.vertexColors = true; }
+            else {
+                const canvas = document.createElement('canvas');
+                canvas.width = 2048; canvas.height = 2048;
+                contourCtx = canvas.getContext('2d');
+                contourTex = new THREE.CanvasTexture(canvas);
+                contourTex.minFilter = THREE.LinearFilter;
+                opts.map = contourTex;
+            }
+            const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial(opts));
+            mesh.name = 'overlay_' + kind;
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.renderOrder = L.order;
+            scene.add(mesh);
+            L.mesh = mesh;
+            known();
+            return mesh;
+        }
 
         // --- STATE ---
         window.slopeOverlayActive = false;
@@ -71,6 +87,7 @@
 
         // --- UPDATE FUNCTIONS ---
         window.updateSlopeOverlay = function() {
+            make('slope');
             let pos = planeGeo.attributes.position.array;
             let sPos = slopeOverlayGeo.attributes.position.array;
             let cols = slopeOverlayGeo.attributes.color.array;
@@ -110,6 +127,7 @@
         };
 
         window.updateContourLines = function() {
+            make('contour');
             let ctx = contourCtx;
             ctx.clearRect(0, 0, 2048, 2048);
             let pos = planeGeo.attributes.position.array;
@@ -206,6 +224,7 @@
         };
 
         window.updateElevationHeatmap = function() {
+            make('heat');
             let pos = planeGeo.attributes.position.array;
             let ePos = elevHeatGeo.attributes.position.array;
             let cols = elevHeatGeo.attributes.color.array;
@@ -244,7 +263,7 @@
         // --- TOGGLE FUNCTIONS ---
         window.toggleSlopeOverlay = function() {
             window.slopeOverlayActive = !window.slopeOverlayActive;
-            slopeOverlayMesh.visible = window.slopeOverlayActive;
+            if (!window.slopeOverlayActive) drop('slope');
             ['btn-slope-overlay', 'gr-slope'].forEach(id => {
                 let btn = document.getElementById(id);
                 if(btn) { btn.style.borderColor = window.slopeOverlayActive ? '#4ade80' : '#475569'; btn.style.color = window.slopeOverlayActive ? '#4ade80' : '#94a3b8'; }
@@ -254,7 +273,7 @@
 
         window.toggleContourLines = function() {
             window.contourLinesActive = !window.contourLinesActive;
-            contourMesh.visible = window.contourLinesActive;
+            if (!window.contourLinesActive) drop('contour');
             ['btn-contour-lines', 'gr-contour'].forEach(id => {
                 let btn = document.getElementById(id);
                 if(btn) { btn.style.borderColor = window.contourLinesActive ? '#4ade80' : '#475569'; btn.style.color = window.contourLinesActive ? '#4ade80' : '#94a3b8'; }
@@ -264,7 +283,7 @@
 
         window.toggleElevationHeatmap = function() {
             window.elevationHeatmapActive = !window.elevationHeatmapActive;
-            elevHeatMesh.visible = window.elevationHeatmapActive;
+            if (!window.elevationHeatmapActive) drop('heat');
             ['btn-elevation-heatmap', 'gr-elev'].forEach(id => {
                 let btn = document.getElementById(id);
                 if(btn) { btn.style.borderColor = window.elevationHeatmapActive ? '#38bdf8' : '#475569'; btn.style.color = window.elevationHeatmapActive ? '#38bdf8' : '#94a3b8'; }

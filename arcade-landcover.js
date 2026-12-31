@@ -15,16 +15,16 @@
  */
 (function (root) {
     'use strict';
-    const NAMES = ['unknown', 'sea', 'sand', 'dune', 'grass', 'fairway', 'green', 'forest', 'farm', 'town', 'road', 'building', 'water'];
+    const NAMES = ['unknown', 'sea', 'sand', 'dune', 'grass', 'fairway', 'green', 'forest', 'farm', 'town', 'road', 'building', 'water', 'deep', 'hollow'];   // deep, hollow: only in a land made here (arcade-surround-land.js)
     const K = {}; NAMES.forEach(function (n, i) { K[n] = i; });
     const MAX_N = 1024;
     // the colour of a class: a key of the biome's palette, or a colour of its own (the town and its roads have no key there)
     const COLOR = {
         sea: 'oceanColor', sand: 'wasteColor', dune: 'linksColor', grass: 'roughColor', fairway: 'fairwayColor', green: 'greenColor',
-        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#7c9452', road: '#75726b', building: '#85706a', water: 'waterColor'
+        forest: ['fescueColor', 0.82], farm: ['linksColor', 1.08], town: '#7c9452', road: '#75726b', building: '#85706a', water: 'waterColor', deep: 'fescueColor', hollow: 'roughColor', bunker: 'bunkerColor'
     };
     // how much of the plate's painted grass a class gets (the shader's sGrass: 1 rough, 0.6 deep rough)
-    const GRASS = { dune: 0.6, grass: 1, fairway: 1, green: 1, forest: 0.6, farm: 0.4, town: 0.75 };
+    const GRASS = { dune: 0.6, grass: 1, fairway: 1, green: 1, forest: 0.6, farm: 0.4, town: 0.75, deep: 0.6, hollow: 0.5 };
     // the town's ground is gardens: lawns, flower beds and bare earth (the shader's garden flag, flag.b)
     const GARDEN = { town: 1 };
     // the trees of the belt: a share of the forest's, by class (none elsewhere)
@@ -43,6 +43,9 @@
         }
         return out;
     }
+    // a land made round a new course (arcade-surround-land.js, { made: true, n, step, extent, cells, relief }): shown the same way, but not
+    // saved (its recipe is), and not a plate from the map (real)
+    function real() { return !!cur && !cur.made; }
     // what is kept with the course: the grid and its sides only, checked (it is read back on every device that plays it)
     function clean(s) {
         if (!s || typeof s !== 'object') return null;
@@ -69,7 +72,7 @@
         return c.multiplyScalar(mul);
     }
     // the textures from the grid: colour (alpha: the map has something there) and kind (r: sea, g: grass, b: gardens)
-    function paint() {
+    function paint(skipGround) {
         const THREE = root.THREE, mat = root.surroundMat;
         if (!THREE || !mat || !mat.userData.landRect) return false;
         if (!cur || !cls) { mat.userData.landRect.value.w = 0; return true; }
@@ -77,9 +80,11 @@
         const pal = NAMES.map(function (nm, i) {
             if (!i) return [0, 0, 0, 0];
             const c = colorOf(nm);
+            if (cur.made && nm === 'sand') c.lerp(colorOf('bunker'), 0.55);     // a dry white beach against the straw
+            if (cur.made && nm === 'hollow') c.lerp(colorOf('dune'), 0.62);     // greener grass down between the dunes
             return [Math.round(Math.min(1, c.r) * 255), Math.round(Math.min(1, c.g) * 255), Math.round(Math.min(1, c.b) * 255), 255];
         });
-        const fl = NAMES.map(function (nm) { return [nm === 'sea' ? 255 : 0, Math.round((GRASS[nm] || 0) * 255), Math.round((GARDEN[nm] || 0) * 255), 255]; });
+        const fl = NAMES.map(function (nm) { return [nm === 'sea' ? 255 : 0, Math.round((cur.made && nm === 'dune' ? 0 : GRASS[nm] || 0) * 255), Math.round((GARDEN[nm] || 0) * 255), cur.made && nm === 'dune' ? 0 : 255]; });
         for (let k = 0; k < n * n; k++) {
             const v = cls[k] < NAMES.length ? cls[k] : 0, p = pal[v], f = fl[v];
             col[k * 4] = p[0]; col[k * 4 + 1] = p[1]; col[k * 4 + 2] = p[2]; col[k * 4 + 3] = p[3];
@@ -97,10 +102,10 @@
         colorTex = tex(colorTex, col); flagTex = tex(flagTex, flag);
         mat.userData.landTex.value = colorTex;
         mat.userData.landFlag.value = flagTex;
-        mat.userData.landRect.value.set(-cur.extent / 2, -cur.extent / 2, cur.extent, 1);
+        mat.userData.landRect.value.set(-cur.extent / 2, -cur.extent / 2, cur.extent, cur.made ? 2 : 1);
         // the ground beyond lies under the plate's water where the map has sea round it (as a sea side does: arcade.html applySurroundColors)
-        if (root.surroundPlane && hasSea()) root.surroundPlane.position.y = -0.6;
-        if (root.SurroundGround) root.SurroundGround.refresh();   // its sea and land follow the kinds
+        if (root.surroundPlane && hasSea() && !cur.made) root.surroundPlane.position.y = -0.6;
+        if (root.SurroundGround && !skipGround) root.SurroundGround.refresh();   // its sea and land follow the kinds
         return true;
     }
     function hasSea() { if (!cls) return false; for (let k = 0; k < cls.length; k += 7) if (cls[k] === K.sea) return true; return false; }
@@ -111,7 +116,7 @@
         const c = Math.floor((x + cur.extent / 2) / cur.step), r = Math.floor((z + cur.extent / 2) / cur.step);
         if (c < 0 || r < 0 || c >= cur.n || r >= cur.n) return null;
         const v = cls[r * cur.n + c];
-        return v ? NAMES[v] : null;
+        return v ? NAMES[v] || null : null;
     }
     // the share of the forest's trees the belt keeps at x, z: undefined where the map has nothing (the side's own setting applies there)
     function trees(x, z) { const nm = at(x, z); return nm == null ? undefined : (TREES[nm] || 0); }
@@ -119,9 +124,11 @@
     // set (from the converter's plate.surround, or as saved), or clear with null. apply: also set the four sides and their trees from it
     // (a new plate from the map; a saved plate keeps the sides it was saved with)
     function set(s, apply) {
-        cur = clean(s);
-        cls = cur ? decode(cur.cover, cur.n * cur.n) : null;
-        root._landCover = cur || undefined;   // saved with the course (arcade-save.js theme_data.landCover)
+        const made = !!(s && s.made);
+        if (s && !made) [root.surroundConfig].concat((root.courseHoles || []).map(function (h) { return h && h.surroundConfig; })).forEach(function (c) { if (c) delete c.land; });   // the map's land lies there now
+        cur = made ? s : clean(s);
+        cls = made ? s.cells : (cur ? decode(cur.cover, cur.n * cur.n) : null);
+        root._landCover = cur && !made ? cur : undefined;   // saved with the course (arcade-save.js theme_data.landCover)
         // the ground round the plate at its real heights, before the trees are set on it (arcade-surround-ground.js)
         if (root.SurroundGround) root.SurroundGround.set(cur && cur.relief ? cur.relief : null, cur ? cur.extent : 0);
         if (cur && apply) {
@@ -137,7 +144,7 @@
             }
             if (typeof root.applySurroundColors === 'function') root.applySurroundColors();
         }
-        if (!paint()) {
+        if (!paint(made)) {
             // the surroundings are not set up yet: paint when they are
             let tries = 0;
             const again = function () { if (paint() || ++tries > 40) return; setTimeout(again, 250); };
@@ -149,6 +156,7 @@
 
     root.LandCover = {
         set: set, get: function () { return cur; }, active: function () { return !!cur; }, at: at, trees: trees,
-        refresh: paint, clean: clean, hasSea: hasSea, NAMES: NAMES
+        real: real, made: function () { return !!cur && !!cur.made; },
+        refresh: function () { return paint(); }, clean: clean, hasSea: hasSea, NAMES: NAMES
     };
 })(typeof window !== 'undefined' ? window : globalThis);

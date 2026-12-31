@@ -163,6 +163,12 @@ jobs:
             command: node tests/smoke/blueprint-ground-smoke.js
           - name: types
             command: node tests/smoke/blueprint-types-smoke.js
+          - name: links land (the ground, coast and dune grass of its own)
+            command: node tests/smoke/surround-land-smoke.js
+          - name: the next plate of a course (ground, land and mountains of the plate before it)
+            command: node tests/smoke/collection-plates-smoke.js
+          - name: uneven
+            command: node tests/smoke/blueprint-uneven-smoke.js
           # four courses, one on each runner (KEEP_PART): three side by side on one runner a page load took over 120 s (PR #307)
           - name: keep-1
             command: KEEP_PART=1 node tests/smoke/builder-keep-smoke.js
@@ -176,6 +182,18 @@ jobs:
             command: node tests/smoke/surface-map-smoke.js
           - name: osm
             command: node tests/smoke/osm-import-smoke.js
+          - name: minimap (cards from above, one picture in flight)
+            command: node tests/smoke/map-smoke.js
+          - name: offline store (service worker)
+            command: node tests/smoke/offline-smoke.js
+          - name: minimap with the packed scripts the server sends
+            command: STATIC_PACK=1 node tests/smoke/map-smoke.js
+          - name: the drawn ground (a hilly course with bunkers)
+            command: node tests/smoke/ground-smoke.js
+          - name: a course of one's own on a phone (built, chosen in the hub, played in the full player)
+            command: node tests/smoke/phone-course-smoke.js
+          - name: light start (overlays, pictures on demand)
+            command: node tests/smoke/light-start-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
           # where the aim is on a hole that bends: a published course in both players

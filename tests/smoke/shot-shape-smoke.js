@@ -1253,7 +1253,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await o.ctx.close();
   }
 
-  // the start dialog on the phone (round-setup.js): the players, how to play, and only what the phone's own player has
+  // the start dialog on the phone (round-setup.js): the players, how to play, and what the player has that is chosen under Grafik
   {
     const o = await open('/arcade_mobile_hub.html', { width: 390, height: 844 });
     const page = o.page;
@@ -1263,7 +1263,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.click('#main-action-btn');
     const one = await page.evaluate(function () { const shown = function (id) { const e = document.getElementById(id); return !!e && e.offsetParent !== null; };
       return { note: shown('setup-pass'), wind: shown('setup-wind'), tee: shown('setup-tee-0'), hcp: shown('setup-hcp-0'), course: document.getElementById('setup-course-info').textContent, sum: document.getElementById('setup-summary').textContent }; });
-    check('one player to begin with (Spelare 1), no pass-the-phone note, and no wind, tee or handicap: the phone\'s own player has none', await names() === 'Spelare 1' && !one.note && !one.wind && !one.tee && !one.hcp && /Course.*2 hål, par 7/.test(one.course) && one.sum === '1 spelare, avslappnat', JSON.stringify(one));
+    check('one player to begin with (Spelare 1), no pass-the-phone note, and the wind, the tee and the handicap: the full player has them', await names() === 'Spelare 1' && !one.note && one.wind && one.tee && one.hcp && /Course.*2 hål, par 7/.test(one.course) && one.sum === '1 spelare, avslappnat, vindstilla', JSON.stringify(one));
     await page.click('#setup-count [data-v="3"]');
     await page.fill('#setup-name-1', 'Bo');
     await page.fill('#setup-name-0', '   ');
@@ -1274,7 +1274,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     // back to the courses and here again: nothing that was chosen is lost
     await page.click('#back-btn');
     await page.click('#main-action-btn');
-    check('back to the courses and here again: the players and the style are still there', await names() === 'Spelare 1,Bo' && await page.textContent('#setup-summary') === '2 spelare, snabbt', await names());
+    check('back to the courses and here again: the players and the style are still there', await names() === 'Spelare 1,Bo' && await page.textContent('#setup-summary') === '2 spelare, snabbt, vindstilla', await names());
     await page.evaluate(function () { setTimeout = function () {}; });
     await page.click('#main-action-btn');
     const saved = await page.evaluate(function () { const m = JSON.parse(localStorage.getItem('golf_os_mobile_match')); return { p: m.players.map(function (p) { return p.name + p.color; }).join(), code: m.courseCode, s: m.settings, last: RoundConfig.last().players.map(function (p) { return p.name; }).join() }; });
@@ -1345,6 +1345,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.click('.course-card:nth-child(3)', { timeout: 10000 });
     await page.click('#main-action-btn');
     check('player 1 starts with the name of the account, and a real course asks for the tee it has', await page.inputValue('#setup-name-0') === 'Kim Bana' && await page.evaluate(function () { return Array.from(document.querySelectorAll('#setup-tee-0 option')).map(function (e) { return e.value; }).join(); }) === 'yellow');
+    check('a real course has no simple graphics: its roads and houses are only in the full player', !(await page.isVisible('#setup-graphics')));
     await page.click('#setup-count [data-v="4"]');
     await page.fill('#setup-name-0', 'Anna');
     await page.fill('#setup-name-2', 'Bo "B"');

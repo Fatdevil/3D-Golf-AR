@@ -479,7 +479,7 @@
     // ---- the ready-made surroundings (surround-presets.js): the same cards as on the new-course page ----
     // Hidden on a plate made from the real map, whose surroundings are painted from it (arcade-landcover.js)
     function buildPresets() {
-        const box = B.dom.presets, SP = root.SurroundPresets, on = !!SP && !(root.LandCover && root.LandCover.active && root.LandCover.active());
+        const box = B.dom.presets, SP = root.SurroundPresets, on = !!SP && !(root.LandCover && root.LandCover.real && root.LandCover.real());
         B.dom.presetBox.style.display = on && !B.edge ? 'flex' : 'none';
         if (!on) return;
         const set = (root.surroundConfig || {}).set;
@@ -593,6 +593,7 @@
     }
     function groundAt(x, z) {
         const half = plateHalf();
+        if (root.outsideGround && root.outsideGround(x, z) !== null) return root.outsideGround(x, z);
         if (Math.abs(x) > half || Math.abs(z) > half || !root.localGetTerrainAt) return 0;
         const s = root.localGetTerrainAt(x, -z);
         return s && typeof s.z === 'number' ? s.z : 0;
@@ -672,8 +673,27 @@
     // The sides whose mountain was chosen, placed, moved or removed by hand since the page opened. A new course's own mountains come late (the
     // library can take 10 s, their models longer) and leave these sides alone, also when the change came before they were asked for
     const byHand = {};
-    function handsOn(sides) { sides.forEach(function (k) { if (k) byHand[k] = true; }); }
-    function rangeByHand(o) { if (o && isRange(o.type) && outsidePlate(o)) handsOn([sideOf(o)]); }
+    function handsOn(sides) {
+        sides.forEach(function (k) { if (k) byHand[k] = true; });
+        const c = (root.surroundConfig || {}).coming;
+        if (c && sides.some(function (k) { return c[k]; })) { const left = Object.assign({}, c); sides.forEach(function (k) { delete left[k]; }); keepComing(left); }
+    }
+    function rangeByHand(o) { if (o && isRange(o.type) && outsidePlate(o)) { handsOn([sideOf(o)]); markCustom(); } }
+    // The mountains are no longer the ready-made surrounding's: on the holes too (they are what is saved, and read back)
+    function onConfig(fn) { [root.surroundConfig].concat((root.courseHoles || []).map(function (h) { return h && h.surroundConfig; })).forEach(function (c) { if (c) fn(c); }); }
+    function markCustom() { onConfig(function (c) { c.set = 'custom'; }); }
+    // surroundConfig.coming: { N: type, ... }, the mountains of the ready-made surrounding that do not stand there yet. Saved with the
+    // course, so a page closed or reloaded before their models came asks for them again (resumeRanges) instead of losing them
+    function keepComing(sides) {
+        const left = {};
+        SIDES.forEach(function (k) { if (sides && sides[k]) left[k] = sides[k]; });
+        onConfig(function (c) { if (Object.keys(left).length) c.coming = Object.assign({}, left); else delete c.coming; });
+    }
+    // The sides whose mountain should be there but is neither standing nor on its way
+    function missingRanges() {
+        const c = (root.surroundConfig || {}).coming;
+        return c && !root._rangesComing ? SIDES.filter(function (k) { return c[k] && !rangesOn(k).length; }) : [];
+    }
     let pick = null;   // the ready-made surrounding on its way: { lost: the mountains it took the place of, hands: byHand before it }
     function cancelJobs() { jobs.set++; jobs.side++; pick = null; root._rangesComing = null; if (B) B.loading = null; }
     // root._rangesComing: the sides ({ N: type, ... }) a new course gets its mountains on, from when it is made until they stand there
@@ -724,11 +744,14 @@
         whenLoaded('set', types, function (ready) {
             const now = {}, was = viewSig();
             root._rangesComing = null;
+            keepComing(null);
             SIDES.filter(free).forEach(function (k) { if (sides && sides[k]) now[k] = sides[k]; });
             takeAway(old.filter(function (o) { return root.placedTrees.indexOf(o) >= 0 && free(sideOf(o)); }));
-            const placed = putRanges(now, ready);
+            const placed = putRanges(now, ready), left = stillOut(now, ready);
+            keepComing(left);
             settle(placed, was);
             if (done) done(placed);
+            if (Object.keys(left).length) tell(tr('bd_ranges_late', '⏳ Bergen laddar långsamt. De ställs ut när de har kommit.'));
             lateRanges(now, ready, 4);
         });
     }
@@ -741,18 +764,43 @@
     }
     // The mountains whose models took more than the minute (a slow connection): they come when they are here, on a side that still has none and
     // was not touched by hand meanwhile, for `tries` minutes more. Another surrounding, or the course being cleared, drops them (jobs)
-    function lateRanges(sides, ready, tries) {
+    function stillOut(sides, ready) {
         const left = {};
         SIDES.forEach(function (k) { if (sides[k] && reg(sides[k]) && !ready[sides[k]] && !byHand[k]) left[k] = sides[k]; });
+        return left;
+    }
+    function lateRanges(sides, ready, tries) {
+        const left = stillOut(sides, ready);
         const types = SIDES.map(function (k) { return left[k]; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; });
-        if (!types.length || tries <= 0) return;
+        if (!types.length) return;
+        if (tries <= 0) { tell(tr('bd_ranges_failed', '⚠️ Bergen gick inte att ladda. Välj omgivningen igen för att försöka på nytt.')); return; }
         whenLoaded('set', types, function (here) {
             const was = viewSig(), now = {};
+            root._rangesComing = null;
             SIDES.forEach(function (k) { if (left[k] && !byHand[k] && !rangesOn(k).length) now[k] = left[k]; });
             const placed = putRanges(now, here);
+            keepComing(stillOut(now, here));
             if (placed.length) settle(placed, was);
             lateRanges(now, here, tries - 1);
         });
+    }
+    // A course opened again whose mountains had not come when it was closed (surroundConfig.coming): they are asked for, on the sides that
+    // are still empty. The library comes first (its own mountains may be among them): up to 10 s
+    function resumeRanges(tries) {
+        const c = (root.surroundConfig || {}).coming;
+        if (!c) return;
+        const left = {};
+        SIDES.forEach(function (k) { if (c[k] && !byHand[k] && !rangesOn(k).length) left[k] = c[k]; });
+        if (!Object.keys(left).length) { keepComing(null); return; }
+        root._rangesComing = left;
+        if (root._cloudAssetsState === 'loading' && (tries || 0) < 50) { setTimeout(function () { if (root._rangesComing === left) resumeRanges((tries || 0) + 1); }, 200); return; }
+        lateRanges(left, {}, 4);
+    }
+    // A message where the builder is looking: the map of the holes, this map, or the scene
+    function tell(text) {
+        const M = root.HoleBlueprint;
+        if (M && M.note && M.note(text)) return;
+        if (B) say(text); else toast(text, '#f59e0b');
     }
     // A ready-made surrounding (surround-presets.js) on the course: the four sides, what grows there and the mountains, in place of the ones
     // before, as one undo step. Nothing changes until the models are here, so the step is never taken half-way. Figures of the builder's
@@ -770,7 +818,10 @@
             pick = null;
             if (B) B.loading = null;
             undoPoint();
-            root.setSurround(plan.sides, id);
+            root.setSurround(plan.sides, id, plan.land);
+            const out = {};
+            SIDES.forEach(function (k) { if (plan.ranges[k] && !ready[plan.ranges[k]]) out[k] = plan.ranges[k]; });
+            keepComing(out);   // (asked for again when the course is opened)
             if (root.SurroundVeg) root.SurroundVeg.setSides(plan.veg);
             root._surroundTouched = true;
             takeAway(rangesOn(null));
@@ -783,6 +834,22 @@
             tellMap('pick');
             if (done) done(!missing);
         });
+    }
+    // Another plate's ranges in place of the ones here (collection-build.js): as saved ({ type, x, z, s, r, ... }) or as they stood ({ scale })
+    function takeOverRanges(list) {
+        const was = viewSig(), old = root.placedTrees.length, types = {};
+        takeAway(rangesOn(null));
+        const from = root.placedTrees.length;
+        list.forEach(function (t) {
+            if (!reg(t.type)) return;
+            if (t.scale !== undefined) root.placedTrees.push(Object.assign({}, t));
+            else root.createTree(t.type, t.x, t.z, t.s, t.r, t.c, t.tc, t.yOffset || 0, t.brightness !== undefined ? t.brightness : 1.0, true, t.tilt, t.roll);
+            types[t.type] = 1;
+        });
+        Object.keys(types).forEach(rebuild);
+        const placed = root.placedTrees.slice(from);
+        if (placed.length || from !== old) settle(placed, was);
+        return placed.length;
     }
     // Never mind the ready-made surrounding whose mountains are still loading: what is there stays. The mountains a new course was waiting for
     // when it was tapped are asked for again
@@ -874,7 +941,7 @@
         const placed = [];
         // laid out in place of the ones already round the plate: every range for a range, else the figures of this kind (a second tap used
         // to put a new ring on top of the first)
-        if (isRange(type)) handsOn(SIDES);
+        if (isRange(type)) { handsOn(SIDES); markCustom(); }
         const before = takeAway(isRange(type) ? rangesOn(null) : root.placedTrees.filter(function (o) { return o && o.type === type && outsidePlate(o); }));
         if (isRange(type) && fp) {
             // ranges: one on each side (N, E, S, W), facing the plate, their foot just beyond the forest; a range is 1.5 km and more long,
@@ -898,7 +965,6 @@
         if (!fp) placed.forEach(function (o) { warnIfCovering(o); });   // laid out from a guess: check again once the real outline exists
         B.sel = null;
         persist();
-        if (isRange(type) && root.surroundConfig) root.surroundConfig.set = 'custom';
         say((before ? tr('bd_ring_replaced', '{n} figurer utlagda runt banan i stället för de {m} som stod där.').replace('{m}', before)
             : tr('bd_ring_done', '{n} figurer utlagda runt banan. Flytta dem som du vill.')).replace('{n}', placed.length));
         refresh();
@@ -1183,5 +1249,5 @@
     }
 
     root.openBackdropMap = open;
-    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, cancelPick: cancelPick, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
+    root.Backdrop = { applyPreset: applyPreset, presetCards: presetCards, presetName: presetName, view: view, viewSig: viewSig, setView: setView, cancelPick: cancelPick, resumeRanges: resumeRanges, takeOverRanges: takeOverRanges, missingRanges: missingRanges, setSideRange: setSideRange, cancelJobs: cancelJobs, rangesOn: rangesOn, obstacles: obstacles, startSide: startSide, viewOf: viewOf, sideInfo: sideInfo, surroundPicture: surroundPicture, surroundWithRanges: surroundWithRanges, warnIfCovering: warnIfCovering, footprint: footprintOf, outline: outlineOf, coversPlate: coversPlate, open: open, close: close, state: function () { return B; }, ring: ring, refresh: refresh, refreshFog: refreshFog };
 })(typeof window !== 'undefined' ? window : globalThis);

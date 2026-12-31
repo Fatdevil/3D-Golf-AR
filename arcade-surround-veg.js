@@ -23,7 +23,7 @@
     const VEG = ['AUTO', 'NONE', 'FOREST', 'PALMS', 'DESERT', 'CUSTOM'];
     const DEFAULT = { sides: { N: 'AUTO', E: 'AUTO', S: 'AUTO', W: 'AUTO' }, density: 1, depth: 250, custom: [], seed: 1, ob: 'NONE' };
     const PER_M2 = 1 / 550;              // candidate trees per m² at density 1 (a forest keeps all of them)
-    const KEEP = { FOREST: 1, SPARSE: 0.25, PALMS: 0.3, DESERT: 0.22, CUSTOM: 0.8 };
+    const KEEP = { FOREST: 1, SPARSE: 0.25, PALMS: 0.3, DESERT: 0.22, CUSTOM: 0.8, HEATH: 1 };
     const GAP = 20;                      // m of open ground between the plate edge and the belt
     const MAX_TREES = 6000;
     const MAX_TYPES = 4;                 // per vegetation: each type is a model to load and a picture to take
@@ -36,6 +36,7 @@
     let meshes = [];
     let impostors = {};                  // type -> card (texture, plane, material) of our own, when no prop pool has one
     let timer = null, tries = 0;
+    let lateTimer = null, lateWait = 0;  // the look after models that came too late for the belt (watchLate)
     let lastStatus = '';
     let spots = [], spotsVer = 0;        // where the belt's trees stand ([x, z, type]), for the backdrop map
 
@@ -147,6 +148,8 @@
             if (toonWorld()) { const f = toonForest(); if (f.length) return f; }
             return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
+        // the bushes of the dunes round a links course (arcade-surround-land.js): low and dark, like gorse
+        if (veg === 'HEATH') return [{ type: 'toon_bush_low', w: 2 }, { type: 'toon_bush', w: 3 }].filter(function (p) { return reg(p.type); });
         if (veg === 'PALMS') return pick(styled(types('TREES').filter(isPalm)), 3);
         if (veg === 'DESERT') {
             // cacti first (the library lists the bushes before them, and the first three were all bushes, the flowering one included)
@@ -263,12 +266,41 @@
         if (el) el.textContent = msg;
     }
 
+    const WAIT_TRIES = 6;                // 1.5 s each: how long the belt waits for all of its models before it grows from those it has
+    const LATE_WAITS = [3, 4, 6, 8, 12, 15, 20, 30, 45, 60, 60, 60, 60, 60];   // s between the looks after the ones that did not come
+    function modelReady(t) { const m = root.customModels && root.customModels[t]; return !!m && m !== 'LOADING'; }
+    // asks for the models not loaded yet (one that failed is asked for again); returns their types
+    function askModels(pools) {
+        const miss = {};
+        Object.keys(pools).forEach(function (v) { pools[v].forEach(function (p) { if (!modelReady(p.type)) miss[p.type] = true; }); });
+        return ask(Object.keys(miss));
+    }
+    function ask(list) {
+        list.forEach(function (t) { if (!(root.customModels && root.customModels[t]) && typeof root.loadAsset === 'function') root.loadAsset(t, function () {}); });
+        return list;
+    }
+    function watchLate(list) {
+        if (lateWait >= LATE_WAITS.length) return;
+        lateTimer = setTimeout(function () {
+            lateTimer = null;
+            if (timer) return;   // it is grown again already
+            if (list.some(modelReady)) { lateWait = 0; tries = WAIT_TRIES; build(); }
+            else watchLate(ask(list));
+        }, LATE_WAITS[lateWait++] * 1000);
+    }
+    // the ground the belt stands on: round a course with ground of its own out there (arcade-surround-ground.js) that ground, else the flat
+    // plane, which lies lower when a side is the sea (arcade.html applySurroundColors): the trees used to stay at 0 and hover over it
+    function groundY(x, z) {
+        if (root.SurroundGround && root.SurroundGround.active && root.SurroundGround.active()) return root.SurroundGround.heightAt(x, z) - 0.05;
+        return root.surroundPlane && root.surroundPlane.position ? root.surroundPlane.position.y : 0;
+    }
+
     // grows the belt from the settings; waits for the models it needs (they load on demand)
     function build() {
         timer = null;
         const scene = root.scene || (root.G && root.G.scene);
         if (!scene || !root.THREE || !root.surroundConfig) return;
-        clear();
+        if (lateTimer) { clearTimeout(lateTimer); lateTimer = null; }
         const sideVeg = {}, pools = {}, missing = [];
         SIDES.concat(['OB']).forEach(function (s) {
             const v = vegOf(s);
@@ -278,28 +310,40 @@
         // a plate from the map (arcade-landcover.js): the trees grow where the map has woods (and a few in the scrub, the gardens and the
         // grass), whatever the side; the side's own setting applies only where the map has nothing. The forest's trees are loaded for it.
         const LC = root.LandCover && typeof root.LandCover.active === 'function' && root.LandCover.active() ? root.LandCover : null;
-        if (LC && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
+        // a land made round a new course (arcade-surround-land.js): a side left on AUTO grows bushes in the dunes and no trees; a side the
+        // builder picked something for grows that, on its dry ground
+        const made = !!(LC && LC.made && LC.made()), SL = made ? root.SurroundLand : null;
+        if (made && SIDES.some(function (k) { return cfg.sides[k] === 'AUTO' || !cfg.sides[k]; })) pools.HEATH = poolFor('HEATH');
+        if (LC && !made && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
         // the map's share at x, z: { v, k } (the vegetation and its share of the forest's trees), null for none, undefined off the map
         const mapVeg = function (x, z) {
             if (!LC) return undefined;
+            if (made) {
+                const nm = LC.at(x, z);
+                if (nm === 'sea' || nm === 'water' || nm === 'sand') return null;
+                if (!SL || SL.kind() !== 'links' || (cfg.sides[sideAt(x, z)] || 'AUTO') !== 'AUTO') return undefined;
+                const k = SL.shrub(x, z);
+                return k > 0 ? { v: 'HEATH', k: k } : null;
+            }
             const t = LC.trees(x, z);
             return t === undefined ? undefined : (t > 0 ? { v: 'FOREST', k: t } : null);
         };
         // the back row (backRow): broad trees of the forest's style, loaded with the rest
-        const back = (LC || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; })) ? backRowType(pools.FOREST || []) : null;
+        const back = ((LC && !made) || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; })) ? backRowType(pools.FOREST || []) : null;
         if (back) pools.BACK = [{ type: back, w: 1 }];
         const under = back ? undergrowthType() : null;
         if (under) pools.UNDER = [{ type: under, w: 1 }];
-        // the models: ask for those not loaded; build again when they are
-        let waiting = 0;
-        Object.keys(pools).forEach(function (v) {
-            pools[v].forEach(function (p) {
-                const m = root.customModels && root.customModels[p.type];
-                if (!m || m === 'LOADING') { waiting++; if (!m && typeof root.loadAsset === 'function') root.loadAsset(p.type, function () {}); }
-            });
-        });
-        if (waiting && tries < 20) { tries++; timer = setTimeout(build, 1500); setStatus(tr('veg_status_loading', 'Laddar trädmodeller…')); return; }
+        // the models: ask for those not loaded. The belt that stands is kept until they are here; after WAIT_TRIES it grows from the models
+        // there are, and again when the others arrive (watchLate): a slow line used to leave the course without its forest for good, and one
+        // broken model held all the others back
+        const late = askModels(pools);
+        if (late.length && tries < WAIT_TRIES) { tries++; timer = setTimeout(build, 1500); setStatus(tr('veg_status_loading', 'Laddar trädmodeller…')); return; }
         tries = 0;
+        clear();
+        if (late.length) {
+            Object.keys(pools).forEach(function (v) { pools[v] = pools[v].filter(function (p) { return modelReady(p.type); }); });
+            watchLate(late);
+        } else lateWait = 0;
         const fg = readFigures();
         figures = fg.list; figureSig = fg.sig;
         spots = [];
@@ -310,27 +354,9 @@
         const per = {};   // type -> side -> [x, z, s, rnd]
         let n = 0;
         const seed = cfg.seed || 1;
-        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * CAND_K * Math.max(0, cfg.density) * autoScale));
-        for (let i = 0; i < candidates && n < MAX_TREES; i++) {
-            const x = (r() * 2 - 1) * outer, z = (r() * 2 - 1) * outer, keep = r(), which = r(), sc = r(), tint = r();
-            if (Math.abs(x) < half && Math.abs(z) < half) continue;
-            const side = sideAt(x, z), mv = mapVeg(x, z);
-            if (mv === null) continue;
-            const v = mv ? mv.v : sideVeg[side], kf = mv ? mv.k : 1;
-            if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
-            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = grove(seed, x, z, d, v);
-            // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
-            if (keep > (KEEP[v] || 0.5) * kf * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
-            if (inFigure(x, z)) continue;
-            const pool = pools[v];
-            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
-            const byType = per[t] || (per[t] = {});
-            // bigger in the middle of a grove (older trees), smaller at its fringe and out in a clearing
-            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g) * (1 + FAR_GROW * smooth(60, 240, d)), tint, 0]);
-            n++;
-        }
         // the edge band: the first rows seen from the course hide everything behind them, so that is where density shows. Extra trees in
-        // the first EDGE_BAND m (EDGE_K times the belt's candidates, thinning out over EDGE m), their own random stream
+        // the first EDGE_BAND m (EDGE_K times the belt's candidates, thinning out over EDGE m), their own random stream. Grown first:
+        // the cap on the trees (MAX_TREES) then thins the forest behind, not the rows that hide it (a deep or dense forest left them bare)
         const re = rng(((cfg.seed || 1) * 4093 + 29) >>> 0), bandOuter = half + EDGE_BAND;
         const bandCand = Math.round(4 * (bandOuter * bandOuter - half * half) * PER_M2 * EDGE_K * Math.max(0, cfg.density) * autoScale);
         for (let i = 0; i < bandCand && n < MAX_TREES; i++) {
@@ -347,13 +373,32 @@
             const pool = pools[v];
             const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
             const byType = per[t] || (per[t] = {});
-            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, 0]);
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g), tint, groundY(x, z)]);
+            n++;
+        }
+        const candidates = Math.min(MAX_TREES * 4, Math.round(area * PER_M2 * CAND_K * Math.max(0, cfg.density) * autoScale));
+        for (let i = 0; i < candidates && n < MAX_TREES; i++) {
+            const x = (r() * 2 - 1) * outer, z = (r() * 2 - 1) * outer, keep = r(), which = r(), sc = r(), tint = r();
+            if (Math.abs(x) < half && Math.abs(z) < half) continue;
+            const side = sideAt(x, z), mv = mapVeg(x, z);
+            if (mv === null) continue;
+            const v = mv ? mv.v : sideVeg[side], kf = mv ? mv.k : 1;
+            if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = v === 'HEATH' ? 1 : grove(seed, x, z, d, v);
+            // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
+            if (keep > (KEEP[v] || 0.5) * kf * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
+            if (inFigure(x, z)) continue;
+            const pool = pools[v];
+            const t = pool.length > 1 ? clumpPick(seed, pool, x, z, which) : pool[0].type;
+            const byType = per[t] || (per[t] = {});
+            // bigger in the middle of a grove (older trees), smaller at its fringe and out in a clearing
+            (byType[side] || (byType[side] = [])).push([x, z, (0.66 + sc * 0.66) * (0.82 + 0.3 * g) * (1 + FAR_GROW * smooth(60, 240, d)), tint, groundY(x, z)]);
             n++;
         }
         // the back row: two staggered rows of big broad trees along the belt's outer edge, where the forest's sides grow a forest. From the
         // course only their crowns show over the trees in front: a closed skyline instead of flat ground up to the haze (2026-12; a
         // painted wall there read as a stage flat)
-        if (back) {
+        if (back && pools.BACK.length && cfg.density > 0) {
             const rb = rng(((cfg.seed || 1) * 6151 + 41) >>> 0);
             for (let row = 0; row < BACK_ROWS.length; row++) {
                 const R = outer - BACK_ROWS[row];
@@ -365,16 +410,16 @@
                         if (mv === undefined ? sideVeg[side] !== 'FOREST' : !(mv && mv.k >= 0.5)) continue;
                         if (inFigure(x, z)) continue;
                         const byType = per[back] || (per[back] = {});
-                        (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, 0]);
+                        (byType[side] || (byType[side] = [])).push([x, z, BACK_SCALE[0] + sc * (BACK_SCALE[1] - BACK_SCALE[0]), tint, groundY(x, z)]);
                         n++;
                     }
                 }
             }
         }
         // the undergrowth (UNDER_ROWS), its own random stream: the trees stand where they did
-        if (under) {
+        if (under && pools.UNDER.length && cfg.density > 0) {
             const ru = rng(((cfg.seed || 1) * 3571 + 17) >>> 0), step = UNDER_STEP / Math.max(0.35, autoScale) / Math.max(0.5, Math.min(1.5, cfg.density || 0));
-            for (let row = 0; row < UNDER_ROWS.length && cfg.density > 0; row++) {
+            for (let row = 0; row < UNDER_ROWS.length; row++) {
                 const R = half + UNDER_ROWS[row];
                 for (let a = -R + ru() * step; a < R; a += step * (0.6 + ru() * 0.8)) {
                     for (let e = 0; e < 4; e++) {
@@ -384,7 +429,7 @@
                         if (mv === undefined ? sideVeg[side] !== 'FOREST' : !(mv && mv.k >= 0.5)) continue;
                         if (inFigure(x, z)) continue;
                         const byType = per[under] || (per[under] = {});
-                        (byType[side] || (byType[side] = [])).push([x, z, UNDER_SCALE[0] + sc * (UNDER_SCALE[1] - UNDER_SCALE[0]), tint, 0]);
+                        (byType[side] || (byType[side] = [])).push([x, z, UNDER_SCALE[0] + sc * (UNDER_SCALE[1] - UNDER_SCALE[0]), tint, groundY(x, z)]);
                     }
                 }
             }
@@ -505,6 +550,7 @@
         spotsVer++;
         const names = { FOREST: tr('veg_forest', 'Skog'), SPARSE: tr('veg_forest', 'Skog'), PALMS: tr('veg_palms', 'Palmer'), DESERT: tr('veg_desert', 'Öken'), CUSTOM: tr('veg_custom', 'Egen') };
         if (missing.length) setStatus(tr('veg_status_missing', 'Inget i biblioteket för') + ': ' + missing.map(function (v) { return names[v] || v; }).join(', ') + ' · ' + drawn + ' ' + tr('veg_status_trees', 'träd'));
+        else if (late.length && !drawn) setStatus(tr('veg_status_loading', 'Laddar trädmodeller…'));
         else setStatus(drawn + ' ' + tr('veg_status_trees', 'träd'));
     }
 
@@ -632,8 +678,11 @@
         setAutoScale: function (f) { f = Math.max(0.3, Math.min(1, +f || 1)); if (f === autoScale) return; autoScale = f; schedule(); },
         autoScale: function () { return autoScale; },
         // what the blueprint plants along a hole (hole-generator.js plantTrees): the forest the plate grows around it, in the desert
-        // its cacti and palms, on the moon its crags
-        holeTreePool: function () { return poolFor(desertBiome() ? 'DESERT' : 'FOREST'); },
+        // its cacti and palms, on the moon its crags; in the dunes of a links land bushes (a links has no trees)
+        holeTreePool: function () {
+            const SL = root.SurroundLand, heath = SL && SL.kind() === 'links' && !moonBiome() && !desertBiome() ? poolFor('HEATH') : [];
+            return heath.length ? heath : poolFor(desertBiome() ? 'DESERT' : 'FOREST');
+        },
         restore: restore, schedule: schedule, build: build, clear: clear
     };
     root.SurroundVeg = api;
