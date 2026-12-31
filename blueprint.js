@@ -22,6 +22,7 @@
     const AHEAD_RINGS = [35, 55, 80, 110];   // m from a candidate green where the next hole's tee is tried (look-ahead)
     const NO_NEXT_ROOM = 400;                // score penalty for a spot that leaves the next hole no room near this green   // m from the previous green where a new hole's tee is looked for first
     let S = null;   // open map state
+    let tokens = 0;   // every map that opens numbers its searches from a place of its own: one still running from the map before (closed, opened again) took itself for the new one's
     let building = null;   // the plan being built (keepOf) while runJobs works through it: the map stays closed until then
 
     function tr(key, fb) { return (root.t && root.t(key) !== key) ? root.t(key) : fb; }
@@ -2253,7 +2254,7 @@
             // trees along the holes: none, a sparse row or a dense one (hole-generator.js holeTrees); the last choice is kept
             trees: TREE_KINDS.indexOf(root._bpTrees) >= 0 ? root._bpTrees : 'SPARSE', treeCache: {},
             undo: [], redo: [], base: null,   // see trackPlan
-            drag: null, busy: false, snapToken: 0, findToken: 0, raf: 0, note: null, noteBad: false, handles: null
+            drag: null, busy: false, snapToken: tokens += 1e6, findToken: tokens, raf: 0, note: null, noteBad: false, handles: null
         };
         S.baseEnv = makeEnv();
         S.terrain = renderTerrain(half);
