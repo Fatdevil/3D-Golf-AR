@@ -9,7 +9,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : '❌ FAIL  ') + 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 (async function () {
-  const port = 21000 + Math.floor(Math.random() * 20000), base = 'http://127.0.0.1:' + port;
+  const port = 20000 + Math.floor(Math.random() * 12000), base = 'http://127.0.0.1:' + port;
   const env = Object.assign({}, process.env, { PORT: String(port) });
   delete env.DATABASE_URL;
   const server = spawn(process.execPath, ['server.js'], { cwd: root, env: env, stdio: 'ignore' });
@@ -18,6 +18,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     for (let i = 0; i < 60 && !up; i++) { try { up = (await fetch(base + '/api/health')).ok; } catch (e) { /* not yet */ } if (!up) await wait(250); }
     check('the server started (no database)', up);
     if (!up) return;
+    // a second one on the same port stops and says why, instead of running without answering
+    const second = spawn(process.execPath, ['server.js'], { cwd: root, env: env, stdio: ['ignore', 'ignore', 'pipe'] }); let said = '';
+    second.stderr.on('data', d => { said += d; });
+    const code = await Promise.race([new Promise(r => second.on('close', r)), wait(15000).then(() => 'still running')]); second.kill();
+    check('a port that is taken: the server stops and says so', code === 1 && said.includes(String(port)), code + ' ' + said.slice(0, 200));
     const status = async p => (await fetch(base + p, { redirect: 'manual' })).status;
     // the game's own files are still served
     for (const p of ['/arcade.html', '/hub.html', '/physics.js', '/arcade-bag.js', '/combine-core.js', '/hitbox-fit.js', '/tree-stems.js',

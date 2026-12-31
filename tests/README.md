@@ -53,3 +53,5 @@ The smoke test needs a Chromium. It uses `CHROMIUM_PATH`, else `/opt/pw-browsers
 - Nothing runs on the push to `main` after a merge (the pull request was tested), nor when only `.md` files or `docs/` change.
 
 A job that fails shows which test it was in its log. The browser tests can also be run locally (see the table above) before pushing.
+
+A test that starts `server.js` takes a random port between 20000 and 32000: from 32768 up the system hands them out itself, and one of those was taken when a run started (PR #353).

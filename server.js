@@ -2722,7 +2722,9 @@ app.use((err, req, res, next) => {
 });
 
 // --- START SERVER ---
-app.listen(port, () => {
+app.listen(port, (err) => {
+    // (express hands a port that is taken to this function: without the check the server said it ran, and answered nobody)
+    if (err) { console.error(`❌ Could not listen on port ${port}: ${err.message}`); process.exit(1); }
     console.log(`🚀 Golf Backend running on port ${port}`);
     if (process.env.STATIC_PACK === '0' || process.env.npm_lifecycle_event === 'dev') return;
     const t0 = Date.now();
