@@ -164,7 +164,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     for (let k = -295; k <= 295; k += 5) [[k, -300], [k, 300], [-300, k], [300, k]].forEach(function (p) {
       const h = groundAt(p[0] * 0.999, p[1] * 0.999) || 0;
       edgeMax = Math.max(edgeMax, Math.abs(h));
-      if (sg) seamMax = Math.max(seamMax, Math.abs(window.getTerrainHeight(p[0] * 1.003, p[1] * 1.003) - h));
+      // the step at the edge itself, 3 cm in to 3 cm out on the same line (a metre apart, a burn's steep bank was taken for a step)
+      const at = function (d) { return window.getTerrainHeight(p[0] + (Math.abs(p[0]) === 300 ? Math.sign(p[0]) * d : 0), p[1] + (Math.abs(p[1]) === 300 ? Math.sign(p[1]) * d : 0)); };
+      if (sg) seamMax = Math.max(seamMax, Math.abs(at(0.03) - at(-0.03)));
     });
     return {
       error: window._osmImportError || null, summary: s, holes: holes, wet: wet, edgeMax: edgeMax, seamMax: seamMax, sg: !!sg,
@@ -221,7 +223,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     const worst = Math.max.apply(null, errs);
     check('the real ground: ' + probes.length + ' points away from the shapes are at the file\'s height (within 0.15 m)', probes.length >= 5 && worst < 0.15, 'worst ' + worst.toFixed(2) + ' m');
     if (COURSE === 'valderrama') check('the ground has its hills (' + plate.relief.min + ' to ' + plate.relief.max + ' m)', plate.relief.max - plate.relief.min > 10);
-    if (plate.relief.edge === 'free') check('the plate\'s edge is free and the ground round it meets it', got.sg && got.seamMax < 0.6, 'ground round it ' + got.sg + ', seam ' + got.seamMax.toFixed(2) + ' m');
+    if (plate.relief.edge === 'free') check('the plate\'s edge is free and the ground round it meets it', got.sg && got.seamMax < 0.25, 'ground round it ' + got.sg + ', seam ' + got.seamMax.toFixed(2) + ' m');
     else check('the plate\'s edge stays at 0', got.edgeMax < 0.05, got.edgeMax.toFixed(3) + ' m');
     got.ponds.forEach(function (p, i) {
       check('pond ' + (i + 1) + ': its water is 0.3 m under its shore\'s lowest point, the bed under the water', p.water > -90 && Math.abs(p.water - (pondPts[i].shore - 0.3)) < 0.02 && p.ground < p.water, JSON.stringify(p) + ' shore ' + pondPts[i].shore.toFixed(2));
