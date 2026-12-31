@@ -825,7 +825,7 @@
   "waterShaderUniforms:object",
   "waterTableLevel:number",
   "waterTex:object",
-  "withFullProps:function",
+  "withMapProps:function",
   "wouldCauseCrossing:function"
  ],
  "lexical": {

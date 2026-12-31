@@ -503,7 +503,15 @@
                     bool links = vMeadow.x > 2.5;
                     inkW *= links ? 0.35 : 0.30;
                     tip = mix(tip, vGround, links ? 0.14 : 0.34);
-                    if (links) tip = mix(tip, fesStraw, vFesDry * 0.36 * smoothstep(0.2, 0.86, vT));
+                    if (links) {
+                        tip = mix(tip, fesStraw, vFesDry * 0.36 * smoothstep(0.2, 0.86, vT));
+                        // the blades stand out from the straw ground they grow on (they had its very tone, and the fescue read as a
+                        // colour without grass): shade in the tussock's foot, pale gold blades, a thin line; less of it where the
+                        // tufts are about to end, or they end in a bright band
+                        float read = 1.0 - 0.6 * smoothstep(uMaxDist * 0.25, uMaxDist * 0.75, vDist);
+                        tip *= mix(vec3(1.0), mix(vec3(0.68, 0.64, 0.52), mix(vec3(1.1), vec3(1.4, 1.33, 1.15), vMeadow.y), smoothstep(0.06, 0.5, vT)), read);
+                        inkW = max(inkW, a.b * 0.45 * smoothstep(0.15, 0.4, vT) * (1.0 - smoothstep(uMaxDist * 0.25, uMaxDist * 0.6, vDist)));
+                    }
                     else tip *= mix(vec3(0.72, 0.79, 0.86), vec3(1.04, 1.06, 1.02), smoothstep(0.12, 0.86, vT));
                 }
                 tip = mix(tip, vCol * vec3(0.62, 0.66, 0.55), inkW);
@@ -525,7 +533,7 @@
                 float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft);
                 // (the wild grass on waste too: its foot was a pale cut-off patch wherever the sand under it had another tone)
                 if (vMeadow.x > 1.5 || vMeadow.w > 0.5) {
-                    coverage = smoothstep(0.0, 0.48, vT);
+                    coverage = smoothstep(0.0, vMeadow.x > 2.5 ? 0.3 : 0.48, vT);
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }
@@ -557,6 +565,15 @@
         HIGH: { radius: 50, density: 3.5 },
         ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
+    // A phone draws 70 % of the reach, but on a plate that is mostly fescue twice that (at most 50 m): the camera behind the ball looks
+    // over the first 22 m, so a links course had no blade of grass in the picture, only its colour. The narrow picture holds few of the
+    // tufts: 22 to 45 m is about 6 % more triangles
+    const FESCUE_PLATE = 0.25, FESCUE_REACH = 2, FESCUE_REACH_MAX = 50;
+    function cardReach(radius, phone, fescue) {
+        if (!phone) return radius;
+        const r = radius * 0.7;
+        return fescue >= FESCUE_PLATE ? Math.max(r, Math.min(FESCUE_REACH_MAX, r * FESCUE_REACH)) : r;
+    }
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough, links fescue): amount 0-600 % of the quality's density (0 = none on that class),
     // height 25-300 % of the class heights (the menu stops at 200 % for deep rough and fescue, where more hides the view from the shot
@@ -1169,7 +1186,7 @@
         _cardPreset() {
             const p = CARDS[this.cardLevel()];
             if (!p) return null;
-            return { radius: p.radius * (_isMobile ? 0.7 : 1), density: p.density * this.cardAmountScale() };
+            return { radius: cardReach(p.radius, _isMobile, this._fescueShare), density: p.density * this.cardAmountScale() };
         }
         // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
         cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount, this.cardTune.links.amount)); }
@@ -1414,6 +1431,15 @@
             mesh.renderOrder = 121;
             this.scene.add(mesh);
             return { mesh: mesh, count: count };
+        }
+
+        // the grass in the scene now: the tufts, the ring of grass round the ball and the flowers (the minimap leaves them out)
+        grassMeshes() {
+            const out = [];
+            for (const c of this.cards.values()) if (c.mesh) out.push(c.mesh);
+            for (const c of this.flowers.values()) if (c.mesh) out.push(c.mesh);
+            if (this._collar) out.push(this._collar);
+            return out;
         }
 
         // the chunks within reach of the camera exist (at most two new ones per frame, so moving never stalls a frame); the rest are dropped
@@ -1738,6 +1764,9 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
+            let fescue = 0;
+            for (let i = 0; i < cls.length; i++) if (cls[i] === 5) fescue++;
+            this._fescueShare = fescue / cls.length;   // how far out a phone draws the tufts (cardReach)
             this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }

@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="round-setup.css?v=1">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="i18n.js?v=120"></script>
+    <script src="i18n.js?v=124"></script>
     <script src="arcade-round-config.js?v=4"></script>
     <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same as in arcade.html -->
     <script src="course-list.js?v=1"></script>   <!-- the filter, the lengths and the search, as in courses.html -->
@@ -190,6 +190,8 @@
         #setup-form { --rs-accent: var(--primary); --rs-line: rgba(255, 255, 255, 0.1); margin: -8px -20px 0; }
         #setup-form section, #setup-form details { padding-left: 20px; padding-right: 20px; }
         #setup-form section:first-child { padding-top: 0; }
+        #setup-graphics { --rs-accent: var(--primary); --rs-line: rgba(255, 255, 255, 0.1); margin: -20px -20px 0; }
+        #setup-graphics section { padding-left: 20px; padding-right: 20px; border-top: 1px solid var(--rs-line); }
 
         /* --- BOTTOM BAR --- */
         .bottom-bar {
@@ -318,6 +320,17 @@
                 <p class="subtitle" id="setup-course-info"></p>
             </div>
             <div id="setup-form"></div>
+            <!-- which player the round opens: arcade.html (everything) or the phone's own simple one (setPlayer) -->
+            <div class="rs-form" id="setup-graphics">
+                <section>
+                    <h3 id="gfx-title" data-i18n="mh_gfx">Grafik</h3>
+                    <div class="rs-seg" id="gfx-choice" role="group" aria-labelledby="gfx-title">
+                        <button type="button" data-gfx="full" data-i18n="mh_gfx_full">Full</button>
+                        <button type="button" data-gfx="simple" data-i18n="mh_gfx_simple">Enkel</button>
+                    </div>
+                    <p class="rs-hint" id="gfx-text" aria-live="polite"></p>
+                </section>
+            </div>
         </div>
 
     </div>
@@ -525,10 +538,30 @@
 
 
         // The start dialog's form (round-setup.js): the players, how to play and the wind. The first time it starts from the last round on this
-        // phone. A real course (OpenStreetMap) is played by arcade.html, which has everything; the phone's own player has less, and then the form
-        // only shows what that player does.
+        // phone. Every course is played by arcade.html, which has everything: the trees, the surroundings and the same rules as on a computer.
+        // The phone's own player (arcade_mobile.html) draws the ground, the water and the ball: for a phone that is too slow for the rest, chosen
+        // under Grafik and remembered on the phone. The form then only shows what that player does. A real course (OpenStreetMap) has no such
+        // choice: its roads and houses are only in arcade.html.
         const PLAYER_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'];
-        let setupView = null;
+        const PLAYER_KEY = 'golfos_phone_player';
+        let setupView = null, simplePlayer = false;
+        try { simplePlayer = localStorage.getItem(PLAYER_KEY) === 'simple'; } catch (e) { /* storage blocked: the full one */ }
+        function playsFull(c) { return !simplePlayer || !!(c && c.real); }
+        function drawPlayer(c) {
+            document.getElementById('setup-graphics').hidden = !!(c && c.real);
+            document.querySelectorAll('#gfx-choice button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.gfx === 'simple') === simplePlayer)));
+            document.getElementById('gfx-text').textContent = t(simplePlayer ? 'mh_gfx_simple_text' : 'mh_gfx_full_text');
+        }
+        document.getElementById('gfx-choice').addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            simplePlayer = b.dataset.gfx === 'simple';
+            try { localStorage.setItem(PLAYER_KEY, simplePlayer ? 'simple' : 'full'); } catch (err) { /* for this round only */ }
+            const c = chosenCourse();
+            setupView.configure({ full: playsFull(c) });
+            drawPlayer(c);
+            updateBottomBar();
+        });
         function chosenCourse() {
             const col = matchState.collectionId && collectionList.find(x => x.id === matchState.collectionId);
             if (matchState.collectionId && !col) return null;   // not its first plate, which can be in the list as a course of its own
@@ -537,7 +570,7 @@
             return c ? { name: c.name, holes: c.hole_count, par: c.total_par, real: c.real_course === true, tees: c.tees, lengths: c.tee_lengths } : null;
         }
         function openSetup() {
-            const c = chosenCourse(), full = !!(c && c.real), tees = c && c.tees && c.tees.length ? c.tees : RoundSetup.TEE_ORDER, teeNote = c ? CourseList.teesText(c.lengths) : '';
+            const c = chosenCourse(), full = playsFull(c), tees = c && c.tees && c.tees.length ? c.tees : RoundSetup.TEE_ORDER, teeNote = c ? CourseList.teesText(c.lengths) : '';
             if (!setupView) {
                 setupView = RoundSetup.create(document.getElementById('setup-form'), {
                     full: full, tees: tees, teeNote: teeNote, passNote: true,
@@ -547,21 +580,25 @@
                 const last = RoundConfig.last();
                 if (last) setupView.fill(last);
             } else setupView.configure({ full: full, tees: tees, teeNote: teeNote });
+            drawPlayer(c);
             document.getElementById('setup-course-info').textContent = c ? [c.name, holesText(c.holes), c.par ? 'par ' + c.par : ''].filter(Boolean).join(', ') : '';
             document.querySelector('.view-container').scrollTop = 0;
             updateBottomBar();
         }
-        window.addEventListener('golf_lang_changed', updateBottomBar);
+        window.addEventListener('golf_lang_changed', () => { if (setupView) drawPlayer(chosenCourse()); updateBottomBar(); });
         window.addEventListener('pageshow', e => { if (e.persisted) updateBottomBar(); });   // back from the round: the start button works again
 
         // Launch
         function launchGame() {
-            // what was chosen: for the round (arcade_mobile.html, which passes it on to arcade.html for a real course) and for the next one
-            const cfg = setupView.read();
+            // what was chosen: for the round and for the next one. arcade.html gets it through RoundConfig.handOver and starts without its own
+            // dialog (setup=phone); the phone's own player reads golf_os_mobile_match
+            const cfg = setupView.read(), full = playsFull(chosenCourse()), code = encodeURIComponent(matchState.courseCode);
+            const plates = matchState.collectionId ? '&collection=' + encodeURIComponent(matchState.collectionId) + '&plate=0' : '';
             matchState.settings = RoundConfig.toMatchSettings(cfg);
             matchState.players = cfg.players.map((p, i) => ({ name: p.name, tee: p.tee, hcp: p.hcp, color: PLAYER_COLORS[i] }));
             localStorage.setItem('golf_os_mobile_match', JSON.stringify(matchState));
             RoundConfig.remember(setupView.toRemember());
+            const handed = full && RoundConfig.handOver(sessionStorage, setupView.toRemember(), matchState.courseCode);   // the account's own name and handicap are the account's there too
             
             // Visual feedback
             const btn = document.getElementById('main-action-btn');
@@ -569,7 +606,9 @@
             btn.textContent = t('mh_starting');
             
             setTimeout(() => {
-                window.location.href = `arcade_mobile.html?course=${encodeURIComponent(matchState.courseCode)}` + (matchState.collectionId ? `&collection=${encodeURIComponent(matchState.collectionId)}&plate=0` : '');
+                window.location.href = full
+                    ? 'arcade.html?v=' + Date.now() + '&course=' + code + plates + '&autorun=setup' + (handed ? '&setup=phone' : '')
+                    : 'arcade_mobile.html?course=' + code + plates;
             }, 800);
         }
     </script>

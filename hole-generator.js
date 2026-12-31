@@ -59,7 +59,9 @@
     const SHAPE = {
         green:   { cut: 3 },
         tee:     { cut: 2.5, lift: 0.5 },   // lift: the tee builder raises the plateau (default 0.5 m)
-        fairway: { max: 0.30, soft: 0.18, softShare: 0.25, cap: 10 },
+        // dunes and badlands are short steep bumps: the cap takes them down along the whole fairway, so many of them are no reason to refuse
+        fairway: { max: 0.40, soft: 0.18, softShare: 0.40, cap: 10 },
+        bunker:  { max: 0.40, range: 6 },   // dug into the slope as it is, as in the face of a dune
         blendPerMeter: 4, minBlend: 8, maxBlend: 15, teeMinBlend: 4, teeMaxBlend: 15
     };
     const FAIRWAY_START = 80;     // the tee layout spans ~56-80 m forward of the back tee
@@ -644,6 +646,7 @@
                 work.fairway = SHAPE.fairway.cap;
                 return;
             }
+            if (shape && name === 'bunker' && !checkArea(poly, step, h, SHAPE.bunker)) return;
             if (cut !== null) {
                 if (shaped.indexOf(name) < 0) shaped.push(name);
                 work[name] = Math.max(work[name] || 0, cut);

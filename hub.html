@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Golf OS">
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
+<script src="api-base.js"></script>
 <title>Golf OS - Hub</title>
 <script>
     if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
@@ -227,7 +228,7 @@ function bootRange(rObj) {
 
 async function loadUGC() {
     try {
-        let res = await fetch('https://3d-golf-ar-production.up.railway.app/api/courses');
+        let res = await fetch(window.GOLF_API + '/api/courses');
         let courses = await res.json();
         
         let likedLocal = JSON.parse(localStorage.getItem('golf_os_likes') || "[]");
@@ -275,7 +276,7 @@ async function likeCourse(event, code) {
     if(likesDiv) likesDiv.innerText = parseInt(likesDiv.innerText) + 1;
     
     try {
-        await fetch('https://3d-golf-ar-production.up.railway.app/api/courses/'+code+'/like', {method: 'POST'});
+        await fetch(window.GOLF_API + '/api/courses/'+code+'/like', {method: 'POST'});
     } catch(e) { console.error("Like failed", e); }
 }
 

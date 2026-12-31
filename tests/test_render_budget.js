@@ -50,7 +50,7 @@ console.log('\n2. Minikartan som egen bild');
     check('inramningen ändrad utan flykt: direkt', due('H', 'S2', c, false, 16));
     check('inget ändrat: en gång per sekund, i luften var 50:e ms', !due('H', 'S', c, false, 900) && due('H', 'S', c, false, 1001) && due('H', 'S', c, true, 51));
   }
-  check('scenen ritas bara in i bilden (render target), rutan får en kopia varje bild', (pass.match(/renderer\.render\(scene, minimapCamera\)/g) || []).length === 2 && /renderer\.setRenderTarget\(mmc\.rt\);[\s\S]*renderer\.setRenderTarget\(null\);[\s\S]*renderer\.render\(mmc\.quadScene, mmc\.quadCam\);/.test(pass));
+  check('scenen ritas bara in i bilden (render target), rutan får en kopia varje bild', (pass.match(/renderer\.render\(scene, cam\)/g) || []).length === 2 && /mmWorld\(minimapCamera\);/.test(pass) && /renderer\.setRenderTarget\(mmc\.rt\);[\s\S]*renderer\.setRenderTarget\(null\);[\s\S]*renderer\.render\(mmc\.quadScene, mmc\.quadCam\);/.test(pass));
   // (2026-12: a shader of its own for the rounded corners; a ShaderMaterial has no tone mapping or colour conversion of its own)
   check('kopian: utan djup och utan tonmappning (bilden har redan sina färger), med rundade hörn', /new THREE\.ShaderMaterial\(\{[\s\S]{0,900}depthTest: false, depthWrite: false, transparent: true/.test(pass) && /uniform sampler2D map; uniform vec2 uSize; uniform float uR;/.test(pass) && !/toneMapped: true/.test(pass));
 }

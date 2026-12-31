@@ -72,7 +72,7 @@ check('a shared wind front drives links bend and sheen only with wind', vert.inc
   vert.includes('0.82 * swell') && vert.includes('mix(vGust, swell'));
 // the deep rough and the fescue hide a sunken ball (the lie marker shows it): no thinning across the sight line to it any more
 check('tall grass is not thinned across the sight line to the ball', !vert.includes('vMeadow.yzw') && !frag.includes('length(vMeadow.yzw)') &&
-  !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, 0.48, vT);'));
+  !s.includes('uBallCenter') && frag.includes('coverage = smoothstep(0.0, vMeadow.x > 2.5 ? 0.3 : 0.48, vT);'));
 
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nall passed');
