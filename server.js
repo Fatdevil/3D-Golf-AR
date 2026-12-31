@@ -50,6 +50,8 @@ app.use((req, res, next) => {
     (jsonLimited[lim] || (jsonLimited[lim] = express.json({ limit: lim })))(req, res, next);
 });
 
+const landStore = require('./world-server/land-store');
+
 // --- DATABAS ANSLUTNING ---
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -383,6 +385,12 @@ async function initDB() {
                 );
             `);
         } catch(e) { console.log('Shot bank migration note:', e.message); }
+
+        // the real land fetched for the world map (world-server/land-store.js)
+        try {
+            await pool.query(landStore.TABLE);
+            await pool.query('CREATE INDEX IF NOT EXISTS world_lands_place ON world_lands (south, west)');
+        } catch(e) { console.log('World lands migration note:', e.message); }
 
         console.log("✅ Database schema ready (v3 — HCP system)");
     } catch(err) {
@@ -2664,7 +2672,7 @@ app.get('/api/poly/glb/:id', async (req, res) => {
 });
 
 // --- THE WORLD MAP (world_map.html): its tiles, the search for a place and the ground in an area ---
-require('./world-server').mount(app);
+require('./world-server').mount(app, { store: process.env.DATABASE_URL ? landStore.inDatabase(pool) : null });   // (the land it fetches is kept in world_lands)
 
 // --- SERVING STATIC FILES (För Railway Deploy) ---
 // Disable cache for HTML files during development
