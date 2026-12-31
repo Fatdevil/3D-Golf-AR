@@ -260,6 +260,7 @@
     <script src="heightmap-codec.js?v=3"></script>
     <script src="surface-map.js?v=4"></script>
     <script src="map-attribution.js?v=2"></script>
+    <script src="arcade-aim.js?v=2"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
@@ -653,9 +654,12 @@
             flag.position.y += 1;
             scene.add(flag);
             
-            // The camera sits behind the ball, looking at the hole: an untouched camera aims at the hole
+            // The camera sits behind the ball, looking along the hole: an untouched camera aims at its bend while that is still ahead, else at
+            // the flag (arcade-aim.js). aimTarget is the bend, for the swing engine's club; without one it measures to the flag
             function resetCameraBehindBall() {
-                const dir = new THREE.Vector3().subVectors(holePos, ball.position);
+                const bend = window.AimMath.nextAimOnHole(ball.position, holes[window.playingHoleIndex]);
+                window.aimTarget = bend ? new THREE.Vector3(bend.x, window.getTerrainHeight(bend.x, bend.z), bend.z) : null;
+                const dir = new THREE.Vector3().subVectors(window.aimTarget || holePos, ball.position);
                 dir.y = 0;
                 if (dir.lengthSq() < 0.0001) dir.set(0, 0, -1);
                 dir.normalize();
@@ -1171,7 +1175,7 @@
                 
                 // The shot goes along the camera's view direction. OrbitControls' azimuth is where the camera sits around the ball
                 // (0 = behind it, looking along -Z); the physics azimuth is the bearing of the flight (0 = -Z, positive = right), so it is the negative.
-                // The camera starts out behind the ball, looking at the hole, so an untouched camera aims at the hole.
+                // The camera starts out behind the ball, looking along the hole, so an untouched camera aims at its bend or at the flag.
                 let camAzim = controls.getAzimuthalAngle();
 
                 // Physics: X (right), Y (forward), Z (up).

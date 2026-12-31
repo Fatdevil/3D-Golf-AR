@@ -4436,7 +4436,7 @@
     let currentEditCode = null;
     
 </script>
-<script src="arcade-aim.js?v=1"></script>
+<script src="arcade-aim.js?v=2"></script>
 <script src="arcade-shot-plan.js?v=1"></script>
 <script src="arcade-range-markers.js?v=5"></script>
 <script src="lm-shot-quality.js?v=2"></script>   <!-- what a launch-monitor shot really measured: refused, measured, estimated, missing -->
@@ -8435,7 +8435,14 @@
     scene.add(gridPlane);
     window._gridPlane = gridPlane;
 
-    // Aim goes back to the flag. keepManual (after the player's own shot) lets a hand-set aim stand while it is still a place to play towards.
+    // Where the next shot is aimed until the player aims: the hole's bend while it is still ahead, else the flag (arcade-aim.js)
+    window.homeAim = function(hole) {
+        let f = hole.flag, p = (window.ballMesh && window.AimMath && !window._isRangeMode) ? window.AimMath.nextAimOnHole(window.ballMesh.position, hole) : null;
+        if (!p) return { x: f.x, y: f.y, z: f.z, flag: true };
+        let surf = (typeof localGetTerrainAt === 'function') ? localGetTerrainAt(p.x, -p.z) : null;
+        return { x: p.x, y: (surf && typeof surf.z === 'number') ? surf.z : f.y, z: p.z, flag: false };
+    };
+    // Aim goes back to where the hole is played (homeAim). keepManual (after the player's own shot) lets a hand-set aim stand while it is still a place to play towards.
     window.aimManual = false;
     window.resetAimTarget = function(keepManual) {
         let hole = courseHoles[playingHoleIndex];
@@ -8445,7 +8452,8 @@
             window.AimMath.keepManualAim(window.ballMesh.position, window.aimTarget, hole.flag)) return;
         window.aimManual = false;
         if (hole && hole.flag) {
-            window.aimTarget = new THREE.Vector3(hole.flag.x, hole.flag.y, hole.flag.z);
+            let home = window.homeAim(hole);
+            window.aimTarget = new THREE.Vector3(home.x, home.y, home.z);
         }
     };
 
@@ -8530,7 +8538,10 @@
             window.aimTarget.set(ref.x, ref.y, ref.z);
             return;
         }
-        window.resetAimTarget();
+        let hole = courseHoles[playingHoleIndex];
+        // the hole is played round a bend: the flag is then the player's own choice, and stands like any other hand-set aim
+        if (hole && hole.flag && !window.homeAim(hole).flag) window.setAimPoint(hole.flag.x, hole.flag.y, hole.flag.z);
+        else window.resetAimTarget();
     };
 
     // === SHOT PLAN ===
@@ -10904,7 +10915,7 @@
 <script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=4"></script>
 <script src="surround-presets.js?v=1"></script>
-<script src="arcade-load.js?v=65"></script>
+<script src="arcade-load.js?v=66"></script>
 <script>
     
     let isFlying = false;
@@ -11353,7 +11364,7 @@
         let fv = new THREE.Vector3(hole.flag.x, hole.flag.y, hole.flag.z);
         window.resetAimTarget(true);   // the same player on the same hole keeps a hand-set aim that is still ahead
         
-        let dir = new THREE.Vector3().subVectors(fv, window.ballMesh.position).normalize();
+        let dir = new THREE.Vector3().subVectors(window.aimTarget || fv, window.ballMesh.position).normalize();
         
         // BUG-P09 FIX: Detect green lie and use putt-camera if on green
         let lieSurf = localGetTerrainAt(window.ballMesh.position.x, -window.ballMesh.position.z);
@@ -13915,7 +13926,7 @@
             window.isPuttingMode = isPutt;
             gameCamPhase = isPutt ? 'PUTT_AIM' : 'IDLE_AIM';
             
-            if (window.aimTarget) { window.aimTarget.set(hole.flag.x, hole.flag.y, hole.flag.z); window.aimManual = false; }
+            if (window.aimTarget) { let home = window.homeAim(hole); window.aimTarget.set(home.x, home.y, home.z); window.aimManual = false; }
             window.pinMesh = hole.flagMesh;
         }
         

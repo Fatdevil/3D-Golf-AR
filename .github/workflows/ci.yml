@@ -178,6 +178,9 @@ jobs:
             command: node tests/smoke/osm-import-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
+          # where the aim is on a hole that bends: a published course in both players
+          - name: aim-e2e
+            command: node tests/e2e/aim-e2e.js
           - name: osm-e2e
             command: node tests/e2e/osm-collection-e2e.js
             minutes: 90
