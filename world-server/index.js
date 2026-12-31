@@ -52,9 +52,9 @@ function mount(app, o) {
 
     app.get('/api/world/land', function (req, res) {
         const ring = corners(req); if (!ring) return res.status(400).json({ error: 'Give the corners as ring=lat,lon;lat,lon;...' });
-        const size = grid(ring); if (size.ha > MOST_HA || size.wide > 6000 || size.ha < 1) return res.status(400).json({ error: size.ha < 1 ? 'the area is too small' : 'the area is too large' });
         let full = null;
         try {
+            const ha = grid(ring).ha; if (ha > MOST_HA || ha < 1) return res.status(400).json({ error: ha < 1 ? 'the area is too small' : 'the area is too large' });
             const a = land.ask(ring, function () { full = fetches.hit(req.ip || 'unknown'); if (!full.ok) throw full; });
             res.set('Cache-Control', 'no-store');
             if (!a.land) return res.status(202).json({ done: a.done, waiting: a.waiting });

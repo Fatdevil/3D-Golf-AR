@@ -18,6 +18,8 @@ function grid(ring) {
     const ky = 111320, kx = 111320 * Math.cos(lat0 * Math.PI / 180), P = ring.map(function (p, i) { return [(lon[i] - lon0) * kx, (p[0] - lat0) * ky]; });
     let a = 0; P.forEach(function (p, i) { const q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; });
     const xs = P.map(function (p) { return p[0]; }), ys = P.map(function (p) { return p[1]; }), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    // (before anything as large as the area is made room for)
+    if (!(Math.max(x1 - x0, y1 - y0) <= MAX_KM * 1000)) throw Object.assign(new Error('the area is too large'), { status: 400 });
     const w = Math.ceil((x1 - x0) / STEP), h = Math.ceil((y1 - y0) / STEP), inside = new Uint8Array(w * h);
     for (let r = 0; r < h; r++) {
         const y = y0 + (r + 0.5) * STEP, cut = [];
@@ -25,7 +27,7 @@ function grid(ring) {
         cut.sort(function (m, n) { return m - n; });
         for (let k = 0; k + 1 < cut.length; k += 2) for (let c = Math.max(0, Math.ceil((cut[k] - x0) / STEP - 0.5)); c < w && x0 + (c + 0.5) * STEP < cut[k + 1]; c++) inside[r * w + c] = 1;
     }
-    return { w: w, h: h, inside: inside, ha: Math.abs(a) / 2e4, wide: Math.max(x1 - x0, y1 - y0), lat: function (r) { return lat0 + (y0 + (r + 0.5) * STEP) / ky; }, lon: function (c) { return wrap(lon0 + (x0 + (c + 0.5) * STEP) / kx); },
+    return { w: w, h: h, inside: inside, ha: Math.abs(a) / 2e4, lat: function (r) { return lat0 + (y0 + (r + 0.5) * STEP) / ky; }, lon: function (c) { return wrap(lon0 + (x0 + (c + 0.5) * STEP) / kx); },
         box: [lat0 + y0 / ky, lon0 + x0 / kx, lat0 + y1 / ky, lon0 + x1 / kx], cell: function (p) { return [Math.floor((wrap(p[1] - lon0) * kx - x0) / STEP), Math.floor(((p[0] - lat0) * ky - y0) / STEP)]; } };
 }
 
@@ -84,7 +86,6 @@ function create(o) {
 
     async function look(ring) {
         const G = grid(ring);
-        if (G.wide > MAX_KM * 1000) throw Object.assign(new Error('the area is too large'), { status: 400 });
         const all = await Promise.all([sample(G, coverUrl), sample(G, function (la, lo) { return heightUrl(la, lo, 30); }), built(G)]), cover = all[0], homes = all[2]; let H = all[1], metres = 30;
         if (!H.some(function (v) { return v === v; })) { H = await sample(G, function (la, lo) { return heightUrl(la, lo, 90); }); metres = H.some(function (v) { return v === v; }) ? 90 : 0; }
         const n = { woods: 0, open: 0, field: 0, built: 0, bare: 0, snow: 0, water: 0, wet: 0 }, on = homes.on, S = smooth(H, G.w, G.h, SMOOTH), hs = [], falls = []; let cells = 0, usable = 0, steep = 0;
