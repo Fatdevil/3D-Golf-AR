@@ -44,6 +44,13 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .row button.main { background: var(--lime); border-color: var(--lime); color: #17301f; font-weight: 700; }
 .row button:disabled { opacity: .45; cursor: default; }
 
+/* the land being fetched, step by step */
+.steps { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; color: var(--soft); }
+.steps li { display: flex; align-items: center; gap: 9px; }
+.steps li::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--line); }
+.steps li.ok { color: var(--ink); } .steps li.ok::before { background: var(--lime); border-color: var(--lime); }
+.off-screen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* what the ground is made of, as one strip */
 .ground { display: grid; gap: 12px; } .ground[aria-busy] { opacity: .5; }
 .strip { display: flex; height: 18px; border-radius: 5px; overflow: hidden; }
