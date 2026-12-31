@@ -127,10 +127,12 @@
     }
 
     // the sea from the coastline (OSM draws it with the land on its left). The coastline's ways are joined into lines; the cells along a
-    // line take its segments, and every other cell the segment of the nearest of those (a breadth-first fill from all at once). Each
-    // cell is then on the land or the sea side of its nearest point on that segment or the two beside it: at a corner, on the land
-    // side of both segments when the line turns left there (a point of land), of either when it turns right (a bay). Without a
-    // coastline in the data there is no sea.
+    // line take its segments, and the cells near it the segment of the nearest of those (a breadth-first fill from all at once). Each of
+    // these is on the land or the sea side of its nearest point on that segment or the ones beside it: at a corner, on the land
+    // side of both segments when the line turns left there (a point of land), of either when it turns right (a bay). From NEAR cells out
+    // the fill hands the side itself on: the fill's nearest segment is not quite the nearest far away, and the side of a wrong one drew
+    // thin streaks of sea a kilometre inland (a 19 m deep hole in the forest beside hole 3 in Norrmjöle). Without a coastline in the
+    // data there is no sea.
     function joinLines(ways) {
         const parts = ways.map(function (w) { return w.slice(); });
         const out = [];
@@ -149,7 +151,7 @@
     }
     function landSide(line, si, p) {
         let best = Infinity, bs = si, bt = 0;
-        for (let s = Math.max(0, si - 1); s <= Math.min(line.length - 2, si + 1); s++) {
+        for (let s = Math.max(0, si - 6); s <= Math.min(line.length - 2, si + 6); s++) {
             const a = line[s], b = line[s + 1], dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
             let t = L ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
             t = Math.max(0, Math.min(1, t));
@@ -168,7 +170,7 @@
     function paintSea(g, coastLines) {
         if (!coastLines.length) return;
         const lines = coastLines.filter(function (l) { return l.length >= 2; });
-        const N = g.w * g.h, lineOf = new Int32Array(N).fill(-1), segOf = new Int32Array(N);
+        const NEAR = 4, N = g.w * g.h, lineOf = new Int32Array(N).fill(-1), segOf = new Int32Array(N), far = new Uint8Array(N), wet = new Uint8Array(N);
         const queue = new Int32Array(N);
         let qn = 0;
         lines.forEach(function (line, li) {
@@ -181,17 +183,14 @@
         });
         for (let qi = 0; qi < qn; qi++) {
             const k = queue[qi], r = (k / g.w) | 0, c = k - r * g.w;
+            if (far[k] < NEAR) wet[k] = landSide(lines[lineOf[k]], segOf[k], { x: g.x0 + (c + 0.5) * g.step, y: g.y0 + (r + 0.5) * g.step }) ? 0 : 1;
+            if (wet[k]) g.cls[k] = C.SEA;
             const nb = [c > 0 ? k - 1 : -1, c < g.w - 1 ? k + 1 : -1, r > 0 ? k - g.w : -1, r < g.h - 1 ? k + g.w : -1];
             for (let i = 0; i < 4; i++) {
                 const m = nb[i];
                 if (m < 0 || lineOf[m] >= 0) continue;
-                lineOf[m] = lineOf[k]; segOf[m] = segOf[k]; queue[qn++] = m;
+                lineOf[m] = lineOf[k]; segOf[m] = segOf[k]; far[m] = Math.min(NEAR, far[k] + 1); wet[m] = wet[k]; queue[qn++] = m;
             }
-        }
-        for (let k = 0; k < N; k++) {
-            if (lineOf[k] < 0) continue;
-            const r = (k / g.w) | 0, c = k - r * g.w;
-            if (!landSide(lines[lineOf[k]], segOf[k], { x: g.x0 + (c + 0.5) * g.step, y: g.y0 + (r + 0.5) * g.step })) g.cls[k] = C.SEA;
         }
     }
 

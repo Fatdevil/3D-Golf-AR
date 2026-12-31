@@ -58,11 +58,11 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const forest = function (at) { return page.evaluate(function (q) {
       return placedTrees.filter(function (t) { return t.type !== 'toon_oak' && Math.hypot(t.x - q.x, t.z - q.z) < 80 && Math.hypot(t.x - q.x, t.z - q.z) > 27; }).map(function (t) { const s = propShape(t); return [t.type, Math.round((t.x - q.x) * 2) / 2, Math.round((t.z - q.z) * 2) / 2, s.h.toFixed(3), s.w.toFixed(3), s.tiltX.toFixed(3)]; });
     }, at); };
-    const view = async function (name, at) {   // the spot from 45 m off, 8 m up, towards the north: the same picture of the land from both plates
+    const view = async function (name, at) {   // the spot from above the trees, towards the north: the same picture of the land from both plates
       if (!SHOTS) return;
       const url = await page.evaluate(function (q) {
         for (let i = 0; i < 4 && window._contourMode !== 'OFF'; i++) cycleContours(); const S = window.scene || G.scene, R = renderer, W = 1200, H = 675, cam = new THREE.PerspectiveCamera(50, W / H, 0.3, 20000), t = new THREE.WebGLRenderTarget(W, H);
-        t.texture.encoding = R.outputEncoding; cam.position.set(q.x, getTerrainHeight(q.x, q.z) + 9, q.z + 48); cam.lookAt(q.x, getTerrainHeight(q.x, q.z) + 2, q.z); cam.updateMatrixWorld(); R.setRenderTarget(t); R.clear(); R.render(S, cam);
+        t.texture.encoding = R.outputEncoding; cam.position.set(q.x, getTerrainHeight(q.x, q.z) + 34, q.z + 62); cam.lookAt(q.x, getTerrainHeight(q.x, q.z) + 2, q.z); cam.updateMatrixWorld(); R.setRenderTarget(t); R.clear(); R.render(S, cam);
         const px = new Uint8Array(W * H * 4); R.readRenderTargetPixels(t, 0, 0, W, H, px); R.setRenderTarget(null); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H);
         for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', 0.92);
       }, at);

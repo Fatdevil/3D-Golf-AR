@@ -130,11 +130,24 @@ function build(plan, o) {
     out.plates.forEach(function (p) {
         if (!p.error) p.trees = p.trees.filter(function (t) { return !felled.has(t.i); }).map(function (t) { return { x: +t.x.toFixed(2), z: +t.z.toFixed(2), kind: 'wood', type: t.type, s: +t.s.toFixed(2), r: +t.r.toFixed(2) }; });
     });
+    out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
     out.planned = { land: plan.land, faults: bad.length, filled: filled.length };
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }
 // the course's line in the list, as tools/osm-course/import.js writes it
+// The ground round a plate, evened out: the height tiles have treetops in them, which the plate's own ground is cleaned of (bare-earth.js), and
+// the edge of a wood stood as a bank 10-13 m high 20 m outside the plate. Three passes of a 3 x 3 blur on its 20 m grid; the hills stay.
+function softGround(r) {
+    const n = r.n, b = Buffer.from(r.dm, 'base64'), h = new Float32Array(n * n), t = new Float32Array(n * n);
+    for (let k = 0; k < n * n; k++) h[k] = b.readInt16LE(k * 2);
+    for (let pass = 0; pass < 3; pass++) [[1, n], [n, 1]].forEach(function (d) {   // across, then along
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const k = y * n + x, i = d[0] === 1 ? x : y; t[k] = 0.5 * h[k] + 0.25 * h[i > 0 ? k - d[0] : k] + 0.25 * h[i < n - 1 ? k + d[0] : k]; }
+        h.set(t);
+    });
+    for (let k = 0; k < n * n; k++) b.writeInt16LE(Math.round(h[k]), k * 2);
+    r.dm = b.toString('base64');
+}
 function entry(id, c) {
     return { id: id, name: c.name, planned: true, holes: c.holeCount, par: c.par, plateHoles: c.plateHoles, plates: c.plates.map(function (p) { return { plate: p.plate, holes: (p.holes || []).map(function (h) { return h.num; }), error: p.error || null }; }) };
 }

@@ -49,6 +49,14 @@ check('a stream ends where it runs into a pond', Plates.pools(land, line, [lake]
 check('a stream is laid as level pools', pools.length > 1 && pools.every(r => r.length >= 6 && G.bbox(r).x1 - G.bbox(r).x0 < 90), pools.length);
 
 // the kept file
+// round the plates: the class and the height at x, z
+const roundOf = p => { const s = p.surround, r = s.relief, b = Buffer.from(s.cover, 'base64'), hb = Buffer.from(r.dm, 'base64'), cls = new Uint8Array(s.n * s.n);
+    for (let i = 0, o = 0; i + 1 < b.length; o += b[i + 1], i += 2) cls.fill(b[i], o, o + b[i + 1]);
+    return { sea: (x, z) => cls[Math.floor((z + s.extent / 2) / s.step) * s.n + Math.floor((x + s.extent / 2) / s.step)] === 1, y: (x, z) => hb.readInt16LE(2 * (Math.round((z + 1200) / 20) * r.n + Math.round((x + 1200) / 20))) / 10 }; };
+const east3 = roundOf(P[2]);
+check('no streak of sea in the forest beside hole 3, the bay south of it is sea', [310, 330, 360, 400].every(x => [90, 100, 110, 120, 130].every(z => !east3.sea(x, z))) && east3.sea(-600, 700));
+const bank = Math.max(...P.map(p => { const R3 = roundOf(p); let m = 0; for (let k = -280; k <= 280; k += 20) [[k, -300, 0, -20], [k, 300, 0, 20], [-300, k, -20, 0], [300, k, 20, 0]].forEach(q => { m = Math.max(m, Math.abs(R3.y(q[0], q[1]) - R3.y(q[0] + q[2], q[1] + q[3]))); }); return m; }));
+check('the ground runs on past the plates without banks (the treetops in the height tiles evened out): under 6 m in 20', bank < 6, bank);
 check('data/osm-courses/norrmjole-min.json is what the tool makes', JSON.stringify(C) === read('data/osm-courses/norrmjole-min.json'));
 const line18 = JSON.parse(read('data/osm-courses/index.json')).find(c => c.id === 'norrmjole-min');
 check('it is in the list as a course of its own, 18 plates of one hole without an error', JSON.stringify(line18) === JSON.stringify(Plates.entry('norrmjole-min', C)) && line18.planned && line18.plates.length === 18 && line18.plates.every(p => !p.error));
