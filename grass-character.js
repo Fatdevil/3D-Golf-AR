@@ -24,7 +24,8 @@
     const KINDS = {
         lush: { dry: 0, lush: 0, bias: 0, patches: 0, even: 1 },
         natural: { dry: 0.42, lush: 0.6, bias: 0, patches: 0.4, even: 0 },
-        dry: { dry: 0.8, lush: 0.55, bias: 0.3, patches: 0.4, even: 0 }
+        dry: { dry: 0.8, lush: 0.55, bias: 0.3, patches: 0.4, even: 0 },
+        parched: { dry: 0.78, lush: 0.4, bias: 0.72, patches: 0.4, even: 0 }      // the flat ground too: a southern summer (tools/course-land/nature.js)
     };
     const NAMES = Object.keys(KINDS);
     const STRAW = [1.36, 1.27, 0.58], COOL = [0.72, 0.9, 0.84], EVEN = [0.84, 1.0, 0.8];
