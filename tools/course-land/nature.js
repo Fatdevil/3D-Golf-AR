@@ -92,7 +92,7 @@
         },
         // dark beech with tree ferns in its hollows and ferns under it, pines and poplars planted beside it, cabbage trees and tussock in the open
         nyazeeland: {
-            trees: [['toon_beech', 1], ['toon_leaf_dense', 0.6, { wet: 1.5 }], ['toon_tree_fern', 0.55, { wet: 2, edge: 1.7, high: 0.4 }], ['toon_pine', 0.3, { high: 2 }], ['toon_cabbage_tree', 0.22, { edge: 2, wet: 2 }], ['toon_poplar', 0.1, { edge: 1.5, high: 0.3 }]], thick: 0.84,
+            trees: [['toon_beech', 1], ['toon_leaf_dense', 0.6, { wet: 1.5 }], ['toon_tree_fern', 0.85, { wet: 1.8, edge: 1.8, high: 0.6 }], ['toon_pine', 0.2, { high: 2 }], ['toon_cabbage_tree', 0.4, { edge: 2.2, wet: 1.6 }], ['toon_poplar', 0.1, { edge: 1.5, high: 0.3 }]], thick: 0.84,
             open: { share: 0.028, kinds: [['toon_grass', 1.8], ['toon_bush_low', 0.7], ['toon_gorse', 0.35], ['toon_cabbage_tree', 0.4], ['toon_tree_fern', 0.15], ['toon_beech', 0.1], ['toon_poplar', 0.06]] },
             shore: { share: 0.12, kinds: [['toon_grass', 1.4], ['toon_cabbage_tree', 0.5], ['toon_tree_fern', 0.3], ['toon_willow', 0.2]] }, wild: 'GRASS',
             floor: { share: 0.2, kinds: [['toon_fern', 1.6], ['toon_tree_fern', 0.3, { s: 0.6 }], ['toon_bush_low', 0.3], ['toon_grass', 0.3], ['toon_log', 0.12]] },
