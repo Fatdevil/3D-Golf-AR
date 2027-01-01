@@ -412,8 +412,10 @@ function serve() {
       check('2D trees: a card is as bright whatever way its tree is turned, and tree types with different centres share one program, each drawn at its own centre',
             b.every(function (v) { return v > 0 && Math.abs(v - b[0]) <= 3; }) && shared && Math.abs(shift - 4) < 0.6,
             'green by turn ' + b.join(', ') + ', shared ' + shared + ' (programs ' + progs0 + ' -> ' + progs1 + '), second type ' + (shift || 0).toFixed(2) + ' m over');
+      // (as far at the top within 30 %: a card leans on a straight line where the model bends, and the parts of a model's crown swing a
+      // little out of step, so the model's top band moves about a fifth less)
       check('2D trees sway in the wind as the 3D trees do (the crown moves along the wind; still with the sway off); a tree turned 180 degrees, model or card, sways the same way',
-            swayOn > 3 && swayOff < 0.5 && Math.abs(modelStraight) > 3 && Math.abs(modelStraight - Math.sign(modelStraight) * swayOn) < 1 && Math.sign(cardTurned) === Math.sign(cardStraight) && Math.sign(modelTurned) === Math.sign(modelStraight) && Math.sign(modelStraight) === Math.sign(cardStraight),
+            swayOn > 3 && swayOff < 0.5 && Math.abs(modelStraight) > 3 && Math.abs(swayOn / Math.abs(modelStraight) - 1) < 0.3 && Math.sign(cardTurned) === Math.sign(cardStraight) && Math.sign(modelTurned) === Math.sign(modelStraight) && Math.sign(modelStraight) === Math.sign(cardStraight),
             'crown moved ' + swayOn.toFixed(1) + ' px with the sway on, ' + swayOff.toFixed(1) + ' px off; card ' + cardStraight.toFixed(1) + ' / turned ' + cardTurned.toFixed(1) + ', model ' + modelStraight.toFixed(1) + ' / turned ' + modelTurned.toFixed(1));
       check('a tree bends from its foot to its top, model and card alike: the lowest metre and a half hardly moves (before, all of it over 0.8 m slid sideways)',
             swayFoot < swayOn * 0.25 && Math.abs(modelFoot) < Math.abs(modelStraight) * 0.25,
