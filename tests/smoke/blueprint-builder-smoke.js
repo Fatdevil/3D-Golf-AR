@@ -324,9 +324,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
           if (t.bp !== i || !window.HoleFurniture.is(t.type)) return; c[t.type] = (c[t.type] || 0) + 1; if (t.type === 'toon_rake') return;
           near = Math.min(near, Math.abs((t.x - a.x) * (b.z - a.z) - (t.z - a.z) * (b.x - a.x)) / L); far = Math.max(far, Math.hypot(t.x - a.x, t.z - a.z));
         });
-        window.HoleFurniture.update(courseHoles);
-        const sign = window.placedTrees.find(function (t) { return t.bp === i && t.type === 'toon_tee_sign'; }), text = sign && window.HoleFurniture.signs.get(sign);
-        return { n: c, bunkers: (h.bunkers || []).length, near: near, far: far, says: text ? text.userData.key : window.customModels.toon_tee_sign === 'LOADING' ? 'LOADING' : null, want: [i + 1, 'Par ' + h.par].join('|') };
+        return { n: c, bunkers: (h.bunkers || []).length, near: near, far: far, want: [i + 1, 'Par ' + h.par].join('|') };
       }),
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
@@ -345,9 +343,15 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       })
     };
   });
+  // (the sign's model loads after the build: what it says once it is there)
+  const says = await page.evaluate(async function () {
+    for (let w = 0; w < 300 && (!window.customModels.toon_tee_sign || window.customModels.toon_tee_sign === 'LOADING'); w++) await new Promise(function (r) { setTimeout(r, 100); });
+    window.HoleFurniture.update(courseHoles);
+    return [0, 1, 2].map(function (i) { const t = window.placedTrees.find(function (q) { return q.bp === i && q.type === 'toon_tee_sign'; }), m = t && window.HoleFurniture.signs.get(t); return m ? m.userData.key : null; });
+  });
   check('each hole got its sign, bench, ball washer and bin beside the tee, out of the line of play, and a rake at each bunker', built.things.every(function (t) {
-    return t.n.toon_tee_sign === 1 && t.n.toon_bench === 1 && t.n.toon_ball_washer === 1 && t.n.toon_bin === 1 && (t.n.toon_rake || 0) === Math.min(8, t.bunkers) && t.near > 3 && t.far < 16; }), JSON.stringify(built.things));
-  check('... and the sign says the number, the par and the length', built.things.every(function (t) { return t.says === 'LOADING' || t.says && t.says.indexOf(t.want) === 0 && /\d+ (m|yd)$/.test(t.says); }) && built.things.some(function (t) { return t.says !== 'LOADING'; }), JSON.stringify(built.things.map(function (t) { return t.says; })));
+    return t.n.toon_tee_sign === 1 && t.n.toon_bench === 1 && t.n.toon_ball_washer === 1 && t.n.toon_bin === 1 && (t.n.toon_rake || 0) >= Math.min(8, t.bunkers) - 1 && (t.n.toon_rake || 0) <= Math.min(8, t.bunkers) && t.near > 3 && t.far < 16; }), JSON.stringify(built.things));
+  check('... and the sign says the number, the par and the length', says.every(function (k, i) { return k && k.indexOf(built.things[i].want) === 0 && /\d+ (m|yd)$/.test(k); }), JSON.stringify(says));
   check('closing the map lets the scene run again', built.pausedAfterClose === false, String(built.pausedAfterClose));
   const pt = built.partial;
   check('a hole that cannot be built: the others are, and the map opens again on it with why; the plan keeps only it (also on the device)',

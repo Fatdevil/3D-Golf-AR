@@ -50,11 +50,12 @@
         const out = [], half = (env.half || 300) - 4, h = env.height || function () { return 0; }, others = env.others || {};
         const own = [wp.green].concat(wp.fairways || [], wp.teeBoxes || [], wp.bunkers || []).filter(function (p) { return p && p.length > 2; });
         const line = wp.centerline && wp.centerline.length > 1 ? wp.centerline : [wp.tee, wp.greenCenter];
+        // rake: the gap is enough; 'mown': also on the fairway, for a bunker with no other ground round it
         function free(x, z, r, rake) {
             if (Math.abs(x) > half || Math.abs(z) > half) return false;
-            if (env.surface && KEPT_OFF.test(env.surface(x, z) || '')) return false;
+            const on = env.surface ? env.surface(x, z) || '' : ''; if (KEPT_OFF.test(on) && !(rake === 'mown' && on === 'FAIRWAY')) return false;
             const gap = rake ? 0.3 : 0.5;
-            if (own.some(function (p) { return toOutline(p, x, z) < (rake ? gap : r + gap); })) return false;
+            if (own.some(function (p) { return !(rake === 'mown' && (wp.fairways || []).indexOf(p) >= 0) && toOutline(p, x, z) < (rake ? gap : r + gap); })) return false;
             if ((others.polygons || []).some(function (p) { return p && p.length > 2 && toOutline(p, x, z) < r + 1; })) return false;
             if ((env.objects || []).some(function (o) { return Math.hypot(o.x - x, o.z - z) < o.r + r + 0.4; })) return false;
             if (out.some(function (o) { return Math.hypot(o.x - x, o.z - z) < 1.3; })) return false;
@@ -111,18 +112,18 @@
             return { p: p, c: c, far: Math.hypot(c.x - gc.x, c.z - gc.z) };
         }).sort(function (a, b) { return a.far - b.far; }).slice(0, RAKES).forEach(function (b) {
             let top = null;
-            b.p.forEach(function (v, i) {
+            [true, 'mown'].forEach(function (rake) { if (top) return; b.p.forEach(function (v, i) {
                 const w = b.p[(i + 1) % b.p.length], len = Math.hypot(w.x - v.x, w.z - v.z); if (len < 1e-3) return;
                 const mx = (v.x + w.x) / 2, mz = (v.z + w.z) / 2, tx = (w.x - v.x) / len, tz = (w.z - v.z) / len;
                 let nx = -tz, nz = tx; if (inside(b.p, mx + nx * 0.2, mz + nz * 0.2)) { nx = -nx; nz = -nz; }
                 const x = mx + nx * RAKE_OUT, z = mz + nz * RAKE_OUT;
-                if (![-RAKE_HALF, 0, RAKE_HALF].every(function (u) { return free(x + tx * u, z + tz * u, 0.3, true); })) return;
+                if (![-RAKE_HALF, 0, RAKE_HALF].every(function (u) { return free(x + tx * u, z + tz * u, 0.3, rake); })) return;
                 // away from the green and from the line of play, where the fewest balls come, and on ground as flat as there is
                 const slope = Math.abs(h(x + tx * RAKE_HALF, z + tz * RAKE_HALF) - h(x - tx * RAKE_HALF, z - tz * RAKE_HALF)) + Math.abs(h(x + nx * 0.4, z + nz * 0.4) - h(x - nx * 0.4, z - nz * 0.4));
                 let play = Infinity; for (let k = 0; k + 1 < line.length; k++) play = Math.min(play, toLine(x, z, line[k], line[k + 1]));
                 const score = Math.hypot(x - gc.x, z - gc.z) + 0.5 * play - 8 * slope;
                 if (!top || score > top.score) top = { score: score, x: x, z: z, rot: Math.atan2(-tz, tx) };
-            });
+            }); });
             if (top) out.push(lay(RAKE, top.x, top.z, top.rot, RAKE_HALF, 0.3));
         });
         return out;

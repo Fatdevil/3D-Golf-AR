@@ -5693,7 +5693,7 @@
         return isFinite(t) && (Date.now() - t) < NATURE_NEW_DAYS * 86400000 && (Date.now() - t) > -86400000;
     }
     function natMatchesCategory(sub, catFilter) {
-        if (catFilter === 'TREES') return (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES'].includes(sub)));
+        if (catFilter === 'TREES') return (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES', 'PROPS'].includes(sub)));
         if (catFilter === 'PLANTS') return (sub === 'PLANTS' || sub === 'BUSHES' || sub === 'FLOWERS');
         if (catFilter === 'ROCKS') return (sub === 'ROCKS' || sub === 'LANDSCAPE');
         if (catFilter === 'BLOCKS') return (sub === 'BLOCKS' || sub === 'ARCHITECTURE' || sub === 'STRUCTURES' || sub === 'PROPS');

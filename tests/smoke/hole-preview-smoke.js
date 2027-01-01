@@ -101,7 +101,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       // the three holes take four to six minutes to build on a CI machine (2026-12), so six was too short now and then
       await page.waitForFunction(function () { return window._bpLastBuild; }, null, { timeout: 4 * T });
       const built = await page.evaluate(function () {
-        return __shown.map(function (a, i) { const b = placedTrees.filter(function (t) { return t.bp === i; }).map(__tree); return { shown: a.length, built: b.length, same: a.filter(function (x) { return b.indexOf(x) >= 0; }).length }; });
+        return __shown.map(function (a, i) { const b = placedTrees.filter(function (t) { return t.bp === i && !HoleFurniture.is(t.type); }).map(__tree); return { shown: a.length, built: b.length, same: a.filter(function (x) { return b.indexOf(x) >= 0; }).length }; });
       });
       const sum = function (k) { return built.reduce(function (n, h) { return n + h[k]; }, 0); };
       check('the trees that were shown are the ones the build plants', built.length === 3 && sum('shown') > 10 && sum('same') === sum('shown') && sum('built') === sum('shown'), JSON.stringify(built));

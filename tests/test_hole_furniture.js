@@ -27,7 +27,9 @@ check('the same hole gives the same places', JSON.stringify(HF.plan(hole(), {}))
 
 const wet = HF.plan(wp, { surface: function (x) { return x < -3 ? 'WATER' : 'ROUGH'; } }).filter(function (p) { return p.type !== 'toon_rake'; });
 check('water on that side: they stand on the other', wet.length === 4 && wet.every(function (p) { return p.x > 3; }));
-const walled = HF.plan(wp, { surface: function () { return 'FAIRWAY'; } });
+const walled = HF.plan(wp, { surface: function () { return 'GREEN'; } });
+const mid = hole(); mid.bunkers = [ring(0, 20, 5, 4)];
+check('a bunker in the middle of the fairway gets its rake too', at(HF.plan(mid, { surface: function (x, z) { return Math.hypot(x, z - 20) < 60 ? 'FAIRWAY' : 'ROUGH'; } }), 'toon_rake').length === 1);
 check('no ground to stand on: nothing is put out', walled.length === 0);
 const tree = { x: sign.x, z: sign.z, r: 1 }, moved = HF.plan(wp, { objects: [tree] });
 check('clear of a tree where the sign would be', at(moved, 'toon_tee_sign').length === 1 && moved.every(function (p) { return Math.hypot(p.x - tree.x, p.z - tree.z) > 1.3; }));
