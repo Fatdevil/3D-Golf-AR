@@ -117,6 +117,16 @@ console.log('Painted depth');
         ctx._mistAmt = 0; ctx.paintedAirOn = () => false;
         check('not without the painted air', P.begin(scene) === false);
         check('no fog: nothing', P.begin({}) === false);
+        // the long view: round a real course the far fog carries LONG (and an eighth of mist each), for the main picture only
+        ctx.paintedAirOn = () => true; ctx.MapHorizon = { real: () => true };
+        P.begin(scene); const on0 = scene.fog.far; P.end(scene);
+        check('round a real course: the long view told in the same number, and back after it', on0 === -(P.LONG + 1100) && scene.fog.far === 1100, on0);
+        ctx._mistAmt = 1; P.begin(scene); const on1 = scene.fog.far; P.end(scene); ctx._mistAmt = 0;
+        check('in thick mist the ordinary fog has all of it', on1 === 9 * P.LONG + 1100 && scene.fog.far === 1100, on1);
+        P.set(false); P.begin(scene); const on2 = scene.fog.far; P.end(scene); P.set(true);
+        check('on the levels without the painted depth too', on2 === P.LONG + 1100 && scene.fog.far === 1100, on2);
+        ctx.MapHorizon = { real: () => false }; P.begin(scene); const on3 = scene.fog.far; P.end(scene); ctx.MapHorizon = undefined;
+        check('a land made here keeps its own fog', on3 === -1100 && scene.fog.far === 1100, on3);
         THREE.ShaderChunk.fog_fragment = orig;
         const s2 = sandbox('?depth=1'); s2.ctx.THREE = THREE; s2.ctx.paintedAirOn = () => true;
         vm.runInContext(read('arcade-painted-depth.js'), s2.ctx);

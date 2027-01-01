@@ -212,6 +212,7 @@
     }
     // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
     const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
+    const FAR_EDGE = 1170, FAR_STEP = 20, FAR_MAX = 4000, FAR = { N: 'far-N', E: 'far-E', S: 'far-S', W: 'far-W' }, FAR_SIDES = SIDES.map(function (s) { return FAR[s]; });
     function backRowType(pool) {
         let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen && !r.keepColors && !isPalm(p.type)) ew += p.w; });   // (conifers: a palm, an oak with moss or a palo verde is evergreen and brings no spruce)
         if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
@@ -369,9 +370,12 @@
             return t === undefined ? undefined : (t > 0 ? { v: 'FOREST', k: t } : null);
         };
         // the back row (backRow): broad trees of the forest's style, loaded with the rest
-        const back = ((LC && !made) || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; })) ? backRowType(pools.FOREST || []) : null;
+        // not round a course from the map (2027-01): the row stood there as a wall of oaks in a straight line, in Australia too; the map's own
+        // woods grow on instead, out to the map's edge (the far woods below)
+        const real = !!(LC && !made), woody = real || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; });
+        const back = woody && !real ? backRowType(pools.FOREST || []) : null;
         if (back) pools.BACK = [{ type: back, w: 1 }];
-        const under = back ? undergrowthType() : null;
+        const under = real || back ? undergrowthType() : null;
         if (under) pools.UNDER = [{ type: under, w: 1 }];
         // the models: ask for those not loaded. The belt that stands is kept until they are here; after WAIT_TRIES it grows from the models
         // there are, and again when the others arrive (watchLate): a slow line used to leave the course without its forest for good, and one
@@ -456,6 +460,27 @@
                 }
             }
         }
+        // THE FAR WOODS: round a course from the map its woods grow on past the belt, out to the edge of the map (FAR_EDGE), the nature's own trees
+        // in a jittered grid, FAR_STEP m apart (wider when the land is all forest: at most FAR_MAX trees). Standing cards only, two
+        // triangles each (no shadow, no lying card): nobody sees them from above or near
+        if (real && cfg.density > 0 && pools.FOREST && pools.FOREST.length) {
+            const rf = rng(((cfg.seed || 1) * 7919 + 53) >>> 0), list = [], pool = pools.FOREST, dens = Math.min(1.5, cfg.density) * autoScale;
+            for (let gz = -FAR_EDGE; gz < FAR_EDGE; gz += FAR_STEP) for (let gx = -FAR_EDGE; gx < FAR_EDGE; gx += FAR_STEP) {
+                const x = gx + rf() * FAR_STEP, z = gz + rf() * FAR_STEP, keep = rf(), which = rf(), sc = rf(), tint = rf();
+                if (Math.max(Math.abs(x), Math.abs(z)) < outer) continue;
+                const mv = mapVeg(x, z);
+                if (!mv || mv.v !== 'FOREST' || mv.k < 0.5) continue;
+                const g = Math.max(0.35, grove(seed, x, z, 1e9, 'FOREST'));
+                if (keep > g * mv.k * dens || inFigure(x, z)) continue;
+                list.push([x, z, which, sc, tint, g]);
+            }
+            const share = Math.min(1, FAR_MAX / Math.max(1, list.length));
+            list.forEach(function (p) {
+                if (share < 1 && rf() > share) return;
+                const t = pool.length > 1 ? clumpPick(seed, pool, p[0], p[1], p[2]) : pool[0].type, byType = per[t] || (per[t] = {}), side = FAR[sideAt(p[0], p[1])];
+                (byType[side] || (byType[side] = [])).push([p[0], p[1], (0.66 + p[3] * 0.66) * (0.82 + 0.3 * p[5]) * (1 + FAR_GROW), p[4], groundY(p[0], p[1])]);
+            });
+        }
         // the undergrowth (UNDER_ROWS), its own random stream: the trees stand where they did
         if (under && pools.UNDER.length && cfg.density > 0) {
             const ru = rng(((cfg.seed || 1) * 3571 + 17) >>> 0), step = UNDER_STEP / Math.max(0.35, autoScale) / Math.max(0.5, Math.min(1.5, cfg.density || 0));
@@ -498,7 +523,7 @@
         Object.keys(per).forEach(function (t) {
             const size = t !== under && cfg.grow && cfg.grow.sizes[t]; if (size) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { p[2] *= size; }); });
             const bent = reg(t) && reg(t).leans && reg(t).physics && reg(t).physics.trunk;   // bent by the wind: all its way, standing on the ground under the trunk
-            if (bent) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) {
+            if (bent) SIDES.concat(FAR_SIDES).forEach(function (side) { (per[t][side] || []).forEach(function (p) {
                 p[3] = 0.875 + (p[3] - 0.5) * 0.11;   // (a share of a turn: hole-generator.js WIND_ROT)
                 const a = p[3] * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
                 p[4] = groundY(p[0] + (bent.cx * c + bent.cz * s) * p[2], p[1] + (-bent.cx * s + bent.cz * c) * p[2]);
@@ -506,8 +531,8 @@
             if (t !== under) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { spots.push([p[0], p[1], t]); }); });
             const card = cardFor(t);
             if (!card) return;
-            SIDES.concat(['OB']).forEach(function (side) {
-                const list = per[t][side];
+            SIDES.concat(['OB'], FAR_SIDES).forEach(function (side) {
+                const far = FAR_SIDES.indexOf(side) >= 0, list = per[t][side];
                 if (!list || !list.length) return;
                 const g = new THREE.BufferGeometry();
                 g.setIndex(card.geometry.index);
@@ -535,13 +560,13 @@
                 m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; g.attributes.instanceTrunkColor.needsUpdate = true;
                 m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true;
                 m.raycast = function () {};
-                m.userData.surroundVeg = { type: t, side: side };
+                m.userData.surroundVeg = { type: t, side: side, far: far || undefined };
                 if (side === 'OB') m.visible = playing();
                 scene.add(m);
                 meshes.push(m);
                 drawn += list.length;
                 // the lying card seen from above (arcade.html makePropImpostor): fades in as the camera looks down; each tree turned its own way
-                if (card.topGeometry) {
+                if (card.topGeometry && !far) {
                     const tg = new THREE.BufferGeometry();
                     tg.setIndex(card.topGeometry.index);
                     for (const k in card.topGeometry.attributes) tg.setAttribute(k, card.topGeometry.attributes[k]);
@@ -566,7 +591,7 @@
                 }
                 // the soft shadow on the ground under each tree (arcade.html makePropImpostor: the cards cast none into the shadow map)
                 // (not the undergrowth's: low bushes, and a draw call per side)
-                if (card.shadowGeometry && t !== under) {
+                if (card.shadowGeometry && t !== under && !far) {
                     const sg = new THREE.BufferGeometry();
                     sg.setIndex(card.shadowGeometry.index);
                     for (const k in card.shadowGeometry.attributes) sg.setAttribute(k, card.shadowGeometry.attributes[k]);

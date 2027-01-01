@@ -70,6 +70,22 @@ console.log('\n2. Raderna närmast banan');
   check('en djup skog lämnar inte raden närmast tom', b > a * 0.8, a + ' ' + b);
 }
 
+console.log('\n2b. En bana från kartan: dess egna skogar, ingen rak rad');
+{
+  // woods west of x = 0, fields east of it
+  const far = function (w) { const o = []; w.SurroundVeg.meshes().forEach(function (m) { const u = m.userData.surroundVeg; if (!u.far) return; const M = new THREE.Matrix4(); for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const e = M.elements; o.push({ x: e[12], y: e[13], z: e[14], s: Math.hypot(e[4], e[5], e[6]), t: u.type }); } }); return o; };
+  const real = world({ ground: function (x) { return x * 0.1; } });
+  real.LandCover = { active: function () { return true; }, made: function () { return false; }, at: function (x) { return x < 0 ? 'forest' : 'farm'; }, trees: function (x) { return x < 0 ? 1 : 0; } };
+  real.placedTrees = ['toon_lush', 'toon_spruce', 'toon_leaf_dense', 'toon_lush_b'].map(function (t) { return { type: t }; });
+  real.SurroundVeg.restore(); real.run(1000);
+  const f = far(real), rim = function (w) { return w.SurroundVeg.spots().filter(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1])) > 570 - 32 && p[2] === 'toon_oak'; }).length; };
+  check('inga ekar i en rad längs bältets ytterkant', rim(real) === 0 && !real.SurroundVeg.spots().some(function (p) { return p[2] === 'toon_oak'; }), rim(real));
+  check('skogen går vidare ut mot kartans kant, bara där kartan har skog', f.length > 1000 && f.length <= 4000 && f.every(function (p) { return p.x < 0 && Math.max(Math.abs(p.x), Math.abs(p.z)) >= 570; }) && f.some(function (p) { return p.x < -1100; }), f.length);
+  check('med platsens egna träd, stående på marken där, inga jättar', f.every(function (p) { return p.t !== 'toon_oak' && Math.abs(p.y - (p.x * 0.1 - 0.05)) < 0.1 && p.s < 2.3; }));
+  const own = world({}); own.SurroundVeg.restore(); own.run(1000);
+  check('en bana utan karta är som förut: raden kvar, ingen skog längre ut', rim(own) > 100 && far(own).length === 0, rim(own));
+}
+
 console.log('\n3. Täthet 0');
 { const w = world({ veg: { density: 0 } }); w.SurroundVeg.restore(); w.run(1000); check('inga träd alls', w.SurroundVeg.count() === 0 && w.SurroundVeg.meshes().length === 0, w.SurroundVeg.count()); }
 
