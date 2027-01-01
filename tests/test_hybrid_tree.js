@@ -172,6 +172,9 @@ console.log('plants of other lands:');
   if (key === 'toon_lavender') { check('... the ball goes through it, and no grass grows up through it', !d.physics.type && d.clearDiscs.length === 1); return; }
   check('... its hitbox is its file\'s' + (trunk ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (trunk ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
 });
+// every painted model has an English name in the catalogue (arcade.html, the table beside 'Hålskylt (målad)')
+const painted = (html.match(/name: '([^']*\((?:målad|målat|målade)[^']*)'/g) || []).map(function (x) { return x.slice(7, -1); });
+check('every painted model has an English name', painted.length > 60 && painted.every(function (n) { return html.indexOf("'" + n + "': '") >= 0; }), JSON.stringify([painted.length, painted.filter(function (n) { return html.indexOf("'" + n + "': '") < 0; })]));
 // the ball and the dead wood, with the game's own collision (prop-collision.js), each model as it stands and turned
 const game = { ASSET_REGISTRY: {} };
 new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')).call(game, game, game);
