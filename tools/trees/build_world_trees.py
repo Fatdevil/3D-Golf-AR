@@ -129,7 +129,7 @@ def treefern():
     sp = 'toontreefern'
     leaf = B.make_atlas_generic(render_treefern, sp, 'cols')
     vn = B.vnoise_maker(512, np.random.default_rng(171))
-    base, img = np.array([0.27, 0.19, 0.13], np.float32), np.ones((512, 512, 3), np.float32)
+    base, img = np.array([0.25, 0.20, 0.155], np.float32), np.ones((512, 512, 3), np.float32)
     img *= base
     s = vn(40, 7)
     img[s < 0.32] = base * 0.6
@@ -211,12 +211,12 @@ def render_aspen(variant, path):
 
 
 def aspen_bark():
-    """Smooth, cream with a breath of green; black eyes where boughs have been, thin lines beside them."""
+    """Smooth and cream (nothing greenish: the game would take it for leaves); black eyes where boughs have been, thin lines beside them."""
     import numpy as np
     n, rng = 512, np.random.default_rng(191)
     vn = B.vnoise_maker(n, rng)
-    img = np.ones((n, n, 3), np.float32) * np.array([0.85, 0.86, 0.76], np.float32)
-    img[vn(8, 4) < 0.34] = [0.76, 0.79, 0.67]
+    img = np.ones((n, n, 3), np.float32) * np.array([0.88, 0.85, 0.77], np.float32)
+    img[vn(8, 4) < 0.34] = [0.79, 0.76, 0.67]
     ink = np.zeros((n, n), bool)
     for _ in range(13):
         x0, y0, w, h = rng.integers(0, n), rng.integers(0, n), rng.integers(34, 62), rng.integers(12, 22)
@@ -257,13 +257,13 @@ def render_cedar(variant, path):
 
     def leaves(add_leaf, dome, tone_for, V, F, C, ink):
         rnd = random.Random(8960 + variant)
-        for i, (front, a, e) in enumerate(sorted((rnd.random(), rnd.uniform(0, 6.283), math.sqrt(rnd.random())) for _ in range(46))):
-            out, L = polar(a), rnd.uniform(0.19, 0.26)
+        for i, (front, a, e) in enumerate(sorted((rnd.random(), rnd.uniform(0, 6.283), math.sqrt(rnd.random())) for _ in range(96))):
+            out, L = polar(a), rnd.uniform(0.13, 0.19)
             d = (out * (0.4 + 0.8 * e) + Vector((rnd.uniform(-0.45, 0.45), rnd.uniform(-0.1, 0.9), 0))).normalized()
-            p, s, shade = out * 0.3 * e - d * L * 0.4, Vector((-d.y, d.x, 0)), 0.7 + 0.42 * front
-            for k in range(23):
-                t, sg = k / 22, (1, -1, 0)[k % 3]
-                Ll = 0.066 * (1.05 - 0.35 * t)
+            p, s, shade = out * 0.35 * e - d * L * 0.4, Vector((-d.y, d.x, 0)), 0.7 + 0.42 * front
+            for k in range(17):
+                t, sg = k / 16, (1, -1, 0)[k % 3]
+                Ll = 0.046 * (1.05 - 0.35 * t)
                 leaf = B.strip_leaf(Ll, lambda u, q=Ll: q * 0.3 * (1 - u) ** 0.7, B._leaf_col(lvl, shade * (0.86, 1.06, 0.98)[sg + 1]), nu=4, nv=2, cup=0.0)
                 B.place_leaf(V, F, C, leaf, p + d * L * t + UP * (0.3 + 0.003 * i + 0.0001 * k), (d * 1.0 + s * sg * 0.75).normalized(), 0.0)
     B.painted_clump(path, random.Random(1), [(Vector((0, 0, 0)), 0.3)], ('#000000',) * 4, '#000000', 0, B.bush_stroke, leaves)
