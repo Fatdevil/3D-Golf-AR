@@ -318,7 +318,7 @@
             k.maxPolarAngle = Math.PI - 0.05; k.minDistance = 0; k.enableDamping = false;
             P.group = buildScene(o);
             gfx.scene.add(P.group);
-            root.previewTrees = [].concat.apply([], o.holes.map(function (h) { return h.trees || []; })).map(function (t) { return Object.assign({ y: groundAt(t.x, t.z), color: '#ffffff', trunkColor: '#ffffff', tiltX: 0, rollZ: 0 }, t); });
+            root.previewTrees = [].concat.apply([], o.holes.map(function (h) { return h.trees || []; })).map(function (t) { return Object.assign({ y: root.propFootY ? root.propFootY(t.type, t.x, t.z, groundAt(t.x, t.z), t) : groundAt(t.x, t.z), color: '#ffffff', trunkColor: '#ffffff', tiltX: 0, rollZ: 0 }, t); });
             root.previewTrees.forEach(function (t) { P.types[t.type] = true; });
             Object.keys(P.types).forEach(function (type) {
                 const def = (root.ASSET_REGISTRY || {})[type];

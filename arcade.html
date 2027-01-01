@@ -4912,8 +4912,8 @@
         targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-07', autoVeg: false, style: 'toon', evergreen: true,
         physics: {"type":"profile","height":9,"reach":3.661,"crownY":3.75,"trunk":{"r":0.278,"cx":-1.054,"cz":0.203,"h":3.75,"guessed":false},"slices":[{"y0":0,"y1":0.75,"r":0.331,"cx":-1.304,"cz":0.248},{"y0":0.75,"y1":1.5,"r":0.26,"cx":-1.217,"cz":0.231},{"y0":1.5,"y1":2.25,"r":0.27,"cx":-1.084,"cz":0.209},{"y0":2.25,"y1":3,"r":0.278,"cx":-0.924,"cz":0.179},{"y0":3,"y1":3.75,"r":0.281,"cx":-0.742,"cz":0.145},{"y0":3.75,"y1":4.5,"r":1.908,"cx":0.202,"cz":-0.156},{"y0":4.5,"y1":5.25,"r":2.742,"cx":0.066,"cz":0.01},{"y0":5.25,"y1":6,"r":3.17,"cx":0.175,"cz":-0.092},{"y0":6,"y1":6.75,"r":3.488,"cx":-0.157,"cz":0.072},{"y0":6.75,"y1":7.5,"r":3.395,"cx":-0.064,"cz":0.068},{"y0":7.5,"y1":8.25,"r":3.364,"cx":0.016,"cz":-0.12},{"y0":8.25,"y1":9,"r":2.709,"cx":0.128,"cz":-0.584}]}
     };
-    // ── wild plants (tools/trees/build_wild_plants.py): what grows between the grass and the tall trees, and the dead wood. Only in the catalogue: the
-    // game puts none of them out by itself. Gorse and heather, the grass, the olive and the dead wood keep their colours in every biome. Heather and
+    // ── wild plants (tools/trees/build_wild_plants.py): what grows between the grass and the tall trees, and the dead wood. In the catalogue, and
+    // put out on new courses: hole-generator.js company, arcade-surround-veg.js HEATH, tools/course-land/nature.js. Gorse and heather, the grass, the olive and the dead wood keep their colours in every biome. Heather and
     // ferns are knee high: the ball goes through them. The stump, the log and the dead tree are hard (the log and the tree: segments along the wood);
     // they are LANDSCAPE, not plants: they do not sway in the wind, no forest grows from them, and no grass grows through them (clearDiscs, terrain-shells.js).
     window.ASSET_REGISTRY.toon_gorse = {
@@ -4924,12 +4924,12 @@
     window.ASSET_REGISTRY.toon_heather = {
         icon: '🪻', name: 'Ljung (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-heather.glb?v=1', thumbnail: 'trees/toon-heather-thumb.webp?v=1',
         targetHeight: 0.55, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.26, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
-        faceCards: true, keepColors: true, physics: {}
+        cardFar: 0.4, clearDiscs: [[0,0,0.9]], faceCards: true, keepColors: true, physics: {}
     };
     window.ASSET_REGISTRY.toon_fern = {
         icon: '🌿', name: 'Ormbunke (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-fern.glb?v=1', thumbnail: 'trees/toon-fern-thumb.webp?v=1',
         targetHeight: 0.85, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.18, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
-        physics: {}
+        cardFar: 0.3, physics: {}
     };
     window.ASSET_REGISTRY.toon_grass = {
         icon: '🌾', name: 'Prydnadsgräs (målat)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-grass.glb?v=1', thumbnail: 'trees/toon-grass-thumb.webp?v=1',
@@ -4944,7 +4944,7 @@
     window.ASSET_REGISTRY.toon_wind_pine = {
         icon: '🌲', name: 'Vindböjd tall (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-wind-pine.glb?v=1', thumbnail: 'trees/toon-wind-pine-thumb.webp?v=1',
         targetHeight: 7, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.22, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
-        crownShade: true, faceCards: true, cardSpin: true, physics: {"type":"profile","height":7,"reach":3.707,"crownY":1.75,"trunk":{"r":0.355,"cx":-2.909,"cz":-0.025,"h":2.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.583,"r":0.524,"cx":-2.862,"cz":0},{"y0":0.583,"y1":1.167,"r":0.34,"cx":-2.942,"cz":-0.019},{"y0":1.167,"y1":1.75,"r":0.378,"cx":-2.948,"cz":-0.08},{"y0":1.75,"y1":2.333,"r":2.168,"cx":-1.386,"cz":0.406},{"y0":2.333,"y1":2.917,"r":2.597,"cx":-0.371,"cz":-0.426},{"y0":2.917,"y1":3.5,"r":2.795,"cx":-0.002,"cz":0.03},{"y0":3.5,"y1":4.083,"r":2.776,"cx":-0.038,"cz":0.063},{"y0":4.083,"y1":4.667,"r":2.899,"cx":0.592,"cz":0.085},{"y0":4.667,"y1":5.25,"r":2.671,"cx":1.033,"cz":0.08},{"y0":5.25,"y1":5.833,"r":2.879,"cx":0.604,"cz":-0.137},{"y0":5.833,"y1":6.417,"r":2.839,"cx":0.439,"cz":-0.431},{"y0":6.417,"y1":7,"r":2.264,"cx":-0.255,"cz":-0.284}]}
+        crownShade: true, faceCards: true, cardSpin: true, leans: true, physics: {"type":"profile","height":7,"reach":3.707,"crownY":1.75,"trunk":{"r":0.355,"cx":-2.909,"cz":-0.025,"h":2.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.583,"r":0.524,"cx":-2.862,"cz":0},{"y0":0.583,"y1":1.167,"r":0.34,"cx":-2.942,"cz":-0.019},{"y0":1.167,"y1":1.75,"r":0.378,"cx":-2.948,"cz":-0.08},{"y0":1.75,"y1":2.333,"r":2.168,"cx":-1.386,"cz":0.406},{"y0":2.333,"y1":2.917,"r":2.597,"cx":-0.371,"cz":-0.426},{"y0":2.917,"y1":3.5,"r":2.795,"cx":-0.002,"cz":0.03},{"y0":3.5,"y1":4.083,"r":2.776,"cx":-0.038,"cz":0.063},{"y0":4.083,"y1":4.667,"r":2.899,"cx":0.592,"cz":0.085},{"y0":4.667,"y1":5.25,"r":2.671,"cx":1.033,"cz":0.08},{"y0":5.25,"y1":5.833,"r":2.879,"cx":0.604,"cz":-0.137},{"y0":5.833,"y1":6.417,"r":2.839,"cx":0.439,"cz":-0.431},{"y0":6.417,"y1":7,"r":2.264,"cx":-0.255,"cz":-0.284}]}
     };
     window.ASSET_REGISTRY.toon_snag = {
         icon: '🪵', name: 'Dött träd (målat)', cat: 'nature', subcat: 'LANDSCAPE', file: 'trees/toon-snag.glb?v=1', thumbnail: 'trees/toon-snag-thumb.webp?v=1',
@@ -10161,12 +10161,14 @@
         for (const type in window.instancePools) {
             const pool = window.instancePools[type];
             if (!pool || !pool.chunks) continue;
+            const low = (window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].cardFar) || 1;
             pool.chunks.forEach(ch => {
                 let far = false;
                 if (useCards && ch.impostorMesh && ch.sphere) {
                     const d = cp.distanceTo(ch.sphere.center) - ch.sphere.radius;
                     // the automatic graphics level can bring the cards closer (window._autoCardFar, a share of the distances)
-                    const k = Math.max(0.4, (window._autoCardFar > 0 ? window._autoCardFar : 1) * dense);
+                    // and a low plant (the registry's cardFar, a share too) is a card long before a tree is
+                    const k = Math.max(0.4, (window._autoCardFar > 0 ? window._autoCardFar : 1) * dense) * low;
                     far = ch.far ? d > PROP_IMPOSTOR_NEAR * k : d > PROP_IMPOSTOR_FAR * k;
                 }
                 if (far !== ch.far) {
@@ -10390,8 +10392,15 @@
 
     // Where a prop's foot goes: on the ground, or for an asset that floats (floatsOnWater: the lily pads) on the water above it, as the
     // automatic shore lilies are (arcade-shore.js). Used when a prop is placed and when props are snapped again after a terrain edit / load.
-    window.propFootY = function(type, x, z, groundY) {
-        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
+    // prop ({ rot, scale }, optional): a tree whose trunk stands well beside the model's middle (the registry's leans: true, the pine bent by
+    // the wind) stands on the ground under the trunk, not on the ground under its crown, a metre off on a steep dune
+    window.propFootY = function(type, x, z, groundY, prop) {
+        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type], stem = def && def.leans && def.physics && def.physics.trunk;
+        if (stem && prop && window.getTerrainSurfaceHeight) {
+            const s = prop.scale || 1, cs = Math.cos(prop.rot || 0), sn = Math.sin(prop.rot || 0);
+            const h = window.getTerrainSurfaceHeight(x + (stem.cx * cs + stem.cz * sn) * s, z + (-stem.cx * sn + stem.cz * cs) * s);
+            return isFinite(h) ? h : groundY;
+        }
         if (!def || !def.floatsOnWater || !window.waterData) return groundY;
         if (type === 'bank_lily' && window.waterSampleAt) {
             const s = window.waterSampleAt(x,z);
@@ -10415,7 +10424,7 @@
             if (hits.length > 0) groundY = hits[0].point.y;
             else if (window.outsideGround(x, z) !== null) groundY = window.outsideGround(x, z);
         }
-        groundY = window.propFootY(type, x, z, groundY);   // a lily pad lies on the water, not on the lake bed
+        groundY = window.propFootY(type, x, z, groundY, { rot: rot, scale: scale });   // a lily pad lies on the water, not on the lake bed
 
         // Lazy load Poly models on demand during level loading
         if (type && type.startsWith('POLY_') && !window.ASSET_REGISTRY[type]) {
@@ -15145,7 +15154,7 @@
         if(window.placedTrees) {
             let poolsDirty = new Set();
             for(let t of window.placedTrees) {
-                let newY = window.propFootY(t.type, t.x, t.z, getH(t.x, t.z));   // (a lily pad stays on the water)
+                let newY = window.propFootY(t.type, t.x, t.z, getH(t.x, t.z), t);   // (a lily pad stays on the water)
                 if (Math.abs((t.y||0) - newY) > 0.01) { t.y = newY; poolsDirty.add(t.type); }
             }
             poolsDirty.forEach(type => rebuildInstancePool(type));

@@ -164,7 +164,7 @@ check('the buttons\' texts in both languages', ['tb_shore_plants', 'tb_plants_so
 
 // a lily pad placed by hand lies on the water, not on the lake bed (Codex review on PR #241): when placed and when snapped again
 (function () {
-  const m = /window\.propFootY = function\(type, x, z, groundY\) \{[\s\S]*?\n    \};/.exec(html);
+  const m = /window\.propFootY = function\(type, x, z, groundY, prop\) \{[\s\S]*?\n    \};/.exec(html);
   let ok = false, detail = 'propFootY not found';
   if (m) {
     const ctx = { window: { ASSET_REGISTRY: { toon_lily: { floatsOnWater: true }, toon_reed: {} }, waterData: null }, TERRAIN_SIZE: 600, TERRAIN_SEGS: 600, Math: Math };
@@ -177,8 +177,16 @@ check('the buttons\' texts in both languages', ['tb_shore_plants', 'tb_plants_so
     detail = [lilyOnPond, reedOnPond, lilyDry].join(', ');
   }
   check('a floating asset (the lily pad) has its foot on the water above the bed; others and a lily on dry land stay on the ground', ok, detail);
+  let lean = false, leanDetail = 'propFootY not found';
+  if (m) {   // a slope, 1 m up per metre towards -z; the trunk 2 m beside the middle towards +x, turned a quarter: it ends up towards -z
+    const ctx = { window: { ASSET_REGISTRY: { bent: { leans: true, physics: { trunk: { cx: 2, cz: 0 } } } }, getTerrainSurfaceHeight: function (x, z) { return -z; } }, Math: Math, isFinite: isFinite };
+    vm.runInNewContext(m[0], ctx);
+    const got = [ctx.window.propFootY('bent', 0, 0, 0, { rot: Math.PI / 2, scale: 1.5 }), ctx.window.propFootY('bent', 0, 0, 0)];
+    lean = Math.abs(got[0] - 3) < 1e-6 && got[1] === 0; leanDetail = got.join(', ');
+  }
+  check('a tree bent by the wind stands on the ground under its trunk, as it is turned and scaled', lean, leanDetail);
   check('... the lily pad floats, and placing and snapping both use it', /ASSET_REGISTRY\.toon_lily = \{[^}]*floatsOnWater: true/.test(html) &&
-    /groundY = window\.propFootY\(type, x, z, groundY\);/.test(html) && /let newY = window\.propFootY\(t\.type, t\.x, t\.z, getH\(t\.x, t\.z\)\);/.test(html));
+    /groundY = window\.propFootY\(type, x, z, groundY, \{ rot: rot, scale: scale \}\);/.test(html) && /let newY = window\.propFootY\(t\.type, t\.x, t\.z, getH\(t\.x, t\.z\), t\);/.test(html));
 })();
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
