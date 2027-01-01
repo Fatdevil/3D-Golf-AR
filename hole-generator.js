@@ -1100,16 +1100,18 @@
         const wp = builtPlan(idx);
         if (!wp) return null;
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
-        removeTrees(idx);
+        removeTrees(idx, true);
         const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned, ponds) : 0;
         if (typeof root.saveLevel === 'function') root.saveLevel();
         return n;
     }
-    // Takes away the trees planted for hole idx (plantTrees). Returns how many.
-    function removeTrees(idx) {
+    // Takes away the trees planted for hole idx (plantTrees), and the sign, the bench and the rakes put out for it (hole-furniture.js)
+    // unless keepThings. Returns how many.
+    function removeTrees(idx, keepThings) {
+        const thing = function (t) { return keepThings && root.HoleFurniture && root.HoleFurniture.is(t.type); };
         const list = root.placedTrees || [], types = {};
         let n = 0;
-        for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].bp === idx) { types[list[i].type] = true; list.splice(i, 1); n++; }
+        for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].bp === idx && !thing(list[i])) { types[list[i].type] = true; list.splice(i, 1); n++; }
         Object.keys(types).forEach(function (k) { if (root.PlacedObjects && root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
         return n;
     }
@@ -1510,6 +1512,7 @@
     // registry entry while the prop stays on the plate, so the first sighting (placement or load) is kept.
     const unitFootprint = {};
     function footprintAtUnitScale(def) {
+        if (def.footprint) return def.footprint;
         let ph = def.physics || {}, r;
         if (ph.type === 'tree') r = Math.max(ph.trunkRadius || 0, 0.4);
         else if (ph.type === 'profile') r = Math.max((ph.trunk && ph.trunk.r) || 0, 0.4);   // fitted to the model: same footprint rule as a tree
@@ -1749,6 +1752,8 @@
             if (opts.pond && root.HolePond && !root.HolePond.dig(hole, opts.pond.points, opts.pond.kind)) pondMissed = true;
             // the blueprint's trees along the hole, in the same undo step; clear of the other holes the same build plans (opts.trees.planned)
             if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds, opts.trees.mix, opts.trees.at);
+            // the sign, the bench, the ball washer and the bin at the tee, and a rake at each bunker
+            if (root.HoleFurniture) root.HoleFurniture.furnish(root.currentHoleIndex);
         } catch (e) {
             // keep the single undo step so the user can remove whatever was built before the failure
             root.saveUndoState = realSave;
@@ -1770,7 +1775,7 @@
 
     root.HoleGenerator = {
         RULES: RULES, TYPES: TYPES, typesFor: typesFor, typeHolds: typeHolds, GREEN_FORMS: Object.keys(GREEN_FORMS), CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, holeProps: holeProps, COMPANY_R: COMPANY_R, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        builtPlan: builtPlan, generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, holeProps: holeProps, COMPANY_R: COMPANY_R, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)

@@ -19018,7 +19018,7 @@ window.triggerExplosion = function(x, y, z) {
         if (window.MiniGameShell && window.MiniGameShell.on()) window.MiniGameShell.picture(camera, renderer, dt);   // a mini game's own things move, and its camera
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
-        if (window.TeeNumbers && (window._teeNumbersAt || 0) < performance.now()) { window._teeNumbersAt = performance.now() + 500; window.TeeNumbers.update(courseHoles, appMode === 'BUILD'); }
+        if (window.TeeNumbers && (window._teeNumbersAt || 0) < performance.now()) { window._teeNumbersAt = performance.now() + 500; window.TeeNumbers.update(courseHoles, appMode === 'BUILD'); if (window.HoleFurniture) window.HoleFurniture.update(courseHoles, camera); }
         window.syncGroundDetailColors();   // the biome's colours, for the sand, the seams and the drawn edges
         window.SurfaceLook.sync(renderer);  // what was painted since the last frame: the surfaces' numbers for the ground shader
         window.syncMountainLook();          // the mountains' rock colour follows the biome
@@ -20354,6 +20354,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=14"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->
+<script src="hole-furniture.js?v=1"></script>   <!-- the sign and the bench at the tee, the rakes at the bunkers (HoleFurniture) -->
 <script src="plate-neighbours.js?v=1"></script>   <!-- a change on one hole of a course is put on the holes it is seen from -->
 <script src="osm-batch.js?v=8"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>

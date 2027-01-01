@@ -1482,7 +1482,7 @@
         const sum = i != null ? CM.holeSummary(i) : null;
         if (!sum) { card.style.display = 'none'; S.builtTreeChoice = false; return; }
         const pick = !!S.builtTreeChoice;
-        const n = (root.placedTrees || []).filter(function (t) { return t && t.bp === i; }).length;
+        const n = (root.placedTrees || []).filter(function (t) { return t && t.bp === i && !(root.HoleFurniture && root.HoleFurniture.is(t.type)); }).length;
         S.dom.builtText.textContent = pick ? '🌲 ' + (S.C < 440 ? tr('bp_hole', 'Hål') + ' ' + sum.number : tr('bp_trees_for', 'Träd längs hål {h}').replace('{h}', sum.number) + (n ? ' (' + n + ')' : ''))
             : tr('bp_hole', 'Hål') + ' ' + sum.number + ' · Par ' + sum.par + (sum.length ? ' · ' + sum.length + ' m' : '');
         [S.dom.builtTrees, S.dom.builtSwap, S.dom.builtEdit].forEach(function (b) { b.style.display = pick ? 'none' : ''; });

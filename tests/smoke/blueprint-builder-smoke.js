@@ -304,7 +304,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       mowPicked: mowPicked, mowBefore: mowBefore, mowAfter: window._smartMowPattern,
       trees: (function () {
         // hole 1 and 3 (built first) are compared with the map's picture; hole 2 was built in a second round, from a new plan
-        const of = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }); };
+        const of = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i && !window.HoleFurniture.is(t.type); }); };
         const low = /^toon_(fern|stump|log|heather)$/;   // what stands at the foot of the trees (hole-generator.js company): each by one of the hole's trees
         const atFoot = [0, 1, 2].every(function (i) {
           const all = of(i), trees = all.filter(function (t) { return !low.test(t.type); });
@@ -316,6 +316,18 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
         });
         return { ui: treesUi, counts: [0, 1, 2].map(function (i) { return of(i).length; }), match: match, low: window.placedTrees.filter(function (t) { return t.bp != null && low.test(t.type); }).length, atFoot: atFoot };
       })(),
+      // the sign, the bench, the ball washer and the bin at each tee, the bunkers' rakes (hole-furniture.js); what each sign says, and where they stand
+      things: [0, 1, 2].map(function (i) {
+        const h = courseHoles[i], c = {}, wp = window.HoleGenerator.builtPlan(i), a = wp.tee, b = wp.centerline[1], L = Math.hypot(b.x - a.x, b.z - a.z);
+        let near = Infinity, far = 0;
+        window.placedTrees.forEach(function (t) {
+          if (t.bp !== i || !window.HoleFurniture.is(t.type)) return; c[t.type] = (c[t.type] || 0) + 1; if (t.type === 'toon_rake') return;
+          near = Math.min(near, Math.abs((t.x - a.x) * (b.z - a.z) - (t.z - a.z) * (b.x - a.x)) / L); far = Math.max(far, Math.hypot(t.x - a.x, t.z - a.z));
+        });
+        window.HoleFurniture.update(courseHoles);
+        const sign = window.placedTrees.find(function (t) { return t.bp === i && t.type === 'toon_tee_sign'; }), text = sign && window.HoleFurniture.signs.get(sign);
+        return { n: c, bunkers: (h.bunkers || []).length, near: near, far: far, says: text ? text.userData.key : window.customModels.toon_tee_sign === 'LOADING' ? 'LOADING' : null, want: [i + 1, 'Par ' + h.par].join('|') };
+      }),
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
         // the green's mean slope (a plane fitted inside 6 m of its centre) and how much of it rises away from the tee, in %
@@ -333,6 +345,9 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       })
     };
   });
+  check('each hole got its sign, bench, ball washer and bin beside the tee, out of the line of play, and a rake at each bunker', built.things.every(function (t) {
+    return t.n.toon_tee_sign === 1 && t.n.toon_bench === 1 && t.n.toon_ball_washer === 1 && t.n.toon_bin === 1 && (t.n.toon_rake || 0) === Math.min(8, t.bunkers) && t.near > 3 && t.far < 16; }), JSON.stringify(built.things));
+  check('... and the sign says the number, the par and the length', built.things.every(function (t) { return t.says === 'LOADING' || t.says && t.says.indexOf(t.want) === 0 && /\d+ (m|yd)$/.test(t.says); }) && built.things.some(function (t) { return t.says !== 'LOADING'; }), JSON.stringify(built.things.map(function (t) { return t.says; })));
   check('closing the map lets the scene run again', built.pausedAfterClose === false, String(built.pausedAfterClose));
   const pt = built.partial;
   check('a hole that cannot be built: the others are, and the map opens again on it with why; the plan keeps only it (also on the device)',
@@ -405,7 +420,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   // "🌲 Plantera träd" on a built hole's card: a choice of Inga / Glest / Tätt that replaces only that hole's trees; Ångra puts them back
   const replant = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-    const count = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }).length; };
+    const count = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i && !window.HoleFurniture.is(t.type); }).length; };
+    const things = function () { return window.placedTrees.filter(function (t) { return t.bp === 0 && window.HoleFurniture.is(t.type); }).length; }, had = things();
     window.openHoleBlueprint();
     const S = window.HoleBlueprint.state();
     for (let w = 0; w < 300 && S.busy; w++) await wait(100);
@@ -419,17 +435,19 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     pick('DENSE').click();
     const dense = [0, 1, 2].map(count), backToCard = S.dom.builtSwap.style.display !== 'none' && pick('DENSE').style.display === 'none';
     btnT.click(); pick('NONE').click();
-    const none = [0, 1, 2].map(count);
+    const none = [0, 1, 2].map(count), kept = things();
     window.HoleBlueprint.close(false);
     window.performUndo();
     await wait(1500);
     const undone = [0, 1, 2].map(count);
     window.performUndo();   // and the step before: the holes as they were (the undo checks further down count on it)
     await wait(1500);
-    return { button: true, before: before, shown: shown, dense: dense, backToCard: backToCard, none: none, undone: undone, undone2: [0, 1, 2].map(count) };
+    return { button: true, before: before, shown: shown, dense: dense, backToCard: backToCard, none: none, had: had, kept: kept, undone: undone, undone2: [0, 1, 2].map(count) };
   });
   check('"🌲 Plantera träd" on a built hole: Tätt gives it more trees, Inga takes them away, the other holes keep theirs, Ångra brings the last ones back',
     replant.button && replant.shown && replant.backToCard && replant.dense[0] > replant.before[0] && replant.none[0] === 0 && replant.dense[1] === replant.before[1] && replant.none[2] === replant.before[2] && replant.undone[0] === replant.dense[0] && replant.undone2.join() === replant.before.join(), JSON.stringify(replant));
+
+  check('... and its sign, bench and rakes stay when the trees are planted anew', replant.had > 4 && replant.kept === replant.had, replant.had + ' ' + replant.kept);
 
   // 4. the backdrop map draws the same course: the shared course map module, the built holes on the plate in course colours
   const backdrop = await page.evaluate(async function () {
