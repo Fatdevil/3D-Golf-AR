@@ -169,6 +169,13 @@ console.log('\n7. Släktingar till en ensam trädtyp');
     const c = V2.backRowType([{ type: 'toon_oak', w: 1 }]);
     return a === 'toon_oak' && b === 'toon_spruce_c' && c === null;
   })());
+  check('bakre raden i palmskog och i öken: inga granar', (function () {
+    const ever = function (n, more) { return Object.assign(T('TREES', n), { evergreen: true }, more); };
+    const w3 = { ASSET_REGISTRY: { toon_oak: T('TREES', 'Ek'), toon_umbrella: T('TREES', 'Paraplyträd'), toon_spruce_c: ever('Gran C'), toon_palm: ever('Palm (målad)'), toon_moss_oak: ever('Ek med hängande mossa', { keepColors: true }), toon_palo_verde: ever('Palo verde', { keepColors: true }) }, ACTIVE_BIOME: 'GLOBAL', surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: { value: 1 } };
+    const V3 = load(w3), trop = V3.backRowType([{ type: 'toon_palm', w: 5 }, { type: 'toon_moss_oak', w: 2 }]);
+    w3.ACTIVE_BIOME = 'DESERT';
+    return trop === 'toon_oak' && V3.backRowType([{ type: 'toon_palm', w: 3 }, { type: 'toon_palo_verde', w: 2 }]) === 'toon_umbrella';
+  })());
   // the autumn palette colours the leaf trees only: the spruces, the pines and the palms are marked evergreen and keep their green
   const tints = fs.readFileSync(path.join(__dirname, '..', 'arcade-biome-tints.js'), 'utf8');
   check('höstpaletterna är för lövträd (deciduous)', /'AUTUMN':[^\n]*deciduous: true/.test(tints) && /'DESERT_AUTUMN':[^\n]*deciduous: true/.test(tints) && !/'WINTER':[^\n]*deciduous/.test(tints));

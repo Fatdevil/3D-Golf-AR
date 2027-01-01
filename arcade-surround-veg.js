@@ -204,9 +204,9 @@
     // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
     const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
     function backRowType(pool) {
-        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen && !r.keepColors && !isPalm(p.type)) ew += p.w; });   // (conifers: a palm, an oak with moss or a palo verde is evergreen and brings no spruce)
         if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
-        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
+        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : desertBiome() ? ['toon_umbrella', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
         for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
         return null;
     }
