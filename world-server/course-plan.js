@@ -1,7 +1,7 @@
 // A course drawn on the map, as the page sends it to be built: read strictly, for it goes on to the planner's sums and into the map.
 //   { name, ring: [[lat, lon], ...], nature (tools/course-land/nature.js; left out: that of the place), plan: { style, club: { x, y }, holes: 18 of { par, pts: [x, y, x, y, ...] }, ponds: [{ x, y, r, hole, ring: [{ x, y }] }] } }   (metres from the middle of the land)
 'use strict';
-const crypto = require('crypto'), Nature = require('../tools/course-land/nature.js'), climate = require('./climate');
+const crypto = require('crypto'), Nature = require('../tools/course-land/nature.js'), natureOf = require('./nature-of');
 const FORMAT = 1, FAR = 4000;   // FORMAT: raise it when the same drawing should be built anew (plates.js makes something else of it); FAR: m from the middle, more than any land holds
 const num = function (v) { return typeof v === 'number' && isFinite(v) && Math.abs(v) <= FAR ? Math.round(v * 100) / 100 : NaN; };
 const wrong = function (what) { return Object.assign(new Error(what), { status: 400 }); };
@@ -27,9 +27,8 @@ function read(body) {
     }); if (ponds.length > 18) throw wrong('Too many ponds');
     const plan = { land: null, style: ['natur', 'vatten', 'langd'].indexOf(p.style) < 0 ? 'natur' : p.style, club: club, holes: holes, ponds: ponds }, out = { name: name, ring: ring, plan: plan };
     // (the north's is not written down: it was there before the others, and its courses keep their names)
-    const nature = Nature.NAMES.indexOf(b.nature) >= 0 ? b.nature : natureOf(ring[0][0], ring[0][1]); if (nature !== 'norden') plan.nature = nature;
+    const nature = Nature.NAMES.indexOf(b.nature) >= 0 ? b.nature : natureOf.ofRing(ring); if (nature !== 'norden') plan.nature = nature;
     out.id = 'w-' + crypto.createHash('sha256').update(JSON.stringify([FORMAT, out])).digest('hex').slice(0, 24);
     return out;
 }
-const natureOf = function (lat, lon) { return Nature.of(climate.at(lat, lon), lat, lon); };
-module.exports = { read: read, natureOf: natureOf, ID: /^w-[0-9a-f]{24}$/ };
+module.exports = { read: read, ID: /^w-[0-9a-f]{24}$/ };

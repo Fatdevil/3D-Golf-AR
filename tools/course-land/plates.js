@@ -27,9 +27,9 @@ function clearing(land, holes) {
 }
 // every tree of the land, once: close together along the clearings, thinner further in. Each from its own spot on the map, so the same land and
 // course give the same trees, whichever plate asks. nature: what grows there (nature.js), its woods and what stands alone on open ground
-const MANY = /_(fern|lavender|agave)$/, LOW = /_(fern|stump|log|lavender|agave)$/;   // on the woods' floor: what stands 2-3 together, what stands close to the trunk
+const MANY = /_(fern|lavender|agave|grass|heather)$/, LOW = /_(fern|stump|log|lavender|agave|grass|heather)$/;   // on the woods' floor: what stands 2-3 together, what stands close to the trunk
 function woods(land, clear, nature) {
-    const N = Nature.get(nature), C = land.C, open = N.open, shore = N.shore, OPEN = [C.GRASS, C.DUNE, C.SAND, C.FARM];
+    const N = Nature.get(nature), C = land.C, open = N.open, shore = N.shore, OPEN = [C.GRASS, C.DUNE, C.SAND, C.FARM], varied = varies(N);
     const CELL = 6.5, d = Land.distance(clear, land.w, land.h, land.step), out = [];
     const rnd = function (c, r, k) { let h = Math.imul(c * 374761393 + r * 668265263 + k * 1274126177 | 0, 1103515245); h = Math.imul(h ^ h >>> 15, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
     for (let r = 0; r < land.h * land.step / CELL; r++) for (let c = 0; c < land.w * land.step / CELL; c++) {
@@ -38,20 +38,20 @@ function woods(land, clear, nature) {
         if (land.cls[k] !== C.FOREST) {
             if (!open || OPEN.indexOf(land.cls[k]) < 0) continue; const wet = shore && land.dWater[k] < 14, at = wet ? shore : open;
             // in drifts, with bare ground between
-            if (rnd(c, r, 3) < at.share * (wet ? 1 : 2 * field(c, r, 9, 40, rnd) * (0.4 + 1.2 * field(c, r, 3, 41, rnd)))) out.push({ x: x, y: y, e: d[k], type: one(at.kinds, rnd(c, r, 7)), s: 0.75 + rnd(c, r, 5) * 0.5, r: rnd(c, r, 6) * Math.PI * 2 });
+            if (rnd(c, r, 3) < at.share * (wet ? 1 : 2 * field(c, r, 9, 40, rnd) * (0.4 + 1.2 * field(c, r, 3, 41, rnd)))) out.push(tree(one(at.kinds, rnd(c, r, 7)), x, y, d[k], 0.75 + rnd(c, r, 5) * 0.5, rnd(c, r, 6) * Math.PI * 2));
             continue;
         }
         // the first rows are what is seen: behind them the ground is painted as forest
         const e = d[k], p = e < 8 ? 0.85 : e < 12 ? 0.5 : e < 25 ? 0.2 : 0.07;
-        if (rnd(c, r, 3) < p * N.thick) out.push({ x: x, y: y, e: e, type: kindOf(N.trees, c, r, rnd), s: 0.85 + rnd(c, r, 5) * 0.4, r: rnd(c, r, 6) * Math.PI * 2 });
+        if (rnd(c, r, 3) < p * N.thick) out.push(tree(kindOf(N.trees, c, r, rnd, varied ? lie(land, x, y, k, e) : null), x, y, e, 0.85 + rnd(c, r, 5) * 0.4, rnd(c, r, 6) * Math.PI * 2));
         else continue;
         // ferns, stumps and fallen trees by the first rows' trees (a fern seldom alone), on the woods' own floor
         if (!N.floor || e > 9 || rnd(c, r, 8) >= N.floor.share) continue;
-        const kind = one(N.floor.kinds, rnd(c, r, 9)), low = LOW.test(kind), many = MANY.test(kind) ? 2 + Math.floor(rnd(c, r, 10) * 2) : 1, a = rnd(c, r, 11) * Math.PI * 2;
+        const grows = one(N.floor.kinds, rnd(c, r, 9)), kind = grows[0], low = LOW.test(kind), many = MANY.test(kind) ? 2 + Math.floor(rnd(c, r, 10) * 2) : 1, a = rnd(c, r, 11) * Math.PI * 2;
         for (let i = 0; i < many; i++) {
             const w = a + i * 1.1, far = kind === 'toon_log' ? 2.6 : low ? 1.5 + rnd(c, r, 12 + i) + (kind === 'toon_fern' || kind === 'toon_stump' ? 0 : i * 0.9 + 0.6) : 3.6 + rnd(c, r, 12 + i) * 1.6, fx = x + Math.cos(w) * far, fy = y + Math.sin(w) * far, q = land.index(fx, fy);
             if (q < 0 || clear[q] || land.water[q] || land.cls[q] !== C.FOREST) continue;
-            out.push({ x: fx, y: fy, e: d[q], type: kind, s: 0.8 + rnd(c, r, 15 + i) * 0.4, r: kind === 'toon_log' ? w + Math.PI / 2 : rnd(c, r, 18 + i) * Math.PI * 2 });   // (a log lies across, not into its tree)
+            out.push(tree(grows, fx, fy, d[q], 0.8 + rnd(c, r, 15 + i) * 0.4, kind === 'toon_log' ? w + Math.PI / 2 : rnd(c, r, 18 + i) * Math.PI * 2));   // (a log lies across, not into its tree)
         }
     }
     return out;
@@ -61,10 +61,21 @@ function field(c, r, S, no, rnd) {
     const x = c / S, y = r / S, x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0, q = function (a, b) { return rnd(x0 + a, y0 + b, no); };
     return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v;
 }
-// one of [kind, share]; t: 0-1
-function one(kinds, t) { t *= kinds.reduce(function (a, k) { return a + k[1]; }, 0); let i = 0; while (i < kinds.length - 1 && (t -= kinds[i][1]) > 0) i++; return kinds[i][0]; }
-// a tree of the woods: each kind in stands of its own some 45 m across
-function kindOf(kinds, c, r, rnd) { return one(kinds.map(function (k, i) { return [k[0], k[1] * Math.exp(4 * (field(c, r, 7, 20 + i, rnd) - 0.5))]; }), rnd(c, r, 7)); }
+// one of [kind, share, where]; t: 0-1
+function one(kinds, t) { t *= kinds.reduce(function (a, k) { return a + k[1]; }, 0); let i = 0; while (i < kinds.length - 1 && (t -= kinds[i][1]) > 0) i++; return kinds[i]; }
+const tree = function (k, x, y, e, s, r) { return { x: x, y: y, e: e, type: k[0], s: k[2] && k[2].s ? s * k[2].s : s, r: r }; };
+// a tree of the woods: each kind in stands of its own some 45 m across, and more of it where it likes the lie of the land
+function kindOf(kinds, c, r, rnd, at) { return one(kinds.map(function (k, i) { return [k[0], k[1] * likes(k[2], at) * Math.exp(4 * (field(c, r, 7, 20 + i, rnd) - 0.5)), k[2]]; }), rnd(c, r, 7)); }
+const likes = function (w, at) { return !w || !at ? 1 : ['wet', 'high', 'edge'].reduce(function (a, k) { return w[k] == null ? a : a * (1 + (w[k] - 1) * at[k]); }, 1); };
+const varies = function (N) { return N.trees.some(function (k) { return k[2]; }); };
+// how big the woods' kinds are that are not as they come: { kind: size }
+function sizes(N) { const o = {}; N.trees.forEach(function (k) { if (k[2] && k[2].s) o[k[0]] = k[2].s; }); return o; }
+// 0-1 each: by water or in a hollow, on a ridge (4 m against the ground 70 m round about), in the first rows
+function lie(land, x, y, k, e) {
+    let sum = 0; for (let i = 0; i < 8; i++) sum += land.heightAt(x + Math.cos(i * Math.PI / 4) * 70, y + Math.sin(i * Math.PI / 4) * 70);
+    const up = (land.heightAt(x, y) - sum / 8) / 4, part = function (v) { return Math.max(0, Math.min(1, v)); };
+    return { wet: Math.max(part(1 - (land.dWater[k] - 10) / 40), part(-up)), high: part(up), edge: e < 10 ? 1 : part(1 - (e - 10) / 12) };
+}
 // a stream as pools a step down from each other (the builder's water lies level): rings 4.5 m wide, a new one where the ground has fallen 0.4 m
 function pools(land, line, lakes) {
     const out = [], pts = Route.points([].concat.apply([], line.map(function (p) { return [p.x, p.y]; })), 3); let run = [];
@@ -161,7 +172,7 @@ function build(plan, o) {
     });
     out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
-    if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass }; if (N.look.south) out.look.south = true; if (N.look.links) out.links = N.look.links; }
+    if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass }; if (N.look.south) out.look.south = true; if (N.look.links) out.links = N.look.links; if (varies(N)) out.look.round = Object.assign({ kinds: N.trees.filter(function (k) { return k[0] !== 'toon_snag'; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (k) { return k[0]; }), sizes: sizes(N) }, N.round); }
     out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up; if (N.look) out.planned.nature = plan.nature;
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }

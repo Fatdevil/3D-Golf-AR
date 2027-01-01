@@ -183,5 +183,19 @@ console.log('\n7. Släktingar till en ensam trädtyp');
   check('propColors hoppar över höstfärgen för ett evergreen, och bältet ger typen', /bt\.deciduous && rg && rg\.evergreen/.test(html) && /&& !seasonal && !own\)/.test(html) && /const own = !!\(rg && rg\.keepColors\)/.test(html) && /propColors\(\{ x: p\[0\], z: p\[1\], type: t \}, true\)/.test(src));
 }
 
+console.log('En bana från kartan: naturens träd, storlekar och täthet utanför plattan');
+{
+  const reg = {}; ['toon_umbrella', 'toon_oak', 'toon_palo_verde', 'toon_lush', 'toon_lush_b', 'toon_leaf_dense'].forEach(k => { reg[k] = { subcat: 'TREES', name: k, style: 'toon' }; });
+  const win = { ASSET_REGISTRY: reg, placedTrees: [{ type: 'toon_umbrella' }, { type: 'toon_umbrella' }], surroundConfig: {}, courseHoles: [{}, {}] }, V = load(win), names = () => V.poolFor('FOREST').map(p => p.type).join();
+  const g = { density: 0.35, kinds: ['toon_umbrella', 'toon_oak', 'toon_palo_verde'], sizes: { toon_oak: 0.8, 'x<y': 2, toon_umbrella: 99 }, back: 'toon_umbrella' };
+  check('utan natur: paraplyträdets vanliga släktingar', names() === 'toon_umbrella,toon_lush,toon_lush_b,toon_leaf_dense', names());
+  V.setGrow(g); const c = V.config();
+  check('savannens egna sorter, inget annat', names() === 'toon_umbrella,toon_oak,toon_palo_verde', names());
+  check('tätheten, storlekarna (inom gränser) och bakre radens träd', c.density === 0.35 && c.grow.sizes.toon_oak === 0.8 && c.grow.sizes.toon_umbrella === 3 && !('x<y' in c.grow.sizes) && V.backRowType(V.poolFor('FOREST')) === 'toon_umbrella', JSON.stringify(c));
+  check('ligger på hålen och läses tillbaka', win.courseHoles.every(h => h.surroundVeg.grow.back === 'toon_umbrella') && (V.restore(), V.config().grow.kinds.length === 3));
+  win.placedTrees = []; check('en platta utan träd: naturens', names() === 'toon_umbrella,toon_oak,toon_palo_verde', names());
+  V.setGrow(null); check('nästa bana utan natur är som förut', !V.config().grow && V.config().density === 1 && names().indexOf('toon_lush') === 0, names());
+}
+
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
 process.exit(failed ? 1 : 0);

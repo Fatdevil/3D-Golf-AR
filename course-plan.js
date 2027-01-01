@@ -315,7 +315,7 @@
         draw: function () { sel = -1; note = ''; laying = {}; marks(); words(); }, drawn: function () { laying = null; note = ''; marks(); words(); },
         refetch: function () { fetchLand(); }, build: build, 'ask-no': function () { asking = false; note = ''; words(); }, 'ask-yes': make
     };
-    $('does').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.n) { if (b.dataset.n === ofPlace) delete keep.nature; else keep.nature = b.dataset.n; note = ''; save(); words(); return; } if (b.dataset.p) { const p = +b.dataset.p; if (p !== cur.holes[sel].par) edit(function () { const h = cur.holes[sel], r = Q.repar(p, h.pts); h.par = r.par; h.pts = r.pts.map(function (v) { return Math.round(v * 10) / 10; }); h.lock = true; }); } else if (DO[b.id]) DO[b.id](); });
+    $('does').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.n) { keep.nature = b.dataset.n; note = ''; save(); words(); return; } if (b.dataset.p) { const p = +b.dataset.p; if (p !== cur.holes[sel].par) edit(function () { const h = cur.holes[sel], r = Q.repar(p, h.pts); h.par = r.par; h.pts = r.pts.map(function (v) { return Math.round(v * 10) / 10; }); h.lock = true; }); } else if (DO[b.id]) DO[b.id](); });
     $('card').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b || asking) return; laying = null; choose(sel === +b.dataset.i ? -1 : +b.dataset.i, 'card'); });
     $('styles').addEventListener('click', function (e) { const b = e.target.closest('button'); if (b && b.dataset.s !== style) open(b.dataset.s); });
     const step = function (a, b) { if (!a.length || task || making) return; b.push(snap()); cur = JSON.parse(a.pop()); if (sel < 18 && sel >= cur.holes.length || sel === CLUB && !cur.club) sel = -1; laying = null; asking = false; note = ''; details = []; save(); all(); };
@@ -391,6 +391,8 @@
             [keep.courses, keep.first].forEach(function (g) { Object.keys(g).forEach(function (s) { const c = g[s]; if (c.club) shift(c.club); c.ponds = []; c.holes.forEach(function (h) { h.pts = h.pts.map(function (v, i) { return Math.round((v + (i % 2 ? dy : dx)) * 10) / 10; }); }); }); });
             keep.at = at; delete keep.built;
         }
+        // built before its place got another nature: it goes on as it was built (mark() ends with the nature's name, or nothing for the north's)
+        if (keep.built && keep.built.sig && Nature.NAMES.indexOf(keep.nature) < 0) { const was = Nature.NAMES.find(function (n) { return keep.built.sig.slice(-n.length) === n; }) || 'norden'; if (was !== ofPlace) keep.nature = was; }
         drawLand(); fit(); open(STYLES.indexOf(keep.style) >= 0 ? keep.style : 'natur');
         STYLES.forEach(function (s) { if (s !== 'egen' && !keep.courses[s]) propose(s); }); words(); lookBuilt();
     }
