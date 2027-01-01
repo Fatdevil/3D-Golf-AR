@@ -489,7 +489,7 @@ async function character(browser, base, errors) {
     o.gold = tint(100); o.plain = tint(60); o.steps = SurfaceTones.steps(cfg, 'DEEP ROUGH')[3].map(function (v) { return +v.toFixed(3); });
     o.same = T.at(-150, 100) + ',' + T.at(-150, 60);
     by('dry').click(); by('strength').value = '1.3'; by('strength').dispatchEvent(new Event('change'));
-    const sum = T.sum(); ['lush', 'natural', 'dry', 'parched'].forEach(function (k) { by(k).click(); }); o.kept = T.sum() === sum;
+    const sum = T.sum(); ['lush', 'natural', 'parched', 'dry'].forEach(function (k) { by(k).click(); }); o.kept = T.sum() === sum;
     const saved = await saveLevel(true); o.saved = saved.theme_data.grass.character;
     return o;
   });
