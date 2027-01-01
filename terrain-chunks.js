@@ -417,8 +417,8 @@
             return { points, indices, rim };
         }
 
-        /** The chunk's cells after its ground: two triangles; all its points where it bends; and beside such a cell a fan from an inner
-            point to every point on the cell's edges, so no gap opens between them */
+        /** The chunk's cells after its ground: two triangles; all its points where it bends; and beside such a cell a fan in each of the
+            two, from an inner point to every point on the cell's edges, so no gap opens between them */
         _groundCells(chunk, nx, nz) {
             let n = this._cellsOf(chunk), fine = chunk.fine, W = nx + 1, num = new Int32Array(W * (nz + 1)).fill(-1);
             let points = [], indices = [], rim = [];
@@ -441,8 +441,15 @@
                         for (let x = x0; x < x1; x += down ? 1 : x1 - x0) ring.push(pt(x, z1));
                         for (let z = z1; z > z0; z -= right ? 1 : z1 - z0) ring.push(pt(x1, z));
                         for (let x = x1; x > x0; x -= up ? 1 : x1 - x0) ring.push(pt(x, z0));
-                        let mid = pt(x0 + 1, z0 + 1);
-                        for (let k = 0; k < ring.length; k++) indices.push(mid, ring[k], ring[(k + 1) % ring.length]);
+                        // a fan in each of the cell's two triangles, which can meet in a sharp fold (one across both went up to 5 cm
+                        // off the ground there); in a cell of two by two points the middle lies on the fold, and one fan keeps it
+                        let b = pt(x1, z0), c = pt(x0, z1), fan = function (mid, edge) { for (let k = 0; k < edge.length; k++) indices.push(mid, edge[k], edge[(k + 1) % edge.length]); };
+                        if (x1 - x0 === 2 && z1 - z0 === 2) fan(pt(x0 + 1, z0 + 1), ring);
+                        else {
+                            let kb = ring.indexOf(b), kc = ring.indexOf(c);
+                            fan(pt(x0 + 1, z0 + 1), ring.slice(kb).concat(ring.slice(0, kc + 1)));   // b, a, c
+                            fan(pt(x1 - 1, z1 - 1), ring.slice(kc, kb + 1));                         // c, d, b
+                        }
                     } else {
                         let a = pt(x0, z0), b = pt(x1, z0), c = pt(x0, z1), d = pt(x1, z1);
                         indices.push(a, c, b, b, c, d);

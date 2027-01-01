@@ -43,7 +43,8 @@
       // frame as the game places it: centred in x and z, base on the ground, yOffset in), r its radius. The ball is turned into that frame
       // (the same turn as HitboxFit) and hits a bar when it is closer than r to its line; the push is horizontal, away from the line.
       const s = obj.scale || 1, rot = obj.rot || 0, cs = Math.cos(rot), sn = Math.sin(rot);
-      const X = -dx / s, Z = -dz / s, py = (z - (obj.yOffset || 0)) / s;
+      if (assetDef.made && distSq > 64 * s * s) return null;   // a thing on the course reaches 8 m at the most (the windmill's sails): no need to go through its bars
+      const X = -dx / s, Z = -dz / s, py = (z - (obj.yOffset || 0)) / s + (assetDef.sunk || assetDef.draught || 0);   // (so much of it is under the ground or the water: a footing, a jetty's posts)
       const px = X * cs - Z * sn, pz = X * sn + Z * cs;
       const segs = phys.segs || [];
       for (let i = 0; i < segs.length; i++) {
