@@ -54,15 +54,18 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
         await page.click('#undo'); say('undo takes them back', (await S()).holes.length === 2); await page.click('#again'); say('and redo gives them again', (await S()).holes.length === 18);
 
         // a hole changed
-        await page.click('#h4'); let q = (await S()).holes[4], z = q.pts.length; say('a hole chosen on the card', /^Hål 5, par/m.test(await page.innerText('#info')));
-        await drag([q.pts[z - 2], q.pts[z - 1]], [q.pts[z - 2] + 40, q.pts[z - 1] + 30]); s = await S(); say('its green dragged, and the hole locked', s.holes[4].lock && Math.hypot(s.holes[4].pts[s.holes[4].pts.length - 2] - q.pts[z - 2] - 40, s.holes[4].pts[s.holes[4].pts.length - 1] - q.pts[z - 1] - 30) < 4, [q.pts, s.holes[4]]); await shot('hole');
+        // (the planner works by the clock, so the holes lie differently every time: one whose green, and where it is dragged, is clear of the map's buttons)
+        const clear = async function (i) { const g = (await S()).holes[i].pts.slice(-2); for (const d of [[0, 0], [40, 30]]) { const p = await at(g[0] + d[0], g[1] + d[1]); if (!await page.evaluate(function (p) { const e = document.elementFromPoint(p[0], p[1]); return !!e && document.getElementById('svg').contains(e); }, p)) return false; } return true; };
+        let N = 4; for (; N < 17; N++) { await page.click('#h' + N); if (await clear(N)) break; }   // (chosen first: the map has another size then)
+        let q = (await S()).holes[N], z = q.pts.length; say('a hole chosen on the card', (await page.innerText('#info')).indexOf('Hål ' + (N + 1) + ', par') === 0);
+        await drag([q.pts[z - 2], q.pts[z - 1]], [q.pts[z - 2] + 40, q.pts[z - 1] + 30]); s = await S(); say('its green dragged, and the hole locked', s.holes[N].lock && Math.hypot(s.holes[N].pts[s.holes[N].pts.length - 2] - q.pts[z - 2] - 40, s.holes[N].pts[s.holes[N].pts.length - 1] - q.pts[z - 1] - 30) < 4, [q.pts, s.holes[N]]); await shot('hole');
         // the words under the map may take another line while a hole is dragged: the map gets smaller, and the hole stays under the finger
         if (phone) { const room = function (px) { return page.evaluate(async function (h) { document.getElementById('panel').style.minHeight = h; await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); }); return [coursePlanState.view.k, document.getElementById('map').clientHeight]; }, px); };
-        const k0 = await room(''), e0 = s.holes[4].pts.slice(-2); let k1 = null; await drag(e0, [e0[0] - 40, e0[1] - 30], async function () { k1 = await room('480px'); }); const e1 = (await S()).holes[4].pts.slice(-2), k2 = await room('480px');
+        const k0 = await room(''), e0 = s.holes[N].pts.slice(-2); let k1 = null; await drag(e0, [e0[0] - 40, e0[1] - 30], async function () { k1 = await room('480px'); }); const e1 = (await S()).holes[N].pts.slice(-2), k2 = await room('480px');
         say('dragged while the map gets smaller: it follows the finger, and the map fits again when let go', k1[1] < k0[1] - 40 && k1[0] === k0[0] && k2[0] > k0[0] * 1.1 && Math.hypot(e1[0] - e0[0] + 40, e1[1] - e0[1] + 30) < 4, [k0, k1, k2, e0, e1]);
-        await room(''); await page.click('#undo'); s = await S(); say('and undone in one step', s.holes[4].pts.slice(-2).join() === e0.join(), [s.holes[4].pts, e0]); }
-        await page.click('#lock'); say('unlocked with the button', !(await S()).holes[4].lock); const to = s.holes[4].par === 3 ? 4 : 3; await page.click('#p' + to); s = await S(); say('made another par, with the bends it has', s.holes[4].par === to && s.holes[4].pts.length === 4 + 2 * (to - 3), s.holes[4]); await page.click('#undo'); await page.click('#undo'); await page.click('#undo');
-        say('back as it was', (await S()).holes[4].pts.join() === q.pts.join());
+        await room(''); await page.click('#undo'); s = await S(); say('and undone in one step', s.holes[N].pts.slice(-2).join() === e0.join(), [s.holes[N].pts, e0]); }
+        await page.click('#lock'); say('unlocked with the button', !(await S()).holes[N].lock); const to = s.holes[N].par === 3 ? 4 : 3; await page.click('#p' + to); s = await S(); say('made another par, with the bends it has', s.holes[N].par === to && s.holes[N].pts.length === 4 + 2 * (to - 3), s.holes[N]); await page.click('#undo'); await page.click('#undo'); await page.click('#undo');
+        say('back as it was', (await S()).holes[N].pts.join() === q.pts.join());
 
         // the same page again: everything is there
         await page.reload(); await page.waitForFunction(function () { return coursePlanState.cur; }); s = await S(); say('kept on the device', s.holes.length === 18 && s.holes[0].pts.join() === mine[0] && await page.getAttribute('#s-egen', 'aria-pressed') === 'true');
