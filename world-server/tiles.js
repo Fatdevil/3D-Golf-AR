@@ -53,18 +53,20 @@ function create(o) {
         for (const [q, v] of kept) { if (bytes <= KEEP) break; kept.delete(q); bytes -= v ? v.length : 0; }
         return out;
     }
-    // what the map has of some layers inside a box of [south, west, north, east] (east may be past 180): { layer: [{ kind, detail, lines: [[[lat, lon], ...], ...] }] }
+    // what the map has of some layers inside a box of [south, west, north, east] (east may be past 180): { layer: [{ kind, detail, type, props, lines: [[[lat, lon], ...], ...] }] }
+    // (type: 1 points, 2 lines, 3 the rings of an area; an area over several tiles comes in pieces that lie a little over each other)
     // At the nearest zoom, where every house is.
     async function things(box, layers) {
         const n = 32768, out = {}, jobs = [], X = function (lo) { return (lo + 180) / 360 * n; }, Y = function (la) { const r = la * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n; };
         const lib = await Promise.all([import('@mapbox/vector-tile'), import('pbf')]), Pbf = lib[1].default || lib[1].PbfReader; layers.forEach(function (l) { out[l] = []; });
+        if ((X(box[3]) - X(box[1]) + 1) * (Y(box[0]) - Y(box[2]) + 1) > 900) throw Object.assign(new Error('the area is too large'), { status: 400 });
         for (let x = Math.floor(X(box[1])); x <= X(box[3]); x++) for (let y = Math.floor(Y(box[2])); y <= Y(box[0]); y++) jobs.push(tile(15, ((x % n) + n) % n, y).then(function (t) {
             if (!t) return; const v = new lib[0].VectorTile(new Pbf(zlib.gunzipSync(t)));
             layers.forEach(function (l) {
                 const L = v.layers[l]; if (!L) return;
                 for (let i = 0; i < L.length; i++) {
                     const f = L.feature(i);
-                    out[l].push({ kind: f.properties.kind, detail: f.properties.kind_detail, lines: f.loadGeometry().map(function (g) { return g.map(function (p) { const w = Math.PI * (1 - 2 * (y + p.y / L.extent) / n); return [Math.atan(Math.sinh(w)) * 180 / Math.PI, (x + p.x / L.extent) / n * 360 - 180]; }); }) });
+                    out[l].push({ tile: x + '/' + y, kind: f.properties.kind, detail: f.properties.kind_detail, type: f.type, props: f.properties, lines: f.loadGeometry().map(function (g) { return g.map(function (p) { const w = Math.PI * (1 - 2 * (y + p.y / L.extent) / n); return [Math.atan(Math.sinh(w)) * 180 / Math.PI, (x + p.x / L.extent) / n * 360 - 180]; }); }) });
                 }
             });
         }));

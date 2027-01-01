@@ -15,9 +15,11 @@
     function clean(s) {
         if (!s || typeof s !== 'object' || s.kind !== 'osm') return null;
         const str = function (v, n) { return typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').slice(0, n) : undefined; };
-        return { kind: 'osm', course: str(s.course, 120), osm: s.osm && /^(way|relation)$/.test(s.osm.type) && Number.isFinite(+s.osm.id) ? { type: s.osm.type, id: +s.osm.id } : undefined, heights: str(s.heights, 200), planned: s.planned === true || undefined };
+        return { kind: 'osm', course: str(s.course, 120), osm: s.osm && /^(way|relation)$/.test(s.osm.type) && Number.isFinite(+s.osm.id) ? { type: s.osm.type, id: +s.osm.id } : undefined, heights: str(s.heights, 200), cover: str(s.cover, 120), planned: s.planned === true || undefined };
     }
     function text(s) {
+        // a course drawn on the map has one source more, and the line must still be seen whole
+        if (s.cover) return ['© OpenStreetMap' + (sv() ? '-bidragsgivare' : ' contributors') + ' (ODbL)', s.heights, s.cover].filter(Boolean).join(' · ');
         return (sv() ? 'Kartdata © OpenStreetMap-bidragsgivare' : 'Map data © OpenStreetMap contributors') + ' (ODbL)' +
             (s.heights ? (sv() ? ' · höjddata: ' : ' · heights: ') + s.heights : '');
     }

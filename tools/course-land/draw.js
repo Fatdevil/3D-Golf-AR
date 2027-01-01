@@ -66,7 +66,7 @@ function labels(o, z) {
         const p = h.pts, a = Math.atan2(p[3] - p[1], p[2] - p[0]), x = p[0] - Math.cos(a) * (5 + 12 * z), y = p[1] - Math.sin(a) * (5 + 12 * z);
         s += '<circle cx="' + X(x) + '" cy="' + Y(y) + '" r="' + 12 * z + '" fill="' + ({ 3: '#c8503c', 4: '#24402f', 5: '#2b5d8c' }[h.par] || '#444') + '" stroke="#fff" stroke-width="' + 1.8 * z + '"/><text x="' + X(x) + '" y="' + (+Y(y) + 4.7 * z).toFixed(1) + '" font-size="' + 13.5 * z + '" font-weight="700" fill="#fff" text-anchor="middle">' + (h.name != null ? h.name : i + 1) + '</text>';
     });
-    if (o.course.club) s += '<g transform="translate(' + X(o.course.club.x) + ',' + Y(o.course.club.y) + ') scale(' + z + ')"><rect x="-15" y="-10" width="30" height="20" fill="#fff" stroke="#6b3a2c" stroke-width="2"/><path d="M-19-9L0-21L19-9z" fill="#a34f3a"/><text y="6" font-size="10" text-anchor="middle" font-weight="700" fill="#6b3a2c">HUS</text></g>';
+    if (o.course.club) s += '<g transform="translate(' + X(o.course.club.x) + ',' + Y(o.course.club.y) + ') scale(' + z + ')"><rect x="-15" y="-10" width="30" height="20" fill="#fff" stroke="#6b3a2c" stroke-width="2"/><path d="M-19-9L0-21L19-9z" fill="#a34f3a"/><text y="6" font-size="10" text-anchor="middle" font-weight="700" fill="#6b3a2c">' + (o.house || 'HUS') + '</text></g>';
     return s;
 }
 // a course as SVG text in the land's picture (metres from its top left corner): what lies under the water and what lies over it
@@ -83,8 +83,8 @@ function layers(o) {
     D.forEach(function (d) { d.bunkers.forEach(function (b) { if ((o.ponds || []).some(function (q) { return b.some(function (c) { return Math.hypot(c.x - q.x, c.y - q.y) < q.r * 1.4; }); })) return; s += poly(b, 'fill="#f0dfb0" stroke="#c9b27a" stroke-width="1"'); }); s += poly(d.green, 'fill="#d6f08c" stroke="#5f8f3a" stroke-width="1.5"'); });
     s += '<polygon points="' + pts(land.ring) + '" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="11 8"/>';
     // the walks
-    const C = [o.course.club.x, o.course.club.y];
-    if (o.walks !== false) H.forEach(function (h, i) {
+    const C = o.course.club ? [o.course.club.x, o.course.club.y] : null;
+    if (o.walks !== false && C) H.forEach(function (h, i) {
         const q = i % 9 === 0 ? C : H[i - 1].pts.slice(-2), st = 'stroke="#fff" stroke-width="2.4" stroke-dasharray="2 6" stroke-linecap="round"/>';
         s += line(q, h.pts) + st; if (i % 9 === 8) s += line(h.pts.slice(-2), C) + st;
     });

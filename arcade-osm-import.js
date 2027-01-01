@@ -382,7 +382,7 @@
         root.autoAdvanceHole = function () { };      // its "hole done" toasts would cover the summary
         // where the map came from: shown while the plate is built and played, and saved with it (map-attribution.js). Set before the trees are
         // planted: on a course planned on a map it says so, and each tree is drawn the same on every plate (arcade.html propVarHash)
-        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, planned: !!course.planned });
+        if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, cover: (/© ESA WorldCover[^;]*/.exec(course.attribution || '') || [])[0], planned: !!course.planned });
         try {
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
