@@ -6,7 +6,8 @@ if (process.send && process.argv[2] === 'make-land') {
     const maker = require('./land-make').create();
     process.on('disconnect', function () { process.exit(0); }); process.on('error', function () { process.exit(0); });   // (the server is gone)
     process.on('message', function (m) {
-        maker.make(m.ring, m.kept, function (s) { process.send({ id: m.id, step: s }); })
+        const step = function (s) { process.send({ id: m.id, step: s }); };
+        (m.plan ? maker.plates(m.ring, m.kept, m.plan, step) : maker.make(m.ring, m.kept, step))
             .then(function (r) { process.send({ id: m.id, made: r }); }, function (e) { process.send({ id: m.id, error: e.message, status: e.status }); });
     });
 } else {
@@ -14,7 +15,7 @@ if (process.send && process.argv[2] === 'make-land') {
     // (the server is held awake by a job, not by the process waiting for one)
     const hold = function () { if (child && child.channel) { if (waiting.size) child.channel.ref(); else child.channel.unref(); } };
     const end = function (why) { const c = child; child = null; waiting.forEach(function (p) { clearTimeout(p.late); p.no(new Error(why)); }); waiting.clear(); if (c) c.kill(); };
-    exports.make = function (ring, kept, step) {
+    const ask = function (ring, kept, plan, step) {
         if (!child) {
             const c = child = fork(__filename, ['make-land'], { serialization: 'advanced', execArgv: ['--max-old-space-size=900'] });
             c.on('message', function (m) {
@@ -26,6 +27,8 @@ if (process.send && process.argv[2] === 'make-land') {
             c.unref();
         }
         clearTimeout(idle); idle = setTimeout(end, IDLE, 'closed'); idle.unref();
-        return new Promise(function (ok, no) { const late = setTimeout(end, MOST, 'the land took too long'); late.unref(); waiting.set(++id, { ok: ok, no: no, step: step, late: late }); hold(); child.send({ id: id, ring: ring, kept: kept }); });
+        return new Promise(function (ok, no) { const late = setTimeout(end, MOST, 'the land took too long'); late.unref(); waiting.set(++id, { ok: ok, no: no, step: step, late: late }); hold(); child.send({ id: id, ring: ring, kept: kept, plan: plan }); });
     };
+    exports.make = function (ring, kept, step) { return ask(ring, kept, null, step); };
+    exports.plates = ask;
 }

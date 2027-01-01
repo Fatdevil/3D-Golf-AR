@@ -66,7 +66,7 @@ function create(o) {
                 const L = v.layers[l]; if (!L) return;
                 for (let i = 0; i < L.length; i++) {
                     const f = L.feature(i);
-                    out[l].push({ kind: f.properties.kind, detail: f.properties.kind_detail, type: f.type, props: f.properties, lines: f.loadGeometry().map(function (g) { return g.map(function (p) { const w = Math.PI * (1 - 2 * (y + p.y / L.extent) / n); return [Math.atan(Math.sinh(w)) * 180 / Math.PI, (x + p.x / L.extent) / n * 360 - 180]; }); }) });
+                    out[l].push({ tile: x + '/' + y, kind: f.properties.kind, detail: f.properties.kind_detail, type: f.type, props: f.properties, lines: f.loadGeometry().map(function (g) { return g.map(function (p) { const w = Math.PI * (1 - 2 * (y + p.y / L.extent) / n); return [Math.atan(Math.sinh(w)) * 180 / Math.PI, (x + p.x / L.extent) / n * 360 - 180]; }); }) });
                 }
             });
         }));

@@ -60,10 +60,22 @@ function pools(land, line, lakes) {
     end(); return out;
 }
 
-// plan: { land, style, club, holes: [{ par, pts }], ponds }. Returns the course as osm-course/1
+// what a kept land's files hold (data/lands): the planner's grids, the wide map, and the heights close by, round about and far off
+function fromFiles(name) {
+    const grid = function (kind) { return dem.readGrid(path.join(DIR, name + kind + '.dem.gz')); };
+    return { land: P.load(name).land, map: JSON.parse(gz(name + '.wide.osm.gz')), near: grid(''), mid: grid('.mid'), far: grid('.far') };
+}
+// Land under the sea's level (a polder, the shore of the Dead Sea) is lifted as a whole: what is under 0 would be taken for the sea. m, 0 elsewhere
+function lift(land) {
+    let low = 0; for (let k = 0; k < land.raw.length; k++) if (land.inside[k] && !land.water[k] && land.raw[k] < low) low = land.raw[k];
+    return low < -1 ? Math.ceil(2 - low) : 0;
+}
+
+// plan: { land, style, club, holes: [{ par, pts }], ponds }. o: { name, holes, from: what fromFiles gives, when the land is not in data/lands }
+// Returns the course as osm-course/1
 function build(plan, o) {
-    const L = P.load(plan.land), land = L.land, bad = Route.check(land, Route.measure(land, plan, plan.style)), clear = clearing(land, plan.holes), all = woods(land, clear);
-    const wide = JSON.parse(gz(plan.land + '.wide.osm.gz')), bounds = wide.bounds, ring = land.ring;
+    const L = o.from || fromFiles(plan.land), land = L.land, up = lift(land), high = function (grid) { const s = dem.sampler(grid); return up ? function (la, lo) { return s(la, lo) + up; } : s; }, bad = Route.check(land, Route.measure(land, plan, plan.style)), clear = clearing(land, plan.holes), all = woods(land, clear);
+    const wide = L.map, bounds = wide.bounds, ring = land.ring;
     // the map without the golf that is there, and without what the new course moves: paths, tracks and drives, lawns, old bunkers
     const at = function (n) { return land.proj.fwd(n.lat, n.lon); }, all0 = core.parseOverpassJson(wide);
     const nodesOf = function (w) { return w.nodes.map(function (id) { return all0.nodes.get(id); }).filter(Boolean).map(at); }, inside = function (w) { const q = nodesOf(w); return q.filter(function (p) { return G.inPoly(p, ring); }).length > q.length / 2; };
@@ -108,8 +120,8 @@ function build(plan, o) {
         const k = r * grid.w + c, q = ex.proj.inv(grid.x0 + (c + 0.5) * grid.step, grid.y0 + (r + 0.5) * grid.step), p = land.proj.fwd(q.lat, q.lon), j = land.index(p.x, p.y);
         if (j < 0 || !land.inside[j] || keep.indexOf(grid.cls[k]) >= 0) continue; grid.cls[k] = clear[j] ? C.GRASS : land.cls[j] === C.UNKNOWN ? C.FOREST : land.cls[j];
     }
-    const near = dem.readGrid(path.join(DIR, plan.land + '.dem.gz')), height = dem.sampler(near), ground = dem.blend(near, dem.readGrid(path.join(DIR, plan.land + '.mid.dem.gz')), 150);
-    const out = core.convert(text, { name: o.name }, { perPlate: 1, height: height, heightSource: near.source + ', registry.opendata.aws/terrain-tiles', ground: ground, bareEarth: bare, horizon: { api: horizon, height: dem.sampler(dem.readGrid(path.join(DIR, plan.land + '.far.dem.gz'))) },
+    const near = L.near, height = high(near), both = dem.blend(near, L.mid, 150), ground = up ? function (la, lo) { return both(la, lo) + up; } : both;
+    const out = core.convert(text, { name: o.name }, { perPlate: 1, height: height, heightSource: near.source + ', registry.opendata.aws/terrain-tiles', ground: ground, bareEarth: bare, horizon: { api: horizon, height: high(L.far) },
         landCover: { api: cover, grid: grid, buildings: cover.buildings(sd, ex.proj, core), landmarks: [] } });
     // the trees: those of the land that stand on the plate, off its shapes, water and roads
     const felled = new Set();
@@ -132,7 +144,7 @@ function build(plan, o) {
     });
     out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
-    out.planned = { land: plan.land, faults: bad.length, filled: filled.length };
+    out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up;
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }
 // the course's line in the list, as tools/osm-course/import.js writes it
@@ -151,7 +163,7 @@ function softGround(r) {
 function entry(id, c) {
     return { id: id, name: c.name, planned: true, holes: c.holeCount, par: c.par, plateHoles: c.plateHoles, plates: c.plates.map(function (p) { return { plate: p.plate, holes: (p.holes || []).map(function (h) { return h.num; }), error: p.error || null }; }) };
 }
-module.exports = { entry: entry, build: build, woods: woods, clearing: clearing, pools: pools };
+module.exports = { entry: entry, build: build, woods: woods, clearing: clearing, pools: pools, lift: lift };
 
 if (require.main === module) {
     const a = {}; for (let i = 2; i < process.argv.length; i += 2) a[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
