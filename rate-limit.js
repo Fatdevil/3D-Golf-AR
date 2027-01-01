@@ -36,6 +36,7 @@ function classify(method, path) {
 function bodyLimit(path) {
   if (/^\/api\/(auth|users|admin)\b/.test(path)) return '100kb';
   if (/^\/api\/courses\/[^/]+\/(like|results|rating)$/.test(path)) return '1mb';
+  if (/^\/api\/world\b/.test(path)) return '100kb';
   if (/^\/api\/collections\b/.test(path)) return '1mb';
   if (/^\/api\/ranges\/[^/]+\/approach$/.test(path)) return '1mb';
   if (/^\/api\/(shots|bag|devices|training|combine|references|diagnostics)\b/.test(path)) return '1mb';

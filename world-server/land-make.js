@@ -2,7 +2,7 @@
 // planner's own grids (tools/course-land/land-core.js). Run by land-worker.js; each source is a file of its own beside this one.
 'use strict';
 const zlib = require('zlib');
-const core = require('../tools/osm-course/osm-course-core.js'), painted = require('../tools/osm-course/landcover.js'), dem = require('../tools/osm-course/dem.js'), horizon = require('../tools/osm-course/horizon.js'), Land = require('../tools/course-land/land-core.js');
+const core = require('../tools/osm-course/osm-course-core.js'), painted = require('../tools/osm-course/landcover.js'), dem = require('../tools/osm-course/dem.js'), horizon = require('../tools/osm-course/horizon.js'), Plates = require('../tools/course-land/plates.js'), Land = require('../tools/course-land/land-core.js');
 const mapData = require('./map-data');
 // SPARE: m fetched beyond what is needed on every side, so that a boundary moved a little does not have to be fetched again.
 // What the planner reads reaches NEAR m out, what is seen from the finished holes much further (tools/course-land/plates.js)
@@ -31,14 +31,21 @@ function create(o) {
     }
     // ring: as frame() gives it. kept: the packed answer of an earlier fetch that is enough for it, or null.
     // -> { land: gzip, what the page and the planner get; kept: gzip to keep, when something was fetched; box }
+    const open = async function (ring, kept, step) {
+        const all = kept ? JSON.parse(zlib.gunzipSync(kept).toString('utf8')) : await fetchAll(frame(ring).box, step); if (kept) ['map', 'heights', 'kinds'].forEach(step);
+        return { all: all, land: Land.build({ core: core, cover: painted, data: core.parseOverpassJson(all.map), ring: ring.map(function (p) { return { lat: p[0], lon: p[1] }; }), height: dem.sampler(all.near), kinds: all.kinds }) };
+    };
     async function make(ring, kept, step) {
-        const box = frame(ring).box, all = kept ? JSON.parse(zlib.gunzipSync(kept).toString('utf8')) : await fetchAll(box, step);
-        if (kept) ['map', 'heights', 'kinds'].forEach(step);
-        const land = Land.build({ core: core, cover: painted, data: core.parseOverpassJson(all.map), ring: ring.map(function (p) { return { lat: p[0], lon: p[1] }; }), height: dem.sampler(all.near), kinds: all.kinds });
+        const got = await open(ring, kept, step), all = got.all, land = got.land;
         const x1 = land.x0 + land.w * land.step, y1 = land.y0 + land.h * land.step, corners = [[land.x0, y1], [x1, y1], [x1, land.y0], [land.x0, land.y0]].map(function (c) { const q = land.proj.inv(c[0], c[1]); return [q.lat, q.lon]; });   // of the grid, clockwise from the north-west
         const answer = { land: Land.pack(land), at: [land.proj.lat0, land.proj.lon0], corners: corners, size: land.size, heights: all.near.from, made: all.made };
         return { land: zlib.gzipSync(JSON.stringify(answer)), kept: kept ? null : zlib.gzipSync(JSON.stringify(all)), box: all.box };
     }
-    return { make: make };
+    // the holes drawn on that land as plates for the builder (plan: world-server/course-plan.js). -> { course: gzip (osm-course/1), entry: its line in a list; kept, box: as above }
+    async function plates(ring, kept, plan, step) {
+        const got = await open(ring, kept, step), all = got.all, c = Plates.build(plan, { name: plan.name, from: { land: got.land, map: all.map, near: all.near, mid: all.mid, far: all.far } }).course; c.id = plan.id; c.attribution += '; © ESA WorldCover (CC BY 4.0)';
+        return { course: zlib.gzipSync(JSON.stringify(c)), entry: Plates.entry(plan.id, c), kept: kept ? null : zlib.gzipSync(JSON.stringify(all)), box: all.box };
+    }
+    return { make: make, plates: plates };
 }
 module.exports = { create: create, frame: frame };

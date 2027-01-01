@@ -191,7 +191,7 @@
             const r = $('resize'); if (r) r.onclick = function () { keep(); S.ring = Core.resize(S.ring, Math.sqrt(v.to / v.ha)); changed(); fit(S.ring); };
         } else {
             const a = read(AREAS, []).find(function (q) { return q.id === S.id; });
-            panel.innerHTML = '<h1>' + T('wm_saved') + '</h1><label>' + T('wm_name') + '<input id="name" maxlength="60" value="' + esc(a ? a.name : '') + '"></label>' + landHtml() + note + '<div class="row">' + button('edit', T('wm_edit')) + button('new', T('wm_new')) + button('copy', T('wm_copy')) + '</div>' + mineHtml() + about();
+            panel.innerHTML = '<h1>' + T('wm_saved') + '</h1><label>' + T('wm_name') + '<input id="name" maxlength="60" value="' + esc(a ? a.name : '') + '"></label>' + landHtml() + note + '<div class="row">' + (S.land && S.land.ready ? '<a class="main" id="plan" href="course_plan.html?area=' + encodeURIComponent(S.id) + '">' + T('wm_plan') + '</a>' : '') + button('edit', T('wm_edit')) + button('new', T('wm_new')) + button('copy', T('wm_copy')) + '</div>' + mineHtml() + about();
         }
         if (open && $('about')) $('about').open = true;
         if (focus && $(focus)) $(focus).focus({ preventScroll: true });

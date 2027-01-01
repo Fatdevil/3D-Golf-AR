@@ -40,8 +40,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #panel.no .say, #panel.crossed .say, #panel.most .say, #panel.poor .say { color: var(--red); }
 #panel.short .say, #panel.thin .say, #panel.big .say { color: var(--sand); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
-.row button { flex: 1 1 auto; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; }
-.row button.main { background: var(--lime); border-color: var(--lime); color: #17301f; font-weight: 700; }
+.row button, .row a { flex: 1 1 auto; min-height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; }
+.row a { flex-basis: 100%; display: grid; place-items: center; text-decoration: none; }
+.row .main { background: var(--lime); border-color: var(--lime); color: #17301f; font-weight: 700; }
 .row button:disabled { opacity: .45; cursor: default; }
 
 /* the land being fetched, step by step */

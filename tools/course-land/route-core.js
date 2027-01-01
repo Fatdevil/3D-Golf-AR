@@ -46,7 +46,8 @@
         return nine(rng, flip ? a : threes - a, flip ? fives - f : f).concat(nine(rng, flip ? threes - a : a, flip ? f : fives - f));
     }
 
-    function create(land, styleName, seed) {
+    // count: how many holes it has (18; fewer while they are being drawn, which is only measured)
+    function create(land, styleName, seed, count) {
         const style = STYLES[styleName], rng = rng32(seed), S = land.step, W = land.w, H = land.h, x0 = land.x0, y0 = land.y0;
         const gauss = function () { return Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(6.2832 * rng()); };
         const at = function (g, x, y, out) { const c = Math.floor((x - x0) / S), r = Math.floor((y - y0) / S); return c < 0 || r < 0 || c >= W || r >= H ? out : g[r * W + c]; };
@@ -54,7 +55,7 @@
         const anywhere = function () { ground(); const k = cells[Math.floor(rng() * cells.length)]; return [x0 + (k % W + 0.5) * S, y0 + (Math.floor(k / W) + 0.5) * S]; };
         // the length the land holds: a hundred metres of golf need about a hectare with what lies round it
         const TOTAL = Math.max(4600, Math.min(6500, land.size.usable * 108 * style.length));
-        const P = pars(rng, style.par), N = 18, holes = [];
+        const P = pars(rng, style.par), N = count === undefined ? 18 : count, holes = [];
         const lenOf = {}; [3, 4, 5].forEach(function (p) { lenOf[p] = LEN[p][0] + (LEN[p][1] - LEN[p][0]) * 0.5; });
         const club = { x: 0, y: 0 };
 
@@ -442,7 +443,7 @@
         return to === 3 ? [p[0], p[1]].concat(e) : (to === 4 ? [p[0], p[1]].concat(at(0.6), e) : [p[0], p[1]].concat(at(0.44), at(0.76), e));
     }
     // the figures of a course given by its lines alone ({ club, holes: [{ par, pts }] })
-    function measure(land, course, style) { const c = create(land, style || 'natur', 1); c.restore({ club: course.club, holes: course.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); return c.result(); }
+    function measure(land, course, style) { const c = create(land, style || 'natur', 1, course.holes.length); c.restore({ club: course.club, holes: course.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); return c.result(); }
 
     const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

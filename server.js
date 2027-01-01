@@ -50,7 +50,7 @@ app.use((req, res, next) => {
     (jsonLimited[lim] || (jsonLimited[lim] = express.json({ limit: lim })))(req, res, next);
 });
 
-const landStore = require('./world-server/land-store');
+const landStore = require('./world-server/land-store'), courseStore = require('./world-server/courses');
 
 // --- DATABAS ANSLUTNING ---
 const pool = new Pool({
@@ -391,6 +391,8 @@ async function initDB() {
             await pool.query(landStore.TABLE);
             await pool.query('CREATE INDEX IF NOT EXISTS world_lands_place ON world_lands (south, west)');
         } catch(e) { console.log('World lands migration note:', e.message); }
+        // the courses drawn on that land (world-server/courses.js)
+        try { await pool.query(courseStore.TABLE); } catch(e) { console.log('World courses migration note:', e.message); }
 
         console.log("✅ Database schema ready (v3 — HCP system)");
     } catch(err) {
@@ -2672,7 +2674,7 @@ app.get('/api/poly/glb/:id', async (req, res) => {
 });
 
 // --- THE WORLD MAP (world_map.html): its tiles, the search for a place and the ground in an area ---
-require('./world-server').mount(app, { store: process.env.DATABASE_URL ? landStore.inDatabase(pool) : null });   // (the land it fetches is kept in world_lands)
+require('./world-server').mount(app, { store: process.env.DATABASE_URL ? landStore.inDatabase(pool) : null, courseStore: process.env.DATABASE_URL ? courseStore.inDatabase(pool) : null });   // (the land it fetches is kept in world_lands, the courses drawn on it in world_courses)
 
 // --- SERVING STATIC FILES (För Railway Deploy) ---
 // Disable cache for HTML files during development

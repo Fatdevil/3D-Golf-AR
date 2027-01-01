@@ -1,7 +1,7 @@
 // The land that has been fetched, kept so that no place is fetched twice: in the database (table world_lands, server.js), or, without one, the last
 // few in memory. A piece is found by its box: it is enough for every boundary that lies inside it.
 'use strict';
-const FORMAT = 1, MOST = 4e8, DAYS = 365;   // FORMAT: raise it when land-make.js keeps something else; MOST: bytes in all, the ones not asked for longest go first; DAYS: then the map is read again
+const FORMAT = 2, MOST = 4e8, DAYS = 365;   // FORMAT: raise it when land-make.js keeps something else; MOST: bytes in all, the ones not asked for longest go first; DAYS: then the map is read again
 
 function inMemory(most) {
     const list = [];
