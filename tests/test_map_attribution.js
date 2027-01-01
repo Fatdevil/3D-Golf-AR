@@ -38,8 +38,8 @@ check('a course without a source has no line', el.removed === true && win._mapSo
 const en = page('en');
 en.win.MapAttribution.set({ kind: 'osm', course: 'X' });
 check('in English, without heights', en.doc.body.children[0].children[0].textContent === 'Map data © OpenStreetMap contributors (ODbL)');
-en.win.MapAttribution.set({ kind: 'osm', course: 'X', heights: 'T', cover: '© ESA WorldCover (CC BY 4.0)' });
-check('a course drawn on the map names the satellite\'s kinds of ground too, and keeps them', / · heights: T · land cover: © ESA WorldCover \(CC BY 4\.0\)$/.test(en.doc.body.children[0].children[0].textContent) && en.win._mapSource.cover === '© ESA WorldCover (CC BY 4.0)');
+en.win.MapAttribution.set(null); en.win.MapAttribution.set({ kind: 'osm', course: 'X', heights: 'T', cover: '© ESA WorldCover (CC BY 4.0)' });
+check('a course drawn on the map names the satellite\'s kinds of ground too, and keeps them', / · heights: T · land cover: © ESA WorldCover \(CC BY 4\.0\)$/.test(en.doc.body.children[en.doc.body.children.length - 1].children[0].textContent) && en.win._mapSource.cover === '© ESA WorldCover (CC BY 4.0)');
 // the pages
 const imp = read('arcade-osm-import.js'), save = read('arcade-save.js'), load = read('arcade-load.js'), mobile = read('arcade_mobile.html'), html = read('arcade.html');
 check('a plate built from OSM sets its source', /root\.MapAttribution\.set\(\{ kind: 'osm', course: course\.name, osm: course\.osm,/.test(imp));
