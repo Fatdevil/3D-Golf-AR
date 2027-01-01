@@ -958,6 +958,14 @@ Femton modeller som ger lövskogen, tropikerna, öknen och Medelhavet sitt eget 
 - **Var spelet använder dem:** miljöerna i `tools/course-land/nature.js` (nedan), och ökenväxterna i Blueprints öken: `DESERT_POOL` i `arcade-surround-veg.js` (saguaro, palo verde, ocotillo, agave, yucca och lite palm) både längs nya håls sidor och i omgivningens ökenväxtlighet. På kartbanor fortsätter palmskogen utanför plattan när mer än 30 % av plattans träd är palmer.
 - Test: `tests/test_hybrid_tree.js`, `tests/test_course_nature.js`, `tests/test_surround_veg.js`.
 
+### Träd till sex naturmiljöer (`tools/trees/build_world_trees.py` → `trees/toon-{eucalyptus,acacia,tree-fern,cabbage-tree,aspen,cedar,larch,dwarf-birch}.glb`, 2027-01)
+Åtta modeller som ersätter de träd som Australien, savannen, Nya Zeeland, Klippiga bergen, Östasien och fjällen lånade från andra länder. Samma recept som växterna ovan, `autoVeg: false`, alla i byggarens katalog. `python tools/trees/build_world_trees.py [utmapp] --species=toonacacia`, sedan `tools/models-webp.py`, krockformen och `tools/tree-stems.js`.
+- **Australien:** eukalyptus (16 m, ljus bark, gles krona av hängande blad). **Savannen:** akacia (7,5 m hög, 15 m bred, platt krona). **Nya Zeeland:** trädormbunke (5,5 m) och kålträd (7 m). **Klippiga bergen:** asp (14 m). **Östasien:** japansk ceder (20 m). **Fjäll och arktis:** dvärgbjörk (1,1 m). **Lärk** (17 m) står i fjällen och på Klippiga bergens åsar.
+- **Byggsätt:** kålträdets blad är solida, trädormbunkens är vikta remsor som inte vrids mot kameran. Lärkens grenar är kort som ligger längs grenen, som granens. Resten är kort som vänds mot kameran (`faceCards`).
+- **Boll:** träden har en hård stam. Dvärgbjörken är mjuk från marken och upp (`trunk.h: 0`).
+- **Färg:** aspen, cedern och lärken får biomens färg (höst och vinter). De andra har `keepColors`.
+- Test: `tests/test_hybrid_tree.js`, `tests/test_course_nature.js`.
+
 ### Kantväxter vid vatten (`arcade-shore.js`, `--species=toonreed|toonlily` → `trees/toon-reed.glb`, `trees/toon-lily.glb`, 2026-12)
 Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Ingen fråga ställs innan man ritar vatten.
 - **Modellerna** är små solida 3D-växter med en målad palett (ingen kortbild, ett tvåsidigt material):

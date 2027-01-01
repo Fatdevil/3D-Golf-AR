@@ -50,52 +50,52 @@
             floor: { share: 0.14, kinds: [['toon_fern', 1], ['toon_banana', 0.7], ['toon_hibiscus', 0.7]] },
             look: { biome: 'GLOBAL', grass: null, south: true }, house: { wall: '#f6e7c8', roof: '#4f8a86' }
         },
-        // gum trees (the olive's grey crown on a big tree, until they have a model of their own), wattle in flower, grass trees; straw-coloured ground
+        // gum trees of two kinds (the smaller is the olive's grey crown on a big tree), wattle in flower, tree ferns in the gullies, grass trees; straw-coloured ground
         australien: {
-            trees: [['toon_olive', 1, { s: 1.75 }], ['toon_young', 0.55, { s: 1.35, wet: 2 }], ['toon_birch', 0.3, { s: 1.1, wet: 2.5, high: 0.4 }], ['toon_palo_verde', 0.3, { edge: 2, s: 0.9 }], ['toon_snag', 0.04]], thick: 0.55, round: { density: 0.6 },
-            open: { share: 0.03, kinds: [['toon_bush_low', 1], ['toon_grass', 1.3], ['toon_olive', 0.35, { s: 1.6 }], ['toon_palo_verde', 0.25, { s: 0.85 }], ['toon_yucca', 0.2, { s: 0.7 }], ['toon_bush', 0.4]] },
-            shore: { share: 0.1, kinds: [['toon_grass', 1], ['toon_olive', 0.4, { s: 1.7 }], ['toon_bush_low', 0.6]] }, wild: 'GRASS',
+            trees: [['toon_eucalyptus', 1], ['toon_olive', 0.35, { s: 1.6, high: 1.5 }], ['toon_palo_verde', 0.25, { edge: 2, s: 0.9 }], ['toon_tree_fern', 0.12, { wet: 4, high: 0.2 }], ['toon_snag', 0.04]], thick: 0.55, round: { density: 0.6 },
+            open: { share: 0.03, kinds: [['toon_bush_low', 1], ['toon_grass', 1.3], ['toon_eucalyptus', 0.3], ['toon_palo_verde', 0.25, { s: 0.85 }], ['toon_yucca', 0.2, { s: 0.7 }], ['toon_bush', 0.4]] },
+            shore: { share: 0.1, kinds: [['toon_grass', 1], ['toon_eucalyptus', 0.35], ['toon_tree_fern', 0.3], ['toon_bush_low', 0.6]] }, wild: 'GRASS',
             floor: { share: 0.12, kinds: [['toon_grass', 1], ['toon_fern', 0.6], ['toon_yucca', 0.25, { s: 0.6 }], ['toon_log', 0.3], ['toon_bush_low', 0.5]] },
             look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#e6dabd', roof: '#8d4a38' }
         },
         // flat crowns wide apart in long golden grass
         savann: {
-            trees: [['toon_umbrella', 1, { high: 1.2 }], ['toon_oak', 0.3, { s: 0.8, wet: 2 }], ['toon_palo_verde', 0.3, { wet: 2.5, s: 1.1 }], ['toon_snag', 0.05]], thick: 0.3, round: { density: 0.35, back: 'toon_umbrella' },
-            open: { share: 0.055, kinds: [['toon_grass', 1.6], ['toon_bush_low', 1], ['toon_umbrella', 1.1], ['toon_bush', 0.35], ['toon_palo_verde', 0.12], ['toon_snag', 0.05], ['toon_agave', 0.15]] },
+            trees: [['toon_acacia', 1, { high: 1.2 }], ['toon_oak', 0.3, { s: 0.8, wet: 2 }], ['toon_palo_verde', 0.3, { wet: 2.5, s: 1.1 }], ['toon_umbrella', 0.2], ['toon_snag', 0.05]], thick: 0.3, round: { density: 0.35, back: 'toon_acacia' },
+            open: { share: 0.055, kinds: [['toon_grass', 1.6], ['toon_bush_low', 1], ['toon_acacia', 0.9], ['toon_bush', 0.35], ['toon_palo_verde', 0.12], ['toon_snag', 0.05], ['toon_agave', 0.15]] },
             shore: { share: 0.12, kinds: [['toon_palo_verde', 1, { s: 1.15 }], ['toon_fan_palm', 0.5], ['toon_grass', 1.2]] }, wild: 'GRASS',
             floor: { share: 0.3, kinds: [['toon_grass', 1], ['toon_bush_low', 0.5], ['toon_log', 0.12]] },
             look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.9 } }, house: { wall: '#d8bd93', roof: '#9c8352' }
         },
         // cedars on the ridges, maples and cherries along the play, bent pines by the water, azaleas under them
         ostasien: {
-            trees: [['toon_lush', 0.8], ['toon_spruce_c', 0.7, { high: 2, edge: 0.6, wet: 0.5 }], ['toon_pine', 0.6, { high: 1.6 }], ['toon_maple', 0.28, { edge: 1.6 }], ['toon_wind_pine', 0.25, { wet: 2.5 }], ['toon_cherry', 0.14, { edge: 1.6, wet: 1.5 }]], thick: 0.86,
+            trees: [['toon_lush', 0.8], ['toon_cedar', 0.9, { high: 2, edge: 0.6, wet: 0.5 }], ['toon_pine', 0.6, { high: 1.6 }], ['toon_maple', 0.28, { edge: 1.6 }], ['toon_wind_pine', 0.25, { wet: 2.5 }], ['toon_cherry', 0.14, { edge: 1.6, wet: 1.5 }]], thick: 0.86,
             open: { share: 0.02, kinds: [['toon_bush_low', 1], ['toon_azalea', 0.5], ['toon_azalea_white', 0.3], ['toon_grass', 0.5], ['toon_cherry', 0.18], ['toon_wind_pine', 0.2], ['toon_maple', 0.12]] },
             shore: { share: 0.07, kinds: [['toon_willow', 0.5], ['toon_wind_pine', 0.5], ['toon_azalea', 0.6], ['toon_grass', 0.6]] }, wild: 'GRASS',
             floor: { share: 0.12, kinds: [['toon_fern', 1], ['toon_azalea', 0.5], ['toon_azalea_white', 0.35], ['toon_bush_low', 0.4]] },
             look: { biome: 'GLOBAL', grass: 'natural' }, house: { wall: '#efe8da', roof: '#3d444e' }
         },
-        // tall pines and firs, aspen (the birch) in the hollows and along the play, dry open slopes
+        // tall pines and firs, aspen in the hollows and along the play, larch on the ridges, dry open slopes
         klippiga: {
-            trees: [['toon_tall_pine', 1, { high: 1.6 }], ['toon_spruce', 0.9, { wet: 1.4 }], ['toon_birch', 0.6, { wet: 2.2, edge: 1.6, high: 0.4, s: 1.1 }], ['toon_spruce_b', 0.5], ['toon_snag', 0.03]], thick: 0.85,
-            open: { share: 0.022, kinds: [['toon_bush_low', 1.2], ['toon_grass', 1], ['toon_tall_pine', 0.22], ['toon_birch', 0.25], ['toon_spruce', 0.12]] },
-            shore: { share: 0.08, kinds: [['toon_birch', 0.8], ['toon_bush', 1], ['toon_grass', 0.7]] }, wild: 'GRASS',
+            trees: [['toon_tall_pine', 1, { high: 1.6 }], ['toon_spruce', 0.9, { wet: 1.4 }], ['toon_aspen', 0.7, { wet: 2.2, edge: 1.6, high: 0.4 }], ['toon_spruce_b', 0.45], ['toon_larch', 0.2, { high: 2.5 }], ['toon_snag', 0.03]], thick: 0.85,
+            open: { share: 0.022, kinds: [['toon_bush_low', 1.2], ['toon_grass', 1], ['toon_tall_pine', 0.22], ['toon_aspen', 0.25], ['toon_spruce', 0.12]] },
+            shore: { share: 0.08, kinds: [['toon_aspen', 0.7], ['toon_bush', 1], ['toon_grass', 0.7]] }, wild: 'GRASS',
             floor: { share: 0.08, kinds: [['toon_log', 0.5], ['toon_stump', 0.4], ['toon_bush_low', 0.8], ['toon_grass', 0.7], ['toon_fern', 0.3]] },
             look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 9, share: 0.45 } }, house: { wall: '#7d5535', roof: '#41493f' }
         },
-        // above the trees: low birches, bent pines and heather
+        // at the trees' last stand: low birches, bent pines and a few larches; dwarf birch and heather
         fjall: {
-            trees: [['toon_birch', 1, { s: 0.55, wet: 1.5 }], ['toon_wind_pine', 0.35, { s: 0.7, high: 1.5 }], ['toon_rowan', 0.2, { s: 0.6, edge: 1.5 }], ['toon_spruce_b', 0.15, { s: 0.6, high: 0.4 }]], thick: 0.45, round: { density: 0.5, back: 'toon_wind_pine' },
-            open: { share: 0.06, kinds: [['toon_heather', 2.4], ['toon_bush_low', 1], ['toon_grass', 0.5, { s: 0.75 }], ['toon_birch', 0.22, { s: 0.5 }], ['toon_wind_pine', 0.06, { s: 0.6 }]] },
-            shore: { share: 0.06, kinds: [['toon_bush_low', 1], ['toon_grass', 0.7], ['toon_birch', 0.3, { s: 0.5 }]] }, wild: 'GRASS',
-            floor: { share: 0.4, kinds: [['toon_heather', 1.6], ['toon_bush_low', 0.6], ['toon_fern', 0.3]] },
+            trees: [['toon_birch', 1, { s: 0.55, wet: 1.5 }], ['toon_wind_pine', 0.35, { s: 0.7, high: 1.5 }], ['toon_larch', 0.22, { s: 0.6 }], ['toon_rowan', 0.15, { s: 0.6, edge: 1.5 }], ['toon_spruce_b', 0.12, { s: 0.6, high: 0.4 }]], thick: 0.45, round: { density: 0.5, back: 'toon_wind_pine' },
+            open: { share: 0.06, kinds: [['toon_heather', 2], ['toon_dwarf_birch', 1.6], ['toon_grass', 0.5, { s: 0.75 }], ['toon_birch', 0.22, { s: 0.5 }], ['toon_wind_pine', 0.06, { s: 0.6 }]] },
+            shore: { share: 0.06, kinds: [['toon_dwarf_birch', 1], ['toon_grass', 0.7], ['toon_birch', 0.3, { s: 0.5 }]] }, wild: 'GRASS',
+            floor: { share: 0.4, kinds: [['toon_heather', 1.4], ['toon_dwarf_birch', 0.9], ['toon_fern', 0.3]] },
             look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 8, share: 0.55 } }, house: { wall: '#8b3a2d', roof: '#3b3f43' }
         },
-        // dark beech with ferns under it, pines and poplars planted beside it, cabbage trees (the yucca) and tussock in the open
+        // dark beech with tree ferns in its hollows and ferns under it, pines and poplars planted beside it, cabbage trees and tussock in the open
         nyazeeland: {
-            trees: [['toon_beech', 1], ['toon_leaf_dense', 0.75, { wet: 1.5 }], ['toon_pine', 0.4, { high: 2 }], ['toon_yucca', 0.16, { s: 1.15, edge: 2, wet: 2 }], ['toon_poplar', 0.14, { edge: 1.5, high: 0.3 }]], thick: 0.84,
-            open: { share: 0.028, kinds: [['toon_grass', 1.8], ['toon_bush_low', 0.7], ['toon_gorse', 0.35], ['toon_yucca', 0.3, { s: 1.1 }], ['toon_beech', 0.1], ['toon_poplar', 0.06]] },
-            shore: { share: 0.12, kinds: [['toon_grass', 1.4], ['toon_yucca', 0.6, { s: 1.1 }], ['toon_willow', 0.2]] }, wild: 'GRASS',
-            floor: { share: 0.2, kinds: [['toon_fern', 1.6], ['toon_bush_low', 0.3], ['toon_grass', 0.3], ['toon_log', 0.12]] },
+            trees: [['toon_beech', 1], ['toon_leaf_dense', 0.6, { wet: 1.5 }], ['toon_tree_fern', 0.55, { wet: 2, edge: 1.7, high: 0.4 }], ['toon_pine', 0.3, { high: 2 }], ['toon_cabbage_tree', 0.22, { edge: 2, wet: 2 }], ['toon_poplar', 0.1, { edge: 1.5, high: 0.3 }]], thick: 0.84,
+            open: { share: 0.028, kinds: [['toon_grass', 1.8], ['toon_bush_low', 0.7], ['toon_gorse', 0.35], ['toon_cabbage_tree', 0.4], ['toon_tree_fern', 0.15], ['toon_beech', 0.1], ['toon_poplar', 0.06]] },
+            shore: { share: 0.12, kinds: [['toon_grass', 1.4], ['toon_cabbage_tree', 0.5], ['toon_tree_fern', 0.3], ['toon_willow', 0.2]] }, wild: 'GRASS',
+            floor: { share: 0.2, kinds: [['toon_fern', 1.6], ['toon_tree_fern', 0.3, { s: 0.6 }], ['toon_bush_low', 0.3], ['toon_grass', 0.3], ['toon_log', 0.12]] },
             look: { biome: 'GLOBAL', grass: 'natural', links: { fescue: true, band: 10, share: 0.35 } }, house: { wall: '#e6e1d3', roof: '#62413a' }
         }
     };
