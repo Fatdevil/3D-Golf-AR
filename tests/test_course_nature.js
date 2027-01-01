@@ -18,7 +18,7 @@ check('a longitude past 180 is the same place', climate.at(33.72, -111.8 + 360) 
 // the natures: everything they name is in the game
 const assets = read('arcade.html') + read('arcade-library.js'), biomes = read('arcade-biomes.js'), grass = require('../grass-character.js');
 Nature.NAMES.forEach(name => {
-    const N = Nature.get(name), kinds = [].concat(N.trees, N.open ? N.open.kinds : [], N.shore ? N.shore.kinds : []).map(k => k[0]);
+    const N = Nature.get(name), kinds = [].concat(N.trees, N.open ? N.open.kinds : [], N.shore ? N.shore.kinds : [], N.floor ? N.floor.kinds : []).map(k => k[0]);
     check(name + ': its plants are in the library, at most four kinds of tree', N.trees.length <= 4 && kinds.every(k => assets.includes('ASSET_REGISTRY.' + k + ' =') || assets.includes("ASSET_REGISTRY['" + k + "'] =") || new RegExp('\\b' + k + ':').test(assets)), kinds);
     if (N.look) check(name + ': its world and its grass are the game\'s own', biomes.includes("CLOUD_BIOMES['" + N.look.biome + "']") && (!N.look.grass || grass.NAMES.includes(N.look.grass)));
 });
@@ -34,7 +34,7 @@ check('another nature is another course', other.plan.nature === 'oken' && other.
 const build = nature => Plates.build(Object.assign({}, mine, { nature }), { name: 'x', holes: [4, 5] });
 const count = R => { const n = {}; R.trees.forEach(t => n[t.type] = (n[t.type] || 0) + 1); return n; };
 const med = build('medelhavet'), des = build('oken'), M = count(med), D = count(des);
-check('the Mediterranean: pines, oaks and cypresses, no spruce and no birch', M.toon_umbrella > 200 && M.toon_oak > 200 && M.toon_cypress > 50 && !M.toon_birch && !M.toon_spruce_b, M);
+check('the Mediterranean: pines, oaks, olives and cypresses, no spruce, no birch and no fern', M.toon_umbrella > 200 && M.toon_oak > 200 && M.toon_olive > 200 && !M.toon_fern && M.toon_cypress > 50 && !M.toon_birch && !M.toon_spruce_b, M);
 check('the desert: palms and thorn trees, and few of them', D.toon_palm > 50 && D.toon_umbrella > 20 && !D.toon_pine && des.trees.length < med.trees.length * 0.8, D);
 check('the looks go with the course', med.course.look.grass === 'parched' && med.course.links.fescue && des.course.look.biome === 'DESERT' && des.course.links.sand && des.course.planned.nature === 'oken' && med.course.look.south);
 const alone = R => R.trees.filter(t => R.land.cls[R.land.index(t.x, t.y)] !== R.land.C.FOREST);

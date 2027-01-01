@@ -305,11 +305,16 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       trees: (function () {
         // hole 1 and 3 (built first) are compared with the map's picture; hole 2 was built in a second round, from a new plan
         const of = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i; }); };
+        const low = /^toon_(fern|stump|log|heather)$/;   // what stands at the foot of the trees (hole-generator.js company): each by one of the hole's trees
+        const atFoot = [0, 1, 2].every(function (i) {
+          const all = of(i), trees = all.filter(function (t) { return !low.test(t.type); });
+          return all.filter(function (t) { return low.test(t.type); }).every(function (t) { return trees.some(function (q) { return Math.hypot(q.x - t.x, q.z - t.z) < window.HoleGenerator.COMPANY_R; }); });
+        });
         const match = [0, 2].map(function (i) {
-          const spots = treesUi.preview[i] || [], got = of(i);
+          const spots = treesUi.preview[i] || [], got = of(i).filter(function (t) { return !low.test(t.type); });
           return got.length ? got.filter(function (t) { return spots.indexOf(t.x.toFixed(1) + ',' + t.z.toFixed(1)) >= 0; }).length / got.length : 0;
         });
-        return { ui: treesUi, counts: [0, 1, 2].map(function (i) { return of(i).length; }), match: match };
+        return { ui: treesUi, counts: [0, 1, 2].map(function (i) { return of(i).length; }), match: match, low: window.placedTrees.filter(function (t) { return t.bp != null && low.test(t.type); }).length, atFoot: atFoot };
       })(),
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
@@ -344,6 +349,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   check('trees along the holes: sparse by default, Inga shows none on the map, every built hole gets its own trees (marked with the hole)',
     built.trees.ui.def === 'SPARSE' && built.trees.ui.pressed === 'true' && built.trees.ui.none === 'NONE' && built.trees.ui.noneCount.every(function (n) { return n === 0; }) && built.trees.counts.every(function (n) { return n >= 5; }), JSON.stringify(built.trees));
   check('the build plants the trees the map showed', built.trees.match.every(function (m) { return m >= 0.8; }), JSON.stringify(built.trees.match));
+  check('... and ferns, stumps or fallen trees at the foot of some of them, nowhere else', built.trees.low > 0 && built.trees.atFoot, JSON.stringify([built.trees.low, built.trees.atFoot]));
   check('the course style: the mowing pattern picked on the map is on every built fairway and green, and the global is put back',
     built.mowPicked === 'CHECKERBOARD' && built.holes.every(function (h) { return h.mow.every(function (m) { return m === 'CHECKERBOARD'; }); }) && built.mowAfter === built.mowBefore,
     JSON.stringify({ picked: built.mowPicked, holes: built.holes.map(function (h) { return h.mow; }), before: built.mowBefore, after: built.mowAfter }));

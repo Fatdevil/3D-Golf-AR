@@ -53,7 +53,10 @@ const SPECIES = [
   ['toon_maple', 'toon-maple', 'toonmaple', 600],          // a red Japanese maple
   ['toon_tall_pine', 'toon-tall-pine', 'toontallpine', 900],   // the tall parkland pine (28 m, bare trunk to about 15 m)
   ['toon_cypress', 'toon-cypress', 'tooncypress', 600],    // the tall, slender cypress (22 m)
-  ['toon_palm', 'toon-palm', 'toonpalm', 800]   // the painted palm (painted fronds on folded strips, coconuts)
+  ['toon_palm', 'toon-palm', 'toonpalm', 800],   // the painted palm (painted fronds on folded strips, coconuts)
+  ['toon_gorse', 'toon-gorse', 'toongorse', 400, 'PLANTS'],   // the wild plants (tools/trees/build_wild_plants.py): a links' gorse,
+  ['toon_olive', 'toon-olive', 'toonolive', 800],             // an old olive with a wound trunk,
+  ['toon_wind_pine', 'toon-wind-pine', 'toonwindpine', 700]   // a pine bent by the wind
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -129,6 +132,43 @@ check('the world switch is there (?style=toon, golf_style)', /window\.setToonSty
     check('hard to the ball: a solid cylinder of its height, inside its footprint', !!ph && Number(ph[2]) === th && Number(ph[1]) > 0.2 && Number(ph[1]) < half, ph ? ph[1] + ' vs half width ' + half.toFixed(2) : 'no cylinder');
   }
 });
+// the low plants the ball goes through, the grass, and the dead wood (tools/trees/build_wild_plants.py)
+const entry = function (key) { const q = new RegExp('window\\.ASSET_REGISTRY\\.' + key + ' = (\\{[\\s\\S]*?\\n    \\});').exec(html); return q ? new Function('return ' + q[1])() : null; };
+[['toon_heather', 1000], ['toon_fern', 1000], ['toon_grass', 2500], ['toon_snag', 2500], ['toon_stump', 600], ['toon_log', 700]].forEach(function (w) {
+  const key = w[0], name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
+  console.log(key + ':');
+  if (!d || !fs.existsSync(file)) { check(key + ' is registered and its file exists', false); return; }
+  const buf = fs.readFileSync(file), m = glbMesh(buf), nat = m.bbox.max[1] - m.bbox.min[1], wood = /snag|stump|log/.test(key);
+  check('light: at most ' + w[1] + ' triangles and 0.3 MB', m.indices.length / 3 <= w[1] && buf.length < 300000, m.indices.length / 3 + ' / ' + buf.length);
+  check('it stands level: nothing below the ground', Math.abs(m.bbox.min[1]) < 0.02, JSON.stringify(m.bbox.min));
+  check('painted, in the catalogue, not put out by the game', d.style === 'toon' && d.autoVeg === false && d.file.indexOf('trees/' + name + '.glb') === 0 && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
+  if (!wood) { check('the ball goes through it', !d.physics.solid && d.subcat === 'PLANTS', JSON.stringify(d.physics).slice(0, 80));
+    const pw = { ASSET_REGISTRY: {}, HitboxFit: require('../hitbox-fit.js') }; pw.ASSET_REGISTRY[key] = d; new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')).call(pw, pw, pw); let hard = 0, soft = 0;
+    for (let y = 0.02; y < 2.5; y += 0.1) for (let x = -1.2; x <= 1.2; x += 0.05) for (let z = -1.2; z <= 1.2; z += 0.05) { const h = pw.propHitAt({ type: key, x: 0, z: 0, scale: 1, rot: 0 }, x, z, y); if (h && (h.solid || h.part === 'TRUNK')) hard++; else if (h) soft++; }
+    check('... nowhere anything hard in it' + (key === 'toon_grass' ? ', and its leaves are met from the ground up' : ''), hard === 0 && (key !== 'toon_grass' || soft > 100), hard + ' hard, ' + soft + ' soft'); return; }
+  check('dead wood is LANDSCAPE (no sway, no forest of it), hard, and no grass grows through it', d.subcat === 'LANDSCAPE' && d.physics.solid === true && Array.isArray(d.clearDiscs) && d.clearDiscs.length > 0 && d.keepColors === true);
+  check('drawn at its own size', Math.abs(d.targetHeight - nat) < 0.02, d.targetHeight + ' vs ' + nat);
+  if (d.physics.segs) {   // every end of a bar lies inside the model, and a bar starts where the one before ended
+    const hx = (m.bbox.max[0] - m.bbox.min[0]) / 2, hz = (m.bbox.max[2] - m.bbox.min[2]) / 2;
+    check('its bars follow the wood', d.physics.segs.every(function (g, i) { return [g.a, g.b].every(function (q) { return Math.abs(q[0]) < hx && Math.abs(q[2]) < hz && q[1] >= 0 && q[1] < nat; }) && (!i || d.physics.segs[i - 1].b.join() === g.a.join()); }));
+  }
+});
+// the ball and the dead wood, with the game's own collision (prop-collision.js), each model as it stands and turned
+const game = { ASSET_REGISTRY: {} };
+new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')).call(game, game, game);
+['toon_log', 'toon_snag', 'toon_stump', 'toon_heather', 'toon_fern'].forEach(function (k) { game.ASSET_REGISTRY[k] = entry(k); });
+[0, 1.1].forEach(function (rot) {
+  const at = function (type, x, y, z) {   // a spot in the model's own frame, turned with it
+    const c = Math.cos(rot), s = Math.sin(rot);
+    return game.propHitAt({ type: type, x: 10, z: -4, scale: 1, rot: rot, yOffset: 0 }, 10 + x * c + z * s, -4 - x * s + z * c, y);
+  };
+  const hard = function (h) { return !!h && h.solid === true; };
+  check('turned ' + rot + ': a ball rolling into the log stops at both ends and the middle, and flies over it',
+    hard(at('toon_log', -1.8, 0.1, 0)) && hard(at('toon_log', 0, 0.1, -0.1)) && hard(at('toon_log', 1.9, 0.1, 0)) && !at('toon_log', 0, 0.9, -0.1) && !at('toon_log', 0, 0.1, 1));
+  check('turned ' + rot + ': the dead tree\'s trunk is hit low and high, the air beside it is free', hard(at('toon_snag', 0.22, 0.3, 0.24)) && hard(at('toon_snag', 0.05, 4, 0.02)) && !at('toon_snag', 1.6, 1, 0.2));
+  check('turned ' + rot + ': the stump is hard, heather and fern let the ball through', hard(at('toon_stump', 0.1, 0.2, 0)) && !at('toon_heather', 0, 0.1, 0) && !at('toon_fern', 0, 0.1, 0));
+});
+check('the grass keeps out of dead wood, turned with it', /d\.clearDiscs\.forEach/.test(fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8')) && /rdef\.subcat === 'ROCKS' \|\| rdef\.clearDiscs/.test(html));
 // the ink outline on the trunk and thick branches (build_hybrid_tree.py INK_TREES): a one-sided "…_ink" material (an inverted hull,
 // the game draws it without a shadow), left out of the hitbox fit (glb-mesh.js), so the profiles above are the bark's
 console.log('ink outline on the trunks:');

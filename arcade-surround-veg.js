@@ -105,6 +105,8 @@
         toon_lush: ['toon_lush_b', 'toon_lush_c', 'toon_leaf_dense'],
         toon_leaf_dense: ['toon_lush', 'toon_lush_b', 'toon_oak'],
         toon_oak: ['toon_lush', 'toon_leaf_dense', 'toon_lush_b'],
+        toon_olive: ['toon_umbrella', 'toon_oak', 'toon_cypress'],
+        toon_wind_pine: ['toon_pine', 'toon_spruce_b', 'toon_birch'],
         hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
     };
     const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };
@@ -148,8 +150,13 @@
             if (toonWorld()) { const f = toonForest(); if (f.length) return f; }
             return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
-        // the bushes of the dunes round a links course (arcade-surround-land.js): low and dark, like gorse
-        if (veg === 'HEATH') return [{ type: 'toon_bush_low', w: 2 }, { type: 'toon_bush', w: 3 }].filter(function (p) { return reg(p.type); });
+        // the dunes round a links course (arcade-surround-land.js): gorse in flower, low bushes, and a pine bent by the wind here and there.
+        // In winter green bushes, which take the frost (the gorse keeps its flowers in every season)
+        if (veg === 'HEATH') {
+            const gorse = !/SNOW|WINTER/.test(String(root.ACTIVE_BIOME || '')) && reg('toon_gorse');
+            return (gorse ? [{ type: 'toon_gorse', w: 3 }, { type: 'toon_bush_low', w: 2 }, { type: 'toon_wind_pine', w: 0.35 }]
+                : [{ type: 'toon_bush_low', w: 2 }, { type: 'toon_bush', w: 3 }, { type: 'toon_wind_pine', w: 0.35 }]).filter(function (p) { return reg(p.type); });
+        }
         if (veg === 'PALMS') return pick(styled(types('TREES').filter(isPalm)), 3);
         if (veg === 'DESERT') {
             // cacti first (the library lists the bushes before them, and the first three were all bushes, the flowering one included)
@@ -467,6 +474,12 @@
         const THREE = root.THREE, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3();
         let drawn = 0;
         Object.keys(per).forEach(function (t) {
+            const bent = reg(t) && reg(t).leans && reg(t).physics && reg(t).physics.trunk;   // bent by the wind: all its way, standing on the ground under the trunk
+            if (bent) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) {
+                p[3] = 0.875 + (p[3] - 0.5) * 0.11;   // (a share of a turn: hole-generator.js WIND_ROT)
+                const a = p[3] * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+                p[4] = groundY(p[0] + (bent.cx * c + bent.cz * s) * p[2], p[1] + (-bent.cx * s + bent.cz * c) * p[2]);
+            }); });
             if (t !== under) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { spots.push([p[0], p[1], t]); }); });
             const card = cardFor(t);
             if (!card) return;

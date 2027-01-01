@@ -43,6 +43,15 @@ function woods(land, clear, nature) {
         // the first rows are what is seen: behind them the ground is painted as forest
         const e = d[k], p = e < 8 ? 0.85 : e < 12 ? 0.5 : e < 25 ? 0.2 : 0.07;
         if (rnd(c, r, 3) < p * N.thick) out.push({ x: x, y: y, e: e, type: kindOf(N.trees, c, r, rnd), s: 0.85 + rnd(c, r, 5) * 0.4, r: rnd(c, r, 6) * Math.PI * 2 });
+        else continue;
+        // ferns, stumps and fallen trees by the first rows' trees (a fern seldom alone), on the woods' own floor
+        if (!N.floor || e > 9 || rnd(c, r, 8) >= N.floor.share) continue;
+        const kind = one(N.floor.kinds, rnd(c, r, 9)), many = kind === 'toon_fern' ? 2 + Math.floor(rnd(c, r, 10) * 2) : 1, a = rnd(c, r, 11) * Math.PI * 2;
+        for (let i = 0; i < many; i++) {
+            const w = a + i * 1.1, far = kind === 'toon_log' ? 2.6 : 1.5 + rnd(c, r, 12 + i), fx = x + Math.cos(w) * far, fy = y + Math.sin(w) * far, q = land.index(fx, fy);
+            if (q < 0 || clear[q] || land.water[q] || land.cls[q] !== C.FOREST) continue;
+            out.push({ x: fx, y: fy, e: d[q], type: kind, s: 0.8 + rnd(c, r, 15 + i) * 0.4, r: kind === 'toon_log' ? w + Math.PI / 2 : rnd(c, r, 18 + i) * Math.PI * 2 });   // (a log lies across, not into its tree)
+        }
     }
     return out;
 }
