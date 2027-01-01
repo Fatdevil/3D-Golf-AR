@@ -33,7 +33,10 @@ P.forEach((p, a) => P.forEach((q, b) => { if (a === b) return; const f = p.surro
 }); }));
 check('the same tree is seen from every hole: kind, size and turn', shared > 50000 && !odd.length, { shared, odd: odd.length, first: odd.slice(0, 4) });
 const kinds = {}; R.trees.forEach(t => kinds[t.type] = (kinds[t.type] || 0) + 1);
-check('pine, spruce and birch, no more than half of one kind', Object.keys(kinds).length === 4 && Object.values(kinds).every(n => n > R.trees.length * 0.1 && n < R.trees.length * 0.5) && !kinds.toon_oak && !kinds.toon_umbrella, kinds);
+const FLOOR = ['toon_fern', 'toon_stump', 'toon_log'], tall = R.trees.filter(t => FLOOR.indexOf(t.type) < 0), low = R.trees.filter(t => FLOOR.indexOf(t.type) >= 0);
+check('pine, spruce and birch, no more than half of one kind', Object.keys(kinds).filter(k => FLOOR.indexOf(k) < 0).length === 4 && tall.every(t => kinds[t.type] > tall.length * 0.1 && kinds[t.type] < tall.length * 0.5) && !kinds.toon_oak && !kinds.toon_umbrella, kinds);
+check('ferns, stumps and fallen trees on the woods\' floor: a few, by a tree, never on cleared ground', FLOOR.every(k => kinds[k] > 5) && low.length < tall.length * 0.12 && kinds.toon_fern > low.length / 2 &&
+    low.every(f => tall.some(t => Math.hypot(t.x - f.x, t.y - f.y) < 2.7) && !R.clear[land.index(f.x, f.y)]), [low.length, tall.length]);
 check('the same trees every time', JSON.stringify(Plates.woods(land, R.clear)) === JSON.stringify(R.trees));
 const inLine = P.map(p => { const l = p.holes[0].line.slice(0, -1).concat([p.holes[0].flag]).map(q => ({ x: q.x, y: q.z })); return p.trees.filter(t => G.lineDist({ x: t.x, y: t.z }, l) < 10).length; });
 check('no tree within 10 m of a line of play', inLine.every(n => !n), inLine);

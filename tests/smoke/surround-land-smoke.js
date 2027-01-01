@@ -40,7 +40,9 @@ async function land() {
   const g = await page.evaluate(async function () {
     await __until(function () { return SurroundVeg.count() > 0; }, 30000);
     const m = new THREE.Matrix4(), v = new THREE.Vector3(); let off = 0, n = 0, wet = 0;
-    SurroundVeg.meshes().forEach(function (q) { if (q.userData.surroundVeg.top) return; for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); v.setFromMatrixPosition(m); n++; off = Math.max(off, Math.abs(v.y - getTerrainHeight(v.x, v.z))); if (LandCover.at(v.x, v.z) === 'sea') wet++; } });
+    // a tree bent by the wind (the registry's leans) stands on the ground under its trunk, beside the model's middle
+    const foot = function (q, m, v) { const d = ASSET_REGISTRY[q.userData.surroundVeg.type], k = d && d.leans && d.physics.trunk; return k ? new THREE.Vector3(k.cx, 0, k.cz).applyMatrix4(m) : v; };
+    SurroundVeg.meshes().forEach(function (q) { if (q.userData.surroundVeg.top) return; for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); v.setFromMatrixPosition(m); n++; const at = foot(q, m, v); off = Math.max(off, Math.abs(v.y - getTerrainHeight(at.x, at.z))); if (LandCover.at(v.x, v.z) === 'sea') wet++; } });
     const kinds = {}; SurroundVeg.spots().forEach(function (p) { kinds[p[2]] = 1; });
     const t = SurroundLand.tower().position;
     return { n: n, off: off, wet: wet, kinds: Object.keys(kinds).sort().join(), tower: Math.abs(t.y - getTerrainHeight(t.x, t.z)), pool: HoleGenerator.treePool().map(function (p) { return p.type; }).join() };

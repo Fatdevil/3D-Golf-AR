@@ -111,7 +111,8 @@ console.log('\n6. Stilen');
     hybrid_oak: { subcat: 'TREES', name: 'Ek' }, hybrid_palm: { subcat: 'TREES', name: 'Palm' },
     toon_lush: T('TREES', 'Frodigt'), toon_lush_b: T('TREES', 'Frodigt B'), toon_leaf_dense: T('TREES', 'Tätt'), toon_spruce: T('TREES', 'Gran'),
     toon_spruce_b: T('TREES', 'Gran B'), toon_spruce_c: T('TREES', 'Gran C'), toon_birch: T('TREES', 'Björk'), toon_palm: T('TREES', 'Palm (målad)'),
-    toon_bush: T('PLANTS', 'Buske (målad)'), toon_bush_flower: T('PLANTS', 'Blommande buske (målad)'), toon_cactus: T('PLANTS', 'Kaktus (målad)')
+    toon_bush: T('PLANTS', 'Buske (målad)'), toon_bush_flower: T('PLANTS', 'Blommande buske (målad)'), toon_cactus: T('PLANTS', 'Kaktus (målad)'),
+    toon_agave: T('PLANTS', 'Agave (målad)'), toon_ocotillo: T('PLANTS', 'Ocotillo (målad)'), toon_palo_verde: T('TREES', 'Palo verde i blom (målad)')
   };
   const uni = { value: 1 };
   const win = { ASSET_REGISTRY: reg, surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: uni };
@@ -124,6 +125,7 @@ console.log('\n6. Stilen');
   check('målad stil: den målade palmen', types('PALMS') === 'toon_palm', types('PALMS'));
   const d = V.poolFor('DESERT');
   check('målad öken: kaktusen först, ingen blommande buske, lite målad palm', d[0].type === 'toon_cactus' && !d.some(function (p) { return p.type === 'toon_bush_flower'; }) && d.some(function (p) { return p.type === 'toon_palm' && p.w < 1; }), JSON.stringify(d));
+  check('... med agave, ocotillo och palo verde', types('DESERT') === 'toon_cactus,toon_palo_verde,toon_ocotillo,toon_agave,toon_palm', types('DESERT'));
   uni.value = 0;
   check('realistisk stil: bibliotekets andra träd och palmer', types('FOREST') === 'hybrid_oak' && types('PALMS') === 'hybrid_palm', types('FOREST') + ' / ' + types('PALMS'));
   check('realistisk öken: målade växter när inga andra finns', V.poolFor('DESERT')[0].type === 'toon_cactus');
@@ -166,6 +168,13 @@ console.log('\n7. Släktingar till en ensam trädtyp');
     w2.toonWorldUniform.value = 0;
     const c = V2.backRowType([{ type: 'toon_oak', w: 1 }]);
     return a === 'toon_oak' && b === 'toon_spruce_c' && c === null;
+  })());
+  check('bakre raden i palmskog och i öken: inga granar', (function () {
+    const ever = function (n, more) { return T(n, Object.assign({ evergreen: true }, more)); };
+    const w3 = { ASSET_REGISTRY: { toon_oak: T('Ek'), toon_umbrella: T('Paraplyträd'), toon_spruce_c: ever('Gran C'), toon_palm: ever('Palm (målad)'), toon_moss_oak: ever('Ek med hängande mossa', { keepColors: true }), toon_palo_verde: ever('Palo verde', { keepColors: true }) }, ACTIVE_BIOME: 'GLOBAL', surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: { value: 1 } };
+    const V3 = load(w3), trop = V3.backRowType([{ type: 'toon_palm', w: 5 }, { type: 'toon_moss_oak', w: 2 }]);
+    w3.ACTIVE_BIOME = 'DESERT';
+    return trop === 'toon_oak' && V3.backRowType([{ type: 'toon_palm', w: 3 }, { type: 'toon_palo_verde', w: 2 }]) === 'toon_umbrella';
   })());
   // the autumn palette colours the leaf trees only: the spruces, the pines and the palms are marked evergreen and keep their green
   const tints = fs.readFileSync(path.join(__dirname, '..', 'arcade-biome-tints.js'), 'utf8');

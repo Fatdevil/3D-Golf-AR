@@ -22,6 +22,6 @@ const large = [], broken = []; let n = 0, webp = 0, bytes = 0;
 });
 check('no large PNG in the ' + n + ' models (python3 tools/models-webp.py)', !large.length, large.join(', '));
 check(webp + ' WebP pictures, whole and used by their textures', webp > 40 && !broken.length, broken.slice(0, 5).join(', '));
-check('all of them together under 6 MB (they were 19 MB)', bytes < 6e6, (bytes / 1e6).toFixed(1) + ' MB');
+check('at most 110 kB a picture on average (the library grows: a course loads only the models it has)', bytes / webp < 110e3, Math.round(bytes / webp / 1000) + ' kB');
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nModel pictures: all checks passed');
