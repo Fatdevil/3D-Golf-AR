@@ -104,5 +104,36 @@ check('dense plants more than sparse (' + avg(counts.DENSE).toFixed(1) + ' > ' +
   global.courseHoles = [];
 })();
 
+// what grows and lies at their feet (company): ferns, stumps and fallen trees in a wood, heather round the gorse on a links
+(function () {
+  const toon = function (sub) { return { style: 'toon', subcat: sub }; };
+  global.ASSET_REGISTRY = { toon_pine: toon('TREES'), toon_palm: toon('TREES'), toon_gorse: toon('PLANTS'), toon_fern: toon('PLANTS'), toon_heather: toon('PLANTS'), toon_stump: toon('LANDSCAPE'), toon_log: toon('LANDSCAPE'), hybrid_oak: { subcat: 'TREES' } };
+  const run = function (type, biome, links, density) {
+    global.ACTIVE_BIOME = biome; global.SurroundLand = { kind: function () { return links ? 'links' : null; } };
+    const kinds = {}, bad = []; let most = 0, trees = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const wp = HG.worldPlan(HG.planFor(3 + seed % 3, seed * 104729 + 7), { x: -120, z: 150 }, -Math.PI / 2 + (seed % 7) * 0.2);
+      const spots = HG.holeTrees(wp, { density: density || 'DENSE', seed: seed, half: 300 }), mix = [{ type: type, w: 1 }], alone = HG.treeProps(spots, seed, mix), all = HG.holeProps(spots, seed, mix), more = all.slice(alone.length);
+      if (JSON.stringify(all.slice(0, alone.length)) !== JSON.stringify(alone) || JSON.stringify(all) !== JSON.stringify(HG.holeProps(spots, seed, mix))) bad.push('not the same');
+      most = Math.max(most, more.length); trees += alone.length;
+      more.forEach(function (c) {
+        kinds[c.type] = (kinds[c.type] || 0) + 1;
+        if (!spots.some(function (p) { return Math.hypot(p.x - c.x, p.z - c.z) <= HG.COMPANY_R; })) bad.push('far from a tree');
+        if ((wp.fairways || [wp.fairway]).concat([wp.green], wp.teeBoxes, wp.bunkers || []).some(function (q) { return q && q.length && toPoly(c.x, c.z, q) < 2; })) bad.push(c.type + ' in play');
+      });
+    }
+    return { kinds: kinds, bad: bad, most: most, trees: trees };
+  };
+  const wood = run('toon_pine', 'GLOBAL'), heath = run('toon_gorse', 'GLOBAL', true), snow = run('toon_pine', 'WINTER');
+  check('a wood: ferns, stumps and fallen trees by its trees, out of play, the same every time', !wood.bad.length && wood.kinds.toon_fern > 100 && wood.kinds.toon_stump > 10 && wood.kinds.toon_log > 10 && !wood.kinds.toon_heather && wood.most <= 24 + 40, [wood.kinds, wood.most, wood.bad.slice(0, 3)]);
+  check('a links: heather round the gorse', !heath.bad.length && heath.kinds.toon_heather > 200 && Object.keys(heath.kinds).length === 1 && heath.most <= 45, [heath.kinds, heath.most, heath.bad.slice(0, 3)]);
+  global.ACTIVE_BIOME = 'GLOBAL'; global.ASSET_REGISTRY.toon_wind_pine = { style: 'toon', subcat: 'TREES', leans: true };
+  const turns = HG.treeProps(Array.from({ length: 60 }, function (_, i) { return { x: i * 7, z: i * 3 }; }), 5, [{ type: 'toon_wind_pine', w: 1 }]).map(function (t) { return t.rot; });
+  check('the pines bent by the wind all lean its way, give or take 20 degrees', Math.max.apply(null, turns) - Math.min.apply(null, turns) < 0.71 && Math.max.apply(null, turns) - Math.min.apply(null, turns) > 0.3);
+  check('no ferns in the snow; nothing in the desert, on the moon, by a palm or in the realistic style', !snow.kinds.toon_fern && snow.kinds.toon_log > 0 &&
+    [['toon_pine', 'DESERT'], ['toon_pine', 'MOON'], ['toon_palm', 'GLOBAL'], ['hybrid_oak', 'GLOBAL']].every(function (c) { return run(c[0], c[1]).most === 0; }));
+  delete global.ASSET_REGISTRY; delete global.ACTIVE_BIOME; delete global.SurroundLand;
+})();
+
 console.log(failed ? '\n' + failed + ' check(s) failed' : '\nAll hole tree checks passed');
 process.exit(failed ? 1 : 0);

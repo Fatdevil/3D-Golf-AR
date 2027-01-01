@@ -53,6 +53,7 @@
         toon_young: [0.96, 1.47, 0.69],
         toon_umbrella: [0.80, 1.23, 0.58],
         toon_pine: [0.89, 1.50, 0.90],
+        toon_wind_pine: [0.89, 1.50, 0.90],
         toon_tall_pine: [1.08, 1.83, 1.12],
         toon_spruce: [0.72, 1.22, 0.73],
         toon_cypress: [1.45, 2.45, 1.38],
