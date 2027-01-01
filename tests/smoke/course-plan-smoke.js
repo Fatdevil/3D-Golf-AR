@@ -17,6 +17,8 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
         app.use('/api', function (q, r, next) { if (away) return r.status(502).json({}); next(); });
         const courses = { begin: async function (b) { const c = Plan.read(b); got.body = c; builds++; return { id: c.id, waiting: false }; }, look: async function (id) { return { id: id, entry: { id: id, plates: MINE.map(function (h, i) { return { plate: i + 1, holes: [i + 1], error: null }; }) } }; }, file: async function () { return null; } };
         require('../../world-server').mount(app, { tiles: {}, places: {}, ground: {}, land: { ask: function () { return { land: ANSWER }; } }, courses: courses });
+        // as the real server does for a device that has an account (server.js checkDevice): the id alone is not enough
+        app.use('/api/collections', function (q, r, next) { if (!q.headers['x-user-id'] || !/^[0-9a-f]{64}$/.test(q.headers['x-user-token'] || '')) return r.status(401).json({ error: 'not this device' }); next(); });
         app.post('/api/collections', function (q, r) { got.collection = q.body; r.json({ success: true, id: 'COL1' }); });
         app.get('/api/collections/COL1/card', function (q, r) { r.json({ id: 'COL1', name: 'Norrmjöle', plateHoles: 1, room: 18, filled: plates.length, plates: Array.from({ length: 18 }, function (v, i) { return plates[i] ? { code: plates[i] } : null; }), total: { par: 70 } }); });
         app.get('/arcade.html', function (q, r) { r.send('<title>the builder</title>'); });
