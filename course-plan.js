@@ -41,7 +41,8 @@
     const top = function () { return land.y0 + land.h * land.step; }, X = function (x) { return (x - land.x0).toFixed(1); }, Y = function (y) { return (top() - y).toFixed(1); };
     const size = function () { const r = svg.getBoundingClientRect(); return { w: Math.max(1, r.width), h: Math.max(1, r.height), l: r.left, t: r.top }; };
     // view: the picture's metres at the middle of the screen, and metres a pixel
-    function show() { const s = size(); svg.setAttribute('viewBox', [view.x - s.w * view.k / 2, view.y - s.h * view.k / 2, s.w * view.k, s.h * view.k].join(' ')); }
+    let shown = null, late = false;   // the size the picture was last drawn for; late: the map got another size while something was dragged
+    function show() { const s = shown = size(); svg.setAttribute('viewBox', [view.x - s.w * view.k / 2, view.y - s.h * view.k / 2, s.w * view.k, s.h * view.k].join(' ')); }
     function fit() { const f = Draw.frame(land), s = size(); view = { x: f[0] + f[2] / 2, y: f[1] + f[3] / 2, k: Math.max(f[2] / s.w, f[3] / s.h) * 0.96 }; view.max = view.k * 1.5; view.whole = true; show(); }
     function zoom(f, px, py) {
         const s = size(), dx = (px == null ? s.w / 2 : px - s.l) - s.w / 2, dy = (py == null ? s.h / 2 : py - s.t) - s.h / 2, k = Math.max(0.15, Math.min(view.max, view.k * f));
@@ -96,7 +97,7 @@
         }).join('');
     }
     function words() {
-        const focus = document.activeElement && document.activeElement.id, more = $('more') && $('more').open, busy = !!task || making, L = cur ? locked() : [], n = L.filter(Boolean).length, card = $('card'), was = card.scrollLeft; let s = '', d = '';
+        const focus = document.activeElement && document.activeElement.id, more = $('more') && $('more').open, busy = !!task || making, L = cur ? locked() : [], n = L.filter(Boolean).length, card = $('card'), was = card.scrollLeft, wasN = ($('natures') || {}).scrollLeft || 0; let s = '', d = '';
         $('undo').disabled = busy || !past.length; $('again').disabled = busy || !ahead.length; tabs();
         card.hidden = !cur || !cur.holes.length; svg.classList.toggle('drawing', !!laying);
         if (cur) card.innerHTML = cur.holes.map(function (h, i) { const f = of(i).length; return '<button type="button" data-i="' + i + '" id="h' + i + '" data-par="' + h.par + '" aria-pressed="' + (sel === i) + '"' + (f ? ' class="bad"' : '') + ' aria-label="' + esc(say('cp_hole', { n: i + 1, par: h.par, m: num(full.holes[i].length) })) + '"><b>' + (i + 1) + '</b><span>' + num(full.holes[i].length) + '</span>' + (h.lock && whole() ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + LOCK + '</svg>' : '') + '</button>'; }).join('');
@@ -135,13 +136,15 @@
                     d = row([button('fresh', '', { text: n === 17 ? T('cp_fresh1') : say('cp_fresh', { n: 18 - n }), off: busy || n === 18 }), button('mend', n ? 'cp_mend' : 'cp_mend_all', { off: busy || n === 18 })]) +
                         (same && !left ? '<div class="row"><a class="main" id="play" href="' + playLink() + '">' + T('cp_play') + '</a></div>' : row([button('build', '', { main: true, off: busy, text: same && built.filled ? left === 1 ? T('cp_go_on1') : say('cp_go_on', { a: built.filled + 1 }) : T(built ? 'cp_build_again' : 'cp_build') })]));
                 }
-                if (whole()) d += '<div class="row nature"><span id="nature">' + T(nature() === ofPlace ? 'cp_nature_place' : 'cp_nature') + '</span><div class="par" role="group" aria-labelledby="nature">' + Nature.NAMES.map(function (n) { return '<button type="button" id="n-' + n + '" data-n="' + n + '" aria-pressed="' + (n === nature()) + '"' + (busy ? ' disabled' : '') + '>' + T('cp_n_' + n) + '</button>'; }).join('') + '</div></div>';
+                if (whole()) d += '<div class="row nature"><span id="nature">' + T(nature() === ofPlace ? 'cp_nature_place' : 'cp_nature') + '</span><div class="par" id="natures" role="group" aria-labelledby="nature">' + Nature.NAMES.map(function (n) { return '<button type="button" id="n-' + n + '" data-n="' + n + '" aria-pressed="' + (n === nature()) + '"' + (busy ? ' disabled' : '') + '>' + T('cp_n_' + n) + '</button>'; }).join('') + '</div></div>';
                 d += '<details id="more"><summary>' + T('cp_more') + '</summary>' + row([whole() && button('all', 'cp_lock_all', { off: busy || n === 18 }), whole() && button('none', 'cp_unlock_all', { off: busy || !n && !cur.lockClub }), keep.first[style] && button('reset', 'cp_reset', { off: busy }), style === 'egen' && button('clear', 'cp_clear', { off: busy })]) + P(T('cp_help')) + '</details>';
             }
             if (report) s = '<div class="bad">' + P(T('cp_warn'), 'bad') + report.map(function (w) { return P(esc(w), 'bad'); }).join('') + '</div>' + s;
             s += P(esc(note), 'say');
         }
         $('info').innerHTML = s; $('does').innerHTML = d; if (more && $('more')) $('more').open = true;
+        const N = $('natures'), on = N && $('n-' + nature());   // the row of landscapes stays where it was pushed, with the chosen one in sight
+        if (on) { const a = N.getBoundingClientRect(), b = on.getBoundingClientRect(), x = b.left - a.left; N.scrollLeft = Math.max(x + b.width + 24 - a.width, Math.min(x - 24, wasN)); }
         if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
     }
     function all() { if (cur) measure(); draw(); words(); }
@@ -230,7 +233,8 @@
         }
         grab = null;
     };
-    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    const letGo = function (e) { up(e); if (late && !(grab && grab.on)) { late = false; if (view.whole) fit(); marks(); } };
+    svg.addEventListener('pointerup', letGo); svg.addEventListener('pointercancel', letGo);
     svg.addEventListener('wheel', function (e) { e.preventDefault(); if (view) zoom(Math.exp(e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
 
     // ---------- the planner ----------
@@ -390,7 +394,12 @@
         drawLand(); fit(); open(STYLES.indexOf(keep.style) >= 0 ? keep.style : 'natur');
         STYLES.forEach(function (s) { if (s !== 'egen' && !keep.courses[s]) propose(s); }); words(); lookBuilt();
     }
-    new ResizeObserver(function () { if (view) { const s = size(); if (s.w > 1) { if (view.whole) fit(); else show(); marks(); } } }).observe($('map'));
+    new ResizeObserver(function () {
+        if (!view) return; const s = size(); if (s.w <= 1) return;
+        // the words under the map took another line while a hole is dragged: same scale and same corner, so that it stays under the finger
+        if (grab && grab.on && shown) { const dx = (s.w - shown.w) / 2 * view.k, dy = (s.h - shown.h) / 2 * view.k; view.x += dx; view.y += dy; grab.vx += dx; grab.vy += dy; late = true; show(); return; }
+        if (view.whole) fit(); else show(); marks();
+    }).observe($('map'));
     $('name').textContent = area ? area.name : T('cp_title');
     if (area) { $('back').href = 'world_map.html'; fetchLand(); } else { tabs(); words(); }
     window.addEventListener('pageshow', function (e) { if (e.persisted) { making = asking = false; if (keep) lookBuilt(); } });

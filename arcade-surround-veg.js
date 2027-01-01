@@ -107,6 +107,12 @@
         toon_oak: ['toon_lush', 'toon_leaf_dense', 'toon_lush_b'],
         toon_olive: ['toon_umbrella', 'toon_oak', 'toon_cypress'],
         toon_wind_pine: ['toon_pine', 'toon_spruce_b', 'toon_birch'],
+        toon_beech: ['toon_oak', 'toon_lush', 'toon_birch'],
+        toon_rowan: ['toon_birch', 'toon_spruce', 'toon_pine'],
+        toon_hawthorn: ['toon_oak', 'toon_beech', 'toon_lush'],
+        toon_moss_oak: ['toon_oak', 'toon_lush', 'toon_umbrella'],
+        toon_palo_verde: ['toon_umbrella'],
+        toon_yucca: ['toon_palo_verde', 'toon_umbrella'],
         hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
     };
     const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };
@@ -136,6 +142,7 @@
     // the moon (2026-12): no trees grow there. Every side that would grow something grows grey crags and blocks instead (the trees
     // placed on the course stay where they are, a choice of the course's own; only the belt changes)
     const MOON_POOL = [{ type: 'moon_crag', w: 2 }, { type: 'moon_crag_b', w: 3 }, { type: 'moon_block', w: 3 }, { type: 'moon_block_b', w: 2 }];
+    const DESERT_POOL = [{ type: 'toon_cactus', w: 3 }, { type: 'toon_palo_verde', w: 2 }, { type: 'toon_ocotillo', w: 2 }, { type: 'toon_agave', w: 2 }, { type: 'toon_yucca', w: 1 }, { type: 'toon_palm', w: 0.25 }];
     function poolFor(veg) {
         if (moonBiome() && veg !== 'CUSTOM' && veg !== 'NONE') { const m = MOON_POOL.filter(function (p) { return reg(p.type); }); if (m.length) return m.map(function (p) { return { type: p.type, w: p.w }; }); }
         if (veg === 'CUSTOM') return (cfg.custom || []).filter(reg).slice(0, 8).map(function (t) { return { type: t, w: 1 }; });
@@ -159,6 +166,8 @@
         }
         if (veg === 'PALMS') return pick(styled(types('TREES').filter(isPalm)), 3);
         if (veg === 'DESERT') {
+            // the painted desert, tallest and commonest first (its barrel cacti and low scrub the game puts on the sand itself: arcade-waste-decor.js)
+            if (toonWorld() && reg('toon_cactus') && reg('toon_agave')) return DESERT_POOL.filter(function (p) { return reg(p.type); }).map(function (p) { return { type: p.type, w: p.w }; });
             // cacti first (the library lists the bushes before them, and the first three were all bushes, the flowering one included)
             const cand = styled(types('PLANTS').filter(isDesertPlant).concat(types('TREES').filter(function (t) { return !isPalm(t) && isDesertPlant(t); })));
             const cact = function (t) { return /cact|kaktus/i.test(nameOf(t)) ? 0 : 1; };
@@ -195,9 +204,9 @@
     // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
     const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
     function backRowType(pool) {
-        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen) ew += p.w; });
+        let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen && !r.keepColors && !isPalm(p.type)) ew += p.w; });   // (conifers: a palm, an oak with moss or a palo verde is evergreen and brings no spruce)
         if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
-        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
+        const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : desertBiome() ? ['toon_umbrella', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
         for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
         return null;
     }
@@ -326,11 +335,14 @@
         // a desert on the map (tools/course-land/nature.js): its groves and its scrub grow on round the plate as they stand on it (never the
         // north's leaf trees), with the cacti the game puts on its sand (arcade-waste-decor.js)
         const arid = !!(LC && !made && desertBiome());
+        const near = {}; let palms = 0, all = 0;
+        if (LC && !made) (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES') { near[o.type] = (near[o.type] || 0) + 1; all++; if (isPalm(o.type)) palms++; } });
+        // the tropics on the map: where palms are a good part of its woods they are so round the plate too (poolFor leaves palms out of a forest)
+        if (!arid && palms > all * 0.3) pools.FOREST = Object.keys(near).sort(function (a, b) { return near[b] - near[a]; }).slice(0, MAX_TYPES).map(function (k) { return { type: k, w: near[k] }; });
         if (arid) {
-            const n = {}; (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES') n[o.type] = (n[o.type] || 0) + 1; });
-            const t = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; }).slice(0, MAX_TYPES).map(function (k) { return { type: k, w: n[k] }; });
+            const t = Object.keys(near).sort(function (a, b) { return near[b] - near[a]; }).slice(0, MAX_TYPES).map(function (k) { return { type: k, w: near[k] }; });
             pools.FOREST = t.length ? t : poolFor('PALMS');
-            pools.SCRUB = [{ type: 'toon_bush_low', w: 3 }, { type: 'toon_cactus', w: 1 }, { type: 'toon_cactus_b', w: 1 }].concat(t.slice(0, 1).map(function (p) { return { type: p.type, w: 0.4 }; })).filter(function (p) { return reg(p.type); });
+            pools.SCRUB = [{ type: 'toon_bush_low', w: 2 }, { type: 'toon_agave', w: 2 }, { type: 'toon_ocotillo', w: 1 }, { type: 'toon_cactus', w: 1 }, { type: 'toon_cactus_b', w: 1 }].concat(t.slice(0, 1).map(function (p) { return { type: p.type, w: 0.4 }; })).filter(function (p) { return reg(p.type); });
         }
         // the map's share at x, z: { v, k } (the vegetation and its share of the forest's trees), null for none, undefined off the map
         const mapVeg = function (x, z) {

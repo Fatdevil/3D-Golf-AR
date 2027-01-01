@@ -56,7 +56,13 @@ const SPECIES = [
   ['toon_palm', 'toon-palm', 'toonpalm', 800],   // the painted palm (painted fronds on folded strips, coconuts)
   ['toon_gorse', 'toon-gorse', 'toongorse', 400, 'PLANTS'],   // the wild plants (tools/trees/build_wild_plants.py): a links' gorse,
   ['toon_olive', 'toon-olive', 'toonolive', 800],             // an old olive with a wound trunk,
-  ['toon_wind_pine', 'toon-wind-pine', 'toonwindpine', 700]   // a pine bent by the wind
+  ['toon_wind_pine', 'toon-wind-pine', 'toonwindpine', 700],  // a pine bent by the wind
+  ['toon_beech', 'toon-beech', 'toonbeech', 1500],            // plants of other lands (tools/trees/build_land_plants.py): a broadleaf wood's beech,
+  ['toon_rowan', 'toon-rowan', 'toonrowan', 800],             // rowan with its berries
+  ['toon_hawthorn', 'toon-hawthorn', 'toonhawthorn', 700],    // and hawthorn in bloom,
+  ['toon_royal_palm', 'toon-royal-palm', 'toonroyalpalm', 1000], ['toon_fan_palm', 'toon-fan-palm', 'toonfanpalm', 900],   // the tropics' palms,
+  ['toon_banana', 'toon-banana', 'toonbanana', 1500], ['toon_moss_oak', 'toon-moss-oak', 'toonmossoak', 1000],            // banana and oak with moss,
+  ['toon_palo_verde', 'toon-palo-verde', 'toonpaloverde', 800]   // the desert's palo verde
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -152,6 +158,16 @@ const entry = function (key) { const q = new RegExp('window\\.ASSET_REGISTRY\\.'
     const hx = (m.bbox.max[0] - m.bbox.min[0]) / 2, hz = (m.bbox.max[2] - m.bbox.min[2]) / 2;
     check('its bars follow the wood', d.physics.segs.every(function (g, i) { return [g.a, g.b].every(function (q) { return Math.abs(q[0]) < hx && Math.abs(q[2]) < hz && q[1] >= 0 && q[1] < nat; }) && (!i || d.physics.segs[i - 1].b.join() === g.a.join()); }));
   }
+});
+// the bushes and solid plants of other lands (tools/trees/build_land_plants.py): soft from the ground up, met by the ball where they are seen
+console.log('plants of other lands:');
+['toon_hibiscus', 'toon_oleander', 'toon_bougainvillea', 'toon_agave', 'toon_ocotillo', 'toon_lavender', 'toon_yucca'].forEach(function (key) {
+  const name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
+  if (!d || !fs.existsSync(file)) { check(key + ' is registered and its file exists', false); return; }
+  const buf = fs.readFileSync(file), m = glbMesh(buf), t = d.physics.trunk, fit = HF.fit(m, { targetHeight: d.targetHeight, bbox: m.bbox, wood: key === 'toon_yucca' });
+  check(key + ': light, on the ground, keeps its colours, in the catalogue only', m.indices.length / 3 < 3500 && buf.length < 250000 && Math.abs(m.bbox.min[1]) < 0.03 && d.keepColors === true && d.style === 'toon' && d.autoVeg === false && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')), m.indices.length / 3 + ' / ' + buf.length + ' / ' + m.bbox.min[1]);
+  if (key === 'toon_lavender') { check('... the ball goes through it, and no grass grows up through it', !d.physics.type && d.clearDiscs.length === 1); return; }
+  check('... its hitbox is its file\'s' + (key === 'toon_yucca' ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (key === 'toon_yucca' ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
 });
 // the ball and the dead wood, with the game's own collision (prop-collision.js), each model as it stands and turned
 const game = { ASSET_REGISTRY: {} };
