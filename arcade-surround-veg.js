@@ -212,7 +212,7 @@
     }
     // the back row's tree: a broad crown of the forest's style (a mostly evergreen forest: the broad, old spruce); none without one
     const BACK_ROWS = [8, 22], BACK_STEP = 13, BACK_SCALE = [2.4, 3.2], BACK_MAX = 2000;
-    const FAR_EDGE = 1170, FAR_STEP = 20, FAR_MAX = 4000, FAR = { N: 'far-N', E: 'far-E', S: 'far-S', W: 'far-W' }, FAR_SIDES = SIDES.map(function (s) { return FAR[s]; });
+    const FAR_EDGE = 1170, FAR_STEP = 16, FAR_MAX = 6000, FAR = { N: 'far-N', E: 'far-E', S: 'far-S', W: 'far-W' }, FAR_SIDES = SIDES.map(function (s) { return FAR[s]; });
     function backRowType(pool) {
         let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen && !r.keepColors && !isPalm(p.type)) ew += p.w; });   // (conifers: a palm, an oak with moss or a palo verde is evergreen and brings no spruce)
         if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
@@ -470,7 +470,7 @@
                 if (Math.max(Math.abs(x), Math.abs(z)) < outer) continue;
                 const mv = mapVeg(x, z);
                 if (!mv || mv.v !== 'FOREST' || mv.k < 0.5) continue;
-                const g = Math.max(0.35, grove(seed, x, z, 1e9, 'FOREST'));
+                const g = Math.max(0.55, grove(seed, x, z, 1e9, 'FOREST'));
                 if (keep > g * mv.k * dens || inFigure(x, z)) continue;
                 list.push([x, z, which, sc, tint, g]);
             }

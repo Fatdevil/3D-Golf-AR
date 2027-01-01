@@ -80,7 +80,7 @@ console.log('\n2b. En bana från kartan: dess egna skogar, ingen rak rad');
   real.SurroundVeg.restore(); real.run(1000);
   const f = far(real), rim = function (w) { return w.SurroundVeg.spots().filter(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1])) > 570 - 32 && p[2] === 'toon_oak'; }).length; };
   check('inga ekar i en rad längs bältets ytterkant', rim(real) === 0 && !real.SurroundVeg.spots().some(function (p) { return p[2] === 'toon_oak'; }), rim(real));
-  check('skogen går vidare ut mot kartans kant, bara där kartan har skog', f.length > 1000 && f.length <= 4000 && f.every(function (p) { return p.x < 0 && Math.max(Math.abs(p.x), Math.abs(p.z)) >= 570; }) && f.some(function (p) { return p.x < -1100; }), f.length);
+  check('skogen går vidare ut mot kartans kant, bara där kartan har skog', f.length > 1000 && f.length <= 6000 && f.every(function (p) { return p.x < 0 && Math.max(Math.abs(p.x), Math.abs(p.z)) >= 570; }) && f.some(function (p) { return p.x < -1100; }), f.length);
   check('med platsens egna träd, stående på marken där, inga jättar', f.every(function (p) { return p.t !== 'toon_oak' && Math.abs(p.y - (p.x * 0.1 - 0.05)) < 0.1 && p.s < 2.3; }));
   const own = world({}); own.SurroundVeg.restore(); own.run(1000);
   check('en bana utan karta är som förut: raden kvar, ingen skog längre ut', rim(own) > 100 && far(own).length === 0, rim(own));
