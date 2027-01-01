@@ -1000,13 +1000,14 @@
     function plantTrees(idx, wp, density, seed, planned, ponds, mix, at) {
         const make = root.PlacedObjects && root.PlacedObjects.create;
         if (!make || !(mix || treePool()).length) return 0;
+        const wet = (ponds || []).concat(root.HolePond ? root.HolePond.built() : []);
         const spots = at || holeTrees(wp, {
             density: density, seed: seed, half: (root.TERRAIN_SIZE || 600) / 2,
             isWater: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return !!s && s.type === 'WATER'; },
-            others: treeOthers(idx, planned), objects: collectObjects(), ponds: (ponds || []).concat(root.HolePond ? root.HolePond.built() : [])
+            others: treeOthers(idx, planned), objects: collectObjects(), ponds: wet
         });
         const types = {};
-        holeProps(spots, seed, mix).forEach(function (p) {
+        holeProps(spots, seed, mix, wet).forEach(function (p) {
             make(p.type, p.x, p.z, p.scale, p.rot, '#ffffff', '#ffffff', p.yOffset, p.brightness, true, 0, 0);
             const t = root.placedTrees[root.placedTrees.length - 1];
             if (t) t.bp = idx;
@@ -1044,7 +1045,8 @@
     // props: the trees (treeProps). Each from its tree's spot, as the trees themselves, so the map's 3D view and the build agree. All of it
     // stands within COMPANY_R m of its tree, which keeps it out of play as well (TREE_GAP, TREE_STYLE gap: 5 m at the least).
     const COMPANY_R = 3.6, FERNS = 24, HEATHER = 45;   // the most on one hole
-    function company(props, seed) {
+    // ponds: outlines, dug and planned. Their banks stay bare, as of trees: a tree's company reaches closer to the shore than the tree does
+    function company(props, seed, ponds) {
         const R = root.ASSET_REGISTRY || {}, biome = String(root.ACTIVE_BIOME || ''), winter = /SNOW|WINTER/.test(biome), out = [];
         if (/DESERT|MOON/.test(biome)) return out;
         const links = !!(root.SurroundLand && root.SurroundLand.kind && root.SurroundLand.kind() === 'links');
@@ -1055,7 +1057,7 @@
             const u = rng(), a = rng() * Math.PI * 2;
             const put = function (type, ang, far, scale, rot) {
                 const x = p.x + Math.cos(ang) * far, z = p.z + Math.sin(ang) * far, s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null;
-                if (!R[type] || s && s.type === 'WATER') return false;
+                if (!R[type] || s && s.type === 'WATER' || (ponds || []).some(function (q) { return distToPoly(x, z, q) < TREE_GAP.pond; })) return false;
                 out.push({ type: type, x: x, z: z, scale: scale, rot: rot, yOffset: R[type].yOffset || 0, brightness: typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : 1 });
                 return true;
             };
@@ -1069,7 +1071,7 @@
         });
         return out;
     }
-    function holeProps(spots, seed, mix) { const t = treeProps(spots, seed, mix); return t.concat(company(t, seed)); }
+    function holeProps(spots, seed, mix, ponds) { const t = treeProps(spots, seed, mix); return t.concat(company(t, seed, ponds)); }
     // A built hole as the tree planner needs it (holeTrees' wp): its green, fairways, tee boxes and bunkers, the back tee (the box
     // farthest from the green), and the line of play from it over the aim point (a dogleg's knee) to the green. null: no green or tee.
     function builtPlan(idx) {

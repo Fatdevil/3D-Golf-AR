@@ -1718,7 +1718,7 @@
         S.sketches.forEach(function (sk, i) {
             if (!sk.ev || !sk.ev.world || (!sk.ev.ok && i !== S.sel)) return;
             at.push(i);
-            holes.push({ no: holeNo(i), par: sk.par, length: Math.round(sk.plan.length), rise: riseText(riseOf(i)), world: sk.ev.world, trees: HG.holeProps(treesOf(i), sk.seed) });
+            holes.push({ no: holeNo(i), par: sk.par, length: Math.round(sk.plan.length), rise: riseText(riseOf(i)), world: sk.ev.world, trees: HG.holeProps(treesOf(i), sk.seed, null, pondOutlines().concat(root.HolePond ? root.HolePond.built() : [])) });
         });
         // the map stays as it is underneath, out of sight: nothing in the plan changes
         const opened = HV.open({ holes: holes, sel: at.indexOf(S.sel), mow: S.mow, ponds: pondOutlines(), surround: S.dom.surrBox.style.display === 'none' ? null : { label: surroundLabel, cards: function (box) { root.Backdrop.presetCards(box, S && S.viewLoading, pickSurround); } }, onClose: function (k) {
