@@ -80,6 +80,15 @@ for (const [name, T] of plates) {
   }
   check(name + ': all 64 chunks are in the scene, once', T.scene.children.length === 64 && T.chunks.every(function (c) { return c.mesh.parent === T.scene; }));
 }
+// ridges along the cells' diagonals, where the two triangles of a cell meet: a cell beside a bunker's, drawn as a fan to reach its neighbour's
+// points, went straight across such a fold (4.8 cm on a course that the browser test happened to draw)
+{
+  const folded = function (x, z) { const d = ((x + z) % 30 + 30) % 30; return 0.15 * Math.min(d, 30 - d) + land(x, z) - 4 * Math.sin(x / 40) * Math.cos(z / 47); };
+  const T = plate(folded, 600), w = Math.max.apply(null, T.chunks.map(function (c) { return off(T, c); })), s = T.getStats();
+  check('a sharp fold in a cell beside a bunker is kept', w <= 0.0201, (w * 100).toFixed(1) + ' cm, ' + s.totalTris + ' triangles');
+  const bad = T.chunks.map(whole).filter(function (o) { return o.gaps || o.down || o.skirt || Math.abs(o.area - 5625) > 0.5; });
+  check('and no gaps there', !bad.length, JSON.stringify(bad.slice(0, 2)));
+}
 check('a phone and a computer draw the same ground up close', plates[0][1].getStats().totalTris === plates[1][1].getStats().totalTris);
 {
   // shaping: a pit is dug in even ground by hand, then filled again

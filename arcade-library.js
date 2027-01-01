@@ -203,6 +203,11 @@
         }
         
         let reg = window.ASSET_REGISTRY[finalType];
+        if (reg && reg.made) {   // a bench, a sign: its own size, and its front turned to who places it
+            scale = baseScale;
+            const cam = window._arcadeCamera, d = cam && cam.getWorldDirection ? cam.getWorldDirection(new THREE.Vector3()) : null;
+            if (d && Math.hypot(d.x, d.z) > 1e-3) rot = Math.atan2(-d.x, -d.z);
+        }
         let yOff = own ? own.yOffset : (reg && reg.yOffset !== undefined ? reg.yOffset : 0.0);
         let bright = window.placeBrightnessOf(finalType);
         
@@ -463,7 +468,7 @@
         prop.tiltX = tiltDeg * (Math.PI / 180);
         prop.rollZ = rollDeg * (Math.PI / 180);
         prop.brightness = brightness;
-        prop.y = window.propFootY(prop.type, prop.x, prop.z, prop.y || 0, prop);   // (a leaning tree's trunk has moved over the ground)
+        prop.y = window.propFootAgain(prop);   // (a leaning tree's trunk has moved over the ground)
         
         let physicalHeightStr = '';
         if (window.customModels[prop.type] && window.customModels[prop.type].isObject3D) {

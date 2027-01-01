@@ -1000,13 +1000,14 @@
     function plantTrees(idx, wp, density, seed, planned, ponds, mix, at) {
         const make = root.PlacedObjects && root.PlacedObjects.create;
         if (!make || !(mix || treePool()).length) return 0;
+        const wet = (ponds || []).concat(root.HolePond ? root.HolePond.built() : []);
         const spots = at || holeTrees(wp, {
             density: density, seed: seed, half: (root.TERRAIN_SIZE || 600) / 2,
             isWater: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return !!s && s.type === 'WATER'; },
-            others: treeOthers(idx, planned), objects: collectObjects(), ponds: (ponds || []).concat(root.HolePond ? root.HolePond.built() : [])
+            others: treeOthers(idx, planned), objects: collectObjects(), ponds: wet
         });
         const types = {};
-        holeProps(spots, seed, mix).forEach(function (p) {
+        holeProps(spots, seed, mix, wet).forEach(function (p) {
             make(p.type, p.x, p.z, p.scale, p.rot, '#ffffff', '#ffffff', p.yOffset, p.brightness, true, 0, 0);
             const t = root.placedTrees[root.placedTrees.length - 1];
             if (t) t.bp = idx;
@@ -1044,7 +1045,8 @@
     // props: the trees (treeProps). Each from its tree's spot, as the trees themselves, so the map's 3D view and the build agree. All of it
     // stands within COMPANY_R m of its tree, which keeps it out of play as well (TREE_GAP, TREE_STYLE gap: 5 m at the least).
     const COMPANY_R = 3.6, FERNS = 24, HEATHER = 45;   // the most on one hole
-    function company(props, seed) {
+    // ponds: outlines, dug and planned. Their banks stay bare, as of trees: a tree's company reaches closer to the shore than the tree does
+    function company(props, seed, ponds) {
         const R = root.ASSET_REGISTRY || {}, biome = String(root.ACTIVE_BIOME || ''), winter = /SNOW|WINTER/.test(biome), out = [];
         if (/DESERT|MOON/.test(biome)) return out;
         const links = !!(root.SurroundLand && root.SurroundLand.kind && root.SurroundLand.kind() === 'links');
@@ -1055,7 +1057,7 @@
             const u = rng(), a = rng() * Math.PI * 2;
             const put = function (type, ang, far, scale, rot) {
                 const x = p.x + Math.cos(ang) * far, z = p.z + Math.sin(ang) * far, s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null;
-                if (!R[type] || s && s.type === 'WATER') return false;
+                if (!R[type] || s && s.type === 'WATER' || (ponds || []).some(function (q) { return distToPoly(x, z, q) < TREE_GAP.pond; })) return false;
                 out.push({ type: type, x: x, z: z, scale: scale, rot: rot, yOffset: R[type].yOffset || 0, brightness: typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(type) : 1 });
                 return true;
             };
@@ -1069,7 +1071,7 @@
         });
         return out;
     }
-    function holeProps(spots, seed, mix) { const t = treeProps(spots, seed, mix); return t.concat(company(t, seed)); }
+    function holeProps(spots, seed, mix, ponds) { const t = treeProps(spots, seed, mix); return t.concat(company(t, seed, ponds)); }
     // A built hole as the tree planner needs it (holeTrees' wp): its green, fairways, tee boxes and bunkers, the back tee (the box
     // farthest from the green), and the line of play from it over the aim point (a dogleg's knee) to the green. null: no green or tee.
     function builtPlan(idx) {
@@ -1100,16 +1102,18 @@
         const wp = builtPlan(idx);
         if (!wp) return null;
         if (typeof root.saveUndoState === 'function') root.saveUndoState();
-        removeTrees(idx);
+        removeTrees(idx, true);
         const n = TREE_STYLE[density] ? plantTrees(idx, wp, density, seed || Math.floor(Math.random() * 1e9), planned, ponds) : 0;
         if (typeof root.saveLevel === 'function') root.saveLevel();
         return n;
     }
-    // Takes away the trees planted for hole idx (plantTrees). Returns how many.
-    function removeTrees(idx) {
+    // Takes away the trees planted for hole idx (plantTrees), and the sign, the bench and the rakes put out for it (hole-furniture.js)
+    // unless keepThings. Returns how many.
+    function removeTrees(idx, keepThings) {
+        const thing = function (t) { return keepThings && root.HoleFurniture && root.HoleFurniture.is(t.type); };
         const list = root.placedTrees || [], types = {};
         let n = 0;
-        for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].bp === idx) { types[list[i].type] = true; list.splice(i, 1); n++; }
+        for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].bp === idx && !thing(list[i])) { types[list[i].type] = true; list.splice(i, 1); n++; }
         Object.keys(types).forEach(function (k) { if (root.PlacedObjects && root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
         return n;
     }
@@ -1510,6 +1514,7 @@
     // registry entry while the prop stays on the plate, so the first sighting (placement or load) is kept.
     const unitFootprint = {};
     function footprintAtUnitScale(def) {
+        if (def.footprint) return def.footprint;
         let ph = def.physics || {}, r;
         if (ph.type === 'tree') r = Math.max(ph.trunkRadius || 0, 0.4);
         else if (ph.type === 'profile') r = Math.max((ph.trunk && ph.trunk.r) || 0, 0.4);   // fitted to the model: same footprint rule as a tree
@@ -1770,7 +1775,7 @@
 
     root.HoleGenerator = {
         RULES: RULES, TYPES: TYPES, typesFor: typesFor, typeHolds: typeHolds, GREEN_FORMS: Object.keys(GREEN_FORMS), CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
-        generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, holeProps: holeProps, COMPANY_R: COMPANY_R, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
+        builtPlan: builtPlan, generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, holeProps: holeProps, COMPANY_R: COMPANY_R, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
     // Button entry: show a progress toast first (building is synchronous and can take a few seconds)

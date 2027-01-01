@@ -1498,7 +1498,7 @@
         const sum = i != null ? CM.holeSummary(i) : null;
         if (!sum) { card.style.display = 'none'; S.builtTreeChoice = false; return; }
         const pick = !!S.builtTreeChoice;
-        const n = (root.placedTrees || []).filter(function (t) { return t && t.bp === i; }).length;
+        const n = (root.placedTrees || []).filter(function (t) { return t && t.bp === i && !(root.HoleFurniture && root.HoleFurniture.is(t.type)); }).length;
         S.dom.builtText.textContent = pick ? '🌲 ' + (S.C < 440 ? tr('bp_hole', 'Hål') + ' ' + sum.number : tr('bp_trees_for', 'Träd längs hål {h}').replace('{h}', sum.number) + (n ? ' (' + n + ')' : ''))
             : tr('bp_hole', 'Hål') + ' ' + sum.number + ' · Par ' + sum.par + (sum.length ? ' · ' + sum.length + ' m' : '');
         [S.dom.builtTrees, S.dom.builtSwap, S.dom.builtEdit].forEach(function (b) { b.style.display = pick ? 'none' : ''; });
@@ -1740,7 +1740,7 @@
         S.sketches.forEach(function (sk, i) {
             if (!sk.ev || !sk.ev.world || (!sk.ev.ok && i !== S.sel)) return;
             at.push(i);
-            holes.push({ no: holeNo(i), par: sk.par, length: Math.round(sk.plan.length), rise: riseText(riseOf(i)), world: sk.ev.world, trees: HG.holeProps(treesOf(i), sk.seed) });
+            holes.push({ no: holeNo(i), par: sk.par, length: Math.round(sk.plan.length), rise: riseText(riseOf(i)), world: sk.ev.world, trees: HG.holeProps(treesOf(i), sk.seed, null, pondOutlines().concat(root.HolePond ? root.HolePond.built() : [])) });
         });
         // the map stays as it is underneath, out of sight: nothing in the plan changes
         const opened = HV.open({ holes: holes, sel: at.indexOf(S.sel), mow: S.mow, ponds: pondOutlines(), surround: S.dom.surrBox.style.display === 'none' ? null : { label: surroundLabel, cards: function (box) { root.Backdrop.presetCards(box, S && S.viewLoading, pickSurround); } }, onClose: function (k) {
