@@ -1201,6 +1201,14 @@
             if (!reg) return out;
             for (let i = 0; i < list.length; i++) {
                 const t = list[i], d = reg[t.type];
+                if (d && d.clearDiscs) {   // dead wood (a stump, a log): discs [x, z, r] in the model's frame, turned as the collision is (prop-collision.js)
+                    const k = t.scale || 1, cs = Math.cos(t.rot || 0), sn = Math.sin(t.rot || 0);
+                    d.clearDiscs.forEach(function (c) {
+                        const x = t.x + (c[0] * cs + c[1] * sn) * k, z = t.z + (-c[0] * sn + c[1] * cs) * k, r = c[2] * k;
+                        if (x + r >= x0 && x - r <= x0 + size && z + r >= z0 && z - r <= z0 + size) out.push(x, z, r * r);
+                    });
+                    continue;
+                }
                 if (!d || d.subcat !== 'ROCKS' || !d.physics) continue;
                 const r = (d.physics.radius || d.rockRadius || 0) * (t.scale || 1);
                 if (r <= 0) continue;

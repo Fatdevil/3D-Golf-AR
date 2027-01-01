@@ -103,12 +103,12 @@ check('each rock lists its variants, and each variant names its rock (the catalo
   return m && m[1].replace(/[' ]/g, '') === variants[k].join(',') && variants[k].every(function (v) { return new RegExp("toonRock\\('" + v + "', [^\\n]*variantOf: '" + k + "'").test(html); });
 }));
 const shells = fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8');
-check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs; the shore stones count too)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,500}d\.subcat !== 'ROCKS'/.test(shells) &&
+check('no grass tuft or flower grows inside a placed rock (both chunk builders ask _rockDiscs; the shore stones count too)', /_rockDiscs\(x0, z0, size\) \{[\s\S]{0,1100}d\.subcat !== 'ROCKS'/.test(shells) &&
   shells.includes('const size = near ? TURF_TILE : CARD_CHUNK;') &&
   shells.includes('const rocks = this._rockDiscs(x0, z0, size);') &&
   shells.includes('const rocks = this._rockDiscs(x0, z0, FLOWER_CHUNK);') &&
   shells.includes('if (rocks.length && inRock(wx, wz)) continue;') && shells.includes('if (inRock) continue;'));
-check('placing, moving or removing a rock places the grass again (rebuildInstancePool calls rocksChanged)', /subcat === 'ROCKS' && window\._terrainShells && typeof window\._terrainShells\.rocksChanged === 'function'\) window\._terrainShells\.rocksChanged\(\);/.test(html));
+check('placing, moving or removing a rock places the grass again (rebuildInstancePool calls rocksChanged)', /subcat === 'ROCKS' \|\| rdef\.clearDiscs\) && window\._terrainShells && typeof window\._terrainShells\.rocksChanged === 'function'\) window\._terrainShells\.rocksChanged\(\);/.test(html));
 Promise.all(pending).then(function () {
   console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
   process.exit(failed ? 1 : 0);

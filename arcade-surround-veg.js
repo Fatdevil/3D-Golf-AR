@@ -105,6 +105,8 @@
         toon_lush: ['toon_lush_b', 'toon_lush_c', 'toon_leaf_dense'],
         toon_leaf_dense: ['toon_lush', 'toon_lush_b', 'toon_oak'],
         toon_oak: ['toon_lush', 'toon_leaf_dense', 'toon_lush_b'],
+        toon_olive: ['toon_umbrella', 'toon_oak', 'toon_cypress'],
+        toon_wind_pine: ['toon_pine', 'toon_spruce_b', 'toon_birch'],
         hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
     };
     const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };

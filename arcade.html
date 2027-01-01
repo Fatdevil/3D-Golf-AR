@@ -1094,7 +1094,7 @@
             <div class="flyout-header" data-i18n="flyout_objects_header">Objekt & Dekoration</div>
             <button id="flyout-obj-trees" class="flyout-btn active" onclick="selectObjectCategory('TREES', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 6.5 11H9l-4 6h14l-4-6h2.5z"/><path d="M12 17v4"/></svg> <span data-i18n="flyout_obj_trees">Träd</span></button>
             <button id="flyout-obj-plants" class="flyout-btn" onclick="selectObjectCategory('PLANTS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20c0-7 5-12 14-13-1 9-6 13-12 13"/><path d="M5 20l8-8"/></svg> <span data-i18n="flyout_obj_plants">Buskar & Växter</span></button>
-            <button id="flyout-obj-rocks" class="flyout-btn" onclick="selectObjectCategory('ROCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 6.5 10l5.5-3.5 6 3.5 3 8z"/><path d="m6.5 10 3.5 4 4-2"/></svg> <span data-i18n="flyout_obj_rocks">Stenar</span></button>
+            <button id="flyout-obj-rocks" class="flyout-btn" onclick="selectObjectCategory('ROCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18 6.5 10l5.5-3.5 6 3.5 3 8z"/><path d="m6.5 10 3.5 4 4-2"/></svg> <span data-i18n="flyout_obj_rocks">Stenar &amp; ved</span></button>
             <button id="flyout-obj-fences" class="flyout-btn" onclick="selectObjectCategory('FENCES', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V6l1.5-2.5L9 6v15"/><path d="M15 21V6l1.5-2.5L18 6v15"/><path d="M3 10h18"/><path d="M3 16h18"/></svg> <span data-i18n="flyout_obj_fences">Staket & Murar</span></button>
             <button id="flyout-obj-blocks" class="flyout-btn" onclick="selectObjectCategory('BLOCKS', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="4" width="8" height="8" rx="1"/></svg> <span data-i18n="flyout_obj_blocks">Byggnader</span></button>
             <button id="flyout-obj-colorize" class="flyout-btn" onclick="selectObjectCategory('COLORIZE', this)"><svg class="ui-icon ui-icon-sm flyout-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-1-1-1.6-1-2.6 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg> <span data-i18n="flyout_obj_colorize">Färga</span></button>
@@ -4912,6 +4912,58 @@
         targetHeight: 9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.6, createdAt: '2026-12-07', autoVeg: false, style: 'toon', evergreen: true,
         physics: {"type":"profile","height":9,"reach":3.661,"crownY":3.75,"trunk":{"r":0.278,"cx":-1.054,"cz":0.203,"h":3.75,"guessed":false},"slices":[{"y0":0,"y1":0.75,"r":0.331,"cx":-1.304,"cz":0.248},{"y0":0.75,"y1":1.5,"r":0.26,"cx":-1.217,"cz":0.231},{"y0":1.5,"y1":2.25,"r":0.27,"cx":-1.084,"cz":0.209},{"y0":2.25,"y1":3,"r":0.278,"cx":-0.924,"cz":0.179},{"y0":3,"y1":3.75,"r":0.281,"cx":-0.742,"cz":0.145},{"y0":3.75,"y1":4.5,"r":1.908,"cx":0.202,"cz":-0.156},{"y0":4.5,"y1":5.25,"r":2.742,"cx":0.066,"cz":0.01},{"y0":5.25,"y1":6,"r":3.17,"cx":0.175,"cz":-0.092},{"y0":6,"y1":6.75,"r":3.488,"cx":-0.157,"cz":0.072},{"y0":6.75,"y1":7.5,"r":3.395,"cx":-0.064,"cz":0.068},{"y0":7.5,"y1":8.25,"r":3.364,"cx":0.016,"cz":-0.12},{"y0":8.25,"y1":9,"r":2.709,"cx":0.128,"cz":-0.584}]}
     };
+    // ── wild plants (tools/trees/build_wild_plants.py): what grows between the grass and the tall trees, and the dead wood. Only in the catalogue: the
+    // game puts none of them out by itself. Gorse and heather, the grass, the olive and the dead wood keep their colours in every biome. Heather and
+    // ferns are knee high: the ball goes through them. The stump, the log and the dead tree are hard (the log and the tree: segments along the wood);
+    // they are LANDSCAPE, not plants: they do not sway in the wind, no forest grows from them, and no grass grows through them (clearDiscs, terrain-shells.js).
+    window.ASSET_REGISTRY.toon_gorse = {
+        icon: '🌼', name: 'Ärttörne (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-gorse.glb?v=1', thumbnail: 'trees/toon-gorse-thumb.webp?v=1',
+        targetHeight: 1.7, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.25, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
+        crownShade: true, faceCards: true, cardSpin: true, keepColors: true, physics: {"type":"profile","height":1.7,"reach":1.965,"crownY":0,"trunk":{"r":0.21,"cx":0.257,"cz":-0.107,"h":0.68,"guessed":true},"slices":[{"y0":0,"y1":0.142,"r":1.404,"cx":0.257,"cz":-0.107},{"y0":0.142,"y1":0.283,"r":1.591,"cx":0.102,"cz":-0.202},{"y0":0.283,"y1":0.425,"r":1.672,"cx":0.077,"cz":-0.201},{"y0":0.425,"y1":0.567,"r":1.751,"cx":0.016,"cz":-0.214},{"y0":0.567,"y1":0.708,"r":1.733,"cx":0.009,"cz":-0.179},{"y0":0.708,"y1":0.85,"r":1.693,"cx":-0.005,"cz":-0.16},{"y0":0.85,"y1":0.992,"r":1.643,"cx":-0.032,"cz":-0.095},{"y0":0.992,"y1":1.133,"r":1.595,"cx":-0.059,"cz":-0.027},{"y0":1.133,"y1":1.275,"r":1.391,"cx":-0.083,"cz":0.147},{"y0":1.275,"y1":1.417,"r":1.132,"cx":-0.02,"cz":0.463},{"y0":1.417,"y1":1.558,"r":0.64,"cx":0.048,"cz":0.093},{"y0":1.558,"y1":1.7,"r":0.502,"cx":0.055,"cz":0.059}]}
+    };
+    window.ASSET_REGISTRY.toon_heather = {
+        icon: '🪻', name: 'Ljung (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-heather.glb?v=1', thumbnail: 'trees/toon-heather-thumb.webp?v=1',
+        targetHeight: 0.55, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.26, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
+        faceCards: true, keepColors: true, physics: {}
+    };
+    window.ASSET_REGISTRY.toon_fern = {
+        icon: '🌿', name: 'Ormbunke (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-fern.glb?v=1', thumbnail: 'trees/toon-fern-thumb.webp?v=1',
+        targetHeight: 0.85, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.18, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
+        physics: {}
+    };
+    window.ASSET_REGISTRY.toon_grass = {
+        icon: '🌾', name: 'Prydnadsgräs (målat)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-grass.glb?v=1', thumbnail: 'trees/toon-grass-thumb.webp?v=1',
+        targetHeight: 1.9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.10, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
+        keepColors: true, physics: {"type":"profile","height":1.9,"reach":1.033,"crownY":0.317,"trunk":{"r":0.246,"cx":0.009,"cz":0.019,"h":0.317,"guessed":false},"slices":[{"y0":0,"y1":0.158,"r":0.182,"cx":0.01,"cz":0.023},{"y0":0.158,"y1":0.317,"r":0.309,"cx":0.008,"cz":0.014},{"y0":0.317,"y1":0.475,"r":0.938,"cx":-0.024,"cz":-0.044},{"y0":0.475,"y1":0.633,"r":0.91,"cx":-0.001,"cz":-0.014},{"y0":0.633,"y1":0.792,"r":0.767,"cx":0.026,"cz":0.015},{"y0":0.792,"y1":0.95,"r":0.41,"cx":0.024,"cz":0.056},{"y0":0.95,"y1":1.108,"r":0.501,"cx":0.1,"cz":0.074},{"y0":1.108,"y1":1.267,"r":0.669,"cx":0.149,"cz":0.043},{"y0":1.267,"y1":1.425,"r":0.755,"cx":0.123,"cz":0.063},{"y0":1.425,"y1":1.583,"r":0.863,"cx":0.161,"cz":0.054},{"y0":1.583,"y1":1.742,"r":0.764,"cx":0.029,"cz":-0.072},{"y0":1.742,"y1":1.9,"r":0.607,"cx":0.141,"cz":0.239}]}
+    };
+    window.ASSET_REGISTRY.toon_olive = {
+        icon: '🫒', name: 'Olivträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-olive.glb?v=1', thumbnail: 'trees/toon-olive-thumb.webp?v=1',
+        targetHeight: 6, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.20, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
+        crownShade: true, faceCards: true, cardSpin: true, keepColors: true, physics: {"type":"profile","height":6,"reach":3.871,"crownY":2.5,"trunk":{"r":0.535,"cx":-0.391,"cz":0.023,"h":2,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.5,"r":0.817,"cx":-0.571,"cz":-0.018},{"y0":0.5,"y1":1,"r":0.562,"cx":-0.527,"cz":-0.007},{"y0":1,"y1":1.5,"r":0.547,"cx":-0.367,"cz":0.063},{"y0":1.5,"y1":2,"r":0.828,"cx":-0.275,"cz":0.02},{"y0":2,"y1":2.5,"r":1.481,"cx":-0.242,"cz":-0.017},{"y0":2.5,"y1":3,"r":2.783,"cx":-0.709,"cz":-0.077},{"y0":3,"y1":3.5,"r":3.588,"cx":-0.272,"cz":-0.016},{"y0":3.5,"y1":4,"r":3.747,"cx":-0.109,"cz":0.058},{"y0":4,"y1":4.5,"r":3.747,"cx":-0.072,"cz":0.065},{"y0":4.5,"y1":5,"r":3.561,"cx":-0.068,"cz":0.236},{"y0":5,"y1":5.5,"r":2.837,"cx":0.17,"cz":0.856},{"y0":5.5,"y1":6,"r":1.404,"cx":-0.238,"cz":0.028}]}
+    };
+    window.ASSET_REGISTRY.toon_wind_pine = {
+        icon: '🌲', name: 'Vindböjd tall (målad)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-wind-pine.glb?v=1', thumbnail: 'trees/toon-wind-pine-thumb.webp?v=1',
+        targetHeight: 7, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.22, createdAt: '2027-01-01', autoVeg: false, style: 'toon', evergreen: true,
+        crownShade: true, faceCards: true, cardSpin: true, physics: {"type":"profile","height":7,"reach":3.707,"crownY":1.75,"trunk":{"r":0.355,"cx":-2.909,"cz":-0.025,"h":2.25,"guessed":false,"fromWood":true},"slices":[{"y0":0,"y1":0.583,"r":0.524,"cx":-2.862,"cz":0},{"y0":0.583,"y1":1.167,"r":0.34,"cx":-2.942,"cz":-0.019},{"y0":1.167,"y1":1.75,"r":0.378,"cx":-2.948,"cz":-0.08},{"y0":1.75,"y1":2.333,"r":2.168,"cx":-1.386,"cz":0.406},{"y0":2.333,"y1":2.917,"r":2.597,"cx":-0.371,"cz":-0.426},{"y0":2.917,"y1":3.5,"r":2.795,"cx":-0.002,"cz":0.03},{"y0":3.5,"y1":4.083,"r":2.776,"cx":-0.038,"cz":0.063},{"y0":4.083,"y1":4.667,"r":2.899,"cx":0.592,"cz":0.085},{"y0":4.667,"y1":5.25,"r":2.671,"cx":1.033,"cz":0.08},{"y0":5.25,"y1":5.833,"r":2.879,"cx":0.604,"cz":-0.137},{"y0":5.833,"y1":6.417,"r":2.839,"cx":0.439,"cz":-0.431},{"y0":6.417,"y1":7,"r":2.264,"cx":-0.255,"cz":-0.284}]}
+    };
+    window.ASSET_REGISTRY.toon_snag = {
+        icon: '🪵', name: 'Dött träd (målat)', cat: 'nature', subcat: 'LANDSCAPE', file: 'trees/toon-snag.glb?v=1', thumbnail: 'trees/toon-snag-thumb.webp?v=1',
+        targetHeight: 7.97, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.10, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
+        keepColors: true, clearDiscs: [[0.22,0.24,0.5]], physics: { type: 'segments', radius: 0.5, height: 7.97, solid: true,
+                   segs: [{ a: [0.22,0,0.24], b: [0.4,1.74,0.08], r: 0.36 }, { a: [0.4,1.74,0.08], b: [0.08,3.45,0], r: 0.31 }, { a: [0.08,3.45,0], b: [0.01,5.23,0.08], r: 0.24 }, { a: [0.01,5.23,0.08], b: [0.92,7.2,0.43], r: 0.18 }] }
+    };
+    window.ASSET_REGISTRY.toon_stump = {
+        icon: '🪵', name: 'Stubbe (målad)', cat: 'nature', subcat: 'LANDSCAPE', file: 'trees/toon-stump.glb?v=1', thumbnail: 'trees/toon-stump-thumb.webp?v=1',
+        targetHeight: 0.65, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.07, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
+        keepColors: true, clearDiscs: [[0,0,0.62]], physics: { type: 'cylinder', radius: 0.42, height: 0.65, solid: true }
+    };
+    window.ASSET_REGISTRY.toon_log = {
+        icon: '🪵', name: 'Omkullfallen stock (målad)', cat: 'nature', subcat: 'LANDSCAPE', file: 'trees/toon-log.glb?v=1', thumbnail: 'trees/toon-log-thumb.webp?v=1',
+        targetHeight: 0.92, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.07, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
+        keepColors: true, clearDiscs: [[-2.13,0.03,0.45],[-1.39,-0.04,0.45],[-0.65,-0.09,0.45],[0.09,-0.11,0.45],[0.83,-0.08,0.45],[1.57,-0.02,0.45],[2.17,0.04,0.45]], physics: { type: 'segments', radius: 2.3, height: 0.92, solid: true,
+                   segs: [{ a: [-1.99,0.31,0.02], b: [0,0.27,-0.11], r: 0.3 }, { a: [0,0.27,-0.11], b: [2.08,0.23,0.03], r: 0.25 }] }
+    };
+    // ── end of the wild plants
     window.ASSET_REGISTRY.toon_cactus = {
         icon: '🌵', name: 'Kaktus (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-cactus.glb?v=1', thumbnail: 'trees/toon-cactus-thumb.webp?v=1',
         targetHeight: 4.4, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.13, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
@@ -5466,6 +5518,9 @@
         'Låg buske, kant (målad)': 'Low bush, edge (painted)', 'Kaktus (målad)': 'Cactus (painted)', 'Tunnkaktusar (målade)': 'Barrel cacti (painted)',
         'Azalea (målad)': 'Azalea (painted)', 'Azalea, vit (målad)': 'Azalea, white (painted)', 'Azalea, ljusrosa (målad)': 'Azalea, pale pink (painted)',
         'Azalea, röd (målad)': 'Azalea, red (painted)', 'Körsbärsträd (målat)': 'Cherry tree (painted)', 'Blomsterkornell (målad)': 'Flowering dogwood (painted)',
+        'Ärttörne (målad)': 'Gorse (painted)', 'Ljung (målad)': 'Heather (painted)', 'Ormbunke (målad)': 'Fern (painted)', 'Prydnadsgräs (målat)': 'Ornamental grass (painted)',
+        'Olivträd (målat)': 'Olive tree (painted)', 'Vindböjd tall (målad)': 'Wind-bent pine (painted)', 'Dött träd (målat)': 'Dead tree (painted)',
+        'Stubbe (målad)': 'Tree stump (painted)', 'Omkullfallen stock (målad)': 'Fallen log (painted)',
         'Japansk lönn (målad)': 'Japanese maple (painted)', 'Hög tall (målad)': 'Tall pine (painted)', 'Cypress (målad)': 'Cypress (painted)',
         'Sten (målad)': 'Stone (painted)', 'Stenblock (målat)': 'Boulder (painted)', 'Stenhäll (målad)': 'Rock slab (painted)', 'Klippa (målad)': 'Cliff (painted)',
         'Vass (målad)': 'Reeds (painted)', 'Näckrosblad (målade)': 'Lily pads (painted)'
@@ -10161,7 +10216,7 @@
     function rebuildInstancePool(type) {
         // a rock placed, moved or removed: the grass tufts and flowers are placed around the rocks again (terrain-shells.js)
         const rdef = window.ASSET_REGISTRY && window.ASSET_REGISTRY[type];
-        if (rdef && rdef.subcat === 'ROCKS' && window._terrainShells && typeof window._terrainShells.rocksChanged === 'function') window._terrainShells.rocksChanged();
+        if (rdef && (rdef.subcat === 'ROCKS' || rdef.clearDiscs) && window._terrainShells && typeof window._terrainShells.rocksChanged === 'function') window._terrainShells.rocksChanged();
         let pool = window.instancePools[type];
         if (!pool) pool = buildInstancePool(type);
         if (!pool) return;
