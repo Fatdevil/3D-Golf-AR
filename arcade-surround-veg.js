@@ -521,7 +521,7 @@
         const THREE = root.THREE, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3();
         let drawn = 0;
         Object.keys(per).forEach(function (t) {
-            const size = t !== under && cfg.grow && cfg.grow.sizes[t]; if (size) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { p[2] *= size; }); });
+            const size = t !== under && cfg.grow && cfg.grow.sizes[t]; if (size) SIDES.concat(FAR_SIDES).forEach(function (side) { (per[t][side] || []).forEach(function (p) { p[2] *= size; }); });
             const bent = reg(t) && reg(t).leans && reg(t).physics && reg(t).physics.trunk;   // bent by the wind: all its way, standing on the ground under the trunk
             if (bent) SIDES.concat(FAR_SIDES).forEach(function (side) { (per[t][side] || []).forEach(function (p) {
                 p[3] = 0.875 + (p[3] - 0.5) * 0.11;   // (a share of a turn: hole-generator.js WIND_ROT)

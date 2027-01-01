@@ -82,6 +82,10 @@ console.log('\n2b. En bana från kartan: dess egna skogar, ingen rak rad');
   check('inga ekar i en rad längs bältets ytterkant', rim(real) === 0 && !real.SurroundVeg.spots().some(function (p) { return p[2] === 'toon_oak'; }), rim(real));
   check('skogen går vidare ut mot kartans kant, bara där kartan har skog', f.length > 1000 && f.length <= 6000 && f.every(function (p) { return p.x < 0 && Math.max(Math.abs(p.x), Math.abs(p.z)) >= 570; }) && f.some(function (p) { return p.x < -1100; }), f.length);
   check('med platsens egna träd, stående på marken där, inga jättar', f.every(function (p) { return p.t !== 'toon_oak' && Math.abs(p.y - (p.x * 0.1 - 0.05)) < 0.1 && p.s < 2.3; }));
+  // the nature's own size of a kind (the fells' low birches) holds out there too
+  const mean = function (w, t) { const l = far(w).filter(function (p) { return p.t === t; }); return l.reduce(function (q, p) { return q + p.s; }, 0) / l.length; }, was = mean(real, 'toon_lush');
+  real.SurroundVeg.setGrow({ density: 1, kinds: ['toon_lush', 'toon_spruce', 'toon_leaf_dense', 'toon_lush_b'], sizes: { toon_lush: 0.5 } }); real.run(2000);
+  check('miljöns egen trädstorlek gäller även långt bort', Math.abs(mean(real, 'toon_lush') / was - 0.5) < 0.02, (mean(real, 'toon_lush') / was).toFixed(2));
   const own = world({}); own.SurroundVeg.restore(); own.run(1000);
   check('en bana utan karta är som förut: raden kvar, ingen skog längre ut', rim(own) > 100 && far(own).length === 0, rim(own));
 }
