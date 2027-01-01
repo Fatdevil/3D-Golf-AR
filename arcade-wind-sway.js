@@ -4,8 +4,8 @@
 //  window.currentWindDir) to animate InstancedMesh trees.
 //
 //  Approach: Per-frame vertex displacement via onBeforeCompile
-//  shader injection. Each tree's canopy vertices sway proportionally
-//  to their height above ground. Trunk stays stable.
+//  shader injection. A tree bends as one: still at the foot, most at its
+//  top (BEND_GLSL), so the trunk stays close to where the ball meets it.
 //
 //  Depends on: THREE (global), window.instancePools, window.ASSET_REGISTRY
 //
@@ -50,18 +50,29 @@
         uSwayEnabled:   { value: 1.0 }    // 1.0 = on, 0.0 = off
     };
 
+    // How a tree bends, shared with the far-away cards (arcade.html cardWindGLSL) so that a tree that becomes a card keeps its movement.
+    // swayBend: the share of the top's sway at t of the tree's height (0 foot, 1 top), the curve of a beam held at one end: no knee at
+    // the foot. Before, everything over 0.8 m had the full sway whatever the tree's height: the trunk bent in its lowest 0.8 m and slid
+    // sideways above it, up to 3 m from the trunk the ball meets. swayMax: the top's sway in metres at full wind, a fifth of the height
+    // and at most cap, so a bush or a small tree is not laid flat by a sway meant for a tall one.
+    const MAX_SWAY = 3.0;
+    const BEND_GLSL = `
+        float swayBend(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - t) * 0.5; }
+        float swayMax(float h, float cap) { return min(cap, 0.2 * h); }
+    `;
+
     // GLSL code injected BEFORE the vertex transform
-    const WIND_VERTEX_PARS = `
+    const WIND_VERTEX_PARS = BEND_GLSL + `
         uniform float uWindTime;
         uniform float uWindStrength;
         uniform float uWindDirX;
         uniform float uWindDirZ;
         uniform float uSwayEnabled;
         uniform float uMaxSway;
+        uniform vec2 uSwaySpan;    // the tree's foot and top in this mesh's own units
     `;
 
     // GLSL code injected INTO the vertex shader (after position is computed)
-    // position.y = height above root. Higher = more sway.
     const WIND_VERTEX_CODE = `
         if (uSwayEnabled > 0.5 && uWindStrength > 0.001) {
             // Get world-space info from instanceMatrix
@@ -71,11 +82,9 @@
             // Calculate model scale from instanceMatrix (how many world-units per model-unit)
             float modelScaleY = length(vec3(instanceMatrix[1][0], instanceMatrix[1][1], instanceMatrix[1][2]));
             
-            // Normalized height (0=root, 1=top) using raw model position
-            float rawMaxY = 1.0;
-            float normalizedHeight = clamp(position.y / rawMaxY, 0.0, 1.5);
-            // Root anchored, trunk bends gradually, canopy full sway
-            float heightFactor = smoothstep(0.0, 0.8, normalizedHeight);
+            // Root anchored, the whole tree bends, the top sways the most
+            float treeHeight = max(uSwaySpan.y - uSwaySpan.x, 0.001);
+            float heightFactor = swayBend((position.y - uSwaySpan.x) / treeHeight);
             
             // Per-instance variation
             float instanceHash = fract(sin(rootPos4.x * 12.9898 + rootPos4.z * 78.233) * 43758.5453);
@@ -83,13 +92,12 @@
             // Oscillation (same as before)
             float sway1 = sin(uWindTime * 1.2 + instanceHash * 6.28) * 0.7;
             float sway2 = sin(uWindTime * 3.1 + instanceHash * 12.56 + position.x * 0.5) * 0.3;
-            float flutter = sin(uWindTime * 7.0 + normalizedHeight * 2.0 + instanceHash * 20.0) * 0.1;
+            float flutter = sin(uWindTime * 7.0 + heightFactor * 2.0 + instanceHash * 20.0) * 0.1;
             
             float oscillation = (sway1 + sway2 + flutter) * heightFactor * uWindStrength;
             
-            // Target: max 1.5 meters world-space sway at peak wind.
-            // Convert to model-space by dividing by scale.
-            float maxSwayWorld = uMaxSway;
+            // The top's sway in metres at peak wind, converted to model-space by dividing by scale.
+            float maxSwayWorld = swayMax(treeHeight * modelScaleY, uMaxSway);
             float swayModelSpace = oscillation * maxSwayWorld / max(modelScaleY, 0.1);
             
             // The wind blows in the world: its direction is taken into the tree's own frame (the instance matrix turns the model after
@@ -149,13 +157,32 @@
             let pool = window.instancePools[type];
             if (!pool || !pool.meshes) continue;
 
-            pool.meshes.forEach((iMesh, idx) => {
-                _patchMaterial(iMesh.material, true, reg && reg.bankSway);
+            let span = _modelSpan(type);
+            pool.meshes.forEach((iMesh) => {
+                _patchMaterial(iMesh.material, true, reg && reg.bankSway, _meshSpan(pool, iMesh.material, span));
             });
         }
     }
 
-    function _patchMaterial(material, isInstanced, maxSway) {
+    // the foot and the top of a model (its own units, as it is placed)
+    function _modelSpan(type) {
+        let model = window.customModels && window.customModels[type];
+        if (!model || model === 'LOADING') return null;
+        model.updateWorldMatrix(true, true);
+        let box = new THREE.Box3().setFromObject(model);
+        return box.isEmpty() ? null : [box.min.y, box.max.y];
+    }
+
+    // the same two heights in the units of the mesh that wears the material (its own place and scale in the model taken off, as
+    // rebuildInstancePool puts them in the instance's matrix)
+    function _meshSpan(pool, material, span) {
+        let i = (pool.subs || []).findIndex(s => s.material === material);
+        if (!span || i < 0) return new THREE.Vector2(0, 1);
+        let off = pool.subOffsets[i], k = (off.sy || 1) * ((off.cs && off.cs.y) || 1);
+        return new THREE.Vector2((span[0] - off.y) / k, (span[1] - off.y) / k);
+    }
+
+    function _patchMaterial(material, isInstanced, maxSway, span) {
         if (!material || _patchedMaterials.has(material.uuid)) return;
 
         let originalOnBeforeCompile = material.onBeforeCompile;
@@ -170,7 +197,8 @@
             shader.uniforms.uWindDirX = WIND_UNIFORMS.uWindDirX;
             shader.uniforms.uWindDirZ = WIND_UNIFORMS.uWindDirZ;
             shader.uniforms.uSwayEnabled = WIND_UNIFORMS.uSwayEnabled;
-            shader.uniforms.uMaxSway = { value: maxSway == null ? 3.0 : maxSway };
+            shader.uniforms.uMaxSway = { value: maxSway == null ? MAX_SWAY : maxSway };
+            shader.uniforms.uSwaySpan = { value: span };
 
             // Inject uniform declarations
             shader.vertexShader = shader.vertexShader.replace(
@@ -260,6 +288,8 @@
     window.WindSway = {
         // the shared wind uniforms: the far-away trees' cards (arcade.html makePropImpostor) sway with the same wind
         uniforms: WIND_UNIFORMS,
+        bendGLSL: BEND_GLSL,
+        maxSway: MAX_SWAY,
         init,
         update,
         setEnabled,
