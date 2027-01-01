@@ -33,6 +33,8 @@ const box = (la, lo, h) => [[la + h, lo - h], [la + h, lo + h], [la - h, lo + h]
 check('the nature of a piece of land, wherever its first corner is', PLACES.every(p => { const r = box(p[1], p[2], 0.004), a = natureOf.ofRing(r); return [1, 2, 3].every(k => natureOf.ofRing(r.slice(k).concat(r.slice(0, k))) === a); }));
 { let la = 60, was = natureOf.at(la, 20.2); while (natureOf.at(la, 20.2) !== 'fjall') la += 0.05; const edge = [[la + 0.02, 20.1], [la + 0.02, 20.3], [la - 0.28, 20.3], [la - 0.28, 20.1]];
     check('a corner over the line does not decide', was === 'norden' && natureOf.at(la + 0.02, 20.2) === 'fjall' && natureOf.ofRing(edge) === 'norden', [la, natureOf.ofRing(edge)]); }
+const fiji = [[-16.78, 179.995], [-16.78, -179.995], [-16.82, -179.995], [-16.82, 179.995]];   // on both sides of the date line
+check('a piece of land across the date line is that piece, not the rest of the world', natureOf.ofRing(fiji) === 'tropikerna' && natureOf.ofRing(fiji.slice(1).concat(fiji.slice(0, 1))) === 'tropikerna', natureOf.ofRing(fiji));
 check('a longitude past 180 is the same place', climate.at(33.72, -111.8 + 360) === climate.at(33.72, -111.8));
 
 // the natures: everything they name is in the game

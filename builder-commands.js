@@ -48,6 +48,8 @@
             { group: L('Verktyg', 'Tools'), label: L('Vatten', 'Water'), kw: 'vatten water sjö lake hav sea dam', keys: '4', run: function () { click('tool-water'); } },
             { group: L('Verktyg', 'Tools'), label: L('Objekt & dekoration', 'Objects & decoration'), kw: 'objekt objects träd trees buskar stenar rocks staket fence', keys: '5', run: function () { click('tool-objects-group'); } },
             { group: L('Verktyg', 'Tools'), label: L('Byggnader', 'Buildings'), kw: 'hus house byggnad building klubbhus clubhouse bod shed villa butik shop hotell hotel byggblock block', run: call('setTool', 'HOUSE') },
+            { group: L('Verktyg', 'Tools'), label: L('Saker på banan', 'Things on the course'), kw: 'bänk bench skylt sign kratta rake papperskorg bin bolltvätt washer brygga jetty båt boat regnskydd shelter fyr lighthouse kvarn windmill möbler', run: call('openBuildingModels') },
+            { group: L('Hålets steg', 'Hole steps'), label: L('Möblera hålet', 'Furnish the hole'), kw: 'möblera furnish skylt sign bänk bench kratta rake papperskorg bin bolltvätt washer', when: !range, run: function () { root.HoleFurniture.furnishHere(); } },
             { group: L('Verktyg', 'Tools'), label: L('Miljö & atmosfär', 'Environment'), kw: 'miljö environment ljus light väder weather himmel sky horisont', keys: '6', run: function () { click('tool-env-group'); } },
             { group: L('Verktyg', 'Tools'), label: L('Markera', 'Select'), kw: 'markera select inspect titta', keys: 'Esc', run: call('setTool', 'INSPECT') },
             { group: L('Verktyg', 'Tools'), label: L('Suddverktyg', 'Eraser'), kw: 'sudd radera eraser delete ta bort', run: function () { click('topbar-btn-eraser'); } },

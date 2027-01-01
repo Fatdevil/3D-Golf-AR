@@ -113,6 +113,7 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `osm-batch.js` | En riktig bana byggd och publicerad i ett svep: på varje plattas sida väntar den på bygget, publicerar, kontrollerar platsen i samlingen och öppnar nästa platta (`window.OsmBatch`, `sessionStorage` `osm_batch`). Avbryt före publiceringen: plattan förblir opublicerad. Under publiceringen heter knappen **Stoppa efter det här hålet** (en publicering kan inte kallas tillbaka), och raden säger hur det gick när servern har svarat. Test: `tests/test_osm_batch_stop.js`. |
 | `plate-neighbours.js` | En ändring på ett hål syns från grannhålen: när en platta i en bana med ett hål per platta publiceras igen läggs bara det som ändrats sedan förra publiceringen (mark, vatten, ytor, träd, staket, vägar) på de andra plattor som ser platsen (`window.PlateNeighbours`) |
 | `tee-numbers.js` | Hålets nummer målat på marken på varje tee, i stället för siffran som hängde i luften (`window.TeeNumbers`) |
+| `hole-furniture.js` | Knappen **Möblera hålet** i katalogen: skylt, bänk, bolltvätt och papperskorg vid tee och en kratta vid varje bunker, och texten på skyltarna (`window.HoleFurniture`) |
 | `arcade-preload.js` | Nästa platta i en samling hämtas medan den här spelas och sparas i IndexedDB (`golf_preload`); nästa sida tar den därifrån (`window.CoursePreload`, `ArcadeAPI.loadCourse(code, { preloaded: true })`) |
 | `arcade-osm-import.js` | Riktiga banor från OpenStreetMap: bygger en platta ur `data/osm-courses/<bana>.json` med byggarens egna steg, från länken `?osm=<bana>&osm_plate=<n>` (`window.OsmImport`) |
 
@@ -579,7 +580,7 @@ Första steget mot en egen bana var som helst på jorden: sök en plats, ringa i
   - Test: `tests/test_course_nature.js`.
 - **Storleken:** gränserna i `verdict` är provade med planeraren. Under 35 hektar byggbar mark hittade den ingen 18-hålsbana, 35–45 ger korta banor (cirka 4 900 m), från 45 går det lätt. En remsa 215 m bred räckte, 180 m gjorde det inte.
 - **Sparat:** `localStorage` `golf_areas` (`[{ id, name, ring: [[lat, lon], ...] }]`, samma form som `data/lands/<namn>.json`), `golf_world_map` (senaste vyn och ett område som inte är sparat).
-- **Tester:** `tests/test_world_map.js`, `tests/test_world_land.js`, `tests/test_world_courses.js`, `npm run smoke:world`, `npm run smoke:plan`, `tests/e2e/world-land-e2e.js` (tabellerna, behöver en databas).
+- **Tester:** `tests/test_world_map.js`, `tests/test_world_land.js`, `tests/test_world_courses.js`, `npm run smoke:world`, `npm run smoke:course-plan`, `tests/e2e/world-land-e2e.js` (tabellerna, behöver en databas).
 
 ## Bana på riktig mark (`tools/course-land/`, prov, 2026-12)
 Ett prov utanför spelet: 18 sammanhängande hål planeras på ett inringat stycke riktig mark och ritas ovanifrån. Spelets kod är oförändrad. Tre hål kan öppnas i byggaren med en länk (steg 4).
@@ -965,6 +966,19 @@ Femton modeller som ger lövskogen, tropikerna, öknen och Medelhavet sitt eget 
 - **Boll:** träden har en hård stam. Dvärgbjörken är mjuk från marken och upp (`trunk.h: 0`).
 - **Färg:** aspen, cedern och lärken får biomens färg (höst och vinter). De andra har `keepColors`.
 - Test: `tests/test_hybrid_tree.js`, `tests/test_course_nature.js`.
+
+### Sakerna på banan (`tools/props/build_course_props.py` → `props/toon-*.glb`, `hole-furniture.js`, 2027-01)
+Tio föremål i den målade stilen, byggda i Blender: `python tools/props/build_course_props.py [utmapp] [--only=sign,bench] [--sheet]`, sedan `tools/models-webp.py`. Alla ligger i katalogen under Byggnader.
+- **Byggsätt:** fasade plankor och svarvade delar, platta ytor. En bild på 512 × 512 med 16 målade material (`CELLS`: trä, slitet trä, sten, spån, duk …) delas av alla tio recept, och varje yta får en bit av rätt ruta med ådringen längs plankan. 270–2 700 trianglar och 50–240 kB styck.
+- **Vid tee** (`hole-furniture.js` `AT_TEE`): hålskylt (1,1 m hög), bänk, bolltvätt och papperskorg, på samma sida om den bakersta tee-rutan, minst 1,6 m utanför den. I en dogleg står de på den sida hålet inte svänger åt. **Vid bunkrarna:** en kratta på marken 0,75 m utanför kanten, bort från green och spellinjen, högst åtta per hål och de närmast green först.
+- **När:** ingenting ställs ut av sig självt. Byggaren väljer sakerna en och en (Objekt → Byggnader → "Bänkar, skyltar, brygga och mer"), eller trycker **Möblera hålet** överst där (`#props-furnish`, även i Ctrl+K) och får dem på hålet som byggs (`furnishHere`). Ett ångra-steg. Knappen fyller bara på det som saknas: det hålet redan har, även flyttat, och det som står där för hand (25 m från tee, 4 m från bunkern) räknas.
+- **Aldrig i vägen:** `plan(wp, env)` är ren och ger samma platser varje gång. Den håller undan från hålets och de andra hålens delar, träd, vatten, klippt gräs (även målat), plattans kant, branta ställen och andra håls spellinjer. Är platsen tagen prövas `SPOTS` intill. En bunker mitt i fairway får krattan på det klippta gräset. Det som inte får plats utelämnas.
+- **I byggaren** är de vanliga föremål (`placedTrees`) märkta med hålet (`bp`), så de sparas, flyttas och tas bort som allt annat. De försvinner med hålet vid "Byt ut", men står kvar när träden planteras om (`removeTrees(idx, true)`).
+- **Skyltens text** (`update`, två gånger i sekunden): nummer, par och längd i meter eller yard, ritad på en egen yta framför tavlan. En skylt som läggs ut för hand visar hålet vars tee står närmast. Texten ritas inom 70 m.
+- **Blickfång** som byggaren lägger ut själv: brygga, roddbåt, regnskydd, fyr (16,8 m) och väderkvarn (vingarna står still).
+- **Registret:** `made: true` ger fast storlek utan variation, rak ställning, och framsidan mot den som placerar (`getPlacementParams`). `footprint` är det hålgeneratorn håller undan från. `hideFar` är avståndet där små saker slutar ritas. `draught` är djupet under vattenytan för det som flyter (`floatsOnWater`) och `sunk` är grunden i marken, så att regnskyddet, fyren och kvarnen kan stå i lutning.
+- **Boll:** hårda stänger (`segments`) för allt utom papperskorgen (cylinder). Bollen går igenom krattan. Bryggans däck bär inte bollen, bara stolparna är hårda.
+- Test: `tests/test_hole_furniture.js`, `tests/smoke/blueprint-builder-smoke.js`.
 
 ### Kantväxter vid vatten (`arcade-shore.js`, `--species=toonreed|toonlily` → `trees/toon-reed.glb`, `trees/toon-lily.glb`, 2026-12)
 Spelet lägger själv ut vass, näckrosblad och stenar längs varje strand. Ingen fråga ställs innan man ritar vatten.
