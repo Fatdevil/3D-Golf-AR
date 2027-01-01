@@ -210,7 +210,9 @@
                 const x = (px - 2048) / k;
                 // the course only (not the town's gardens and streets on the plate)
                 const nm = LC && LC.at ? LC.at(x, z) : null;
-                if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'forest' || nm === 'farm') continue;
+                if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'farm') continue;
+                // the woods' edge, looked up a few metres off: the map's cells are 10 m square, and the fescue ended in steps along them
+                if (LC && LC.at && LC.at(x + (noise(x + 47.7, z + 11.9, 13) - 0.5) * 16 + (noise(x, z + 63.1, 4) - 0.5) * 5, z + (noise(x - 29.5, z + 83.2, 13) - 0.5) * 16 + (noise(x + 17.3, z, 4) - 0.5) * 5) === 'forest') continue;
                 // the desert is sand all over but for the ragged edge towards the play (and no noise to work out for most of the plate)
                 if (sand && patch === 1 && !ramp[3][mi]) { d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2]; codes[i >> 2] = fescue; n++; continue; }
                 // the map's heath and scrub: looked up a few metres off (a slow warp), so the edge of its 5 m cells wanders
