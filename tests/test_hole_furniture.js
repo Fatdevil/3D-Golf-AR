@@ -99,5 +99,14 @@ check('the deck half a metre over the water, or over the ground on land', Math.a
 check('the boat lies a little down in the water, and on the ground on land', Math.abs(foot('toon_rowboat', 20, 10, -1) - (0.51 - 0.13)) < 1e-6 && foot('toon_rowboat', 40, 10, 1) === 1);
 check('the shelter, the lighthouse and the mill have their footing in the ground, so they stand on a slope', ['toon_shelter', 'toon_lighthouse', 'toon_windmill'].every(function (k) { return R[k].sunk >= 0.6 && Math.abs(foot(k, 40, 10, 1) - (1 - R[k].sunk)) < 1e-6; }));
 
+// turned, scaled or only chosen in the builder: it stands where it stood
+vm.runInNewContext(/window\.propFootAgain = function\(p\) \{[\s\S]*?\n    \};/.exec(html)[0], wctx);
+wctx.window.outsideGround = function () { return null; }; wctx.window.getTerrainSurfaceHeight = function () { return 1.5; };
+check('chosen and changed again and again, nothing sinks', ['toon_lighthouse', 'toon_shelter', 'toon_windmill', 'toon_jetty', 'toon_rowboat', 'toon_bench'].every(function (k) {
+  const p = { type: k, x: 40, z: 10, scale: 1, rot: 0, y: foot(k, 40, 10, 1.5) }, y = p.y; for (let i = 0; i < 5; i++) { p.rot += 0.3; p.y = wctx.window.propFootAgain(p); } if (Math.abs(p.y - y) > 1e-9) return false;
+  p.scale = 2; p.y = wctx.window.propFootAgain(p); p.scale = 1; p.y = wctx.window.propFootAgain(p); return Math.abs(p.y - y) < 1e-9; }));
+check('... nor a jetty and a boat in the water', ['toon_jetty', 'toon_rowboat'].every(function (k) { const p = { type: k, x: 20, z: 10, scale: 1, y: foot(k, 20, 10, -1) }, y = p.y; wctx.window.getTerrainSurfaceHeight = function () { return -1; }; for (let i = 0; i < 4; i++) p.y = wctx.window.propFootAgain(p); return Math.abs(p.y - y) < 1e-9; }));
+check('the builder asks for the foot anew that way in both its places', /prop\.y = window\.propFootAgain\(prop\)/.test(src('arcade-library.js')) && /turned\.y = window\.propFootAgain\(turned\)/.test(html));
+
 if (failed) { console.log('\n' + failed + ' failed'); process.exit(1); }
 console.log('\nThings on the course: all checks passed');

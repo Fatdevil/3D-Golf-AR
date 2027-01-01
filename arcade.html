@@ -10570,6 +10570,13 @@
         const w = window.waterData[gz * (TERRAIN_SEGS + 1) + gx];
         return (w > -90 && w > groundY) ? w + 0.01 - (def.draught || 0) * s : dry;
     };
+    // The same for a prop that stands there already and has been turned or scaled. Its own y is where its foot is: one with a footing (sunk)
+    // has it under the ground, so the ground is asked for anew, or it would go further down at every change
+    window.propFootAgain = function(p) {
+        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[p.type]; let ground = p.y || 0;
+        if (def && def.sunk) { const out = window.outsideGround ? window.outsideGround(p.x, p.z) : null, h = out === null ? window.getTerrainSurfaceHeight(p.x, p.z) : out; ground = isFinite(h) ? h : ground + def.sunk * (p.scale || 1); }
+        return window.propFootY(p.type, p.x, p.z, ground, p);
+    };
 
     function createTree(type, x, z, scale, rot, color, trunkColor, yOffset, brightness, deferRebuild = false, tilt = 0, roll = 0) {
         // Raycast for ground Y
@@ -16482,7 +16489,7 @@
             let rotStep = (Math.PI / 12) * (e.deltaY > 0 ? 1 : -1); // 15° per step
             const turned = window.placedTrees[closest];
             turned.rot = (turned.rot || 0) + rotStep;
-            turned.y = window.propFootY(turned.type, turned.x, turned.z, turned.y || 0, turned);   // (a leaning tree's trunk has moved over the ground)
+            turned.y = window.propFootAgain(turned);   // (a leaning tree's trunk has moved over the ground)
             rebuildInstancePool(window.placedTrees[closest].type);
             saveLevel();
         }
