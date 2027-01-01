@@ -187,6 +187,24 @@ new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-colli
   check('turned ' + rot + ': the dead tree\'s trunk is hit low and high, the air beside it is free', hard(at('toon_snag', 0.22, 0.3, 0.24)) && hard(at('toon_snag', 0.05, 4, 0.02)) && !at('toon_snag', 1.6, 1, 0.2));
   check('turned ' + rot + ': the stump is hard, heather and fern let the ball through', hard(at('toon_stump', 0.1, 0.2, 0)) && !at('toon_heather', 0, 0.1, 0) && !at('toon_fern', 0, 0.1, 0));
 });
+// the ball and the trees of six natures: the bole is hard all the way it was traced, the crown is leaves, the air beside the bole is free
+console.log('the ball and the trees of six natures:');
+game.HitboxFit = HF;
+new Function('window', fs.readFileSync(path.join(root, 'tree-stems.js'), 'utf8')).call(game, game);
+[['toon_eucalyptus', 5], ['toon_acacia', 2.5], ['toon_tree_fern', 3.5], ['toon_cabbage_tree', 3], ['toon_aspen', 5], ['toon_cedar', 8], ['toon_larch', 7]].forEach(function (q) {
+  const key = q[0], d = entry(key), stem = game.TREE_STEMS[key], dy = HF.STEM_DY, ph = d.physics;
+  game.ASSET_REGISTRY[key] = d;
+  [0, 1.1].forEach(function (rot) {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const at = function (x, y, z) { const h = game.propHitAt({ type: key, x: 10, z: -4, scale: 1, rot: rot, yOffset: 0 }, 10 + x * c + z * s, -4 - x * s + z * c, y); return h && h.part; };
+    check(key + ' turned ' + rot + ': hard along its bole, ' + q[1] + ' m up at least', !!stem && stem.length * dy >= q[1] && stem.every(function (e, i) { return at(e[0], (i + 0.5) * dy, e[1]) === 'TRUNK' && at(e[0] + e[2] * 0.9, (i + 0.5) * dy, e[1]) === 'TRUNK'; }), stem && stem.length * dy);
+    const top = ph.slices.filter(function (sl) { return sl.r > 0 && sl.y0 >= ph.crownY; }).pop();
+    check('... leaves in the crown, nothing above it or beside it', !!top && at(top.cx, (top.y0 + Math.min(top.y1, ph.height)) / 2, top.cz) != null && !at(0, ph.height + 0.5, 0) && !at(ph.reach + 0.5, ph.height / 2, 0));
+    if (ph.crownY > 1) check('... a ball flies free under the crown, beside the bole', !at(stem[0][0] + 1.2, 1, stem[0][1]) && !at(stem[0][0], 1, stem[0][1] - 1.2));
+  });
+});
+game.ASSET_REGISTRY.toon_dwarf_birch = entry('toon_dwarf_birch');
+check('the dwarf birch is soft from the ground to its top', [0.1, 0.5, 0.9].every(function (y) { const h = game.propHitAt({ type: 'toon_dwarf_birch', x: 0, z: 0, scale: 1, rot: 0, yOffset: 0 }, 0, 0, y); return h && h.part === 'CANOPY'; }));
 check('the grass keeps out of dead wood, turned with it', /d\.clearDiscs\.forEach/.test(fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8')) && /rdef\.subcat === 'ROCKS' \|\| rdef\.clearDiscs/.test(html));
 // the ink outline on the trunk and thick branches (build_hybrid_tree.py INK_TREES): a one-sided "…_ink" material (an inverted hull,
 // the game draws it without a shadow), left out of the hitbox fit (glb-mesh.js), so the profiles above are the bark's
