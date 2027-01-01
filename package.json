@@ -39,6 +39,7 @@
     "smoke:builder-keep": "node tests/smoke/builder-keep-smoke.js",
     "smoke:surface": "node tests/smoke/surface-map-smoke.js",
     "smoke:world": "node tests/smoke/world-map-smoke.js",
+    "smoke:plan": "node tests/smoke/course-plan-smoke.js",
     "smoke:osm": "node tests/smoke/osm-import-smoke.js",
     "osm:import": "node tools/osm-course/import.js",
     "e2e": "node tests/e2e/courses-e2e.js",

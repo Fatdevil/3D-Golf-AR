@@ -17,6 +17,13 @@ let bad = 0; const check = function (n, ok, d) { console.log((ok ? 'PASS  ' : 'F
         await s.put(box(20, 30), Buffer.from('B')); await pool.query("UPDATE world_lands SET bytes = 250000000, used_at = now() - interval '1 hour'"); check('found: used now', text(await s.find(box(51, 52))) === 'x');
         await s.put(box(40, 45), Buffer.from('C')); check('full: the one not asked for longest goes', await s.find(box(21, 22)) === null && text(await s.find(box(51, 52))) === 'x' && text(await s.find(box(41, 42))) === 'C', await count());
         await pool.query('UPDATE world_lands SET format = 0'); check('kept in an older form: not read', await s.find(box(41, 42)) === null);
+        // the courses drawn on the map and built (courses.js)
+        const Courses = require('../../world-server/courses.js'), cs = Courses.inDatabase(pool), id = function (n) { return 'w-' + String(n).repeat(24); }, entry = { id: id(1), plates: [{ plate: 1, holes: [1] }] };
+        await pool.query(Courses.TABLE); await pool.query(Courses.TABLE); check('a course nobody built: nothing', await cs.find(id(1)) === null);
+        await cs.put(id(1), { entry: entry, course: data }); const c = await cs.find(id(1)), light = await cs.find(id(1), true); check('a course comes back byte for byte, with its entry', c && c.course.equals(data) && require('util').isDeepStrictEqual(c.entry, entry), c); check('and only the entry when that is all that is asked', light && !light.course && light.entry.id === id(1), light);
+        await cs.put(id(1), { entry: entry, course: Buffer.from('again') }); check('built again: in its place', text((await cs.find(id(1))).course) === 'again');
+        await pool.query("UPDATE world_courses SET bytes = 600000000, used_at = now() - interval '2 hours'"); await cs.put(id(2), { entry: entry, course: Buffer.from('2') }); await pool.query("UPDATE world_courses SET bytes = 600000000, used_at = now() - interval '1 hour' WHERE id = $1", [id(2)]); await cs.put(id(3), { entry: entry, course: Buffer.from('3') });
+        check('full: the one not read for longest goes', await cs.find(id(1)) === null && !!await cs.find(id(2)) && !!await cs.find(id(3)));
     } finally { await pool.end(); await first.query('DROP SCHEMA ' + own + ' CASCADE'); await first.end(); }
     console.log(bad ? bad + ' failed' : 'All checks passed'); process.exit(bad ? 1 : 0);
 })().catch(function (e) { console.error(e.message); process.exit(1); });
