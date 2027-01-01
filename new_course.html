@@ -165,7 +165,7 @@
         .surround-card:hover { border-color: rgba(74,222,128,0.5); }
         .surround-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
         .surround-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
-        .grass-row { grid-template-columns: repeat(3, 1fr); }
+        .grass-row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
         /* a ready-made world (arcade-worlds.js): its plates in order, each with a picture from the game */
         .cw-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 10px; }
         .cw-card { display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; background: rgba(15,23,42,0.65); border: 2px solid rgba(255,255,255,0.08); border-radius: 16px; color: #f8fafc; font: inherit; cursor: pointer; transition: border-color 0.15s; }
@@ -1078,7 +1078,7 @@
             </button>`).join('');
     }
     // How the grass is kept: the one picked, else dry for the links mood and natural for the rest
-    const GRASS = [['lush', '🟢'], ['natural', '🌿'], ['dry', '🌾']];
+    const GRASS = [['lush', '🟢'], ['natural', '🌿'], ['dry', '🌾'], ['parched', '☀️']];
     let pickedGrass = null;
     function grassNow() { return pickedGrass || (plateBefore() ? 'same' : activeMood === 'links' ? 'dry' : 'natural'); }
     function selectGrass(id) { pickedGrass = id === 'same' ? null : id; renderGrass(); }

@@ -2002,7 +2002,7 @@
             <!-- GRÄSKARAKTÄR (grass-character.js): how the grass is kept, the course's own choice -->
             <div id="grass-character" style="display:flex; flex-direction:column; gap:6px; padding-bottom:10px; border-bottom:1px solid #334155;">
                 <span id="grass-char-label" data-i18n="grass_char" style="color:#94a3b8; font-size:10px; font-weight:bold;">Gräskaraktär</span>
-                <div class="seg" role="group" aria-labelledby="grass-char-label"><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-lush" data-i18n="grass_char_lush" onclick="setGrassCharacter('lush')">Frodig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-natural" data-i18n="grass_char_natural" onclick="setGrassCharacter('natural')">Naturlig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-dry" data-i18n="grass_char_dry" onclick="setGrassCharacter('dry')">Torr</button></div>
+                <div class="seg" role="group" aria-labelledby="grass-char-label"><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-lush" data-i18n="grass_char_lush" onclick="setGrassCharacter('lush')">Frodig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-natural" data-i18n="grass_char_natural" onclick="setGrassCharacter('natural')">Naturlig</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-dry" data-i18n="grass_char_dry" onclick="setGrassCharacter('dry')">Torr</button><button type="button" class="seg-btn" aria-pressed="false" id="grass-char-parched" data-i18n="grass_char_parched" onclick="setGrassCharacter('parched')">Solbränt</button></div>
                 <div id="grass-char-desc" aria-live="polite" style="font-size:10px; color:#cbd5e1; line-height:1.4;"></div>
                 <div id="grass-char-strength-row">
                     <div style="display:flex; justify-content:space-between; margin-bottom:2px;"><label for="grass-char-strength" data-i18n="grass_char_strength" style="color:#94a3b8; font-size:9px; font-weight:bold;">Styrka</label><span id="grass-char-strength-val" class="field-val">100%</span></div>
@@ -3345,7 +3345,7 @@
             }
         };
 
-        // GRASS CHARACTER (grass-character.js): lush, natural or dry; null: as the course was drawn before it had one. Saved with the course
+        // GRASS CHARACTER (grass-character.js): lush, natural, dry or parched; null: as the course was drawn before it had one. Saved with the course
         window.syncGrassCharacterUI = function() {
             if (!window.GrassCharacter) return;
             const c = window.GrassCharacter.get(), kind = c ? c.kind : 'none', by = function(id) { return document.getElementById('grass-char-' + id); };

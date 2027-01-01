@@ -12,10 +12,12 @@
     const wanted = new URLSearchParams(location.search).get('area'), areas = read(AREAS, []), area = areas.find(function (a) { return a.id === wanted; }) || (wanted ? null : areas[0]) || null;
     document.title = 'Golf OS — ' + T('cp_title'); $('stop').textContent = T('cp_stop');
 
-    // keep: what is remembered of this area: { at, style, courses, first (the proposals as they came), built: { id, col, style, sig } }
+    // keep: what is remembered of this area: { at, style, courses, first (the proposals as they came), nature (when chosen by hand), built: { id, col, style, sig } }
     let land = null, packed = null, keep = null, style = 'natur', cur = null, full = null, bad = [], details = [], past = [], ahead = [], sel = -1, view = null, note = '', failed = false;
     // laying: a hole being drawn, { tee } once its tee is there; asking: the question before the building; making: the land being made ready for it; built: the course's card in its collection
     let laying = null, asking = false, making = false, built = null;
+    // what grows there and the colours of the ground (tools/course-land/nature.js): that of the place, as the server says, or the one chosen here
+    let ofPlace = 'norden'; const Nature = window.CourseNature, nature = function () { return keep && Nature.NAMES.indexOf(keep.nature) >= 0 ? keep.nature : ofPlace; };
     const S = window.coursePlanState = { get cur() { return cur; }, get bad() { return bad; }, get busy() { return !!task; }, get land() { return land; }, get view() { return view; }, get seeking() { return searches.length; } };   // (for the tests)
 
     // ---------- the course as it is now ----------
@@ -32,7 +34,7 @@
     function changed(before) { past.push(before); if (past.length > 60) past.shift(); ahead = []; save(); }
     function save() { keep.style = style; if (cur) keep.courses[style] = cur; const all = read(PLANS, {}); all[area.id] = keep; try { localStorage.setItem(PLANS, JSON.stringify(all)); } catch (e) { note = T('cp_full'); } }
     // what would be built, as a short mark: the same drawing has the same one
-    function mark() { let h = 5381; const s = JSON.stringify([cur.club, cur.holes.map(function (q) { return [q.par, q.pts]; }), cur.ponds.length]); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return style + h.toString(36); }
+    function mark() { let h = 5381; const s = JSON.stringify([cur.club, cur.holes.map(function (q) { return [q.par, q.pts]; }), cur.ponds.length]); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return style + h.toString(36) + (nature() === 'norden' ? '' : nature()); }
 
     // ---------- the picture ----------
     const svg = $('svg'), NS = 'http://www.w3.org/2000/svg', group = {}; ['ground', 'under', 'water', 'over', 'top'].forEach(function (g) { group[g] = svg.appendChild(document.createElementNS(NS, 'g')); });
@@ -133,6 +135,7 @@
                     d = row([button('fresh', '', { text: n === 17 ? T('cp_fresh1') : say('cp_fresh', { n: 18 - n }), off: busy || n === 18 }), button('mend', n ? 'cp_mend' : 'cp_mend_all', { off: busy || n === 18 })]) +
                         (same && !left ? '<div class="row"><a class="main" id="play" href="' + playLink() + '">' + T('cp_play') + '</a></div>' : row([button('build', '', { main: true, off: busy, text: same && built.filled ? left === 1 ? T('cp_go_on1') : say('cp_go_on', { a: built.filled + 1 }) : T(built ? 'cp_build_again' : 'cp_build') })]));
                 }
+                if (whole()) d += '<div class="row nature"><span id="nature">' + T(nature() === ofPlace ? 'cp_nature_place' : 'cp_nature') + '</span><div class="par" role="group" aria-labelledby="nature">' + Nature.NAMES.map(function (n) { return '<button type="button" id="n-' + n + '" data-n="' + n + '" aria-pressed="' + (n === nature()) + '"' + (busy ? ' disabled' : '') + '>' + T('cp_n_' + n) + '</button>'; }).join('') + '</div></div>';
                 d += '<details id="more"><summary>' + T('cp_more') + '</summary>' + row([whole() && button('all', 'cp_lock_all', { off: busy || n === 18 }), whole() && button('none', 'cp_unlock_all', { off: busy || !n && !cur.lockClub }), keep.first[style] && button('reset', 'cp_reset', { off: busy }), style === 'egen' && button('clear', 'cp_clear', { off: busy })]) + P(T('cp_help')) + '</details>';
             }
             if (report) s = '<div class="bad">' + P(T('cp_warn'), 'bad') + report.map(function (w) { return P(esc(w), 'bad'); }).join('') + '</div>' + s;
@@ -308,7 +311,7 @@
         draw: function () { sel = -1; note = ''; laying = {}; marks(); words(); }, drawn: function () { laying = null; note = ''; marks(); words(); },
         refetch: function () { fetchLand(); }, build: build, 'ask-no': function () { asking = false; note = ''; words(); }, 'ask-yes': make
     };
-    $('does').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) { const p = +b.dataset.p; if (p !== cur.holes[sel].par) edit(function () { const h = cur.holes[sel], r = Q.repar(p, h.pts); h.par = r.par; h.pts = r.pts.map(function (v) { return Math.round(v * 10) / 10; }); h.lock = true; }); } else if (DO[b.id]) DO[b.id](); });
+    $('does').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b) return; if (b.dataset.n) { if (b.dataset.n === ofPlace) delete keep.nature; else keep.nature = b.dataset.n; note = ''; save(); words(); return; } if (b.dataset.p) { const p = +b.dataset.p; if (p !== cur.holes[sel].par) edit(function () { const h = cur.holes[sel], r = Q.repar(p, h.pts); h.par = r.par; h.pts = r.pts.map(function (v) { return Math.round(v * 10) / 10; }); h.lock = true; }); } else if (DO[b.id]) DO[b.id](); });
     $('card').addEventListener('click', function (e) { const b = e.target.closest('button'); if (!b || asking) return; laying = null; choose(sel === +b.dataset.i ? -1 : +b.dataset.i, 'card'); });
     $('styles').addEventListener('click', function (e) { const b = e.target.closest('button'); if (b && b.dataset.s !== style) open(b.dataset.s); });
     const step = function (a, b) { if (!a.length || task || making) return; b.push(snap()); cur = JSON.parse(a.pop()); if (sel < 18 && sel >= cur.holes.length || sel === CLUB && !cur.club) sel = -1; laying = null; asking = false; note = ''; details = []; save(); all(); };
@@ -338,7 +341,7 @@
             let id = null, col = null, from = 0;
             if (sameAsBuilt()) { id = keep.built.id; col = keep.built.col; from = built.filled; }
             // (the server may have let an old course go: it is asked for again, and the same drawing has the same name there)
-            const body = JSON.stringify({ name: area.name, ring: area.ring.map(function (p) { return [+p[0].toFixed(5), +p[1].toFixed(5)]; }), plan: { style: planned(style), club: cur.club, holes: cur.holes.map(function (h) { return { par: h.par, pts: h.pts }; }), ponds: cur.ponds.map(function (p) { return { ring: p.ring }; }) } });
+            const body = JSON.stringify({ name: area.name, ring: area.ring.map(function (p) { return [+p[0].toFixed(5), +p[1].toFixed(5)]; }), nature: nature(), plan: { style: planned(style), club: cur.club, holes: cur.holes.map(function (h) { return { par: h.par, pts: h.pts }; }), ponds: cur.ponds.map(function (p) { return { ring: p.ring }; }) } });
             let r = await fetch('/api/world/courses', { method: 'POST', headers: headers(), body: body }), a = await r.json().catch(function () { return {}; });
             for (let i = 0; r.status === 202 && i < 240; i++) { await sleep(500); r = await fetch('/api/world/courses/' + a.id); a = await r.json().catch(function () { return {}; }); }
             if (r.status !== 200) throw new Error(r.status === 429 ? T('cp_why_often') : a.error || T('cp_why_net'));
@@ -376,7 +379,7 @@
     async function fetchLand() {
         failed = false; words(); const url = '/api/world/land?ring=' + area.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';'); let a = null;
         try { for (let i = 0; i < 180 && !a; i++) { const r = await fetch(url); if (r.status === 200) a = await r.json(); else if (r.status !== 202) throw new Error(r.status); else await sleep(600); } if (!a) throw new Error('late'); } catch (e) { failed = true; return words(); }
-        packed = a.land; land = Land.unpack(packed); const at = a.at.map(function (v) { return +v.toFixed(6); });
+        packed = a.land; land = Land.unpack(packed); ofPlace = Nature.NAMES.indexOf(a.nature) >= 0 ? a.nature : 'norden'; const at = a.at.map(function (v) { return +v.toFixed(6); });
         keep = read(PLANS, {})[area.id]; if (!keep || !keep.courses) keep = { at: at, courses: {}, first: {} };
         // the boundary has been moved since: the holes stay where they lie on the ground (they are kept in metres from the middle of the land)
         if (keep.at[0] !== at[0] || keep.at[1] !== at[1]) {

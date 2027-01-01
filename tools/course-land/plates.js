@@ -9,7 +9,7 @@
 // All 18: the course is put in the list on osm_courses.html (data/osm-courses/index.json, planned: true), where it is built and published in one go.
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const core = require('../osm-course/osm-course-core.js'), cover = require('../osm-course/landcover.js'), dem = require('../osm-course/dem.js'), horizon = require('../osm-course/horizon.js'), bare = require('../osm-course/bare-earth.js');
-const P = require('./plan.js'), Land = require('./land-core.js'), Route = require('./route-core.js'), G = core.geom;
+const P = require('./plan.js'), Nature = require('./nature.js'), Land = require('./land-core.js'), Route = require('./route-core.js'), G = core.geom;
 const DIR = path.join(__dirname, '..', '..', 'data', 'lands');
 const EDGE = 291, SHORE = 120;   // m from the plate's middle: how far out its water goes (dug to the very edge, the ground outside stood a metre over its bed); points in a shore
 const gz = function (f) { return zlib.gunzipSync(fs.readFileSync(path.join(DIR, f))).toString('utf8'); };
@@ -26,28 +26,35 @@ function clearing(land, holes) {
     return out;
 }
 // every tree of the land, once: close together along the clearings, thinner further in. Each from its own spot on the map, so the same land and
-// course give the same trees, whichever plate asks
-function woods(land, clear) {
+// course give the same trees, whichever plate asks. nature: what grows there (nature.js), its woods and what stands alone on open ground
+function woods(land, clear, nature) {
+    const N = Nature.get(nature), C = land.C, open = N.open, shore = N.shore, OPEN = [C.GRASS, C.DUNE, C.SAND, C.FARM];
     const CELL = 6.5, d = Land.distance(clear, land.w, land.h, land.step), out = [];
     const rnd = function (c, r, k) { let h = Math.imul(c * 374761393 + r * 668265263 + k * 1274126177 | 0, 1103515245); h = Math.imul(h ^ h >>> 15, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
     for (let r = 0; r < land.h * land.step / CELL; r++) for (let c = 0; c < land.w * land.step / CELL; c++) {
         const x = land.x0 + (c + 0.5 + (rnd(c, r, 1) - 0.5) * 0.8) * CELL, y = land.y0 + (r + 0.5 + (rnd(c, r, 2) - 0.5) * 0.8) * CELL, k = land.index(x, y);
-        if (k < 0 || clear[k] || land.water[k] || land.cls[k] !== land.C.FOREST || land.dRoad[k] < 6 || land.dBuilding[k] < 8) continue;
+        if (k < 0 || clear[k] || land.water[k] || land.dRoad[k] < 6 || land.dBuilding[k] < 8) continue;
+        if (land.cls[k] !== C.FOREST) {
+            if (!open || OPEN.indexOf(land.cls[k]) < 0) continue; const wet = shore && land.dWater[k] < 14, at = wet ? shore : open;
+            // in drifts, with bare ground between
+            if (rnd(c, r, 3) < at.share * (wet ? 1 : 2 * field(c, r, 9, 40, rnd) * (0.4 + 1.2 * field(c, r, 3, 41, rnd)))) out.push({ x: x, y: y, e: d[k], type: one(at.kinds, rnd(c, r, 7)), s: 0.75 + rnd(c, r, 5) * 0.5, r: rnd(c, r, 6) * Math.PI * 2 });
+            continue;
+        }
         // the first rows are what is seen: behind them the ground is painted as forest
         const e = d[k], p = e < 8 ? 0.85 : e < 12 ? 0.5 : e < 25 ? 0.2 : 0.07;
-        if (rnd(c, r, 3) < p) out.push({ x: x, y: y, e: e, type: kindOf(c, r, rnd), s: 0.85 + rnd(c, r, 5) * 0.4, r: rnd(c, r, 6) * Math.PI * 2 });
+        if (rnd(c, r, 3) < p * N.thick) out.push({ x: x, y: y, e: e, type: kindOf(N.trees, c, r, rnd), s: 0.85 + rnd(c, r, 5) * 0.4, r: rnd(c, r, 6) * Math.PI * 2 });
     }
     return out;
 }
-// the forest of the north: pine, spruce and birch, each in stands of its own some 45 m across
-const KINDS = [['toon_pine', 1], ['toon_tall_pine', 0.6], ['toon_spruce_b', 1], ['toon_birch', 0.6]];
-function kindOf(c, r, rnd) {
-    const S = 7, x = c / S, y = r / S, x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0;
-    const w = KINDS.map(function (k, i) { const q = function (a, b) { return rnd(x0 + a, y0 + b, 20 + i); }; return k[1] * Math.exp(4 * ((q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v - 0.5)); });
-    let t = rnd(c, r, 7) * w.reduce(function (a, b) { return a + b; }, 0), i = 0;
-    while (i < w.length - 1 && (t -= w[i]) > 0) i++;
-    return KINDS[i][0];
+// 0-1, slowly changing over the map: patches of S cells
+function field(c, r, S, no, rnd) {
+    const x = c / S, y = r / S, x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0, q = function (a, b) { return rnd(x0 + a, y0 + b, no); };
+    return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v;
 }
+// one of [kind, share]; t: 0-1
+function one(kinds, t) { t *= kinds.reduce(function (a, k) { return a + k[1]; }, 0); let i = 0; while (i < kinds.length - 1 && (t -= kinds[i][1]) > 0) i++; return kinds[i][0]; }
+// a tree of the woods: each kind in stands of its own some 45 m across
+function kindOf(kinds, c, r, rnd) { return one(kinds.map(function (k, i) { return [k[0], k[1] * Math.exp(4 * (field(c, r, 7, 20 + i, rnd) - 0.5))]; }), rnd(c, r, 7)); }
 // a stream as pools a step down from each other (the builder's water lies level): rings 4.5 m wide, a new one where the ground has fallen 0.4 m
 function pools(land, line, lakes) {
     const out = [], pts = Route.points([].concat.apply([], line.map(function (p) { return [p.x, p.y]; })), 3); let run = [];
@@ -71,10 +78,10 @@ function lift(land) {
     return low < -1 ? Math.ceil(2 - low) : 0;
 }
 
-// plan: { land, style, club, holes: [{ par, pts }], ponds }. o: { name, holes, from: what fromFiles gives, when the land is not in data/lands }
+// plan: { land, style, club, holes: [{ par, pts }], ponds, nature (nature.js; the north's without one) }. o: { name, holes, from: what fromFiles gives, when the land is not in data/lands }
 // Returns the course as osm-course/1
 function build(plan, o) {
-    const L = o.from || fromFiles(plan.land), land = L.land, up = lift(land), high = function (grid) { const s = dem.sampler(grid); return up ? function (la, lo) { return s(la, lo) + up; } : s; }, bad = Route.check(land, Route.measure(land, plan, plan.style)), clear = clearing(land, plan.holes), all = woods(land, clear);
+    const L = o.from || fromFiles(plan.land), land = L.land, up = lift(land), high = function (grid) { const s = dem.sampler(grid); return up ? function (la, lo) { return s(la, lo) + up; } : s; }, bad = Route.check(land, Route.measure(land, plan, plan.style)), clear = clearing(land, plan.holes), N = Nature.get(plan.nature), all = woods(land, clear, plan.nature);
     const wide = L.map, bounds = wide.bounds, ring = land.ring;
     // the map without the golf that is there, and without what the new course moves: paths, tracks and drives, lawns, old bunkers
     const at = function (n) { return land.proj.fwd(n.lat, n.lon); }, all0 = core.parseOverpassJson(wide);
@@ -109,7 +116,7 @@ function build(plan, o) {
     map.ways.filter(function (w) { return w.tags.waterway === 'stream' && nodesOf(w).some(function (p) { return G.inPoly(p, ring); }); }).forEach(function (w) { pools(land, nodesOf(w), lakes).forEach(function (r) { put(golf, r, { natural: 'water', water: 'stream' }, true); }); });
     // the clubhouse, its long side along the way in from the first tee
     const a = Math.atan2(plan.holes[0].pts[1] - plan.club.y, plan.holes[0].pts[0] - plan.club.x) + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), house = [[-13, -6], [13, -6], [13, 6], [-13, 6]].map(function (q) { return { x: plan.club.x + q[0] * ca - q[1] * sa, y: plan.club.y + q[0] * sa + q[1] * ca }; });
-    put(golf, house, { building: 'house', 'building:levels': '1', 'roof:shape': 'gabled', 'roof:height': '3.5', 'building:colour': '#9a3b2e', 'roof:colour': '#4a4642' }, true);
+    put(golf, house, { building: 'house', 'building:levels': '1', 'roof:shape': 'gabled', 'roof:height': '3.5', 'building:colour': N.house.wall, 'roof:colour': N.house.roof }, true);
     // the woods are left out of what is converted (the trees are put in below); the surroundings keep them
     const isWood = function (t) { return t && (t.natural === 'wood' || t.landuse === 'forest'); };
     const conv = els.concat(map.ways.filter(function (w) { return !isWood(w.tags); }).map(function (w) { return { type: 'way', id: w.id, nodes: w.nodes, tags: w.tags }; }), map.relations.filter(function (r) { return !isWood(r.tags); }).map(function (r) { return { type: 'relation', id: r.id, tags: r.tags, members: r.members }; }), golf);
@@ -118,7 +125,7 @@ function build(plan, o) {
     const grid = cover.paint(sd, ex.proj, bounds, core), C = cover.C, keep = [C.FAIRWAY, C.GREEN, C.SAND, C.WATER, C.SEA, C.ROAD, C.BUILDING];
     for (let r = 0; r < grid.h; r++) for (let c = 0; c < grid.w; c++) {
         const k = r * grid.w + c, q = ex.proj.inv(grid.x0 + (c + 0.5) * grid.step, grid.y0 + (r + 0.5) * grid.step), p = land.proj.fwd(q.lat, q.lon), j = land.index(p.x, p.y);
-        if (j < 0 || !land.inside[j] || keep.indexOf(grid.cls[k]) >= 0) continue; grid.cls[k] = clear[j] ? C.GRASS : land.cls[j] === C.UNKNOWN ? C.FOREST : land.cls[j];
+        if (j < 0 || !land.inside[j] || keep.indexOf(grid.cls[k]) >= 0) continue; grid.cls[k] = clear[j] ? C[N.wild] : land.cls[j] === C.UNKNOWN ? C.FOREST : land.cls[j];
     }
     const near = L.near, height = high(near), both = dem.blend(near, L.mid, 150), ground = up ? function (la, lo) { return both(la, lo) + up; } : both;
     const out = core.convert(text, { name: o.name }, { perPlate: 1, height: height, heightSource: near.source + ', registry.opendata.aws/terrain-tiles', ground: ground, bareEarth: bare, horizon: { api: horizon, height: high(L.far) },
@@ -144,7 +151,8 @@ function build(plan, o) {
     });
     out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
-    out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up;
+    if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass, south: true }; out.links = N.look.links; }
+    out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up; if (N.look) out.planned.nature = plan.nature;
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }
 // the course's line in the list, as tools/osm-course/import.js writes it
