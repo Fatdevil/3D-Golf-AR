@@ -90,6 +90,7 @@
             return o;
         }).filter(function (l) { return Math.abs(l.x) < EXTENT - 20 && Math.abs(l.y) < EXTENT - 20; });
         if (lm.length) out.landmarks = lm;
+        if (course.look && course.look.south) out.south = true;   // whitewash and terracotta (arcade-house-kit.js region)
         return out;
     }
 
@@ -270,6 +271,7 @@
                 .map(function (l) { return { kind: l.kind, x: +l.x, y: +l.y, h: +l.h || 0, r: +l.r || 0, cone: +l.cone || 0, wall: (+l.wall | 0) & 0xffff, roofCol: (+l.roofCol | 0) & 0xffff }; });
             if (lm.length) out.landmarks = lm;
         }
+        if (s.south === true) out.south = true;
         return out;
     }
     // set (as fromCourse makes it, or as saved), or clear with null; builds them when the scene is there

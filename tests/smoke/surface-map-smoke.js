@@ -463,7 +463,7 @@ async function character(browser, base, errors) {
     const by = function (id) { return document.getElementById('grass-char-' + id); }, u = GrassCharacter.uniforms, o = { start: GrassCharacter.get(), sum: T.sum() };
     const map = function (x, z) { const t = u.uGrassMap.value.image, m = 600 / t.width; let s = 0; for (let a = -3; a < 4; a++) for (let b = -3; b < 4; b++) s += t.data[((Math.floor((z + 300) / m) + a) * t.width + Math.floor((x + 300) / m) + b) * 4]; return s / 49 / 255; };
     window.selectEnvCategory('GRASS'); window.syncGrassExtraUI();
-    const state = function () { return ['lush', 'natural', 'dry'].filter(function (k) { return by(k).getAttribute('aria-pressed') === 'true'; }).join() + '|' + by('strength-val').textContent + '|' + (by('undo').style.display !== 'none'); };
+    const state = function () { return ['lush', 'natural', 'dry', 'parched'].filter(function (k) { return by(k).getAttribute('aria-pressed') === 'true'; }).join() + '|' + by('strength-val').textContent + '|' + (by('undo').style.display !== 'none'); };
     o.ui = [state()];
     // a hill, as the sculpting tools leave it: heights changed, then syncHeights
     const g = window._arcadePlaneGeo.attributes.position, segs = TERRAIN_SEGS, st = 600 / segs;
@@ -489,7 +489,7 @@ async function character(browser, base, errors) {
     o.gold = tint(100); o.plain = tint(60); o.steps = SurfaceTones.steps(cfg, 'DEEP ROUGH')[3].map(function (v) { return +v.toFixed(3); });
     o.same = T.at(-150, 100) + ',' + T.at(-150, 60);
     by('dry').click(); by('strength').value = '1.3'; by('strength').dispatchEvent(new Event('change'));
-    const sum = T.sum(); ['lush', 'natural', 'dry'].forEach(function (k) { by(k).click(); }); o.kept = T.sum() === sum;
+    const sum = T.sum(); ['lush', 'natural', 'dry', 'parched'].forEach(function (k) { by(k).click(); }); o.kept = T.sum() === sum;
     const saved = await saveLevel(true); o.saved = saved.theme_data.grass.character;
     return o;
   });

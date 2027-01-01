@@ -23,7 +23,7 @@
     const VEG = ['AUTO', 'NONE', 'FOREST', 'PALMS', 'DESERT', 'CUSTOM'];
     const DEFAULT = { sides: { N: 'AUTO', E: 'AUTO', S: 'AUTO', W: 'AUTO' }, density: 1, depth: 250, custom: [], seed: 1, ob: 'NONE' };
     const PER_M2 = 1 / 550;              // candidate trees per m² at density 1 (a forest keeps all of them)
-    const KEEP = { FOREST: 1, SPARSE: 0.25, PALMS: 0.3, DESERT: 0.22, CUSTOM: 0.8, HEATH: 1 };
+    const KEEP = { FOREST: 1, SPARSE: 0.25, PALMS: 0.3, DESERT: 0.22, CUSTOM: 0.8, HEATH: 1, SCRUB: 1 };
     const GAP = 20;                      // m of open ground between the plate edge and the belt
     const MAX_TREES = 6000;
     const MAX_TYPES = 4;                 // per vegetation: each type is a model to load and a picture to take
@@ -295,6 +295,7 @@
         return root.surroundPlane && root.surroundPlane.position ? root.surroundPlane.position.y : 0;
     }
 
+    const ARID = { sand: 0.1, dune: 0.16, grass: 0.16, farm: 0.05, town: 0.05 };   // the desert's scrub, of a forest's trees, by the map's class
     // grows the belt from the settings; waits for the models it needs (they load on demand)
     function build() {
         timer = null;
@@ -315,6 +316,15 @@
         const made = !!(LC && LC.made && LC.made()), SL = made ? root.SurroundLand : null;
         if (made && SIDES.some(function (k) { return cfg.sides[k] === 'AUTO' || !cfg.sides[k]; })) pools.HEATH = poolFor('HEATH');
         if (LC && !made && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
+        // a desert on the map (tools/course-land/nature.js): its groves and its scrub grow on round the plate as they stand on it (never the
+        // north's leaf trees), with the cacti the game puts on its sand (arcade-waste-decor.js)
+        const arid = !!(LC && !made && desertBiome());
+        if (arid) {
+            const n = {}; (root.placedTrees || []).forEach(function (o) { const r = o && reg(o.type); if (r && r.subcat === 'TREES') n[o.type] = (n[o.type] || 0) + 1; });
+            const t = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; }).slice(0, MAX_TYPES).map(function (k) { return { type: k, w: n[k] }; });
+            pools.FOREST = t.length ? t : poolFor('PALMS');
+            pools.SCRUB = [{ type: 'toon_bush_low', w: 3 }, { type: 'toon_cactus', w: 1 }, { type: 'toon_cactus_b', w: 1 }].concat(t.slice(0, 1).map(function (p) { return { type: p.type, w: 0.4 }; })).filter(function (p) { return reg(p.type); });
+        }
         // the map's share at x, z: { v, k } (the vegetation and its share of the forest's trees), null for none, undefined off the map
         const mapVeg = function (x, z) {
             if (!LC) return undefined;
@@ -325,6 +335,7 @@
                 const k = SL.shrub(x, z);
                 return k > 0 ? { v: 'HEATH', k: k } : null;
             }
+            if (arid) { const nm = LC.at(x, z); return nm == null ? undefined : nm === 'forest' ? { v: 'FOREST', k: 0.5 } : ARID[nm] ? { v: 'SCRUB', k: ARID[nm] } : null; }
             const t = LC.trees(x, z);
             return t === undefined ? undefined : (t > 0 ? { v: 'FOREST', k: t } : null);
         };
@@ -384,7 +395,7 @@
             if (mv === null) continue;
             const v = mv ? mv.v : sideVeg[side], kf = mv ? mv.k : 1;
             if (v === 'NONE' || !pools[v] || !pools[v].length) continue;
-            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = v === 'HEATH' ? 1 : grove(seed, x, z, d, v);
+            const d = Math.max(Math.abs(x), Math.abs(z)) - half, g = v === 'HEATH' || v === 'SCRUB' ? 1 : grove(seed, x, z, d, v);
             // far back only the crowns show over the trees in front: fewer trees there, and bigger (FAR_THIN, FAR_GROW)
             if (keep > (KEEP[v] || 0.5) * kf * g * (1 - FAR_THIN * smooth(90, 260, d))) continue;
             if (inFigure(x, z)) continue;

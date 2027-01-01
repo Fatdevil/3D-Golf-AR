@@ -51,6 +51,7 @@ check('snow keeps its white', C.NAMES.every(function (k) { return shade(k, 0.9, 
 check('a course from before the choice is drawn as it was', C.stepFor(C.amounts(null), 0.24, 0.45, 0.2, 0.9) === null && C.amounts(null).patches === 1 && C.amounts(null).even === 0 && C.amounts(null).out === 0);
 
 console.log('\nSaved with the course');
+check('parched: the flat ground is straw too, where the dry one is mostly green', C.dryAt(0.5 + 0.5 * C.KINDS.parched.bias) > 0.8 && C.dryAt(0.5 + 0.5 * C.KINDS.dry.bias) < 0.4 && C.clean({ kind: 'parched' }).kind === 'parched');
 check('a saved choice comes back; nonsense does not', JSON.stringify(C.clean({ kind: 'dry', strength: 1.2 })) === '{"kind":"dry","strength":1.2}' && C.clean({ kind: 'x' }) === null && C.clean(null) === null && C.clean({ kind: 'lush' }).strength === 1 && C.clean({ kind: 'lush', strength: 9 }).strength === 1.5 && C.clean({ kind: 'constructor' }) === null);
 const shells = read('terrain-shells.js'), html = read('arcade.html'), load = read('arcade-load.js'), page = read('new_course.html'), i18n = read('i18n.js');
 check('it goes with the grass\'s look (theme_data.grass), both ways', /character: window\.GrassCharacter && window\.GrassCharacter\.get\(\)/.test(shells) && /window\.GrassCharacter\.set\(l\.character\)/.test(shells));

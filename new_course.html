@@ -164,7 +164,7 @@
         .surround-card:hover { border-color: rgba(74,222,128,0.5); }
         .surround-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
         .surround-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
-        .grass-row { grid-template-columns: repeat(3, 1fr); }
+        .grass-row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
         .surround-icon { font-size: 28px; line-height: 1; }
         .surround-name { display: block; font-weight: 800; font-size: 15px; }
         .surround-sub { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
@@ -1014,7 +1014,7 @@
             </button>`).join('');
     }
     // How the grass is kept: the one picked, else dry for the links mood and natural for the rest
-    const GRASS = [['lush', '🟢'], ['natural', '🌿'], ['dry', '🌾']];
+    const GRASS = [['lush', '🟢'], ['natural', '🌿'], ['dry', '🌾'], ['parched', '☀️']];
     let pickedGrass = null;
     function grassNow() { return pickedGrass || (plateBefore() ? 'same' : activeMood === 'links' ? 'dry' : 'natural'); }
     function selectGrass(id) { pickedGrass = id === 'same' ? null : id; renderGrass(); }
