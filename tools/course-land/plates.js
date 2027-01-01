@@ -160,7 +160,7 @@ function build(plan, o) {
     });
     out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
-    if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass, south: true }; out.links = N.look.links; }
+    if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass }; if (N.look.south) out.look.south = true; if (N.look.links) out.links = N.look.links; }
     out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up; if (N.look) out.planned.nature = plan.nature;
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }
