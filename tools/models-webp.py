@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The pictures inside the game's models as WebP (EXT_texture_webp): a tree's leaf picture goes from about 430 kB to about 90.
 
-    python3 tools/models-webp.py                 every model in trees/, mountains/, rocks/ and animals/ that still holds a PNG
+    python3 tools/models-webp.py                 every model in trees/, mountains/, rocks/, animals/ and props/ that still holds a PNG
     python3 tools/models-webp.py trees/x.glb     only these
     python3 tools/models-webp.py --check         changes nothing; fails when a model still holds a large PNG
     python3 tools/models-webp.py --proof DIR     changes nothing; writes each picture before and after, side by side at double size
@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
 EXT = 'EXT_texture_webp'
-DIRS = ('trees', 'mountains', 'rocks', 'animals')
+DIRS = ('trees', 'mountains', 'rocks', 'animals', 'props')
 LARGE = 20000   # bytes: --check minds a PNG above this
 
 

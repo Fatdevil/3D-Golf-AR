@@ -203,6 +203,11 @@
         }
         
         let reg = window.ASSET_REGISTRY[finalType];
+        if (reg && reg.made) {   // a bench, a sign: its own size, and its front turned to who places it
+            scale = baseScale;
+            const cam = window._arcadeCamera, d = cam && cam.getWorldDirection ? cam.getWorldDirection(new THREE.Vector3()) : null;
+            if (d && Math.hypot(d.x, d.z) > 1e-3) rot = Math.atan2(-d.x, -d.z);
+        }
         let yOff = own ? own.yOffset : (reg && reg.yOffset !== undefined ? reg.yOffset : 0.0);
         let bright = window.placeBrightnessOf(finalType);
         
