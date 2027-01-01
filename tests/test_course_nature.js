@@ -38,8 +38,8 @@ const count = R => { const n = {}; R.trees.forEach(t => n[t.type] = (n[t.type] |
 const med = build('medelhavet'), des = build('oken'), leaf = build('lovskog'), trop = build('tropikerna'), M = count(med), D = count(des), L = count(leaf), T = count(trop);
 check('the Mediterranean: pines, oaks, olives and cypresses, no spruce, no birch and no fern', M.toon_umbrella > 200 && M.toon_oak > 200 && M.toon_olive > 200 && !M.toon_fern && M.toon_cypress > 50 && !M.toon_birch && !M.toon_spruce_b, M);
 check('the desert: palms and thorn trees, and few of them', D.toon_palm > 50 && D.toon_umbrella > 20 && !D.toon_pine && des.trees.length < med.trees.length * 0.8, D);
-check('... with lavender, oleander and bougainvillea on its open ground', M.toon_lavender > 5 && M.toon_oleander > 1 && M.toon_bougainvillea >= 1, M);
-check('... with agaves, ocotillos and palo verde', D.toon_agave > 2 && D.toon_ocotillo >= 1 && D.toon_palo_verde > 20, D);
+check('... with lavender, oleander and bougainvillea at the edge of the woods and on its open ground', M.toon_lavender > 30 && M.toon_oleander > 10 && M.toon_bougainvillea > 5, M);
+check('... with agaves, ocotillos and palo verde', D.toon_agave > 30 && D.toon_ocotillo > 8 && D.toon_yucca > 4 && D.toon_palo_verde > 20, D);
 check('a broadleaf wood: beech and oak, no conifers; hawthorn and rowan at its edge', L.toon_beech > 200 && L.toon_oak > 200 && !L.toon_pine && !L.toon_spruce_b && L.toon_hawthorn > 5 && L.toon_rowan > 5 && !L.toon_palm, L);
 check('the tropics: three kinds of palm and oaks with moss; bananas and hibiscus under them', T.toon_palm > 200 && T.toon_royal_palm > 100 && T.toon_fan_palm > 50 && T.toon_moss_oak > 50 && T.toon_banana > 20 && T.toon_hibiscus > 20 && !T.toon_birch, T);
 check('whitewashed houses in the south only, and only where the nature says so links or sand', !leaf.course.look.south && trop.course.look.south && des.course.look.south && !leaf.course.links && !trop.course.links && leaf.course.planned.nature === 'lovskog');

@@ -27,6 +27,7 @@ function clearing(land, holes) {
 }
 // every tree of the land, once: close together along the clearings, thinner further in. Each from its own spot on the map, so the same land and
 // course give the same trees, whichever plate asks. nature: what grows there (nature.js), its woods and what stands alone on open ground
+const MANY = /_(fern|lavender|agave)$/, LOW = /_(fern|stump|log|lavender|agave)$/;   // on the woods' floor: what stands 2-3 together, what stands close to the trunk
 function woods(land, clear, nature) {
     const N = Nature.get(nature), C = land.C, open = N.open, shore = N.shore, OPEN = [C.GRASS, C.DUNE, C.SAND, C.FARM];
     const CELL = 6.5, d = Land.distance(clear, land.w, land.h, land.step), out = [];
@@ -46,9 +47,9 @@ function woods(land, clear, nature) {
         else continue;
         // ferns, stumps and fallen trees by the first rows' trees (a fern seldom alone), on the woods' own floor
         if (!N.floor || e > 9 || rnd(c, r, 8) >= N.floor.share) continue;
-        const kind = one(N.floor.kinds, rnd(c, r, 9)), many = kind === 'toon_fern' ? 2 + Math.floor(rnd(c, r, 10) * 2) : 1, a = rnd(c, r, 11) * Math.PI * 2;
+        const kind = one(N.floor.kinds, rnd(c, r, 9)), low = LOW.test(kind), many = MANY.test(kind) ? 2 + Math.floor(rnd(c, r, 10) * 2) : 1, a = rnd(c, r, 11) * Math.PI * 2;
         for (let i = 0; i < many; i++) {
-            const w = a + i * 1.1, far = kind === 'toon_log' ? 2.6 : 1.5 + rnd(c, r, 12 + i), fx = x + Math.cos(w) * far, fy = y + Math.sin(w) * far, q = land.index(fx, fy);
+            const w = a + i * 1.1, far = kind === 'toon_log' ? 2.6 : low ? 1.5 + rnd(c, r, 12 + i) + (kind === 'toon_fern' || kind === 'toon_stump' ? 0 : i * 0.9 + 0.6) : 3.6 + rnd(c, r, 12 + i) * 1.6, fx = x + Math.cos(w) * far, fy = y + Math.sin(w) * far, q = land.index(fx, fy);
             if (q < 0 || clear[q] || land.water[q] || land.cls[q] !== C.FOREST) continue;
             out.push({ x: fx, y: fy, e: d[q], type: kind, s: 0.8 + rnd(c, r, 15 + i) * 0.4, r: kind === 'toon_log' ? w + Math.PI / 2 : rnd(c, r, 18 + i) * Math.PI * 2 });   // (a log lies across, not into its tree)
         }

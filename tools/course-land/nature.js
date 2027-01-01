@@ -6,7 +6,7 @@
 //   open       on open ground beside the play: what stands there, and how much of it (a share of the cells 6.5 m across)
 //   shore      by the water, within 14 m
 //   floor      on the woods' floor, where it is seen from the play: what lies or grows by a tree there, and by how many of the trees
-//              (many: kinds that seldom stand alone, 2-3 together)
+//              (ferns, lavender and agaves 2-3 together; a bush or a small tree keeps some metres from the trunk)
 //   wild       the kind of ground there is off the play, where the woods have been cleared
 //   look       the game's own settings: biome (arcade-biomes.js), grass (grass-character.js), and the rough away from the play: links, as
 //              arcade-osm-import.js paintLinksFescue takes it (fescue, or the desert's sand); south: whitewashed houses with tiled roofs
@@ -28,12 +28,14 @@
         medelhavet: {
             trees: [['toon_umbrella', 1], ['toon_oak', 0.8], ['toon_olive', 0.8], ['toon_cypress', 0.35]], thick: 0.75,
             open: { share: 0.035, kinds: [['toon_bush_low', 1], ['toon_bush', 0.7], ['toon_olive', 0.5], ['toon_oak', 0.12], ['toon_umbrella', 0.2], ['toon_cypress', 0.12], ['toon_lavender', 1.2], ['toon_oleander', 0.5], ['toon_bougainvillea', 0.25]] }, shore: null, wild: 'GRASS',
+            floor: { share: 0.11, kinds: [['toon_lavender', 1], ['toon_oleander', 0.6], ['toon_bougainvillea', 0.3]] },
             look: { biome: 'GLOBAL', grass: 'parched', south: true, links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#f0e6d2', roof: '#b7593a' }
         },
         oken: {
             trees: [['toon_palm', 1], ['toon_palo_verde', 0.6], ['toon_umbrella', 0.4]], thick: 0.5,
             open: { share: 0.03, kinds: [['toon_bush_low', 0.7], ['toon_agave', 0.8], ['toon_ocotillo', 0.35], ['toon_yucca', 0.25], ['toon_palo_verde', 0.25], ['toon_umbrella', 0.12], ['toon_palm', 0.12]] },   // (its cacti and stones the game puts on the sand itself: arcade-waste-decor.js)
             shore: { share: 0.22, kinds: [['toon_palm', 1]] }, wild: 'SAND',
+            floor: { share: 0.2, kinds: [['toon_agave', 1], ['toon_ocotillo', 0.6], ['toon_yucca', 0.35]] },
             look: { biome: 'DESERT', grass: null, south: true, links: { fescue: true, band: 11, share: 1, sand: true } }, house: { wall: '#e6d3ae', roof: '#c9b08a' }
         },
         tropikerna: {
