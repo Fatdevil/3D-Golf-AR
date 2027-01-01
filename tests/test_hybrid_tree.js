@@ -142,7 +142,10 @@ const entry = function (key) { const q = new RegExp('window\\.ASSET_REGISTRY\\.'
   check('light: at most ' + w[1] + ' triangles and 0.3 MB', m.indices.length / 3 <= w[1] && buf.length < 300000, m.indices.length / 3 + ' / ' + buf.length);
   check('it stands level: nothing below the ground', Math.abs(m.bbox.min[1]) < 0.02, JSON.stringify(m.bbox.min));
   check('painted, in the catalogue, not put out by the game', d.style === 'toon' && d.autoVeg === false && d.file.indexOf('trees/' + name + '.glb') === 0 && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')));
-  if (!wood) { check('the ball goes through it', !d.physics.solid && d.subcat === 'PLANTS', JSON.stringify(d.physics).slice(0, 80)); return; }
+  if (!wood) { check('the ball goes through it', !d.physics.solid && d.subcat === 'PLANTS', JSON.stringify(d.physics).slice(0, 80));
+    const pw = { ASSET_REGISTRY: {}, HitboxFit: require('../hitbox-fit.js') }; pw.ASSET_REGISTRY[key] = d; new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')).call(pw, pw, pw); let hard = 0, soft = 0;
+    for (let y = 0.02; y < 2.5; y += 0.1) for (let x = -1.2; x <= 1.2; x += 0.05) for (let z = -1.2; z <= 1.2; z += 0.05) { const h = pw.propHitAt({ type: key, x: 0, z: 0, scale: 1, rot: 0 }, x, z, y); if (h && (h.solid || h.part === 'TRUNK')) hard++; else if (h) soft++; }
+    check('... nowhere anything hard in it' + (key === 'toon_grass' ? ', and its leaves are met from the ground up' : ''), hard === 0 && (key !== 'toon_grass' || soft > 100), hard + ' hard, ' + soft + ' soft'); return; }
   check('dead wood is LANDSCAPE (no sway, no forest of it), hard, and no grass grows through it', d.subcat === 'LANDSCAPE' && d.physics.solid === true && Array.isArray(d.clearDiscs) && d.clearDiscs.length > 0 && d.keepColors === true);
   check('drawn at its own size', Math.abs(d.targetHeight - nat) < 0.02, d.targetHeight + ' vs ' + nat);
   if (d.physics.segs) {   // every end of a bar lies inside the model, and a bar starts where the one before ended

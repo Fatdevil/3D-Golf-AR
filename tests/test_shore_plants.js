@@ -185,6 +185,9 @@ check('the buttons\' texts in both languages', ['tb_shore_plants', 'tb_plants_so
     lean = Math.abs(got[0] - 3) < 1e-6 && got[1] === 0; leanDetail = got.join(', ');
   }
   check('a tree bent by the wind stands on the ground under its trunk, as it is turned and scaled', lean, leanDetail);
+  const lib = fs.readFileSync(path.join(root, 'arcade-library.js'), 'utf8');
+  check('... and is set on it again when the builder turns or scales it (the sliders, the wheel)', /prop\.rot = rotDeg[\s\S]{0,300}prop\.y = window\.propFootY\(prop\.type, prop\.x, prop\.z, prop\.y \|\| 0, prop\);/.test(lib) &&
+    /turned\.y = window\.propFootY\(turned\.type, turned\.x, turned\.z, turned\.y \|\| 0, turned\);/.test(html));
   check('... the lily pad floats, and placing and snapping both use it', /ASSET_REGISTRY\.toon_lily = \{[^}]*floatsOnWater: true/.test(html) &&
     /groundY = window\.propFootY\(type, x, z, groundY, \{ rot: rot, scale: scale \}\);/.test(html) && /let newY = window\.propFootY\(t\.type, t\.x, t\.z, getH\(t\.x, t\.z\), t\);/.test(html));
 })();

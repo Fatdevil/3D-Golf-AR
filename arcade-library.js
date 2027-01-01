@@ -463,6 +463,7 @@
         prop.tiltX = tiltDeg * (Math.PI / 180);
         prop.rollZ = rollDeg * (Math.PI / 180);
         prop.brightness = brightness;
+        prop.y = window.propFootY(prop.type, prop.x, prop.z, prop.y || 0, prop);   // (a leaning tree's trunk has moved over the ground)
         
         let physicalHeightStr = '';
         if (window.customModels[prop.type] && window.customModels[prop.type].isObject3D) {

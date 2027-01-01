@@ -4914,7 +4914,7 @@
     };
     // ── wild plants (tools/trees/build_wild_plants.py): what grows between the grass and the tall trees, and the dead wood. In the catalogue, and
     // put out on new courses: hole-generator.js company, arcade-surround-veg.js HEATH, tools/course-land/nature.js. Gorse and heather, the grass, the olive and the dead wood keep their colours in every biome. Heather and
-    // ferns are knee high: the ball goes through them. The stump, the log and the dead tree are hard (the log and the tree: segments along the wood);
+    // ferns are knee high: the ball goes through them. The ornamental grass is soft from the ground up: no trunk (its height is 0). The stump, the log and the dead tree are hard (the log and the tree: segments along the wood);
     // they are LANDSCAPE, not plants: they do not sway in the wind, no forest grows from them, and no grass grows through them (clearDiscs, terrain-shells.js).
     window.ASSET_REGISTRY.toon_gorse = {
         icon: '🌼', name: 'Ärttörne (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-gorse.glb?v=1', thumbnail: 'trees/toon-gorse-thumb.webp?v=1',
@@ -4934,7 +4934,7 @@
     window.ASSET_REGISTRY.toon_grass = {
         icon: '🌾', name: 'Prydnadsgräs (målat)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-grass.glb?v=1', thumbnail: 'trees/toon-grass-thumb.webp?v=1',
         targetHeight: 1.9, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.10, createdAt: '2027-01-01', autoVeg: false, style: 'toon',
-        keepColors: true, physics: {"type":"profile","height":1.9,"reach":1.033,"crownY":0.317,"trunk":{"r":0.246,"cx":0.009,"cz":0.019,"h":0.317,"guessed":false},"slices":[{"y0":0,"y1":0.158,"r":0.182,"cx":0.01,"cz":0.023},{"y0":0.158,"y1":0.317,"r":0.309,"cx":0.008,"cz":0.014},{"y0":0.317,"y1":0.475,"r":0.938,"cx":-0.024,"cz":-0.044},{"y0":0.475,"y1":0.633,"r":0.91,"cx":-0.001,"cz":-0.014},{"y0":0.633,"y1":0.792,"r":0.767,"cx":0.026,"cz":0.015},{"y0":0.792,"y1":0.95,"r":0.41,"cx":0.024,"cz":0.056},{"y0":0.95,"y1":1.108,"r":0.501,"cx":0.1,"cz":0.074},{"y0":1.108,"y1":1.267,"r":0.669,"cx":0.149,"cz":0.043},{"y0":1.267,"y1":1.425,"r":0.755,"cx":0.123,"cz":0.063},{"y0":1.425,"y1":1.583,"r":0.863,"cx":0.161,"cz":0.054},{"y0":1.583,"y1":1.742,"r":0.764,"cx":0.029,"cz":-0.072},{"y0":1.742,"y1":1.9,"r":0.607,"cx":0.141,"cz":0.239}]}
+        keepColors: true, physics: {"type":"profile","height":1.9,"reach":1.033,"crownY":0,"trunk":{"r":0.246,"cx":0.009,"cz":0.019,"h":0,"guessed":false},"slices":[{"y0":0,"y1":0.158,"r":0.182,"cx":0.01,"cz":0.023},{"y0":0.158,"y1":0.317,"r":0.309,"cx":0.008,"cz":0.014},{"y0":0.317,"y1":0.475,"r":0.938,"cx":-0.024,"cz":-0.044},{"y0":0.475,"y1":0.633,"r":0.91,"cx":-0.001,"cz":-0.014},{"y0":0.633,"y1":0.792,"r":0.767,"cx":0.026,"cz":0.015},{"y0":0.792,"y1":0.95,"r":0.41,"cx":0.024,"cz":0.056},{"y0":0.95,"y1":1.108,"r":0.501,"cx":0.1,"cz":0.074},{"y0":1.108,"y1":1.267,"r":0.669,"cx":0.149,"cz":0.043},{"y0":1.267,"y1":1.425,"r":0.755,"cx":0.123,"cz":0.063},{"y0":1.425,"y1":1.583,"r":0.863,"cx":0.161,"cz":0.054},{"y0":1.583,"y1":1.742,"r":0.764,"cx":0.029,"cz":-0.072},{"y0":1.742,"y1":1.9,"r":0.607,"cx":0.141,"cz":0.239}]}
     };
     window.ASSET_REGISTRY.toon_olive = {
         icon: '🫒', name: 'Olivträd (målat)', cat: 'nature', subcat: 'TREES', file: 'trees/toon-olive.glb?v=1', thumbnail: 'trees/toon-olive-thumb.webp?v=1',
@@ -16322,7 +16322,9 @@
             e.preventDefault();
             e.stopPropagation();
             let rotStep = (Math.PI / 12) * (e.deltaY > 0 ? 1 : -1); // 15° per step
-            window.placedTrees[closest].rot = (window.placedTrees[closest].rot || 0) + rotStep;
+            const turned = window.placedTrees[closest];
+            turned.rot = (turned.rot || 0) + rotStep;
+            turned.y = window.propFootY(turned.type, turned.x, turned.z, turned.y || 0, turned);   // (a leaning tree's trunk has moved over the ground)
             rebuildInstancePool(window.placedTrees[closest].type);
             saveLevel();
         }
