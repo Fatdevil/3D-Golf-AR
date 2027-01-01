@@ -580,7 +580,7 @@ Första steget mot en egen bana var som helst på jorden: sök en plats, ringa i
   - Test: `tests/test_course_nature.js`.
 - **Storleken:** gränserna i `verdict` är provade med planeraren. Under 35 hektar byggbar mark hittade den ingen 18-hålsbana, 35–45 ger korta banor (cirka 4 900 m), från 45 går det lätt. En remsa 215 m bred räckte, 180 m gjorde det inte.
 - **Sparat:** `localStorage` `golf_areas` (`[{ id, name, ring: [[lat, lon], ...] }]`, samma form som `data/lands/<namn>.json`), `golf_world_map` (senaste vyn och ett område som inte är sparat).
-- **Tester:** `tests/test_world_map.js`, `tests/test_world_land.js`, `tests/test_world_courses.js`, `npm run smoke:world`, `npm run smoke:plan`, `tests/e2e/world-land-e2e.js` (tabellerna, behöver en databas).
+- **Tester:** `tests/test_world_map.js`, `tests/test_world_land.js`, `tests/test_world_courses.js`, `npm run smoke:world`, `npm run smoke:course-plan`, `tests/e2e/world-land-e2e.js` (tabellerna, behöver en databas).
 
 ## Bana på riktig mark (`tools/course-land/`, prov, 2026-12)
 Ett prov utanför spelet: 18 sammanhängande hål planeras på ett inringat stycke riktig mark och ritas ovanifrån. Spelets kod är oförändrad. Tre hål kan öppnas i byggaren med en länk (steg 4).

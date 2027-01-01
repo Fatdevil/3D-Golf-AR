@@ -9,7 +9,8 @@ function at(lat, lon) {
 }
 // ring: [[lat, lon], ...]. Asked over the whole of the land, and the one most of it has; level: the one in its middle
 const ACROSS = 9;
-function ofRing(ring) {
+function ofRing(corners) {
+    const x0 = corners[0][1], ring = corners.map(function (p) { const d = p[1] - x0; return [p[0], p[1] + (d > 180 ? -360 : d < -180 ? 360 : 0)]; });   // across the date line: on past 180, not round the world
     const la = ring.map(function (p) { return p[0]; }), lo = ring.map(function (p) { return p[1]; }), s = Math.min.apply(null, la), n = Math.max.apply(null, la), w = Math.min.apply(null, lo), e = Math.max.apply(null, lo);
     const inside = function (y, x) { let odd = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if (a[0] > y !== b[0] > y && x < (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]) + a[1]) odd = !odd; } return odd; };
     const mid = at((s + n) / 2, (w + e) / 2), votes = {}; votes[mid] = 0.5;
