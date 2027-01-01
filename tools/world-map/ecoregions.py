@@ -3,7 +3,9 @@
 #   python3 -I tools/world-map/ecoregions.py Ecoregions2017.zip data/world
 # The source: https://storage.googleapis.com/teow2016/Ecoregions2017.zip, RESOLVE Ecoregions 2017 (Dinerstein et al. 2017, doi 10.1093/biosci/bix014),
 # CC BY 4.0 (every record of the file says so, and this script stops if one does not): data/world/ecoregions-LICENSE.txt.
-# The grid: 7200 x 3600 cells of 0.05 degrees from the north-west corner, two bytes a cell (low first): ECO_ID + 1, 0 is the sea. A cell is the region its middle is in.
+# The grid: 7200 x 3600 cells of 0.05 degrees from the north-west corner; a cell is the region its middle is in: ECO_ID + 1, 0 is the sea.
+# Kept as stretches, whole numbers of two bytes, low first: for each row how many stretches it has, then the first cell of each, then what each is
+# (1 MB unpacked in the server's memory; a number a cell was 52).
 import gzip, io, json, struct, sys, zipfile
 import numpy as np
 W, H, STEP = 7200, 3600, 0.05
@@ -43,6 +45,12 @@ def fill(grid, rings, value):   # even-odd: every edge turns over the cells to t
     grid[r0:r0 + inside.shape[0], c0:c0 + inside.shape[1]][inside] = value
 
 
+def stretches(grid):
+    rows = []
+    for r in grid: at = np.concatenate([[0], np.nonzero(r[1:] != r[:-1])[0] + 1]); rows.append(np.concatenate([[len(at)], at, r[at]]).astype('<u2').tobytes())
+    return b''.join(rows)
+
+
 def main(source, out):
     z = zipfile.ZipFile(source); grid, names = np.zeros((H, W), '<u2'), {}
     for d, rings in zip(records(z.read('Ecoregions2017.dbf')), shapes(z.read('Ecoregions2017.shp'))):
@@ -51,7 +59,7 @@ def main(source, out):
         names[eco] = [d['ECO_NAME'], kind if eco > 0 else 'ICE']
         if rings: fill(grid, rings, eco + 1)
     raw = io.BytesIO()
-    with gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0) as f: f.write(grid.tobytes())
+    with gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0) as f: f.write(stretches(grid))
     open(out + '/ecoregions.gz', 'wb').write(raw.getvalue())
     with open(out + '/ecoregions.json', 'w', encoding='utf8') as f: f.write('{\n' + ',\n'.join('"%d": %s' % (k, json.dumps(names[k], ensure_ascii=False)) for k in sorted(names)) + '\n}\n')
     print('%d regions, %d kB, land %.1f %% of the cells' % (len(names), len(raw.getvalue()) // 1024, 100 * (grid > 0).mean()))
