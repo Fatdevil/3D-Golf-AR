@@ -1490,6 +1490,8 @@
             </div>
             
 
+            <!-- the sign, the bench, the ball washer, the bin and the rakes on the hole being built (hole-furniture.js); with Byggnader's things only -->
+            <button type="button" id="props-furnish" class="house-link" onclick="HoleFurniture.furnishHere()" style="display:none; margin:0 0 8px;" title="Skylt, bänk, bolltvätt och papperskorg vid tee, kratta vid bunkrarna" data-i18n-title="furn_tip"><span data-i18n="furn_hole">Möblera hålet</span></button>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_objects">Objekt</span></label>
             <div id="nature-search-wrap" class="nature-search" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -1532,7 +1534,7 @@
                     <button type="button" id="house-kind-shop" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('SHOP')"><span data-i18n="house_shop">Butik</span></button>
                     <button type="button" id="house-kind-hotel" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('HOTEL')"><span data-i18n="house_hotel">Hotell</span></button>
                 </div>
-                <button type="button" id="house-models" class="house-link" onclick="openBuildingModels()" style="display:none;"><span data-i18n="house_models">Uppladdade modeller →</span></button>
+                <button type="button" id="house-models" class="house-link" onclick="openBuildingModels()" style="display:none;"><span data-i18n="house_models">Bänkar, skyltar, brygga och mer →</span></button>
             </div>
             <div id="house-edit" style="display:none; flex-direction:column; gap:10px;">
                 <div id="house-title"></div>
@@ -5043,6 +5045,69 @@
         crownShade: true, faceCards: true, cardSpin: true, keepColors: true, physics: {"type":"profile","height":3.2,"reach":2.886,"crownY":0,"trunk":{"r":0.298,"cx":-0.126,"cz":-0.31,"h":0,"guessed":true},"slices":[{"y0":0,"y1":0.267,"r":2.318,"cx":-0.126,"cz":-0.31},{"y0":0.267,"y1":0.533,"r":2.469,"cx":-0.134,"cz":-0.395},{"y0":0.533,"y1":0.8,"r":2.48,"cx":-0.13,"cz":-0.329},{"y0":0.8,"y1":1.067,"r":2.405,"cx":-0.181,"cz":-0.252},{"y0":1.067,"y1":1.333,"r":2.437,"cx":-0.151,"cz":-0.206},{"y0":1.333,"y1":1.6,"r":2.463,"cx":-0.156,"cz":-0.22},{"y0":1.6,"y1":1.867,"r":2.315,"cx":-0.108,"cz":-0.305},{"y0":1.867,"y1":2.133,"r":2.216,"cx":-0.2,"cz":-0.26},{"y0":2.133,"y1":2.4,"r":2.116,"cx":-0.362,"cz":-0.19},{"y0":2.4,"y1":2.667,"r":1.766,"cx":-0.451,"cz":-0.197},{"y0":2.667,"y1":2.933,"r":1.549,"cx":-0.31,"cz":-0.177},{"y0":2.933,"y1":3.2,"r":0.735,"cx":-0.31,"cz":-0.128}]}
     };
     // ── end of the plants of other lands
+    // ── things on the course (2027-01, tools/props/build_course_props.py): what hole-furniture.js puts at the tees and the bunkers, and a few landmarks.
+    // made: true: built by hand, so each keeps its own size and stands upright (propShape, getPlacementParams), its front (+z) to who places it.
+    // footprint: m, what the hole generator keeps clear of. hideFar: m, not drawn farther off (small things). draught: m of it under the water
+    // surface (floatsOnWater); sunk: m of it in the ground (a footing, so that it stands on a slope; a jetty's posts where there is no water). The ball goes through the rake (no physics).
+    window.ASSET_REGISTRY.toon_tee_sign = {
+        icon: '🪧', name: 'Hålskylt (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-tee-sign.glb?v=1', thumbnail: 'props/toon-tee-sign-thumb.webp?v=1',
+        targetHeight: 1.073, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.07, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 0.6, hideFar: 160, clearDiscs: [[-0.36,0,0.3],[0,0,0.3],[0.36,0,0.3]], physics: { type: 'segments', radius: 0.6, height: 1.073, solid: true,
+            segs: [{a:[-0.48,0.6,0.05],b:[0.48,0.6,0.05],r:0.17},{a:[-0.48,0.9,-0.08],b:[0.48,0.9,-0.08],r:0.17},{a:[-0.36,0,-0.06],b:[-0.36,0.6,-0.06],r:0.07},{a:[0.36,0,-0.06],b:[0.36,0.6,-0.06],r:0.07}] }
+    };
+    window.ASSET_REGISTRY.toon_bench = {
+        icon: '🪑', name: 'Bänk (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-bench.glb?v=1', thumbnail: 'props/toon-bench-thumb.webp?v=1',
+        targetHeight: 0.921, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.09, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 0.95, hideFar: 160, clearDiscs: [[-0.6,0,0.45],[0,0,0.45],[0.6,0,0.45]], physics: { type: 'segments', radius: 0.95, height: 0.921, solid: true,
+            segs: [{a:[-0.78,0.4,0],b:[0.78,0.4,0],r:0.2},{a:[-0.78,0.76,-0.25],b:[0.78,0.76,-0.25],r:0.14},{a:[-0.72,0,0.22],b:[-0.72,0.3,0.22],r:0.07},{a:[-0.72,0,-0.18],b:[-0.72,0.3,-0.18],r:0.07},{a:[0.72,0,0.22],b:[0.72,0.3,0.22],r:0.07},{a:[0.72,0,-0.18],b:[0.72,0.3,-0.18],r:0.07}] }
+    };
+    window.ASSET_REGISTRY.toon_ball_washer = {
+        icon: '🧽', name: 'Bolltvätt (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-ball-washer.glb?v=1', thumbnail: 'props/toon-ball-washer-thumb.webp?v=1',
+        targetHeight: 1.29, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.07, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 0.3, hideFar: 160, clearDiscs: [[0,0,0.35]], physics: { type: 'segments', radius: 0.3, height: 1.29, solid: true,
+            segs: [{a:[0,0,0],b:[0,0.7,0],r:0.08},{a:[0,0.84,0],b:[0,1.06,0],r:0.16}] }
+    };
+    window.ASSET_REGISTRY.toon_bin = {
+        icon: '🗑️', name: 'Papperskorg (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-bin.glb?v=1', thumbnail: 'props/toon-bin-thumb.webp?v=1',
+        targetHeight: 0.839, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.07, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 0.35, hideFar: 160, clearDiscs: [[0,0,0.45]], physics: { type: 'cylinder', radius: 0.3, height: 0.84, solid: true }
+    };
+    window.ASSET_REGISTRY.toon_rake = {
+        icon: '🧹', name: 'Bunkerkratta (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-rake.glb?v=1', thumbnail: 'props/toon-rake-thumb.webp?v=1',
+        targetHeight: 0.085, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.05, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 0.5, hideFar: 110, clearDiscs: [[-0.7,0,0.35],[-0.2,0,0.35],[0.3,0,0.35],[0.75,0,0.45]], physics: {}
+    };
+    window.ASSET_REGISTRY.toon_jetty = {
+        icon: '🛶', name: 'Brygga (målad)', cat: 'nature', subcat: 'STRUCTURES', file: 'props/toon-jetty.glb?v=1', thumbnail: 'props/toon-jetty-thumb.webp?v=1',
+        targetHeight: 3.32, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.18, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 3.6, floatsOnWater: true, draught: 2.2, sunk: 2.2, physics: { type: 'segments', radius: 3.6, height: 3.32, solid: true,
+            segs: [{a:[-0.78,0,-3.02],b:[-0.78,2.8,-3.02],r:0.1},{a:[0.78,0,-3.02],b:[0.78,2.8,-3.02],r:0.1},{a:[-0.86,0,-0.72],b:[-0.86,3.2,-0.72],r:0.1},{a:[0.86,0,-0.72],b:[0.86,3.2,-0.72],r:0.1},{a:[-1.5,0,1.68],b:[-1.5,3.32,1.68],r:0.1},{a:[1.5,0,1.68],b:[1.5,3.32,1.68],r:0.1},{a:[-1.5,0,3.08],b:[-1.5,3.32,3.08],r:0.1},{a:[1.5,0,3.08],b:[1.5,3.32,3.08],r:0.1}] }
+    };
+    window.ASSET_REGISTRY.toon_rowboat = {
+        icon: '🚣', name: 'Roddbåt (målad)', cat: 'nature', subcat: 'PROPS', file: 'props/toon-rowboat.glb?v=1', thumbnail: 'props/toon-rowboat-thumb.webp?v=1',
+        targetHeight: 0.822, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.13, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 1.8, floatsOnWater: true, draught: 0.13, clearDiscs: [[0,-1.1,0.7],[0,-0.3,0.75],[0,0.5,0.7],[0,1.2,0.5]], physics: { type: 'segments', radius: 1.8, height: 0.822, solid: true,
+            segs: [{a:[0,0.3,-1.3],b:[0,0.3,0.5],r:0.5},{a:[0,0.35,0.5],b:[0,0.4,1.45],r:0.3}] }
+    };
+    window.ASSET_REGISTRY.toon_shelter = {
+        icon: '🛖', name: 'Regnskydd (målat)', cat: 'nature', subcat: 'STRUCTURES', file: 'props/toon-shelter.glb?v=1', thumbnail: 'props/toon-shelter-thumb.webp?v=1',
+        targetHeight: 4.035, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.16, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 2.4, sunk: 0.6, clearDiscs: [[-1,-0.6,1.1],[0,-0.6,1.1],[1,-0.6,1.1],[-1,0.6,1.1],[0,0.6,1.1],[1,0.6,1.1]], physics: { type: 'segments', radius: 2.4, height: 4.035, solid: true,
+            segs: [{a:[-1.56,0.6,-1.06],b:[-1.56,2.9,-1.06],r:0.1},{a:[-1.56,0.6,1.06],b:[-1.56,2.9,1.06],r:0.1},{a:[1.56,0.6,-1.06],b:[1.56,2.9,-1.06],r:0.1},{a:[1.56,0.6,1.06],b:[1.56,2.9,1.06],r:0.1},{a:[-1.5,1,-1.08],b:[1.5,1,-1.08],r:0.27},{a:[-1.5,1.5,-1.08],b:[1.5,1.5,-1.08],r:0.27},{a:[-1.5,2,-1.08],b:[1.5,2,-1.08],r:0.27},{a:[-1.5,2.45,-1.08],b:[1.5,2.45,-1.08],r:0.27},{a:[-1.58,1,-1],b:[-1.58,1,-0.1],r:0.26},{a:[-1.58,1.45,-1],b:[-1.58,1.45,-0.1],r:0.26},{a:[1.58,1,-1],b:[1.58,1,-0.1],r:0.26},{a:[1.58,1.45,-1],b:[1.58,1.45,-0.1],r:0.26},{a:[-1.9,2.76,-1.57],b:[1.9,2.76,-1.57],r:0.3},{a:[-1.9,2.76,1.57],b:[1.9,2.76,1.57],r:0.3},{a:[-1.9,3.1,-1.05],b:[1.9,3.1,-1.05],r:0.3},{a:[-1.9,3.1,1.05],b:[1.9,3.1,1.05],r:0.3},{a:[-1.9,3.44,-0.52],b:[1.9,3.44,-0.52],r:0.3},{a:[-1.9,3.44,0.52],b:[1.9,3.44,0.52],r:0.3},{a:[-1.9,3.78,0],b:[1.9,3.78,0],r:0.3}] }
+    };
+    window.ASSET_REGISTRY.toon_lighthouse = {
+        icon: '🗼', name: 'Fyr (målad)', cat: 'nature', subcat: 'STRUCTURES', file: 'props/toon-lighthouse.glb?v=1', thumbnail: 'props/toon-lighthouse-thumb.webp?v=1',
+        targetHeight: 17.6, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.17, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 3.2, sunk: 0.8, clearDiscs: [[0,-0.25,3]], physics: { type: 'segments', radius: 3.2, height: 17.6, solid: true,
+            segs: [{a:[0,0.8,-0.26],b:[0,1.1,-0.26],r:2.75},{a:[0,1.4,-0.26],b:[0,3.8,-0.26],r:2.15},{a:[0,3.8,-0.26],b:[0,8.3,-0.26],r:1.8},{a:[0,8.3,-0.26],b:[0,13.4,-0.26],r:1.4},{a:[0,14,-0.26],b:[0,17,-0.26],r:1.2}] }
+    };
+    window.ASSET_REGISTRY.toon_windmill = {
+        icon: '🌬️', name: 'Väderkvarn (målad)', cat: 'nature', subcat: 'STRUCTURES', file: 'props/toon-windmill.glb?v=1', thumbnail: 'props/toon-windmill-thumb.webp?v=1',
+        targetHeight: 15.453, yOffset: 0, brightness: 0.15, biomes: ['GLOBAL'], fileSizeMB: 0.14, createdAt: '2027-01-02', autoVeg: false, style: 'toon', made: true,
+        keepColors: true, footprint: 3.2, sunk: 0.8, clearDiscs: [[0,0,3]], physics: { type: 'segments', radius: 5.5, height: 15.453, solid: true,
+            segs: [{a:[0,0.8,0],b:[0,2.8,0],r:2.7},{a:[0,3,0],b:[0,5.8,0],r:2.15},{a:[0,6.2,0],b:[0,9.4,0],r:1.6},{a:[0,9.9,0],b:[0,11,0],r:1.3},{a:[0,10.75,2.05],b:[4.66,13.66,2.05],r:0.35},{a:[0,10.75,2.05],b:[-2.91,15.41,2.05],r:0.35},{a:[0,10.75,2.05],b:[-4.66,7.84,2.05],r:0.35},{a:[0,10.75,2.05],b:[2.91,6.09,2.05],r:0.35}] }
+    };
+    // ── end of the things on the course
     window.ASSET_REGISTRY.toon_cactus = {
         icon: '🌵', name: 'Kaktus (målad)', cat: 'nature', subcat: 'PLANTS', file: 'trees/toon-cactus.glb?v=1', thumbnail: 'trees/toon-cactus-thumb.webp?v=1',
         targetHeight: 4.4, yOffset: 0, brightness: 0, biomes: ['GLOBAL'], fileSizeMB: 0.13, createdAt: '2026-12-07', autoVeg: false, style: 'toon',
@@ -5476,13 +5541,14 @@
         if (flyBtn) flyBtn.classList.add('active');
         
         safeSetDisplay('props-ready-houses', (cat === 'BLOCKS') ? 'block' : 'none');   // back to the houses' panel
+        safeSetDisplay('props-furnish', (cat === 'BLOCKS' && !window._isRangeMode) ? 'block' : 'none');
         
         if (typeof window.buildNatureUI === 'function') {
             window.buildNatureUI();
         }
     };
 
-    // The uploaded buildings (the asset catalogue's BLOCKS), from the houses' panel
+    // The things on the course and the uploaded buildings (the asset catalogue's BLOCKS), from the houses' panel
     window.openBuildingModels = function() { setTool('PROPS'); window.setPropsCategory('BLOCKS'); };
 
     window.selectObjectCategory = function(cat, el) {
@@ -5492,7 +5558,7 @@
         if (cat === 'FENCES') {
             setTool('SPLINE');
         } else if (cat === 'BLOCKS') {
-            setTool('HOUSE');   // the ready houses (builder-houses.js); its panel opens the uploaded models (openBuildingModels)
+            setTool('HOUSE');   // the ready houses (builder-houses.js); its panel opens the things and the uploaded models (openBuildingModels)
         } else if (cat === 'COLORIZE') {
             setTool('COLORIZE');
         } else {
@@ -5603,6 +5669,9 @@
         'Kungspalm (målad)': 'Royal palm (painted)', 'Solfjäderspalm (målad)': 'Fan palm (painted)', 'Bananplanta (målad)': 'Banana plant (painted)',
         'Hibiskus (målad)': 'Hibiscus (painted)', 'Ek med hängande mossa (målad)': 'Oak with hanging moss (painted)', 'Agave (målad)': 'Agave (painted)',
         'Yucca (målad)': 'Yucca (painted)', 'Ocotillo (målad)': 'Ocotillo (painted)', 'Palo verde i blom (målad)': 'Palo verde in bloom (painted)',
+        'Hålskylt (målad)': 'Tee sign (painted)', 'Bänk (målad)': 'Bench (painted)', 'Bolltvätt (målad)': 'Ball washer (painted)', 'Papperskorg (målad)': 'Litter bin (painted)',
+        'Bunkerkratta (målad)': 'Bunker rake (painted)', 'Brygga (målad)': 'Jetty (painted)', 'Roddbåt (målad)': 'Rowing boat (painted)', 'Regnskydd (målat)': 'Rain shelter (painted)',
+        'Fyr (målad)': 'Lighthouse (painted)', 'Väderkvarn (målad)': 'Windmill (painted)',
         'Lavendel (målad)': 'Lavender (painted)', 'Oleander (målad)': 'Oleander (painted)', 'Bougainvillea (målad)': 'Bougainvillea (painted)',
         'Stubbe (målad)': 'Tree stump (painted)', 'Omkullfallen stock (målad)': 'Fallen log (painted)',
         'Japansk lönn (målad)': 'Japanese maple (painted)', 'Hög tall (målad)': 'Tall pine (painted)', 'Cypress (målad)': 'Cypress (painted)',
@@ -5627,7 +5696,7 @@
         return isFinite(t) && (Date.now() - t) < NATURE_NEW_DAYS * 86400000 && (Date.now() - t) > -86400000;
     }
     function natMatchesCategory(sub, catFilter) {
-        if (catFilter === 'TREES') return (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES'].includes(sub)));
+        if (catFilter === 'TREES') return (sub === 'TREES' || (!['PLANTS', 'BUSHES', 'FLOWERS', 'ROCKS', 'LANDSCAPE', 'BLOCKS', 'ARCHITECTURE', 'STRUCTURES', 'PROPS'].includes(sub)));
         if (catFilter === 'PLANTS') return (sub === 'PLANTS' || sub === 'BUSHES' || sub === 'FLOWERS');
         if (catFilter === 'ROCKS') return (sub === 'ROCKS' || sub === 'LANDSCAPE');
         if (catFilter === 'BLOCKS') return (sub === 'BLOCKS' || sub === 'ARCHITECTURE' || sub === 'STRUCTURES' || sub === 'PROPS');
@@ -5933,7 +6002,7 @@
         float tBase = max(dot(diffuseColor.rgb, tLw), 0.02);
         float tL = dot(gl_FragColor.rgb, tLw) / tBase * uToonLit.w;   // the time of day's gain (THE PAINTED LIGHT'S COLOUR)
         // the cartoon props (the oak's crown of many leaf cards): a little wrapped light, so the crown falls into large lit areas
-        tL = mix(tL, tL * 1.15 + 0.12, uPropToon);
+        tL = mix(tL, tL * 1.15 + 0.12, min(uPropToon, 1.0));
         // (hard steps: fwidth needs a WebGL 1 extension only the ground turns on). The shade is a light, cool step, not near-black:
         // 0.6 of the colour with a touch of sky blue (the reference hole, 2026-12; it was 0.34 and neutral)
         float tS = max(floor(tL * 3.0 + 0.5) / 3.0, 0.6);
@@ -5949,6 +6018,8 @@
         tS = mix(tS, mix(0.66667, 1.0, edgeLight), gGrassEdge.x * smoothstep(0.5, 0.61, tL) * (1.0 - smoothstep(0.833, 0.95, tL)));
         #endif
         #else
+        // a made thing of boards: the steps go over into each other. Cut hard, boards side by side of two woods fell on each its side of a step
+        if (uPropToon > 1.5) tS = 0.66667 + 0.33333 * smoothstep(0.55, 1.05, tL) + 0.2 * smoothstep(1.05, 1.35, tL);
         // the light hierarchy (the reference hole 2, 2026-12): far away (120-380 m from the camera) the top step goes, and the colour
         // turns a little greyer, cooler and darker toward the horizon, so the tree line stops glowing lime and the hole draws the eye
         float tFar = smoothstep(120.0, 380.0, 1.0 / gl_FragCoord.w);
@@ -5975,7 +6046,7 @@
         const pc = window.ColourPlan.crown(type);
         shader.uniforms.uPlanCrown = { value: new THREE.Vector4(pc[0], pc[1], pc[2], pc[3]) };   // THE COLOUR PLAN: the crown's factor, how much its light and dark spread
         shader.uniforms.uToonWorld = window.toonWorldUniform;
-        shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? 1.0 : 0.0 };
+        shader.uniforms.uPropToon = { value: r && r.style === 'toon' ? (r.made ? 2.0 : 1.0) : 0.0 };   // 2: a made thing (a bench), softer steps
         shader.uniforms.uToonLit = window.toonLightUniforms.uToonLit;
         shader.uniforms.uToonShade = window.toonLightUniforms.uToonShade;
     }
@@ -6254,7 +6325,7 @@
                             let mats = Array.isArray(node.material) ? node.material : [node.material];
                             mats.forEach(mat => {
                                 // Fix "dark GLTF models" and make matte
-                                let hasPropShader = window.ASSET_REGISTRY[type] && (window.ASSET_REGISTRY[type].subcat === 'TREES' || window.ASSET_REGISTRY[type].subcat === 'PLANTS' || window.ASSET_REGISTRY[type].subcat === 'ROCKS' || window.ASSET_REGISTRY[type].subcat === 'LANDSCAPE');
+                                let hasPropShader = window.ASSET_REGISTRY[type] && (window.ASSET_REGISTRY[type].subcat === 'TREES' || window.ASSET_REGISTRY[type].subcat === 'PLANTS' || window.ASSET_REGISTRY[type].subcat === 'ROCKS' || window.ASSET_REGISTRY[type].subcat === 'LANDSCAPE' || window.ASSET_REGISTRY[type].made);
                                 if (hasPropShader) {
                                     mat.onBeforeCompile = (shader) => {
                                         toonUniforms(shader, type);
@@ -9827,7 +9898,7 @@
         const v = Math.sin(a * (12.9898 + k * 3.17) + b * (78.233 + k * 1.91) + k * 0.731) * 43758.5453; return v - Math.floor(v); };
     function propShape(t) {
         const r = window.ASSET_REGISTRY && window.ASSET_REGISTRY[t.type];
-        if (!r || r.style !== 'toon' || window.propVariationOff) return PROP_VAR_NONE;
+        if (!r || r.style !== 'toon' || r.made || window.propVariationOff) return PROP_VAR_NONE;   // (made: a bench has its own size)
         const h = 1 + (propVarHash(t, 1) - 0.5) * 0.22, w = 1 + (propVarHash(t, 2) - 0.5) * 0.18;
         const lean = (0.017 + propVarHash(t, 3) * 0.035) * (propVarHash(t, 4) < 0.5 ? -1 : 1), dir = propVarHash(t, 5) * Math.PI * 2;
         return { w: w, h: h, tiltX: lean * Math.cos(dir), rollZ: lean * Math.sin(dir), tone: null };
@@ -10246,6 +10317,7 @@
             const pool = window.instancePools[type];
             if (!pool || !pool.chunks) continue;
             const low = (window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].cardFar) || 1;
+            const hideFar = (window.ASSET_REGISTRY[type] && window.ASSET_REGISTRY[type].hideFar) || 0;
             pool.chunks.forEach(ch => {
                 let far = false;
                 if (useCards && ch.impostorMesh && ch.sphere) {
@@ -10254,7 +10326,7 @@
                     // and a low plant (the registry's cardFar, a share too) is a card long before a tree is
                     const k = Math.max(0.4, (window._autoCardFar > 0 ? window._autoCardFar : 1) * dense) * low * (ch.small || 1);
                     far = ch.far ? d > PROP_IMPOSTOR_NEAR * k : d > PROP_IMPOSTOR_FAR * k;
-                }
+                } else if (useCards && hideFar && ch.sphere) far = cp.distanceTo(ch.sphere.center) - ch.sphere.radius > hideFar * (ch.far ? 0.95 : 1);   // a bench far off: a few pixels
                 if (far !== ch.far) {
                     ch.far = far;
                     ch.meshes.forEach(m => { m.visible = !far && !(m.userData.ink && !window.inkOn()); });   // (an outline: the player's switch)
@@ -10487,7 +10559,9 @@
             const h = window.getTerrainSurfaceHeight(x + (stem.cx * cs + stem.cz * sn) * s, z + (-stem.cx * sn + stem.cz * cs) * s);
             return isFinite(h) ? h : groundY;
         }
-        if (!def || !def.floatsOnWater || !window.waterData) return groundY;
+        // (a jetty goes down into the ground or the lake bed: sunk, draught; a boat lies a little down in the water)
+        const s = (prop && prop.scale) || 1, dry = def && def.sunk ? groundY - def.sunk * s : groundY;
+        if (!def || !def.floatsOnWater || !window.waterData) return dry;
         if (type === 'bank_lily' && window.waterSampleAt) {
             const s = window.waterSampleAt(x,z);
             return s && s.wet >= 0.5 && s.level !== null && s.level > groundY ? s.level + 0.01 : groundY;
@@ -10496,7 +10570,14 @@
         const gx = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((x + TERRAIN_SIZE / 2) / step)));
         const gz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((z + TERRAIN_SIZE / 2) / step)));
         const w = window.waterData[gz * (TERRAIN_SEGS + 1) + gx];
-        return (w > -90 && w > groundY) ? w + 0.01 : groundY;
+        return (w > -90 && w > groundY) ? w + 0.01 - (def.draught || 0) * s : dry;
+    };
+    // The same for a prop that stands there already and has been turned or scaled. Its own y is where its foot is: one with a footing (sunk)
+    // has it under the ground, so the ground is asked for anew, or it would go further down at every change
+    window.propFootAgain = function(p) {
+        const def = window.ASSET_REGISTRY && window.ASSET_REGISTRY[p.type]; let ground = p.y || 0;
+        if (def && def.sunk) { const out = window.outsideGround ? window.outsideGround(p.x, p.z) : null, h = out === null ? window.getTerrainSurfaceHeight(p.x, p.z) : out; ground = isFinite(h) ? h : ground + def.sunk * (p.scale || 1); }
+        return window.propFootY(p.type, p.x, p.z, ground, p);
     };
 
     function createTree(type, x, z, scale, rot, color, trunkColor, yOffset, brightness, deferRebuild = false, tilt = 0, roll = 0) {
@@ -16410,7 +16491,7 @@
             let rotStep = (Math.PI / 12) * (e.deltaY > 0 ? 1 : -1); // 15° per step
             const turned = window.placedTrees[closest];
             turned.rot = (turned.rot || 0) + rotStep;
-            turned.y = window.propFootY(turned.type, turned.x, turned.z, turned.y || 0, turned);   // (a leaning tree's trunk has moved over the ground)
+            turned.y = window.propFootAgain(turned);   // (a leaning tree's trunk has moved over the ground)
             rebuildInstancePool(window.placedTrees[closest].type);
             saveLevel();
         }
@@ -18949,7 +19030,7 @@ window.triggerExplosion = function(x, y, z) {
         if (window.MiniGameShell && window.MiniGameShell.on()) window.MiniGameShell.picture(camera, renderer, dt);   // a mini game's own things move, and its camera
 
         window.updatePropLod();   // far squares of trees draw cards instead of the models
-        if (window.TeeNumbers && (window._teeNumbersAt || 0) < performance.now()) { window._teeNumbersAt = performance.now() + 500; window.TeeNumbers.update(courseHoles, appMode === 'BUILD'); }
+        if (window.TeeNumbers && (window._teeNumbersAt || 0) < performance.now()) { window._teeNumbersAt = performance.now() + 500; window.TeeNumbers.update(courseHoles, appMode === 'BUILD'); if (window.HoleFurniture) window.HoleFurniture.update(courseHoles, camera); }
         window.syncGroundDetailColors();   // the biome's colours, for the sand, the seams and the drawn edges
         window.SurfaceLook.sync(renderer);  // what was painted since the last frame: the surfaces' numbers for the ground shader
         window.syncMountainLook();          // the mountains' rock colour follows the biome
@@ -20285,6 +20366,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=14"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->
+<script src="hole-furniture.js?v=1"></script>   <!-- the sign and the bench at the tee, the rakes at the bunkers (HoleFurniture) -->
 <script src="plate-neighbours.js?v=1"></script>   <!-- a change on one hole of a course is put on the holes it is seen from -->
 <script src="osm-batch.js?v=8"></script>   <!-- a real course built and published in one go (osm_courses.html) -->
 <script src="course-map.js?v=10"></script>

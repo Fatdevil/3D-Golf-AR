@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), root = path.join(__dirname, '.
 let failed = 0;
 function check(name, ok, detail) { if (!ok) failed++; console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail ? '  ' + detail : '')); }
 const large = [], broken = []; let n = 0, webp = 0, bytes = 0;
-['trees', 'mountains', 'rocks', 'animals'].forEach(function (d) {
+['trees', 'mountains', 'rocks', 'animals', 'props'].forEach(function (d) {
   fs.readdirSync(path.join(root, d)).filter(function (f) { return f.endsWith('.glb'); }).forEach(function (f) {
     const b = fs.readFileSync(path.join(root, d, f)), len = b.readUInt32LE(12), j = JSON.parse(b.slice(20, 20 + len).toString()), bin = 28 + len; n++;
     if (b.readUInt32LE(8) !== b.length || b.readUInt32LE(20 + len) !== j.buffers[0].byteLength) broken.push(f + ' lengths');

@@ -127,6 +127,15 @@ check('dense plants more than sparse (' + avg(counts.DENSE).toFixed(1) + ' > ' +
   const wood = run('toon_pine', 'GLOBAL'), heath = run('toon_gorse', 'GLOBAL', true), snow = run('toon_pine', 'WINTER');
   check('a wood: ferns, stumps and fallen trees by its trees, out of play, the same every time', !wood.bad.length && wood.kinds.toon_fern > 100 && wood.kinds.toon_stump > 10 && wood.kinds.toon_log > 10 && !wood.kinds.toon_heather && wood.most <= 24 + 40, [wood.kinds, wood.most, wood.bad.slice(0, 3)]);
   check('a links: heather round the gorse', !heath.bad.length && heath.kinds.toon_heather > 200 && Object.keys(heath.kinds).length === 1 && heath.most <= 45, [heath.kinds, heath.most, heath.bad.slice(0, 3)]);
+  // a pond beside the hole (dug or still to be dug): its bank is bare, as of trees
+  global.ACTIVE_BIOME = 'GLOBAL'; let near = 0, left = 0, other = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const wp = HG.worldPlan(HG.planFor(4, seed * 104729 + 7), { x: -120, z: 150 }, -Math.PI / 2), mix = [{ type: 'toon_pine', w: 1 }], m = HG.holeTrees(wp, { density: 'DENSE', seed: seed, half: 300 })[6];
+    const pond = Array.from({ length: 24 }, function (_, i) { const a = i / 24 * Math.PI * 2; return { x: m.x + Math.cos(a) * 14, z: m.z + Math.sin(a) * 14 }; });
+    const spots = HG.holeTrees(wp, { density: 'DENSE', seed: seed, half: 300, ponds: [pond] }), on = function (c) { return toPoly(c.x, c.z, pond) < 5; }, was = HG.holeProps(spots, seed, mix), now = HG.holeProps(spots, seed, mix, [pond]);
+    near += was.filter(on).length; left += now.filter(on).length; if (was.length < 60 && JSON.stringify(was.filter(function (c) { return !on(c); })) !== JSON.stringify(now)) other++;
+  }
+  check('nothing lies on the bank of a pond, and the rest stays where it was', near > 3 && left === 0 && other === 0, [near, left, other]);
   global.ACTIVE_BIOME = 'GLOBAL'; global.ASSET_REGISTRY.toon_wind_pine = { style: 'toon', subcat: 'TREES', leans: true };
   const turns = HG.treeProps(Array.from({ length: 60 }, function (_, i) { return { x: i * 7, z: i * 3 }; }), 5, [{ type: 'toon_wind_pine', w: 1 }]).map(function (t) { return t.rot; });
   check('the pines bent by the wind all lean its way, give or take 20 degrees', Math.max.apply(null, turns) - Math.min.apply(null, turns) < 0.71 && Math.max.apply(null, turns) - Math.min.apply(null, turns) > 0.3);
