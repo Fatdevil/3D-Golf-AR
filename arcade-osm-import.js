@@ -423,6 +423,7 @@
         if (nameEl && (!nameEl.value || nameEl.value === 'Quick Draft')) nameEl.value = String(course.name).replace(/^Club de Golf\s+/i, '') + ' · hål ' + nums[0] + (nums.length > 1 ? '–' + nums[nums.length - 1] : '');
         // what lies round the plate on the map (arcade-landcover.js): the surroundings painted from it, its sides' colours and trees
         if (root.LandCover) summary.landCover = !!root.LandCover.set(plate.surround || null, true);
+        if (root.SurroundVeg && root.SurroundVeg.setGrow) root.SurroundVeg.setGrow(course.look && course.look.round || null);   // the forest outside, as close and as high as the nature's
         // and its buildings (arcade-map-buildings.js), in the way of the ball on the plate
         if (root.MapHorizon) summary.horizon = !!root.MapHorizon.set(plate.horizon || null);   // the hills, coast and sea beyond (arcade-horizon.js)
         if (root.MapBuildings) { const mb = root.MapBuildings.set(root.MapBuildings.fromCourse(course, plate)); summary.buildings = mb ? mb.count : 0; }

@@ -124,8 +124,9 @@
     function withKin(onCourse, count) {
         const total = onCourse.reduce(function (a, t) { return a + count[t]; }, 0);
         const kin = [];
-        onCourse.forEach(function (t) {
-            kinOf(t).forEach(function (k) {
+        const own = cfg.grow && cfg.grow.kinds.length ? cfg.grow.kinds : null;   // (a course drawn on the map: what its nature grows, and nothing else)
+        (own ? [null] : onCourse).forEach(function (t) {
+            (own || kinOf(t)).forEach(function (k) {
                 if (kin.length + onCourse.length < MAX_TYPES && onCourse.indexOf(k) < 0 && kin.indexOf(k) < 0 && reg(k) && !isPalm(k) && fitsBiome(k)) kin.push(k);
             });
         });
@@ -154,6 +155,7 @@
             if (onCourse.length) return withKin(onCourse, count);
             // the painted style: the painted forest mix. The realistic light: the library's trees, less those marked autoVeg: false (the
             // painted ones, a style of their own: there they are only used when picked, CUSTOM, or placed)
+            if (toonWorld() && cfg.grow && cfg.grow.kinds.length) { const g = cfg.grow.kinds.filter(reg).slice(0, MAX_TYPES); if (g.length) return g.map(function (t, i) { return { type: t, w: g.length - i }; }); }
             if (toonWorld()) { const f = toonForest(); if (f.length) return f; }
             return pick(types('TREES').filter(function (t) { return !isPalm(t) && fitsBiome(t) && reg(t).autoVeg !== false; }), MAX_TYPES);
         }
@@ -206,6 +208,7 @@
     function backRowType(pool) {
         let ew = 0, tw = 0; pool.forEach(function (p) { const r = reg(p.type); tw += p.w; if (r && r.evergreen && !r.keepColors && !isPalm(p.type)) ew += p.w; });   // (conifers: a palm, an oak with moss or a palo verde is evergreen and brings no spruce)
         if (moonBiome() && reg('moon_rim')) return 'moon_rim';   // the moon: a ring of crater rims
+        if (cfg.grow && cfg.grow.back && reg(cfg.grow.back) && toonWorld()) return cfg.grow.back;
         const list = toonWorld() ? (tw && ew / tw > 0.5 ? ['toon_spruce_c', 'toon_oak'] : desertBiome() ? ['toon_umbrella', 'toon_oak'] : ['toon_oak', 'toon_umbrella']) : ['hybrid_oak'];
         for (let k = 0; k < list.length; k++) if (reg(list[k]) && fitsBiome(list[k])) return list[k];
         return null;
@@ -486,6 +489,7 @@
         const THREE = root.THREE, mtx = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), scl = new THREE.Vector3();
         let drawn = 0;
         Object.keys(per).forEach(function (t) {
+            const size = t !== under && cfg.grow && cfg.grow.sizes[t]; if (size) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) { p[2] *= size; }); });
             const bent = reg(t) && reg(t).leans && reg(t).physics && reg(t).physics.trunk;   // bent by the wind: all its way, standing on the ground under the trunk
             if (bent) SIDES.forEach(function (side) { (per[t][side] || []).forEach(function (p) {
                 p[3] = 0.875 + (p[3] - 0.5) * 0.11;   // (a share of a turn: hole-generator.js WIND_ROT)
@@ -622,6 +626,11 @@
         if (Array.isArray(c.custom)) out.custom = c.custom.filter(function (t) { return typeof t === 'string'; }).slice(0, 8);
         if (isFinite(c.seed)) out.seed = c.seed | 0;
         if (VEG.indexOf(c.ob) >= 0) out.ob = c.ob;
+        // a course drawn on the map (tools/course-land/nature.js round): its kinds of tree, most of them first, how big they are of the size they come in, and the tree of the back row
+        if (c.grow && typeof c.grow === 'object') {
+            const sizes = {}; Object.keys(c.grow.sizes || {}).slice(0, 12).forEach(function (t) { const s = +c.grow.sizes[t]; if (/^[a-z0-9_]{1,40}$/.test(t) && s > 0) sizes[t] = Math.max(0.3, Math.min(3, s)); });
+            out.grow = { kinds: (Array.isArray(c.grow.kinds) ? c.grow.kinds : []).filter(function (t) { return typeof t === 'string' && /^[a-z0-9_]{1,40}$/.test(t); }).slice(0, 8), sizes: sizes, back: typeof c.grow.back === 'string' ? c.grow.back.slice(0, 40) : undefined };
+        }
         return out;
     }
     // the plate's setting from the holes (the first hole that has one), else the default (all sides AUTO)
@@ -706,6 +715,13 @@
         // the lying cards hidden only because the main camera is low (the minimap, from above, shows them: arcade.html withFullProps)
         lyingHidden: function () { return meshes.filter(function (m) { return m.userData.surroundVeg.top && m.userData.surroundVeg.camHidden; }); },
         obClear: function (x, z) { return obClear(x, z, ((root.G && root.G.TERRAIN_SIZE) || root.TERRAIN_SIZE || 600) / 2); },
+        // round a course drawn on the map, as its nature says (sanitize): { density, kinds, sizes, back }; null: as any other course. Put on the
+        // holes without an undo step and without a save: the one who builds the plate does both (arcade-osm-import.js)
+        setGrow: function (g) {
+            if (!g && !cfg.grow) return;
+            cfg = sanitize(Object.assign(clone(cfg), { density: g && g.density != null ? g.density : 1, grow: g || undefined }));
+            holes().forEach(function (h) { if (h) h.surroundVeg = clone(cfg); }); syncUI(); schedule();
+        },
         setDensity: function (v, done) { cfg.density = Math.max(0, Math.min(3, +v)); syncUI(); if (done !== false) { save(); schedule(); } },
         setDepth: function (v, done) { cfg.depth = Math.max(40, Math.min(700, +v)); syncUI(); if (done !== false) { save(); schedule(); } },
         toggleCustom: function (t) { const i = cfg.custom.indexOf(t); if (i >= 0) cfg.custom.splice(i, 1); else if (cfg.custom.length < 8) cfg.custom.push(t); save(); renderCustomList(); schedule(); },

@@ -391,6 +391,8 @@
             [keep.courses, keep.first].forEach(function (g) { Object.keys(g).forEach(function (s) { const c = g[s]; if (c.club) shift(c.club); c.ponds = []; c.holes.forEach(function (h) { h.pts = h.pts.map(function (v, i) { return Math.round((v + (i % 2 ? dy : dx)) * 10) / 10; }); }); }); });
             keep.at = at; delete keep.built;
         }
+        // built before its place got another nature: it goes on as it was built (mark() ends with the nature's name, or nothing for the north's)
+        if (keep.built && keep.built.sig && Nature.NAMES.indexOf(keep.nature) < 0) { const was = Nature.NAMES.find(function (n) { return keep.built.sig.slice(-n.length) === n; }) || 'norden'; if (was !== ofPlace) keep.nature = was; }
         drawLand(); fit(); open(STYLES.indexOf(keep.style) >= 0 ? keep.style : 'natur');
         STYLES.forEach(function (s) { if (s !== 'egen' && !keep.courses[s]) propose(s); }); words(); lookBuilt();
     }

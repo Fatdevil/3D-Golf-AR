@@ -3,7 +3,7 @@
 'use strict';
 const zlib = require('zlib');
 const core = require('../tools/osm-course/osm-course-core.js'), painted = require('../tools/osm-course/landcover.js'), dem = require('../tools/osm-course/dem.js'), horizon = require('../tools/osm-course/horizon.js'), Plates = require('../tools/course-land/plates.js'), Land = require('../tools/course-land/land-core.js');
-const mapData = require('./map-data'), natureOf = require('./course-plan').natureOf;
+const mapData = require('./map-data'), natureOf = require('./nature-of').ofRing;
 // SPARE: m fetched beyond what is needed on every side, so that a boundary moved a little does not have to be fetched again.
 // What the planner reads reaches NEAR m out, what is seen from the finished holes much further (tools/course-land/plates.js)
 const SPARE = 300, NEAR = 360, MAP = 1300, MID = 1500, FAR = horizon.FAR_M;
@@ -38,12 +38,12 @@ function create(o) {
     async function make(ring, kept, step) {
         const got = await open(ring, kept, step), all = got.all, land = got.land;
         const x1 = land.x0 + land.w * land.step, y1 = land.y0 + land.h * land.step, corners = [[land.x0, y1], [x1, y1], [x1, land.y0], [land.x0, land.y0]].map(function (c) { const q = land.proj.inv(c[0], c[1]); return [q.lat, q.lon]; });   // of the grid, clockwise from the north-west
-        const answer = { land: Land.pack(land), at: [land.proj.lat0, land.proj.lon0], corners: corners, size: land.size, heights: all.near.from, made: all.made, nature: natureOf(land.proj.lat0, land.proj.lon0) };
+        const answer = { land: Land.pack(land), at: [land.proj.lat0, land.proj.lon0], corners: corners, size: land.size, heights: all.near.from, made: all.made, nature: natureOf(ring) };
         return { land: zlib.gzipSync(JSON.stringify(answer)), kept: kept ? null : zlib.gzipSync(JSON.stringify(all)), box: all.box };
     }
     // the holes drawn on that land as plates for the builder (plan: world-server/course-plan.js). -> { course: gzip (osm-course/1), entry: its line in a list; kept, box: as above }
     async function plates(ring, kept, plan, step) {
-        const got = await open(ring, kept, step), all = got.all, c = Plates.build(plan, { name: plan.name, from: { land: got.land, map: all.map, near: all.near, mid: all.mid, far: all.far } }).course; c.id = plan.id; c.attribution += '; © ESA WorldCover (CC BY 4.0)';
+        const got = await open(ring, kept, step), all = got.all, c = Plates.build(plan, { name: plan.name, from: { land: got.land, map: all.map, near: all.near, mid: all.mid, far: all.far } }).course; c.id = plan.id; c.attribution += '; © ESA WorldCover (CC BY 4.0); RESOLVE Ecoregions 2017 (CC BY 4.0)';
         return { course: zlib.gzipSync(JSON.stringify(c)), entry: Plates.entry(plan.id, c), kept: kept ? null : zlib.gzipSync(JSON.stringify(all)), box: all.box };
     }
     return { make: make, plates: plates };

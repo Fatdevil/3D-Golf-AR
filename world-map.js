@@ -166,7 +166,8 @@
     const about = function () {
         const a = function (h, x) { return '<a href="' + h + '" target="_blank" rel="noopener">' + x + '</a>'; };
         return '<details id="about"><summary>' + T('wm_about') + '</summary>' + a('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors (ODbL)') + ', ' + a('https://protomaps.com', 'Protomaps') + ', ' + a('https://www.geonames.org', 'GeoNames') + ' (CC BY 4.0), ' +
-            a('https://esa-worldcover.org', '© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium') + ' (CC BY 4.0). ' +
+            a('https://esa-worldcover.org', '© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium') + ' (CC BY 4.0), ' +
+            a('https://ecoregions.appspot.com/', 'RESOLVE Ecoregions 2017') + ' (CC BY 4.0). ' +
             a('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles') + '. ' + a('https://dataspace.copernicus.eu', 'Produced using Copernicus WorldDEM-30 © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved') + '.</details>';
     };
     function mineHtml() {
