@@ -1818,6 +1818,9 @@ def leaf_spray(path, seed, levels, variant, n, Lr, spread, shape='oval', extra=N
                     uu = (u - 0.08) / 0.92
                     lobe = 0.72 + 0.28 * abs(math.cos(uu * math.pi * 2.5))
                     return L * (k + 0.04) * math.sin(math.pi * min(1.0, uu * 1.02)) ** 0.6 * (0.8 + 0.3 * uu) * lobe
+            elif shape == 'narrow':                      # an olive leaf: a narrow lance, blunt at both ends
+                def width(u, L=L):
+                    return L * 0.02 if u < 0.06 else L * 0.15 * math.sin(math.pi * min(1.0, (u - 0.06) / 0.94 * 1.02)) ** 0.6
             elif shape == 'needle':                      # a pine needle: long and thin, pointed at both ends
                 def width(u, L=L):
                     return L * 0.045 * math.sin(math.pi * min(1.0, u * 1.02)) ** 0.6
@@ -3235,6 +3238,8 @@ def render_views(prefix, H=11.0):
              'thumb': ((15 * k_, -15 * k_, 7 * k_), (0, 0, 5 * k_))}
     out = {}
     for k, (loc, tgt) in views.items():
+        if os.environ.get('TREE_VIEWS') and k not in os.environ['TREE_VIEWS'].split(','):   # (TREE_VIEWS=thumb: the catalogue's picture only)
+            continue
         cd = bpy.data.cameras.new('C' + k)
         cd.lens = 28 if k == 'ball' else 35
         co = bpy.data.objects.new('C' + k, cd)
@@ -3256,9 +3261,14 @@ def render_views(prefix, H=11.0):
     return out
 
 
+EXTRA = {}     # species of another script (build_wild_plants.py): name -> a function that builds it and returns trunk, crown, triangles, cards, H
+
+
 def main():
     from PIL import Image
-    if SPECIES == 'oak':
+    if SPECIES in EXTRA:
+        trunk, crown, tri, cards, H = EXTRA[SPECIES]()
+    elif SPECIES == 'oak':
         leaf = make_leaf_atlas()
         bark = make_bark()
         trunk, crown, tri, cards = build_tree(leaf, bark)
