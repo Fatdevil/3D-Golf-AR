@@ -111,7 +111,8 @@ console.log('\n6. Stilen');
     hybrid_oak: { subcat: 'TREES', name: 'Ek' }, hybrid_palm: { subcat: 'TREES', name: 'Palm' },
     toon_lush: T('TREES', 'Frodigt'), toon_lush_b: T('TREES', 'Frodigt B'), toon_leaf_dense: T('TREES', 'Tätt'), toon_spruce: T('TREES', 'Gran'),
     toon_spruce_b: T('TREES', 'Gran B'), toon_spruce_c: T('TREES', 'Gran C'), toon_birch: T('TREES', 'Björk'), toon_palm: T('TREES', 'Palm (målad)'),
-    toon_bush: T('PLANTS', 'Buske (målad)'), toon_bush_flower: T('PLANTS', 'Blommande buske (målad)'), toon_cactus: T('PLANTS', 'Kaktus (målad)')
+    toon_bush: T('PLANTS', 'Buske (målad)'), toon_bush_flower: T('PLANTS', 'Blommande buske (målad)'), toon_cactus: T('PLANTS', 'Kaktus (målad)'),
+    toon_agave: T('PLANTS', 'Agave (målad)'), toon_ocotillo: T('PLANTS', 'Ocotillo (målad)'), toon_palo_verde: T('TREES', 'Palo verde i blom (målad)')
   };
   const uni = { value: 1 };
   const win = { ASSET_REGISTRY: reg, surroundConfig: {}, courseHoles: [], placedTrees: [], toonWorldUniform: uni };
@@ -124,6 +125,7 @@ console.log('\n6. Stilen');
   check('målad stil: den målade palmen', types('PALMS') === 'toon_palm', types('PALMS'));
   const d = V.poolFor('DESERT');
   check('målad öken: kaktusen först, ingen blommande buske, lite målad palm', d[0].type === 'toon_cactus' && !d.some(function (p) { return p.type === 'toon_bush_flower'; }) && d.some(function (p) { return p.type === 'toon_palm' && p.w < 1; }), JSON.stringify(d));
+  check('... med agave, ocotillo och palo verde', types('DESERT') === 'toon_cactus,toon_palo_verde,toon_ocotillo,toon_agave,toon_palm', types('DESERT'));
   uni.value = 0;
   check('realistisk stil: bibliotekets andra träd och palmer', types('FOREST') === 'hybrid_oak' && types('PALMS') === 'hybrid_palm', types('FOREST') + ' / ' + types('PALMS'));
   check('realistisk öken: målade växter när inga andra finns', V.poolFor('DESERT')[0].type === 'toon_cactus');
