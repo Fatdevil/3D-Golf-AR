@@ -5,6 +5,7 @@
 //   thick      how close they stand, of the northern forest's
 //   open       on open ground beside the play: what stands there, and how much of it (a share of the cells 6.5 m across)
 //   shore      by the water, within 14 m
+//   floor      on the woods' floor, where it is seen from the play: what lies or grows by a tree there, and by how many of the trees
 //   wild       the kind of ground there is off the play, where the woods have been cleared
 //   look       the game's own settings: biome (arcade-biomes.js), grass (grass-character.js), and the rough away from the play: links, as
 //              arcade-osm-import.js paintLinksFescue takes it (fescue, or the desert's sand)
@@ -14,11 +15,12 @@
     const NATURES = {
         norden: {
             trees: [['toon_pine', 1], ['toon_tall_pine', 0.6], ['toon_spruce_b', 1], ['toon_birch', 0.6]], thick: 1, open: null, shore: null, wild: 'GRASS',
+            floor: { share: 0.055, kinds: [['toon_fern', 1], ['toon_stump', 0.25], ['toon_log', 0.2]] },
             look: null, house: { wall: '#9a3b2e', roof: '#4a4642' }
         },
         medelhavet: {
-            trees: [['toon_umbrella', 1], ['toon_oak', 0.9], ['toon_cypress', 0.35], ['toon_pine', 0.5]], thick: 0.75,
-            open: { share: 0.035, kinds: [['toon_bush_low', 1], ['toon_bush', 0.7], ['toon_oak', 0.25], ['toon_umbrella', 0.2], ['toon_cypress', 0.12]] }, shore: null, wild: 'GRASS',
+            trees: [['toon_umbrella', 1], ['toon_oak', 0.8], ['toon_olive', 0.8], ['toon_cypress', 0.35]], thick: 0.75,
+            open: { share: 0.035, kinds: [['toon_bush_low', 1], ['toon_bush', 0.7], ['toon_olive', 0.5], ['toon_oak', 0.12], ['toon_umbrella', 0.2], ['toon_cypress', 0.12]] }, shore: null, wild: 'GRASS',
             look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#f0e6d2', roof: '#b7593a' }
         },
         oken: {
