@@ -62,7 +62,10 @@ const SPECIES = [
   ['toon_hawthorn', 'toon-hawthorn', 'toonhawthorn', 700],    // and hawthorn in bloom,
   ['toon_royal_palm', 'toon-royal-palm', 'toonroyalpalm', 1000], ['toon_fan_palm', 'toon-fan-palm', 'toonfanpalm', 900],   // the tropics' palms,
   ['toon_banana', 'toon-banana', 'toonbanana', 1500], ['toon_moss_oak', 'toon-moss-oak', 'toonmossoak', 1000],            // banana and oak with moss,
-  ['toon_palo_verde', 'toon-palo-verde', 'toonpaloverde', 800]   // the desert's palo verde
+  ['toon_palo_verde', 'toon-palo-verde', 'toonpaloverde', 800],   // the desert's palo verde
+  ['toon_eucalyptus', 'toon-eucalyptus', 'tooneucalyptus', 1500], ['toon_acacia', 'toon-acacia', 'toonacacia', 1200],   // trees of six natures (tools/trees/build_world_trees.py): Australia's gum, the savanna's acacia,
+  ['toon_tree_fern', 'toon-tree-fern', 'toontreefern', 1000],                                                           // New Zealand's tree fern,
+  ['toon_aspen', 'toon-aspen', 'toonaspen', 1000], ['toon_cedar', 'toon-cedar', 'tooncedar', 1200], ['toon_larch', 'toon-larch', 'toonlarch', 1200]   // the Rockies' aspen, Japan's cedar, the larch
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -159,15 +162,15 @@ const entry = function (key) { const q = new RegExp('window\\.ASSET_REGISTRY\\.'
     check('its bars follow the wood', d.physics.segs.every(function (g, i) { return [g.a, g.b].every(function (q) { return Math.abs(q[0]) < hx && Math.abs(q[2]) < hz && q[1] >= 0 && q[1] < nat; }) && (!i || d.physics.segs[i - 1].b.join() === g.a.join()); }));
   }
 });
-// the bushes and solid plants of other lands (tools/trees/build_land_plants.py): soft from the ground up, met by the ball where they are seen
+// the bushes and solid plants of other lands (tools/trees/build_land_plants.py, build_world_trees.py): soft from the ground up, met by the ball where they are seen
 console.log('plants of other lands:');
-['toon_hibiscus', 'toon_oleander', 'toon_bougainvillea', 'toon_agave', 'toon_ocotillo', 'toon_lavender', 'toon_yucca'].forEach(function (key) {
-  const name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
+['toon_hibiscus', 'toon_oleander', 'toon_bougainvillea', 'toon_agave', 'toon_ocotillo', 'toon_lavender', 'toon_yucca', 'toon_cabbage_tree', 'toon_dwarf_birch'].forEach(function (key) {
+  const trunk = key === 'toon_yucca' || key === 'toon_cabbage_tree', name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
   if (!d || !fs.existsSync(file)) { check(key + ' is registered and its file exists', false); return; }
-  const buf = fs.readFileSync(file), m = glbMesh(buf), t = d.physics.trunk, fit = HF.fit(m, { targetHeight: d.targetHeight, bbox: m.bbox, wood: key === 'toon_yucca' });
+  const buf = fs.readFileSync(file), m = glbMesh(buf), t = d.physics.trunk, fit = HF.fit(m, { targetHeight: d.targetHeight, bbox: m.bbox, wood: trunk });
   check(key + ': light, on the ground, keeps its colours, in the catalogue only', m.indices.length / 3 < 3500 && buf.length < 250000 && Math.abs(m.bbox.min[1]) < 0.03 && d.keepColors === true && d.style === 'toon' && d.autoVeg === false && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')), m.indices.length / 3 + ' / ' + buf.length + ' / ' + m.bbox.min[1]);
   if (key === 'toon_lavender') { check('... the ball goes through it, and no grass grows up through it', !d.physics.type && d.clearDiscs.length === 1); return; }
-  check('... its hitbox is its file\'s' + (key === 'toon_yucca' ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (key === 'toon_yucca' ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
+  check('... its hitbox is its file\'s' + (trunk ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (trunk ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
 });
 // the ball and the dead wood, with the game's own collision (prop-collision.js), each model as it stands and turned
 const game = { ASSET_REGISTRY: {} };
