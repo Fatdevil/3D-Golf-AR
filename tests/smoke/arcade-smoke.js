@@ -376,11 +376,12 @@ function serve() {
         setWind(time, on); im.setMatrixAt(0, new THREE.Matrix4().makeRotationY(turn || 0)); im.instanceMatrix.needsUpdate = true;
         return shotX(scn, band);
       };
-      const swayOn = Math.abs(crownX(0.0, true, 0, 'top') - crownX(1.3, true, 0, 'top')), swayOff = Math.abs(crownX(0.0, false) - crownX(1.3, false));
-      const swayFoot = Math.abs(crownX(0.0, true, 0, 'foot') - crownX(1.3, true, 0, 'foot'));
+      // (at 0.7 and 3.9 s the tree at the middle stands far to either side)
+      const swayOn = Math.abs(crownX(0.7, true, 0, 'top') - crownX(3.9, true, 0, 'top')), swayOff = Math.abs(crownX(0.7, false) - crownX(3.9, false));
+      const swayFoot = Math.abs(crownX(0.7, true, 0, 'foot') - crownX(3.9, true, 0, 'foot'));
       // the wind blows in the world: a card and a 3D model turned 180 degrees sway the same way as unturned ones (the models' sway was
       // in their own frame, so a turned tree swayed against the wind and jumped when it became a card)
-      const cardTurned = crownX(1.3, true, Math.PI) - crownX(0.0, true, Math.PI), cardStraight = crownX(1.3, true, 0) - crownX(0.0, true, 0);
+      const cardTurned = crownX(3.9, true, Math.PI) - crownX(0.7, true, Math.PI), cardStraight = crownX(3.9, true, 0) - crownX(0.7, true, 0);
       window.customModels.zz_sway = ball(0); window.ASSET_REGISTRY.zz_sway = { subcat: 'TREES' };
       const n0 = window.placedTrees.length, tree = { type: 'zz_sway', x: 0, z: 0, y: 0, scale: 1, rot: 0 };
       window.placedTrees.push(tree);
@@ -389,7 +390,7 @@ function serve() {
         const pool = window.instancePools.zz_sway, mesh = pool.chunks.values().next().value.meshes[0];
         window.WindSway.repatch(); window.WindSway.update(0); mesh.material.needsUpdate = true;
         const own = new THREE.Scene(); own.add(new THREE.AmbientLight(0xffffff, 1)); const parent = mesh.parent; own.add(mesh);
-        setWind(0.0, true); const a0 = shotX(own, band); setWind(1.3, true); const a1 = shotX(own, band);
+        setWind(0.7, true); const a0 = shotX(own, band); setWind(3.9, true); const a1 = shotX(own, band);
         parent.add(mesh);
         return a1 - a0;
       };

@@ -20,7 +20,8 @@ check('a tall tree\'s top sways 3 m at full wind, a small one a fifth of its hei
 [[20, 'a cedar'], [16, 'a gum'], [7.5, 'an acacia'], [5.5, 'a tree fern']].forEach(function (q) {
   check(q[1] + ' (' + q[0] + ' m): its trunk 2 m up stays within 10 cm of where the ball meets it at 20 mph', sway(q[0], 2, 20) < 0.1, sway(q[0], 2, 20).toFixed(2));
 });
-check('the models and the far-away cards share the bend', /heightFactor = swayBend\(/.test(src) && /bendGLSL: BEND_GLSL/.test(src) && /window\.WindSway\.bendGLSL/.test(html) && /wHf = swayBend\(/.test(html) && !/smoothstep\(0\.0, 0\.8/.test(src + html));
+check('the models bend, and the far-away cards sway as far at the top', /heightFactor = swayBend\(/.test(src) && /bendGLSL: BEND_GLSL/.test(src) && /window\.WindSway\.bendGLSL/.test(html) && /wOsc \* swayMax\(wTall/.test(html) && !/smoothstep\(0\.0, 0\.8/.test(src + html));
+check('a card leans on a straight line from the tree\'s foot through its top (only its corners are moved, and it is taller than the tree)', /wHf = \(' \+ hY \+ ' - uCardSpan\.x\) \/ wTall;/.test(html));
 check('the cards are given the model\'s foot and top', (html.match(/cardWindUniforms\(shader, box\.min\.y, box\.max\.y\);/g) || []).length === 2);
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
 process.exit(failed ? 1 : 0);

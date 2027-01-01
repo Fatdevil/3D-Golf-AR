@@ -10129,15 +10129,17 @@
         const wu = (window.WindSway && window.WindSway.uniforms) || _cardWindStill;
         ['uWindTime', 'uWindStrength', 'uWindDirX', 'uWindDirZ', 'uSwayEnabled'].forEach(function (k) { shader.uniforms[k] = wu[k] || _cardWindStill[k]; });
     }
-    // the sway (world xz) of a point at model height hY on the tree standing at root (world), drawn at scale sY
+    // the sway (world xz) of a point at model height hY on the tree standing at root (world), drawn at scale sY. A card has corners only, and
+    // its picture is taller than the tree (a wide crown's much taller), so it leans as a straight line from the tree's foot through its
+    // top, run on past it to the card's corners: still at the foot, the model's sway at the top, for no more triangles.
     function cardWindGLSL(root, hY, sY) {
         return [
             'vec2 cardSway = vec2(0.0);',
             'if (uSwayEnabled > 0.5 && uWindStrength > 0.001) {',
             '  float wTall = max(uCardSpan.y - uCardSpan.x, 0.001);',
-            '  float wHf = swayBend((' + hY + ' - uCardSpan.x) / wTall);',
+            '  float wHf = (' + hY + ' - uCardSpan.x) / wTall;',
             '  float wHash = fract(sin(' + root + '.x * 12.9898 + ' + root + '.z * 78.233) * 43758.5453);',
-            '  float wOsc = (sin(uWindTime * 1.2 + wHash * 6.28) * 0.7 + sin(uWindTime * 3.1 + wHash * 12.56) * 0.3 + sin(uWindTime * 7.0 + wHf * 2.0 + wHash * 20.0) * 0.1) * wHf * uWindStrength;',
+            '  float wOsc = (sin(uWindTime * 1.2 + wHash * 6.28) * 0.7 + sin(uWindTime * 3.1 + wHash * 12.56) * 0.3 + sin(uWindTime * 7.0 + 2.0 + wHash * 20.0) * 0.1) * wHf * uWindStrength;',
             '  cardSway = vec2(uWindDirX, uWindDirZ) * wOsc * swayMax(wTall * ' + sY + ', ' + ((window.WindSway && window.WindSway.maxSway) || 3).toFixed(1) + ');',
             '}'
         ].join('\n');
