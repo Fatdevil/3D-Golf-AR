@@ -5,7 +5,7 @@
 // PLAN_SHOTS=<folder>: keep pictures. Needs a Chromium: CHROMIUM_PATH, or the one Playwright has.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), express = require('express'), { chromium } = require('playwright-core'), ROOT = path.join(__dirname, '..', '..');
 const P = require('../../tools/course-land/plan.js').load('norrmjole'), Land = require('../../tools/course-land/land-core.js'), Plan = require('../../world-server/course-plan.js');
-const ANSWER = zlib.gzipSync(JSON.stringify({ land: Land.pack(P.land), at: [P.land.proj.lat0, P.land.proj.lon0], corners: [], size: P.land.size, heights: { name: 'x', metres: 25, ground: false }, made: '2026-12-31' }));
+const ANSWER = zlib.gzipSync(JSON.stringify({ land: Land.pack(P.land), at: [P.land.proj.lat0, P.land.proj.lon0], corners: [], size: P.land.size, nature: 'norden', heights: { name: 'x', metres: 25, ground: false }, made: '2026-12-31' }));
 const MINE = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'lands', 'norrmjole.min.json'), 'utf8')).holes, AREA = { id: 'a1', name: 'Norrmjöle', ring: P.def.ring };
 let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pass  ' : '  FAIL  ') + name + (ok ? '' : '  ' + JSON.stringify(detail))); if (!ok) bad++; };
 
@@ -60,11 +60,16 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
         // the same page again: everything is there
         await page.reload(); await page.waitForFunction(function () { return coursePlanState.cur; }); s = await S(); say('kept on the device', s.holes.length === 18 && s.holes[0].pts.join() === mine[0] && await page.getAttribute('#s-egen', 'aria-pressed') === 'true');
 
+        // what grows there: the place's own, or another
+        say('the landscape is that of the place', /efter platsen/.test(await page.innerText('#nature')) && await page.getAttribute('#n-norden', 'aria-pressed') === 'true'); await page.click('#n-medelhavet');
+        say('and can be another', await page.innerText('#nature') === 'Miljö' && await page.getAttribute('#n-medelhavet', 'aria-pressed') === 'true' && !(await S()).over); await shot('nature');
+
         // all 18 in 3D
         await page.click('#build'); say('asks before it builds', /Bygga alla 18/.test(await page.innerText('#info')) && !builds); await shot('ask'); await page.click('#ask-no'); say('and can be answered no', await page.isVisible('#build')); await page.click('#build');
         away = true; await page.click('#ask-yes'); await page.waitForFunction(function () { return /gick inte att förbereda/.test(document.getElementById('does').innerText); }); say('says so when the server does not answer', true); away = false;
         await Promise.all([page.waitForURL(/arcade\.html/), page.click('#ask-yes')]); const u = new URL(page.url()).searchParams, b = JSON.parse(await page.evaluate(function () { return sessionStorage.getItem('osm_batch'); }));
         say('the drawing is sent, 18 places are made, and the first plate is opened', got.body.plan.holes.length === 18 && got.body.name === 'Norrmjöle' && got.collection.type === '18' && got.collection.plate_holes === 1 && u.get('osm') === got.body.id && u.get('osm_plate') === '1' && u.get('slot') === '0' && u.get('collection') === 'COL1' && u.get('osm_batch') === '1', page.url());
+        say('with the landscape that was chosen', got.body.plan.nature === 'medelhavet', got.body.plan.nature);
         say('the run knows where to come back to', b.osm === got.body.id && b.total === 18 && b.back === 'course_plan.html?area=a1', b);
         // stopped after seven
         for (let i = 0; i < 7; i++) plates.push('CODE' + i); await page.goto(url + '?area=a1'); await page.waitForFunction(function () { return /7 av 18/.test(document.getElementById('info').innerText); }); await page.click('#build'); await Promise.all([page.waitForURL(/arcade\.html/), page.click('#ask-yes')]);
@@ -72,7 +77,7 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
         for (let i = 7; i < 18; i++) plates.push('CODE' + i); await page.evaluate(function () { const o = JSON.parse(sessionStorage.getItem('osm_batch')); o.warnings = ['hål 3: bunker']; o.done = true; sessionStorage.setItem('osm_batch', JSON.stringify(o)); });
         await page.goto(url + '?area=a1&batch_done=' + got.body.id); await page.waitForSelector('#play'); s = await S(); say('finished: played from here, and told what could not be built', /course=CODE0&collection=COL1/.test(await page.getAttribute('#play', 'href')) && /hål 3: bunker/.test(s.info), s.info); await shot('built');
         await page.click('#h6'); say('every hole opens in the builder', /autorun=edit_build&edit=CODE6&collection=COL1&slot=6/.test(await page.getAttribute('#open', 'href')));
-        await page.click('#h6'); await page.click('#h1'); q = (await S()).holes[1]; await drag([q.pts[2], q.pts[3]], [q.pts[2] + 40, q.pts[3] - 30]); await page.click('#h1'); say('changed afterwards: said, and a new build offered', /ändrat hålen/.test(await page.innerText('#info')) && /ändrade/.test(await page.innerText('#build')));
+        await page.click('#h6'); await page.click('#h1'); q = (await S()).holes[1]; await drag([q.pts[2], q.pts[3]], [q.pts[2] + 40, q.pts[3] - 30]); await page.click('#h1'); say('changed afterwards: said, and a new build offered', /ändrat banan/.test(await page.innerText('#info')) && /ändrade/.test(await page.innerText('#build')));
         await page.evaluate(function () { localStorage.setItem('golf_os_lang', 'en'); }); await page.reload(); await page.waitForSelector('#build'); say('in English too', /holes/.test(await page.innerText('#fresh')) && !/cp_/.test(await page.innerText('body')), await page.innerText('body')); say('no errors on the page', !errors.length, errors);
         await ctx.close(); srv.close();
     }

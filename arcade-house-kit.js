@@ -15,7 +15,7 @@
  *    screen near and far, fading out far away;
  *  - the game's painted light (TOON_LIGHT_GLSL): flat steps, a cool shade, the time of day's tints.
  * The colours are the place's: grey and ochre sandstone, white harling and blue-grey slate in the north; whitewash and terracotta in
- * the south (a desert biome). Colours from the map win.
+ * the south (a desert biome, or a course on the map that says so). Colours from the map win.
  */
 (function (root) {
     'use strict';
@@ -57,7 +57,7 @@
     function hash(x, y) { let h = Math.imul((x * 10) | 0, 374761393) ^ Math.imul((y * 10) | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
     function rng(seed) { let s = (seed * 4294967296) >>> 0 || 1; return function () { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
     function pick(a, r) { return a[Math.floor(r * a.length) % a.length]; }
-    function region() { return /DESERT|SAVANNA|MEDITERR|CANYON/.test(String(root.ACTIVE_BIOME || '')) ? 'south' : 'north'; }
+    function region() { return root._mapBuildings && root._mapBuildings.south || /DESERT|SAVANNA|MEDITERR|CANYON/.test(String(root.ACTIVE_BIOME || '')) ? 'south' : 'north'; }
 
     // ---------- the sink: triangles with a colour, a wall's place (wallUv), the wall's style and the edges to line ----------
     const NO_UV = [0, -1, 0, 0], NO_STYLE = [0, 0, 0, 0];

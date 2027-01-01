@@ -24,7 +24,7 @@ function mount(app, o) {
     const often = function (res, r) { res.set('Retry-After', String(r.retryAfter)); res.status(429).json({ error: 'Too many requests, try again in ' + r.retryAfter + ' s' }); };
 
     // the planner's own files the page reads the land with
-    app.get(/^\/lib\/(land-core|route-core|draw)\.js$/, function (req, res) { res.sendFile(path.join(__dirname, '..', 'tools', 'course-land', path.basename(req.path)), { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } }); });
+    app.get(/^\/lib\/(land-core|route-core|draw|nature)\.js$/, function (req, res) { res.sendFile(path.join(__dirname, '..', 'tools', 'course-land', path.basename(req.path)), { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } }); });
     // the map library, from its package (no other site is asked for it)
     app.get(/^\/lib\/maplibre-gl\.(js|css)$/, function (req, res) { res.sendFile(path.join(__dirname, '..', 'node_modules', 'maplibre-gl', 'dist', path.basename(req.path)), { maxAge: '365d', immutable: true }); });
 

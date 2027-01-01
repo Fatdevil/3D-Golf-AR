@@ -156,6 +156,7 @@
     // (3-6 m, a soft noisy edge) from every fairway, green, tee, bunker and water, is painted the links fescue (linksColor: its own
     // surface, lie and look, arcade-surface.js FESCUE); and the map's heath, scrub and grassland on the plate (LandCover dune) is
     // fescue up to 1.5 m from the play. Only the rough is painted over: the semi-rough, the paths and the rest keep theirs.
+    // sand: the desert's open sand in its place (wasteColor, played as waste), close together all over
     function paintLinksFescue(plate, links) {
         const cfg = root.CURRENT_BIOME_CONFIG || {};
         if (!root.pCtx || !links || !links.fescue) return 0;
@@ -163,7 +164,7 @@
         const band = Math.max(1, Math.min(15, +links.band || 4));
         const patch = Math.max(0.1, Math.min(1, links.share != null ? +links.share : 0.6));   // how much of the rough is fescue
         const hex = function (h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(h || fb) || /^#?([0-9a-f]{6})$/i.exec(fb); const v = parseInt(m[1], 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; };
-        const links3 = hex(cfg.linksColor, '#a8984e');
+        const sand = !!links.sand, links3 = sand ? hex(cfg.wasteColor, '#c2853a') : hex(cfg.linksColor, '#a8984e');
         // the play's mask: its shapes, and a ring round each as wide as the band (stroked twice: the inner band and the outer)
         const sc = sceneryOf(plate), rings = [];
         const ringOf = function (v) { return Array.isArray(v) ? v : (v && v.ring) || null; };
@@ -186,7 +187,7 @@
         // four masks, dithered by a fine clump noise below), never a straight line between green and gold
         const W0 = band * 0.7, RAMP = 5;
         const ramp = [mask(W0), mask(W0 + RAMP / 3), mask(W0 + RAMP * 2 / 3), mask(W0 + RAMP)], close = mask(1.5);
-        const img = root.pCtx.getImageData(0, 0, W, W), d = img.data, codes = new Uint8Array(W * W), fescue = root.SurfaceMap.encode('FESCUE');
+        const img = root.pCtx.getImageData(0, 0, W, W), d = img.data, codes = new Uint8Array(W * W), fescue = root.SurfaceMap.encode(sand ? 'WASTE' : 'FESCUE');
         const was = root.SurfaceMap.ensure(), ROUGH = root.SurfaceMap.CODE.ROUGH, DEEP = root.SurfaceMap.CODE['DEEP ROUGH'];
         const LC = root.LandCover;
         const hash = function (x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -210,12 +211,14 @@
                 // the course only (not the town's gardens and streets on the plate)
                 const nm = LC && LC.at ? LC.at(x, z) : null;
                 if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'forest' || nm === 'farm') continue;
+                // the desert is sand all over but for the ragged edge towards the play (and no noise to work out for most of the plate)
+                if (sand && patch === 1 && !ramp[3][mi]) { d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2]; codes[i >> 2] = fescue; n++; continue; }
                 // the map's heath and scrub: looked up a few metres off (a slow warp), so the edge of its 5 m cells wanders
                 // instead of running in steps
                 const wx = x + (noise(x, z, 7) - 0.5) * 8, wz = z + (noise(x + 91.3, z - 37.7, 7) - 0.5) * 8;
                 const dune = nm === 'dune' || (LC && LC.at ? LC.at(wx, wz) === 'dune' : false);
                 // elsewhere in drifts (a coarse 25 m noise), which thin out at their edges rather than stop
-                const drift = dune ? 1 : clamp01((noise(x, z, 25) - (1 - patch)) / 0.14);
+                const drift = dune || (sand && patch === 1) ? 1 : clamp01((noise(x, z, 25) - (1 - patch)) / 0.14);
                 if (drift <= 0) continue;
                 const near = ramp[1][mi] ? 0.25 : ramp[2][mi] ? 0.55 : ramp[3][mi] ? 0.8 : 1;
                 // clumps (about 1–2 m): a pixel is fescue when its clump is above the thinning threshold
@@ -363,6 +366,13 @@
         return (course.plates || []).find(function (p) { return p.plate === plateNo; }) || null;
     }
 
+    // what a course drawn on the map says of its looks (tools/course-land/nature.js): its world, how its grass is kept. Before anything is painted
+    function wear(look) {
+        if (!look) return;
+        if (look.biome && root.CLOUD_BIOMES && root.CLOUD_BIOMES[look.biome] && root.ACTIVE_BIOME !== look.biome && root.changeBiome) root.changeBiome(look.biome);
+        if (look.grass && root.GrassCharacter) { root.GrassCharacter.set(root.GrassCharacter.clean({ kind: look.grass })); if (root.syncGrassCharacterUI) root.syncGrassCharacterUI(); }
+    }
+
     // Builds plate `plateNo` of a converted course (osm-course/1) on the open plate. Returns a summary.
     function buildPlate(course, plateNo) {
         if (!course || course.format !== 'osm-course/1') throw new Error('not an osm-course/1 file');
@@ -384,6 +394,7 @@
         // planted: on a course planned on a map it says so, and each tree is drawn the same on every plate (arcade.html propVarHash)
         if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, cover: (/© ESA WorldCover[^;]*/.exec(course.attribution || '') || [])[0], planned: !!course.planned });
         try {
+            wear(course.look);
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
             summary.relief = plate.relief ? { min: plate.relief.min, max: plate.relief.max } : null;
