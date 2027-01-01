@@ -316,16 +316,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
         });
         return { ui: treesUi, counts: [0, 1, 2].map(function (i) { return of(i).length; }), match: match, low: window.placedTrees.filter(function (t) { return t.bp != null && low.test(t.type); }).length, atFoot: atFoot };
       })(),
-      // the sign, the bench, the ball washer and the bin at each tee, the bunkers' rakes (hole-furniture.js); what each sign says, and where they stand
-      things: [0, 1, 2].map(function (i) {
-        const h = courseHoles[i], c = {}, wp = window.HoleGenerator.builtPlan(i), a = wp.tee, b = wp.centerline[1], L = Math.hypot(b.x - a.x, b.z - a.z);
-        let near = Infinity, far = 0;
-        window.placedTrees.forEach(function (t) {
-          if (t.bp !== i || !window.HoleFurniture.is(t.type)) return; c[t.type] = (c[t.type] || 0) + 1; if (t.type === 'toon_rake') return;
-          near = Math.min(near, Math.abs((t.x - a.x) * (b.z - a.z) - (t.z - a.z) * (b.x - a.x)) / L); far = Math.max(far, Math.hypot(t.x - a.x, t.z - a.z));
-        });
-        return { n: c, bunkers: (h.bunkers || []).length, near: near, far: far, want: [i + 1, 'Par ' + h.par].join('|') };
-      }),
+      things: window.placedTrees.filter(function (t) { return window.HoleFurniture.is(t.type); }).length,
       holes: [0, 1, 2].map(function (i) {
         const h = courseHoles[i];
         // the green's mean slope (a plane fitted inside 6 m of its centre) and how much of it rises away from the tee, in %
@@ -343,15 +334,37 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
       })
     };
   });
-  // (the sign's model loads after the build: what it says once it is there)
-  const says = await page.evaluate(async function () {
-    for (let w = 0; w < 300 && (!window.customModels.toon_tee_sign || window.customModels.toon_tee_sign === 'LOADING'); w++) await new Promise(function (r) { setTimeout(r, 100); });
+  // the things at the tee and the bunkers (hole-furniture.js): none by themselves; "Möblera hålet" in the catalogue puts them out on the hole being built
+  check('a built hole has no sign, bench or rake of its own accord', built.things === 0, String(built.things));
+  const furn = await page.evaluate(async function () {
+    const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, was = window.currentHoleIndex, all = window.placedTrees.length, b = document.getElementById('props-furnish');
+    window.setTool('PROPS'); window.setPropsCategory('TREES'); const amongTrees = b.style.display !== 'none';
+    window.openBuildingModels(); const shown = b.offsetParent !== null, again = [], holes = [];
+    for (let i = 0; i < 3; i++) {
+      window.changeHoleTo(i); b.click(); const n = window.placedTrees.length; b.click(); again.push(window.placedTrees.length - n);
+    }
+    for (let w = 0; w < 300 && (!window.customModels.toon_tee_sign || window.customModels.toon_tee_sign === 'LOADING'); w++) await wait(100);
     window.HoleFurniture.update(courseHoles);
-    return [0, 1, 2].map(function (i) { const t = window.placedTrees.find(function (q) { return q.bp === i && q.type === 'toon_tee_sign'; }), m = t && window.HoleFurniture.signs.get(t); return m ? m.userData.key : null; });
+    for (let i = 0; i < 3; i++) {
+      const h = courseHoles[i], c = {}, wp = window.HoleGenerator.builtPlan(i), a = wp.tee, q = wp.centerline[1], L = Math.hypot(q.x - a.x, q.z - a.z);
+      let near = Infinity, far = 0, says = null;
+      window.placedTrees.forEach(function (t) {
+        if (t.bp !== i || !window.HoleFurniture.is(t.type)) return; c[t.type] = (c[t.type] || 0) + 1; if (t.type === 'toon_rake') return;
+        near = Math.min(near, Math.abs((t.x - a.x) * (q.z - a.z) - (t.z - a.z) * (q.x - a.x)) / L); far = Math.max(far, Math.hypot(t.x - a.x, t.z - a.z));
+        if (t.type === 'toon_tee_sign') { const m = window.HoleFurniture.signs.get(t); says = m ? m.userData.key : null; }
+      });
+      holes.push({ n: c, bunkers: (h.bunkers || []).length, near: near, far: far, says: says, want: [i + 1, 'Par ' + h.par].join('|') });
+    }
+    for (let i = 0; i < 3; i++) { window.performUndo(); await wait(1500); }
+    const left = window.placedTrees.filter(function (t) { return window.HoleFurniture.is(t.type); }).length, back = window.placedTrees.length === all;
+    window.changeHoleTo(was); window.setTool('INSPECT');
+    return { amongTrees: amongTrees, shown: shown, again: again, holes: holes, left: left, back: back };
   });
-  check('each hole got its sign, bench, ball washer and bin beside the tee, out of the line of play, and a rake at each bunker', built.things.every(function (t) {
-    return t.n.toon_tee_sign === 1 && t.n.toon_bench === 1 && t.n.toon_ball_washer === 1 && t.n.toon_bin === 1 && (t.n.toon_rake || 0) >= Math.min(8, t.bunkers) - 1 && (t.n.toon_rake || 0) <= Math.min(8, t.bunkers) && t.near > 3 && t.far < 16; }), JSON.stringify(built.things));
-  check('... and the sign says the number, the par and the length', says.every(function (k, i) { return k && k.indexOf(built.things[i].want) === 0 && /\d+ (m|yd)$/.test(k); }), JSON.stringify(says));
+  check('"Möblera hålet" is with the things in the catalogue, not among the trees', furn.shown && !furn.amongTrees, JSON.stringify([furn.shown, furn.amongTrees]));
+  check('... it gives the hole a sign, a bench, a ball washer and a bin beside the tee, out of the line of play, and a rake at each bunker', furn.holes.every(function (t) {
+    return t.n.toon_tee_sign === 1 && t.n.toon_bench === 1 && t.n.toon_ball_washer === 1 && t.n.toon_bin === 1 && (t.n.toon_rake || 0) >= Math.min(8, t.bunkers) - 1 && (t.n.toon_rake || 0) <= Math.min(8, t.bunkers) && t.near > 3 && t.far < 16; }), JSON.stringify(furn.holes));
+  check('... the sign says the number, the par and the length', furn.holes.every(function (t) { return t.says && t.says.indexOf(t.want) === 0 && /\d+ (m|yd)$/.test(t.says); }), JSON.stringify(furn.holes.map(function (t) { return t.says; })));
+  check('... pressed again it adds nothing, and Ångra takes a hole\'s things away in one step', furn.again.join() === '0,0,0' && furn.left === 0 && furn.back, JSON.stringify([furn.again, furn.left, furn.back]));
   check('closing the map lets the scene run again', built.pausedAfterClose === false, String(built.pausedAfterClose));
   const pt = built.partial;
   check('a hole that cannot be built: the others are, and the map opens again on it with why; the plan keeps only it (also on the device)',
@@ -425,7 +438,8 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   const replant = await page.evaluate(async function () {
     const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     const count = function (i) { return window.placedTrees.filter(function (t) { return t.bp === i && !window.HoleFurniture.is(t.type); }).length; };
-    const things = function () { return window.placedTrees.filter(function (t) { return t.bp === 0 && window.HoleFurniture.is(t.type); }).length; }, had = things();
+    const things = function () { return window.placedTrees.filter(function (t) { return t.bp === 0 && window.HoleFurniture.is(t.type); }).length; };
+    window.HoleFurniture.furnish(0); const had = things();
     window.openHoleBlueprint();
     const S = window.HoleBlueprint.state();
     for (let w = 0; w < 300 && S.busy; w++) await wait(100);
@@ -444,6 +458,7 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
     window.performUndo();
     await wait(1500);
     const undone = [0, 1, 2].map(count);
+    window.performUndo(); await wait(1500);   // the trees, and then the things
     window.performUndo();   // and the step before: the holes as they were (the undo checks further down count on it)
     await wait(1500);
     return { button: true, before: before, shown: shown, dense: dense, backToCard: backToCard, none: none, had: had, kept: kept, undone: undone, undone2: [0, 1, 2].map(count) };

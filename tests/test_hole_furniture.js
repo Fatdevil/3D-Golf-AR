@@ -44,6 +44,17 @@ check('on a slope the rake lies on it, the bench leans a little, the rest stand 
 const lie = at(slope, 'toon_rake')[0], rise = Math.sin(lie.rollZ) * Math.cos(lie.tiltX) * 1.8, want = (Math.cos(lie.rot) * 1.8) * 0.15;
 check('... with both its ends on the ground', Math.abs(rise - want) < 0.05, rise + ' ' + want);
 
+// ---- "Möblera hålet" pressed again, or with things put out by hand: only what is missing
+const own = got.map(function (p) { return { type: p.type, x: p.x, z: p.z, own: true }; });
+check('a hole that has its things gets no more', HF.plan(wp, { have: own }).length === 0);
+check('... also when its bench has been moved far away', HF.plan(wp, { have: own.map(function (o) { return o.type === 'toon_bench' ? { type: o.type, x: 120, z: 0, own: true } : o; }) }).length === 0);
+const lacks = HF.plan(wp, { have: own.filter(function (o) { return o.type !== 'toon_bin'; }) });
+check('the bin taken away: only a bin comes back', lacks.length === 1 && lacks[0].type === 'toon_bin');
+const hand = HF.plan(wp, { have: [{ type: 'toon_tee_sign', x: 6, z: 152, own: false }, { type: 'toon_rake', x: 18, z: -140, own: false }, { type: 'toon_bench', x: 90, z: 0, own: false }] });
+check("a sign and a rake put there by hand count, another place's bench does not", at(hand, 'toon_tee_sign').length === 0 && at(hand, 'toon_rake').length === 1 && at(hand, 'toon_bench').length === 1);
+const src = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+check('nothing is put out when a hole is built: only the button does it', ['hole-generator.js', 'arcade-osm-import.js', 'blueprint.js', 'hole-pond.js'].every(function (f) { return !/HoleFurniture\.furnish/.test(src(f)); }) && /id="props-furnish"[^>]*HoleFurniture\.furnishHere\(\)/.test(src('arcade.html')));
+
 // ---- the catalogue and the models
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8'), block = /\/\/ ── things on the course[\s\S]*?\/\/ ── end of the things on the course/.exec(html)[0];
 const win = { ASSET_REGISTRY: {} }; vm.runInNewContext(block, { window: win }); const R = win.ASSET_REGISTRY, keys = Object.keys(R);

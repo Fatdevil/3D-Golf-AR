@@ -1490,6 +1490,8 @@
             </div>
             
 
+            <!-- the sign, the bench, the ball washer, the bin and the rakes on the hole being built (hole-furniture.js); with Byggnader's things only -->
+            <button type="button" id="props-furnish" class="house-link" onclick="HoleFurniture.furnishHere()" style="display:none; margin:0 0 8px;" title="Skylt, bänk, bolltvätt och papperskorg vid tee, kratta vid bunkrarna" data-i18n-title="furn_tip"><span data-i18n="furn_hole">Möblera hålet</span></button>
             <label style="color:#94a3b8; font-size:10px; font-weight:bold; text-transform:uppercase;"><span data-i18n="tb_objects">Objekt</span></label>
             <div id="nature-search-wrap" class="nature-search" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -1532,7 +1534,7 @@
                     <button type="button" id="house-kind-shop" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('SHOP')"><span data-i18n="house_shop">Butik</span></button>
                     <button type="button" id="house-kind-hotel" class="seg-btn" aria-pressed="false" onclick="BuilderHouses.choose('HOTEL')"><span data-i18n="house_hotel">Hotell</span></button>
                 </div>
-                <button type="button" id="house-models" class="house-link" onclick="openBuildingModels()" style="display:none;"><span data-i18n="house_models">Uppladdade modeller →</span></button>
+                <button type="button" id="house-models" class="house-link" onclick="openBuildingModels()" style="display:none;"><span data-i18n="house_models">Bänkar, skyltar, brygga och mer →</span></button>
             </div>
             <div id="house-edit" style="display:none; flex-direction:column; gap:10px;">
                 <div id="house-title"></div>
@@ -5539,13 +5541,14 @@
         if (flyBtn) flyBtn.classList.add('active');
         
         safeSetDisplay('props-ready-houses', (cat === 'BLOCKS') ? 'block' : 'none');   // back to the houses' panel
+        safeSetDisplay('props-furnish', (cat === 'BLOCKS' && !window._isRangeMode) ? 'block' : 'none');
         
         if (typeof window.buildNatureUI === 'function') {
             window.buildNatureUI();
         }
     };
 
-    // The uploaded buildings (the asset catalogue's BLOCKS), from the houses' panel
+    // The things on the course and the uploaded buildings (the asset catalogue's BLOCKS), from the houses' panel
     window.openBuildingModels = function() { setTool('PROPS'); window.setPropsCategory('BLOCKS'); };
 
     window.selectObjectCategory = function(cat, el) {
@@ -5555,7 +5558,7 @@
         if (cat === 'FENCES') {
             setTool('SPLINE');
         } else if (cat === 'BLOCKS') {
-            setTool('HOUSE');   // the ready houses (builder-houses.js); its panel opens the uploaded models (openBuildingModels)
+            setTool('HOUSE');   // the ready houses (builder-houses.js); its panel opens the things and the uploaded models (openBuildingModels)
         } else if (cat === 'COLORIZE') {
             setTool('COLORIZE');
         } else {

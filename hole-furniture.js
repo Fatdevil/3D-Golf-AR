@@ -1,12 +1,13 @@
 /**
  * hole-furniture.js: what stands at a hole's tee and lies at its bunkers (window.HoleFurniture).
  *
- * A hole that has been built, from the blueprint or from a course on the map, gets a sign, a ball washer, a bench and a bin beside its back tee
- * and a rake at each bunker. They stand to the side, never in the line of play, and clear of every other part, tree and water; what finds no
- * room is left out. They are ordinary placed objects (window.placedTrees), marked with their hole (bp) as its trees are: saved with the course,
- * moved and removed in the builder as any other, and taken away with the hole. The models: tools/props/build_course_props.py.
+ * Nothing is put out by itself: the builder picks the things one by one in the catalogue, or presses "Möblera hålet" there, which gives the hole
+ * a sign, a ball washer, a bench and a bin beside its back tee and a rake at each bunker. They stand to the side, never in the line of play,
+ * and clear of every other part, tree and water; what finds no room is left out, and what the hole already has is left as it is. They are
+ * ordinary placed objects (window.placedTrees), marked with their hole (bp) as its trees are: saved with the course, moved and removed in the
+ * builder as any other, and taken away with the hole. The models: tools/props/build_course_props.py.
  *
- * plan(wp, env): pure; where everything goes on a built hole (HoleGenerator.builtPlan). furnish(idx): puts it there, in place of what was.
+ * plan(wp, env): pure; where everything goes on a built hole (HoleGenerator.builtPlan). furnish(idx): puts out what is missing, one undo step.
  * update(holes): from the page's drawing loop, twice a second: writes each sign (number, par, length), also one placed by hand: a sign tells
  * of the hole whose tee it stands nearest to.
  */
@@ -21,6 +22,7 @@
     ];
     const OUT = 1.6;   // m from the tee box's side to the sign
     const SPOTS = [[0, 0], [0, 1], [-1.3, 0], [1.3, 0], [0, 2.2], [-2.6, 0], [2.6, 0], [-1.3, 2.2], [1.3, 2.2], [-3.9, 0.5], [3.9, 0.5], [0, 3.6], [-3, 3.6], [3, 3.6]];   // m ahead and out of its place, where that is taken
+    const AT_HOME = 25, BY_BUNKER = 4;   // m from the tee, and from a bunker's edge, where a thing already put out counts as the hole's
     const RAKES = 8, RAKE_OUT = 0.75, RAKE_HALF = 0.9;   // the most on a hole; m outside the bunker's edge; half its length
     const LEAN = { toon_bench: 0.08, toon_rake: 0.4 };   // the most a thing leans with the ground, radians; the rest stand upright, a little down in it
     const KEPT_OFF = /^(GREEN|FOREGREEN|TEE|FAIRWAY|SAND|WASTE|WATER|PATH|ROAD|CART|OB$)/;   // ground nothing is put on
@@ -43,11 +45,12 @@
     }
 
     // wp: { tee, teeBoxes, green, greenCenter, fairways, bunkers, centerline }
-    // env (all optional): height(x, z), surface(x, z) (a name as 'FAIRWAY'), objects [{ x, z, r }], others { polygons, tees, lines }, half (of the plate)
+    // env (all optional): height(x, z), surface(x, z) (a name as 'FAIRWAY'), objects [{ x, z, r }], others { polygons, tees, lines }, half (of the plate),
+    // have [{ type, x, z, own }]: what is already put out (own: for this hole, wherever it has been moved)
     // Returns [{ type, x, z, rot, tiltX, rollZ, yOffset }]
     function plan(wp, env) {
         env = env || {};
-        const out = [], half = (env.half || 300) - 4, h = env.height || function () { return 0; }, others = env.others || {};
+        const out = [], half = (env.half || 300) - 4, h = env.height || function () { return 0; }, others = env.others || {}, have = env.have || [];
         const own = [wp.green].concat(wp.fairways || [], wp.teeBoxes || [], wp.bunkers || []).filter(function (p) { return p && p.length > 2; });
         const line = wp.centerline && wp.centerline.length > 1 ? wp.centerline : [wp.tee, wp.greenCenter];
         // rake: the gap is enough; 'mown': also on the fairway, for a bunker with no other ground round it
@@ -84,12 +87,13 @@
         const box = (wp.teeBoxes || []).filter(function (p) { return p.length > 2 && inside(p, t.x, t.z); })[0];
         // a dogleg turns to this side of the first stretch: the things go on the other
         const end = line[line.length - 1], bend = (end.x - t.x) * r.x + (end.z - t.z) * r.z, first = bend > 8 ? -1 : 1;
+        const wanted = AT_TEE.filter(function (a) { return !have.some(function (o) { return o.type === a.type && (o.own || Math.hypot(o.x - t.x, o.z - t.z) < AT_HOME); }); });
         let best = null;
         [first, -first].forEach(function (side, k) {
             let wide = 2;
             (box || []).forEach(function (p) { wide = Math.max(wide, ((p.x - t.x) * r.x + (p.z - t.z) * r.z) * side); });
             const got = []; let cost = k * 0.5;
-            AT_TEE.forEach(function (a, i) {
+            wanted.forEach(function (a, i) {
                 for (let m = 0; m < SPOTS.length; m++) {
                     const off = (wide + OUT + a.out + SPOTS[m][1]) * side, on = a.ahead + SPOTS[m][0], x = t.x + d.x * on + r.x * off, z = t.z + d.z * on + r.z * off;
                     if (got.some(function (g) { return Math.hypot(g.x - x, g.z - z) < g.a.r + a.r + 0.5; }) || !free(x, z, a.r)) continue;
@@ -111,6 +115,7 @@
             const c = p.reduce(function (s, v) { return { x: s.x + v.x / p.length, z: s.z + v.z / p.length }; }, { x: 0, z: 0 });
             return { p: p, c: c, far: Math.hypot(c.x - gc.x, c.z - gc.z) };
         }).sort(function (a, b) { return a.far - b.far; }).slice(0, RAKES).forEach(function (b) {
+            if (have.some(function (o) { return o.type === RAKE && toOutline(b.p, o.x, o.z) < BY_BUNKER; })) return;
             let top = null;
             [true, 'mown'].forEach(function (rake) { if (top) return; b.p.forEach(function (v, i) {
                 const w = b.p[(i + 1) % b.p.length], len = Math.hypot(w.x - v.x, w.z - v.z); if (len < 1e-3) return;
@@ -130,33 +135,44 @@
     }
 
     // ---- in the game
-    function clear(idx) {
-        const list = root.placedTrees || [], types = {};
-        for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].bp === idx && is(list[i].type)) { types[list[i].type] = true; list.splice(i, 1); }
-        return types;
-    }
-    // The things for built hole idx, in place of those it had. Returns how many (0: no green or no tee yet)
+    // Puts out what built hole idx lacks, in one undo step. Returns how many things (0: it has them all, or there is no room),
+    // or null when the hole has no green or no tee yet
     function furnish(idx) {
         const HG = root.HoleGenerator, make = root.PlacedObjects && root.PlacedObjects.create, wp = HG && HG.builtPlan ? HG.builtPlan(idx) : null;
-        if (!make || !wp) return 0;
-        const types = clear(idx), polygons = [], tees = [], lines = [];
+        if (!make || !wp) return null;
+        const types = {}, polygons = [], tees = [], lines = [];
         (root.courseHoles || []).forEach(function (h, i) {
             const o = i !== idx && h ? HG.builtPlan(i) : null; if (!o) return;
             [o.green].concat(o.fairways, o.teeBoxes, o.bunkers).forEach(function (p) { polygons.push(p); });
             tees.push(o.tee); lines.push(o.centerline);
         });
+        const have = (root.placedTrees || []).filter(function (o) { return o && is(o.type) && (o.bp === idx || typeof o.bp !== 'number'); })
+            .map(function (o) { return { type: o.type, x: o.x, z: o.z, own: o.bp === idx }; });
         const things = plan(wp, {
+            have: have,
             half: (root.TERRAIN_SIZE || 600) / 2, objects: HG.collectObjects ? HG.collectObjects() : [], others: { polygons: polygons, tees: tees, lines: lines },
             height: function (x, z) { const y = root.getTerrainHeight ? root.getTerrainHeight(x, z) : 0; return isFinite(y) ? y : 0; },
             surface: function (x, z) { const s = root.localGetTerrainAt ? root.localGetTerrainAt(x, -z) : null; return s && s.type; }
         }).filter(function (p) { return root.ASSET_REGISTRY && root.ASSET_REGISTRY[p.type]; });
+        if (!things.length) return 0;
+        if (typeof root.saveUndoState === 'function') root.saveUndoState();
         things.forEach(function (p) {
             make(p.type, p.x, p.z, 1, p.rot, '#ffffff', '#ffffff', p.yOffset, typeof root.placeBrightnessOf === 'function' ? root.placeBrightnessOf(p.type) : 1, true, p.tiltX, p.rollZ);
             const o = root.placedTrees[root.placedTrees.length - 1]; if (o) o.bp = idx;
             types[p.type] = true;
         });
         Object.keys(types).forEach(function (k) { if (root.PlacedObjects.rebuild) root.PlacedObjects.rebuild(k); });
+        if (typeof root.saveLevel === 'function') root.saveLevel();
         return things.length;
+    }
+    // "Möblera hålet" in the catalogue: the hole being built, and what came of it
+    function furnishHere() {
+        const i = root.currentHoleIndex || 0, no = root.holeNumber ? root.holeNumber(i) : i + 1, n = furnish(i);
+        const say = function (k, sv, colour) { const w = typeof root.t === 'function' ? root.t(k) : k; if (root.showBuildToast) root.showBuildToast((w === k ? sv : w).replace('{n}', n).replace('{h}', no), colour); };
+        if (n === null) say('furn_no_hole', 'Hål {h} behöver en green och en tee först.', '#f59e0b');
+        else if (!n) say('furn_none', 'Hål {h} har redan sina saker, eller så finns det ingen plats.', '#38bdf8');
+        else say('furn_done', '{n} saker utställda på hål {h}. Ångra tar bort dem.', '#4ade80');
+        return n;
     }
 
     // ---- what the signs say
@@ -207,7 +223,7 @@
         });
     }
 
-    const api = { is: is, KINDS: KINDS, plan: plan, furnish: furnish, update: update, signs: signs };
+    const api = { is: is, KINDS: KINDS, plan: plan, furnish: furnish, furnishHere: furnishHere, update: update, signs: signs };
     root.HoleFurniture = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1752,8 +1752,6 @@
             if (opts.pond && root.HolePond && !root.HolePond.dig(hole, opts.pond.points, opts.pond.kind)) pondMissed = true;
             // the blueprint's trees along the hole, in the same undo step; clear of the other holes the same build plans (opts.trees.planned)
             if (opts.trees && TREE_STYLE[opts.trees.density]) plantTrees(root.currentHoleIndex, wp, opts.trees.density, res.seed, opts.trees.planned, opts.trees.ponds, opts.trees.mix, opts.trees.at);
-            // the sign, the bench, the ball washer and the bin at the tee, and a rake at each bunker
-            if (root.HoleFurniture) root.HoleFurniture.furnish(root.currentHoleIndex);
         } catch (e) {
             // keep the single undo step so the user can remove whatever was built before the failure
             root.saveUndoState = realSave;

@@ -411,8 +411,6 @@
             });
             paintScenery(sc).forEach(fail(null));
             summary.trees = plantTrees(plate.trees, plateNo * 101);
-            // the sign, the bench, the ball washer and the bin at each tee, and the bunkers' rakes
-            if (root.HoleFurniture) summary.things = plate.holes.reduce(function (n, h, i) { return n + root.HoleFurniture.furnish(i); }, 0);
             summary.barriers = buildBarriers(plate.barriers);
             summary.roads = buildRoads(plate.roads);
             if (typeof root.snapObjectsToGround === 'function') setTimeout(root.snapObjectsToGround, 150);
