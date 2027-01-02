@@ -135,12 +135,12 @@
             <div class="dist-row">
                 <div class="dist-label">Carry</div>
                 <div class="dist-value" id="dist-carry">-</div>
-                <div class="dist-unit">m</div>
+                <div class="dist-unit"></div>
             </div>
             <div class="dist-row" id="dist-total-row" style="display: none;">
                 <div class="dist-label">Total</div>
                 <div class="dist-value" id="dist-total">-</div>
-                <div class="dist-unit">m</div>
+                <div class="dist-unit"></div>
             </div>
         </div>
 
@@ -148,20 +148,20 @@
         <div id="turn-toast" role="status" aria-live="polite"></div>
         <div class="top-bar">
             <div class="hole-info" onclick="window.showScorecard && showScorecard()">
-                <span class="hole-number" id="ui-hole">Hole 1</span>
-                <span class="hole-par" id="ui-par">Par 4 | 420m</span>
+                <span class="hole-number" id="ui-hole"></span>
+                <span class="hole-par" id="ui-par"></span>
             </div>
             <div class="player-info" onclick="window.showScorecard && showScorecard()">
-                <div class="player-name" id="ui-player-name">Player 1</div>
+                <div class="player-name" id="ui-player-name"></div>
                 <div class="player-score" id="ui-player-score">0</div>
             </div>
         </div>
         
         <div class="bottom-controls">
             <div class="shape-selector" id="ui-shape">
-                <button class="shape-btn" data-shape="-1" aria-label="Draw, kurvar åt vänster" onclick="SwingEngine.setShotShape(-1)">↶ Draw</button>
-                <button class="shape-btn selected" data-shape="0" aria-label="Rak" onclick="SwingEngine.setShotShape(0)">Rak</button>
-                <button class="shape-btn" data-shape="1" aria-label="Fade, kurvar åt höger" onclick="SwingEngine.setShotShape(1)">Fade ↷</button>
+                <button class="shape-btn" data-shape="-1" aria-label="Draw: kurvar åt vänster, kickar vänster på greenen" data-i18n-aria="pl_draw_tip" onclick="SwingEngine.setShotShape(-1)">↶ Draw</button>
+                <button class="shape-btn selected" data-shape="0" onclick="SwingEngine.setShotShape(0)" data-i18n="pl_straight">Rak</button>
+                <button class="shape-btn" data-shape="1" aria-label="Fade: kurvar åt höger, kickar höger på greenen" data-i18n-aria="pl_fade_tip" onclick="SwingEngine.setShotShape(1)">Fade ↷</button>
             </div>
             <div class="club-selector" id="ui-clubs">
                 <div class="club-btn selected" data-club="DRIVER" onclick="SwingEngine.selectClub('DRIVER')">Dr</div>
@@ -178,12 +178,12 @@
         </div>
     </div>
     
-    <div class="swing-trigger-btn" id="main-swing-btn">SWING</div>
+    <div class="swing-trigger-btn" id="main-swing-btn" data-i18n="pl_swing_short">SVING</div>
 
     <!-- SWING OVERLAY (From arcade-swing-engine.js) -->
     <div id="swing-overlay">
         <div id="swing-circle-container">
-            <div id="swing-label">TAP TO SET POWER</div>
+            <div id="swing-label" data-i18n="pl_tap_power">TRYCK FÖR KRAFT</div>
             <svg id="swing-svg" viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="130" cy="130" r="118" fill="none" stroke="rgba(56,189,248,0.06)" stroke-width="2"/>
                 <circle cx="130" cy="130" r="100" fill="none" stroke-width="18" class="zone-miss" stroke-dasharray="628" stroke-dashoffset="0" transform="rotate(-90 130 130)"/>
@@ -196,8 +196,8 @@
             </svg>
             <div id="dir-arm" style="transform: rotate(180deg);"></div>
             <div id="swing-metrics">
-                <span>PWR: <span id="pwr-val" style="color:white">--</span>%</span>
-                <span>DIR: <span id="dir-val" style="color:white">--</span>°</span>
+                <span><span data-i18n="pl_m_pwr">KRAFT:</span> <span id="pwr-val" style="color:white">--</span>%</span>
+                <span><span data-i18n="pl_m_dir">RIKTN:</span> <span id="dir-val" style="color:white">--</span>°</span>
             </div>
         </div>
     </div>
@@ -205,33 +205,33 @@
     <!-- LM DATA PANEL -->
     <div id="lm-data-panel">
         <div class="lm-header">
-            <span class="lm-title">TRACK DATA</span>
-            <span class="lm-badge">LIVE</span>
+            <span class="lm-title" data-i18n="pl_m_lm">SLAGDATA</span>
+            <span class="lm-badge" data-i18n="pl_m_live">LIVE</span>
         </div>
         <div class="lm-content">
             <div class="lm-grid">
                 <div class="lm-stat">
-                    <span class="lm-stat-label">CLUB SPEED</span>
+                    <span class="lm-stat-label" data-i18n="pl_d_club">Klubbfart</span>
                     <span class="lm-stat-value" id="lm-club-speed">-- mph</span>
                 </div>
                 <div class="lm-stat">
-                    <span class="lm-stat-label">BALL SPEED</span>
+                    <span class="lm-stat-label" data-i18n="pl_d_ball">Bollfart</span>
                     <span class="lm-stat-value highlight" id="lm-ball-speed">-- mph</span>
                 </div>
                 <div class="lm-stat">
-                    <span class="lm-stat-label">SMASH FAC</span>
+                    <span class="lm-stat-label" data-i18n="pl_m_smash">TRÄFF</span>
                     <span class="lm-stat-value" id="lm-smash">--</span>
                 </div>
                 <div class="lm-stat">
-                    <span class="lm-stat-label">LAUNCH</span>
+                    <span class="lm-stat-label" data-i18n="pl_m_launch">UTGÅNG</span>
                     <span class="lm-stat-value" id="lm-launch">--°</span>
                 </div>
                 <div class="lm-stat">
-                    <span class="lm-stat-label">SPIN RATE</span>
+                    <span class="lm-stat-label" data-i18n="pl_m_rate">SPINN</span>
                     <span class="lm-stat-value" id="lm-spin">-- rpm</span>
                 </div>
                 <div class="lm-stat">
-                    <span class="lm-stat-label">SPIN AXIS</span>
+                    <span class="lm-stat-label" data-i18n="pl_m_axis">SPINNAXEL</span>
                     <span class="lm-stat-value" id="lm-axis">--°</span>
                 </div>
             </div>
@@ -240,14 +240,15 @@
 
     <!-- Popups -->
     <div class="fullscreen-popup" id="popup-result">
-        <div class="popup-title" id="popup-title">HOLED OUT!</div>
-        <div class="popup-desc" id="popup-desc">Score: 4 (Par)</div>
-        <button class="btn-primary" id="popup-btn" onclick="popupAction()">Continue</button>
+        <div class="popup-title" id="popup-title"></div>
+        <div class="popup-desc" id="popup-desc"></div>
+        <button class="btn-primary" id="popup-btn" onclick="popupAction()"></button>
     </div>
 
     <!-- Scripts -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="i18n.js?v=128"></script>
     <script src="physics.js"></script>
     <script src="device-token.js"></script>
     <script src="arcade-auth.js"></script>
@@ -261,7 +262,7 @@
     <script src="surface-map.js?v=6"></script>
     <script src="terrain-chunks.js"></script>
     <script src="map-attribution.js?v=4"></script>
-    <script src="arcade-aim.js?v=2"></script>
+    <script src="arcade-aim.js?v=3"></script>
     <script src="arcade-swing-engine.js"></script>
 
     <script>
@@ -291,9 +292,16 @@
         };
 
         async function initMobileArcade() {
+            // the words (i18n.js, pl_) and the player's distance unit, the same as in arcade.html
+            const T = window.tv;
+            window.useMeters = window.golfMeters();
+            const distNum = (m, dec) => { const s = (window.useMeters ? m : m * 1.09361).toFixed(dec); return window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s; };
+            window.formatDistStr = (m) => distNum(m, 0) + (window.useMeters ? ' m' : ' yd');
+            document.querySelectorAll('.dist-unit').forEach(el => { el.textContent = window.useMeters ? 'm' : 'yd'; });
+
             // 1. DATA RECEIVER
             const rawData = localStorage.getItem('golf_os_mobile_match');
-            const matchData = rawData ? JSON.parse(rawData) : { settings: { gimmeDist: 10, autoPutt: 'TOUR_PRO', autoConcede: 99 }, players: [{ name: 'Player 1', color: '#ef4444' }] };
+            const matchData = rawData ? JSON.parse(rawData) : { settings: { gimmeDist: 10, autoPutt: 'TOUR_PRO', autoConcede: 99 }, players: [{ name: T('rs_player', { n: 1 }), color: '#ef4444' }] };
             
             // the link's course wins over the course of an old match kept in localStorage
             const params = new URLSearchParams(window.location.search);
@@ -314,10 +322,10 @@
                     } catch (e) { console.warn('Collection load failed', e); }
                 }
                 if (!collection) {
-                    document.getElementById('popup-title').innerText = 'COULD NOT LOAD';
+                    document.getElementById('popup-title').innerText = window.t('pl_err_title');
                     document.getElementById('popup-title').style.color = '#f87171';
-                    document.getElementById('popup-desc').innerText = 'The course could not be loaded. Check your connection and try again.';
-                    document.getElementById('popup-btn').innerText = 'Try again';
+                    document.getElementById('popup-desc').innerText = window.t('pl_err_text');
+                    document.getElementById('popup-btn').innerText = window.t('pl_retry');
                     window.popupAction = () => window.location.reload();
                     const pop = document.getElementById('popup-result');
                     pop.style.display = 'flex'; pop.style.opacity = '1';
@@ -385,8 +393,8 @@
             }
 
             // one to four players on this phone, their names as plain text
-            const matchPlayers = (Array.isArray(matchData.players) && matchData.players.length ? matchData.players : [{ name: 'Player 1', color: '#ef4444' }]).slice(0, 4)
-                .map((pl, i) => ({ id: i, name: String((pl && pl.name) || ('Player ' + (i + 1))).slice(0, 16), color: /^#[0-9a-fA-F]{6}$/.test(pl && pl.color) ? pl.color : ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'][i] }));
+            const matchPlayers = (Array.isArray(matchData.players) && matchData.players.length ? matchData.players : [{ name: T('rs_player', { n: 1 }), color: '#ef4444' }]).slice(0, 4)
+                .map((pl, i) => ({ id: i, name: String((pl && pl.name) || T('rs_player', { n: i + 1 })).slice(0, 16), color: /^#[0-9a-fA-F]{6}$/.test(pl && pl.color) ? pl.color : ['#ef4444', '#3b82f6', '#10b981', '#f59e0b'][i] }));
             window.GolfEngine.initPlayers(matchPlayers);
             window.GolfEngine.updateSettings(matchData.settings);
             
@@ -681,8 +689,7 @@
                 ball.rotation.set(0, 0, 0);
             }
 
-            // metres from the ball to the flag, in yards for the display
-            const yardsToPin = () => Math.hypot(ball.position.x - holePos.x, ball.position.z - holePos.z) * 1.09361;
+            const metresToFlag = () => Math.hypot(ball.position.x - holePos.x, ball.position.z - holePos.z);
             const metresToPin = pl => Math.hypot(pl.lie.x - holePos.x, pl.lie.z - holePos.z);
 
             // The hole is up: the tee, the flag, the camera and the texts
@@ -713,6 +720,8 @@
 
             // What the ground under the ball does to the next shot. The texts come from the physics (GolfPhysics.lieEffectText), which applies the
             // same factors to the shot; the first shot of a hole is off the tee (no penalty), as on the big screen.
+            const SURF = { 'FAIRWAY': 'surf_fairway', 'ROUGH': 'surf_rough', 'SEMI-ROUGH': 'surf_semi', 'DEEP ROUGH': 'surf_deep', 'FESCUE': 'surf_fescue', 'SAND': 'surf_sand', 'BUNKER': 'surf_sand',
+                'WASTE': 'surf_waste', 'ROAD': 'surf_road', 'PATH': 'surf_path', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee', 'WATER': 'surf_water', 'OB': 'surf_ob' };
             let lieKey = '';
             function updateLieChip() {
                 const chip = document.getElementById('lie-chip');
@@ -724,9 +733,9 @@
                 if (key === lieKey) return;
                 lieKey = key;
                 const eff = tee ? { power: '100%', spin: '100%', level: 'ok' } : window.GolfPhysics.lieEffectText(type);
-                document.getElementById('lie-name').textContent = type;
+                document.getElementById('lie-name').textContent = SURF[type] ? T(SURF[type]) : type;
                 const fx = document.getElementById('lie-fx');
-                fx.textContent = 'Kraft ' + eff.power + ' · Spinn ' + eff.spin;
+                fx.textContent = T('pl_m_lie_fx', { p: eff.power, s: eff.spin });
                 fx.style.color = eff.level === 'bad' ? '#f87171' : (eff.level === 'warn' ? '#fbbf24' : '#4ade80');
                 chip.classList.add('active');
             }
@@ -800,13 +809,13 @@
                         
                         // If still flying, update Carry. Once it hits ground, lock Carry and update Total.
                         if (p.phase === "flight") {
-                            document.getElementById('dist-carry').innerText = distMeters.toFixed(1);
+                            document.getElementById('dist-carry').innerText = distNum(distMeters, 1);
                         } else {
                             if (!flightData.carryLocked) {
                                 flightData.carryLocked = true;
                                 document.getElementById('dist-total-row').style.display = 'flex';
                             }
-                            document.getElementById('dist-total').innerText = distMeters.toFixed(1);
+                            document.getElementById('dist-total').innerText = distNum(distMeters, 1);
                         }
 
                         flightIndex += 2;
@@ -815,7 +824,7 @@
                         
                         // Force the UI to match the exact physics resting place
                         if (flightData.metrics && flightData.metrics.totalMeters) {
-                            document.getElementById('dist-total').innerText = flightData.metrics.totalMeters.toFixed(1);
+                            document.getElementById('dist-total').innerText = distNum(flightData.metrics.totalMeters, 1);
                         }
                         
                         setTimeout(() => {
@@ -862,7 +871,7 @@
                 resetCameraBehindBall();
                 syncMarkers();
                 updateUI();
-                if (multi && announce) toast(p.name + (p.strokes + p.penaltyStrokes === 0 ? ' tees off' : "'s turn"));
+                if (multi && announce) toast(T(p.strokes + p.penaltyStrokes === 0 ? 'pl_m_tees' : 'pl_m_turn', { name: p.name }));
                 return p;
             }
 
@@ -884,15 +893,15 @@
                 const isGreen = terrain === 'GREEN', isFringe = terrain === 'FOREGREEN';
                 let entry = null;
                 if (terrain === 'WATER' || terrain === 'OB') entry = entryPointOf(flightData.positions);
-                const ft = yardsToPin() / 1.09361 * 3.28084;
+                const ft = metresToFlag() * 3.28084;
                 window.GolfEngine.handleShotResult(player, ft, isGreen, isFringe, !!m.holed, window.GolfEngine.holePar(), terrain, entry, player.prevLie);
             }
 
-            const SCORE_NAMES = { '-3': 'ALBATROSS', '-2': 'EAGLE', '-1': 'BIRDIE', '0': 'PAR', '1': 'BOGEY', '2': 'DOUBLE BOGEY', '3': 'TRIPLE BOGEY' };
+            const SCORE_NAMES = { '-3': 'albatross', '-2': 'eagle', '-1': 'birdie', '0': 'par', '1': 'bogey', '2': 'double', '3': 'triple' };
             function holeTitle(score, par) {
-                if (score === 1) return 'HOLE IN ONE!';
+                if (score === 1) return T('pl_s_ace');
                 const d = score - par;
-                return SCORE_NAMES[String(d)] || (d < -3 ? 'AMAZING!' : '+' + d);
+                return SCORE_NAMES[String(d)] ? T('pl_s_' + SCORE_NAMES[String(d)]) : (d < -3 ? T('pl_s_amazing') : '+' + d);
             }
 
             // a hole is done (holed out, gimme / auto-putt, conceded): the score, and on to the next hole or the end of the round
@@ -900,12 +909,12 @@
                 const p = (detail && detail.player) || window.GolfEngine.getActivePlayer(), score = window.GolfEngine.holeScore(p), par = window.GolfEngine.holePar();
                 const last = window.GolfEngine.getState().holeIndex + 1 >= holes.length;
                 const others = window.GolfEngine.playersLeft().length > 0;
-                let desc = (multi ? p.name + ': ' : '') + `Score ${score} (par ${par})`;
-                if (detail && detail.type === 'GIMME') desc += ' - gimme';
-                else if (detail && detail.type === 'AUTO-PUTT') desc += ` - ${detail.putts} putt${detail.putts > 1 ? 's' : ''}`;
-                else if (detail && detail.reason === 'CONCEDE') desc += ' - picked up';
-                if (others) showPopup(holeTitle(score, par), desc, '#10b981', 'Next player', () => { window.closePopup(); beginTurn(true); });
-                else showPopup(holeTitle(score, par), desc, '#10b981', last ? 'Finish round' : 'Next hole', () => window.GolfEngine.nextHole());
+                let desc = (multi ? p.name + ': ' : '') + T('pl_m_score', { n: score, p: par });
+                if (detail && detail.type === 'GIMME') desc += ', ' + T('pl_m_gimme');
+                else if (detail && detail.type === 'AUTO-PUTT') desc += ', ' + T(detail.putts > 1 ? 'pl_m_putts' : 'pl_m_putt', { n: detail.putts });
+                else if (detail && detail.reason === 'CONCEDE') desc += ', ' + T('pl_m_picked');
+                if (others) showPopup(holeTitle(score, par), desc, '#10b981', T('pl_m_next_player'), () => { window.closePopup(); beginTurn(true); });
+                else showPopup(holeTitle(score, par), desc, '#10b981', T(last ? 'pl_m_finish' : 'pl_m_next_hole'), () => window.GolfEngine.nextHole());
                 updateUI();
             }
             window.addEventListener('GolfEvent_HoledOut', e => onHoleDone(e.detail));
@@ -918,7 +927,7 @@
                 d.player.lie = { x: spot.x, z: spot.z };
                 d.player.prevLie = { x: spot.x, z: spot.z };
                 beginTurn(true);
-                showPopup(d.type === 'WATER' ? 'WATER!' : 'OUT OF BOUNDS', d.type === 'WATER' ? '+1 penalty stroke. Drop where the ball went in.' : '+1 penalty stroke. Play again from the previous spot.', '#f87171');
+                showPopup(T(d.type === 'WATER' ? 'pl_m_water' : 'pl_m_ob'), T(d.type === 'WATER' ? 'pl_m_water_text' : 'pl_m_ob_text'), '#f87171');
             });
 
             // a normal stop: the next shot is aimed from where the ball lies, the camera behind it
@@ -936,20 +945,20 @@
             window.addEventListener('GolfEvent_RoundCompleted', e => {
                 const sc = e.detail.scorecard, all = e.detail.scorecards || [];
                 if (collection && !lastPlate) { goToNextPlate(sc); return; }
-                const vs = d => (d === 0 ? 'even' : (d > 0 ? '+' + d : d));
+                const vs = d => (d === 0 ? T('pl_m_even') : (d > 0 ? '+' + d : d));
                 let line;
                 if (collection) {
                     // the whole course: the plates before this one (by seat, not by name: two players may share a name) and this one
                     const tot = i => priorTotal(i) + (all[i] ? all[i].score : sc.score);
                     if (multi) {
                         const totals = players.map((pl, i) => tot(i)), best = Math.min(...totals), winners = players.filter((pl, i) => totals[i] === best);
-                        line = winners.length === 1 ? esc(winners[0].name) + ' wins with ' + best : 'Tie at ' + best;
-                    } else line = `Total ${tot(0)} over ${totalHoles} holes`;
+                        line = winners.length === 1 ? T('pl_m_wins', { name: esc(winners[0].name), n: best }) : T('pl_m_tie', { n: best });
+                    } else line = T('pl_m_total_holes', { n: tot(0), h: totalHoles });
                 } else if (multi) {
                     const best = Math.min(...all.map(x => x.score)), winners = all.filter(x => x.score === best);
-                    line = winners.length === 1 ? esc(winners[0].player.name) + ' wins with ' + best + ' (' + vs(winners[0].vsPar) + ')' : 'Tie at ' + best;
-                } else line = `Total ${sc.score} (${vs(sc.vsPar)})`;
-                showPopup('ROUND COMPLETE', scorecardHtml() + `<div style="margin-top:12px">${line}</div><div id="sc-status" style="margin-top:8px;font-size:15px;color:#94a3b8"></div>`, '#10b981', 'Back to menu', () => { window.location.href = 'arcade_mobile_hub.html'; }, true);
+                    line = winners.length === 1 ? T('pl_m_wins', { name: esc(winners[0].player.name), n: best + ' (' + vs(winners[0].vsPar) + ')' }) : T('pl_m_tie', { n: best });
+                } else line = T('pl_m_total', { n: sc.score, v: vs(sc.vsPar) });
+                showPopup(T('pl_m_done'), scorecardHtml() + `<div style="margin-top:12px">${line}</div><div id="sc-status" style="margin-top:8px;font-size:15px;color:#94a3b8"></div>`, '#10b981', T('pl_m_menu'), () => { window.location.href = 'arcade_mobile_hub.html'; }, true);
                 submitRound(sc);
             });
 
@@ -978,7 +987,7 @@
                 // A plate that was not filed leaves a hole in the course (the collection needs every plate): the answer is waited for, and a failure
                 // is shown with a way to try again (the same round id, so a record that did get saved is not filed twice) or to go on without it.
                 const attempt = async () => {
-                    showPopup(done + ' HOLES PLAYED', 'On to the next plate…', '#10b981', 'Continue', null);
+                    showPopup(T('pl_m_plate_title', { n: done }), T('pl_m_plate'), '#10b981', T('pl_m_continue'), null);
                     const started = Date.now();
                     // the sign-in comes first and is waited for as long as it takes (up to 20 s): the 8 s below start when the result request does, so
                     // a page that moves on always leaves a request that is on its way (keepalive), never one that has not begun
@@ -992,7 +1001,7 @@
                     } catch (e) { signedIn = false; }
                     const answer = signedIn ? await Promise.race([submitRound(sc, true), new Promise(r => setTimeout(() => r('slow'), 8000))]) : false;   // slow: the request goes on after the page has moved on
                     if (answer === false) {
-                        showPopup('COULD NOT SAVE', 'The result of this plate was not saved.<div style="margin-top:14px"><button id="plate-skip" style="padding:10px 18px;border:none;border-radius:10px;background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:15px">Continue without saving</button></div>', '#f87171', 'Try again', () => attempt(), true);
+                        showPopup(T('pl_m_nosave'), T('pl_m_nosave_text') + '<div style="margin-top:14px"><button id="plate-skip" style="padding:10px 18px;border:none;border-radius:10px;background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:15px">' + T('pl_m_skip') + '</button></div>', '#f87171', T('pl_retry'), () => attempt(), true);
                         document.getElementById('plate-skip').onclick = () => { window.location.href = url; };
                         return;
                     }
@@ -1012,12 +1021,12 @@
                     const el = document.getElementById('sc-status');
                     if (!el) return;
                     el.textContent = t;
-                    if (retry) { const b = document.createElement('button'); b.textContent = 'Try again'; b.style.cssText = 'margin-left:10px;padding:6px 14px;border:none;border-radius:8px;background:var(--primary);color:#0f172a;font-weight:700;font-size:14px'; b.onclick = () => submitRound(sc); el.appendChild(b); }
+                    if (retry) { const b = document.createElement('button'); b.textContent = T('pl_retry'); b.style.cssText = 'margin-left:10px;padding:6px 14px;border:none;border-radius:8px;background:var(--primary);color:#0f172a;font-weight:700;font-size:14px'; b.onclick = () => submitRound(sc); el.appendChild(b); }
                 };
                 if (!coursePayload || holes[0].practice || roundSubmitted) return;
-                if (coursePayload.is_draft === true) { say('Draft course: the result is not saved.'); return; }
+                if (coursePayload.is_draft === true) { say(T('pl_m_draft')); return; }
                 const mode = window.SwingEngine && SwingEngine.getInputMode ? SwingEngine.getInputMode() : null;
-                if (mode === 'NUMBERS') { say('Rounds with typed numbers are not saved to the leaderboard.'); return; }
+                if (mode === 'NUMBERS') { say(T('pl_m_typed')); return; }
                 // every player on the phone gets a record of their own (their seat goes with it: seat 0 is the account, the others are guests and
                 // do not count for the handicap, see server.js); a player whose card is not complete is left out
                 const enginePlayers = window.GolfEngine.getState().players;
@@ -1025,7 +1034,7 @@
                     .map(x => Object.assign(x, { scores: x.card.rows.map(r => r.score) }))
                     .filter(x => x.scores.length > 0 && x.scores.every(v => Number.isFinite(v)));
                 if (entries.length === 0 || entries[0].seat !== 0) return;
-                say('Saving the result…');
+                say(T('pl_m_saving'));
                 // leaving the page while the request is on its way would lose the round: Back to menu waits (and the wait is capped)
                 const back = document.getElementById('popup-btn');
                 if (back) back.disabled = true;
@@ -1063,12 +1072,12 @@
                     roundSubmitted = true;
                     // the last plate is filed: the next go starts clean
                     if (collection && lastPlate) { try { ['collection_scores_', 'collection_round_', 'collection_roster_', 'collection_plates_', 'collection_versions_'].forEach(k => sessionStorage.removeItem(k + roundKey)); } catch (e) { /* none */ } }
-                    if (r.skipped) { say('Draft course: the result is not saved.'); return; }
-                    let t = 'Saved. Course position #' + Number(r.position);
+                    if (r.skipped) { say(T('pl_m_draft')); return; }
+                    let t = T('pl_m_saved', { n: Number(r.position) });
                     if (r.handicap && Number.isFinite(Number(r.handicap.new))) t += ' · Handicap ' + Number(r.handicap.new).toFixed(1);
-                    if (r.flagged) t += ' (flagged as unusual)';
+                    if (r.flagged) t += T('pl_m_flagged');
                     say(t);
-                } catch (e) { say('Could not save the result.', true); return false; }
+                } catch (e) { say(T('pl_m_failed'), true); return false; }
                 finally { if (back) back.disabled = false; }
             }
 
@@ -1078,18 +1087,18 @@
             function scorecardHtml() {
                 const n = v => (Number.isFinite(Number(v)) ? String(Number(v)) : '-');
                 const cards = players.map(pl => window.GolfEngine.scorecard(pl));
-                const head = multi ? players.map(pl => `<th title="${esc(pl.name)}"><span class="sc-dot" style="background:${esc(pl.color)}"></span>${esc(pl.name)}</th>`).join('') : '<th>Score</th>';
+                const head = multi ? players.map(pl => `<th title="${esc(pl.name)}"><span class="sc-dot" style="background:${esc(pl.color)}"></span>${esc(pl.name)}</th>`).join('') : '<th>' + T('pl_lb_score') + '</th>';
                 const rows = cards[0].rows.map((r, i) => `<tr><td>${n(Number(r.hole) + holeOffset)}</td><td>${n(r.par)}</td>${cards.map(c => `<td>${c.rows[i].score === null ? '-' : n(c.rows[i].score)}</td>`).join('')}</tr>`).join('');
-                const total = `<tr class="sc-total"><td>Total</td><td>${n(cards[0].par)}</td>${cards.map(c => `<td>${n(c.score)}</td>`).join('')}</tr>`;
+                const total = `<tr class="sc-total"><td>${T('pl_d_total')}</td><td>${n(cards[0].par)}</td>${cards.map(c => `<td>${n(c.score)}</td>`).join('')}</tr>`;
                 // the whole round so far: the plates before this one (kept in sessionStorage) and this one
                 let all = '';
                 if (collection && plateIndex > 0) {
-                    all = `<tr class="sc-total"><td>All ${holeOffset + cards[0].rows.length}</td><td></td>${cards.map((c, i) => `<td>${n(priorTotal(i) + c.score)}</td>`).join('')}</tr>`;
+                    all = `<tr class="sc-total"><td>${T('pl_m_all', { n: holeOffset + cards[0].rows.length })}</td><td></td>${cards.map((c, i) => `<td>${n(priorTotal(i) + c.score)}</td>`).join('')}</tr>`;
                 }
-                return `<div class="sc-scroll"><table class="sc-table${multi ? ' sc-multi' : ''}"><tr><th>Hole</th><th>Par</th>${head}</tr>${rows}${total}${all}</table></div>`;
+                return `<div class="sc-scroll"><table class="sc-table${multi ? ' sc-multi' : ''}"><tr><th>${T('pl_hole')}</th><th>${T('pl_par')}</th>${head}</tr>${rows}${total}${all}</table></div>`;
             }
             window.showScorecard = function () {
-                showPopup('SCORECARD', scorecardHtml(), '#fff', 'Continue', null, true);
+                showPopup(T('pl_m_card'), scorecardHtml(), '#fff', T('pl_m_continue'), null, true);
             };
 
             function updateUI() {
@@ -1099,8 +1108,8 @@
                 nameEl.style.color = multi ? p.color : '';
                 document.getElementById('ui-player-score').innerText = window.GolfEngine.holeScore(p);
                 const idx = window.GolfEngine.getState().holeIndex;
-                document.getElementById('ui-hole').innerText = collection ? `Hole ${holeOffset + idx + 1}/${totalHoles}` : (holes.length > 1 ? `Hole ${idx + 1}/${holes.length}` : 'Hole 1');
-                document.getElementById('ui-par').innerText = `Par ${window.GolfEngine.holePar()} | ${Math.round(yardsToPin())}yd`;
+                document.getElementById('ui-hole').innerText = T('pl_hole_n', { n: collection ? (holeOffset + idx + 1) + '/' + totalHoles : (holes.length > 1 ? (idx + 1) + '/' + holes.length : 1) });
+                document.getElementById('ui-par').innerText = `Par ${window.GolfEngine.holePar()} | ${window.formatDistStr(metresToFlag())}`;
             }
             
             // one popup at a time: title, text (or a table), one button
@@ -1111,7 +1120,7 @@
                 document.getElementById('popup-title').style.color = color;
                 const d = document.getElementById('popup-desc');
                 if (html) d.innerHTML = desc; else d.innerText = desc;
-                document.getElementById('popup-btn').innerText = label || 'Continue';
+                document.getElementById('popup-btn').innerText = label || T('pl_m_continue');
                 popupHandler = handler || null;
                 p.style.display = 'flex';
                 setTimeout(() => p.style.opacity = '1', 50);
@@ -1132,13 +1141,12 @@
             
             // the round starts: hole 1 is up (the HOLE_STARTED listener loads it)
             window.GolfEngine.startRound(holes.map(h => ({ par: h.par })));
-            if (courseChangedNote) showPopup('COURSE CHANGED', 'The plates of this course were changed during your round. The rest is played as ordinary rounds, not as part of the course.', '#fbbf24', 'Continue');
+            if (courseChangedNote) showPopup(T('pl_m_changed'), T('pl_m_changed_text'), '#fbbf24', T('pl_m_continue'));
 
             // 7. SWING ENGINE INTEGRATION
             window.playingHoleIndex = 0;
             window.currentBallSurface = 'FAIRWAY';
             window.GREEN_STIMP = 10;
-            window.formatDistStr = (m) => (m*1.09361).toFixed(0) + 'yd';
             
             let checkSwing = setInterval(() => {
                 if (window.SwingEngine) {
@@ -1234,7 +1242,7 @@
 
                 // Show Distance Panel
                 const distPanel = document.getElementById('distance-panel');
-                document.getElementById('dist-carry').innerText = "0.0";
+                document.getElementById('dist-carry').innerText = distNum(0, 1);
                 document.getElementById('dist-total-row').style.display = 'none';
                 distPanel.classList.add('active');
 
@@ -1255,7 +1263,7 @@
                     document.getElementById('lm-spin').innerText = (physicsData.totalSpinRpm || 0).toFixed(0) + ' rpm';
                     
                     const axis = physicsData.spinAxisDeg || 0;
-                    const axisStr = axis === 0 ? '0°' : (axis > 0 ? `+${axis.toFixed(1)}° R` : `${axis.toFixed(1)}° L`);
+                    const axisStr = axis === 0 ? '0°' : (axis > 0 ? '+' : '') + axis.toFixed(1) + '° ' + T(axis > 0 ? 'pl_side_r' : 'pl_side_l');
                     document.getElementById('lm-axis').innerText = axisStr;
                     
                     // Show panel

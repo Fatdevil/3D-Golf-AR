@@ -1049,12 +1049,12 @@ window.plateEdgePartWet = function (side) {
                                 box.style.cssText = 'position:fixed;inset:0;z-index:1000000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(15,23,42,0.96);color:#fff;font-family:Inter,sans-serif;text-align:center;padding:24px;';
                                 let title = document.createElement('div');
                                 title.style.cssText = 'font-size:28px;font-weight:800;color:#f87171;';
-                                title.textContent = 'COULD NOT LOAD';
+                                title.textContent = window.t('pl_err_title');
                                 let msg = document.createElement('div');
                                 msg.style.cssText = 'font-size:16px;color:#94a3b8;max-width:420px;';
-                                msg.textContent = 'The course could not be loaded. Check your connection and try again.';
+                                msg.textContent = window.t('pl_err_text');
                                 let btn = document.createElement('button');
-                                btn.textContent = 'Try again';
+                                btn.textContent = window.t('pl_retry');
                                 btn.style.cssText = 'padding:12px 28px;border:none;border-radius:10px;background:#38bdf8;color:#0f172a;font-weight:800;font-size:16px;cursor:pointer;';
                                 btn.onclick = function () { window.location.reload(); };
                                 box.appendChild(title); box.appendChild(msg); box.appendChild(btn);
@@ -1107,7 +1107,8 @@ window.plateEdgePartWet = function (side) {
                                     setTimeout(function () {
                                         let pop = document.getElementById('score-popup');
                                         if (!pop) return;
-                                        pop.innerText = 'The plates of this course were changed during your round: the rest is played as ordinary rounds.';
+                                        pop.innerText = window.t('pl_changed');
+                                        pop.classList.add('long');
                                         pop.style.opacity = '1';
                                         setTimeout(function () { pop.style.opacity = '0'; }, 8000);
                                     }, 3000);

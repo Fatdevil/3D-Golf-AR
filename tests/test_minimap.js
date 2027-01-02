@@ -28,7 +28,7 @@ check('the aim\'s surface by name and colour', /window\.surfaceLabel\(surf\.type
 const ctx = { window: {}, }; ctx.window.window = ctx.window;
 // the helpers, run
 const helpers = html.slice(html.indexOf('        window.mmText = function'), html.indexOf('        window.formatDistStr = function'));
-const W = { t: function (k) { return ({ mm_hole: 'Hål {n} · Par {p}', surf_semi: 'Semiruff' })[k] || k; }, getGolfLanguage: function () { return 'sv'; } };
+const W = require('./load_i18n.js')({ golf_os_lang: 'sv' });
 new Function('window', helpers)(W);
 check('mmText fills in, mmNum writes a Swedish decimal comma', W.mmText('mm_hole', { n: 3, p: 5 }) === 'Hål 3 · Par 5' && W.mmNum(2.04) === '2,0');
 check('surfaceLabel and surfaceColour', W.surfaceLabel('SEMI-ROUGH') === 'Semiruff' && W.surfaceColour('WATER') === '#38bdf8' && W.surfaceLabel('X') === 'X');

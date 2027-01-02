@@ -94,7 +94,7 @@ check('knappen heter Fysiklabb', /data-input="NUMBERS"[^>]*>Fysiklabb<\/button>/
 check('knappen syns bara med lab-allowed', css.indexOf('body:not(.lab-allowed) #hb-input-mode .input-btn[data-input="NUMBERS"] { display: none; }') >= 0);
 const mt = html.slice(html.indexOf('<div id="manual-tools"'), html.indexOf('</div>', html.indexOf('<div id="manual-tools"')));
 check('LABB-märkning', /<span class="lab-badge"/.test(mt));
-check('varje ruta har en etikett', ['in-speed', 'in-la', 'in-hla', 'in-backspin', 'in-sidespin'].every(function (id) { return new RegExp('<label class="mt-field"><span>[^<]+</span><input type="number" id="' + id + '"').test(mt); }));
+check('varje ruta har en etikett', ['in-speed', 'in-la', 'in-hla', 'in-backspin', 'in-sidespin'].every(function (id) { return new RegExp('<label class="mt-field"><span[^>]*>[^<]+</span><input type="number" id="' + id + '"').test(mt); }));
 
 console.log(failed ? '\nOVERALL:  ❌ REGRESSION (' + failed + ' failed)' : '\nOVERALL:  ✅ ALL PASS');
 process.exit(failed ? 1 : 0);

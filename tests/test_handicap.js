@@ -50,7 +50,7 @@ check('utan handicap eller utan hål blir det inga slag', Object.keys(H.strokesP
 const arcade = fs.readFileSync(path.join(__dirname, '..', 'arcade.html'), 'utf8');
 check('arcade.html laddar arcade-handicap.js', /<script src="arcade-handicap\.js\?v=1"><\/script>/.test(arcade));
 check('både banans och samlingens scorekort räknar slag med HandicapStrokes.strokesPerHole', (arcade.match(/HandicapStrokes\.strokesPerHole\(/g) || []).length === 2);
-check('samlingens scorekort visar slagindex (SI) och nettoresultat (NET) från samlingens stroke_index', /globalSI = Array\.isArray\(col\.stroke_index\)/.test(arcade) && /NET<\/td>/.test(arcade.slice(arcade.indexOf('function renderCollectionScorecard'), arcade.indexOf('function renderScorecard'))));
+check('samlingens scorekort visar slagindex (SI) och nettoresultat (NET) från samlingens stroke_index', /globalSI = Array\.isArray\(col\.stroke_index\)/.test(arcade) && /pl_sc_net/.test(arcade.slice(arcade.indexOf('function renderCollectionScorecard'), arcade.indexOf('function renderScorecard'))));
 
 console.log(failed ? '\n' + failed + ' failed' : '\nall passed');
 process.exit(failed ? 1 : 0);

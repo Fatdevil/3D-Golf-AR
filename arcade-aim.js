@@ -111,10 +111,10 @@
             return AimMath.nextAim(ball, hole.flag, built.length ? built : hole.playLine);
         },
 
-        // "2.0° R", "0.5° L", "0.0°"
+        // "2.0° R", "0.5° L", "0.0°"; in Swedish "2,0° H", "0,5° V"
         formatOffset: function (deg) {
-            const a = Math.abs(deg);
-            return a.toFixed(1) + '°' + (a < 0.05 ? '' : (deg > 0 ? ' R' : ' L'));
+            const a = Math.abs(deg), num = root.mmNum ? root.mmNum(a) : a.toFixed(1);
+            return num + '°' + (a < 0.05 ? '' : ' ' + (deg > 0 ? (root.t ? root.t('pl_side_r') : 'R') : (root.t ? root.t('pl_side_l') : 'L')));
         }
     };
 

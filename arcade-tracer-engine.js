@@ -156,9 +156,9 @@
         // Update toggle button text
         let btn = document.getElementById('btn-tracer-fade');
         if (btn) {
-            if (mode === 'SOLID') { btn.innerText = '━ SOLID'; btn.style.background = '#4f46e5'; }
-            else if (mode === 'FADE') { btn.innerText = '╌ FADE'; btn.style.background = '#0d9488'; }
-            else { btn.innerText = '🚫 OFF'; btn.style.background = '#64748b'; }
+            if (mode === 'SOLID') { btn.innerText = window.t('pl_trail_solid'); btn.style.background = '#4f46e5'; }
+            else if (mode === 'FADE') { btn.innerText = window.t('pl_trail_fade'); btn.style.background = '#0d9488'; }
+            else { btn.innerText = window.t('pl_trail_off'); btn.style.background = '#64748b'; }
         }
     };
 

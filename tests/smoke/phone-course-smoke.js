@@ -128,7 +128,7 @@ async function holeOut(page) {
         const over = function (id) { return page.evaluate(function (id) { const e = document.getElementById(id), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && !!t && e.contains(t); }, id); };
         const open = await over('btn-actions'); await page.evaluate(function () { document.getElementById('btn-actions').click(); }); await page.waitForTimeout(400);
         check('after a shot the mulligan can be taken: nothing lies over its button, and the menu opens', open && await over('btn-mulligan'), { open: open });
-        await page.evaluate(function () { document.getElementById('btn-actions').click(); startLateralDrop({ x: ballMesh.position.x, z: ballMesh.position.z }, 'T', 'T', {}); }); await page.waitForTimeout(400);
+        await page.evaluate(function () { document.getElementById('btn-actions').click(); startLateralDrop({ x: ballMesh.position.x, z: ballMesh.position.z }, 'T', {}); }); await page.waitForTimeout(400);
         check('a drop can be confirmed and called off', await over('btn-confirm-drop') && await over('btn-cancel-drop'));
         await page.evaluate(function () { cancelPendingDrop(); });
       } catch (e) { check('a single course: ran without an exception', false, e.message.split('\n')[0]); }
