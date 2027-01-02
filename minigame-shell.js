@@ -18,10 +18,10 @@
     const GAME = (function () { try { return new URLSearchParams(root.location.search).get('game') || null; } catch (e) { return null; } })();
     const TXT = {
         sv: { players: 'Antal spelare', name: 'Namn på spelare {n}', names: 'Namn (om ni vill)', level: 'Nivå', player: 'Spelare {n}', input: 'Slå med', swing: 'Svingen', lm: 'Launch monitor',
-              lmOn: 'ansluten', lmOff: 'inte ansluten', start: 'Starta', again: 'Spela igen', change: 'Ändra', hub: 'Till menyn', quit: 'Avsluta',
+              lmOn: 'ansluten', lmOff: 'inte ansluten', lmPick: 'välj för att ansluta', start: 'Starta', again: 'Spela igen', change: 'Ändra', hub: 'Till menyn', quit: 'Avsluta',
               pressStart: 'Tryck Starta först', pressAgain: 'Tryck Spela igen först', upNext: '{p}:s tur!', shot: 'slag {i}/{n}', record: 'Rekord: {v}', newRecord: 'Nytt rekord: {v}! 🎉', wins: '{p} vinner! 🏆', draw: 'Oavgjort!', over: 'Färdigt!' },
         en: { players: 'Number of players', name: 'Name of player {n}', names: 'Names (if you like)', level: 'Level', player: 'Player {n}', input: 'Hit with', swing: 'The swing', lm: 'Launch monitor',
-              lmOn: 'connected', lmOff: 'not connected', start: 'Start', again: 'Play again', change: 'Change', hub: 'Menu', quit: 'Quit',
+              lmOn: 'connected', lmOff: 'not connected', lmPick: 'pick to connect', start: 'Start', again: 'Play again', change: 'Change', hub: 'Menu', quit: 'Quit',
               pressStart: 'Press Start first', pressAgain: 'Press Play again first', upNext: '{p}, your turn!', shot: 'shot {i}/{n}', record: 'Best: {v}', newRecord: 'New best: {v}! 🎉', wins: '{p} wins! 🏆', draw: 'It\'s a draw!', over: 'Done!' }
     };
     const YD = 1.09361;
@@ -273,7 +273,7 @@
         ui.lmShown = up;
         h += '<div class="mg-lbl">' + e(t.input) + '</div><div class="mg-row">' +
              '<button data-input="SWING" class="' + (mode !== 'LM' ? 'sel' : '') + '">🏌️ ' + e(t.swing) + '</button>' +
-             '<button data-input="LM" class="' + (mode === 'LM' ? 'sel' : '') + '">📡 ' + e(t.lm) + '<small style="color:' + (up ? '#4ade80' : '#f87171') + '">' + e(up ? t.lmOn : t.lmOff) + '</small></button></div>';
+             '<button data-input="LM" class="' + (mode === 'LM' ? 'sel' : '') + '">📡 ' + e(t.lm) + '<small' + (up || mode === 'LM' ? ' style="color:' + (up ? '#4ade80' : '#f87171') + '"' : '') + '>' + e(up ? t.lmOn : mode === 'LM' ? t.lmOff : t.lmPick) + '</small></button></div>';   // the bridge is tried once the launch monitor is picked
         h += '</div><div class="mg-foot"><div class="mg-row"><button class="go" data-act="start">' + e(t.start) + ' ' + o.icon + '</button></div>';
         // the game's own buttons below Start (o.extra: [{ act, label }], handled by o.onAct): Ballongjakt's map editor
         const extra = ((typeof o.extra === 'function' ? o.extra(setup) : o.extra) || []).concat([{ act: 'hub', label: t.hub }]);

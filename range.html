@@ -109,10 +109,10 @@ body { font-family: 'Inter', sans-serif; background: #0f172a; color: #f8fafc; he
       <button onclick="toggleStudioPanel()" style="background: rgba(15,23,42,0.8); color: #4ade80; padding: 10px 16px; border-radius: 8px; font-weight: 800; border: 1px solid rgba(74,222,128,0.5); backdrop-filter: blur(8px); cursor:pointer; box-shadow:0 0 15px rgba(74,222,128,0.2);">📷 SWING OPTIX</button>
   </div>
 
-  <div id="lm-status" style="position:absolute; top: 130px; left: 20px; background: rgba(15,23,42,0.9); padding: 8px 14px; border-radius: 20px; font-weight: 600; font-size: 13px; color: #94a3b8; z-index: 1000; display:flex; align-items:center; gap: 8px; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); box-shadow: 0 5px 15px rgba(0,0,0,0.5);">
-     <div id="lm-status-dot" style="width:8px; height:8px; border-radius:50%; background:#ef4444;"></div>
-     <span id="lm-status-text" style="text-transform: uppercase;">LM Frånkopplad</span>
-  </div>
+  <button type="button" id="lm-status" data-lm="toggle" aria-pressed="false" style="position:absolute; top: 130px; left: 20px; background: rgba(15,23,42,0.9); padding: 8px 14px; border-radius: 20px; font-weight: 600; font-size: 13px; color: #cbd5e1; font-family: inherit; cursor: pointer; z-index: 1000; display:flex; align-items:center; gap: 8px; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); box-shadow: 0 5px 15px rgba(0,0,0,0.5);">
+     <span id="lm-status-dot" style="width:8px; height:8px; border-radius:50%; background:#94a3b8;"></span>
+     <span id="lm-status-text" style="text-transform: uppercase;">Anslut launch monitor</span>
+  </button>
 
   <div id="studio-panel" style="display:none; position: absolute; top: 80px; left: 20px; z-index: 500; background: rgba(15,23,42,0.95); border: 1px solid #4ade80; border-radius: 12px; padding: 16px; width: 340px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); backdrop-filter: blur(10px);">
      <h3 style="color:#4ade80; font-size:14px; margin-bottom:10px; display:flex; justify-content:space-between;">
@@ -815,40 +815,9 @@ document.head.appendChild(script);
 
 // BOOT
 loadBag();
-// --- LM BRIDGE STATUS ---
-function initLaunchMonitorBridge() {
-    var ws = new WebSocket('ws://localhost:8081');
-    var dot = document.getElementById('lm-status-dot');
-    var txt = document.getElementById('lm-status-text');
-
-    ws.onopen = function() {
-        if(txt) txt.textContent = "LM Brygga Redo";
-        if(dot) dot.style.background = "#eab308";
-    };
-    ws.onmessage = function(event) {
-        try {
-            var msg = JSON.parse(event.data);
-            if (msg.type === 'status') {
-                if(txt) txt.textContent = msg.data.message;
-                if(dot) dot.style.background = msg.data.color;
-            } else if (msg.type === 'shot') {
-                if(dot) {
-                    dot.style.background = "#38bdf8";
-                    setTimeout(() => dot.style.background = "#4ade80", 500);
-                }
-                triggerRealShot(msg.data);
-            }
-        } catch(e) {}
-    };
-    ws.onclose = function() {
-        if(txt) txt.textContent = "LM Brygga Nere";
-        if(dot) dot.style.background = "#ef4444";
-        setTimeout(initLaunchMonitorBridge, 5000);
-    };
-}
-// Initiera bryggan!
-initLaunchMonitorBridge();
+// The launch monitor: arcade-lm-bridge.js (below), which connects when the player presses #lm-status
 
 </script>
+<script src="arcade-lm-bridge.js"></script>
 </body>
 </html>

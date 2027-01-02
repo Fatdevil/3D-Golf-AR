@@ -66,7 +66,7 @@ arcade.html              ← SINGLE SOURCE OF TRUTH: Builder + Play + Test
 | `ratings.js` | Stjärnor för publicerade banor och ranger: på kort och för att betygsätta (`window.GolfRatings`) |
 | `arcade-range-practice.js` | Inspel på rangen: utslagsplats på valt avstånd från en greens pinne, resultat mot pinnen, statistik per avstånd, inspeltest med poäng och rekord, spridning runt pinnen (`window.RangePractice`) |
 | `arcade-range-session.js` | Range-session: slaglista, klubbsnitt (gapping), landningsprickar och spridningsellips, CSV (`window.RangeSession`) |
-| `arcade-lm-bridge.js` | WebSocket till Launch Monitor (SkyTrak/GSPro) på ws://localhost:8081 |
+| `arcade-lm-bridge.js` | WebSocket till Launch Monitor (SkyTrak/GSPro) på ws://localhost:8081, bara när spelaren har valt launch monitor (`window.LMBridge`); `arcade.html`, `range.html`, `hub.html`, `arcade_hub.html` |
 | `lm-shot-quality.js` | Vad ett launch monitor-slag verkligen mätte (`window.LMShotQuality.check`): avvisat, uppmätt, uppskattat, saknat. Ett saknat värde blir aldrig 0 |
 | `lm-shot-review.js` | Ett rangeslag från launch monitorn före bagen (`window.LMShotReview`): rådata som det kom, carry i standardförhållanden, felträffar, felmätningar och fel klubba |
 | `shot-sync.js` | Slagbanken på enheten (`window.ShotSync`): utkorg per slag i localStorage, offline, gamla lokala slag en gång, bagen från servern, koppla en enhet med kod |
@@ -347,7 +347,7 @@ biomes (id, name, config)
 - Vanilla JS (inga frameworks i frontend)
 
 ## Städning (2026-10)
-Borttaget ur roten, finns kvar i git-historiken: gamla sidor (`arcade_clean`, `arcade_golden_backup_*`, `live_*`, `minigolf_backup`), engångsskript (`patch_*`, `fix_*`, `debug*`, `find*`, `check*`, `temp*`, `test_script_*`), `animate.js`, `count_lines.ps1` samt oanvända sprites/texturer/panoramabilder. `arcade.html` är fortfarande enda källan för bygg- och spelläget.
+Borttaget ur roten, finns kvar i git-historiken: gamla sidor (`arcade_clean`, `arcade_golden_backup_*`, `live_*`, `minigolf_backup`), engångsskript (`patch_*`, `fix_*`, `debug*`, `find*`, `check*`, `temp*`, `test_script_*`), `animate.js`, `count_lines.ps1`, säkerhetskopiorna i `_GOLDEN_BACKUP/` samt oanvända sprites/texturer/panoramabilder. `arcade.html` är fortfarande enda källan för bygg- och spelläget.
 
 ### Uppdelning av arcade.html (pågår)
 Det stora inbyggda skriptet i `arcade.html` delas upp i egna filer, ett område i taget. Koden flyttas oförändrad och körs på exakt samma plats i ordningen (vanliga `<script src>`, så toppnivå-`let`/`const` delas fortfarande mellan filerna). Delfiler hittills: `arcade-biomes.js` (biom-data), `arcade-biome-tints.js` (trädtoner), `arcade-putt-odds.js` (Tour Pro-odds), `arcade-green-viz.js` (greenens rutnät/heatmap och breaklinje), `arcade-water.js` (vatten), `arcade-library.js` (3D-bibliotek, förinställningar, Poly.pizza), `arcade-rules.js` (mulligan, dropp, straffdropp), `arcade-save.js` (serialisera, spara, publicera, exportera), `arcade-load.js` (ladda bana, startmallar, import), `arcade-round-result.js` (rundresultat), `arcade-leaderboard.js` (topplista). Kvar i `arcade.html`: animate-loopen, spelflödet, skott, indatahanteringen, ångra/gör om och startblocket.
@@ -1491,7 +1491,7 @@ Steg 3 av datakvaliteten för träning. Förut kom varje launch monitor-slag på
 - **Vad servern delar ut** (`isPrivatePath` i `server.js`, före `express.static`). Repot är webbroten, men inte allt i det är för webbläsaren. Följande ger 404 (inte hubbsidan):
   - Serverns egen kod (`server.js`, `rate-limit.js`) och dess lokala lager `data/starter_plates.json`.
   - Paketfilerna och `node_modules`.
-  - `tests/`, `tools/`, `_GOLDEN_BACKUP/`, `docs/`, `physics-validation/` och `gspro-bridge/`.
+  - `tests/`, `tools/`, `docs/`, `physics-validation/` och `gspro-bridge/`.
   - Filer som slutar på `.md`, `.bat`, `.sh`, `.py`, `.sql` och `.log`.
 
   Undantag (`PUBLIC_FILES`): tre filer under `tools/` som sidor laddar. Det är `tools/osm-course/preview.js` (osm_courses.html) och de två referenshålen i `tools/reference-hole/`. Sökvägen avkodas, normaliseras och jämförs utan hänsyn till versaler, så `%73erver.js` och `trees/../server.js` stoppas också. Filer som börjar med punkt (`.env`, `.git`) delade express aldrig ut. Delad kod som både server och webbläsare använder (fysik, bag, combine) delas fortfarande ut. **En ny fil under en stängd mapp som en sida ska ladda måste läggas till i `PUBLIC_FILES`.** Test: `tests/test_static_private.js`.
@@ -1626,6 +1626,14 @@ Steg 1 och 2 i `docs/granskning-vatten-och-malad-stil.md`. Reglerna ligger i `wa
 - `arcade_mobile.html` ritar sin mark (400 × 400) med samma kod: cirka 47 000 trianglar i bild i stället för 322 000.
 - Vattenytan (20 000 trianglar) ritas bara när någon punkt är våt (`rebuildWaterMask`).
 - Test: `tests/test_terrain_flat.js`, `tests/smoke/ground-smoke.js` (ny kuperad bana med många bunkrar från Blueprint, sparad och spelad).
+
+## Bryggan till launch monitorn: bara när den är vald (2027-01)
+Förut försökte fyra sidor alltid nå `ws://localhost:8081`, och alla utan brygga fick fel i konsolen om och om igen. Ett misslyckat försök går inte att dölja med kod, så nu görs inget utan spelarens val.
+- **En modul:** `arcade-lm-bridge.js` (`window.LMBridge`). Ingen annan sida eller modul öppnar en WebSocket. Valet är `golfos_input_mode` = `LM` på enheten.
+- **Anslut och koppla från:** `SwingEngine.setInputMode('LM')` ansluter direkt, även mitt i väntan på nästa försök. `SWING` stänger anslutningen och stoppar försöken. Fysiklabbet ändrar inte valet och rör därför inte bryggan.
+- **Första gången:** spelet väljer fortfarande LM själv när en brygga är ansluten (`setBridgeConnected`), men bryggan söks först när spelaren har valt launch monitor en gång.
+- **Statusrutan** (`#lm-status`): `data-lm="chosen"` i hubbarna (syns bara när LM är vald), `data-lm="toggle"` i `range.html` (en knapp som ansluter och kopplar från, samma sparade val).
+- Test: `tests/test_lm_bridge.js`.
 
 ## Fysiklabbet: siffror bara för att testa bollfysiken (2026-11)
 Slagsättet NUMBERS i `arcade-swing-engine.js` (exakta inskrivna slag, utan brus) är ett verktyg för att testa fysiken, inte ett sätt att spela.
@@ -1771,7 +1779,7 @@ En telefon eller surfplatta har inga musknappar. Texter som nämner vänster- oc
 - **Exakt ett resultat per slag:** när slaget startar sparar `arcade.html` turens token (rundans id och slagnumret) från `minigame-shell.js` i `_rangeShotInput.minigame`. När bollen har stannat lämnas slaget till spelet (`MiniGameShell.landed`) i stället för till `RangeSession.record`. Ett slag utan landning, med en annan turs eller rundas token, eller efter rundan ger inget resultat, och turen står kvar. Ett spelbart slag förbrukar turen oavsett om det var toppat, tunt eller hade uppskattat spinn. Spelets slag bokförs inte i rangesessionen, slagbanken eller bagen, eftersom ett barns slag annars skulle flytta kontoinnehavarens klubbsnitt.
 - **Landningen** är spelets egen bollflykt (första punkten som inte längre är i luften, `landX`/`landZ`) i rangens ram (`RangeSession.rangeFrame`). Svingmätaren och launch monitorn bedöms därför på samma sätt. Obs: bollflykten under 60 m är inte kontrollerad mot uppmätta slag (se Golf Combine). Hur ofta fel ballong poppar för korta och låga LM-slag är ännu inte mätt.
 - Siktet går till spelarens närmaste ballong som fortfarande är uppe, vid start och vid varje turbyte. Ljudet är `AudioEngine.playPop`.
-- **Launch monitor:** startkortet har "Slå med": Svingen eller Launch monitor (`SwingEngine.setInputMode`), med bryggans status (ansluten / inte ansluten), som följer bryggan medan kortet är uppe. Raden visar 📡 när LM är inmatningen. Ett LM-slag medan startkortet är uppe ger inget resultat, bara "Tryck Starta först". `arcade.html` lämnar alla range-slag till spelet när `?game=balloons` (`BalloonPlay.landed(token, utfall, indata)`).
+- **Launch monitor:** startkortet har "Slå med": Svingen eller Launch monitor (`SwingEngine.setInputMode`), med bryggans status (välj för att ansluta / ansluten / inte ansluten), som följer bryggan medan kortet är uppe. Raden visar 📡 när LM är inmatningen. Ett LM-slag medan startkortet är uppe ger inget resultat, bara "Tryck Starta först". `arcade.html` lämnar alla range-slag till spelet när `?game=balloons` (`BalloonPlay.landed(token, utfall, indata)`).
 - **Mätlogg** (`localStorage` `golf_balloon_lm_log`, högst 1 000 slag, bara LM-slag): launchvärden som de kom (och bryggans lista över uppmätta, uppskattade värden, LM:ns slagnummer), slagets sikte (`shotAimDir` i rangens ram), spelets landning, nivå, vilka ballonger som var uppe, beskedet, och LM:ns egen carry när bryggan skickade den. Resultatkortet har "⬇ Mätdata (n LM-slag)" (CSV, `BalloonValidate.toCSV`) och "Töm mätdata".
 - **Jämförelsen** (`balloon-validate.js`, `npm run balloon:validate -- logg.csv [lm-export.csv] [--unit yd|m] [--side right_positive|left_positive]`): LM-appens export matchas mot loggen med `shot-reference.js` (samma launchvärden och slagnummer, aldrig gissat). LM:ns carry (radiell) och sidled läggs ut längs slagets sikte, och spelets och LM:ns landning bedöms mot samma ballonger: samma ballong, båda missar, olika ballonger, spelet poppar men inte LM, LM poppar men inte spelet. Sammanställt för alla, per nivå, per LM-carry (0–20, 20–40, 40–60, 60+ m) och för låga slag (under 12°) för sig, med spelets fel längs siktet och i sidled. Utan sidled (bara bryggans carry) jämförs bara längden. LM:ns carry är dess egen modell, ingen uppmätt landning. Test: `tests/test_balloon_validation.js`.
 - **Toppade slag poppar sällan:** med regeln om första markträff landar ett slag med 3° utgångsvinkel efter 1–11 m vid 20–60 mph (spelets bollflykt), så en rullande boll poppar inte ens den närmaste ballongen på 12 m.

@@ -733,6 +733,8 @@ const SwingEngine = (function() {
         }
         _picked = mode;
         _showInputMode(mode);
+        // the bridge is only there for a player who has chosen the launch monitor (arcade-lm-bridge.js); the lab leaves that choice as it is
+        if (mode !== 'NUMBERS' && window.LMBridge) window.LMBridge.use(mode === 'LM');
     }
 
     // Called when the page leaves build mode (play, test) and when a launch monitor connects or disconnects.
