@@ -62,7 +62,10 @@ const SPECIES = [
   ['toon_hawthorn', 'toon-hawthorn', 'toonhawthorn', 700],    // and hawthorn in bloom,
   ['toon_royal_palm', 'toon-royal-palm', 'toonroyalpalm', 1000], ['toon_fan_palm', 'toon-fan-palm', 'toonfanpalm', 900],   // the tropics' palms,
   ['toon_banana', 'toon-banana', 'toonbanana', 1500], ['toon_moss_oak', 'toon-moss-oak', 'toonmossoak', 1000],            // banana and oak with moss,
-  ['toon_palo_verde', 'toon-palo-verde', 'toonpaloverde', 800]   // the desert's palo verde
+  ['toon_palo_verde', 'toon-palo-verde', 'toonpaloverde', 800],   // the desert's palo verde
+  ['toon_eucalyptus', 'toon-eucalyptus', 'tooneucalyptus', 1500], ['toon_acacia', 'toon-acacia', 'toonacacia', 1200],   // trees of six natures (tools/trees/build_world_trees.py): Australia's gum, the savanna's acacia,
+  ['toon_tree_fern', 'toon-tree-fern', 'toontreefern', 1000],                                                           // New Zealand's tree fern,
+  ['toon_aspen', 'toon-aspen', 'toonaspen', 1000], ['toon_cedar', 'toon-cedar', 'tooncedar', 1200], ['toon_larch', 'toon-larch', 'toonlarch', 1200]   // the Rockies' aspen, Japan's cedar, the larch
 ];
 const html = fs.readFileSync(path.join(root, 'arcade.html'), 'utf8');
 const pending = [];
@@ -159,16 +162,19 @@ const entry = function (key) { const q = new RegExp('window\\.ASSET_REGISTRY\\.'
     check('its bars follow the wood', d.physics.segs.every(function (g, i) { return [g.a, g.b].every(function (q) { return Math.abs(q[0]) < hx && Math.abs(q[2]) < hz && q[1] >= 0 && q[1] < nat; }) && (!i || d.physics.segs[i - 1].b.join() === g.a.join()); }));
   }
 });
-// the bushes and solid plants of other lands (tools/trees/build_land_plants.py): soft from the ground up, met by the ball where they are seen
+// the bushes and solid plants of other lands (tools/trees/build_land_plants.py, build_world_trees.py): soft from the ground up, met by the ball where they are seen
 console.log('plants of other lands:');
-['toon_hibiscus', 'toon_oleander', 'toon_bougainvillea', 'toon_agave', 'toon_ocotillo', 'toon_lavender', 'toon_yucca'].forEach(function (key) {
-  const name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
+['toon_hibiscus', 'toon_oleander', 'toon_bougainvillea', 'toon_agave', 'toon_ocotillo', 'toon_lavender', 'toon_yucca', 'toon_cabbage_tree', 'toon_dwarf_birch'].forEach(function (key) {
+  const trunk = key === 'toon_yucca' || key === 'toon_cabbage_tree', name = key.replace(/_/g, '-'), d = entry(key), file = path.join(root, 'trees', name + '.glb');
   if (!d || !fs.existsSync(file)) { check(key + ' is registered and its file exists', false); return; }
-  const buf = fs.readFileSync(file), m = glbMesh(buf), t = d.physics.trunk, fit = HF.fit(m, { targetHeight: d.targetHeight, bbox: m.bbox, wood: key === 'toon_yucca' });
+  const buf = fs.readFileSync(file), m = glbMesh(buf), t = d.physics.trunk, fit = HF.fit(m, { targetHeight: d.targetHeight, bbox: m.bbox, wood: trunk });
   check(key + ': light, on the ground, keeps its colours, in the catalogue only', m.indices.length / 3 < 3500 && buf.length < 250000 && Math.abs(m.bbox.min[1]) < 0.03 && d.keepColors === true && d.style === 'toon' && d.autoVeg === false && fs.existsSync(path.join(root, 'trees', name + '-thumb.webp')), m.indices.length / 3 + ' / ' + buf.length + ' / ' + m.bbox.min[1]);
   if (key === 'toon_lavender') { check('... the ball goes through it, and no grass grows up through it', !d.physics.type && d.clearDiscs.length === 1); return; }
-  check('... its hitbox is its file\'s' + (key === 'toon_yucca' ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (key === 'toon_yucca' ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
+  check('... its hitbox is its file\'s' + (trunk ? ', with a hard trunk' : ', without a hard trunk'), d.physics.type === 'profile' && JSON.stringify(fit.slices) === JSON.stringify(d.physics.slices) && (trunk ? t.h > 1 : t.h === 0 && d.physics.crownY === 0), JSON.stringify(t));
 });
+// every painted model has an English name in the catalogue (arcade.html, the table beside 'Hålskylt (målad)')
+const painted = (html.match(/name: '([^']*\((?:målad|målat|målade)[^']*)'/g) || []).map(function (x) { return x.slice(7, -1); });
+check('every painted model has an English name', painted.length > 60 && painted.every(function (n) { return html.indexOf("'" + n + "': '") >= 0; }), JSON.stringify([painted.length, painted.filter(function (n) { return html.indexOf("'" + n + "': '") < 0; })]));
 // the ball and the dead wood, with the game's own collision (prop-collision.js), each model as it stands and turned
 const game = { ASSET_REGISTRY: {} };
 new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-collision.js'), 'utf8')).call(game, game, game);
@@ -184,6 +190,24 @@ new Function('window', 'globalThis', fs.readFileSync(path.join(root, 'prop-colli
   check('turned ' + rot + ': the dead tree\'s trunk is hit low and high, the air beside it is free', hard(at('toon_snag', 0.22, 0.3, 0.24)) && hard(at('toon_snag', 0.05, 4, 0.02)) && !at('toon_snag', 1.6, 1, 0.2));
   check('turned ' + rot + ': the stump is hard, heather and fern let the ball through', hard(at('toon_stump', 0.1, 0.2, 0)) && !at('toon_heather', 0, 0.1, 0) && !at('toon_fern', 0, 0.1, 0));
 });
+// the ball and the trees of six natures: the bole is hard all the way it was traced, the crown is leaves, the air beside the bole is free
+console.log('the ball and the trees of six natures:');
+game.HitboxFit = HF;
+new Function('window', fs.readFileSync(path.join(root, 'tree-stems.js'), 'utf8')).call(game, game);
+[['toon_eucalyptus', 5], ['toon_acacia', 2.5], ['toon_tree_fern', 3.5], ['toon_cabbage_tree', 3], ['toon_aspen', 5], ['toon_cedar', 8], ['toon_larch', 7]].forEach(function (q) {
+  const key = q[0], d = entry(key), stem = game.TREE_STEMS[key], dy = HF.STEM_DY, ph = d.physics;
+  game.ASSET_REGISTRY[key] = d;
+  [0, 1.1].forEach(function (rot) {
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const at = function (x, y, z) { const h = game.propHitAt({ type: key, x: 10, z: -4, scale: 1, rot: rot, yOffset: 0 }, 10 + x * c + z * s, -4 - x * s + z * c, y); return h && h.part; };
+    check(key + ' turned ' + rot + ': hard along its bole, ' + q[1] + ' m up at least', !!stem && stem.length * dy >= q[1] && stem.every(function (e, i) { return at(e[0], (i + 0.5) * dy, e[1]) === 'TRUNK' && at(e[0] + e[2] * 0.9, (i + 0.5) * dy, e[1]) === 'TRUNK'; }), stem && stem.length * dy);
+    const top = ph.slices.filter(function (sl) { return sl.r > 0 && sl.y0 >= ph.crownY; }).pop();
+    check('... leaves in the crown, nothing above it or beside it', !!top && at(top.cx, (top.y0 + Math.min(top.y1, ph.height)) / 2, top.cz) != null && !at(0, ph.height + 0.5, 0) && !at(ph.reach + 0.5, ph.height / 2, 0));
+    if (ph.crownY > 1) check('... a ball flies free under the crown, beside the bole', !at(stem[0][0] + 1.2, 1, stem[0][1]) && !at(stem[0][0], 1, stem[0][1] - 1.2));
+  });
+});
+game.ASSET_REGISTRY.toon_dwarf_birch = entry('toon_dwarf_birch');
+check('the dwarf birch is soft from the ground to its top', [0.1, 0.5, 0.9].every(function (y) { const h = game.propHitAt({ type: 'toon_dwarf_birch', x: 0, z: 0, scale: 1, rot: 0, yOffset: 0 }, 0, 0, y); return h && h.part === 'CANOPY'; }));
 check('the grass keeps out of dead wood, turned with it', /d\.clearDiscs\.forEach/.test(fs.readFileSync(path.join(root, 'terrain-shells.js'), 'utf8')) && /rdef\.subcat === 'ROCKS' \|\| rdef\.clearDiscs/.test(html));
 // the ink outline on the trunk and thick branches (build_hybrid_tree.py INK_TREES): a one-sided "…_ink" material (an inverted hull,
 // the game draws it without a shadow), left out of the hitbox fit (glb-mesh.js), so the profiles above are the bark's

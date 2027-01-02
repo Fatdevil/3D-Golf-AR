@@ -366,31 +366,35 @@ function serve() {
       // and stands still with the sway off
       const wu = window.WindSway.uniforms, was = {}; Object.keys(wu).forEach(function (k) { was[k] = wu[k].value; });
       const setWind = function (time, on) { wu.uWindTime.value = time; wu.uWindStrength.value = 1; wu.uWindDirX.value = 1; wu.uWindDirZ.value = 0; wu.uSwayEnabled.value = on ? 1 : 0; };
-      const shotX = function (scene) {
+      // (band: only the rows at the tree's foot, its lowest metre and a half, or at its top)
+      const shotX = function (scene, band) {
         renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
-        let sx = 0, n = 0; for (let i = 0; i < W * H; i++) if (px[i * 4 + 3] > 128) { sx += i % W; n++; } return n ? sx / n : null;
+        const row = function (y) { return H / 2 + (y - 4) * H / (2 * 40 * Math.tan(15 * Math.PI / 180)); }, lo = band === 'top' ? row(5.5) : 0, hi = band === 'foot' ? row(2.5) : H;
+        let sx = 0, n = 0; for (let i = 0; i < W * H; i++) { const y = Math.floor(i / W); if (px[i * 4 + 3] > 128 && y >= lo && y < hi) { sx += i % W; n++; } } return n ? sx / n : null;
       };
-      const crownX = function (time, on, turn) {
+      const crownX = function (time, on, turn, band) {
         setWind(time, on); im.setMatrixAt(0, new THREE.Matrix4().makeRotationY(turn || 0)); im.instanceMatrix.needsUpdate = true;
-        return shotX(scn);
+        return shotX(scn, band);
       };
-      const swayOn = Math.abs(crownX(0.0, true) - crownX(1.3, true)), swayOff = Math.abs(crownX(0.0, false) - crownX(1.3, false));
+      // (at 0.7 and 3.9 s the tree at the middle stands far to either side)
+      const swayOn = Math.abs(crownX(0.7, true, 0, 'top') - crownX(3.9, true, 0, 'top')), swayOff = Math.abs(crownX(0.7, false) - crownX(3.9, false));
+      const swayFoot = Math.abs(crownX(0.7, true, 0, 'foot') - crownX(3.9, true, 0, 'foot'));
       // the wind blows in the world: a card and a 3D model turned 180 degrees sway the same way as unturned ones (the models' sway was
       // in their own frame, so a turned tree swayed against the wind and jumped when it became a card)
-      const cardTurned = crownX(1.3, true, Math.PI) - crownX(0.0, true, Math.PI), cardStraight = crownX(1.3, true, 0) - crownX(0.0, true, 0);
+      const cardTurned = crownX(3.9, true, Math.PI) - crownX(0.7, true, Math.PI), cardStraight = crownX(3.9, true, 0) - crownX(0.7, true, 0);
       window.customModels.zz_sway = ball(0); window.ASSET_REGISTRY.zz_sway = { subcat: 'TREES' };
       const n0 = window.placedTrees.length, tree = { type: 'zz_sway', x: 0, z: 0, y: 0, scale: 1, rot: 0 };
       window.placedTrees.push(tree);
-      const modelShift = function (turn) {
+      const modelShift = function (turn, band) {
         tree.rot = turn; window.rebuildInstancePool('zz_sway');
         const pool = window.instancePools.zz_sway, mesh = pool.chunks.values().next().value.meshes[0];
         window.WindSway.repatch(); window.WindSway.update(0); mesh.material.needsUpdate = true;
         const own = new THREE.Scene(); own.add(new THREE.AmbientLight(0xffffff, 1)); const parent = mesh.parent; own.add(mesh);
-        setWind(0.0, true); const a0 = shotX(own); setWind(1.3, true); const a1 = shotX(own);
+        setWind(0.7, true); const a0 = shotX(own, band); setWind(3.9, true); const a1 = shotX(own, band);
         parent.add(mesh);
         return a1 - a0;
       };
-      const modelStraight = modelShift(0), modelTurned = modelShift(Math.PI);
+      const modelStraight = modelShift(0, 'top'), modelTurned = modelShift(Math.PI, 'top'), modelFoot = modelShift(0, 'foot');
       window.placedTrees.length = n0; destroyInstancePool('zz_sway'); delete window.customModels.zz_sway; delete window.ASSET_REGISTRY.zz_sway;
       Object.keys(wu).forEach(function (k) { wu[k].value = was[k]; });
       // the second type (its ball 4 m to the side) drawn right after the first with the same program: its card lies 4 m over
@@ -408,9 +412,14 @@ function serve() {
       check('2D trees: a card is as bright whatever way its tree is turned, and tree types with different centres share one program, each drawn at its own centre',
             b.every(function (v) { return v > 0 && Math.abs(v - b[0]) <= 3; }) && shared && Math.abs(shift - 4) < 0.6,
             'green by turn ' + b.join(', ') + ', shared ' + shared + ' (programs ' + progs0 + ' -> ' + progs1 + '), second type ' + (shift || 0).toFixed(2) + ' m over');
+      // (as far at the top within 30 %: a card leans on a straight line where the model bends, and the parts of a model's crown swing a
+      // little out of step, so the model's top band moves about a fifth less)
       check('2D trees sway in the wind as the 3D trees do (the crown moves along the wind; still with the sway off); a tree turned 180 degrees, model or card, sways the same way',
-            swayOn > 3 && swayOff < 0.5 && Math.abs(modelStraight) > 3 && Math.sign(cardTurned) === Math.sign(cardStraight) && Math.sign(modelTurned) === Math.sign(modelStraight) && Math.sign(modelStraight) === Math.sign(cardStraight),
+            swayOn > 3 && swayOff < 0.5 && Math.abs(modelStraight) > 3 && Math.abs(swayOn / Math.abs(modelStraight) - 1) < 0.3 && Math.sign(cardTurned) === Math.sign(cardStraight) && Math.sign(modelTurned) === Math.sign(modelStraight) && Math.sign(modelStraight) === Math.sign(cardStraight),
             'crown moved ' + swayOn.toFixed(1) + ' px with the sway on, ' + swayOff.toFixed(1) + ' px off; card ' + cardStraight.toFixed(1) + ' / turned ' + cardTurned.toFixed(1) + ', model ' + modelStraight.toFixed(1) + ' / turned ' + modelTurned.toFixed(1));
+      check('a tree bends from its foot to its top, model and card alike: the lowest metre and a half hardly moves (before, all of it over 0.8 m slid sideways)',
+            swayFoot < swayOn * 0.25 && Math.abs(modelFoot) < Math.abs(modelStraight) * 0.25,
+            'card foot ' + swayFoot.toFixed(1) + ' px, top ' + swayOn.toFixed(1) + '; model foot ' + modelFoot.toFixed(1) + ', top ' + modelStraight.toFixed(1));
     })();
     // a GLTF model's colour textures are used as they are written (the game draws without colour-space conversion): before, three.js decoded
     // them from sRGB and an oak's crown came out almost black

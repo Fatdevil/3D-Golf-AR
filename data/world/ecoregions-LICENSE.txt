@@ -1,0 +1,11 @@
+ecoregions.gz and ecoregions.json are made from RESOLVE Ecoregions 2017 (Ecoregions2017.zip, https://storage.googleapis.com/teow2016/Ecoregions2017.zip,
+fetched 2027-01-01), whose every record says: LICENSE "CC-BY 4.0".
+
+Ecoregions 2017 (c) Resolve, https://ecoregions.appspot.com/
+Licensed under Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+
+Dinerstein, E., et al. (2017). An Ecoregion-Based Approach to Protecting Half the Terrestrial Realm. BioScience 67(6), 534-545.
+https://doi.org/10.1093/biosci/bix014
+
+Changed: the regions' outlines are drawn on a grid of 0.05 degrees, and of what the source says of each region only its number, its name, its
+realm and its biome are kept (tools/world-map/ecoregions.py).

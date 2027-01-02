@@ -15,6 +15,11 @@
  * land, y how thick the mist is (arcade-scene-engine.js), 1 = nothing thinned. It holds for all that is drawn there, the plate, its trees and
  * the ground and sea outside alike. Never give one material a fog of its own: the plate stood white in a clear land.
  *
+ * THE LONG VIEW (2027-01): round a real course (arcade-horizon.js) the land goes on for ten kilometres, and the ordinary fog had taken the
+ * ground whole at 1.1 km while the hills behind stood clear over it: dark slabs over a blue strip. There the ground, the trees and the hills
+ * share one curve: the ordinary fog up to about 650 m (the course looks as it did), then the air thickens slowly to the far end. Told to
+ * the shader in the same number: LONG added to fogFar, once and one time more for each eighth of mist (in mist the ordinary fog takes over).
+ *
  * Off on the moon (no air), without the painted air (paintedAirOn), and when mist is thick (the mist is its own air).
  * AutoQuality follows the tier’s detail flag (arcade-auto-quality.js, apply). ?depth=1 / ?depth=0 forces it on or off (tests).
  */
@@ -25,6 +30,7 @@
     var on = !!root._depthUltraPending;
     var flipped = false;
     var forced = null;
+    var LONG = 100000, longAdd = 0;
 
     var AIR = root.FogAir = { x: 0, y: 0, z: 0, w: 0 };   // a plain object: UniformsUtils copies the reference, so every material reads this one
     var THIN = [
@@ -35,9 +41,11 @@
         '\t\t}'
     ].join('\n');
     var PAINT = [
-        '\t\tfloat fogFarA = abs( fogFar );',
+        '\t\tfloat fogLong = floor( abs( fogFar ) / 100000.0 );',
+        '\t\tfloat fogFarA = abs( fogFar ) - fogLong * 100000.0;',
         '\t\tfloat fogFactor = smoothstep( fogNear, fogFarA, fogDepth );',
         THIN,
+        '\t\tif ( fogLong > 0.5 ) fogFactor = min( fogFactor, mix( 1.0 - 0.45 * exp( -max( 0.0, fogDepth - 650.0 ) / 7000.0 ), 1.0, ( fogLong - 1.0 ) / 8.0 ) );',
         '\t\tif ( fogFar < 0.0 ) {',
         '\t\t\t// the painted depth: from 60 m the colour softens, cools toward the air and its shadows lift',
         '\t\t\tfloat dp = 0.75 * smoothstep( 60.0, max( 200.0, fogFarA * 0.7 ), fogDepth );',
@@ -85,13 +93,19 @@
         wanted: wanted,
         begin: function (scene) {
             flipped = wanted(scene);
+            longAdd = patched && scene && scene.fog && !scene.fog.isFogExp2 && scene.fog.far > 0 && scene.fog.far < LONG && root.MapHorizon && root.MapHorizon.real && root.MapHorizon.real()
+                ? LONG * (1 + Math.round(8 * Math.max(0, Math.min(1, root._mistAmt || 0)))) : 0;
+            if (longAdd) scene.fog.far += longAdd;
             if (flipped) scene.fog.far = -scene.fog.far;
             return flipped;
         },
         end: function (scene) {
             if (flipped && scene && scene.fog && scene.fog.far < 0) scene.fog.far = -scene.fog.far;
+            if (longAdd && scene && scene.fog) scene.fog.far -= longAdd;
+            longAdd = 0;
             flipped = false;
         },
+        LONG: LONG,
         PAINT: PAINT
     };
 })(typeof window !== 'undefined' ? window : this);
