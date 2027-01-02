@@ -28,7 +28,7 @@
 
         ws.onopen = function() {
             retryDelay = 5000;
-            if(txt) txt.textContent = "LM Brygga Redo";
+            if(txt) { txt.setAttribute('data-i18n', 'pl_lm_ready'); txt.textContent = window.t ? window.t('pl_lm_ready') : 'LM'; }
             if(dot) dot.style.background = "#eab308";
             window.lmConnected = true;
             if (window.SwingEngine && window.SwingEngine.setBridgeConnected) window.SwingEngine.setBridgeConnected(true);
@@ -37,7 +37,7 @@
             try {
                 var msg = JSON.parse(event.data);
                 if (msg.type === 'status') {
-                    if(txt) txt.textContent = msg.data.message;
+                    if(txt) { txt.removeAttribute('data-i18n'); txt.textContent = msg.data.message; }
                     if(dot) dot.style.background = msg.data.color;
                 } else if (msg.type === 'shot') {
                     if(dot) {
@@ -64,7 +64,7 @@
             // Handled cleanly
         };
         ws.onclose = function() {
-            if(txt) txt.textContent = "LM Brygga Nere";
+            if(txt) { txt.setAttribute('data-i18n', 'pl_lm_down'); txt.textContent = window.t ? window.t('pl_lm_down') : 'LM'; }
             if(dot) dot.style.background = "#ef4444";
             window.lmConnected = false;
             if (window.SwingEngine && window.SwingEngine.setBridgeConnected) window.SwingEngine.setBridgeConnected(false);

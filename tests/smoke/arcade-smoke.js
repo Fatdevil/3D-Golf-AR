@@ -2407,14 +2407,14 @@ function serve() {
     await rp.waitForTimeout(300);
     const lm = await rp.evaluate(function () {
       const el = document.getElementById('hud-offline'), t = el ? el.innerText : '';
-      return { queued: window.__queued, strokes: window.players[0].strokes, offline: t, offM: parseFloat(t), total: parseFloat(document.getElementById('hud-total').innerText),
+      return { queued: window.__queued, strokes: window.players[0].strokes, offline: t, offM: parseFloat(t.replace(',', '.')), total: parseFloat(document.getElementById('hud-total').innerText),
                aim: [Math.round(window.aimTarget.x), Math.round(window.aimTarget.z)], manual: window.aimManual, keys: window.swingKeysAllowed(),
                session: window.RangeSession.shots().map(function (x) { return { club: x.club, src: x.source, off: Math.round(x.offline * 10) / 10, carry: Math.round(x.carry) }; }),
                panel: getComputedStyle(document.getElementById('range-session')).display, rows: document.querySelectorAll('#range-session tbody tr').length,
                dots: scene.children.filter(function (c) { return c.userData && c.userData.rangeSessionDot; }).length };
     });
     checks.push({ name: 'range: a launch-monitor shot that comes in during a flight is played next, not dropped', ok: lm.queued && lm.strokes === 2, detail: JSON.stringify(lm) });
-    checks.push({ name: 'range: offline is measured across the aim line (a range along +X, started 6° right, ends a few metres R)', ok: / R$/.test(lm.offline) && lm.offM > 0.5 && lm.offM < lm.total * 0.3, detail: JSON.stringify(lm) });
+    checks.push({ name: 'range: offline is measured across the aim line (a range along +X, started 6° right, ends a few metres right, H in Swedish)', ok: / H$/.test(lm.offline) && lm.offM > 0.5 && lm.offM < lm.total * 0.3, detail: JSON.stringify(lm) });
     checks.push({ name: 'range: after the shots the camera is back in its aim phase, so the swing keys work again (AUTO camera)', ok: lm.keys === true, detail: JSON.stringify(lm) });
     checks.push({ name: 'range: a hand-set aim stays between shots', ok: lm.manual && lm.aim[0] === 150 && lm.aim[1] === 0, detail: JSON.stringify(lm) });
     checks.push({ name: 'range session: both shots are listed, booked to the club picked in the panel, with a landing dot each', ok: lm.panel !== 'none' && lm.rows === 2 && lm.dots === 2 &&
@@ -2936,7 +2936,7 @@ function serve() {
           roundCfg.old.pending === null && roundCfg.old.modal === 'flex',
       detail: JSON.stringify(roundCfg) });
     await cp.close();
-    checks.push({ name: 'course: with a launch monitor the aim billboard suggests the club from the player\'s bag (PW for 110), not with the swing', ok: /PW/.test(bagCourse.club) && /^Carry /.test(bagCourse.reach) && /plays/.test(bagCourse.fx) && !/^🎒/.test(swingClub), detail: JSON.stringify([bagCourse, swingClub]) });
+    checks.push({ name: 'course: with a launch monitor the aim billboard suggests the club from the player\'s bag (PW for 110), not with the swing', ok: /PW/.test(bagCourse.club) && /^Carry /.test(bagCourse.reach) && /spelas som/.test(bagCourse.fx) && !/^🎒/.test(swingClub), detail: JSON.stringify([bagCourse, swingClub]) });
     checks.push({ name: 'range: the quick draft of a range reopens as a range even without mode=range in the address', ok: reopenedRange.range && reopenedRange.url === 'range' && reopenedRange.teeBtn !== 'none' && reopenedRange.hasTee, detail: JSON.stringify(reopenedRange) });
     await ctx3.close();
   } catch (e) { checks.push({ name: 'range checks ran', ok: false, detail: 'step ' + rangeStep + ': ' + String(e.message).split('\n')[0].slice(0, 160) }); }

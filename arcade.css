@@ -2094,6 +2094,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       body.play-ui #shape-selector:not(.shapes-open) .shape-btn.selected { border-radius: 12px; border-right: 1px solid #38bdf8; }
       body.play-ui #shape-selector:not(.shapes-open) .shape-btn.selected[data-shape="0"] { background: rgba(15,23,42,0.85); border-color: rgba(255,255,255,0.12); color: #cbd5e1; }
       body.play-ui #shape-selector:not(.shapes-open) .shape-btn.selected[data-shape="0"]::before { content: 'Form · '; color: #64748b; }
+      html[lang="en"] body.play-ui #shape-selector:not(.shapes-open) .shape-btn.selected[data-shape="0"]::before { content: 'Shape · '; }
       /* the opened shapes sit where the lie row is */
       body.play-ui:has(#shape-selector.shapes-open) #lie-conditions-hud { visibility: hidden; }
 

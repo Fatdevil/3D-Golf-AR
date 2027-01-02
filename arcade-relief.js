@@ -86,37 +86,38 @@
     //   mustBeOutOf: a surface the drop may not be on where it is the area the ball lies in (SAND: out of the ball's bunker; with surfaceAt
     //                another bunker further back is allowed, the ground between the two not being sand)
     //   surfaceAt(x, z): the surface type at a point
-    // Returns null when the drop is fine, else the reason.
+    // Returns null when the drop is fine, else the reason: { key, vars }, a text in i18n.js (pl_r_...) and its numbers (m: a distance in metres).
+    const no = function (reason, vars) { return { key: 'pl_r_' + reason, vars: vars }; };
     function checkDrop(o) {
         const ref = o.ref, flag = o.flag, drop = o.drop;
         if (o.mode === 'line') {
             const dir = backLine(ref, flag);
-            if (!dir) return 'No line to the hole from here.';
+            if (!dir) return no('noline');
             const rx = drop.x - ref.x, rz = drop.z - ref.z;
             const along = rx * dir.x + rz * dir.z, off = Math.abs(rx * dir.z - rz * dir.x);
-            if (along < 0.5) return 'Must be behind the ball, on the line from the hole through the ball.';
-            if (along > LINE_MAX) return 'Too far back! Max ' + LINE_MAX + ' m on the line.';
-            if (off > LINE_TOLERANCE) return 'Must be on the line from the hole through the ball.';
+            if (along < 0.5) return no('behind');
+            if (along > LINE_MAX) return no('back_line', { m: LINE_MAX });
+            if (off > LINE_TOLERANCE) return no('online');
         } else if (o.mode === 'e5') {
-            if (!flag) return 'No hole to measure from.';
+            if (!flag) return no('nohole');
             const why = inE5Area(drop, ref, o.fairwayRef, flag);
-            if (why === 'closer') return 'Cannot drop closer to the hole than where the ball went out!';
-            if (why === 'far') return 'Too far back! Max ' + LINE_MAX + ' m.';
-            if (why) return 'Must be between the two blue lines (or within two club lengths of them).';
+            if (why === 'closer') return no('closer_out');
+            if (why === 'far') return no('back', { m: LINE_MAX });
+            if (why) return no('between');
         } else {
-            if (dist(drop, ref) > DROP_RADIUS + 0.05) return 'Too far away! Max 2 club lengths (inside the blue circle).';
-            if (flag && dist(drop, flag) < dist(ref, flag) - NEARER_TOLERANCE) return 'Cannot drop closer to the hole!';
+            if (dist(drop, ref) > DROP_RADIUS + 0.05) return no('far');
+            if (flag && dist(drop, flag) < dist(ref, flag) - NEARER_TOLERANCE) return no('closer');
         }
         const type = o.surface || null;
-        if (type === 'WATER' || type === 'OB') return 'Cannot drop in ' + type + '!';
+        if (type === 'WATER' || type === 'OB') return no(type === 'OB' ? 'ob' : 'water');
         // E-5: the relief area is in the general area (Model Local Rule E-5): not on the putting green, not in a bunker
-        if (o.mode === 'e5' && type === 'GREEN') return 'Cannot drop on the putting green.';
-        if (o.mode === 'e5' && type === 'SAND') return 'Cannot drop in a bunker.';
-        if (o.mustBeIn && type !== o.mustBeIn) return 'Must stay in the bunker. (Or take two penalty strokes and drop outside it.)';
-        if (o.mustBeIn && o.surfaceAt && !pathAllOf(ref, drop, o.mustBeIn, o.surfaceAt)) return 'Must stay in the same bunker as the ball.';
+        if (o.mode === 'e5' && type === 'GREEN') return no('green');
+        if (o.mode === 'e5' && type === 'SAND') return no('sand');
+        if (o.mustBeIn && type !== o.mustBeIn) return no('stay');
+        if (o.mustBeIn && o.surfaceAt && !pathAllOf(ref, drop, o.mustBeIn, o.surfaceAt)) return no('same');
         if (o.mustBeOutOf && type === o.mustBeOutOf) {
             // another bunker is allowed: between the ball's bunker and the drop the ground is not that surface somewhere
-            if (!o.surfaceAt || pathAllOf(ref, drop, o.mustBeOutOf, o.surfaceAt)) return 'Must be outside the bunker.';
+            if (!o.surfaceAt || pathAllOf(ref, drop, o.mustBeOutOf, o.surfaceAt)) return no('outside');
         }
         return null;
     }

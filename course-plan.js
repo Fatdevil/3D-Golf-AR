@@ -7,6 +7,7 @@
     const AREAS = 'golf_areas', PLANS = 'golf_plans', STYLES = ['natur', 'vatten', 'langd', 'egen'], CLUB = 18, LONGEST = 700, NEAREST = 60;   // CLUB: the clubhouse, among the holes that can be chosen
     const sv = window.getGolfLanguage() === 'sv', esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     const say = function (key, o) { return T(key).replace(/\{(\w+)\}/g, function (m, k) { return o && o[k] !== undefined ? o[k] : m; }); }, num = function (v) { return Math.round(v).toLocaleString(sv ? 'sv-SE' : 'en-GB'); };
+    const metric = window.golfMeters(), inUnit = function (m) { return num(metric ? m : m / 0.9144); }, len = function (m) { return inUnit(m) + (metric ? ' m' : ' yd'); };   // a length in the player's unit, as in the round
     const read = function (k, or) { try { return JSON.parse(localStorage.getItem(k)) || or; } catch (e) { return or; } }, clone = function (o) { return JSON.parse(JSON.stringify(o)); };
     const LOCK = '<path d="M5 11h14v10H5z" fill="#24402f"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#24402f" stroke-width="2.6"/>';
     const wanted = new URLSearchParams(location.search).get('area'), areas = read(AREAS, []), area = areas.find(function (a) { return a.id === wanted; }) || (wanted ? null : areas[0]) || null;
@@ -78,9 +79,9 @@
     const RULES = { 'length': 'length', 'boundary': 'boundary', 'house': 'house', 'tee in water': 'tee_wet', 'green in water': 'green_wet', 'landing in water': 'land_wet', 'steep green': 'green_steep', 'steep landing': 'land_steep', 'climb': 'climb', 'fall': 'fall', 'carry': 'carry', 'green by a road': 'green_road', 'tee on a road': 'tee_road', 'clubhouse in play': 'in_play' };
     const HOUSE = { 'clubhouse in water': 'club', 'clubhouse outside': 'club_out', 'clubhouse on a house': 'club_house', 'clubhouse on a road': 'club_road', 'clubhouse in play': 'club_play' };   // (of no hole's own)
     function says(b, from) {
-        const o = { v: num(b.value), o: b.other === from ? b.hole : b.other };
+        const o = { v: /^steep/.test(b.rule) ? num(b.value) : len(b.value), o: b.other === from ? b.hole : b.other };
         if (/^too close/.test(b.rule)) return say('cp_b_close', o); if (/^fairway close/.test(b.rule)) return say('cp_b_fairway', o); if (/^tee in the line/.test(b.rule)) return say('cp_b_tee', o);
-        if (b.rule === 'length') { const h = cur.holes[b.hole - 1], R = Q.LEN[h.par]; o.par = h.par; o.a = R[0]; o.b = R[1]; }
+        if (b.rule === 'length') { const h = cur.holes[b.hole - 1], R = Q.LEN[h.par]; o.par = h.par; o.a = inUnit(R[0]); o.b = len(R[1]); }
         return RULES[b.rule] ? say('cp_b_' + RULES[b.rule], o) : b.rule;
     }
     const faulty = function () { return cur.holes.map(function (h, i) { return of(i).length ? i + 1 : 0; }).filter(Boolean); }, these = function (f) { return f.length === 1 ? f[0] : f.slice(0, -1).join(', ') + ' ' + T('cp_and') + ' ' + f[f.length - 1]; };
@@ -96,7 +97,7 @@
     function tabs() {
         $('styles').innerHTML = STYLES.map(function (s) {
             const c = s === style ? cur : keep && keep.courses[s]; let t = s === 'egen' ? T('cp_own_none') : searches.some(function (q) { return q.propose === s; }) ? T('cp_wait') : '–';
-            if (c && c.holes.length && land) { let m = 0; c.holes.forEach(function (h) { for (let i = 2; i < h.pts.length; i += 2) m += Math.hypot(h.pts[i] - h.pts[i - 2], h.pts[i + 1] - h.pts[i - 1]); }); t = num(m) + ' m'; }
+            if (c && c.holes.length && land) { let m = 0; c.holes.forEach(function (h) { for (let i = 2; i < h.pts.length; i += 2) m += Math.hypot(h.pts[i] - h.pts[i - 2], h.pts[i + 1] - h.pts[i - 1]); }); t = len(m); }
             return '<button type="button" data-s="' + s + '" id="s-' + s + '" aria-pressed="' + (s === style) + '"' + (land ? '' : ' disabled') + '>' + T('cp_' + s) + '<span>' + t + '</span></button>';
         }).join('');
     }
@@ -104,7 +105,7 @@
         const focus = document.activeElement && document.activeElement.id, more = $('more') && $('more').open, busy = !!task || making, L = cur ? locked() : [], n = L.filter(Boolean).length, card = $('card'), was = card.scrollLeft, wasN = ($('natures') || {}).scrollLeft || 0; let s = '', d = '';
         $('undo').disabled = busy || !past.length; $('again').disabled = busy || !ahead.length; tabs();
         card.hidden = !cur || !cur.holes.length; svg.classList.toggle('drawing', !!laying);
-        if (cur) card.innerHTML = cur.holes.map(function (h, i) { const f = of(i).length; return '<button type="button" data-i="' + i + '" id="h' + i + '" data-par="' + h.par + '" aria-pressed="' + (sel === i) + '"' + (f ? ' class="bad"' : '') + ' aria-label="' + esc(say('cp_hole', { n: i + 1, par: h.par, m: num(full.holes[i].length) })) + '"><b>' + (i + 1) + '</b><span>' + num(full.holes[i].length) + '</span>' + (h.lock && whole() ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + LOCK + '</svg>' : '') + '</button>'; }).join('');
+        if (cur) card.innerHTML = cur.holes.map(function (h, i) { const f = of(i).length; return '<button type="button" data-i="' + i + '" id="h' + i + '" data-par="' + h.par + '" aria-pressed="' + (sel === i) + '"' + (f ? ' class="bad"' : '') + ' aria-label="' + esc(say('cp_hole', { n: i + 1, par: h.par, m: len(full.holes[i].length) })) + '"><b>' + (i + 1) + '</b><span>' + inUnit(full.holes[i].length) + '</span>' + (h.lock && whole() ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + LOCK + '</svg>' : '') + '</button>'; }).join('');
         card.scrollLeft = was;
         const P = function (t, c) { return t ? '<p' + (c ? ' class="' + c + '"' : '') + '>' + t + '</p>' : ''; };
         if (!area) { s = '<h2>' + T('cp_no_area') + '</h2>' + P(T('cp_no_area_how')); d = '<div class="row"><a class="main" href="world_map.html">' + T('cp_to_map') + '</a></div>'; }
@@ -113,22 +114,22 @@
             s = '<h2>' + (sameAsBuilt() && built.filled ? say(built.filled === 17 ? 'cp_go_on1' : 'cp_go_on', { a: built.filled + 1 }) + '?' : T('cp_ask')) + '</h2>' + (!sameAsBuilt() && faulty().length ? P(say(faulty().length === 1 ? 'cp_ask_bad1' : 'cp_ask_bad', { n: these(faulty()) }), 'bad') : '') + P(T('cp_ask_how') + (matchMedia('(pointer: coarse)').matches ? ' ' + T('cp_ask_phone') : '')) + (built && !sameAsBuilt() ? P(T('cp_ask_new')) : ''); d = row([button('ask-no', 'cp_ask_no', { off: making }), button('ask-yes', making ? 'cp_making' : 'cp_ask_yes', { main: true, off: making })]) + P(note && esc(note), 'bad');
         } else if (laying) {
             const at = { n: cur.holes.length + 1 }, t = laying.tee, m = t && laying.to ? Math.hypot(laying.to.x - t.x, laying.to.y - t.y) : 0;
-            s = '<h2>' + say(t ? 'cp_green' : 'cp_tee', at) + '</h2>' + P(note ? esc(note) : m ? say('cp_from_tee', { m: num(m), par: m < 243 ? 3 : m < 432 ? 4 : 5 }) : T('cp_draw_hint'), note ? 'bad' : ''); d = row([button('drawn', 'cp_drawn')]);
+            s = '<h2>' + say(t ? 'cp_green' : 'cp_tee', at) + '</h2>' + P(note ? esc(note) : m ? say('cp_from_tee', { m: len(m), par: m < 243 ? 3 : m < 432 ? 4 : 5 }) : T('cp_draw_hint'), note ? 'bad' : ''); d = row([button('drawn', 'cp_drawn')]);
         } else if (!cur) s = task ? P(T('cp_' + style + '_what')) : P(T('cp_none'), 'say');
         else if (!cur.holes.length) { s = '<h2>' + T('cp_own_start') + '</h2>' + P(T('cp_own_how')) + P(esc(note), 'say'); d = row([button('draw', '', { main: true, text: say('cp_draw', { n: 1 }), off: busy }), button('rest', 'cp_all_mine', { off: busy })]); }
         else {
             if (sel >= 0 && sel < 18) {
                 const h = full.holes[sel], f = [], open = sameAsBuilt() && built.plates[sel];
-                if (h.drop > 2) f.push(say('cp_falls', { n: num(h.drop) })); if (h.rise > 2) f.push(say('cp_climbs', { n: num(h.rise) })); if (h.carry > 5) f.push(say('cp_carry', { n: num(h.carry) })); else if (h.water || cur.ponds.some(function (p) { return p.hole === sel + 1; })) f.push(T('cp_beside')); if (h.roads) f.push(T('cp_crosses')); if (!f.length) f.push(T('cp_level'));
-                s = '<h2>' + say('cp_hole', { n: sel + 1, par: h.par, m: num(h.length) }) + '</h2>' + P(f.join(', ')) + of(sel).map(function (b) { return P(esc(says(b, sel + 1)), 'bad'); }).join('');
+                if (h.drop > 2) f.push(say('cp_falls', { n: len(h.drop) })); if (h.rise > 2) f.push(say('cp_climbs', { n: len(h.rise) })); if (h.carry > 5) f.push(say('cp_carry', { n: len(h.carry) })); else if (h.water || cur.ponds.some(function (p) { return p.hole === sel + 1; })) f.push(T('cp_beside')); if (h.roads) f.push(T('cp_crosses')); if (!f.length) f.push(T('cp_level'));
+                s = '<h2>' + say('cp_hole', { n: sel + 1, par: h.par, m: len(h.length) }) + '</h2>' + P(f.join(', ')) + of(sel).map(function (b) { return P(esc(says(b, sel + 1)), 'bad'); }).join('');
                 d = (open ? '<div class="row"><a class="main" id="open" href="' + openLink(sel) + '">' + T('cp_open') + '</a></div>' : '') +
                     '<div class="row">' + button('lock', L[sel] ? 'cp_unlock' : 'cp_lock', { on: L[sel], off: busy }) + (whole() ? button('redo1', 'cp_one', { off: busy }) : button('remove', 'cp_remove', { off: busy })) +
                     '<div class="par" role="group" aria-label="' + T('cp_par') + '">' + [3, 4, 5].map(function (p) { return '<button type="button" id="p' + p + '" data-p="' + p + '" aria-pressed="' + (p === h.par) + '" aria-label="' + T('cp_par') + ' ' + p + '"' + (busy ? ' disabled' : '') + '>' + p + '</button>'; }).join('') + '</div></div>';
             } else if (sel === CLUB) { s = '<h2>' + T('cp_club') + '</h2>' + P(T('cp_club_how')); d = row([button('lock', cur.lockClub ? 'cp_unlock' : 'cp_lock', { on: cur.lockClub, off: busy })]); }
-            else if (!whole()) s = '<h2>' + say('cp_sum_some', { n: cur.holes.length, m: num(full.total) }) + '</h2>' + P(T('cp_tap'));
+            else if (!whole()) s = '<h2>' + say('cp_sum_some', { n: cur.holes.length, m: len(full.total) }) + '</h2>' + P(T('cp_tap'));
             else {
                 const F = Q.facts(land, full), w = F.water + cur.ponds.length;
-                s = '<h2>' + say('cp_sum', { par: F.par, m: num(F.length) }) + '</h2>' + P([T('cp_' + style + '_what'), [w === 1 ? T('cp_s_water1') : say('cp_s_water', { n: w }) + (cur.ponds.length ? ' (' + say('cp_s_dug', { n: cur.ponds.length }) + ')' : ''), F.roads === 1 ? T('cp_s_road') : F.roads ? say('cp_s_roads', { n: F.roads }) : '', F.cleared >= 1 ? say('cp_s_clear', { n: num(F.cleared) }) : ''].filter(Boolean).join(', ') + '.', built ? '' : T('cp_tap')].join(' '));
+                s = '<h2>' + say('cp_sum', { par: F.par, m: len(F.length) }) + '</h2>' + P([T('cp_' + style + '_what'), [w === 1 ? T('cp_s_water1') : say('cp_s_water', { n: w }) + (cur.ponds.length ? ' (' + say('cp_s_dug', { n: cur.ponds.length }) + ')' : ''), F.roads === 1 ? T('cp_s_road') : F.roads ? say('cp_s_roads', { n: F.roads }) : '', F.cleared >= 1 ? say('cp_s_clear', { n: num(F.cleared) }) : ''].filter(Boolean).join(', ') + '.', built ? '' : T('cp_tap')].join(' '));
             }
             if (sel < 0) {
                 const f = faulty(), house = bad.find(function (b) { return HOUSE[b.rule]; }); if (f.length) s += P(say(f.length === 1 ? 'cp_b_one' : 'cp_b_many', { n: these(f) }), 'bad'); if (house) s += P(say('cp_b_' + HOUSE[house.rule], { o: house.other }), 'bad');
@@ -162,7 +163,7 @@
         const k = land.index(p.x, p.y), flat = function (v) { return Math.round(v * 10) / 10; }; note = '';
         if (k < 0 || !land.inside[k]) { note = T('cp_outside'); return words(); }
         if (!laying.tee) { laying = { tee: p }; marks(); return words(); }
-        const t = laying.tee; if (Math.hypot(p.x - t.x, p.y - t.y) < NEAREST) { note = T('cp_too_near'); return words(); }
+        const t = laying.tee; if (Math.hypot(p.x - t.x, p.y - t.y) < NEAREST) { note = say('cp_too_near', { m: len(NEAREST) }); return words(); }
         const before = snap(), line = [t.x, t.y, p.x, p.y], r = Q.refit(3, line), h = { par: r.par, pts: r.pts.map(flat), lock: true };
         // the first tee brings the clubhouse: on dry ground beside it, away from the play
         if (!cur.club) {
@@ -337,7 +338,7 @@
     }
     function build() {
         let why = ''; cur.holes.some(function (h, i) {
-            if (details[i].line.some(function (v, k, l) { if (k % 2) return false; const c = land.index(v, l[k + 1]); return c < 0 || !land.inside[c]; })) why = say('cp_b_outside', { n: i + 1 }); else if (full.holes[i].length > LONGEST) why = say('cp_b_long', { n: i + 1, m: LONGEST }); if (why) { sel = i; marks(); } return !!why;
+            if (details[i].line.some(function (v, k, l) { if (k % 2) return false; const c = land.index(v, l[k + 1]); return c < 0 || !land.inside[c]; })) why = say('cp_b_outside', { n: i + 1 }); else if (full.holes[i].length > LONGEST) why = say('cp_b_long', { n: i + 1, m: len(LONGEST) }); if (why) { sel = i; marks(); } return !!why;
         });
         note = why; asking = !why; words();
     }
@@ -356,7 +357,7 @@
             let a = await r.json().catch(function () { return {}; });
             for (let i = 0; r.status === 202 && i < 240; i++) { await sleep(500); r = await fetch('/api/world/courses/' + a.id); a = await r.json().catch(function () { return {}; }); }
             if (r.status !== 200) throw new Error(r.status === 429 ? T('cp_why_often') : a.error || T('cp_why_net'));
-            const no = a.entry.plates.findIndex(function (p) { return p.error; }); if (no >= 0) { asking = making = false; sel = no; note = say('cp_b_long', { n: no + 1, m: LONGEST }); marks(); return words(); }
+            const no = a.entry.plates.findIndex(function (p) { return p.error; }); if (no >= 0) { asking = making = false; sel = no; note = say('cp_b_long', { n: no + 1, m: len(LONGEST) }); marks(); return words(); }
             if (!on) {
                 let who = 'Golfer'; try { who = localStorage.getItem('golf_os_display_name') || who; } catch (e) { /* none */ }
                 const c = await fetch('/api/collections', { method: 'POST', headers: headers(), body: JSON.stringify({ name: area.name, author: who, type: '18', plate_holes: 1, plates: [] }) }), j = await c.json().catch(function () { return {}; });

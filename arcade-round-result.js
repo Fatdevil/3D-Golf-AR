@@ -18,7 +18,7 @@
                 let note = document.createElement('div');
                 note.id = 'sc-lab-note';
                 note.style.cssText = 'color:#c4b5fd; font-size:13px; font-weight:700; margin-bottom:10px; text-align:center; width:100%;';
-                note.textContent = 'Fysiklabb: rundan sparas inte i topplistan.';
+                note.textContent = window.t('pl_res_lab');
                 endBtns.parentNode.insertBefore(note, endBtns);
             }
             return;
@@ -116,6 +116,6 @@
         let posText = lastPosition === 1 ? '🥇 #1' : lastPosition === 2 ? '🥈 #2' : lastPosition === 3 ? '🥉 #3' : '#' + lastPosition;
         let badge = document.createElement('div');
         badge.style.cssText = 'color:#fde047; font-size:18px; font-weight:900; margin-bottom:10px; text-align:center; width:100%;';
-        badge.innerHTML = `🏆 Course Record Position: ${posText}` + (collStats ? '' : ` <button onclick="showLeaderboard('${courseCode}')" style="background:#38bdf8; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; margin-left:10px;">Se Course Records</button>`);
+        badge.innerHTML = `${window.tv('pl_res_pos', { n: posText })}` + (collStats ? '' : ` <button onclick="showLeaderboard('${courseCode}')" style="background:#38bdf8; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; margin-left:10px;">${window.t('pl_res_see')}</button>`);
         endBtns.parentNode.insertBefore(badge, endBtns);
     }

@@ -46,7 +46,7 @@
     function dec(v, d) { const s = (+v).toFixed(d).replace(/\.0+$/, ''); return sv() ? s.replace('.', ',') : s; }
     function meters() {
         if (typeof root.useMeters === 'boolean') return root.useMeters;
-        try { return root.localStorage.getItem('golfos_units') === 'm'; } catch (e) { return false; }
+        return root.golfMeters ? root.golfMeters() : true;
     }
     function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
@@ -347,5 +347,5 @@
     }
 
     root.RoundSetup = { STYLES: STYLES, TEE_ORDER: TEE_ORDER, create: create, firstTime: firstTime, styleOf: styleOf, describe: describe, summary: summary, unusual: unusual,
-                        gimmeText: gimmeText, altitudeText: altitudeText, windText: windText, realName: realName, meters: meters };
+                        gimmeText: gimmeText, altitudeText: altitudeText, windText: windText, realName: realName, meters: meters, WIND_MPH: WIND_MPH };
 })(typeof window !== 'undefined' ? window : globalThis);
