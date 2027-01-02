@@ -347,7 +347,7 @@ biomes (id, name, config)
 - Vanilla JS (inga frameworks i frontend)
 
 ## Städning (2026-10)
-Borttaget ur roten, finns kvar i git-historiken: gamla sidor (`arcade_clean`, `arcade_golden_backup_*`, `live_*`, `minigolf_backup`), engångsskript (`patch_*`, `fix_*`, `debug*`, `find*`, `check*`, `temp*`, `test_script_*`), `animate.js`, `count_lines.ps1` samt oanvända sprites/texturer/panoramabilder. `arcade.html` är fortfarande enda källan för bygg- och spelläget.
+Borttaget ur roten, finns kvar i git-historiken: gamla sidor (`arcade_clean`, `arcade_golden_backup_*`, `live_*`, `minigolf_backup`), engångsskript (`patch_*`, `fix_*`, `debug*`, `find*`, `check*`, `temp*`, `test_script_*`), `animate.js`, `count_lines.ps1`, säkerhetskopiorna i `_GOLDEN_BACKUP/` samt oanvända sprites/texturer/panoramabilder. `arcade.html` är fortfarande enda källan för bygg- och spelläget.
 
 ### Uppdelning av arcade.html (pågår)
 Det stora inbyggda skriptet i `arcade.html` delas upp i egna filer, ett område i taget. Koden flyttas oförändrad och körs på exakt samma plats i ordningen (vanliga `<script src>`, så toppnivå-`let`/`const` delas fortfarande mellan filerna). Delfiler hittills: `arcade-biomes.js` (biom-data), `arcade-biome-tints.js` (trädtoner), `arcade-putt-odds.js` (Tour Pro-odds), `arcade-green-viz.js` (greenens rutnät/heatmap och breaklinje), `arcade-water.js` (vatten), `arcade-library.js` (3D-bibliotek, förinställningar, Poly.pizza), `arcade-rules.js` (mulligan, dropp, straffdropp), `arcade-save.js` (serialisera, spara, publicera, exportera), `arcade-load.js` (ladda bana, startmallar, import), `arcade-round-result.js` (rundresultat), `arcade-leaderboard.js` (topplista). Kvar i `arcade.html`: animate-loopen, spelflödet, skott, indatahanteringen, ångra/gör om och startblocket.
@@ -1478,7 +1478,7 @@ Steg 3 av datakvaliteten för träning. Förut kom varje launch monitor-slag på
 - **Vad servern delar ut** (`isPrivatePath` i `server.js`, före `express.static`). Repot är webbroten, men inte allt i det är för webbläsaren. Följande ger 404 (inte hubbsidan):
   - Serverns egen kod (`server.js`, `rate-limit.js`) och dess lokala lager `data/starter_plates.json`.
   - Paketfilerna och `node_modules`.
-  - `tests/`, `tools/`, `_GOLDEN_BACKUP/`, `docs/`, `physics-validation/` och `gspro-bridge/`.
+  - `tests/`, `tools/`, `docs/`, `physics-validation/` och `gspro-bridge/`.
   - Filer som slutar på `.md`, `.bat`, `.sh`, `.py`, `.sql` och `.log`.
 
   Undantag (`PUBLIC_FILES`): tre filer under `tools/` som sidor laddar. Det är `tools/osm-course/preview.js` (osm_courses.html) och de två referenshålen i `tools/reference-hole/`. Sökvägen avkodas, normaliseras och jämförs utan hänsyn till versaler, så `%73erver.js` och `trees/../server.js` stoppas också. Filer som börjar med punkt (`.env`, `.git`) delade express aldrig ut. Delad kod som både server och webbläsare använder (fysik, bag, combine) delas fortfarande ut. **En ny fil under en stängd mapp som en sida ska ladda måste läggas till i `PUBLIC_FILES`.** Test: `tests/test_static_private.js`.
