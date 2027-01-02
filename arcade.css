@@ -49,7 +49,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       top: 40%;
       left: 50%;
       transform: translate(-50%, -50%);
-      font-size: 80px;
+      width: max-content; max-width: 92vw; text-align: center;
+      font-size: min(80px, 14vw);
       font-weight: 900;
       color: #fcd34d;
       text-shadow: 0px 5px 20px rgba(251, 191, 36, 0.8), 0 0 5px #000;
@@ -58,6 +59,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
       pointer-events: none;
       z-index: 999;
   }
+  #score-popup.long { top: 26%; font-size: clamp(17px, 2.4vw, 30px); max-width: min(80vw, 640px); text-shadow: 0 1px 4px #000, 0 0 12px #000; }
+  @media (max-width: 600px) { #score-popup.long { left: 37%; max-width: 68vw; } }   /* left of the small map */
   
   /* HAMBURGER MENU */
   #hamburger-btn {
@@ -1786,6 +1789,22 @@ html::-webkit-scrollbar, body::-webkit-scrollbar {
   #actions-popup.open { display: block; animation: actionsSlideUp 0.15s ease-out; }
   #actions-popup button:hover { filter: brightness(1.15); transform: scale(1.02); }
   #actions-popup button { transition: filter 0.1s, transform 0.1s; }
+  /* The bottom centre is SWING's in the swing mode, and it covered this menu (and the buttons that confirm a drop) altogether: the menu stands
+     right of SWING (106 px from the middle of the screen; in phone landscape, where SWING is in the corner, above it), its popup over the club
+     row, and while a ball is dropped its two buttons have SWING's place */
+  body.swing-mode #play-tools { position: absolute; left: 106px; bottom: 15px; white-space: nowrap; }
+  body.swing-mode #play-controls:has(#actions-popup.open),
+  body.swing-mode #play-controls:has(#btn-confirm-drop) { z-index: 5000; }
+  body.swing-mode:has(#btn-confirm-drop) #swing-launch-btn,
+  body.swing-mode:has(#btn-confirm-drop) #club-selector,
+  body.swing-mode:has(#btn-confirm-drop) #shape-selector,
+  body.swing-mode #play-tools:has(#btn-confirm-drop) #actions-menu-container { display: none !important; }
+  body.swing-mode #play-tools:has(#btn-confirm-drop) { left: 0; transform: translateX(-50%); white-space: nowrap; }
+  @media (max-width: 600px) { body.swing-mode #btn-actions .act-word { display: none; } }
+  @media (max-height: 500px) and (orientation: landscape) {
+      body.swing-mode #play-tools:not(:has(#btn-confirm-drop)) { left: calc(50vw - 200px); bottom: 48px; }
+      body.swing-mode #btn-actions .act-word { display: none; }
+  }
   @keyframes actionsSlideUp {
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
