@@ -2,7 +2,7 @@
  * The next plate of a course of several plates, as a player makes it: "Same as plate 1" on the new-course page, and in the builder the
  * ground, the land and the mountains of the plate before it (collection-build.js inheritFrom). Before 2026-12 a links course went on with
  * a green plate in its dunes, the mountains stayed behind, and the page showed a forest as chosen.
- * Run: node tests/smoke/collection-plates-smoke.js [page|links|alps|winter]  (no argument: all, side by side)
+ * Run: node tests/smoke/collection-plates-smoke.js [page|links|alps|winter|world]  (no argument: all, side by side)
  */
 const C = require('../../tools/reference-hole/common.js');
 const T = process.env.CI ? 180000 : 90000, only = process.argv[2];
@@ -110,6 +110,20 @@ const parts = {
   },
   alps: function (srv) { return plates(srv, 'alps', 'template=flat&biome=GLOBAL&surround=alps', 'template=flat&biome=GLOBAL', 4); },
   winter: function (srv) { return plates(srv, 'winter', 'template=flat&biome=WINTER&surround=forest', 'template=hills&template_id=hills&biome=GLOBAL', 0); },
+  // two plates of a ready-made world: plate 2 is the plate it would have been, opened in that season at once (it was green under a winter sky)
+  world: async function (srv) {
+    const direct = await open(srv, 'template=klippkusten-3&template_id=klippkusten-3&biome=WINTER'), want = await direct.page.evaluate(state);
+    await direct.browser.close();
+    const first = { share_code: 'PLATE1', version: 1, name: 'Ett', theme_data: { biomeId: 'WINTER' }, holes: [{ par: 4, surroundConfig: { land: { kind: 'world', world: 'klippkusten', plate: 2, v: 1 } } }], trees: [] };
+    const B = await open(srv, 'template=klippkusten-3&template_id=klippkusten-3&biome=GLOBAL', first);
+    await B.page.waitForFunction(function () { return window.__card; }, null, { timeout: T });
+    const got = await B.page.evaluate(state);
+    check('world: plate 2 lies in the season of plate 1, its ground too', got.biome === 'WINTER' && got.sum === want.sum && got.off === 0 && JSON.stringify(got.land) === JSON.stringify(want.land), { want: want, got: got });
+    const back = await B.page.evaluate(function (f) { CollectionBuild.revertInherit(); return new Function('return (' + f + ')()')(); }, state.toString());
+    check('world: "Start from the start values" gives the summer plate back', back.biome === 'GLOBAL' && /ROUGH/.test(back.sum) && back.sum !== want.sum && back.off === 0, back);
+    check('world: no page errors', B.errors.length === 0, B.errors.slice(0, 3));
+    await B.browser.close();
+  },
   page: async function (srv) {
     const B = await C.browserPage({ width: 1100, height: 800 }), page = B.page;
     const at = async function (q) { await page.goto(ME(srv) + '/new_course.html' + q, { waitUntil: 'load', timeout: T }); await page.waitForFunction(function () { return document.querySelector('.surround-card.active'); }, null, { timeout: T }); };
@@ -118,6 +132,13 @@ const parts = {
     await at('?collection=COL&slot=1&world=grass');
     const a = await now(), ua = await go();
     check('page: plate 2 starts as "Same as plate 1", and the builder is left to take it over', a.surround === 'same' && a.grass === 'same' && /1/.test(a.text) && a.sum.indexOf(a.text) >= 0 && !ua.has('surround') && !ua.has('grass') && ua.get('slot') === '1', { a: a, u: ua.toString() });
+    const season = function () { return page.evaluate(function () { const vis = function (e) { return !!e && e.offsetParent !== null; }, q = function (s) { return document.querySelector(s); };
+      return { pick: vis(q('#season-gallery')), note: vis(q('#season-locked')) ? q('#season-locked').textContent : '', winter: vis(q('[data-mood="winter"]')), tag: q('#summary-season-tag').textContent }; }); };
+    const sa = await season();
+    check('page: plate 2 has no season to pick: it is plate 1\'s, and the page says so', !sa.pick && !sa.winter && /1/.test(sa.note) && /1/.test(sa.tag) && !ua.has('seasonPick'), sa);
+    await page.evaluate(function () { selectWorld('desert', null); });
+    const sd = await season(), ud = await go(); await page.evaluate(function () { selectWorld('grass', null); });
+    check('page: ... but in another world than plate 1 it is picked as before', sd.pick && !sd.note && ud.get('biome') === 'DESERT' && !(await season()).pick, sd);
     await page.click('[data-surround="links"]');
     const b = await now(), ub = await go();
     check('page: another one picked is sent', b.surround === 'links' && ub.get('surround') === 'links', { b: b, u: ub.toString() });

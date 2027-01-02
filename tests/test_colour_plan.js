@@ -28,8 +28,9 @@ console.log('The table');
 console.log('The ladder of lightness');
 ['GLOBAL', 'AUTUMN', 'DESERT', 'DESERT_SUNSET', 'DESERT_COLD'].forEach(b => {
   const L = ['fairwayColor', 'semiColor', 'roughColor', 'fescueColor'].map(k => lightness(P.look(k, BIOMES[b][k])));
-  // (the shader draws the rough about 5 lighter than its colour, roughLift, so the last step is small here)
-  check(b + ': fairway, semi-rough, rough, deep rough, each darker', L[0] > L[1] && L[1] > L[2] && L[2] > L[3] && L[0] - L[3] < 34, L.map(v => v.toFixed(0)).join(' '));
+  // (the shader draws the rough about 5 lighter than its colour, roughLift. The deep rough is a clear step darker on purpose: it was 6 from
+  // the rough, and nobody saw where it began)
+  check(b + ': fairway, semi-rough, rough, deep rough, each darker', L[0] > L[1] && L[1] > L[2] && L[2] > L[3] && L[0] - L[3] < 38, L.map(v => v.toFixed(0)).join(' '));
 });
 console.log('The crowns');
 {

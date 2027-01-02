@@ -1126,6 +1126,7 @@
     }
     function open() {
         if (!root.PlacedObjects || !root.ASSET_REGISTRY || !root.CourseMap) return;
+        if (root.CourseWorlds && root.CourseWorlds.locked()) return;   // a ready-made world's own surroundings
         if (B) close();
         if (root.HoleBlueprint && root.HoleBlueprint.close) root.HoleBlueprint.close(false, true, true);   // a plan on the map is kept
         // the window (course-map.js shell): the map and Klar always on screen, the choices in a panel under or beside the map

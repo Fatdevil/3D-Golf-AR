@@ -191,9 +191,9 @@ console.log('5. Ultra');
   check('arcade-post.js: FXAA i graderingspassagen när Ultra slår på den', /vec3 fxaa\(vec2 uv\)/.test(post) && /uFxaa > 0\.5 \? fxaa\(vUv\)/.test(post) && /setSmooth: function/.test(post));
   check('arcade-water.js: spegeln i Ultra (1024), utom när spelaren valt vattnet själv', /window\.setWaterUltra = function/.test(water) && /window\._waterUltra && !playerChoseWater\(\)\) \? 'HIGH'/.test(water) && /window\._waterUltra \? 1024 : 512/.test(water));
   check('terrain-shells.js: tuvorna fladdrar i Ultra, vindbyarnas glans starkare där', /uniform float uGrassUltra;/.test(shells) && /if \(uGrassUltra > 0\.5\) \{\s*float ph = gdHash/.test(shells) && /\(uGrassUltra > 0\.5 \? 1\.0 : 0\.7\)/.test(shells) && /tip \*= 1\.0 \+ vGust \* mix\(0\.24, 0\.08, soft\)/.test(shells) && /grassUltraUniform\(\)\.value = on \? 1 : 0/.test(shells) && (shells.match(/uGrassUltra: grassUltraUniform\(\)/g) || []).length === 2);
-  check('terrain-shells.js: den tätare ruffen (större fläckar, fyllnad) bara på Ultra; HIGH och lägre har glesare fläckar utan fyllnad',
-    /const ROUGH_FULL = \{ thr: 0\.49, height: 0\.82, fill: 0\.28, cells: \[0, 0, 2\] \}/.test(shells) && /const ROUGH_LITE = \{ thr: 0\.53, height: 0\.82, fill: 0, cells: \[0, 0, 2\] \}/.test(shells) &&
-    /function roughFor\(level\) \{ return ROUGH_FORCE \? \(ROUGH_FORCE === 'full' \? ROUGH_FULL : ROUGH_LITE\) : \(level === 'ULTRA' \? ROUGH_FULL : ROUGH_LITE\); \}/.test(shells) && /RS = roughFor\(this\.cardLevel\(\)\)/.test(shells) &&
+  check('terrain-shells.js: ruffen har fläckar och fyllnad på alla nivåer; fyllnaden är en mindre andel där tätheten är högre',
+    /const ROUGH_FULL = \{ thr: 0\.40, height: 0\.9, fill: 0\.4,/.test(shells) && /const ROUGH_HIGH = \{ thr: 0\.40, height: 0\.9, fill: 0\.5,/.test(shells) && /const ROUGH_LITE = \{ thr: 0\.40, height: 0\.9, fill: 0\.9,/.test(shells) &&
+    /level === 'ULTRA' \? ROUGH_FULL : level === 'HIGH' \? ROUGH_HIGH : ROUGH_LITE/.test(shells) && /RS = roughFor\(this\.cardLevel\(\)\)/.test(shells) &&
     /RS\.thr/.test(shells) && /RS\.fill/.test(shells) && /RS\.height/.test(shells) && /RS\.cells/.test(shells));
   check('terrain-shells.js: ULTRA-räckvidd för tuvor (120 m) och blommor (100 m), bara över HIGH', /ULTRA: ROUGH_CLASSIC \? \{ radius: 80, density: 3\.5 \} : \{ radius: 120, density: 4\.5 \}/.test(shells) && /ULTRA: \{ radius: 100, density: 2\.0 \}/.test(shells) && /lv === 'HIGH' && this\.ultra/.test(shells) && /setUltra\(on\)/.test(shells));
 }

@@ -85,7 +85,12 @@
         uIce: { value: 0.0 }   // the moon: water ice in the craters, not liquid (window.applyWaterColor sets it from the biome)
     };
 
+    // THE SEA ON AND ROUND THE PLATE of a land made here (arcade-surround-land.js) is one sea, drawn by two materials: this one and the
+    // surroundings' (arcade.html surroundMat). What both must do alike: the air over it (thinner than over the plate alone), and where the
+    // painted strokes fade out, finer than the picture
+    window.SEA_GLSL = '#ifdef USE_FOG\n#define SEA_MIST(c) c = mix(c, fogColor, fogFactor * fogAir.x * fogAir.y);\n#else\n#define SEA_MIST(c)\n#endif\n#define SEA_STROKE(p) (1.0 - smoothstep(0.7, 1.6, length(fwidth(p))))\n';
     window.waterMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uLandRect = window.surroundMat ? window.surroundMat.userData.landRect : { value: new THREE.Vector4(0, 0, 1, 0) };   // w 2: a land made here
         shader.uniforms.uWaterQuality = window.waterShaderUniforms.uWaterQuality;
         shader.uniforms.uTime = window.waterShaderUniforms.uTime;
         shader.uniforms.uWindDir = window.waterShaderUniforms.uWindDir;
@@ -122,7 +127,8 @@
             `
         );
 
-        shader.fragmentShader = `
+        shader.fragmentShader = window.SEA_GLSL + `
+            uniform vec4 uLandRect;
             varying vec3 vWaterWorldPos;
             varying vec4 vReflectCoord;
 
@@ -151,7 +157,6 @@
                 return vec2(d1, d2);
             }
         ` + shader.fragmentShader;
-
         shader.fragmentShader = shader.fragmentShader.replace(
             `#include <dithering_fragment>`,
             `
@@ -160,7 +165,8 @@
             // The water picture (alphaMap, rebuildWaterMask): green = wetness (the water is cut at one half), blue = (depth + 2 m) / 5 m.
             float wWet = 1.0, wDepth = 1.5;
             #ifdef USE_ALPHAMAP
-                vec4 wPic = texture2D(alphaMap, vUv);
+                vec2 wUv = clamp(vUv, 0.0035, 0.9965);   // 2 m in from the plate's edge: the picture thins out in its last pixels, and the sea got a light rim there
+                vec4 wPic = texture2D(alphaMap, wUv);
                 wWet = wPic.g;
                 wDepth = wPic.b * 5.0 - 2.0;
             #endif
@@ -184,8 +190,8 @@
                 float r1 = 1.8 + 0.45 * wob, r2 = 4.5 + 0.9 * wob;
                 for (int k = 0; k < 8; k++) {
                     vec2 d = vec2(cos(float(k) * 0.7853982 + 0.39), sin(float(k) * 0.7853982 + 0.39));
-                    float a1 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r1 / 600.0)).g);
-                    float a2 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, vUv + d * (r2 / 600.0)).g);
+                    float a1 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, clamp(vUv + d * (r1 / 600.0), 0.0035, 0.9965)).g);
+                    float a2 = 1.0 - smoothstep(0.3, 0.6, texture2D(alphaMap, clamp(vUv + d * (r2 / 600.0), 0.0035, 0.9965)).g);
                     wNear1 += a1; wNear2 += a2;
                     wBankDir += vec2(d.x, -d.y) * (a1 + a2 * 0.6);   // uv y runs against world z
                 }
@@ -254,6 +260,7 @@
                 // Physically-based Fresnel for clean water surface
                 float dotNV = clamp(dot(rippleN, V), 0.0, 1.0);
                 float fresnel = 0.04 + 0.94 * pow(1.0 - dotNV, 4.0);
+                float wStroke = uLandRect.w > 1.5 ? SEA_STROKE(vWaterWorldPos.xz) : 1.0;
 
                 // Natural sky reflection without synthetic white blotches
                 vec3 R = reflect(-V, rippleN);
@@ -277,14 +284,14 @@
                     float across = dot(vWaterWorldPos.xz, vec2(-sunXZ.y, sunXZ.x));
                     float strokes = step(0.15, sin(across * 1.7 + sin(dot(vWaterWorldPos.xz, sunXZ) * 0.4) * 1.5));
                     float glint = step(0.9, pow(max(0.0, dot(vec3(0.0, 1.0, 0.0), H)), 60.0)) * strokes;
-                    sunGlint = mix(uSunColor, vec3(1.0), 0.5) * glint * 0.85;
+                    sunGlint = mix(uSunColor, vec3(1.0), 0.5) * glint * 0.85 * wStroke;
                     // painted sky streaks: short light dashes (1-2 m) across the view where the water mirrors the sky (the slanting view only),
                     // broken into pieces, slowly drifting
                     vec2 vxz = normalize(-vec2(viewMatrix[0][2], viewMatrix[2][2]) + vec2(0.0001));   // the camera's own forward (one for the whole picture: rows across the view, not rays from the camera)
                     float sAlong = dot(vWaterWorldPos.xz, vxz), sAcross = dot(vWaterWorldPos.xz, vec2(-vxz.y, vxz.x));
                     float sRow = sin(sAlong * 1.5 + sin(sAcross * 0.09 + uTime * 0.05) * 2.0 + sin(sAcross * 0.33) * 0.6);
                     float sGap = sin(sAcross * 1.25 + sin(sAcross * 0.21) * 2.0 + floor(sAlong * 0.48) * 2.3);
-                    float sStreak = step(0.86, sRow) * step(0.35, sGap) * step(0.2, fresnel);
+                    float sStreak = step(0.86, sRow) * step(0.35, sGap) * step(0.2, fresnel) * wStroke;
                     skyReflect = mix(skyReflect, mix(skyReflect, vec3(1.0), 0.3), sStreak);
                     fresnel = max(fresnel, sStreak * 0.45);
                 }
@@ -297,7 +304,9 @@
                     vec2 mirrorUv = projCoords.xy / max(0.0001, projCoords.w);
                     mirrorUv = clamp(mirrorUv, 0.001, 0.999);
                     vec4 mirrorSample = texture2D(uReflectorTex, mirrorUv);
-                    reflectColor = mirrorSample.rgb;
+                    // (the sea beyond the plate has no mirror: it fades out toward the plate's edge)
+                    float wMirror = uLandRect.w > 1.5 ? smoothstep(4.0, 90.0, 300.0 - max(abs(vWaterWorldPos.x), abs(vWaterWorldPos.z))) : 1.0;
+                    reflectColor = mix(skyReflect, mirrorSample.rgb, wMirror);
                 }
 
                 vec3 finalCol = mix(baseCol, reflectColor, fresnel);
@@ -309,7 +318,7 @@
                     float along = dot(vWaterWorldPos.xz, wd), side = dot(vWaterWorldPos.xz, vec2(-wd.y, wd.x));
                     float row = sin(along * 1.1 - uTime * (0.6 + wSpeed * 0.25) + sin(side * 0.31) * 2.2);
                     float gap = sin(side * 0.9 + along * 0.13 + floor(along * 0.55) * 1.7);
-                    float dash = step(0.94 - 0.05 * windFactor, row) * step(0.25, gap);
+                    float dash = step(0.94 - 0.05 * windFactor, row) * step(0.25, gap) * wStroke;
                     finalCol = mix(finalCol, min(finalCol * 1.15 + vec3(0.07), vec3(1.0)), dash * (0.45 + 0.4 * windFactor));
                 }
                 gl_FragColor.rgb = finalCol;
@@ -345,6 +354,7 @@
                 ice = mix(ice, min(ice * 1.2 + vec3(0.12), vec3(1.0)), rim * 0.8);
                 gl_FragColor.rgb = ice;
             }
+            SEA_MIST(gl_FragColor.rgb)   // the mist lies over the painted water too (the sea stood clear blue in thick fog)
             `
         );
     };
@@ -701,4 +711,5 @@
         // the spline tools); schedule() waits 300 ms after the last call, so a stroke in progress moves them once, when it rests or ends
         if (window.ShorePlants) window.ShorePlants.schedule();
         waterTex.needsUpdate = true;
+        waterMesh.visible = x1 >= 0;   // no wet point: nothing of it is seen, and it was 20 000 triangles in every picture
     }
