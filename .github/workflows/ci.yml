@@ -167,6 +167,10 @@ jobs:
             command: node tests/smoke/blueprint-types-smoke.js
           - name: links land (the ground, coast and dune grass of its own)
             command: node tests/smoke/surround-land-smoke.js
+          - name: world-2
+            command: node tests/smoke/worlds-smoke.js 2
+          - name: world-3
+            command: node tests/smoke/worlds-smoke.js 3
           - name: the next plate of a course (ground, land and mountains of the plate before it)
             command: node tests/smoke/collection-plates-smoke.js
           - name: uneven

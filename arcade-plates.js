@@ -440,10 +440,11 @@
     function plateFor(id, world) {
         if (id === 'dunes') return world === 'desert' ? 'desert_dunes' : 'links_dunes';
         if (id === 'oasis_creek') return 'oasis';
+        if (root.CourseWorlds && world !== 'desert' && world !== 'moon' && root.CourseWorlds.plate(id)) return id;   // a plate of a ready-made world (arcade-worlds.js)
         return Object.prototype.hasOwnProperty.call(PLATES, id) ? id : null;
     }
     function has(id, world) { return !!plateFor(id, world); }
-    function build(id, world) { const k = plateFor(id, world); return k ? PLATES[k]() : null; }
+    function build(id, world) { const k = plateFor(id, world); return k ? (PLATES[k] ? PLATES[k]() : root.CourseWorlds.plate(k)) : null; }
 
     // The land beyond the plate is flat at height 0 (arcade.html surroundPlane), so a plate's land comes down (or up) to 0 at its edge:
     // without it a 16 m plateau ended in thin air, with light showing under it. The band is wide enough to stay a walkable slope
@@ -456,7 +457,21 @@
     }
     // the height plate gives the mesh at x, y on a plate of half-width half
     function heightAt(plate, x, y, half) {
+        if (plate.free) return plate.height(x, y);   // (the ground round it goes on at the same height)
         return edgeHeight(plate.height(x, y), Math.min(half - Math.abs(x), half - Math.abs(y)), !!(plate.water && plate.water(x, y)));
+    }
+
+    // twice the size, every pixel still one of the picture's own: a corner between two of the same is filled with it (scale2x)
+    function rounded(px, cd, n) {
+        const m = n * 2, P = new Uint32Array(m * m), Q = new Uint8Array(m * m);
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const i = y * n + x, u = y ? i - n : i, d = y < n - 1 ? i + n : i, l = x ? i - 1 : i, r = x < n - 1 ? i + 1 : i, o = y * 2 * m + x * 2;
+            const on = px[u] !== px[d] && px[l] !== px[r];
+            const a = on && px[l] === px[u] ? l : i, b = on && px[u] === px[r] ? r : i, c = on && px[l] === px[d] ? l : i, e = on && px[d] === px[r] ? r : i;
+            P[o] = px[a]; P[o + 1] = px[b]; P[o + m] = px[c]; P[o + m + 1] = px[e];
+            Q[o] = cd[a]; Q[o + 1] = cd[b]; Q[o + m] = cd[c]; Q[o + m + 1] = cd[e];
+        }
+        return { px: P, cd: Q };
     }
 
     // Writes a plate into the builder: the mesh heights, the water (by vertex, the same rows as the water mask: row 0 is y = +half),
@@ -467,14 +482,16 @@
         for (let i = 0; i < pos.count; i++) pos.setZ(i, heightAt(plate, pos.getX(i), pos.getY(i), env.half));
         if (plate.water && env.waterData) {
             for (let i = 0; i < pos.count; i++) {
-                if (plate.water(pos.getX(i), pos.getY(i)) && pos.getZ(i) < WATER_Z + 0.1) {
+                // (a plate of a world is wet where its ground is under the water)
+                if (plate.free ? pos.getZ(i) < WATER_Z : plate.water(pos.getX(i), pos.getY(i)) && pos.getZ(i) < WATER_Z + 0.1) {
                     env.waterData[i] = WATER_Z;
                     if (env.waterBaseZ) env.waterBaseZ[i] = WATER_Z;
                 }
             }
         }
         if (plate.paint && env.ground && env.doc) {
-            const N = 1024, cv = env.doc.createElement('canvas');
+            const N = plate.fine ? 512 : 1024;
+            let cv = env.doc.createElement('canvas');
             cv.width = N; cv.height = N;
             const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N), d = img.data;
             const rgb = {}, codes = new Uint8Array(N * N);
@@ -495,6 +512,17 @@
                     d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
                     codes[o >> 2] = env.map.encode(k);
                 }
+            }
+            if (plate.fine) {
+                // sampled every 1.2 m and scaled up with its corners cut, twice over: a line between two grasses winds and is not a flight of steps
+                let px = new Uint32Array(img.data.buffer), cd = codes, n = N;
+                for (let k = 0; k < 2; k++) { const r = rounded(px, cd, n); px = r.px; cd = r.cd; n *= 2; }
+                cv = env.doc.createElement('canvas'); cv.width = n; cv.height = n;
+                const big = cv.getContext('2d').createImageData(n, n);
+                new Uint32Array(big.data.buffer).set(px);
+                cv.getContext('2d').putImageData(big, 0, 0);
+                env.ground.plate(cv, cd, n);
+                return;
             }
             ctx.putImageData(img, 0, 0);
             env.ground.plate(cv, codes, N);

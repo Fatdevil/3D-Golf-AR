@@ -183,6 +183,30 @@
         // and any green, read as camouflage. They lie still; the gusts that roll over them are WIND WAVES.
         // calm: 0 as it is, 0.75 where a shade is painted (its colour stays one; surface-tones.js). form: -1 hollow, 0 flat, 1 crest
         // (grass-character.js). fine: 1 close by, 0 where a thin streak is less than a pixel or two
+        // THE FESCUE IN WINTER (uFesSnow 1 on a snowy plate): snow in drifts between bleached straw, never a yellow field beside the snow. The
+        // drifts follow the combed streaks, lie deeper in the hollows and leave the crests blown bare. Used by the same three as fescueField.
+        uniform float uFesSnow;
+        float fescueSnow(vec2 p, float form, float fine) {
+            vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+            q.y += 14.0 * (gpNoise(q * 0.045 + 7.0) - 0.5);
+            float n = gpNoise(q * vec2(0.06, 0.14) + 43.0) * 0.6 + gpNoise(q * vec2(0.17, 0.42) + 3.0) * 0.4;
+            n += (gpNoise(q * vec2(0.5, 2.1) + 13.0) - 0.5) * 0.42 * fine;
+            return uFesSnow * mix(0.42, 0.97, smoothstep(0.3, 0.56, n - form * 0.16));
+        }
+        // PAINTED SNOW (2026-12): one snow for the plate, the land round it, the tufts' feet and the drifts in the fescue. It was the palette's
+        // near white times the sun: 40-60 % of a view burnt out, with every stroke and form in it gone. Three tones, none of them white: warm in
+        // the sun, pale blue between and a clearer blue in the hollows, laid as long soft wind drifts (one bearing, wandering a little). Only
+        // drawn: the palette's white is the surface's key. fine: 1 close by, 0 where a small mark is less than a pixel or two
+        const vec3 SNOW_SHADE = vec3(1.03, 1.12, 1.17);   // the shade's tint on snow, on top of the time of day's
+        vec3 paintSnow(vec2 p, float fine) {
+            vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+            q.y += 18.0 * (gpNoise(q * 0.021 + 3.0) - 0.5);
+            float n = gpNoise(q * vec2(0.022, 0.06) + 57.0) * 0.62 + gpNoise(q * vec2(0.06, 0.19) + 23.0) * 0.38;
+            if (fine > 0.01) n += (gpNoise(q * vec2(0.35, 1.3) + 71.0) - 0.5) * 0.16 * fine;
+            vec3 c = mix(vec3(0.70, 0.79, 0.91), vec3(0.79, 0.85, 0.925), smoothstep(0.27, 0.36, n));
+            return mix(c, vec3(0.860, 0.888, 0.922), smoothstep(0.44, 0.56, n));
+        }
+        vec3 frostStraw(vec3 c) { return mix(c, dot(c, vec3(0.299, 0.587, 0.114)) * vec3(1.02, 1.0, 0.95), 0.6); }   // the straw beside it: bleached, not gold
         vec3 fescueField(vec3 c, vec2 p, float calm, float form, float fine) {
             vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
             float lay = gpNoise(q * 0.045 + 7.0), much = mix(0.25, 1.0, smoothstep(0.32, 0.62, lay));   // much: combed here, nearly smooth there (alike everywhere they read as a ploughed field)
@@ -219,6 +243,21 @@
             if (edgeMix <= 0.0) return tc;
             vec3 joinTone = mix(vec3(0.34, 0.49, 0.22), vec3(0.65, 0.63, 0.31), smoothstep(0.25, 0.73, gpNoise(gp * 1.65)));
             return mix(tc, joinTone, min(0.86, edgeMix * 0.78) * (1.0 - smoothstep(12.0, 22.0, dist)));
+        }
+    `;
+    // where the winter's fescue meets the snow: the two reach into each other in patches over about 4 m, instead of a cut edge between white and
+    // straw. How much of the other ground shows here, 0..1; faded out from 30 to 45 m and not looked for beyond (8 reads of the surfaces)
+    window.GRASS_SEAM_GLSL += `
+        float snowJoin(vec2 uv, vec2 gp, bool deep, float dist) {
+            if (dist >= 45.0) return 0.0;
+            vec4 lo = deep ? vec4(0.0) : vec4(0.0, 0.0, 1.0, 0.0), hi = deep ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0);
+            float near = 0.0;
+            for (int k = 0; k < 4; k++) {
+                vec2 dd = (k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) / 600.0;
+                near = max(near, max(surfMix(surfAt(uv + dd * 1.4), lo, hi), 0.8 * surfMix(surfAt(uv + dd * 4.0), lo, hi)));
+            }
+            float n = gpNoise(gp * vec2(0.9, 1.3) + 9.0) * 0.65 + gpNoise(gp * 3.1 + 4.0) * 0.35;
+            return smoothstep(0.62, 0.42, n / max(near, 0.001)) * near * (1.0 - smoothstep(30.0, 45.0, dist));
         }
     `;
     const PAINTED_FIELD_GLSL = `
@@ -520,14 +559,21 @@
                 vec3 col = mix(vGround, tip, up);
                 if (vMeadow.x > 0.5 && vMeadow.x < 1.5) col = mix(col, vGround, 0.16 * (1.0 - vT) * (1.0 - vMeadow.z));
                 col = mix(col, vGround, smoothstep(uMaxDist * 0.5, uMaxDist, vDist));   // far out they melt into the ground
+                if (vMeadow.x < 2.5) col = mix(col, paintSnow(vRootW.xz, 1.0) * mix(1.0, 1.04, up), 0.85 * (1.0 - vMeadow.y));   // PAINTED SNOW: a snowy tuft in the snow's own tone
                 if (vMeadow.x > 2.5) col = fescueField(col, vRootW.xz, 0.75 * smoothstep(0.03, 0.06, length(vFesStraw - uFesLinks.rgb)), vFesForm, 1.0);   // the fescue: its ground's streaks
+                if (vMeadow.x > 2.5 && uFesSnow > 0.5) {   // winter: its foot in the snow, the blades out of it frosted, not gold
+                    col = mix(col, dot(col, vec3(0.299, 0.587, 0.114)) * vec3(1.06, 1.03, 0.98) + 0.05, 0.55 * up);
+                    col = mix(col, paintSnow(vRootW.xz, 1.0) * mix(1.0, 0.94, up), fescueSnow(vRootW.xz, vFesForm, 1.0) * (1.0 - 0.85 * smoothstep(0.1, 0.55, vT)));
+                }
                 // the ground's light (arcade.html TOON_LIGHT_GLSL with TOON_GROUND, and GROUND_RELIEF_GLSL), with a flat ground's normal
                 float lit = rootLit();
                 vec3 lw = vec3(0.299, 0.587, 0.114);
                 float tL = dot(uAmbColor + uDirColor * max(0.0, dot(vNrm, uLightDir)) * lit, lw) * uToonLit.w;
                 float tS = max(mix(0.66667, 1.0, smoothstep(0.667, 0.833, tL)) - 0.06667 * (1.0 - step(0.5, tL)), 0.6);
-                vec3 tTint = mix(uToonShade * mix(vec3(1.04, 1.12, 1.2), vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
-                float rel = dot(vNrm, uLightDir) - uLightDir.y;
+                vec3 tTint = mix(uToonShade * mix(SNOW_SHADE, vec3(1.0), vMeadow.y), uToonLit.rgb, smoothstep(0.62, 0.95, tS));   // (snow: the ground's blue shade, gPlanShade)
+                float relL = clamp((dot(vNrm, uLightDir) - uLightDir.y) * 6.5, -0.25, 0.14);
+                float snowT = vMeadow.x < 2.5 ? 1.0 - vMeadow.y : uFesSnow * (1.0 - up);
+                relL = mix(relL, min(relL, 0.0) * 0.7, snowT);   // (snow: never lit past its own tone, as the ground's gSnowLook)
                 // A root on a dark edge or slope can never exactly predict the pixel behind it.
                 // Blend the lower part into the already rendered ground, leaving sharp tips and other surfaces opaque.
                 float coverage = vSoft > 1.5 ? 1.0 : mix(1.0, smoothstep(0.0, mix(0.72, 0.26, vMeadow.z), vT), soft);
@@ -537,7 +583,7 @@
                     // no thinning across the sight line to the ball any more: in the deep rough and the fescue the ball sinks into the
                     // grass and the lie marker's sign shows where it is (arcade-lie-marker.js); thinned blades laid a grey film over it
                 }
-                gl_FragColor = vec4(col * tS * tTint * (1.0 + clamp(rel * 6.5, -0.25, 0.14)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
+                gl_FragColor = vec4(col * tS * tTint * (1.0 + relL) * mix(vec3(1.0), vec3(0.95, 0.99, 1.06), snowT * smoothstep(0.0, -0.18, relL)) * mix(vec3(1.0), CLOUD_SHADE_TINT, cloudShade(vRootW.xz)) * mix(vec3(1.0), CONTACT_TINT, contactShade(vWaterUv, 1.0)), coverage);
                 return;
             }
             // painted: flat tone steps of the biome colour, a warm straw accent, a dark ink outline (the colour of the shade, not black)
@@ -565,14 +611,11 @@
         HIGH: { radius: 50, density: 3.5 },
         ULTRA: ROUGH_CLASSIC ? { radius: 80, density: 3.5 } : { radius: 120, density: 4.5 }  // the automatic graphics' Ultra (a computer only): denser than HIGH and much further out
     };
-    // A phone draws 70 % of the reach, but on a plate that is mostly fescue twice that (at most 50 m): the camera behind the ball looks
-    // over the first 22 m, so a links course had no blade of grass in the picture, only its colour. The narrow picture holds few of the
-    // tufts: 22 to 45 m is about 6 % more triangles
-    const FESCUE_PLATE = 0.25, FESCUE_REACH = 2, FESCUE_REACH_MAX = 50;
-    function cardReach(radius, phone, fescue) {
-        if (!phone) return radius;
-        const r = radius * 0.7;
-        return fescue >= FESCUE_PLATE ? Math.max(r, Math.min(FESCUE_REACH_MAX, r * FESCUE_REACH)) : r;
+    // A phone draws 1.4 x the reach (at most 50 m): the camera behind the ball looks over the first 22 m (70 %, as it was), so a course had
+    // hardly a blade of grass in the picture, only its colour. The narrow picture holds few of the tufts: 22 to 45 m is a few % more triangles
+    const PHONE_REACH = 1.4, PHONE_REACH_MAX = 50;
+    function cardReach(radius, phone) {
+        return phone ? Math.max(radius * 0.7, Math.min(PHONE_REACH_MAX, radius * PHONE_REACH)) : radius;
     }
     const CARD_CHUNK = 16;       // metres
     // the 2D grass's own sliders, per class (rough, deep rough, links fescue): amount 0-600 % of the quality's density (0 = none on that class),
@@ -601,14 +644,16 @@
     const LINKS_HEIGHT = 0.95;    // x the deep rough's base height (the fescue's slider scales it)
     // LINKS FESCUE per world: the straw colour and how dry the fescue's tussocks are (0: all its own colour)
     const FESCUE_LINKS = {
-        GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85], WINTER: ['#d8cfae', 0.6], SNOW: ['#d8cfae', 0.6],
+        GLOBAL: ['#d4ba72', 0.85], AUTUMN: ['#c4935a', 0.85], WINTER: ['#c4b79c', 0.6], SNOW: ['#c4b79c', 0.6],
         DESERT: ['#d8c08a', 0.9], DESERT_SUNSET: ['#d2a96c', 0.9], DESERT_AUTUMN: ['#d2a96c', 0.9],
         DESERT_COLD: ['#cfc6a8', 0.85], DESERT_WINTER: ['#cfc6a8', 0.85], MOON: ['#b4ab96', 0.4]
     };
     function fescueLinksFor(biome) { return FESCUE_LINKS[String(biome || 'GLOBAL')] || null; }
     // one uniform shared with the ground shader (arcade.html, LINKS FESCUE), so the ground under the fescue and the tussocks match
     window.fescueLinksUniform = window.fescueLinksUniform || { value: { x: 0, y: 0, z: 0, w: 0 } };
+    window.fescueSnowUniform = window.fescueSnowUniform || { value: 0 };   // 1 where the ground is snow (GRASS_PATCH_GLSL fescueSnow, arcade-landcover.js snowy)
     function updateFescueLinks() {
+        window.fescueSnowUniform.value = window.LandCover && window.LandCover.snowy() ? 1 : 0;   // a winter plate with green rough: bleached straw only
         const f = fescueLinksFor(window.ACTIVE_BIOME), v = window.fescueLinksUniform.value;
         if (!f) { v.w = 0; return; }
         const n = parseInt((window.ColourPlan ? window.ColourPlan.straw(window.ACTIVE_BIOME, f[0]) : f[0]).slice(1), 16);
@@ -650,15 +695,19 @@
     // Inside the rough: groups of the same low tufts in irregular patches (a soft noise, 3-6 m), with calm gaps between them, so the
     // grass's height reads also where the colours are close; the ground carries the rest
     const CLUSTER_DENSITY = 2.6;  // in the heart of a patch, x the level's density
-    // The rough's patches per level. The fuller rough (2026-12, VOLUME: about half the rough in patches, and a
-    // thin lower fill between them, so no stretch is bald) is drawn at Ultra only, which the automatic graphics turn on for a computer that
-    // keeps up. HIGH and below have fewer patches (about 36 % of the rough) and no fill; since THE GRASS GROWS WITH THE
-    // DISTANCE (below) with the same tufts and height in them.
-    // Measured on a CI runner's software renderer (rough-ab.yml): with the fuller rough at HIGH the shape test's Swing click timed out and
-    // the smoke test ran into its time limit; with the lighter rough both ran through.
-    const ROUGH_FULL = { thr: 0.49, height: 0.82, fill: 0.28, cells: [0, 0, 2] };   // thr: a patch where clusterNoise > this, full at + 0.08;
-    const ROUGH_LITE = { thr: 0.53, height: 0.82, fill: 0, cells: [0, 0, 2] };              // height: x the rough's tuft height; fill: x the level's
-                                                                                     // density between the patches; cells: the patches' tufts
+    // The rough's patches per level (2026-12: about 60 % of the rough in patches with a low fill between them; it had 36 % and nothing between
+    // below Ultra, so it looked like a lawn). The fill is a share of the level's own density, less of it where that is higher: 1-2 low
+    // tufts per square metre at every level.
+    // thr: a patch where clusterNoise > this, full at + 0.08; height: x the rough's tuft height; fill: x the level's density between the
+    // patches; cells: the patches' tufts
+    const ROUGH_FULL = { thr: 0.40, height: 0.9, fill: 0.4, cells: [0, 0, 2] };    // Ultra
+    const ROUGH_HIGH = { thr: 0.40, height: 0.9, fill: 0.5, cells: [0, 0, 2] };
+    const ROUGH_LITE = { thr: 0.40, height: 0.9, fill: 0.9, cells: [0, 0, 2] };    // the lower levels
+    // The rough thins out with the distance: all its tufts within ROUGH_NEAR of the reach, a quarter of them where the reach ends, the fill's
+    // first (the row at the short grass, the deep rough and the fescue keep theirs). Far off the rough's tufts melt into its ground anyway,
+    // and on a course that is mostly rough they were 40 % of the picture's triangles on a phone. d: from the camera, metres
+    const ROUGH_NEAR = 0.45, ROUGH_FAR_SHARE = 0.25;
+    function roughShare(d, radius) { return 1 - (1 - ROUGH_FAR_SHARE) * Math.min(1, Math.max(0, (d / radius - ROUGH_NEAR) / (1 - ROUGH_NEAR))); }
     const FILL_HEIGHT = 0.5;      // the fill's tufts, x the rough's tuft height
     // THE GRASS GROWS WITH THE DISTANCE (2026-12): the deep rough stood as a wall of full height at its border. The rough now rises from the
     // low row at the short grass to its patches' full height RISE_ROUGH metres in; the deep rough and the fescue start at RISE_FROM of theirs
@@ -691,7 +740,7 @@
         return d;
     }
     function rise(m, over) { const t = Math.min(1, Math.max(0, m / over)); return t * t * (3 - 2 * t); }
-    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : ROUGH_LITE); }
+    function roughFor(level) { return ROUGH_FORCE ? (ROUGH_FORCE === 'full' ? ROUGH_FULL : ROUGH_LITE) : (level === 'ULTRA' ? ROUGH_FULL : level === 'HIGH' ? ROUGH_HIGH : ROUGH_LITE); }
     function clusterNoise(x, z) {   // value noise (0..1), two octaves at about 5 and 2.3 m
         const vn = function (px, pz) {
             const ix = Math.floor(px), iz = Math.floor(pz), fx = px - ix, fz = pz - iz;
@@ -941,7 +990,7 @@
 
             // the tufts' heights per class (metres; the grass menu's sliders scale them): stylised, taller than real grass so they read
             this.semiHeight  = 0.14;
-            this.roughHeight = 0.32;
+            this.roughHeight = 0.38;
             this.deepHeight  = 0.62;
 
             this._roughCol = new THREE.Vector3();
@@ -1186,7 +1235,7 @@
         _cardPreset() {
             const p = CARDS[this.cardLevel()];
             if (!p) return null;
-            return { radius: cardReach(p.radius, _isMobile, this._fescueShare), density: p.density * this.cardAmountScale() };
+            return { radius: cardReach(p.radius, _isMobile), density: p.density * this.cardAmountScale() };
         }
         // the share of the course's 2D grass amount this device draws (1, or less at the LOW and MED levels: AMOUNT_CAP_LOW)
         cardAmountScale() { return amountScale(this.cardLevel(), Math.max(this.cardTune.rough.amount, this.cardTune.deep.amount, this.cardTune.links.amount)); }
@@ -1345,7 +1394,7 @@
             const x0 = ix * size - half, z0 = iz * size - half;
             const ck = ix * 4099 + iz + (near ? 1000003 : 0);
             const rnd = function (k) { let h = Math.imul(ck + 7, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-            const base = [], param = [], klass = [], tints = [], nrm = [];
+            const base = [], param = [], klass = [], tints = [], nrm = [], rank = [];   // rank: 0 drawn at every distance, 1 the rough's patches, 2 its fill (roughShare)
             const rocks = this._rockDiscs(x0, z0, size);
             const inRock = function (wx, wz) { for (let q = 0; q < rocks.length; q += 3) { const dx = wx - rocks[q], dz = wz - rocks[q + 1]; if (dx * dx + dz * dz < rocks[q + 2]) return true; } return false; };
             // the distances to the short grass and to the tall (THE GRASS GROWS WITH THE DISTANCE), for this square and what lies round it
@@ -1418,27 +1467,30 @@
                 param.push(h, rnd(k * 7 + 3) * Math.PI, cells[Math.floor(rnd(k * 7 + 4) * cells.length)], (sward && c === 1 ? 0.82 : 0.85) + rnd(k * 7 + 5) * 0.25);
                 klass.push(near ? (k < baseTries ? -1 : -2) : c - 1);
                 pushTint(wx, wz, c);
+                rank.push(near || !sward || c !== 1 || stray || lip ? 0 : fill ? 2 : 1);
                 if (y < minY) minY = y; if (y > maxY) maxY = y; if (h > maxH) maxH = h;
             }
             const count = klass.length;
             if (!count) return { mesh: null, count: 0 };
+            const order = [0, 1, 2].reduce(function (a, v) { rank.forEach(function (k, i) { if (k === v) a.push(i); }); return a; }, []), keep = rank.filter(function (k) { return !k; }).length;
+            const sorted = function (from, n) { const out = new Float32Array(count * n); order.forEach(function (o, i) { for (let q = 0; q < n; q++) out[i * n + q] = from[o * n + q]; }); return out; };
             this._ensureCardTpl();
             const geo = new THREE.InstancedBufferGeometry();
             geo.setAttribute('position', this._cardTpl.pos);
             geo.setAttribute('uv', this._cardTpl.uv);
             geo.setIndex(this._cardTpl.idx);
-            geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
-            geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(new Float32Array(param), 4));
-            geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(new Float32Array(klass), 1));
-            geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(new Float32Array(tints), 3));
-            geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(new Float32Array(nrm), 2));
+            geo.setAttribute('iBase', new THREE.InstancedBufferAttribute(sorted(base, 3), 3));
+            geo.setAttribute('iParam', new THREE.InstancedBufferAttribute(sorted(param, 4), 4));
+            geo.setAttribute('iClass', new THREE.InstancedBufferAttribute(sorted(klass, 1), 1));
+            geo.setAttribute('iTint', new THREE.InstancedBufferAttribute(sorted(tints, 3), 3));
+            geo.setAttribute('iNorm', new THREE.InstancedBufferAttribute(sorted(nrm, 2), 2));
             geo.instanceCount = count;
             geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + size / 2, (minY + maxY) / 2, z0 + size / 2), size * 0.71 + (maxY - minY) + maxH * (near ? 2.5 : 1.5) * CARD_HEIGHT_MAX + 1);   // (any height the slider can give)
             const mesh = new THREE.Mesh(geo, this._cardMat);
             mesh.frustumCulled = true;
             mesh.renderOrder = 121;
             this.scene.add(mesh);
-            return { mesh: mesh, count: count };
+            return { mesh: mesh, count: count, keep: keep };
         }
 
         // the grass in the scene now: the tufts, the ring of grass round the ball and the flowers (the minimap leaves them out)
@@ -1477,7 +1529,7 @@
                         uToonWorld: window.toonWorldUniform || { value: 1 }, uSward: window.roughSwardUniform,
                         uShadowMap: { value: this._dummyWaterTex }, uShadowMatrix: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
                         uGrassMap: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassMap : { value: null }, uGrassForm: window.GrassCharacter ? window.GrassCharacter.uniforms.uGrassForm : { value: 0 },
-                        uFesLinks: window.fescueLinksUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
+                        uFesLinks: window.fescueLinksUniform, uFesSnow: window.fescueSnowUniform, uBallT: { value: new THREE.Vector3(0, 0, 0) }, uCloudSh: cloudShadowUniform(), uContactMap: contactShadowUniforms().uContactMap, uContactOn: contactShadowUniforms().uContactOn,
                         uToonLit: window.toonLightUniforms ? window.toonLightUniforms.uToonLit : { value: new THREE.Vector4(1, 1, 1, 1) },
                         uToonShade: window.toonLightUniforms ? window.toonLightUniforms.uToonShade : { value: new THREE.Vector3(0.86, 0.94, 1.12) }
                     },
@@ -1517,7 +1569,9 @@
                 if (d > reach) continue;
                 const key = i * perAxis + j;
                 keep.add(key);
-                if (!this.cards.has(key)) want.push({ i: i, j: j, key: key, d: d });
+                const c = this.cards.get(key);
+                if (!c) want.push({ i: i, j: j, key: key, d: d });
+                else if (c.mesh) c.mesh.geometry.instanceCount = c.keep + Math.ceil((c.count - c.keep) * roughShare(d, preset.radius));
             }
             // Negative keys keep the two grids independent while sharing disposal, rock
             // exclusion, height sampling and the material. No new tiles on LOW or MED.
@@ -1772,9 +1826,6 @@
             if (n !== 1024) return;   // the placement reads 1024 cells
             this._cls = cls;
             this._classStale = false;
-            let fescue = 0;
-            for (let i = 0; i < cls.length; i++) if (cls[i] === 5) fescue++;
-            this._fescueShare = fescue / cls.length;   // how far out a phone draws the tufts (cardReach)
             this._groundChanged('paint');
             this._clearCards();   // the flowers with them
         }
@@ -1788,7 +1839,7 @@
             this._hexToVec(look('roughColor', cfg.roughColor || '#4c7d32'), this._roughCol);
             this._hexToVec(look('fescueColor', cfg.fescueColor || '#315b2b'), this._deepCol);
             this._hexToVec(look('semiColor', cfg.semiColor || '#659a3f'), this._semiCol);
-            this._hexToVec(cfg.linksColor || '#a8984e', this._linksCol);
+            this._hexToVec(look('linksColor', cfg.linksColor || '#a8984e'), this._linksCol);
             ['roughColor', 'fescueColor', 'semiColor', 'wasteColor', 'linksColor'].forEach((k, i) => this._hexToVec(cfg[k] || '#4c7d32', this._mapCols[i]));
             // the wild grass on waste, and the waste under it as the ground shader lightens it (WASTE AREA: less saturated, x 1.16)
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;

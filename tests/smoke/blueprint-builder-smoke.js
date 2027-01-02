@@ -146,10 +146,10 @@ function check(name, ok, detail) { results.push(!!ok); console.log((ok ? '  PASS
   check('three holes get good spots, each search finishing inside its 7 s budget (well inside, off CI)', plan.ok.every(Boolean) && plan.times.every(function (t) { return t < SEARCH_MS; }) && plan.buildEnabled, JSON.stringify({ ok: plan.ok, ms: plan.times, limit: SEARCH_MS }));
   check('the map opens with a suggestion for every empty hole (three), hole 1 selected, and says so', plan.filled.sketches === 3 && plan.filled.sel === 0 && /3 hål föreslagna|3 holes suggested/.test(plan.filled.note), JSON.stringify(plan.filled));
   check('a new course gets a par mix: 4, 3, 5', plan.pars.join() === '4,3,5', plan.pars.join());
-  // a crowded plate can now and then leave no room near a green; well past the map's long-walk warning (150 m) is a regression
+  // a crowded plate can now and then leave no room near a green; far more than this is a regression
   check('the walks from green to tee stay short', plan.walks.slice(1).every(function (w) { return w <= 260; }), JSON.stringify(plan.walks));
   check('the scorecard: a column per hole with par and metres, the totals, at full height (the page scrolls instead of squeezing it)',
-    plan.cardRows === 5 && plan.cardHeight >= 90 && plan.parRow.slice(1).join() === '4,3,5,12' &&
+    plan.cardRows === 4 && plan.cardHeight >= 72 && plan.parRow.slice(1).join() === '4,3,5,12' &&
     plan.lenRow.slice(1, 4).join() === plan.lengths.join() && Number(plan.lenRow[4]) === plan.lengths.reduce(function (a, b) { return a + b; }, 0),
     JSON.stringify({ rows: plan.cardRows, h: plan.cardHeight, par: plan.parRow, len: plan.lenRow }));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'blueprint-builder-map.png') });

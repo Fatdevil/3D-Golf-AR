@@ -62,7 +62,7 @@
     function plateEdge(x, z) {
         const H = half(), ex = Math.max(-H, Math.min(H, x)), ez = Math.max(-H, Math.min(H, z));
         const y = (typeof root.getTerrainHeight === 'function' ? (root.getTerrainHeight(ex, ez) || 0) : 0) - UNDER;
-        return cur.made ? Math.max(y, cur.seaY) : y;   // the plate's own sea at its edge: its surface, not its bed
+        return cur.made ? Math.max(y, cur.seaY + 0.1) : y;   // the plate's own sea at its edge: its surface (arcade-plates.js WATER_Z), not its bed; lower, the bed's light blue showed in the gap
     }
     let meshStep = 20;
     // the ground at x, z outside the plate: in the first band blended from the plate's edge to the grid (as the mesh is sewn)

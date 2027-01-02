@@ -1165,7 +1165,7 @@
         // the world of the plate before it (the builder takes over that plate's surroundings, collection-build.js)
         const before = entry && entry.plates ? (entry.plates[slotIndex - 1] || entry.plates[0]) : null;
         const world = before ? before.world : '';
-        location.href = 'new_course.html?collection=' + encodeURIComponent(collectionId) + '&slot=' + slotIndex + (world ? '&world=' + world : '');
+        location.href = 'new_course.html?collection=' + encodeURIComponent(collectionId) + '&slot=' + slotIndex + (world ? '&world=' + world : '') + (before && before.place ? '&after=' + encodeURIComponent(before.place) : '');
     }
 
     // Plate picker state

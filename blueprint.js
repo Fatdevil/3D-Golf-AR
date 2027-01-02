@@ -16,13 +16,11 @@
 
     const COLORS = { ok: '#4ade80', warn: '#fbbf24', bad: '#f87171' };
     const TAP_PX = 4;                           // canvas px a finger or the mouse may move and still only be a tap
-    const WALK_LONG = 150;                      // m from a green to the next tee: longer is flagged on the map
     const NEAR_RINGS = [35, 50, 65, 80, 100, 125, 155, 190, 220];
     const TEE_RINGS = [50, 65, 80, 95, 110, 125, 140, 155, 190, 230, 280, 340];   // round the next hole's tee, when that hole was planned first
     const AHEAD_RINGS = [35, 55, 80, 110];   // m from a candidate green where the next hole's tee is tried (look-ahead)
     const NO_NEXT_ROOM = 400;                // score penalty for a spot that leaves the next hole no room near this green   // m from the previous green where a new hole's tee is looked for first
     let S = null;   // open map state
-    let tokens = 0;   // every map that opens numbers its searches from a place of its own: one still running from the map before (closed, opened again) took itself for the new one's
     let building = null;   // the plan being built (keepOf) while runJobs works through it: the map stays closed until then
 
     function tr(key, fb) { return (root.t && root.t(key) !== key) ? root.t(key) : fb; }
@@ -163,7 +161,8 @@
     // ---- hole types (HoleGenerator.TYPES): what a hole is about -------------------------------------------------
     // A type for a new hole: one no other hole on the plate has, planned or built; not: one more to stay clear of. null for a par without types
     function dealType(par, me, not) {
-        const HG = root.HoleGenerator, all = HG.typesFor(par), used = {};
+        const HG = root.HoleGenerator, used = {}, W = root.CourseWorlds && root.CourseWorlds.here();
+        const all = HG.typesFor(par).filter(function (t) { return !(W && W.plate.bare && HG.TYPES[t].trees); });   // no trees to play between on a bare plate
         if (S) {
             S.sketches.forEach(function (s) { if (s !== me && s.shape && s.shape.type) used[s.shape.type] = 1; });
             Object.keys(S.pending || {}).forEach(function (k) { const p = S.pending[k]; if (p && p !== me && p.shape && p.shape.type) used[p.shape.type] = 1; });
@@ -206,12 +205,12 @@
         return { par: par, seed: seed, shape: shape, plan: root.HoleGenerator.planFor(par, seed, shape), origin: { x: 0, z: 0 }, heading: 0, ev: null };
     }
 
-    // Where the player walks from to reach sketch i's tee: the green of the hole numbered just before it, a sketch or a built hole.
+    // The green of the hole numbered just before sketch i's, a sketch or a built hole: a new hole is suggested near it.
     // null when there is none.
     function prevGreen(i) {
         const j = S.holes.indexOf(S.holes[i] - 1);
         if (j >= 0 && j < S.sketches.length) { const ev = S.sketches[j].ev; return ev ? ev.world.greenCenter : null; }
-        if (j >= 0) return null;   // an empty hole without a sketch: no green to walk from
+        if (j >= 0) return null;   // an empty hole without a sketch: no green to start from
         const h = root.courseHoles && root.courseHoles[S.holes[i] - 1];
         if (!h) return null;
         if (h.flag && typeof h.flag.x === 'number') return { x: h.flag.x, z: h.flag.z };
@@ -232,11 +231,6 @@
         return isFinite(d) ? d + 0 : null;
     }
     function riseText(up) { return up === null ? '–' : (up > 0 ? '+' + up : (up < 0 ? '−' + -up : '0')); }
-    function walkOf(i) {
-        const g = prevGreen(i), o = S.sketches[i].origin;
-        return g && S.sketches[i].ev ? Math.round(Math.hypot(o.x - g.x, o.z - g.z)) : null;
-    }
-
     // ---- geometry helpers --------------------------------------------------------------------------------
     function distToSegment(px, pz, a, b) {
         const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
@@ -372,21 +366,6 @@
         // fences, walls and OB lines
         ctx.strokeStyle = 'rgba(146,64,14,0.95)'; ctx.lineWidth = 2.5;
         (S.baseEnv.walls || []).forEach(function (w) { ctx.beginPath(); ctx.moveTo(cx(w.a.x), cz(w.a.z)); ctx.lineTo(cx(w.b.x), cz(w.b.z)); ctx.stroke(); });
-        // the walk from each green to the next tee, with its length (red when it is a long walk)
-        ctx.lineWidth = 2;
-        const labels = [];
-        for (let i = 0; i < S.sketches.length; i++) {
-            const g = prevGreen(i), d = walkOf(i);
-            if (!g || d === null) continue;
-            const o = S.sketches[i].origin, long = d > WALK_LONG;
-            ctx.setLineDash([2, 6]); ctx.lineCap = 'round'; ctx.strokeStyle = long ? 'rgba(248,113,113,0.95)' : 'rgba(254,243,199,0.9)';
-            ctx.beginPath(); ctx.moveTo(cx(g.x), cz(g.z)); ctx.lineTo(cx(o.x), cz(o.z)); ctx.stroke(); ctx.lineCap = 'butt';
-            // the label sits a third of the way from the green and a little to the side, clear of the tee marker at the far end
-            const gx = cx(g.x), gy = cz(g.z), tx = cx(o.x), ty = cz(o.z), seg = Math.hypot(tx - gx, ty - gy) || 1;
-            const nx = -(ty - gy) / seg, ny = (tx - gx) / seg;
-            labels.push({ x: gx + (tx - gx) * 0.35 + nx * 14, y: gy + (ty - gy) * 0.35 + ny * 14, text: '🚶 ' + d + ' m', long: long });
-        }
-        ctx.setLineDash([]);
         // the ponds the build will dig
         pondsNow().forEach(function (p) { if (p) CM.pond(ctx, proj(), p.points); });
         // the trees the build will plant along each hole: small canopies, drawn under the holes
@@ -400,27 +379,18 @@
         S.sketches.forEach(function (sk, i) { if (i !== S.sel) drawSketch(ctx, sk, i, false); });
         S.handles = null;
         if (S.sketches.length) drawSketch(ctx, cur(), S.sel, true);
-        // walk labels on top, so a hole drawn over the line cannot hide them
-        ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        labels.forEach(function (l) {
-            const w = l.w = ctx.measureText(l.text).width + 12;
-            ctx.fillStyle = l.long ? 'rgba(127,29,29,0.92)' : 'rgba(15,23,42,0.82)';
-            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(l.x - w / 2, l.y - 9, w, 18, 9); else ctx.rect(l.x - w / 2, l.y - 9, w, 18); ctx.fill();
-            ctx.fillStyle = l.long ? '#fecaca' : '#fef3c7';
-            ctx.fillText(l.text, l.x, l.y + 1);
-        });
         drawMapFurniture(ctx, C);
-        placeSigns(labels);
+        placeSigns();
     }
     // The signs at the map's edges (edgeMarks) stand in the middle of their side, and step aside along it for whatever is drawn there: the
-    // number and the flag of a hole, a walk label, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
+    // number and the flag of a hole, the zoom buttons, the scale and the compass. No free place: the sign is not shown.
     const SIGN_AT = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8];
-    function placeSigns(labels) {
+    function placeSigns() {
         const C = S.C, taken = [[0, 0, 50, 132], [C - 40, 0, C, 40], [0, C - 34, 190, C]];
         const dot = function (p, r) { if (p) taken.push([cx(p.x) - r, cz(p.z) - r, cx(p.x) + r, cz(p.z) + r]); };
         S.sketches.forEach(function (sk, i) { const w = sk.ev && sk.ev.world; dot(sk.origin, i === S.sel ? 18 : 14); if (w) dot(w.greenCenter, i === S.sel ? 18 : 14); });
         (root.courseHoles || []).forEach(function (h, i) { if (S.holes.indexOf(i) >= 0) return; const sum = CM.holeSummary(i); if (sum) { dot(sum.tee, 13); dot(sum.green, 13); } });
-        labels.forEach(function (l) { taken.push([l.x - l.w / 2, l.y - 9, l.x + l.w / 2, l.y + 9]); });
+
         S.signs.forEach(function (s) {
             if (!s.w) { s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; }
             const w = s.w || 32, h = s.h || 22, flat = s.side === 'N' || s.side === 'S';
@@ -459,13 +429,11 @@
     function carryText(ev) {
         return tr('bp_carry', '💧 Över vatten: {f} m från främre tee, {b} m från bakre').replace('{f}', ev.carry.front).replace('{b}', ev.carry.back);
     }
-    // Total par and length of the planned holes, and the longest walk between them
+    // Total par and length of the planned holes
     function summaryText() {
-        let par = 0, len = 0, walk = 0;
-        S.sketches.forEach(function (sk, i) { par += sk.par; len += sk.plan.length; const d = walkOf(i); if (d !== null) walk = Math.max(walk, d); });
-        let t = 'Par ' + par + ' · ' + Math.round(len) + ' m';
-        if (walk) t += ' · ' + (walk > WALK_LONG ? '⚠️ ' + tr('bp_walk_long', 'lång promenad') + ' ' : '🚶 ' + tr('bp_walk_max', 'max') + ' ') + walk + ' m';
-        return t;
+        let par = 0, len = 0;
+        S.sketches.forEach(function (sk) { par += sk.par; len += sk.plan.length; });
+        return 'Par ' + par + ' · ' + Math.round(len) + ' m';
     }
     function setStatus(text, ok) {
         const el = S.dom.status;
@@ -479,8 +447,8 @@
         btn.style.opacity = on ? '1' : '0.4';
         btn.style.cursor = on ? 'pointer' : 'not-allowed';
     }
-    // The scorecard: one column per planned hole (tap to select it) with par, length and the walk to its tee, and the totals.
-    // A hole that does not fit is marked ⛔, one that needs reshaping ⚠️, a long walk in red.
+    // The scorecard: one column per planned hole (tap to select it) with par, length and rise, and the totals.
+    // A hole that does not fit is marked ⛔, one that needs reshaping ⚠️.
     function buildScorecard() {
         const box = S.dom.card;
         box.textContent = '';
@@ -497,10 +465,10 @@
         const select = function (i) { if (!S.busy) { S.sel = i; S.note = null; S.noteBad = false; refreshUi(); } };
         const rows = [
             { label: tr('bp_card_hole', 'Hål'), head: true },
-            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '🚶 ' + tr('bp_card_walk', 'Gång') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
+            { label: 'Par' }, { label: tr('bp_card_len', 'Meter') }, { label: '⛰️ ' + tr('bp_card_rise', 'Höjd') }
         ];
         const pad = S.shell.overlay.classList.contains('cm-wide') ? 4 : 2;   // under the map the rows stand closer: the buttons need the room
-        let par = 0, len = 0, walk = 0;
+        let par = 0, len = 0;
         // a plate built for a place in a collection: the holes of the plates before and after it as one grey column each, and the whole
         // course (the other plates, this plate's built holes and the planned ones) in a last column
         const co = collectionOthers();
@@ -531,7 +499,6 @@
             if (co) greyCol(tr_, r, ri, co.before);
             S.sketches.forEach(function (sk, i) {
                 const on = i === S.sel, bad = (sk.ev && !sk.ev.ok) || !!sk.failed, warnHole = !!(sk.ev && sk.ev.ok && sk.ev.shaped && sk.ev.shaped.length);
-                const d = walkOf(i);
                 let text = '', style = on ? 'background:' + (r.head ? '#166534' : '#fde68a') + ';' : '';
                 if (r.head) {
                     const b = document.createElement('button');
@@ -547,17 +514,16 @@
                 }
                 if (ri === 1) { text = String(sk.par); par += sk.par; }
                 else if (ri === 2) { const m = Math.round(sk.plan.length); text = String(m); len += m; }   // the total adds the numbers shown
-                else if (ri === 4) { text = riseText(riseOf(i)); }
-                else { text = d === null ? '–' : String(d); if (d !== null) { walk += d; if (d > WALK_LONG) style += 'color:#b91c1c; font-weight:bold;'; } }
-                const td = cell(tr_, text, { style: style + 'cursor:pointer; color:' + (style.indexOf('color:#b91c1c') >= 0 ? '#b91c1c' : '#1f2d1f') + ';' });
+                else { text = riseText(riseOf(i)); }
+                const td = cell(tr_, text, { style: style + 'cursor:pointer; color:#1f2d1f;' });
                 td.onclick = function () { select(i); };
-                if (ri === 4) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
+                if (ri === 3) td.title = tr('bp_card_rise_t', 'Greenen jämfört med tee, i meter: + är uppför, − är nedför');
             });
             if (co) greyCol(tr_, r, ri, co.after);
-            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : (ri === 4 ? '' : (walk ? String(walk) : '–'))));
+            const tot = r.head ? tr('bp_card_total', 'Tot') : (ri === 1 ? String(par) : (ri === 2 ? String(Math.round(len)) : ''));
             cell(tr_, tot, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#f8fafc;' : 'background:#ece5cf; color:#1f2d1f;') });
             if (course) {
-                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : (ri === 4 ? '' : '–')));
+                const ct = r.head ? tr('bp_card_course', 'Bana') : (ri === 1 ? String(course.par) : (ri === 2 ? String(course.length) : ''));
                 const c = cell(tr_, ct, { head: r.head, style: 'width:56px; font-weight:bold;' + (r.head ? 'color:#fde68a;' : 'background:#e4dcc0; color:#1f2d1f;') });
                 if (r.head) c.title = tr('bp_card_course_t', 'Hela banan: {n} ({h} hål)').replace('{n}', co.name).replace('{h}', co.size);
             }
@@ -719,6 +685,7 @@
     // Every time the plan has come to rest (no search, no drag) it is compared with the plan before: a change is one step, with whatever
     // followed from it (a hole that slid to a free spot, a whole new suggestion). S.base is the plan the next change is measured from.
     const PLAN_STEPS = 60;
+    let opened = 0;   // each opening of the map numbers its searches from its own million, so one that was going when the map closed never takes a later map's search for its own (it left hole 1 without a spot)
     let lastSteps = null;   // the steps of the map that was closed with its plan kept: they come back with it
     function copySketch(s) { return { par: s.par, seed: s.seed, shape: Object.assign({}, s.shape), plan: s.plan, origin: { x: s.origin.x, z: s.origin.z }, heading: s.heading, failed: s.failed || null }; }
     function planState() {
@@ -1104,15 +1071,34 @@
     // holes took it). Then all of them are looked for together: spots each hole could have on the ground alone, more and more of them, and the
     // set that stands clear of each other with the shortest walks. A par 5, then a par 4, gives way to a shorter hole when the ground has no
     // such set (not a par the player gave the hole). Last, the holes that do fit are kept. In slices, like suggest: the map stays alive.
-    const REPLAN = { first: 5000, then: 3500, polish: 1200, pool: 70 };
+    function scenicPlate() { return root.CourseWorlds && root.CourseWorlds.scenic ? root.CourseWorlds.scenic() : null; }
+    const REPLAN = { first: 5000, then: 3500, polish: 1200, scenic: 3500, tees: 150, pool: 70 };
+    let planTurn = Math.floor(Math.random() * 100);   // which of the chosen sets comes next
     function replan(i) {
         const HG = root.HoleGenerator, token = ++S.findToken, holes = S.holes.slice().sort(function (a, b) { return a - b; }), n = holes.length, limit = S.half - 25;   // in the order they are played
-        const pars = holes.map(function (idx) { const sk = S.sketches[S.holes.indexOf(idx)]; return sk ? sk.par : suggestPar(idx, S.holes, S.sketches); });
+        // the pars of the holes without a sketch, one after the other: each is chosen with the ones before it
+        const known = S.holes.slice(0, S.sketches.length), drawn = S.sketches.slice();
+        let pars = holes.map(function (idx) {
+            const k = known.indexOf(idx);
+            if (k >= 0) return drawn[k].par;
+            const par = suggestPar(idx, known, drawn);
+            known.push(idx); drawn.push({ par: par });
+            return par;
+        });
         const fixed = holes.map(function (idx) { const h = root.courseHoles && root.courseHoles[idx]; return !!(h && h.par && h.par !== 4); });
         const envs = holes.map(function (idx) { return Object.assign({}, S.baseEnv, { others: HG.neighbourOthers(S.baseEnv.others, idx) }); });
-        const start = root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null;
+        // on a plate of a ready-made world the finest spots decide, greens by the sea, and not how close the holes lie: they are played one by one
+        const scenic = scenicPlate();
+        // a fresh plate of a world starts from one of its chosen sets of holes, the next one each time (arcade-worlds.js plans)
+        const sets = scenic && n === 3 && S.sketches.length < 2 && !fixed.some(Boolean) && envs.every(function (e) { return !(e.others && e.others.polygons && e.others.polygons.length); }) ? scenic.plans : [];
+        const pins = sets.length ? sets[planTurn++ % sets.length] : null;
+        if (pins) pars = pins.map(function (q) { return q[0]; });
+        const start = !scenic && root.Backdrop && root.Backdrop.startSide ? root.Backdrop.startSide() : null;
         let pools = pars.map(function () { return []; }), draws = pars.map(function () { return null; }), best = null, some = null, had = null, turn = 0, shorter = [];   // had: the most that had room before a hole was made shorter
         let until = Date.now() + REPLAN.first;
+        const tees = [], teesUntil = Date.now() + (pins ? 0 : 1500);   // on a plate of a world: tees with a fine view, found first; most holes are then tried from one of them
+        const pinsUntil = Date.now() + 3000;   // a set with no room after that gets help from the rest of the plate
+        let longer = !!pins;
         S.busy = true; S.searchIdx = i; refreshUi();
         // does a (the hole at place p) stand clear of b (at q), seen from both?
         const seenFrom = function (a, p, b, q) {
@@ -1124,7 +1110,8 @@
             let c = 0;
             set.forEach(function (o, k) {
                 if (!o) return;
-                if (o.shaped) c += 40;
+                if (o.shaped) c += scenic ? 15 : 40;
+                if (scenic) { c -= o.fine - 1.5 * Math.max(0, 60 - o.fine); return; }   // three good ones rather than one great and two dull
                 const next = set[k + 1];
                 if (next && holes[k + 1] === holes[k] + 1) c += Math.hypot(next.origin.x - o.world.greenCenter.x, next.origin.z - o.world.greenCenter.z);
             });
@@ -1161,11 +1148,23 @@
                 d = draws[p] = { par: pars[p], shape: withType({ dogleg: null, len: null, keep: true }, dealType(pars[p])), n: 0 };
                 redraw(d, Math.random() < 0.6 ? 2 : 0);   // an ordinary hole asks for less than one with a type
             }
-            const o = { x: (Math.random() * 2 - 1) * limit, z: (Math.random() * 2 - 1) * limit }, h = Math.random() * Math.PI * 2, ev = HG.evaluateSite(d.plan, o, h, envs[p]);
-            if (!ev.ok) return;
+            const over = d.par === 3 && Math.random() < 0.5 ? tees.filter(function (t) { return t.over; }) : [], some = over.length ? over : tees;   // a short hole over water, where there is one
+            const pin = pins && (best || Date.now() < pinsUntil || Math.random() < 0.5) && pars[p] === pins[p][0] && pins[p].length > 1 ? { x: pins[p][1], z: pins[p][2], heading: pins[p][3] * Math.PI / 180 } : null;
+            const from = pin || some.length && Math.random() < 0.85 ? some[Math.floor(Math.random() * some.length)] : null, near5 = function (v) { return v + (Math.random() * 2 - 1) * (pin ? 3 : 5); };
+            const o = from ? { x: near5(from.x), z: near5(from.z) } : { x: (Math.random() * 2 - 1) * limit, z: (Math.random() * 2 - 1) * limit };
+            const h = from ? from.heading + (Math.random() * 2 - 1) * (pin ? 0.05 : 0.12) : Math.random() * Math.PI * 2, ev = HG.evaluateSite(d.plan, o, h, envs[p]);
+            if (ev.ok) offer(p, d, o, h, ev);
+        };
+        const offer = function (p, d, o, h, ev) {
             const spot = { par: d.par, seed: d.seed, shape: d.shape, plan: d.plan, origin: o, heading: h, world: ev.world, shaped: !!(ev.shaped && ev.shaped.length) };
+            if (scenic) spot.fine = scenic(ev.world.tee, ev.world.aim || ev.world.greenCenter, ev.world.greenCenter, ev.carry ? ev.carry.back : 0);
             join(spot, p);
-            if (pools[p].length < REPLAN.pool) pools[p].push(spot); else pools[p][Math.floor(Math.random() * REPLAN.pool)] = spot;
+            if (pools[p].length < REPLAN.pool) pools[p].push(spot);
+            else if (scenic) {   // the finest are kept
+                let w = 0;
+                pools[p].forEach(function (b, k) { if (b.fine < pools[p][w].fine) w = k; });
+                if (pools[p][w].fine < spot.fine) pools[p][w] = spot;
+            } else pools[p][Math.floor(Math.random() * REPLAN.pool)] = spot;
         };
         const done = function (set) {
             S.busy = false; S.searchIdx = null; S.pending = null; S.autoFill = false; S.treeCache = {};
@@ -1188,18 +1187,35 @@
             else flashNote(tr('bp_filled', '{n} hål föreslagna. Tryck på ett hål för att ändra det.').replace('{n}', n), false);
             refreshUi();
         };
+        let whole = !!pins && pins.every(function (q) { return q.length > 4; });
         const tick = function () {
             if (!S || token !== S.findToken) return;
             const t0 = Date.now();
+            if (whole) {   // the chosen set as it was found, shapes and all; without room for one of them (another hole generator) the search goes on from its tees
+                whole = false;
+                pins.forEach(function (q, p) {
+                    const d = { par: q[0], seed: q[4], shape: withType({ dogleg: null, len: null, keep: true }, q[5] || null) }, o = { x: q[1], z: q[2] }, h = q[3] * Math.PI / 180;
+                    d.plan = HG.planFor(d.par, d.seed, d.shape);
+                    const ev = HG.evaluateSite(d.plan, o, h, envs[p]);
+                    if (ev.ok) offer(p, d, o, h, ev);
+                });
+                if (best) return done(best.set);
+            }
+            if (scenic && tees.length < REPLAN.tees && t0 < teesUntil) {
+                while (Date.now() - t0 < 25) { const t = scenic.tee(limit); if (t) tees.push(t); }
+                setTimeout(tick, 0);
+                return;
+            }
             while (Date.now() - t0 < 25) {
                 // the hole with the fewest spots every other time: it is the one that decides
                 let p = turn++ % n;
                 if (turn % 2) pools.forEach(function (q, k) { if (q.length < pools[p].length) p = k; });
                 const was = !!best;
                 sample(p);
-                if (best && !was) until = Math.min(until, Date.now() + REPLAN.polish);   // a little longer for shorter walks
+                if (best && !was) until = Math.min(until, Date.now() + (scenic ? REPLAN.scenic : REPLAN.polish));   // a little longer for shorter walks
             }
             if (Date.now() < until) { setTimeout(tick, 0); return; }
+            if (scenic && best && !longer && best.cost > -60 * n) { longer = true; until = Date.now() + REPLAN.scenic; setTimeout(tick, 0); return; }   // not fine enough yet: once more
             if (best) return done(best.set);
             // the longest hole that may change gives way: a par 5 to a par 4, then a par 4 to a par 3
             let k = -1;
@@ -1392,7 +1408,7 @@
     }
     // After a build that went through: a small card that offers the next step, the Omgivning tab (it goes away by itself)
     function offerNextStep(n) {
-        if (!root.CourseMap || typeof root.openBackdropMap !== 'function') return;
+        if (!root.CourseMap || typeof root.openBackdropMap !== 'function' || (root.CourseWorlds && root.CourseWorlds.here())) return;   // (a ready-made world has its surroundings)
         const old = document.getElementById('bp-next');
         if (old) old.remove();
         const card = document.createElement('div');
@@ -1623,6 +1639,12 @@
         return loading ? '⏳ ' + root.Backdrop.presetName(loading) : (p ? p.icon + ' ' + root.Backdrop.presetName(p) : '🖼️ ' + tr('bp_surround_own', 'Egen'));
     }
     function refreshSurround() {
+        const world = root.CourseWorlds && root.CourseWorlds.here();
+        if (world) {   // a plate of a ready-made world (arcade-worlds.js): said here, not chosen
+            S.dom.surrBtn.textContent = '🔒 ' + root.CourseWorlds.label(world);
+            S.dom.surrCards.style.display = 'none';
+            return;
+        }
         const d = S.dom, open = d.surrCards.style.display !== 'none';
         d.surrBtn.textContent = tr('bp_surround', 'Omgivning') + ': ' + surroundLabel() + (open ? ' ▾' : ' ▸');
         d.surrBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -1948,7 +1970,7 @@
         const detail = document.createElement('div');
         detail.style.cssText = 'position:absolute; inset:0; overflow:hidden; color:#fde68a;';
         infoRow.appendChild(help); infoRow.appendChild(detail);
-        // the scorecard (hole / par / metres / walk) in a cream card, like the one in a golfer's pocket
+        // the scorecard (hole / par / metres / rise) in a cream card, like the one in a golfer's pocket
         const card = document.createElement('div');
         card.style.cssText = 'box-sizing:border-box; border-radius:10px; overflow:hidden; background:#f7f2e3; border:1px solid #d6cfb8; box-shadow:0 2px 0 rgba(0,0,0,0.25);';
         // zoom and pan (course-map.js): pinch / two fingers, the wheel, and +, - and show-all buttons over the map's corner
@@ -2223,7 +2245,9 @@
         surrBox.style.cssText = 'display:' + (canSurround ? 'flex' : 'none') + '; flex-direction:column; gap:6px;';
         surrCards.dataset.role = 'surround-cards';
         surrCards.style.cssText = 'display:none; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:6px;';
+        const world = root.CourseWorlds && root.CourseWorlds.here();
         const surrBtn = btn('', function () {
+            if (root.CourseWorlds && root.CourseWorlds.locked()) return;
             const on = surrCards.style.display === 'none';
             surrCards.style.display = on ? 'grid' : 'none';
             refreshSurround();
@@ -2231,7 +2255,7 @@
         }, 'min-height:44px; border:2px solid #334155; text-align:left; padding:0 12px;');
         surrBtn.dataset.role = 'surround';
         surrBox.appendChild(surrBtn); surrBox.appendChild(surrCards);
-        if (!canSurround || !root.GroundHills) rowHills.style.display = 'none';   // a real course keeps its real ground
+        if (!canSurround || !root.GroundHills || world) rowHills.style.display = 'none';   // a real course keeps its real ground
         [rowCourse, surrBox, rowHills, rowTrees, rowMow].forEach(function (el) { parts[1].appendChild(el); });
         [infoRow, card, tabRow].concat(parts).forEach(function (el) { shell.panel.appendChild(el); });
         const look = btn(CM.words('👁️', tr('bp_look', 'Se i 3D'), '3D'), function () { if (S) look3D(); }, 'min-height:52px; background:#0369a1; color:#fff;');
@@ -2254,7 +2278,7 @@
             // trees along the holes: none, a sparse row or a dense one (hole-generator.js holeTrees); the last choice is kept
             trees: TREE_KINDS.indexOf(root._bpTrees) >= 0 ? root._bpTrees : 'SPARSE', treeCache: {},
             undo: [], redo: [], base: null,   // see trackPlan
-            drag: null, busy: false, snapToken: tokens += 1e6, findToken: tokens, raf: 0, note: null, noteBad: false, handles: null
+            drag: null, busy: false, snapToken: ++opened * 1e6, findToken: opened * 1e6, raf: 0, note: null, noteBad: false, handles: null
         };
         S.baseEnv = makeEnv();
         S.terrain = renderTerrain(half);
@@ -2291,7 +2315,8 @@
                 if (root.GroundHills && root.GroundHills.state().sig !== steps.hills) rebaseHills(steps.hills);
             }
             refreshUi();
-            if (goOn) suggest(keep.searching);
+            if (goOn && S.autoFill && S.sketches.length === 1 && scenicPlate()) replan(0);
+            else if (goOn) suggest(keep.searching);
             else if (S.autoFill) addHole();   // it was suggesting the holes one by one when the map closed: the rest now
             return;
         }
@@ -2299,7 +2324,10 @@
         S.busy = !overview;   // the first suggestion is where the steps to undo begin (trackPlan)
         refreshUi();
         // a fresh plan suggests every empty hole on the plate, one after the other (see autoFillNext); each can then be changed
-        if (!overview) { S.autoFill = S.holes.length > 1; suggest(0); }
+        if (!overview) {
+            S.autoFill = S.holes.length > 1;
+            if (S.autoFill && scenicPlate()) replan(0); else suggest(0);
+        }
     }
 
     root.openHoleBlueprint = open;

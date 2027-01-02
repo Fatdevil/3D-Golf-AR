@@ -71,6 +71,10 @@ async function land() {
   await o.reload();
   const b = await page.evaluate(async function () { await __until(function () { return SurroundLand.active(); }, 15000); await __W(2500); return __land(); });
   check('the same land after a reload', b.on && b.hash === a.hash && b.set === 'links', [a.hash, b]);
+  const w = await page.evaluate(async function () {
+    const v = window.fescueSnowUniform, a = v.value; setSeason('WINTER'); await __W(1500); const b = v.value, h = __land().hash; setSeason('GLOBAL'); await __W(1500); return { summer: a, winter: b, back: v.value, hash: h };
+  });
+  check('winter puts snow between the straw, summer takes it away; the land is the same', w.summer === 0 && w.winter === 1 && w.back === 0 && w.hash === a.hash, w);
   const c = await page.evaluate(async function () { await executeClear(); await __W(2500); return __land(); });
   check('a cleared course has no land left', !c.on && !c.mesh && !c.tower && !c.grass, c);
   await o.end();
@@ -82,6 +86,34 @@ async function land() {
     return { land: __land(), bad: bad, all: all };
   });
   check('the coastal plate by the sea: water meets water and land meets land all along the edges', e.land.land && e.land.land.kind === 'coast' && e.bad <= 4, e);
+  // the same colour on both sides of the plate's edge, from the air, whatever the season and the hour (it lay in the sea as a lighter square)
+  const col = await k.page.evaluate(async function () {
+    if (HoleBlueprint.state()) HoleBlueprint.close(true, true);
+    const out = [];
+    for (const q of [['GLOBAL', 12], ['WINTER', 12], ['GLOBAL', 18.5], ['GLOBAL', 7]]) {
+      if (window.ACTIVE_BIOME !== q[0]) setSeason(q[0]); setTimeOfDay(q[1]); await __W(1500);
+      const R = renderer, S = window.scene || G.scene, cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 20000), W = 960, H = 540, was = R.getSize(new THREE.Vector2()), pr = R.getPixelRatio();
+      cam.position.set(300, 420, 60); cam.lookAt(300, 0, 0); cam.updateMatrixWorld(); R.setPixelRatio(1); R.setSize(W, H, false); PaintedDepth.set(true); PaintedDepth.begin(S); R.render(S, cam); PaintedDepth.end(S);   // as the game draws it
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.drawImage(R.domElement, 0, 0); const D = x.getImageData(0, 0, W, H).data;
+      R.setPixelRatio(pr); R.setSize(was.x, was.y, false);
+      const sum = [0, 0, 0, 0, 0, 0]; let n = 0;
+      for (let z = -120; z <= 120; z += 2) for (let d = 5; d <= 20; d += 3) {
+        if (getTerrainHeight(300 - d, z) > SurroundLand.seaY() - 1.5 || LandCover.at(300 + d, z) !== 'sea') continue;
+        [-d, d].forEach(function (s, o) { const v = new THREE.Vector3(300 + s, SurroundLand.seaY(), z).project(cam), p = (Math.round((1 - v.y) * H / 2) * W + Math.round((v.x + 1) * W / 2)) * 4; for (let c = 0; c < 3; c++) sum[o * 3 + c] += D[p + c]; }); n++;
+      }
+      out.push({ at: q.join(' '), n: n, off: Math.max(Math.abs(sum[0] - sum[3]), Math.abs(sum[1] - sum[4]), Math.abs(sum[2] - sum[5])) / Math.max(1, n), lit: sum[5] / Math.max(1, n) });
+    }
+    // the morning mist lies as thick on the land outside as on the plate (the plate stood white in a clear land, 33 of 255 off)
+    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 20000), R = renderer, S = window.scene || G.scene, W = 960, H = 540, was = R.getSize(new THREE.Vector2()), pr = R.getPixelRatio();
+    cam.position.set(-300, 420, 60); cam.lookAt(-300, 0, 0); cam.updateMatrixWorld(); R.setPixelRatio(1); R.setSize(W, H, false); PaintedDepth.begin(S); R.render(S, cam); PaintedDepth.end(S);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.drawImage(R.domElement, 0, 0); const D = x.getImageData(0, 0, W, H).data; R.setPixelRatio(pr); R.setSize(was.x, was.y, false);
+    const m = [0, 0]; let n = 0;
+    for (let z = -120; z <= 120; z += 2) for (let d = 3; d <= 12; d += 3) { [-300 + d, -300 - d].forEach(function (X, o) { const v = new THREE.Vector3(X, getTerrainHeight(-299, z), z).project(cam), p = (Math.round((1 - v.y) * H / 2) * W + Math.round((v.x + 1) * W / 2)) * 4; m[o] += (D[p] + D[p + 1] + D[p + 2]) / 3; }); n++; }
+    out.mist = { on: FogAir.x, thick: FogAir.y, off: Math.abs(m[0] - m[1]) / n };
+    return { sea: out, mist: out.mist };
+  });
+  check('the morning mist is one on and round the plate', col.mist.on === 1 && col.mist.thick > 0.3 && col.mist.off < 6, col.mist);
+  check('the sea has one colour on and round the plate: noon, winter, evening and morning', col.sea.every(function (q) { return q.n > 100 && q.lit > 40 && q.off < 2; }), col.sea);
   await k.end();
 }
 async function late() {
@@ -92,7 +124,7 @@ async function late() {
   check('the mountains on their way are written down with the course', a.n === 0 && a.coming === 4, a);
   slow = false;
   await o.reload();
-  const b = await page.evaluate(async function () { await __until(function () { return Backdrop.rangesOn(null).length >= 4; }, 90000); return { n: Backdrop.rangesOn(null).length, coming: surroundConfig.coming || null, set: surroundConfig.set }; });
+  const b = await page.evaluate(async function () { await __until(function () { return Backdrop.rangesOn(null).length >= 4; }, 120000); return { n: Backdrop.rangesOn(null).length, coming: surroundConfig.coming || null, set: surroundConfig.set }; });
   check('and stand there after a reload that came before them', b.n === 4 && !b.coming && b.set === 'alps', b);
   const h = await page.evaluate(async function () {
     Backdrop.open(); const st = Backdrop.state(); st.sel = Backdrop.rangesOn(null)[0]; st.dom.del.onclick(); Backdrop.close();

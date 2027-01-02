@@ -73,6 +73,12 @@ const SEA = { N: 'oceanColor', E: 'oceanColor', S: 'roughColor', W: 'oceanColor'
   check('kustplattan, frö ' + seed + ': stranden fortsätter söderut där plattan har den', Math.abs(at(302) - 160) < 14 && ok, at(302) + ' → ' + last);
 });
 const cl = S.land({ kind: 'coast', seed: 1, half: H, sides: SEA, edge: coastal });
+check('under plattan följer marken dess kant: hav längs en våt kant, land längs en torr (annars stack ett streck av gräs upp i havet)', [-250, 0, 250].every(function (z) { return cl.shore(H - 4, z) <= 0; }) && cl.shore(200, -H + 4) <= 0 && cl.shore(-100, -H + 4) > 0 && cl.shore(-H + 4, 0) > 0);
+(function () {   // one sea, drawn by two materials: light, air and strokes from the same lines, no tone of its own to make up for the rest
+  const h = read('arcade.html'), w = read('arcade-water.js');
+  check('havet på plattan och utanför ritas lika: samma luft och samma streck', /window\.SEA_GLSL = /.test(w) && [h, w].every(function (t) { return /SEA_MIST\((sea|gl_FragColor\.rgb)\)/.test(t) && /SEA_STROKE\(v\w+\.xz\)/.test(t); }) && /window\.TOON_PARS_GLSL \+ window\.SEA_GLSL \+ `/.test(h));
+  check('havet utanför har plattans jämna ljus och djup, utan molnskugga', /mix\(gl_FragColor\.rgb, outgoingLight, sMadeSea\)/.test(h) && /vec3\(0\.52, 0\.6, 0\.7\), sMadeSea\)/.test(h) && /cloudShade\(vSurroundWorldPos\.xz\) \* \(1\.0 - sMadeSea\)/.test(h) && !/0\.967, 0\.97/.test(h));
+})();
 check('vattnet utanför ligger i nivå med plattans eget', cl.drop === 0.3 && cl.shore(H + 5, 0) < 0 && Math.abs(cl.seaY + 0.6) < 1e-9);
 
 console.log('\n4. De färdiga omgivningarna');
@@ -88,7 +94,7 @@ check('receptet följer sidorna: setSurround sätter eller tar bort det', /setSu
 check('landet görs om när färgerna sätts', /applySurroundColors = function[\s\S]*?SurroundLand\.sync\(\)/.test(html));
 check('rutnäten sparas inte, bara receptet', /_landCover = cur && !made \? cur : undefined/.test(lc) && /_mapHorizon = cur && !cur\.made \? cur : undefined/.test(hz));
 check('omgivningen går att byta på en bana med eget land', /LandCover\.real\(\)/.test(read('blueprint.js')) && /LandCover\.real\(\)/.test(read('backdrop.js')));
-check('hålen på en linksbana får buskar, inte lövträd', /holeTreePool: function[\s\S]{0,200}'links'[\s\S]{0,120}HEATH/.test(veg));
+check('hålen på en linksbana får buskar, inte lövträd', /holeTreePool: function[\s\S]{0,300}'links'[\s\S]{0,160}HEATH/.test(veg));
 check('gräset följer grafiknivån', /SurroundLand\.setShare\(L\.veg\)/.test(read('arcade-auto-quality.js')));
 console.log('\n6. Markens nät');
 (function () {

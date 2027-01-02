@@ -127,7 +127,8 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
   ];
   // ONLY=<part> runs one of the four: map, built, pair, phone
   const names = ['map', 'built', 'pair', 'phone'], jobs = all.filter(function (j, i) { return !process.env.ONLY || process.env.ONLY === names[i]; });
-  await Promise.all(jobs.map(function (j) { return j(); }));
+  // one at a time on a runner: three pages that draw without a graphics card kept the fourth from loading for 180 s (PR #350, three times)
+  if (process.env.CI) for (const j of jobs) await j(); else await Promise.all(jobs.map(function (j) { return j(); }));
   srv.close();
   const bad = results.filter(function (r) { return !r; }).length;
   console.log(bad ? bad + ' of ' + results.length + ' checks FAILED' : 'All ' + results.length + ' checks passed.');

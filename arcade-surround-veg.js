@@ -342,7 +342,8 @@
         // builder picked something for grows that, on its dry ground
         const made = !!(LC && LC.made && LC.made()), SL = made ? root.SurroundLand : null;
         if (made && SIDES.some(function (k) { return cfg.sides[k] === 'AUTO' || !cfg.sides[k]; })) pools.HEATH = poolFor('HEATH');
-        if (LC && !made && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
+        const woods = made && SL && SL.kind() === 'world';
+        if (LC && (!made || woods) && !pools.FOREST) { pools.FOREST = poolFor('FOREST'); if (!pools.FOREST.length) missing.push('FOREST'); }
         // a desert on the map (tools/course-land/nature.js): its groves and its scrub grow on round the plate as they stand on it (never the
         // north's leaf trees), with the cacti the game puts on its sand (arcade-waste-decor.js)
         const arid = !!(LC && !made && desertBiome());
@@ -361,6 +362,10 @@
             if (made) {
                 const nm = LC.at(x, z);
                 if (nm === 'sea' || nm === 'water' || nm === 'sand') return null;
+                if (SL && SL.kind() === 'world') {   // the world says what grows where: its woods, and bushes in the dunes
+                    const f = SL.forest(x, z), b = SL.shrub(x, z);
+                    return f > 0.05 ? { v: 'FOREST', k: f } : (b > 0 ? { v: 'HEATH', k: b } : null);
+                }
                 if (!SL || SL.kind() !== 'links' || (cfg.sides[sideAt(x, z)] || 'AUTO') !== 'AUTO') return undefined;
                 const k = SL.shrub(x, z);
                 return k > 0 ? { v: 'HEATH', k: k } : null;
@@ -372,7 +377,7 @@
         // the back row (backRow): broad trees of the forest's style, loaded with the rest
         // not round a course from the map (2027-01): the row stood there as a wall of oaks in a straight line, in Australia too; the map's own
         // woods grow on instead, out to the map's edge (the far woods below)
-        const real = !!(LC && !made), woody = real || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; });
+        const real = !!(LC && !made), woody = real || !!(LC && woods) || SIDES.some(function (k) { return sideVeg[k] === 'FOREST'; });
         const back = woody && !real ? backRowType(pools.FOREST || []) : null;
         if (back) pools.BACK = [{ type: back, w: 1 }];
         const under = real || back ? undergrowthType() : null;
@@ -764,7 +769,8 @@
         // what the blueprint plants along a hole (hole-generator.js plantTrees): the forest the plate grows around it, in the desert
         // its cacti and palms, on the moon its crags; in the dunes of a links land bushes (a links has no trees)
         holeTreePool: function () {
-            const SL = root.SurroundLand, heath = SL && SL.kind() === 'links' && !moonBiome() && !desertBiome() ? poolFor('HEATH') : [];
+            const SL = root.SurroundLand, W = root.CourseWorlds && root.CourseWorlds.here();   // (a world's plate says if it is open: its dunes, its cliff)
+            const heath = SL && (SL.kind() === 'links' || (W && W.plate.bare)) && !moonBiome() && !desertBiome() ? poolFor('HEATH') : [];
             return heath.length ? heath : poolFor(desertBiome() ? 'DESERT' : 'FOREST');
         },
         restore: restore, schedule: schedule, build: build, clear: clear

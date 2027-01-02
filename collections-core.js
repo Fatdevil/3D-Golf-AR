@@ -146,7 +146,10 @@ function courseCard(type, plateRows, per) {
     if (!Array.isArray(arr)) arr = [];
     const w = worldOf(r && r.theme_data);
     if (worlds.indexOf(w) < 0) worlds.push(w);
-    plates.push({ code: plateCode(r && (r.plate_code || r.share_code)), name: (r && r.name) || '', world: w });
+    // a plate of a ready-made world (arcade-worlds.js): which, as its template id ('klippkusten-2'), so the page for the next plate can suggest the one after it
+    const land = arr.map(function (h) { return h && h.surroundConfig && h.surroundConfig.land; }).filter(Boolean)[0];
+    const place = land && land.kind === 'world' && /^[a-z]{1,24}$/.test(land.world) && land.plate >= 1 && land.plate <= 6 ? land.world + '-' + Math.round(land.plate) : undefined;
+    plates.push({ code: plateCode(r && (r.plate_code || r.share_code)), name: (r && r.name) || '', world: w, place: place });
     for (let i = 0; i < n; i++) {
       played.push(arr[i]);
       const c = holeCard(arr[i]);

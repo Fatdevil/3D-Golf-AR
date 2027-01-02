@@ -9,6 +9,7 @@
  * What is saved is the recipe, not the grids: surroundConfig.land = { kind, seed, v }, with the four sides on the holes. The same recipe
  * gives the same land on every device, undo and redo bring it back with the sides, and a course saved before has none and looks as it did.
  *   kind 'links'  dunes in long ridges along the coast, straw grass, blown-out sand, a lighthouse on the point
+ *   kind 'world'  the land of a ready-made world, seen from the plate's place in it (arcade-worlds.js; { world, plate } in place of the seed)
  *   kind 'coast'  low ground; it only carries a plate's own sea on past its edge (a coastal plate by the sea: the shore was a ruled line)
  * The sides say where the sea is (oceanColor), and the plate's edge what meets it: where the plate runs out into water the sea goes on
  * there, and next to the edge the ground is the grass the plate has, so no square shows. sync() makes the land again when any of it changes.
@@ -29,6 +30,7 @@
     const C = { sea: 1, sand: 2, dune: 3, grass: 4, fairway: 5, water: 12, deep: 13, hollow: 14 };
 
     function clean(l) {
+        if (l && l.kind === 'world') return root.CourseWorlds ? root.CourseWorlds.clean(l) : null;
         if (!l || typeof l !== 'object' || KINDS.indexOf(l.kind) < 0) return null;
         const seed = Math.floor(+l.seed), v = Math.round(+l.v || 1);
         return { kind: l.kind, seed: isFinite(seed) ? Math.abs(seed) % 1000000 : 1, v: Math.max(1, Math.min(V, v)) };
@@ -83,6 +85,9 @@
             wet[k] = function (v) { const f = Math.max(0, Math.min(n - 1.001, (v + H) / st)), i = Math.floor(f); return mix(out[i], out[i + 1], f - i); };
         });
         function shore(x, z) {
+            // under the plate: as at its nearest edge (it was land all over, and a strip of grass lay in the sea along a wet edge)
+            const m = Math.max(Math.abs(x), Math.abs(z));
+            if (anyWet && m < H) { if (Math.abs(x) >= Math.abs(z)) x = x < 0 ? -H : H; else z = z < 0 ? -H : H; }
             let s = 600;
             seaSides.forEach(function (k) {
                 const a = AXIS[k](x, z);
@@ -220,7 +225,7 @@
         }
         return {
             cover: { made: true, n: nc, step: STEP_C, extent: EXT, cells: cover, relief: { made: true, n: nh, step: STEP_H, zero: zero, scale: 1, cm: hs, seaY: L.seaY } },
-            horizon: { made: true, na: RING.na, nr: RING.nr, r0: RING.r0, r1: RING.r1, zero: L.drop, scale: 1, free: true, h: ring }
+            horizon: { made: true, na: RING.na, nr: RING.nr, r0: RING.r0, r1: RING.r1, zero: L.drop, scale: 1, free: true, h: ring, snow: L.snow }
         };
     }
 
@@ -286,7 +291,7 @@
     function buildGrass(L, seed) {
         clearGrass();
         const THREE = root.THREE, scene = sceneOf(), G = root.SurroundGround;
-        if (L.kind !== 'links' || !THREE || !scene || !G || !G.active()) return;
+        if ((L.kind !== 'links' && L.kind !== 'world') || !THREE || !scene || !G || !G.active()) return;
         const H = half(), at = [], sides = { N: [], E: [], S: [], W: [] };
         for (let i = 0; i < GRASS_N * 9 && at.length < GRASS_N * share; i++) {
             const d = Math.pow(hash2(seed + 81, i, 1), 1.35) * GRASS_OUT, a = hash2(seed + 82, i, 2) * 4, v = (a % 1 * 2 - 1) * (H + d), k = SIDES[Math.floor(a)], p = BACK[k](H + 1.5 + d, v);
@@ -308,7 +313,7 @@
         const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), ps = new THREE.Vector3(), sc = new THREE.Vector3(), cfg = (root.ColourPlan ? root.ColourPlan.shown(root.CURRENT_BIOME_CONFIG) : root.CURRENT_BIOME_CONFIG) || {};
         const straw = new THREE.Color(parseInt(String(cfg.linksColor || '#a8984e').replace('#', '0x'))), green = new THREE.Color(parseInt(String(cfg.roughColor || '#4c7d32').replace('#', '0x'))), c = new THREE.Color();
-        const halves = [];
+        const halves = [], snowy = /^(WINTER|SNOW)$/.test(String(root.ACTIVE_BIOME || ''));   // winter: bleached straw, none of the green
         SIDES.forEach(function (k) { [-1, 1].forEach(function (e) { halves.push(sides[k].filter(function (p) { return (AXIS[k](p[0], p[1])[1] < 0) === (e < 0); })); }); });
         halves.forEach(function (list) {
             if (!list.length) return;
@@ -318,7 +323,7 @@
                 q.setFromAxisAngle(up, p[3] * 6.283); ps.set(p[0], G.heightAt(p[0], p[1]), p[1]); sc.set(s * 1.25, s, s * 1.25);
                 box.expandByPoint(ps);
                 mesh.setMatrixAt(i, m.compose(ps, q, sc));
-                mesh.setColorAt(i, c.copy(straw).lerp(green, 0.05 + 0.22 * p[2]).multiplyScalar(1.05 + 0.25 * p[3]));
+                mesh.setColorAt(i, c.copy(straw).lerp(green, snowy ? 0 : 0.05 + 0.22 * p[2]).multiplyScalar(1.05 + 0.25 * p[3]));
             });
             gs.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); gs.boundingSphere.radius += 4;
             mesh.name = 'surround_grass';
@@ -348,15 +353,15 @@
         if (!r) { const had = !!cur; if (had) clear(); return had; }
         if (!sceneOf() || !root.THREE || !root.surroundMat) return false;
         const sides = {}; SIDES.forEach(function (k) { sides[k] = root.surroundConfig[k]; });
-        const edge = readEdge(), fresh = root.currentWaterType !== 'OCEAN' && !SIDES.some(function (k) { return sides[k] === 'oceanColor'; });
-        const now = JSON.stringify([r, sides, fresh, SIDES.map(function (k) { return edge[k].map(function (e) { return e.wet ? 'w' : e.cls; }).join(''); })]);
+        const world = r.kind === 'world', edge = world ? {} : readEdge(), fresh = root.currentWaterType !== 'OCEAN' && !SIDES.some(function (k) { return sides[k] === 'oceanColor'; });
+        const now = JSON.stringify([r, sides, fresh, world ? 0 : SIDES.map(function (k) { return edge[k].map(function (e) { return e.wet ? 'w' : e.cls; }).join(''); })]);
         if (!watch) watch = setInterval(function () { if (sync() && root.applySurroundColors) root.applySurroundColors(); }, 2000);
-        if (now === sig && cur) { if (cur.biome !== root.ACTIVE_BIOME) { cur.biome = root.ACTIVE_BIOME; buildGrass(cur, r.seed); } return false; }
-        const t0 = Date.now(), L = land({ kind: r.kind, seed: r.seed, sides: sides, edge: edge, half: half(), fresh: fresh }), g = grids(L);
+        if (now === sig && cur) { if (cur.biome !== root.ACTIVE_BIOME) { cur.biome = root.ACTIVE_BIOME; buildGrass(cur, cur.seed); } return false; }
+        const t0 = Date.now(), L = world ? root.CourseWorlds.land(r) : land({ kind: r.kind, seed: r.seed, sides: sides, edge: edge, half: half(), fresh: fresh }), g = grids(L);
         sig = now; cur = L; cur.biome = root.ACTIVE_BIOME;
         root.LandCover.set(g.cover);
         if (root.MapHorizon) root.MapHorizon.set(g.horizon);
-        buildTower(L); buildGrass(L, r.seed);
+        buildTower(L); buildGrass(L, L.seed);
         ms = Date.now() - t0;
         return true;
     }
@@ -364,6 +369,7 @@
     root.SurroundLand = {
         V: V, KINDS: KINDS, C: C, clean: clean, land: land, grids: grids, sync: sync, clear: clear, readEdge: readEdge,
         active: function () { return !!cur; }, kind: function () { return cur ? cur.kind : null; }, shrub: function (x, z) { return cur ? cur.shrub(x, z) : 0; },
+        forest: function (x, z) { return cur && cur.forest ? cur.forest(x, z) : 0; },   // how thick the world's own woods are there
         sea: function () { return !!cur && cur.sea; }, seaY: function () { return cur ? cur.seaY : 0; },
         grassMeshes: function () { return grass; },   // the dune grass (the minimap leaves it out)
         info: function () { return cur ? { ms: ms, light: cur.light, seaY: cur.seaY } : null; }, tower: function () { return tower; }, grass: function () { return grass.reduce(function (a, g) { return a + g.count; }, 0); }, setShare: setShare

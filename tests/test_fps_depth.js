@@ -91,7 +91,7 @@ console.log('Painted depth');
     try { THREE = require(path.join(__dirname, 'node_modules', 'three', 'build', 'three.min.js')); } catch (e) { /* none */ }
     if (!THREE) { console.log('  (three.js not installed here: the chunk checks are skipped)'); }
     else {
-        const orig = THREE.ShaderChunk.fog_fragment;
+        const orig = THREE.ShaderChunk.fog_fragment, pars = THREE.ShaderChunk.fog_pars_fragment;
         const { ctx } = sandbox('');
         ctx.THREE = THREE;
         vm.runInContext(read('arcade-painted-depth.js'), ctx);
@@ -99,6 +99,11 @@ console.log('Painted depth');
         const ch = THREE.ShaderChunk.fog_fragment;
         check('the fog chunk is changed', P.patched() && ch !== orig && ch.indexOf('abs( fogFar )') > 0);
         check('positive far: the ordinary linear fog (same factor)', ch.indexOf('smoothstep( fogNear, fogFarA, fogDepth )') > 0 && ch.indexOf('if ( fogFar < 0.0 )') > 0);
+        // a land made round a new course: one air for all that is drawn there (the plate stood white with mist in a clear land)
+        check('the thin air of a made land is in the chunk, before the painted depth', ch.indexOf('if ( fogAir.x > 0.5 )') > 0 && ch.indexOf('fogAir.x') < ch.indexOf('if ( fogFar < 0.0 )') && THREE.ShaderChunk.fog_pars_fragment.indexOf('uniform vec4 fogAir;') > 0);
+        const kinds = Object.keys(THREE.ShaderLib).filter(k => THREE.ShaderLib[k].uniforms.fogColor);
+        check('every kind of material reads the same air, also when its uniforms are copied', kinds.length >= 8 && kinds.every(k => THREE.UniformsUtils.clone(THREE.ShaderLib[k].uniforms).fogAir.value === ctx.FogAir) && THREE.UniformsUtils.merge([THREE.UniformsLib.fog]).fogAir.value === ctx.FogAir && ctx.FogAir.x === 0);
+        check('no material has a fog of its own but the horizon', fs.readdirSync(path.join(__dirname, '..')).filter(f => /\.(js|html)$/.test(f) && f !== 'arcade-painted-depth.js' && f !== 'arcade-horizon.js').every(f => !/replace\(['"`]#include <fog_fragment>/.test(read(f))));
         check('the exp2 fog is left as it was', ch.indexOf('1.0 - exp( - fogDensity * fogDensity * fogDepth * fogDepth )') > 0);
         check('the near ground is spared (from 60 m)', ch.indexOf('smoothstep( 60.0,') > 0);
         check('balanced braces in the chunk', (ch.match(/\{/g) || []).length === (ch.match(/\}/g) || []).length);
@@ -127,15 +132,15 @@ console.log('Painted depth');
         check('on the levels without the painted depth too', on2 === P.LONG + 1100 && scene.fog.far === 1100, on2);
         ctx.MapHorizon = { real: () => false }; P.begin(scene); const on3 = scene.fog.far; P.end(scene); ctx.MapHorizon = undefined;
         check('a land made here keeps its own fog', on3 === -1100 && scene.fog.far === 1100, on3);
-        THREE.ShaderChunk.fog_fragment = orig;
+        THREE.ShaderChunk.fog_fragment = orig; THREE.ShaderChunk.fog_pars_fragment = pars;
         const s2 = sandbox('?depth=1'); s2.ctx.THREE = THREE; s2.ctx.paintedAirOn = () => true;
         vm.runInContext(read('arcade-painted-depth.js'), s2.ctx);
         check('?depth=1 forces it on', s2.ctx.PaintedDepth.on() === true);
-        THREE.ShaderChunk.fog_fragment = orig;
+        THREE.ShaderChunk.fog_fragment = orig; THREE.ShaderChunk.fog_pars_fragment = pars;
         const s3 = sandbox(''); s3.ctx.THREE = THREE; s3.ctx._depthUltraPending = true;
         vm.runInContext(read('arcade-painted-depth.js'), s3.ctx);
         check('Ultra set before the load is taken over', s3.ctx.PaintedDepth.on() === true);
-        THREE.ShaderChunk.fog_fragment = orig;
+        THREE.ShaderChunk.fog_fragment = orig; THREE.ShaderChunk.fog_pars_fragment = pars;
     }
 }
 
