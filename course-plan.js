@@ -87,7 +87,9 @@
     const of = function (i) { return bad.filter(function (b) { return b.hole === i + 1 || b.other === i + 1; }); };
     const button = function (id, key, o) { o = o || {}; return '<button type="button" id="' + id + '"' + (o.main ? ' class="main"' : '') + (o.off ? ' disabled' : '') + (o.on !== undefined ? ' aria-pressed="' + !!o.on + '"' : '') + '>' + (o.text || T(key)) + '</button>'; };
     const row = function (list) { const s = list.filter(Boolean).join(''); return s ? '<div class="row">' + s + '</div>' : ''; };
-    const sameAsBuilt = function () { return !!(built && keep.built && whole() && keep.built.sig === mark()); };
+    // (a course half built is gone on with only inside the boundary it was begun with: the plates left are made from it. One whose boundary was not kept, built before it was, is taken as it is)
+    const bounds = function () { return area.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';'); };
+    const sameAsBuilt = function () { return !!(built && keep.built && whole() && keep.built.sig === mark() && (built.filled === 18 || !keep.built.ring || keep.built.ring === bounds())); };
     const playLink = function () { return 'arcade.html?v=' + Date.now() + '&course=' + encodeURIComponent(built.plates[0].code) + '&collection=' + encodeURIComponent(keep.built.col) + '&plate=0&autorun=setup'; };
     const openLink = function (i) { return 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + encodeURIComponent(built.plates[i].code) + '&collection=' + encodeURIComponent(keep.built.col) + '&slot=' + i; };
 
@@ -360,7 +362,7 @@
                 const c = await fetch('/api/collections', { method: 'POST', headers: headers(), body: JSON.stringify({ name: area.name, author: who, type: '18', plate_holes: 1, plates: [] }) }), j = await c.json().catch(function () { return {}; });
                 if (!c.ok || !j.id) throw new Error(j.error || T('cp_why_net')); col = j.id;
             }
-            keep.built = { id: a.id, col: col, style: style, sig: sig }; save();
+            keep.built = { id: a.id, col: col, style: style, sig: sig, ring: bounds() }; save();
             try { localStorage.setItem('osm_collection_' + a.id, col); } catch (e) { /* none */ }
             sessionStorage.setItem('osm_batch', JSON.stringify({ osm: a.id, col: col, total: 18, warnings: [], back: 'course_plan.html?area=' + encodeURIComponent(area.id) }));
             location.href = 'arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + encodeURIComponent(a.id) + '&osm_plate=' + (from + 1) + '&collection=' + encodeURIComponent(col) + '&slot=' + from + '&osm_batch=1';
@@ -386,7 +388,7 @@
         save(); all();
     }
     async function fetchLand() {
-        failed = false; words(); const url = '/api/world/land?ring=' + area.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';'); let a = null;
+        failed = false; words(); const url = '/api/world/land?ring=' + bounds(); let a = null;
         try { for (let i = 0; i < 180 && !a; i++) { const r = await fetch(url); if (r.status === 200) a = await r.json(); else if (r.status !== 202) throw new Error(r.status); else await sleep(600); } if (!a) throw new Error('late'); } catch (e) { failed = true; return words(); }
         packed = a.land; land = Land.unpack(packed); ofPlace = Nature.NAMES.indexOf(a.nature) >= 0 ? a.nature : 'norden'; const at = a.at.map(function (v) { return +v.toFixed(6); });
         keep = read(PLANS, {})[area.id]; if (!keep || !keep.courses) keep = { at: at, courses: {}, first: {} };
