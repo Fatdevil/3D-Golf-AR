@@ -44,6 +44,13 @@ function check(name, ok, detail) { n++; if (!ok) failed++; console.log((ok ? '  
     p = await open('autorun=edit_build', reopened);
     const old = await look(p, 12);
     check('an older course is told by its trees', old.nature === 'savann' && old.clouds === 15, old);
+    // the next plate of a collection starts in the surroundings of such a course (collection-build.js inheritFrom)
+    const next = await p.evaluate(function () {
+      const N = window.NatureAir, CB = window.CollectionBuild, src = { theme_data: { biomeId: 'GLOBAL', mapSource: { kind: 'osm', planned: true } }, holes: [], trees: [{ type: 'toon_acacia', x: 0, z: 0 }] };
+      N.set(null); const took = CB.inheritFrom(src), on = N.name(); CB.revertInherit();
+      return { took: took && took.nature, on: on, back: N.get(), none: CB.inheritFrom({ theme_data: { biomeId: 'GLOBAL' }, holes: [], trees: [{ type: 'toon_acacia', x: 0, z: 0 }] }), still: N.get() };
+    });
+    check('the next plate of a collection takes over its sky, and gives it back; a plate without a nature gives none', next.took === true && next.on === 'savann' && next.back === null && next.still === null, next);
     await p.close();
     check('no page errors', B.errors.length === 0, B.errors);
   } catch (e) { failed++; console.log('  FAIL  ' + (e.stack || e)); }

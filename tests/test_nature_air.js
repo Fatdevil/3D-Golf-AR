@@ -63,6 +63,8 @@ console.log('Saved with the course');
   const shared = [];
   Object.keys(N.OWN).forEach(n => N.OWN[n].forEach(t => Nature.NAMES.forEach(m => { if (m !== n && JSON.stringify(Nature.get(m)).indexOf('"' + t + '"') >= 0) shared.push(t + ' in ' + m); if (m === n && JSON.stringify(Nature.get(m)).indexOf('"' + t + '"') < 0) shared.push(t + ' not in ' + n); })));
   check('the trees it is told by grow in one nature only', shared.length === 0, shared.join(', '));
+  N.set('fjall');
+  check('of() tells a course\'s nature and leaves the sky alone (the plate before, in a collection)', N.of({ theme_data: { mapSource: planned }, trees: [{ type: 'toon_acacia' }] }) === 'savann' && N.of({ theme_data: {} }) === null && N.get() === 'fjall');
   const save = read('arcade-save.js');
   check('both the draft and the published course carry it', (save.match(/nature: \(window\.NatureAir && window\.NatureAir\.get\(\)\) \|\| undefined/g) || []).length === 2);
   check('the map\'s builder sets it', /root\.NatureAir\.set\(course\.planned \? course\.planned\.nature \|\| 'norden' : null\)/.test(read('arcade-osm-import.js')));

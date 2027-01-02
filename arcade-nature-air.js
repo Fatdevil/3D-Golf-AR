@@ -122,12 +122,13 @@
         return cur;
     }
     function parse(v) { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (e) { return null; } }
-    // a saved course: its nature; planned on the map without one: told by its trees; else none (also what the course before it had is gone)
-    function load(course) {
+    // a saved course's nature: its name; planned on the map without one: told by its trees; else none
+    function of(course) {
         const td = (course && parse(course.theme_data)) || {};
-        return set(clean(td.nature) || (td.mapSource && td.mapSource.planned ? guess(parse(course.trees)) : null));
+        return clean(td.nature) || (td.mapSource && td.mapSource.planned ? guess(parse(course.trees)) : null);
     }
+    function load(course) { return set(of(course)); }   // (none: what the course before it had is gone)
 
-    root.NatureAir = { AIR: AIR, OWN: OWN, NAMES: NAMES, set: set, get: function () { return cur; }, name: function () { return active() ? cur : ''; }, active: active, load: load, guess: guess };
+    root.NatureAir = { AIR: AIR, OWN: OWN, NAMES: NAMES, set: set, get: function () { return cur; }, name: function () { return active() ? cur : ''; }, active: active, of: of, load: load, guess: guess };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.NatureAir;
 })(typeof window !== 'undefined' ? window : globalThis);

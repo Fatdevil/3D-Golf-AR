@@ -289,7 +289,7 @@
         } catch (e) { /* the plate starts from the page's own choices */ }
     }
     // Take over the surroundings of src (a course as GET /api/courses/:code gives it). Returns what was taken ({ biome, horizon, trees,
-    // weather, grass, ground, ranges: number of its mountains, figures: number of other backdrop figures it has }) or null when there was
+    // weather, grass, nature, ground, ranges: number of its mountains, figures: number of other backdrop figures it has }) or null when there was
     // nothing to take. fresh: nothing is built on this plate yet, so the ground it starts on may change too
     function inheritFrom(src, fresh) {
         if (!src || !root.courseHoles) return null;
@@ -299,7 +299,7 @@
             biome: root.ACTIVE_BIOME, weather: root.ParticleEngine && root.ParticleEngine.getWeather ? root.ParticleEngine.getWeather() : null,
             holes: root.courseHoles.map(function (h) { return { surroundConfig: h.surroundConfig ? JSON.parse(JSON.stringify(h.surroundConfig)) : null, surroundVeg: h.surroundVeg ? JSON.parse(JSON.stringify(h.surroundVeg)) : null }; })
         };
-        const took = { biome: false, horizon: false, trees: false, weather: false, grass: false, ground: false, ranges: 0, figures: 0 };
+        const took = { biome: false, horizon: false, trees: false, weather: false, grass: false, nature: false, ground: false, ranges: 0, figures: 0 };
         // the biome: only within the world that was picked (a desert plate picked on purpose after a grass one stays desert)
         const pickedWorld = query().get('world');
         if (theme.biomeId && theme.biomeId !== root.ACTIVE_BIOME && (!pickedWorld || worldOf(theme.biomeId) === pickedWorld) && typeof root.changeBiome === 'function') {
@@ -333,7 +333,9 @@
             root.ParticleEngine.setWeather(theme.weatherMode);
             took.weather = true;
         }
-        if (root.NatureAir && theme.nature) root.NatureAir.set(theme.nature);   // the same sky all over the course (arcade-nature-air.js)
+        // the same sky all over the course, also from a plate saved before its nature's name was (arcade-nature-air.js)
+        const nature = root.NatureAir ? root.NatureAir.of(src) : null;
+        if (nature && nature !== before.nature) { root.NatureAir.set(nature); took.nature = true; }
         // how the grass is kept, unless it was picked for this plate: the same all over the course (none, when the earlier plate is from
         // before the choice: this one is then drawn as that one)
         if (root.GrassCharacter && !query().get('grass') && root.GrassCharacter.set(theme.grass && theme.grass.character)) {
@@ -349,7 +351,7 @@
             if (BD.resumeRanges) BD.resumeRanges();   // the ones the earlier plate itself was still waiting for
         }
         took.figures = figures.length;
-        if (!took.biome && !took.horizon && !took.trees && !took.weather && !took.grass && !took.ground && !figures.length) return null;
+        if (!took.biome && !took.horizon && !took.trees && !took.weather && !took.grass && !took.nature && !took.ground && !figures.length) return null;
         inherited = { before: before, figures: figures };
         if (took.biome || took.ground) mapAgain();
         if (typeof root.debounceSaveCourse === 'function') root.debounceSaveCourse();
@@ -417,6 +419,7 @@
         if (took.trees) what.push(tr('cb_inh_trees', 'träden runt banan'));
         if (took.ground) what.push(tr('cb_inh_ground', 'marken'));
         if (took.weather) what.push(tr('cb_inh_weather', 'väder'));
+        if (took.nature) what.push(tr('cb_inh_sky', 'himlen'));
         if (took.grass) what.push(tr('cb_inh_grass', 'gräskaraktär'));
         const card = doc.createElement('div');
         card.id = 'cb-inherit';
