@@ -8,6 +8,7 @@
 // lengths that vary, few roads to play over.
 (function (root) {
     'use strict';
+    const Forms = root.GreenForms || (typeof require === 'function' ? require('../../green-forms.js') : null);   // (the planner's own thread draws nothing and has none)
     const LEN = { 3: [115, 195], 4: [290, 420], 5: [440, 530] };   // m, back tee to green
     const WALK = 90, WALK_MAX = 140, CLUB = 130, CLUB_MAX = 190;      // m from a green to the next tee; from the clubhouse to the tees 1 and 10 and the greens 9 and 18
     const CARRY = 150, FORWARD = 0.72;                                // m of water carried from the back tee at most; the front tee, as a share of the hole's length
@@ -365,7 +366,9 @@
     const inRing = function (p, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > p.y !== r[j].y > p.y && p.x < (r[j].x - r[i].x) * (p.y - r[i].y) / (r[j].y - r[i].y) + r[i].x) c = !c; return c; };
     // what is drawn of a hole: its fairway, green, tees (back, middle, front), landing places and bunkers; seed: the same course the same drawing.
     // ponds: those dug on the course (dig); a bunker under one of them, or in a stream, is left out
-    function detail(land, hole, seed, ponds) {
+    // golf: how the holes are built there, and this one's green (drawn, below). Without it the hole is drawn as it always was: the courses built before
+    // there were others have to come out the same
+    function detail(land, hole, seed, ponds, golf) {
         const rng = rng32(seed), raw = hole.pts, P = [raw[0], raw[1]];
         // the corners rounded
         for (let i = 2; i < raw.length - 2; i += 2) {
@@ -374,16 +377,23 @@
             for (let t = 0; t <= 8; t++) { const u = t / 8, v = 1 - u; P.push(v * v * ax + 2 * v * u * raw[i] + u * u * bx, v * v * ay + 2 * v * u * raw[i + 1] + u * u * by); }
         }
         P.push(raw[raw.length - 2], raw[raw.length - 1]);
-        const q = points(P, 9), L = q[q.length - 1].d, left = [], right = [], f1 = rng() * 6, f2 = rng() * 6, from = hole.par === 3 ? L - 34 : Math.min(125, L * 0.36), to = L - 15;
+        const q = points(P, 9), L = q[q.length - 1].d, left = [], right = [], f1 = rng() * 6, f2 = rng() * 6, e = q[q.length - 1], G = golf ? greenOf(land, e, hole.par, L, seed, ponds, golf) : null,
+            to = G ? L - G.edge(Math.PI) + 2.5 : L - 15, from = hole.par === 3 ? to - 19 : Math.min(125, L * 0.36), half = G ? golf.half : 15.5;   // (with a golf of its own the fairway goes on in under the green's front edge: no rough between them)
         // (a par 3 has only a short apron before its green: in steps of 9 m it was two points a side, which is no shape, and it was never built)
-        (hole.par === 3 ? points(P, 5) : q).forEach(function (o) {
+        const along = hole.par === 3 ? points(P, 5) : q, steps = G ? along.filter(function (o) { return o.d < to - 3; }).concat([{ x: e.x - Math.cos(e.a) * (L - to), y: e.y - Math.sin(e.a) * (L - to), a: e.a, d: to }]) : along;
+        steps.forEach(function (o) {
             if (o.d < from || o.d > to) return;
+            if (G) {   // narrower towards the green, 15 m wide where it meets it
+                const wide = (hole.par === 3 ? 9 : half) * Math.sqrt(Math.max(0.12, Math.min(1, (o.d - from) / 26))), u = Math.min(1, (to - o.d) / (hole.par === 3 ? 16 : 38)), s = u * u * (3 - 2 * u), nx = -Math.sin(o.a), ny = Math.cos(o.a), m = Math.min(7.5, wide);
+                const l = m + (wide - m + 3 * Math.sin(o.d / 31 + f1)) * s, r = m + (wide - m + 3 * Math.sin(o.d / 37 + f2)) * s;
+                left.push({ x: o.x + nx * l, y: o.y + ny * l }); right.push({ x: o.x - nx * r, y: o.y - ny * r }); return;
+            }
             const end = Math.min(1, (o.d - from) / 26, (to - o.d) / 14 + 0.45), w = (hole.par === 3 ? 9 : 15.5) * Math.sqrt(Math.max(0.12, end)), nx = -Math.sin(o.a), ny = Math.cos(o.a);
             const l = w + 3 * Math.sin(o.d / 31 + f1), r = w + 3 * Math.sin(o.d / 37 + f2);
             left.push({ x: o.x + nx * l, y: o.y + ny * l }); right.push({ x: o.x - nx * r, y: o.y - ny * r });
         });
         const blob = function (x, y, rx, ry, a, n, rough) { const g1 = rng() * 6, o = []; for (let k = 0; k < n; k++) { const t = 6.2832 * k / n, m = 1 + rough * Math.sin(2 * t + g1) + rough * 0.6 * Math.sin(3 * t + 2 * g1), u = Math.cos(t) * rx * m, v = Math.sin(t) * ry * m; o.push({ x: x + u * Math.cos(a) - v * Math.sin(a), y: y + u * Math.sin(a) + v * Math.cos(a) }); } return o; };
-        const e = q[q.length - 1], landings = []; for (let i = 2; i < raw.length - 2; i += 2) landings.push({ x: raw[i], y: raw[i + 1] });
+        const landings = []; for (let i = 2; i < raw.length - 2; i += 2) landings.push({ x: raw[i], y: raw[i + 1] });
         const tee = function (d) { let b = q[0]; q.forEach(function (o) { if (Math.abs(o.d - d) < Math.abs(b.d - d)) b = o; }); return b; };
         // (a front tee on the shore of a pond, 9 m long and measured at its middle, stood with an end in the water: it is moved along the line to dry ground)
         const shore = function (o) { return land.at(land.dPond, o.x, o.y, 0); }, ashore = function (d) { for (let k = 0; k <= 3; k++) for (let s = 1; s >= -1; s -= 2) { const o = tee(d + s * k * 9); if (o.d > 12 && shore(o) > 9) return o; } return null; };
@@ -401,23 +411,49 @@
         landings.forEach(function (c, i) {
             if (i === 1 && rng() < 0.4) return;
             const k = 2 + 2 * i, turn = (raw[k] - raw[k - 2]) * (raw[k + 3] - raw[k + 1]) - (raw[k + 1] - raw[k - 1]) * (raw[k + 2] - raw[k]), a = Math.atan2(raw[k + 3] - raw[k - 1], raw[k + 2] - raw[k - 2]), side = turn > 0 ? 1 : -1;   // the inside of the bend: the short way costs something
-            add(c.x - Math.sin(a) * 20 * side + Math.cos(a) * 6, c.y + Math.cos(a) * 20 * side + Math.sin(a) * 6, a, 7);
-            if (rng() < 0.45) add(c.x + Math.sin(a) * 23 * side + Math.cos(a) * 24, c.y - Math.cos(a) * 23 * side + Math.sin(a) * 24, a, 6);
+            add(c.x - Math.sin(a) * (half + 4.5) * side + Math.cos(a) * 6, c.y + Math.cos(a) * (half + 4.5) * side + Math.sin(a) * 6, a, 7);
+            if (rng() < 0.45) add(c.x + Math.sin(a) * (half + 7.5) * side + Math.cos(a) * 24, c.y - Math.cos(a) * (half + 7.5) * side + Math.sin(a) * 24, a, 6);
         });
-        const n = 2 + Math.floor(rng() * 2), s0 = rng() < 0.5 ? 1 : -1;
-        for (let k = 0; k < n; k++) { const t = e.a + Math.PI + (k === 0 ? 0.9 * s0 : (k === 1 ? -1.5 * s0 : 2.6 * s0)); add(e.x + Math.cos(t) * 21, e.y + Math.sin(t) * 21, t + 1.57, 5.5); }
+        const sand = golf && golf.sand || { n: [2, 3], gap: 3 }, n = sand.n[0] + Math.floor(rng() * (sand.n[1] - sand.n[0] + 1)), s0 = rng() < 0.5 ? 1 : -1;
+        for (let k = 0; k < n; k++) { const t = e.a + Math.PI + [0.9, -1.5, 2.6, -2.6][k] * s0, d = G ? G.edge(t - e.a) + sand.gap + 4.7 : 21; add(e.x + Math.cos(t) * d, e.y + Math.sin(t) * d, t + 1.57, 5.5); }
         const wet = function (v, r) { return inRing(v, r) || r.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < 2; }); }, dry = bunkers.filter(function (b) {
             const m = b.reduce(function (a, v) { return { x: a.x + v.x / b.length, y: a.y + v.y / b.length }; }, { x: 0, y: 0 }); if (land.at(land.dWater, m.x, m.y, 99) < 7) return false;
             return !(ponds || []).some(function (w) { return inRing(m, w.ring) || b.some(function (v) { return wet(v, w.ring); }) || w.ring.some(function (v) { return inRing(v, b); }); });
         });
-        const green = blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07);
+        const green = G ? G.ring : blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07);
         // a bunker that reaches in over the green is moved out from it, until there is a metre between them
         dry.forEach(function (b) {
             const m = b.reduce(function (a, v) { return { x: a.x + v.x / b.length, y: a.y + v.y / b.length }; }, { x: -e.x, y: -e.y }), D = hyp(m.x, m.y) || 1; if (D > 40) return;
-            const near = function () { return b.some(function (v) { return inRing(v, green) || green.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < 1.5; }); }) || green.some(function (q) { return inRing(q, b); }); };
-            for (let k = 0; k < 8 && near(); k++) b.forEach(function (v) { v.x += m.x / D; v.y += m.y / D; });
+            const near = function () { return b.some(function (v) { return inRing(v, green) || green.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < (G ? sand.gap : 1.5); }); }) || green.some(function (q) { return inRing(q, b); }); };
+            for (let k = 0; k < (G ? 16 : 8) && near(); k++) b.forEach(function (v) { v.x += m.x / D; v.y += m.y / D; });
         });
-        return { fairway: left.concat(right.reverse()), green: green, tees: tees, landings: landings, bunkers: dry, aim: aim, line: P };
+        // (one moved out from the green could end in the water beside it, with its middle on dry land)
+        const ashoreAll = function (b) { return b.every(function (v) { return land.at(land.dPond, v.x, v.y, 0) > 3 && land.at(land.dWater, v.x, v.y, 99) > 3 && !(ponds || []).some(function (w) { return wet(v, w.ring); }); }); };
+        return { fairway: left.concat(right.reverse()), green: green, tees: tees, landings: landings, bunkers: G ? dry.filter(ashoreAll) : dry, aim: aim, line: P };
+    }
+    // A green of the form this hole has, larger on a hole that is long for its par: { ring, edge(angle from the line in) }. One that would reach water, a road, a house or the
+    // boundary is turned, then made smaller, then given another of the forms there are; where nothing fits, the one that fits best
+    function greenOf(land, e, par, L, seed, ponds, golf) {
+        const rng = rng32(seed ^ 0x2f6e2b1), two = function () { return rng() * 2 - 1; }, k = [two(), two()], wob = [two() * 0.035, two() * 0.035, rng() * 6.28], long = Math.max(0, Math.min(1, (L - LEN[par][0]) / (LEN[par][1] - LEN[par][0])));
+        const r = golf.r * (0.92 + 0.16 * long) * (0.97 + 0.06 * rng()), forms = [golf.form].concat(golf.forms.map(function (f) { return f[0]; }), 'ROUND').filter(function (f, i, l) { return l.indexOf(f) === i; });
+        const make = function (form, turn, size) { const at = Forms.edge(form, [k[0] * turn, k[1]], wob, r * size), ring = []; for (let i = 0; i < 28; i++) { const a = i * Math.PI / 14, d = at(a); ring.push({ x: e.x + Math.cos(e.a + a) * d, y: e.y + Math.sin(e.a + a) * d }); } return { ring: ring, edge: at, form: form }; };
+        // how much of its edge is where it should not be
+        const amiss = function (g) {
+            return g.ring.filter(function (v) { return land.at(land.dPond, v.x, v.y, 0) <= 3 || land.at(land.dRoad, v.x, v.y, 0) <= 3 || land.at(land.dBuilding, v.x, v.y, 0) <= 6 || land.at(land.dEdge, v.x, v.y, 0) <= 2 ||
+                (ponds || []).some(function (w) { return inRing(v, w.ring) || w.ring.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < 3; }); }); }).length;
+        };
+        let best = null, least = 1e9;
+        for (let f = 0; f < forms.length; f++) for (let s = 0; s < 3; s++) for (let t = 1; t >= -1; t -= 2) { const g = make(forms[f], t, 1 - s * 0.07), n = amiss(g); if (!n) return g; if (n < least) { least = n; best = g; } }
+        return best;
+    }
+    // Hole i (from 0) of a plan as it is drawn and built. plan: { seed, ponds, golf (nature.js) }. Each place has a seed of its own, so its greens are not those of every other
+    // course; the forms are dealt out over the 18 in their shares. A plan without a seed was made before there were any: its holes stay as they were
+    function drawn(land, hole, i, plan) {
+        if (!plan.seed || !plan.golf) return detail(land, hole, 100 + i, plan.ponds);
+        const rng = rng32(plan.seed), F = plan.golf.forms, all = F.reduce(function (s, f) { return s + f[1]; }, 0), deck = [];
+        for (let k = 0; k < 18; k++) { let u = (k + 0.5) / 18 * all, j = 0; while (j < F.length - 1 && u > F[j][1]) u -= F[j++][1]; deck.push(F[j][0]); }
+        for (let k = 17; k > 0; k--) { const j = Math.floor(rng() * (k + 1)), f = deck[k]; deck[k] = deck[j]; deck[j] = f; }
+        return detail(land, hole, Math.imul(plan.seed, 31) + i * 7919 | 0, plan.ponds, Object.assign({}, plan.golf, { form: deck[i % 18] }));
     }
     // ponds to dig where the ground has little water of its own (the water style only): beside a landing or a green, clear of every line of play.
     // want: holes with water aimed at; keep: ponds that are there already (a locked hole's) and stay while they are clear. Returns [{ x, y, r, hole, ring }]
@@ -481,7 +517,7 @@
     // the figures of a course given by its lines alone ({ club, holes: [{ par, pts }] })
     function measure(land, course, style) { const c = create(land, style || 'natur', 1, course.holes.length); c.restore({ club: course.club, holes: course.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); return c.result(); }
 
-    const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, clubFaults: clubFaults, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
+    const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, clubFaults: clubFaults, detail: detail, drawn: drawn, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CourseRoute = api;
 })(typeof window !== 'undefined' ? window : globalThis);

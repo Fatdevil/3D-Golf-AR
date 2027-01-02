@@ -274,12 +274,15 @@
         };
     }
     // first pass for a hole: its fairways and the other holes' fairways built with it
-    function buildFairways(idx, h, sc) {
+    // mow: how the course is mown (course.mow, tools/course-land/nature.js): a pattern of the builder's for its fairways, and one for its greens
+    function buildFairways(idx, h, sc, mow) {
         const failed = [];
         if (!goHole(idx, h)) return ['hole'];
-        const tryBuild = tryBuilder(failed, h.num);
+        const tryBuild = tryBuilder(failed, h.num), was = root._smartMowPattern;
+        if (mow) root._smartMowPattern = mow.fairway;
         sc.fairways.filter(function (f) { return f.hole === h.num; }).forEach(function (f, i) { tryBuild('fairway intill', i, 'FAIRWAY', f.ring, function () { root.executeSmartFairway(); }); });
         (h.fairways || []).forEach(function (r, i) { tryBuild('fairway', i, 'FAIRWAY', r, function () { root.executeSmartFairway(); }); });
+        if (mow) root._smartMowPattern = was;
         return failed;
     }
     // the other holes' greens and tees: paint only (a hole has one green of its own)
@@ -298,14 +301,14 @@
         return failed;
     }
     // second pass: the green with the flag, the bunkers (its own and the other holes' near it), the aim point and the tee boxes
-    function buildHole(idx, h, sc) {
+    function buildHole(idx, h, sc, mow) {
         const failed = [];
         const hole = goHole(idx, h);
         if (!hole) return ['hole'];
         const tryBuild = tryBuilder(failed, h.num);
         if (h.green) {
             const lean = groundLean(h.green);
-            tryBuild('green', null, 'GREEN', h.green, function () { root.executeSplineSmartGreen(); });
+            tryBuild('green', null, 'GREEN', h.green, function () { root.executeSplineSmartGreen(mow ? mow.green : undefined); });
             leanGreen(hole.greenData, h.line, lean);
             try { setFlag(hole, h.flag); } catch (e) { failed.push('flag'); }
         }
@@ -426,9 +429,9 @@
             const sc = sceneryOf(plate);
             summary.scenery = { fairways: sc.fairways.length, bunkers: sc.bunkers.length, greens: sc.greens.length, tees: sc.tees.length };
             const fail = function (num) { return function (f) { summary.failed.push((num ? 'hål ' + num + ': ' : '') + f); }; };
-            plate.holes.forEach(function (h, i) { buildFairways(i, h, sc).forEach(fail(h.num)); });
+            plate.holes.forEach(function (h, i) { buildFairways(i, h, sc, course.mow).forEach(fail(h.num)); });
             plate.holes.forEach(function (h, i) {
-                buildHole(i, h, sc).forEach(fail(h.num));
+                buildHole(i, h, sc, course.mow).forEach(fail(h.num));
                 summary.holes.push({ num: h.num, par: h.par, length: h.length });
             });
             paintScenery(sc).forEach(fail(null));

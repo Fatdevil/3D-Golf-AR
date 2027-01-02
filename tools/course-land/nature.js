@@ -16,39 +16,47 @@
 //   look       the game's own settings: biome (arcade-biomes.js), grass (grass-character.js), and the rough away from the play: links, as
 //              arcade-osm-import.js paintLinksFescue takes it (fescue, or the desert's sand); south: whitewashed houses with tiled roofs
 //   house      the clubhouse's walls and roof
+//   golf       how its holes are built (route-core.js drawn), for a plan with a seed: forms: the greens' (green-forms.js) and their shares, two or
+//              three; r: a middling green, as the radius of a round one; half: half the fairway's width; sand: how many bunkers by a green and how
+//              near it, when not as elsewhere; mow: the mowing the builder has for its greens and fairways
 (function (root, factory) { const api = factory(); if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CourseNature = api; })(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : this, function () {
     'use strict';
     const NATURES = {
         norden: {
             trees: [['toon_pine', 1], ['toon_tall_pine', 0.6], ['toon_spruce_b', 1], ['toon_birch', 0.6]], thick: 1, open: null, shore: null, wild: 'GRASS',
             floor: { share: 0.055, kinds: [['toon_fern', 1], ['toon_stump', 0.25], ['toon_log', 0.2]] },
-            look: null, house: { wall: '#9a3b2e', roof: '#4a4642' }
+            look: null, house: { wall: '#9a3b2e', roof: '#4a4642' },
+            golf: { forms: [['ROUND', 1.2], ['KIDNEY', 1]], r: 13.4, half: 15.5, mow: { green: 'SOLID', fairway: 'STRIPES' } }
         },
         lovskog: {
             trees: [['toon_beech', 1], ['toon_oak', 0.9], ['toon_lush', 0.6], ['toon_birch', 0.35]], thick: 0.9,
             open: { share: 0.018, kinds: [['toon_hawthorn', 1], ['toon_rowan', 0.5], ['toon_bush_low', 0.7], ['toon_bush', 0.5], ['toon_oak', 0.2], ['toon_beech', 0.12]] }, shore: null, wild: 'GRASS',
             floor: { share: 0.07, kinds: [['toon_fern', 1], ['toon_rowan', 0.35], ['toon_hawthorn', 0.3], ['toon_stump', 0.2], ['toon_log', 0.2]] },
-            look: { biome: 'GLOBAL', grass: null }, house: { wall: '#c8bca6', roof: '#565b64' }
+            look: { biome: 'GLOBAL', grass: null }, house: { wall: '#c8bca6', roof: '#565b64' },
+            golf: { forms: [['KIDNEY', 1.2], ['ROUND', 1], ['WIDE', 0.8]], r: 13.9, half: 15.5, mow: { green: 'STRIPES', fairway: 'STRIPES' } }
         },
         medelhavet: {
             trees: [['toon_umbrella', 1], ['toon_oak', 0.8], ['toon_olive', 0.8], ['toon_cypress', 0.35]], thick: 0.75,
             open: { share: 0.035, kinds: [['toon_bush_low', 1], ['toon_bush', 0.7], ['toon_olive', 0.5], ['toon_oak', 0.12], ['toon_umbrella', 0.2], ['toon_cypress', 0.12], ['toon_lavender', 1.2], ['toon_oleander', 0.5], ['toon_bougainvillea', 0.25]] }, shore: null, wild: 'GRASS',
             floor: { share: 0.11, kinds: [['toon_lavender', 1], ['toon_oleander', 0.6], ['toon_bougainvillea', 0.3]] },
-            look: { biome: 'GLOBAL', grass: 'parched', south: true, links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#f0e6d2', roof: '#b7593a' }
+            look: { biome: 'GLOBAL', grass: 'parched', south: true, links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#f0e6d2', roof: '#b7593a' },
+            golf: { forms: [['WIDE', 1.6], ['KIDNEY', 0.8], ['ROUND', 0.6]], r: 13.9, half: 15.5, mow: { green: 'DIAMOND', fairway: 'DIAMOND' } }
         },
         oken: {
             trees: [['toon_palm', 1], ['toon_palo_verde', 0.6], ['toon_umbrella', 0.4]], thick: 0.5,
             open: { share: 0.03, kinds: [['toon_bush_low', 0.7], ['toon_agave', 0.8], ['toon_ocotillo', 0.35], ['toon_yucca', 0.25], ['toon_palo_verde', 0.25], ['toon_umbrella', 0.12], ['toon_palm', 0.12]] },   // (its cacti and stones the game puts on the sand itself: arcade-waste-decor.js)
             shore: { share: 0.22, kinds: [['toon_palm', 1]] }, wild: 'SAND',
             floor: { share: 0.2, kinds: [['toon_agave', 1], ['toon_ocotillo', 0.6], ['toon_yucca', 0.35]] },
-            look: { biome: 'DESERT', grass: null, south: true, links: { fescue: true, band: 11, share: 1, sand: true } }, house: { wall: '#e6d3ae', roof: '#c9b08a' }
+            look: { biome: 'DESERT', grass: null, south: true, links: { fescue: true, band: 11, share: 1, sand: true } }, house: { wall: '#e6d3ae', roof: '#c9b08a' },
+            golf: { forms: [['HOURGLASS', 1.2], ['KIDNEY', 1.2], ['ROUND', 0.5]], r: 14.2, half: 15.5, mow: { green: 'CHECKERBOARD', fairway: 'CHECKERBOARD' } }
         },
         tropikerna: {
             trees: [['toon_palm', 1], ['toon_royal_palm', 0.7], ['toon_moss_oak', 0.45], ['toon_fan_palm', 0.5]], thick: 0.65,
             open: { share: 0.03, kinds: [['toon_hibiscus', 1], ['toon_bush_low', 0.6], ['toon_banana', 0.35], ['toon_fan_palm', 0.25], ['toon_royal_palm', 0.25], ['toon_palm', 0.2]] },
             shore: { share: 0.16, kinds: [['toon_palm', 1], ['toon_banana', 0.3], ['toon_fan_palm', 0.3]] }, wild: 'GRASS',
             floor: { share: 0.14, kinds: [['toon_fern', 1], ['toon_banana', 0.7], ['toon_hibiscus', 0.7]] },
-            look: { biome: 'GLOBAL', grass: null, south: true }, house: { wall: '#f6e7c8', roof: '#4f8a86' }
+            look: { biome: 'GLOBAL', grass: null, south: true }, house: { wall: '#f6e7c8', roof: '#4f8a86' },
+            golf: { forms: [['ROUND', 1], ['WIDE', 1], ['KIDNEY', 0.7]], r: 15, half: 18, mow: { green: 'STRIPES', fairway: 'STRIPES' } }
         },
         // gum trees of two kinds (the smaller is the olive's grey crown on a big tree), wattle in flower, tree ferns in the gullies, grass trees; straw-coloured ground
         australien: {
@@ -56,7 +64,8 @@
             open: { share: 0.03, kinds: [['toon_bush_low', 1], ['toon_grass', 1.3], ['toon_eucalyptus', 0.3], ['toon_palo_verde', 0.25, { s: 0.85 }], ['toon_yucca', 0.2, { s: 0.7 }], ['toon_bush', 0.4]] },
             shore: { share: 0.1, kinds: [['toon_grass', 1], ['toon_eucalyptus', 0.35], ['toon_tree_fern', 0.3], ['toon_bush_low', 0.6]] }, wild: 'GRASS',
             floor: { share: 0.12, kinds: [['toon_grass', 1], ['toon_fern', 0.6], ['toon_yucca', 0.25, { s: 0.6 }], ['toon_log', 0.3], ['toon_bush_low', 0.5]] },
-            look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#e6dabd', roof: '#8d4a38' }
+            look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.5 } }, house: { wall: '#e6dabd', roof: '#8d4a38' },
+            golf: { forms: [['WIDE', 1.4], ['ROUND', 0.8], ['NARROW', 0.6]], r: 14.5, half: 18, sand: { n: [3, 4], gap: 1.3 }, mow: { green: 'SOLID', fairway: 'SOLID' } }
         },
         // flat crowns wide apart in long golden grass
         savann: {
@@ -64,7 +73,8 @@
             open: { share: 0.055, kinds: [['toon_grass', 1.6], ['toon_bush_low', 1], ['toon_acacia', 0.9], ['toon_bush', 0.35], ['toon_palo_verde', 0.12], ['toon_snag', 0.05], ['toon_agave', 0.15]] },
             shore: { share: 0.12, kinds: [['toon_palo_verde', 1, { s: 1.15 }], ['toon_fan_palm', 0.5], ['toon_grass', 1.2]] }, wild: 'GRASS',
             floor: { share: 0.3, kinds: [['toon_grass', 1], ['toon_bush_low', 0.5], ['toon_log', 0.12]] },
-            look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.9 } }, house: { wall: '#d8bd93', roof: '#9c8352' }
+            look: { biome: 'GLOBAL', grass: 'parched', links: { fescue: true, band: 9, share: 0.9 } }, house: { wall: '#d8bd93', roof: '#9c8352' },
+            golf: { forms: [['ROUND', 1.6], ['KIDNEY', 0.6]], r: 12.2, half: 17.5, mow: { green: 'SOLID', fairway: 'SOLID' } }
         },
         // cedars on the ridges, maples and cherries along the play, bent pines by the water, azaleas under them
         ostasien: {
@@ -72,7 +82,8 @@
             open: { share: 0.02, kinds: [['toon_bush_low', 1], ['toon_azalea', 0.5], ['toon_azalea_white', 0.3], ['toon_grass', 0.5], ['toon_cherry', 0.18], ['toon_wind_pine', 0.2], ['toon_maple', 0.12]] },
             shore: { share: 0.07, kinds: [['toon_willow', 0.5], ['toon_wind_pine', 0.5], ['toon_azalea', 0.6], ['toon_grass', 0.6]] }, wild: 'GRASS',
             floor: { share: 0.12, kinds: [['toon_fern', 1], ['toon_azalea', 0.5], ['toon_azalea_white', 0.35], ['toon_bush_low', 0.4]] },
-            look: { biome: 'GLOBAL', grass: 'natural' }, house: { wall: '#efe8da', roof: '#3d444e' }
+            look: { biome: 'GLOBAL', grass: 'natural' }, house: { wall: '#efe8da', roof: '#3d444e' },
+            golf: { forms: [['KIDNEY', 1.2], ['ROUND', 1], ['HOURGLASS', 0.6]], r: 12.6, half: 13.5, mow: { green: 'STRIPES', fairway: 'STRIPES' } }
         },
         // tall pines and firs, aspen in the hollows and along the play, larch on the ridges, dry open slopes
         klippiga: {
@@ -80,7 +91,8 @@
             open: { share: 0.022, kinds: [['toon_bush_low', 1.2], ['toon_grass', 1], ['toon_tall_pine', 0.22], ['toon_aspen', 0.25], ['toon_spruce', 0.12]] },
             shore: { share: 0.08, kinds: [['toon_aspen', 0.7], ['toon_bush', 1], ['toon_grass', 0.7]] }, wild: 'GRASS',
             floor: { share: 0.08, kinds: [['toon_log', 0.5], ['toon_stump', 0.4], ['toon_bush_low', 0.8], ['toon_grass', 0.7], ['toon_fern', 0.3]] },
-            look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 9, share: 0.45 } }, house: { wall: '#7d5535', roof: '#41493f' }
+            look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 9, share: 0.45 } }, house: { wall: '#7d5535', roof: '#41493f' },
+            golf: { forms: [['KIDNEY', 1], ['NARROW', 1], ['ROUND', 0.7]], r: 14.3, half: 16, mow: { green: 'SOLID', fairway: 'CHECKERBOARD' } }
         },
         // at the trees' last stand: low birches, bent pines and a few larches; dwarf birch and heather
         fjall: {
@@ -88,7 +100,8 @@
             open: { share: 0.06, kinds: [['toon_heather', 2], ['toon_dwarf_birch', 1.6], ['toon_grass', 0.5, { s: 0.75 }], ['toon_birch', 0.22, { s: 0.5 }], ['toon_wind_pine', 0.06, { s: 0.6 }]] },
             shore: { share: 0.06, kinds: [['toon_dwarf_birch', 1], ['toon_grass', 0.7], ['toon_birch', 0.3, { s: 0.5 }]] }, wild: 'GRASS',
             floor: { share: 0.4, kinds: [['toon_heather', 1.4], ['toon_dwarf_birch', 0.9], ['toon_fern', 0.3]] },
-            look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 8, share: 0.55 } }, house: { wall: '#8b3a2d', roof: '#3b3f43' }
+            look: { biome: 'GLOBAL', grass: 'dry', links: { fescue: true, band: 8, share: 0.55 } }, house: { wall: '#8b3a2d', roof: '#3b3f43' },
+            golf: { forms: [['ROUND', 1.2], ['NARROW', 1]], r: 12.2, half: 13.5, mow: { green: 'SOLID', fairway: 'SOLID' } }
         },
         // dark beech with tree ferns in its hollows and ferns under it, pines and poplars planted beside it, cabbage trees and tussock in the open
         nyazeeland: {
@@ -96,7 +109,8 @@
             open: { share: 0.028, kinds: [['toon_grass', 1.8], ['toon_bush_low', 0.7], ['toon_gorse', 0.35], ['toon_cabbage_tree', 0.4], ['toon_tree_fern', 0.15], ['toon_beech', 0.1], ['toon_poplar', 0.06]] },
             shore: { share: 0.12, kinds: [['toon_grass', 1.4], ['toon_cabbage_tree', 0.5], ['toon_tree_fern', 0.3], ['toon_willow', 0.2]] }, wild: 'GRASS',
             floor: { share: 0.2, kinds: [['toon_fern', 1.6], ['toon_tree_fern', 0.3, { s: 0.6 }], ['toon_bush_low', 0.3], ['toon_grass', 0.3], ['toon_log', 0.12]] },
-            look: { biome: 'GLOBAL', grass: 'natural', links: { fescue: true, band: 10, share: 0.35 } }, house: { wall: '#e6e1d3', roof: '#62413a' }
+            look: { biome: 'GLOBAL', grass: 'natural', links: { fescue: true, band: 10, share: 0.35 } }, house: { wall: '#e6e1d3', roof: '#62413a' },
+            golf: { forms: [['NARROW', 1], ['WIDE', 1], ['KIDNEY', 0.7]], r: 13.5, half: 16.5, mow: { green: 'STRIPES', fairway: 'SOLID' } }
         }
     };
     const NAMES = Object.keys(NATURES);

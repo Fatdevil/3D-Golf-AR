@@ -10,6 +10,8 @@
 (function (root) {
     'use strict';
 
+    const GreenForms = root.GreenForms || require('./green-forms.js');
+
     // ---- seeded random ------------------------------------------------------
     function mulberry32(a) {
         return function () {
@@ -161,24 +163,10 @@
     }
 
     // ---- green forms ------------------------------------------------------------
-    // The edge of a green as a distance from its middle, by the angle from the line in (0 = the back, pi = the front). Star shaped, so an
-    // outline never crosses itself and the middle is always on the green. k: a few numbers of the green's own
-    const GREEN_FORMS = {
-        ROUND: function (a, k) { return ellipse(a - k[0] * 0.5, 1 + 0.25 * Math.abs(k[1]), 1); },
-        NARROW: function (a, k) { return ellipse(a - k[0] * 0.25, 1.62, 0.92); },
-        WIDE: function (a, k) { return ellipse(a - k[0] * 0.3, 0.9, 1.6); },
-        KIDNEY: function (a, k) { return ellipse(a - k[0] * 0.4, 1.0, 1.5) * (1 - 0.3 * dent(a, (k[1] < 0 ? Math.PI : 0) + k[0] * 0.4, 0.62)); },
-        HOURGLASS: function (a, k) { const t = k[0] * 0.5; return ellipse(a - t, 1.6, 1.12) * (1 - 0.3 * (dent(a, t + Math.PI / 2, 0.5) + dent(a, t - Math.PI / 2, 0.5))); }
-    };
-    function ellipse(a, along, across) { return 1 / Math.hypot(Math.cos(a) / along, Math.sin(a) / across); }
-    function dent(a, at, w) { const d = Math.atan2(Math.sin(a - at), Math.cos(a - at)) / w; return Math.exp(-d * d); }
     // { pts, at(angle in the plan), reach }: as big as a round green of radius r
     function formGreen(rng, form, center, r, approachAngle) {
-        const k = [range(rng, -1, 1), range(rng, -1, 1)], wob = [range(rng, -0.035, 0.035), range(rng, -0.035, 0.035), range(rng, 0, 6.28)], n = 18, F = GREEN_FORMS[form];
-        const raw = function (a) { return F(a, k) * (1 + wob[0] * Math.sin(2 * a + wob[2]) + wob[1] * Math.sin(3 * a - wob[2])); };
-        let sum = 0;
-        for (let i = 0; i < 72; i++) sum += Math.pow(raw(i * Math.PI / 36), 2) / 72;
-        const scale = r / Math.sqrt(sum), at = function (world) { return scale * raw(world - approachAngle); }, pts = [];
+        const k = [range(rng, -1, 1), range(rng, -1, 1)], wob = [range(rng, -0.035, 0.035), range(rng, -0.035, 0.035), range(rng, 0, 6.28)], n = 18;
+        const edge = GreenForms.edge(form, k, wob, r), at = function (world) { return edge(world - approachAngle); }, pts = [];
         let reach = 0;
         for (let i = 0; i < n; i++) {
             const a = approachAngle + i * Math.PI * 2 / n, d = at(a);
@@ -1774,7 +1762,7 @@
     }
 
     root.HoleGenerator = {
-        RULES: RULES, TYPES: TYPES, typesFor: typesFor, typeHolds: typeHolds, GREEN_FORMS: Object.keys(GREEN_FORMS), CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
+        RULES: RULES, TYPES: TYPES, typesFor: typesFor, typeHolds: typeHolds, GREEN_FORMS: GreenForms.NAMES, CLEARANCE: CLEARANCE, TEE_NEAR: TEE_NEAR, DRIVE: DRIVE, LAYUP: LAYUP, MAX_CARRY: MAX_CARRY, TEE_PITCH: TEE_PITCH, teeSlots: teeSlots, waterCarry: waterCarry, mulberry32: mulberry32, buildPlan: buildPlan, validatePlan: validatePlan,
         builtPlan: builtPlan, generatePlan: generatePlan, place: place, evaluateSite: evaluateSite, lastFailure: function () { return lastFailure; }, obstaclesOf: obstaclesOf, obstaclesSplit: obstaclesSplit, neighbourOthers: neighbourOthers, objectsBlock: objectsBlock, wallsBlock: wallsBlock, collectObjects: collectObjects, collectWalls: collectWalls, rememberFootprint: rememberFootprint, planFor: planFor, nearestValidSite: nearestValidSite, siteEnv: siteEnv, footprint: footprint, scoreSite: scoreSite, failedBecauseSteep: failedBecauseSteep, slopeAt: slopeAt, SLOPE: SLOPE, SHAPE: SHAPE, cutDepth: cutDepth, otherHoles: otherHoles, tooCloseToOthers: tooCloseToOthers, coverage: coverage, anyCovered: anyCovered, inPoly: inPoly, distToPoly: distToPoly, distToLine: distToLine, worldPlan: worldPlan, generate: generate, clearHole: clearHole, holeTrees: holeTrees, treeOthers: treeOthers, plantTrees: plantTrees, removeTrees: removeTrees, builtPlan: builtPlan, replantTrees: replantTrees, treeProps: treeProps, holeProps: holeProps, COMPANY_R: COMPANY_R, treePool: treePool, TREE_STYLE: TREE_STYLE, holeIsEmpty: holeIsEmpty, focusCamera: focusCamera, normalizeParts: normalizeParts, PART_KEYS: PART_KEYS
     };
     root.generateRandomHole = function (opts) { return generate(opts); };
