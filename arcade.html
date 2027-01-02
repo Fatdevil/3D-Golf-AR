@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=76">
+<link rel="stylesheet" href="arcade.css?v=77">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=2"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -3674,8 +3674,8 @@
             <button id="btn-penalty" onclick="takePenaltyDrop()" style="background:#ef4444; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Add Penalty Stroke">🛑 PENALTY</button>
             <!-- Actions dropdown (Mulligan/Rehit/Drop) -->
             <div id="actions-menu-container" style="position:relative; display:none;">
-                <button id="btn-actions" onclick="document.getElementById('actions-popup').classList.toggle('open')" style="background:#334155; color:#e2e8f0; padding:8px 14px; font-weight:bold; border:1px solid #475569; border-radius:6px; cursor:pointer; font-size:13px;" title="Shot Actions">⚙️ Actions</button>
-                <div id="actions-popup" style="display:none; position:absolute; bottom:calc(100% + 6px); right:0; background:rgba(15,23,42,0.97); border:1px solid #475569; border-radius:10px; padding:6px; min-width:175px; box-shadow:0 -8px 24px rgba(0,0,0,0.5); z-index:1000;">
+                <button id="btn-actions" onclick="document.getElementById('actions-popup').classList.toggle('open')" style="background:#334155; color:#e2e8f0; padding:8px 14px; font-weight:bold; border:1px solid #475569; border-radius:6px; cursor:pointer; font-size:13px;" title="Shot Actions" aria-label="Shot Actions">⚙️<span class="act-word"> Actions</span></button>
+                <div id="actions-popup" style="position:absolute; bottom:calc(100% + 6px); right:0; background:rgba(15,23,42,0.97); border:1px solid #475569; border-radius:10px; padding:6px; min-width:175px; box-shadow:0 -8px 24px rgba(0,0,0,0.5); z-index:1000;">
                     <button id="btn-mulligan" onclick="takeMulligan(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Free replay (casual)">↺ MULLIGAN</button>
                     <button id="btn-rehit" onclick="takeRehit(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Replay with +1 penalty stroke">↩️ REHIT (+1)</button>
                     <button id="btn-drop" onclick="takePenaltyDrop(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#3b82f6; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; text-align:left;" title="Unplayable ball: replay, back on the line or two club lengths (+1)">🚫 UNPLAYABLE</button>
@@ -4480,7 +4480,7 @@
 <script src="arcade-range-template.js?v=2"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
 <script src="arcade-relief.js?v=4"></script>
-<script src="arcade-rules.js?v=5"></script>
+<script src="arcade-rules.js?v=6"></script>
 <script>
 
     const scene = new THREE.Scene();
@@ -10854,7 +10854,7 @@
         points += 500;
         
         // Popp-effekt
-        let pop = document.getElementById('score-popup');
+        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
         pop.style.opacity = '1';
         pop.style.transform = 'translate(-50%, -50%) scale(1)';
     }
@@ -11467,10 +11467,10 @@
         return setupView;
     };
     function showSetupSummary() { if (setupView) document.getElementById('setup-summary').textContent = setupView.summary(); }
-    // "Kungsängen Öst, 3 hål, par 12": the whole course when a plate of it is loaded
+    // "Kungsängen Öst, 3 hål, par 12": the whole course when a plate of it is loaded (of one still being built: the holes it has, which its par is of)
     function showSetupCourse() {
         const el = document.getElementById('setup-course-info'), col = window._activeCollection;
-        const name = (col && col.name) || window._loadedCourseName, holes = (col && parseInt(col.type, 10)) || window._loadedCourseHoles, par = (col && col.total_par) || window._loadedCoursePar;
+        const name = (col && col.name) || window._loadedCourseName, holes = (col && Math.min(parseInt(col.type, 10), (col.plates || []).length * (col.plate_holes || 3) || 99)) || window._loadedCourseHoles, par = (col && col.total_par) || window._loadedCoursePar;
         const parts = [];
         if (name) parts.push(name);
         if (holes) parts.push(Number(holes) === 1 ? window.t('rs_hole') : window.mmText('rs_holes', { n: holes }));
@@ -11818,7 +11818,7 @@
         let trck = document.getElementById('ball-tracker');
         if (trck) trck.style.display = 'none';
 
-        let pop = document.getElementById('score-popup');
+        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
         pop.innerText = p.name.toUpperCase() + "'S TURN";
         pop.style.color = "#38bdf8";
         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
@@ -11854,7 +11854,7 @@
             p.holedOut = true;
             p.strokes = maxScore - p.penaltyStrokes;
             
-            let pop = document.getElementById('score-popup');
+            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
             pop.innerText = "AUTO CONCEDE (" + maxScore + ")";
             pop.style.color = "#ef4444";
             pop.style.opacity = '1';
@@ -11952,6 +11952,17 @@
         }
     };
 
+    // What a player stands at from the plates of the course already played (each is a page of its own: on a real course, one hole a plate, the
+    // banner said E all the way round). _collectionScores: read when the plate was loaded (arcade-load.js)
+    function vsParBefore(p, pi) {
+        const seat = p.slot !== undefined ? p.slot : pi; let sum = 0;
+        (window._activeCollection && Array.isArray(window._collectionScores) ? window._collectionScores : []).forEach(a => {
+            if (a.plateIndex === window._activePlateIndex) return;
+            const mine = (a.plateScores || []).find((q, i) => (q.slot !== undefined ? q.slot : i) === seat);
+            ((mine && mine.scores) || []).forEach((v, i) => { if (v > 0) sum += v - ((a.platePars && a.platePars[i]) || 4); });
+        });
+        return sum;
+    }
     window.updatePlayerBanner = function() {
         let hole = courseHoles[playingHoleIndex];
         if(!hole || !window.players) return;
@@ -11959,7 +11970,7 @@
         let p = window.players[window.activePlayerIndex];
         if(!p) return;
 
-        let totalVsPar = p.scoreVsPar.reduce((sum, s) => s !== null ? sum + s : sum, 0);
+        let totalVsPar = p.scoreVsPar.reduce((sum, s) => s !== null ? sum + s : sum, 0) + vsParBefore(p, window.activePlayerIndex);
         
         let totalDisplay = "E";
         if (totalVsPar > 0) totalDisplay = "+" + totalVsPar;
@@ -12057,7 +12068,7 @@
                 try { sessionStorage.setItem('collection_roster_' + col.id, JSON.stringify(players.map((p, pi) => ({ name: p.name, tee: p.tee, hcp: p.hcp, slot: p.slot !== undefined ? p.slot : pi })))); } catch (e) {}
 
                 // Show transition popup
-                let pop = document.getElementById('score-popup');
+                let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                 const loadingTexts = [
                     "Promenerar till nästa utslag...",
                     "Letar efter bollen i ruffen...",
@@ -12107,7 +12118,7 @@
                 }
             }
             
-            let pop = document.getElementById('score-popup');
+            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
             pop.innerText = col ? 'COURSE RECORD SATT! (' + col.name + ')' : 'ROUND COMPLETE!';
             pop.style.opacity = '1';
             pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
@@ -12395,7 +12406,7 @@
 
 </script>
 <script src="arcade-handicap.js?v=1"></script>
-<script src="arcade-round-result.js?v=3"></script>
+<script src="arcade-round-result.js?v=4"></script>
 <script>
     
     window.updateTerrainResolution = function(newSegs) {
@@ -18689,7 +18700,7 @@ window.triggerExplosion = function(x, y, z) {
                             let rest = window.ballMesh.position, restSurf = localGetTerrainAt(rest.x, -rest.z);
                             practice = window.RangePractice.score({ x: rest.x, z: rest.z }, !!(restSurf && restSurf.type === 'GREEN'), !!(flightData.metrics && flightData.metrics.holed));
                             if (practice) {
-                                let pPop = document.getElementById('score-popup');
+                                let pPop = document.getElementById('score-popup'); pPop.classList.remove('long');
                                 pPop.innerText = practice.text;
                                 pPop.style.color = practice.holed ? '#fbbf24' : (practice.onGreen ? '#4ade80' : '#f87171');
                                 pPop.style.opacity = '1'; pPop.style.transform = 'translate(-50%, -60%) scale(1.1)';
@@ -18761,7 +18772,7 @@ window.triggerExplosion = function(x, y, z) {
                                 window.ballPos.x = prevLie.x;
                                 window.ballPos.y = prevLie.y;
                                 window.ballPos.z = prevLie.z;
-                                let pop = document.getElementById('score-popup');
+                                let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                                 pop.innerText = '🔴 OUT OF BOUNDS — Stroke & Distance (+1)';
                                 pop.style.color = '#ef4444';
                                 pop.style.opacity = '1';
@@ -18823,7 +18834,7 @@ window.triggerExplosion = function(x, y, z) {
                                 window.AudioEngine.playHoled(audioScoreText);
                                 setTimeout(() => window.AudioEngine.playApplause(), 400);
                             }
-                            let pop = document.getElementById('score-popup');
+                            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                             let total = p.strokes + p.penaltyStrokes;
                             let par = hole ? (hole.par || 4) : 4;
                             let scoreText = logHoleScoreText(total, par);
@@ -18850,7 +18861,7 @@ window.triggerExplosion = function(x, y, z) {
                     // gimme, auto-putt and whose turn: a course's business. On the range the ball is back on the tee already (above) and there is
                     // no flag (the turn change read hole.flag and threw after every range shot, and reset a hand-set aim)
                     if (!rangeHole) setTimeout(() => {
-                        let pop = document.getElementById('score-popup');
+                        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
 
                         let lieSurface = localGetTerrainAt(window.ballMesh.position.x, -window.ballMesh.position.z);
@@ -20515,7 +20526,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=55"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=17"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=18"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=16"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->

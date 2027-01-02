@@ -25,10 +25,10 @@
     const WALKS = /^(walk to the tee|green far from|holes$)/;   // (nobody walks the course in the game: the planner keeps the holes together, a hand may lay them as it likes)
     function measure(rough) {
         const c = { club: cur.club || { x: 0, y: 0 }, holes: cur.holes }; full = Q.measure(land, c, planned(style)); full.club = cur.club;
-        bad = Q.check(land, { club: c.club, holes: full.holes }, rough ? 10 : 5).filter(function (b) { return !WALKS.test(b.rule); });
-        if (cur.club && land.at(land.dPond, cur.club.x, cur.club.y, 0) < 10) bad.push({ hole: 0, rule: 'club', value: 0 });
-        details.length = cur.holes.length; cur.holes.forEach(function (h, i) { const key = h.par + '|' + h.pts.join(); if (!details[i] || details[i].key !== key) { details[i] = Q.detail(land, h, 100 + i); details[i].key = key; } });
+        bad = Q.check(land, { club: c.club, holes: full.holes }, rough ? 10 : 5).filter(function (b) { return !WALKS.test(b.rule) && (b.hole || cur.club); });
         if (!rough) cur.ponds = style === 'vatten' ? Q.dig(land, full, 7, (cur.ponds || []).filter(function (p) { return cur.holes[p.hole - 1] && cur.holes[p.hole - 1].lock; })) : [];
+        const wet = (cur.ponds || []).map(function (p) { return Math.round(p.x) + ' ' + Math.round(p.y) + ' ' + p.r; }).join();   // (a bunker gives way to a pond)
+        details.length = cur.holes.length; cur.holes.forEach(function (h, i) { const key = h.par + '|' + h.pts.join() + '|' + wet; if (!details[i] || details[i].key !== key) { details[i] = Q.detail(land, h, 100 + i, cur.ponds); details[i].key = key; } });
     }
     const snap = function () { return JSON.stringify(cur); };
     function changed(before) { past.push(before); if (past.length > 60) past.shift(); ahead = []; save(); }
@@ -75,17 +75,21 @@
     }
 
     // ---------- the words ----------
-    const RULES = { 'length': 'length', 'boundary': 'boundary', 'house': 'house', 'tee in water': 'tee_wet', 'green in water': 'green_wet', 'landing in water': 'land_wet', 'steep green': 'green_steep', 'steep landing': 'land_steep', 'climb': 'climb', 'fall': 'fall', 'carry': 'carry' };
+    const RULES = { 'length': 'length', 'boundary': 'boundary', 'house': 'house', 'tee in water': 'tee_wet', 'green in water': 'green_wet', 'landing in water': 'land_wet', 'steep green': 'green_steep', 'steep landing': 'land_steep', 'climb': 'climb', 'fall': 'fall', 'carry': 'carry', 'green by a road': 'green_road', 'tee on a road': 'tee_road', 'clubhouse in play': 'in_play' };
+    const HOUSE = { 'clubhouse in water': 'club', 'clubhouse outside': 'club_out', 'clubhouse on a house': 'club_house', 'clubhouse on a road': 'club_road', 'clubhouse in play': 'club_play' };   // (of no hole's own)
     function says(b, from) {
         const o = { v: num(b.value), o: b.other === from ? b.hole : b.other };
         if (/^too close/.test(b.rule)) return say('cp_b_close', o); if (/^fairway close/.test(b.rule)) return say('cp_b_fairway', o); if (/^tee in the line/.test(b.rule)) return say('cp_b_tee', o);
         if (b.rule === 'length') { const h = cur.holes[b.hole - 1], R = Q.LEN[h.par]; o.par = h.par; o.a = R[0]; o.b = R[1]; }
         return RULES[b.rule] ? say('cp_b_' + RULES[b.rule], o) : b.rule;
     }
+    const faulty = function () { return cur.holes.map(function (h, i) { return of(i).length ? i + 1 : 0; }).filter(Boolean); }, these = function (f) { return f.length === 1 ? f[0] : f.slice(0, -1).join(', ') + ' ' + T('cp_and') + ' ' + f[f.length - 1]; };
     const of = function (i) { return bad.filter(function (b) { return b.hole === i + 1 || b.other === i + 1; }); };
     const button = function (id, key, o) { o = o || {}; return '<button type="button" id="' + id + '"' + (o.main ? ' class="main"' : '') + (o.off ? ' disabled' : '') + (o.on !== undefined ? ' aria-pressed="' + !!o.on + '"' : '') + '>' + (o.text || T(key)) + '</button>'; };
     const row = function (list) { const s = list.filter(Boolean).join(''); return s ? '<div class="row">' + s + '</div>' : ''; };
-    const sameAsBuilt = function () { return !!(built && keep.built && whole() && keep.built.sig === mark()); };
+    // (a course half built is gone on with only inside the boundary it was begun with: the plates left are made from it. One whose boundary was not kept, built before it was, is taken as it is)
+    const bounds = function () { return area.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';'); };
+    const sameAsBuilt = function () { return !!(built && keep.built && whole() && keep.built.sig === mark() && (built.filled === 18 || !keep.built.ring || keep.built.ring === bounds())); };
     const playLink = function () { return 'arcade.html?v=' + Date.now() + '&course=' + encodeURIComponent(built.plates[0].code) + '&collection=' + encodeURIComponent(keep.built.col) + '&plate=0&autorun=setup'; };
     const openLink = function (i) { return 'arcade.html?v=' + Date.now() + '&autorun=edit_build&edit=' + encodeURIComponent(built.plates[i].code) + '&collection=' + encodeURIComponent(keep.built.col) + '&slot=' + i; };
 
@@ -106,7 +110,7 @@
         if (!area) { s = '<h2>' + T('cp_no_area') + '</h2>' + P(T('cp_no_area_how')); d = '<div class="row"><a class="main" href="world_map.html">' + T('cp_to_map') + '</a></div>'; }
         else if (!land) { s = P(T(failed ? 'cp_fetch_failed' : 'cp_fetching'), 'say'); if (failed) d = row([button('refetch', 'cp_try', { main: true })]); }
         else if (asking) {
-            s = '<h2>' + (sameAsBuilt() && built.filled ? say(built.filled === 17 ? 'cp_go_on1' : 'cp_go_on', { a: built.filled + 1 }) + '?' : T('cp_ask')) + '</h2>' + P(T('cp_ask_how') + (matchMedia('(pointer: coarse)').matches ? ' ' + T('cp_ask_phone') : '')) + (built && !sameAsBuilt() ? P(T('cp_ask_new')) : ''); d = row([button('ask-no', 'cp_ask_no', { off: making }), button('ask-yes', making ? 'cp_making' : 'cp_ask_yes', { main: true, off: making })]) + P(note && esc(note), 'bad');
+            s = '<h2>' + (sameAsBuilt() && built.filled ? say(built.filled === 17 ? 'cp_go_on1' : 'cp_go_on', { a: built.filled + 1 }) + '?' : T('cp_ask')) + '</h2>' + (!sameAsBuilt() && faulty().length ? P(say(faulty().length === 1 ? 'cp_ask_bad1' : 'cp_ask_bad', { n: these(faulty()) }), 'bad') : '') + P(T('cp_ask_how') + (matchMedia('(pointer: coarse)').matches ? ' ' + T('cp_ask_phone') : '')) + (built && !sameAsBuilt() ? P(T('cp_ask_new')) : ''); d = row([button('ask-no', 'cp_ask_no', { off: making }), button('ask-yes', making ? 'cp_making' : 'cp_ask_yes', { main: true, off: making })]) + P(note && esc(note), 'bad');
         } else if (laying) {
             const at = { n: cur.holes.length + 1 }, t = laying.tee, m = t && laying.to ? Math.hypot(laying.to.x - t.x, laying.to.y - t.y) : 0;
             s = '<h2>' + say(t ? 'cp_green' : 'cp_tee', at) + '</h2>' + P(note ? esc(note) : m ? say('cp_from_tee', { m: num(m), par: m < 243 ? 3 : m < 432 ? 4 : 5 }) : T('cp_draw_hint'), note ? 'bad' : ''); d = row([button('drawn', 'cp_drawn')]);
@@ -127,8 +131,8 @@
                 s = '<h2>' + say('cp_sum', { par: F.par, m: num(F.length) }) + '</h2>' + P([T('cp_' + style + '_what'), [w === 1 ? T('cp_s_water1') : say('cp_s_water', { n: w }) + (cur.ponds.length ? ' (' + say('cp_s_dug', { n: cur.ponds.length }) + ')' : ''), F.roads === 1 ? T('cp_s_road') : F.roads ? say('cp_s_roads', { n: F.roads }) : '', F.cleared >= 1 ? say('cp_s_clear', { n: num(F.cleared) }) : ''].filter(Boolean).join(', ') + '.', built ? '' : T('cp_tap')].join(' '));
             }
             if (sel < 0) {
-                const f = cur.holes.map(function (h, i) { return of(i).length ? i + 1 : 0; }).filter(Boolean); if (f.length) s += P(say(f.length === 1 ? 'cp_b_one' : 'cp_b_many', { n: f.length === 1 ? f[0] : f.slice(0, -1).join(', ') + ' ' + T('cp_and') + ' ' + f[f.length - 1] }), 'bad');
-                if (bad.some(function (b) { return b.rule === 'club'; })) s += P(T('cp_b_club'), 'bad');
+                const f = faulty(), house = bad.find(function (b) { return HOUSE[b.rule]; }); if (f.length) s += P(say(f.length === 1 ? 'cp_b_one' : 'cp_b_many', { n: these(f) }), 'bad'); if (house) s += P(say('cp_b_' + HOUSE[house.rule], { o: house.other }), 'bad');
+                if ((f.length || house) && land.size.usable < Core.NONE) s += P(say('cp_small', { n: num(land.size.usable), m: Core.WANT }), 'bad');
                 if (built && whole()) s = (sameAsBuilt() ? (built.filled === 18 ? P('<b>' + T('cp_built') + '.</b> ' + T('cp_built_how'), 'say') : P('<b>' + say('cp_built_some', { n: built.filled }) + '.</b>', 'say')) : P(T('cp_changed'), 'say')) + s;
                 if (!whole()) d = row([button('draw', '', { main: true, text: say('cp_draw', { n: cur.holes.length + 1 }), off: busy }), button('rest', 'cp_rest', { off: busy })]);
                 else {
@@ -163,7 +167,7 @@
         // the first tee brings the clubhouse: on dry ground beside it, away from the play
         if (!cur.club) {
             const a = Math.atan2(t.y - p.y, t.x - p.x); let best = null, v = 1e9;
-            for (let d = 45; d <= 90; d += 15) for (let q = -8; q <= 8; q++) { const x = t.x + Math.cos(a + q * 0.2) * d, y = t.y + Math.sin(a + q * 0.2) * d, c = land.index(x, y); if (c < 0 || !land.inside[c]) continue; const w = Math.abs(q) * 0.2 + d / 60 + (land.dPond[c] < 20 ? 9 : 0) + (land.dEdge[c] < 15 ? 4 : 0) + (land.dBuilding[c] < 15 ? 4 : 0); if (w < v) { v = w; best = { x: flat(x), y: flat(y) }; } }
+            for (let d = 45; d <= 90; d += 15) for (let q = -8; q <= 8; q++) { const x = t.x + Math.cos(a + q * 0.2) * d, y = t.y + Math.sin(a + q * 0.2) * d, c = land.index(x, y); if (c < 0 || !land.inside[c]) continue; const w = Math.abs(q) * 0.2 + d / 60 + (land.dPond[c] < 20 ? 9 : 0) + (land.dEdge[c] < 15 ? 4 : 0) + (land.dBuilding[c] < 24 ? 4 : 0) + (land.dRoad[c] < 16 ? 4 : 0); if (w < v) { v = w; best = { x: flat(x), y: flat(y) }; } }
             cur.club = best || { x: flat(t.x), y: flat(t.y) }; cur.lockClub = true;
         }
         cur.holes.push(h); changed(before); laying = whole() ? null : {}; all(); const c = $('card'); c.scrollLeft = c.scrollWidth;
@@ -244,7 +248,7 @@
     function threads() {
         if (pool.length) return; const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
         for (let i = 0; i < n; i++) {
-            const w = new Worker('course-plan-worker.js?v=1'), me = { w: w, for: null }; w.postMessage({ land: packed }); pool.push(me);
+            const w = new Worker('course-plan-worker.js?v=2'), me = { w: w, for: null }; w.postMessage({ land: packed }); pool.push(me);
             w.onmessage = function (e) { const s = me.for; me.for = null; if (searches.indexOf(s) >= 0) { s.out--; s.done++; if (e.data.course) s.got.push(e.data); if (e.data.ok) s.good++; if (s.bar) s.bar(Math.max(s.done / s.total, Math.min(1, s.good / s.enough))); over(s); } pump(); };
             w.onerror = function (e) { e.preventDefault(); const s = me.for; me.for = null; pool.splice(pool.indexOf(me), 1); w.terminate(); if (searches.indexOf(s) >= 0) { s.out--; s.done++; } if (!pool.length) searches.slice().forEach(function (q) { q.broken = true; q.end(); }); else { if (searches.indexOf(s) >= 0) over(s); pump(); } };
         }
@@ -342,23 +346,26 @@
     async function make() {
         if (making) return; making = true; note = ''; words(); const sig = mark();
         try {
-            let id = null, col = null, from = 0;
-            if (sameAsBuilt()) { id = keep.built.id; col = keep.built.col; from = built.filled; }
-            // (the server may have let an old course go: it is asked for again, and the same drawing has the same name there)
+            // the same drawing goes on where it stopped, in the collection it has: also when the area has got another name since, or the server makes its
+            // plates a little differently now (either gives the course another name there, and a whole new collection was begun with hole 1)
+            if (!built && keep.built && keep.built.sig === sig) { await lookBuilt(); if (!built && keep.built) throw new Error(T('cp_why_net')); }
+            const on = sameAsBuilt(), id = on ? keep.built.id : null, from = on ? built.filled : 0; let col = on ? keep.built.col : null;
             const body = JSON.stringify({ name: area.name, ring: area.ring.map(function (p) { return [+p[0].toFixed(5), +p[1].toFixed(5)]; }), nature: nature(), plan: { style: planned(style), club: cur.club, holes: cur.holes.map(function (h) { return { par: h.par, pts: h.pts }; }), ponds: cur.ponds.map(function (p) { return { ring: p.ring }; }) } });
-            let r = await fetch('/api/world/courses', { method: 'POST', headers: headers(), body: body }), a = await r.json().catch(function () { return {}; });
+            // (the server may have let an old course go: then it is asked for again)
+            let r = id ? await fetch('/api/world/courses/' + encodeURIComponent(id)) : null; if (!r || r.status !== 200) r = await fetch('/api/world/courses', { method: 'POST', headers: headers(), body: body });
+            let a = await r.json().catch(function () { return {}; });
             for (let i = 0; r.status === 202 && i < 240; i++) { await sleep(500); r = await fetch('/api/world/courses/' + a.id); a = await r.json().catch(function () { return {}; }); }
             if (r.status !== 200) throw new Error(r.status === 429 ? T('cp_why_often') : a.error || T('cp_why_net'));
             const no = a.entry.plates.findIndex(function (p) { return p.error; }); if (no >= 0) { asking = making = false; sel = no; note = say('cp_b_long', { n: no + 1, m: LONGEST }); marks(); return words(); }
-            if (a.id !== id) {
+            if (!on) {
                 let who = 'Golfer'; try { who = localStorage.getItem('golf_os_display_name') || who; } catch (e) { /* none */ }
                 const c = await fetch('/api/collections', { method: 'POST', headers: headers(), body: JSON.stringify({ name: area.name, author: who, type: '18', plate_holes: 1, plates: [] }) }), j = await c.json().catch(function () { return {}; });
-                if (!c.ok || !j.id) throw new Error(j.error || T('cp_why_net')); id = a.id; col = j.id; from = 0;
+                if (!c.ok || !j.id) throw new Error(j.error || T('cp_why_net')); col = j.id;
             }
-            keep.built = { id: id, col: col, style: style, sig: sig }; save();
-            try { localStorage.setItem('osm_collection_' + id, col); } catch (e) { /* none */ }
-            sessionStorage.setItem('osm_batch', JSON.stringify({ osm: id, col: col, total: 18, warnings: [], back: 'course_plan.html?area=' + encodeURIComponent(area.id) }));
-            location.href = 'arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + encodeURIComponent(id) + '&osm_plate=' + (from + 1) + '&collection=' + encodeURIComponent(col) + '&slot=' + from + '&osm_batch=1';
+            keep.built = { id: a.id, col: col, style: style, sig: sig, ring: bounds() }; save();
+            try { localStorage.setItem('osm_collection_' + a.id, col); } catch (e) { /* none */ }
+            sessionStorage.setItem('osm_batch', JSON.stringify({ osm: a.id, col: col, total: 18, warnings: [], back: 'course_plan.html?area=' + encodeURIComponent(area.id) }));
+            location.href = 'arcade.html?autorun=new_build&template=flat&biome=GLOBAL&osm=' + encodeURIComponent(a.id) + '&osm_plate=' + (from + 1) + '&collection=' + encodeURIComponent(col) + '&slot=' + from + '&osm_batch=1';
         } catch (e) { making = false; note = say('cp_make_failed', { why: e instanceof TypeError ? T('cp_why_net') : e.message }); words(); }
     }
     // how far the building has come, and what the last run left behind
@@ -381,7 +388,7 @@
         save(); all();
     }
     async function fetchLand() {
-        failed = false; words(); const url = '/api/world/land?ring=' + area.ring.map(function (p) { return p[0].toFixed(5) + ',' + p[1].toFixed(5); }).join(';'); let a = null;
+        failed = false; words(); const url = '/api/world/land?ring=' + bounds(); let a = null;
         try { for (let i = 0; i < 180 && !a; i++) { const r = await fetch(url); if (r.status === 200) a = await r.json(); else if (r.status !== 202) throw new Error(r.status); else await sleep(600); } if (!a) throw new Error('late'); } catch (e) { failed = true; return words(); }
         packed = a.land; land = Land.unpack(packed); ofPlace = Nature.NAMES.indexOf(a.nature) >= 0 ? a.nature : 'norden'; const at = a.at.map(function (v) { return +v.toFixed(6); });
         keep = read(PLANS, {})[area.id]; if (!keep || !keep.courses) keep = { at: at, courses: {}, first: {} };

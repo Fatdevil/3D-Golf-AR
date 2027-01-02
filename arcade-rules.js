@@ -19,6 +19,7 @@
     function scorePopup(text, color, ms) {
         let pop = document.getElementById('score-popup');
         if (!pop) return;
+        pop.classList.toggle('long', text.length > 24);   // what to do, not a word to cheer at: small, and above the place the ball is dropped at
         pop.innerText = text; pop.style.color = color; pop.style.opacity = '1';
         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
         if (ms) setTimeout(() => { pop.style.opacity = '0'; }, ms);

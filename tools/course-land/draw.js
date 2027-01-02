@@ -80,7 +80,7 @@ function layers(o) {
     D.forEach(function (d) { if (d.fairway.length) s += poly(d.fairway, 'fill="#a9d06c" stroke="#8db955" stroke-width="1.5"'); });
     const under = s; s = '';
     (o.ponds || []).forEach(function (p) { s += poly(p.ring, 'fill="rgb(' + COL.water.join() + ')" stroke="#4d8199" stroke-width="1.5"'); });
-    D.forEach(function (d) { d.bunkers.forEach(function (b) { if ((o.ponds || []).some(function (q) { return b.some(function (c) { return Math.hypot(c.x - q.x, c.y - q.y) < q.r * 1.4; }); })) return; s += poly(b, 'fill="#f0dfb0" stroke="#c9b27a" stroke-width="1"'); }); s += poly(d.green, 'fill="#d6f08c" stroke="#5f8f3a" stroke-width="1.5"'); });
+    D.forEach(function (d) { d.bunkers.forEach(function (b) { s += poly(b, 'fill="#f0dfb0" stroke="#c9b27a" stroke-width="1"'); }); s += poly(d.green, 'fill="#d6f08c" stroke="#5f8f3a" stroke-width="1.5"'); });
     s += '<polygon points="' + pts(land.ring) + '" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="11 8"/>';
     // the walks
     const C = o.course.club ? [o.course.club.x, o.course.club.y] : null;

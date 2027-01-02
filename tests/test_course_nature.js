@@ -21,6 +21,7 @@ const PLACES = [['Norrmjöle', 63.66, 20.14, 'norden'], ['Lofoten', 68.24, 14.5,
     ['Auckland', -36.9, 174.8, 'nyazeeland'], ['Queenstown', -45, 168.7, 'nyazeeland']];
 const wrong = PLACES.filter(p => natureOf.at(p[1], p[2]) !== p[3]).map(p => [p[0], climate.at(p[1], p[2]), ecoregion.at(p[1], p[2]), natureOf.at(p[1], p[2])]);
 check(PLACES.length + ' known places get their own nature', !wrong.length, wrong);
+check('a small island out of reach of the climate map has the nature of its latitude: the Maldives are no northern woods', natureOf.at(3.2, 73) === 'tropikerna' && natureOf.at(4.17, 73.5) === 'tropikerna' && Nature.of(null, -33, 10) === 'medelhavet' && Nature.of(null, 50, -30) === 'lovskog' && Nature.of(null, 70, 0) === 'norden' && Nature.of(null) === 'norden', [natureOf.at(3.2, 73), natureOf.at(4.17, 73.5)]);
 check('the middle of the ocean and the ends of the map do not stop it', [[0, -30], [85, 180], [-85, -180], [89.9, 540]].every(p => Nature.NAMES.indexOf(natureOf.at(p[0], p[1])) >= 0) && climate.at(0, -30) === null);
 check('a place at the shore has the region of its land, the open sea none', ecoregion.at(49.2, -123).name === 'Puget lowland forests' && ecoregion.at(0, -30) === null && ecoregion.at(35.6, 139.6 + 360).name === ecoregion.at(35.6, 139.6).name);
 // the regions' rules (nature-rules.js)
@@ -77,8 +78,10 @@ check('each has the tree of its own land, and enough of it to be seen', N6[0].to
 check('no tree stands in for another any longer: no birch in Australia or the Rockies, no yucca in New Zealand, no spruce in Japan', !N6[0].toon_birch && !N6[3].toon_birch && !N6[5].toon_yucca && !N6[2].toon_spruce_c, N6);
 check('the forest outside gets the same trees at the same size', NEW.every(R => { const r = R.course.look.round; return r.kinds.length >= 3 && r.kinds.every(k => R.trees.some(t => t.type === k)); }) && aus.course.look.round.sizes.toon_olive === 1.6 && sav.course.look.round.back === 'toon_acacia' && !med.course.look.round && !leaf.course.look.round);
 // courses built before: what they are made of is the same to the last tree (the five older natures, and the north's without a name)
+// (the sums are new since streams go under greens, tees and bunkers in a pipe, bunkers keep off the green and a par 3 has its apron: those changes are meant for
+// every nature. A new nature, or a change of one, must not change them)
 const sum = R => { const c = Object.assign({}, R.course); delete c.made; return crypto.createHash('md5').update(JSON.stringify(c)).digest('hex').slice(0, 8); };
-check('the five older natures make the same plates as before there were more', JSON.stringify([build('norden'), leaf, med, des, trop].map(sum)) === JSON.stringify(['b66a2da6', '46ee406a', 'dc4db208', '8cb5e9d4', 'ac759e96']), [build('norden'), leaf, med, des, trop].map(sum));
+check('the five older natures make the same plates as before there were more', JSON.stringify([build('norden'), leaf, med, des, trop].map(sum)) === JSON.stringify(['cadbfd50', '0588747b', '60340727', '969d85a7', '4eaf1a7d']), [build('norden'), leaf, med, des, trop].map(sum));
 const alone = R => R.trees.filter(t => R.land.cls[R.land.index(t.x, t.y)] !== R.land.C.FOREST);
 check('bushes and single trees on the open ground, off the play', [med, des].every(R => alone(R).length > 20 && alone(R).every(t => !R.clear[R.land.index(t.x, t.y)])), [alone(med).length, alone(des).length]);
 check('no tree within 10 m of a line of play', [med, des, leaf, trop].every(R => R.course.plates.every(p => { const l = p.holes[0].line.map(q => ({ x: q.x, y: q.z })); return p.trees.every(t => G.lineDist({ x: t.x, y: t.z }, l) >= 10); })));
