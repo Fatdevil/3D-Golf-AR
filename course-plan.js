@@ -19,7 +19,7 @@
     let laying = null, asking = false, making = false, built = null;
     // what grows there and the colours of the ground (tools/course-land/nature.js): that of the place, as the server says, or the one chosen here
     let ofPlace = 'norden'; const Nature = window.CourseNature, nature = function () { return keep && Nature.NAMES.indexOf(keep.nature) >= 0 ? keep.nature : ofPlace; };
-    const S = window.coursePlanState = { get cur() { return cur; }, get bad() { return bad; }, get busy() { return !!task; }, get land() { return land; }, get view() { return view; }, get seeking() { return searches.length; } };   // (for the tests)
+    const S = window.coursePlanState = { get cur() { return cur; }, get bad() { return bad; }, get details() { return details; }, get busy() { return !!task; }, get land() { return land; }, get view() { return view; }, get seeking() { return searches.length; } };   // (for the tests)
 
     // ---------- the course as it is now ----------
     const whole = function () { return cur && cur.holes.length === 18; }, planned = function (s) { return s === 'egen' ? 'natur' : s; }, locked = function () { return cur.holes.map(function (h) { return !!h.lock; }); };
