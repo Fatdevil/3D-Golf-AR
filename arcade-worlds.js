@@ -25,7 +25,8 @@
     // the kinds of ground, as arcade-landcover.js numbers them
     const C = { sea: 1, sand: 2, dune: 3, grass: 4, forest: 7, water: 12, rock: 15 };
 
-    // x, y: the plate's middle in the world. ready: it can be built on (the others are drawn round these but not finished yet).
+    // x, y: the plate's middle in the world. ready: it can be built on, and stands as a card among the starter plates
+    // (new_course.html). The other four are only the land one sees from these two: whole courses are made from the map of the world instead (2027-01).
     // plans: sets of three holes that look out over the best of the plate, [par, x, z, degrees, seed, type] each in the plate's scene metres (x east,
     // z south). The blueprint map suggests one of them, the next one each time; the builder moves and changes the holes as they like. Found with
     // tools/worlds/plans.js. A set the hole generator no longer has room for is only where the search starts.
@@ -35,11 +36,11 @@
             subSv: 'Ängar, dyner och höga klippor runt samma hav', subEn: 'Meadows, dunes and high cliffs round the same sea',
             plates: [
                 { n: 1, x: -600, y: 300, sv: 'Ängarna', en: 'The Meadows', subSv: 'Mjuka vågor vid stranden', subEn: 'Soft waves by the beach', sea: ['N', 'W'] },
-                { n: 2, x: 0, y: 300, sv: 'Dynerna', en: 'The Dunes', subSv: 'Linksdyner och en lång sandstrand', subEn: 'Links dunes and a long beach', sea: ['N'], bare: true, ready: true, plans: [
+                { n: 2, x: 0, y: 300, sv: 'Dynerna', en: 'The Dunes', badge: 'DYNKUST', subSv: 'Höga linksdyner ovanför en lång sandstrand. Havet och bergen runt om följer med plattan.', subEn: 'High links dunes above a long beach. The sea and the mountains round it come with the plate.', sea: ['N'], bare: true, ready: true, plans: [
                     [[4, 262, 56, 225, 165086645, 'ELBOW4'], [3, -133, -75, 221.4, 20219677], [5, 240, 217, 179.2, 788997472]],
                     [[4, 258, 10, 209.7, 995143929], [3, -146, -75, 216.7, 247483039], [5, -250, 143, 347.6, 675587392]],
                     [[4, 162, -32, 199.2, 431103447], [3, 257, -81, 210.1, 629993491, 'SHORT3'], [5, 255, 203, 178.9, 72288080]]] },
-                { n: 3, x: 600, y: 300, sv: 'Klippan', en: 'The Cliff', subSv: '25 m över havet, med klippstoder i vattnet', subEn: '25 m over the sea, with sea stacks below', sea: ['N', 'E'], bare: true, ready: true, plans: [
+                { n: 3, x: 600, y: 300, sv: 'Klippan', en: 'The Cliff', badge: 'KLIPPKUST', subSv: 'Gräsmark 25 m över havet, med branta klippor och klippstoder i vattnet. Havet och bergen runt om följer med plattan.', subEn: 'Grassland 25 m over the sea, with steep cliffs and sea stacks below. The sea and the mountains round it come with the plate.', sea: ['N', 'E'], bare: true, ready: true, plans: [
                     [[4, -206, 87, 290.6, 296141031, 'DRIVE4'], [3, 39, 190, 301.3, 254917409, 'LONG3'], [5, 24, -167, 98, 272661906]],
                     [[4, 134, 183, 185.7, 528385576, 'MIDDLE4'], [3, 70, -53, 264.7, 192776331], [5, 188, 88, 191.9, 631902062, 'ARC5']],
                     [[4, 33, 254, 268.6, 640709002, 'DRIVE4'], [3, -235, -47, 279.5, 588626369, 'SHORT3'], [5, -99, -168, 101.8, 433941317, 'POND5']],
@@ -311,12 +312,12 @@
 
     // ---- in the builder: a world's surroundings are not changed ---------------------------------------------------------------------
     function lang() { return root.getGolfLanguage && root.getGolfLanguage() === 'en' ? 'en' : 'sv'; }
-    function label(h) { return h.world.icon + ' ' + nameOf(h.world, lang()) + ' · ' + nameOf(h.plate, lang()); }
+    function label(h) { return h.world.icon + ' ' + nameOf(h.plate, lang()); }
     function tr(key, fallback) { const v = root.t ? root.t(key) : key; return v && v !== key ? v : fallback; }
     // true (and says why) when the open course lies in a world: whoever would change its surroundings asks first
     function locked(quiet) {
         const h = here();
-        if (h && !quiet && typeof root.showBuildToast === 'function') root.showBuildToast('🔒 ' + tr('cw_locked', 'Omgivningen hör till {w} och ändras inte. Hålen lägger du som du vill.').replace('{w}', nameOf(h.world, lang())), '#38bdf8');
+        if (h && !quiet && typeof root.showBuildToast === 'function') root.showBuildToast('🔒 ' + tr('cw_locked', 'Omgivningen hör till {w} och ändras inte. Hålen lägger du som du vill.').replace('{w}', nameOf(h.plate, lang())), '#38bdf8');
         return !!h;
     }
     // the tab Omgivning: a line about the world in place of the choices (the season and the trees in the OB areas stay)
@@ -325,7 +326,7 @@
         if (!box) return;
         const h = here();
         doc.getElementById('env-surround-group').classList.toggle('in-world', !!h);
-        if (h) box.textContent = '🔒 ' + label(h) + '. ' + tr('cw_locked_env', 'Havet, bergen och skogen runt plattan hör till världen och ändras inte.');
+        if (h) box.textContent = '🔒 ' + label(h) + '. ' + tr('cw_locked_env', 'Havet, bergen och skogen hör till plattan och ändras inte.');
     }
 
     root.CourseWorlds = { look: look, review: review, locked: locked, label: label, syncUI: syncUI, SIZE: SIZE, LIST: LIST, C: C, get: get, parse: parse, recipe: recipe, clean: clean, sides: sides, plate: plate, land: land, here: here, scenic: scenic, nameOf: nameOf, next: next, _world: world };

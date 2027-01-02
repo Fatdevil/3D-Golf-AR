@@ -17,7 +17,9 @@ const i18n = read('i18n.js');
 
 // the page's catalogue and moods, evaluated as they are written
 function block(src, start, end) { const i = src.indexOf(start); const j = src.indexOf(end, i); return src.slice(i, j); }
-const ctx = {};
+global.window = global.window || {};
+require(path.join(root, 'arcade-plates.js')); require(path.join(root, 'arcade-worlds.js'));
+const ctx = { window: global.window };
 vm.runInNewContext(block(page, 'const CATALOG = {', 'const SEASONS = {').replace('const CATALOG', 'this.CATALOG'), ctx);
 vm.runInNewContext(block(page, 'const MOODS = {', 'function selectMood').replace('const MOODS', 'this.MOODS'), ctx);
 const CATALOG = ctx.CATALOG, MOODS = ctx.MOODS;
@@ -25,9 +27,10 @@ check('the catalogue has grass, desert and moon plates', CATALOG && CATALOG.gras
   CATALOG && [CATALOG.grass.length, CATALOG.desert.length, CATALOG.moon.length].join('/'));
 check('each world starts with its flat plate', CATALOG.grass[0].id === 'flat' && CATALOG.desert[0].id === 'flat_sand' && CATALOG.moon[0].id === 'lunar_flat');
 
+check('the dunes and the cliff by the sea are cards among the other plates, and nothing is said to come later', ['klippkusten-2', 'klippkusten-3'].every(function (id) { return CATALOG.grass.some(function (v) { return v.id === id && v.badge; }); }) &&
+  CATALOG.grass.filter(function (v) { return /^klippkusten/.test(v.id); }).length === 2 && !/cw-sections|cw_soon/.test(page + i18n), CATALOG.grass.map(function (v) { return v.id; }).join());
+
 const templates = new Set((load.match(/template === '([a-z_]+)'/g) || []).map(function (m) { return m.slice("template === '".length, -1); }));
-global.window = global.window || {};
-require(path.join(root, 'arcade-plates.js'));
 const Kit = global.window.PlateKit;
 ['grass', 'desert', 'moon'].forEach(function (w) {
   CATALOG[w].forEach(function (v) {

@@ -166,19 +166,8 @@
         .surround-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
         .surround-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
         .grass-row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-        /* a ready-made world (arcade-worlds.js): its plates in order, each with a picture from the game */
-        .cw-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 10px; }
-        .cw-card { display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; background: rgba(15,23,42,0.65); border: 2px solid rgba(255,255,255,0.08); border-radius: 16px; color: #f8fafc; font: inherit; cursor: pointer; transition: border-color 0.15s; }
-        .cw-card:hover { border-color: rgba(74,222,128,0.5); }
-        .cw-card:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
-        .cw-card.active { border-color: #4ade80; background: rgba(74,222,128,0.12); }
-        .cw-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
-        .cw-text { padding: 12px 14px; }
-        .cw-name { display: block; font-weight: 800; font-size: 15px; }
-        .cw-sub { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
-        .cw-soon { font-size: 13px; line-height: 1.5; color: #94a3b8; margin-bottom: 30px; }
+        /* a plate that brings its surroundings (arcade-worlds.js): a line in place of the choices */
         .cw-locked { padding: 14px 16px; margin-bottom: 30px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); background: rgba(15,23,42,0.65); font-size: 14px; line-height: 1.5; color: #cbd5e1; }
-        @media (max-width: 860px) { .cw-row { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
         .surround-icon { font-size: 28px; line-height: 1; }
         .surround-name { display: block; font-weight: 800; font-size: 15px; }
         .surround-sub { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; }
@@ -732,9 +721,6 @@
         </div>
     </div>
 
-    <!-- READY-MADE WORLDS (arcade-worlds.js): plates that lie side by side in one landscape, with their surroundings -->
-    <div id="cw-sections"></div>
-
     <!-- 1. SELECT WORLD / BIOME (3 Worlds on 1 Row) -->
     <div class="section-header">
         <div class="section-title">
@@ -893,6 +879,9 @@
             { id: 'lunar_rille', badge: 'RÄNNA', badgeClass: 'badge-moon', name_sv: 'Lavaränna', name_en: 'Sinuous rille', desc_sv: 'En slingrande lavaränna som är bred och djup vid sin krater och smalnar av.', desc_en: 'A winding lava channel, wide and deep at its source crater, narrowing as it goes.', preview_image: 'plates/lunar-rille.webp' }
         ]
     };
+    // the plates with a land of their own round them (arcade-worlds.js): cards like the others, after them
+    window.CourseWorlds.LIST.forEach(w => w.plates.filter(p => p.ready).forEach(p => CATALOG[w.world].push({
+        id: w.id + '-' + p.n, badge: p.badge, badgeClass: 'badge-water', name_sv: p.sv, name_en: p.en, desc_sv: p.subSv, desc_en: p.subEn, preview_image: 'plates/' + w.id + '-' + p.n + '.webp' })));
 
     const SEASONS = {
         grass: [
@@ -1012,36 +1001,11 @@
     // the plate before lies in a ready-made world: its surroundings belong to its place there and do not come along to a plate outside it
     const AFTER = window.CourseWorlds.parse(new URLSearchParams(window.location.search).get('after'));
     function landBefore() { return AFTER ? 0 : plateBefore(); }
-    function selectWorldPlate(id) {
-        const p = window.CourseWorlds.parse(id);
-        if (!p || !p.plate.ready) return;
-        clearMood(true);
-        if (activeWorld !== p.world.world) { activeWorld = p.world.world; activeSeason = 'GLOBAL'; seasonPicked = false; }
-        activeVariant = id;
-        document.querySelectorAll('.world-card').forEach(c => c.classList.toggle('active', c.dataset.world === activeWorld));
-        renderVariants();
-        renderSeasons();
-        updateSummary();
-    }
-    function renderWorlds() {
-        const lang = (window.getGolfLanguage && window.getGolfLanguage()) || 'sv', CW = window.CourseWorlds, name = o => CW.nameOf(o, lang);
-        document.getElementById('cw-sections').innerHTML = CW.LIST.map(w => `
-            <div class="section-header">
-                <div class="section-title"><span>${w.icon}</span><span>${window.t('cw_title').replace('{w}', name(w))}</span></div>
-                <div class="section-sub">${lang === 'sv' ? w.subSv : w.subEn}. ${window.t('cw_sub')}</div>
-            </div>
-            <div class="cw-row">${w.plates.filter(p => p.ready).map(p => {
-                const id = w.id + '-' + p.n, on = id === activeVariant;
-                return `<button type="button" class="cw-card ${on ? 'active' : ''}" data-plate="${id}" aria-pressed="${on}" onclick="selectWorldPlate('${id}')">
-                    <img src="plates/${id}.webp" alt="" loading="lazy">
-                    <span class="cw-text"><span class="cw-name">${name(p)}</span><span class="cw-sub">${lang === 'sv' ? p.subSv : p.subEn}</span></span>
-                </button>`; }).join('')}
-            </div>
-            <div class="cw-soon">${w.plates.some(p => !p.ready) ? window.t('cw_soon').replace('{p}', w.plates.filter(p => !p.ready).map(name).join(', ')) : ''}</div>`).join('');
-        const h = inWorld(), box = document.getElementById('surround-locked');
+    function syncWorld() {
+        const lang = (window.getGolfLanguage && window.getGolfLanguage()) || 'sv', h = inWorld(), box = document.getElementById('surround-locked');
         document.getElementById('surround-gallery').style.display = document.querySelector('#surround-header .section-sub').style.display = h ? 'none' : '';
         box.style.display = h ? '' : 'none';
-        if (h) box.textContent = '🔒 ' + window.t('cw_brings').replace('{w}', name(h.world));
+        if (h) box.textContent = '🔒 ' + window.t('cw_brings').replace('{w}', window.CourseWorlds.nameOf(h.plate, lang));
     }
     // What surrounds the plate now: the one picked, else the mood's, else the plate's suggestion. 'own': a plate from Admin keeps the
     // surroundings it was built with
@@ -1129,7 +1093,7 @@
     }
 
     function selectVariant(varId, el) {
-        clearMood();
+        clearMood(!!window.CourseWorlds.parse(varId));   // (a plate with a land of its own leaves nothing of the mood's surroundings)
         activeVariant = varId;
         document.querySelectorAll('.variant-card').forEach(c => c.classList.remove('active'));
         if (el) el.classList.add('active');
@@ -1250,9 +1214,9 @@
 
     function updateSummary() {
         const lang = (window.getGolfLanguage && window.getGolfLanguage()) || 'sv';
-        const made = inWorld();   // a plate of a ready-made world: the world's name stands where the surroundings do
-        const sNow = surroundNow(), sCard = made ? { icon: made.world.icon, sv: made.world.sv, en: made.world.en } : surroundCards().find(p => p.id === sNow), sEl = document.getElementById('summary-surround-tag');
-        renderWorlds();
+        const made = inWorld();   // a plate that brings its surroundings: the tag says so
+        const sNow = surroundNow(), sCard = made ? { icon: made.world.icon, sv: window.t('cw_tag'), en: window.t('cw_tag') } : surroundCards().find(p => p.id === sNow), sEl = document.getElementById('summary-surround-tag');
+        syncWorld();
         if (sEl && sCard) sEl.textContent = sCard.icon + ' ' + (lang === 'sv' ? sCard.sv : sCard.en);
         renderSurrounds();
         renderGrass();

@@ -24,9 +24,9 @@ async function plate(srv, n) {
   page.setDefaultTimeout(T);
   try {
     await page.goto(base + '/new_course.html', { waitUntil: 'load' });
-    await page.click('[data-plate="klippkusten-' + n + '"]');
-    const picked = await page.evaluate(function () { return { tag: document.querySelector('.summary-value').textContent, cards: getComputedStyle(document.getElementById('surround-gallery')).display, over: document.documentElement.scrollWidth - window.innerWidth }; });
-    check(name + ': picked on the new-course page, its surroundings said and not chosen', /Klippkusten|Cliff Coast/.test(picked.tag) && picked.cards === 'none' && picked.over <= 0, JSON.stringify(picked).replace(/\s+/g, ' '));
+    await page.click('.variant-card[data-variant="klippkusten-' + n + '"]');
+    const picked = await page.evaluate(function () { return { tag: document.querySelector('.summary-value').textContent, cards: getComputedStyle(document.getElementById('surround-gallery')).display, on: document.querySelectorAll('.variant-card.active').length, own: !document.getElementById('cw-sections'), over: document.documentElement.scrollWidth - window.innerWidth }; });
+    check(name + ': picked on the new-course page, its surroundings said and not chosen', /Följer med plattan|Comes with the plate/.test(picked.tag) && picked.on === 1 && picked.own && picked.cards === 'none' && picked.over <= 0, JSON.stringify(picked).replace(/\s+/g, ' '));
     const ready = async function () {
       await page.waitForFunction(function () { return window._levelLoadedAt && !window._courseLoading && window.HoleBlueprint && window.SurroundLand && SurroundLand.active(); }, null, { timeout: T });
       await page.evaluate(HELP);
