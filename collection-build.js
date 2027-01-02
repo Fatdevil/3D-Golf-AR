@@ -295,7 +295,7 @@
         if (!src || !root.courseHoles) return null;
         const theme = parse(src.theme_data) || {}, holes = parse(src.holes) || [], trees = parse(src.trees) || [];
         const before = {
-            grass: root.GrassCharacter ? root.GrassCharacter.get() : null,
+            grass: root.GrassCharacter ? root.GrassCharacter.get() : null, nature: root.NatureAir ? root.NatureAir.get() : null,
             biome: root.ACTIVE_BIOME, weather: root.ParticleEngine && root.ParticleEngine.getWeather ? root.ParticleEngine.getWeather() : null,
             holes: root.courseHoles.map(function (h) { return { surroundConfig: h.surroundConfig ? JSON.parse(JSON.stringify(h.surroundConfig)) : null, surroundVeg: h.surroundVeg ? JSON.parse(JSON.stringify(h.surroundVeg)) : null }; })
         };
@@ -333,6 +333,7 @@
             root.ParticleEngine.setWeather(theme.weatherMode);
             took.weather = true;
         }
+        if (root.NatureAir && theme.nature) root.NatureAir.set(theme.nature);   // the same sky all over the course (arcade-nature-air.js)
         // how the grass is kept, unless it was picked for this plate: the same all over the course (none, when the earlier plate is from
         // before the choice: this one is then drawn as that one)
         if (root.GrassCharacter && !query().get('grass') && root.GrassCharacter.set(theme.grass && theme.grass.character)) {
@@ -395,6 +396,7 @@
         (root.courseHoles || []).forEach(function (h, i) { const o = b.holes[i] || {}; h.surroundConfig = o.surroundConfig; h.surroundVeg = o.surroundVeg; });
         if (typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         if (b.weather && root.ParticleEngine && root.ParticleEngine.setWeather) root.ParticleEngine.setWeather(b.weather);
+        if (root.NatureAir) root.NatureAir.set(b.nature);
         if (root.GrassCharacter && root.GrassCharacter.set(b.grass) && root.syncGrassExtraUI) root.syncGrassExtraUI();
         if (b.ranges && root.Backdrop) { root.Backdrop.cancelJobs(); root.Backdrop.takeOverRanges(b.ranges); }
         if (b.ground && root._plateStart && root.Ground.become(root._plateStart, b.ground)) { root._plateStart = b.ground; groundIsNew(); }

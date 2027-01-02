@@ -17,6 +17,7 @@
     "smoke:look": "node tests/smoke/hole-preview-smoke.js",
     "smoke:map": "node tests/smoke/map-smoke.js",
     "smoke:start": "node tests/smoke/light-start-smoke.js",
+    "smoke:sky": "node tests/smoke/nature-air-smoke.js",
     "smoke:terrain": "node tests/smoke/ground-smoke.js",
     "smoke:phone": "node tests/smoke/phone-course-smoke.js",
     "smoke:offline": "node tests/smoke/offline-smoke.js",

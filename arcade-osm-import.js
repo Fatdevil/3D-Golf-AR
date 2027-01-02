@@ -417,6 +417,8 @@
         if (root.MapAttribution) root.MapAttribution.set({ kind: 'osm', course: course.name, osm: course.osm, heights: plate.relief ? 'Terrain Tiles (AWS)' : undefined, cover: (/© ESA WorldCover[^;]*/.exec(course.attribution || '') || [])[0], planned: !!course.planned });
         try {
             wear(course.look);
+            // the sky of what grows there (arcade-nature-air.js), saved with the plate; the north's courses have no name in the file (plates.js)
+            if (root.NatureAir) root.NatureAir.set(course.planned ? course.planned.nature || 'norden' : null);
             const wet = shapeGround(plate.relief, plate.water || []);
             summary.water = wet ? (plate.water || []).length : 0;
             summary.relief = plate.relief ? { min: plate.relief.min, max: plate.relief.max } : null;

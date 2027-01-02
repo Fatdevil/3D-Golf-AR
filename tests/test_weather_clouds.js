@@ -23,7 +23,7 @@ check('a storm: the darkest, with thunderheads', W.STORM.grey >= W.RAIN.grey && 
 check('fog: a faint few, no cloud shadows', W.FOG.n < 1 && W.FOG.op < 1 && W.FOG.cover === 0);
 check('eight painted shapes (4 x 2 atlas)', /const TILE_W = 512, TILE_H = 384, COLS = 4, ROWS = 2;/.test(clouds) && /vec2 off = vec2\(mod\(aTile, 4\.0\) \* 0\.25, \(1\.0 - floor\(aTile \/ 4\.0\)\) \* 0\.5\)/.test(clouds));
 check('the rain shafts and the anvil are painted', /if \(k === 7\) \{   \/\/ painted rain shafts/.test(clouds) && /\/\/ the anvil: a flat spreading top/.test(clouds));
-check('the sky is built again on a weather change', /if \(w \+ '\|' \+ wx !== world\) build\(scene, w, wx\);/.test(clouds) && /window\.Clouds\.rebuild\(\);/.test(part));
+check('the sky is built again on a weather change', /function keyOf\(w, wx\) \{ return w \+ '\|' \+ wx \+/.test(clouds) && /if \(keyOf\(w, wx\) !== world\) build\(scene, w, wx\);/.test(clouds) && /window\.Clouds\.rebuild\(\);/.test(part));
 check('the weather greys the clouds\' lit tone (still three painted tones)', /uniform float uGrey;/.test(clouds) && /float band = 0\.15 \+ 0\.45/.test(clouds));
 check('the sky greys and the sun hides behind rain cloud', /window\.Clouds\.skyGrey\(\)/.test(eng) && /if \(wSky\.grey >= 0\.6\) \{ sm\.visible = false;/.test(eng) && /uGlow\.value\.multiplyScalar/.test(eng));
 check('the time of day is set again on a weather change (the sky back to blue on a clear day)', /window\.setTimeOfDay\(window\.currentTimeOfDay\);\s*\n\s*\n\s*\/\/ Apply fog\/light effects/.test(part));

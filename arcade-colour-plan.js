@@ -23,6 +23,7 @@
         semiColor: { '#659a3f': '#639844', '#8b7535': '#8f853f', '#5a6a40': '#75836a', '#aea852': '#929f58', '#a39a48': '#8c9350', '#a09a70': '#7e8960' },
         roughColor: { '#4c7d32': '#44713a', '#7a6530': '#7a723a', '#4a5a35': '#66765c', '#7d8a3e': '#7c8246', '#6e8034': '#777a44', '#7c7a58': '#747a5a' },
         fescueColor: { '#315b2b': '#33582d', '#5a4020': '#5d5228', '#fafcff': '#eff5ff', '#5e5a2a': '#6c6d3c', '#5a4e26': '#696439', '#56543e': '#62664c' },
+        wasteColor: { '#c2853a': '#c39c78' },   // the desert's open sand: pale, as the haze it runs out into (it was the strongest orange on the course)
         linksColor: { '#c8b060': '#b7ad96' }   // winter: bleached straw, not gold beside the snow
     };
     // the straw of the fescue (terrain-shells.js FESCUE_LINKS): paler and greyer than it was, which was the strongest colour on the course

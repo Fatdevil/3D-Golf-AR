@@ -1258,6 +1258,7 @@ window.plateEdgePartWet = function (side) {
                 if (window.ShorePlants) window.ShorePlants.setLevel((arr.theme_data && arr.theme_data.shorePlants) || 'some', true);
                 if (window.setShoreStyle) window.setShoreStyle();   // every course: the water's edge is the ground beside it (an old saved Sand/Lera/Sten/Av is ignored)
                 if (window.setShoreWidth) window.setShoreWidth((arr.theme_data && arr.theme_data.shoreWidth) || 'MEDIUM', true);
+                if (window.NatureAir) window.NatureAir.load(arr);   // the sky of the course's nature, or none (arcade-nature-air.js)
                 if (arr.theme_data && typeof arr.theme_data === 'object' && Object.keys(arr.theme_data).length > 0) {
                     let td = arr.theme_data;
                     // a plate built from OpenStreetMap: its credit on screen, and kept when it is saved again (map-attribution.js)

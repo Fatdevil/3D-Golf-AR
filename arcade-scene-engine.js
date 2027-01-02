@@ -178,7 +178,9 @@
             if (/^DESERT_(COLD|WINTER)/.test(b)) return WORLD_AIR.DESERT_COLD;
             if (/^DESERT/.test(b)) return WORLD_AIR.DESERT;
             if (/^(WINTER|SNOW)/.test(b)) return WORLD_AIR.WINTER;
-            return null;
+            // the summer world: the air of the course's own nature, if it has one (arcade-nature-air.js)
+            const n = window.NatureAir && window.NatureAir.active();
+            return n ? n.air : null;
         }
         const SUN_TINT = { dir: [255, 238, 200], amb: [255, 249, 232] };
         const BIOME_WARMTH = { GLOBAL: 1, ALL: 1, AUTUMN: 0.5, DESERT: 0.5, DESERT_AUTUMN: 0.3, DESERT_SUNSET: 0.3 };   // not listed: 0 (DESERT_SUNSET is the old name of DESERT_AUTUMN in saved courses)
@@ -191,6 +193,8 @@
             let lo = TIME_PRESETS[0].dirInt, hi = TIME_PRESETS[12].dirInt;
             return Math.min(1, Math.max(0, (p.dirInt - lo) / (hi - lo)));
         }
+        // the light on flat ground with the sun at this height (its direction as in setTimeOfDay)
+        function flatLight(p, sunY) { let y = Math.max(10, sunY); return p.ambient + p.dirInt * y / Math.hypot(100, y); }
         function warmLight(col, tint, w) { return col.map((v, i) => v * (1 - w * (1 - tint[i] / 255))); }
 
         function getInterpolatedPreset(hour) {
@@ -256,13 +260,22 @@
                 p.dirColor = [255, 252, 246]; if (p.sunColor) p.sunColor = [255, 252, 246].map(function (v) { return v * Math.min(1, day * 2 + 0.2); });
                 p.fogNear = 900; p.fogFar = 4200; p.glowBoost = 0;
             }
-            let wAir = moon ? null : worldAir(window.ACTIVE_BIOME), fogK = 1;
+            let wAir = moon ? null : worldAir(window.ACTIVE_BIOME), nature = !moon && window.NatureAir ? window.NatureAir.active() : null, fogK = 1, gainK = 1;
             if (wAir) {
                 let day = sunStrength(p);
+                if (nature) {   // EACH NATURE'S OWN SKY: less of it when the sun is low, whose gold is the hour's own
+                    day *= 1 - 0.6 * sky.glowAmt;
+                    sky = Object.assign({}, sky, { cLit: lerpArr(sky.cLit, wAir.cLit, day), cShade: lerpArr(sky.cShade, wAir.cShade, day) });
+                    if (wAir.glow) sky.glow = lerpArr(sky.glow, wAir.glow, 0.6);
+                }
                 sky = Object.assign({}, sky, { zenith: lerpArr(sky.zenith, wAir.zenith, wAir.zenithAmt * day), horizon: lerpArr(sky.horizon, wAir.haze, wAir.hazeAmt * day) });
                 p.dirColor = lerpArr(p.dirColor, wAir.sun, wAir.sunAmt * day);
                 p.ambColor = lerpArr(p.ambColor, wAir.amb, wAir.ambAmt * day);
+                let high = p.sunY;
                 p.sunY *= wAir.sunLow;
+                if (wAir.sunEve && p.sunY > 0) p.sunY *= wAir.sunEve + (1 - wAir.sunEve) * Math.min(1, Math.max(0, (high - TIME_PRESETS[17].sunY) / (TIME_PRESETS[12].sunY - TIME_PRESETS[17].sunY)));
+                // a nature's lower sun gives longer shadows, not a darker course: the gain makes up for the light the flat ground lost
+                if (nature && high > 0) gainK = flatLight(p, high) / flatLight(p, p.sunY);
                 fogK = 1 + (wAir.fog - 1) * day;
             }
             // the sky's colours stand in for the old presets' (the whole sky one colour at dawn and dusk): blue overhead, the warm part
@@ -300,7 +313,7 @@
                 skyDomeMat.uniforms.uHor.value.setRGB(hor[0]/255, hor[1]/255, hor[2]/255);
                 skyDomeMat.uniforms.uGlow.value.setRGB(sky.glow[0]/255, sky.glow[1]/255, sky.glow[2]/255);
                 skyDomeMat.uniforms.uGlowAmt.value = sky.glowAmt;
-                { let a = (hour / 24) * Math.PI * 2 - Math.PI / 2; skyDomeMat.uniforms.uSunDir.value.set(Math.cos(a) * 13000, p.sunY * 32.5, Math.sin(a) * 13000).normalize(); }
+                { let a = (hour / 24) * Math.PI * 2 - Math.PI / 2; skyDomeMat.uniforms.uSunDir.value.set(Math.cos(a) * 100, p.sunY, Math.sin(a) * 100).normalize(); }
                 // the fog: the horizon's colour, a little toward the glow (the far ground melts into the band behind it)
                 let fogC = lerpArr(hor, sky.glow, 0.2 * sky.glowAmt);
                 scene.fog.color.setRGB(fogC[0]/255, fogC[1]/255, fogC[2]/255);
@@ -368,16 +381,19 @@
             if (sm) {
                 let angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
                 let sunOrbitR = 13000;
-                let sunHeight = p.sunY * 32.5;
-                sm.position.set(Math.cos(angle) * sunOrbitR, sunHeight, Math.sin(angle) * sunOrbitR);
+                // where the shadows say it is: the light's own direction (it stood at 21 degrees at noon, and the shadows fell as from 56)
+                sm.position.set(Math.cos(angle) * 100, p.sunY, Math.sin(angle) * 100).normalize().multiplyScalar(sunOrbitR);
                 if (p.sunColor) {
-                    sm.material.color.setRGB(p.sunColor[0]/255, p.sunColor[1]/255, p.sunColor[2]/255);
+                    // white by day, the hour's colour in it when it is low
+                    let sc = lerpArr([255, 255, 255], p.sunColor, 0.55 * sky.glowAmt);
+                    sm.material.color.setRGB(sc[0]/255, sc[1]/255, sc[2]/255);
                     let sunBrightness = (p.sunColor[0] + p.sunColor[1] + p.sunColor[2]) / 765;
+                    sm.material.opacity = Math.min(1, sunBrightness * 2);   // fading out after sunset
                     sm.visible = sunBrightness > 0.01;
                     if (window.sunGlow) {
                         window.sunGlow.position.copy(sm.position);
-                        window.sunGlow.material.color.copy(sm.material.color);
-                        window.sunGlow.material.opacity = 0.15 * sunBrightness;
+                        window.sunGlow.material.color.setRGB(sky.glow[0]/255, sky.glow[1]/255, sky.glow[2]/255);
+                        window.sunGlow.material.opacity = (moon ? 0.1 : 0.35 + 0.45 * sky.glowAmt) * Math.min(1, sunBrightness * 2);   // (no air to glow on the moon)
                         window.sunGlow.visible = sm.visible;
                     }
                 } else {
@@ -406,6 +422,10 @@
             // 6c2. The painted light's tints and gain (THE GOLDEN HOUR above)
             if (window.toonLightUniforms) {
                 let tn = getTone(hour);
+                if (nature) {
+                    let k = sunStrength(p) * (1 - 0.5 * sky.glowAmt), tint = function (v, t) { return v.map(function (x, i) { return x * (1 + (t[i] - 1) * k); }); };
+                    tn.lit = tint(tn.lit, nature.tone.lit); tn.shade = tint(tn.shade, nature.tone.shade); tn.gain *= gainK;
+                }
                 window.toonLightUniforms.uToonLit.value.set(tn.lit[0], tn.lit[1], tn.lit[2], tn.gain);
                 window.toonLightUniforms.uToonShade.value.set(tn.shade[0], tn.shade[1], tn.shade[2]);
             }

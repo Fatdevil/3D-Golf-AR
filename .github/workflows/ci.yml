@@ -204,6 +204,8 @@ jobs:
             command: node tests/smoke/course-plan-smoke.js
           - name: light start (overlays, pictures on demand)
             command: node tests/smoke/light-start-smoke.js
+          - name: each nature's own sky
+            command: node tests/smoke/nature-air-smoke.js
           - name: courses-e2e
             command: node tests/e2e/courses-e2e.js
           # where the aim is on a hole that bends: a published course in both players

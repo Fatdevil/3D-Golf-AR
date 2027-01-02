@@ -40,7 +40,7 @@
 <script src="surface-tones.js?v=2"></script>   <!-- the ready-made shades of a surface (dark, dry, golden deep rough): only looks -->
 <script src="surface-look.js?v=4"></script>   <!-- the numbers as the ground is drawn: another season's colours, the ground shader's texture -->
 <script src="ground-paint.js?v=5"></script>   <!-- the only way to paint the ground: colour and number together -->
-<script src="arcade-colour-plan.js?v=3"></script>   <!-- the colours shown in place of the palette's: only the look -->
+<script src="arcade-colour-plan.js?v=4"></script>   <!-- the colours shown in place of the palette's: only the look -->
 <script src="water-core.js?v=7"></script>
 <script src="heightmap-codec.js?v=4"></script>
 <script src="map-attribution.js?v=4"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
@@ -49,14 +49,15 @@
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=13"></script>
 <script src="arcade-flowers.js?v=2"></script>
-<script src="terrain-shells.js?v=113"></script>
+<script src="terrain-shells.js?v=114"></script>
 <script src="arcade-perf-hud.js?v=6"></script>
 <script src="arcade-lie-marker.js?v=7"></script>
 <script src="arcade-terrain-overlays.js?v=8"></script>
-<script src="arcade-scene-engine.js?v=27"></script>
-<script src="arcade-clouds.js?v=7"></script>
+<script src="arcade-nature-air.js?v=1"></script>   <!-- the sky of the course's own nature: read by the two below -->
+<script src="arcade-scene-engine.js?v=28"></script>
+<script src="arcade-clouds.js?v=8"></script>
 <script src="arcade-eagles.js?v=2"></script>
-<script src="arcade-landing-fx.js?v=3"></script>
+<script src="arcade-landing-fx.js?v=4"></script>
 <script src="arcade-contact-shadows.js?v=1"></script>
 <script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
@@ -6610,26 +6611,29 @@
         return shadowFocus;
     };
     
-    // Create cinematic sun (large sphere at 13000m orbit, behind mountains)
-    const sunGeo = new THREE.SphereGeometry(500, 32, 32);
-    const sunMat = new THREE.MeshBasicMaterial({ color: 0xffe600, fog: false });
-    const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+    // THE SUN (13000 m out, behind the mountains): a bright disc whose edge melts into a wide, soft shine. Two painted pictures that face the
+    // camera and add their light to the sky; where they stand and their colours: setTimeOfDay (arcade-scene-engine.js). It was two spheres, a
+    // disc inside a pale ring with a hard edge.
+    // stops: [how far out, how strong]; size: m across
+    function sunPicture(stops, size, order) {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+        stops.forEach(function (s) { r.addColorStop(s[0], 'rgba(255,255,255,' + s[1] + ')'); });
+        g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        s.scale.set(size, size, 1);
+        s.renderOrder = order;   // after the sky's dome (-1000), before the clouds (-900)
+        s.raycast = function () { };   // nothing to click on
+        return s;
+    }
+    const sunMesh = sunPicture([[0, 1], [0.42, 0.95], [0.62, 0.5], [0.82, 0.14], [1, 0]], 1500, -955);
     sunMesh.position.set(200, 4875, -13000); 
     scene.add(sunMesh);
     // Expose lights on Game Context for scene engine
     Object.assign(window.G, { ambientLight, dirLight, sunMesh });
     
     // Atmospheric glow halo around the sun
-    const glowGeo = new THREE.SphereGeometry(1800, 32, 32);
-    const glowMat = new THREE.MeshBasicMaterial({
-        color: 0xffe600,
-        fog: false,
-        transparent: true,
-        opacity: 0.12,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-    });
-    window.sunGlow = new THREE.Mesh(glowGeo, glowMat);
+    window.sunGlow = sunPicture([[0, 0.75], [0.12, 0.42], [0.3, 0.17], [0.6, 0.05], [1, 0]], 9500, -960);
     window.sunGlow.position.copy(sunMesh.position);
     scene.add(window.sunGlow);
 
@@ -11339,7 +11343,7 @@
 </script>
 <script src="draft-guard.js?v=5"></script>
 <script src="course-check.js?v=2"></script>
-<script src="arcade-save.js?v=43"></script>
+<script src="arcade-save.js?v=44"></script>
 <script src="builder-history.js?v=3"></script>
 <script src="builder-drafts.js?v=1"></script>
 <script src="builder-eraser.js?v=3"></script>
@@ -11354,7 +11358,7 @@
 <script src="arcade-plates.js?v=5"></script>
 <script src="arcade-worlds.js?v=2"></script>   <!-- ready-made worlds: six plates in one landscape, and the land round each (CourseWorlds) -->
 <script src="surround-presets.js?v=2"></script>
-<script src="arcade-load.js?v=72"></script>
+<script src="arcade-load.js?v=73"></script>
 <script>
     
     let isFlying = false;
@@ -20545,9 +20549,9 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=55"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=18"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=19"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
-<script src="collection-build.js?v=16"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
+<script src="collection-build.js?v=17"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->
 <script src="hole-furniture.js?v=1"></script>   <!-- the sign and the bench at the tee, the rakes at the bunkers (HoleFurniture) -->
 <script src="plate-neighbours.js?v=1"></script>   <!-- a change on one hole of a course is put on the holes it is seen from -->

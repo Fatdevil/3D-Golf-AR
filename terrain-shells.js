@@ -1845,7 +1845,7 @@
             const wg = wasteGrassColor(cfg, window.ACTIVE_BIOME), wasWaste = this._wasteOn;
             this._wasteOn = !!wg;
             this._hexToVec(wg || '#000000', this._wasteCol);
-            this._hexToVec(cfg.wasteColor || '#c2af7c', this._wasteGround);
+            this._hexToVec(look('wasteColor', cfg.wasteColor || '#c2af7c'), this._wasteGround);
             const wl = this._wasteGround.x * 0.299 + this._wasteGround.y * 0.587 + this._wasteGround.z * 0.114;
             this._wasteGround.set(wl + (this._wasteGround.x - wl) * 0.85, wl + (this._wasteGround.y - wl) * 0.85, wl + (this._wasteGround.z - wl) * 0.85).multiplyScalar(1.16);
             if (wasWaste !== this._wasteOn && this.cards && this.cards.size) this._clearCards();   // the moon: none
