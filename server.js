@@ -2687,10 +2687,10 @@ app.use((req, res, next) => {
     next();
 });
 // The repo is the web root, but not all of it is for the browser: the server's own code (server.js, rate-limit.js), its local
-// store of starter plates, the tests, the tools, the old backup, the docs, the bridge and the validation data, and the package files.
+// store of starter plates, the tests, the tools, the docs, the bridge and the validation data, and the package files.
 // They were all served as plain files (anyone could read /server.js and its built-in admin password). A private path is a 404, not the
 // hub page. Files starting with a dot (.env, .git) are already never served (express.static's dotfiles: 'ignore').
-const PRIVATE_DIRS = new Set(['tests', 'tools', '_golden_backup', 'docs', 'physics-validation', 'gspro-bridge', 'node_modules', 'world-server']);
+const PRIVATE_DIRS = new Set(['tests', 'tools', 'docs', 'physics-validation', 'gspro-bridge', 'node_modules', 'world-server']);
 const PRIVATE_FILES = new Set(['server.js', 'static-files.js', 'rate-limit.js', 'package.json', 'package-lock.json', 'data/starter_plates.json']);
 const PRIVATE_EXT = /\.(md|bat|sh|py|sql|log)$/;
 // the few files under tools/ that pages load: osm_courses.html draws its plates with the preview, and the reference holes are played

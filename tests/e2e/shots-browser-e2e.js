@@ -129,7 +129,11 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     check('och den nya sessionen tog inte bort något slag ur slagbanken', (await pool.query("SELECT count(*)::int AS n FROM shots WHERE player_id = $1 AND range_key = 'E2E-RANGE'", [idA])).rows[0].n === 5);
 
     console.log('\n3. Två flikar');
+    // A's scene rests while another page loads, here and in step 4, as in step 5: on a slow runner a page that loaded beside a scene drawn
+    // with the CPU ran past the 120 s of open() (run 53293661163, step 4)
+    await pageA.evaluate(() => { window._pause3D = true; });
     const pageA2 = await open(ctxA);
+    await pageA.evaluate(() => { window._pause3D = false; });
     await ctxA.setOffline(true);
     await hit(pageA, { club: '9i', carry: 128, total: 133, ballSpeed: 108 });
     await hit(pageA2, { club: '9i', carry: 129, total: 134, ballSpeed: 109 });
@@ -142,6 +146,7 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
 
     console.log('\n4. En andra enhet');
     const ctxB = await device(null);
+    await pageA.evaluate(() => { window._pause3D = true; });   // until B is linked, below
     const pageB = await open(ctxB);
     const idB = await pageB.evaluate(() => localStorage.getItem('golf_os_device_id'));
     ids.push(idB);
@@ -150,9 +155,8 @@ function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name
     const code = (await pageA.evaluate(() => window.ShotSync.linkCode())).code;
     // The code goes into a plain DOM field. In CI three pages drew their 3D scene with the CPU (swiftshader) at once, and the keys
     // waited for frames: step 4 took 61-127 s and the typing ran past its 30 s now and then; opening the bank ran past its 30 s too
-    // (main, run 48496800434). The scenes of A and B rest from before the bank opens until it is linked (window._pause3D skips the
+    // (main, run 48496800434). The scenes of A (from before B loads) and B rest from before the bank opens until it is linked (window._pause3D skips the
     // frame; the pages' code keeps running), and the waits and the typing get a CPU-rendering limit.
-    await pageA.evaluate(() => { window._pause3D = true; });
     await pageB.evaluate(() => { window._pause3D = true; });
     await pageB.evaluate(() => { document.querySelector('#range-session [data-act="bank"]').click(); });
     // the panel opens the bank, then asks the server (the code field is drawn anew meanwhile): typed text must stay through that
