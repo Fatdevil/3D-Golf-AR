@@ -18,9 +18,9 @@
     function ponds() { cur.ponds = style === 'vatten' ? Q.dig(land, full, 7, (cur.ponds || []).filter(function (p) { return cur.holes[p.hole - 1].lock; })) : []; }
     function measure(rough) {
         full = Q.measure(land, cur, style); bad = Q.check(land, full, rough ? 10 : 5);
-        if (land.at(land.dPond, cur.club.x, cur.club.y, 0) < 10) bad.push({ hole: 0, rule: 'club', value: 0 });
-        cur.holes.forEach(function (h, i) { const key = h.par + '|' + h.pts.join(); if (!details[i] || details[i].key !== key) { details[i] = Q.detail(land, h, 100 + i); details[i].key = key; } });
         if (!rough) ponds();
+        const wet = (cur.ponds || []).map(function (p) { return Math.round(p.x) + ' ' + Math.round(p.y) + ' ' + p.r; }).join();
+        cur.holes.forEach(function (h, i) { const key = h.par + '|' + h.pts.join() + '|' + wet; if (!details[i] || details[i].key !== key) { details[i] = Q.detail(land, h, 100 + i, cur.ponds); details[i].key = key; } });
     }
     // a change that can be taken back: before is the course as it was
     function changed(before) { past.push(before); if (past.length > 60) past.shift(); ahead = []; save(); }
@@ -69,7 +69,8 @@
         'boundary': 'går för nära områdets kant', 'house': function (b) { return 'går ' + b.value + ' m från ett hus'; }, 'tee in water': 'utslaget ligger i vatten', 'green in water': 'green ligger i vatten', 'landing in water': 'landningen ligger i vatten',
         'steep green': function (b) { return 'green ligger i en för brant backe (' + b.value + ' %)'; }, 'steep landing': function (b) { return 'landningen ligger i en för brant backe (' + b.value + ' %)'; },
         'climb': function (b) { return 'stiger ' + b.value + ' m, för mycket'; }, 'fall': function (b) { return 'faller ' + b.value + ' m, för mycket'; }, 'carry': function (b) { return b.value + ' m vatten att slå över, för långt'; },
-        'walk to the tee': function (b) { return b.other ? num(b.value) + ' m från green ' + b.other + ' till utslaget, för långt' : 'utslaget ligger för långt från klubbhuset'; }, 'green far from the clubhouse': 'green ligger för långt från klubbhuset', 'club': 'Klubbhuset står i eller för nära vatten'
+        'walk to the tee': function (b) { return b.other ? num(b.value) + ' m från green ' + b.other + ' till utslaget, för långt' : 'utslaget ligger för långt från klubbhuset'; }, 'green far from the clubhouse': 'green ligger för långt från klubbhuset', 'green by a road': 'green ligger intill en väg', 'tee on a road': 'utslaget ligger på en väg',
+        'clubhouse in water': 'Klubbhuset står i eller för nära vatten', 'clubhouse outside': 'Klubbhuset står utanför området', 'clubhouse on a house': 'Klubbhuset står på ett annat hus', 'clubhouse on a road': 'Klubbhuset står på en väg', 'clubhouse in play': 'Klubbhuset står i spelet'
     };
     function says(b, from) {
         const other = b.other === from ? b.hole : b.other;
@@ -94,7 +95,7 @@
             const F = Q.facts(land, full), w = F.water + cur.ponds.length;
             s = '<h2>Par ' + F.par + ', ' + num(F.length) + ' m</h2><p>' + [w + ' hål med vatten' + (cur.ponds.length ? ' (' + cur.ponds.length + ' grävda dammar)' : ''), F.roads ? F.roads + (F.roads === 1 ? ' vägkorsning' : ' vägkorsningar') : 'ingen väg att korsa', F.cleared >= 1 ? num(F.cleared) + ' ha skog att röja' : ''].filter(Boolean).join(', ') + '. Tryck på ett hål för att ändra det.</p>';
             const holes = cur.holes.map(function (h, i) { return of(i).length ? i + 1 : 0; }).filter(Boolean); if (holes.length) s += '<p class="bad">' + (holes.length === 1 ? 'Hål ' + holes[0] + ' bryter' : 'Hål ' + holes.slice(0, -1).join(', ') + ' och ' + holes[holes.length - 1] + ' bryter') + ' mot en regel.</p>';
-            if (bad.some(function (b) { return b.rule === 'club'; })) s += '<p class="bad">' + SAY.club + '.</p>';
+            bad.filter(function (b) { return /^clubhouse/.test(b.rule); }).forEach(function (b) { s += '<p class="bad">' + SAY[b.rule] + '.</p>'; });
         }
         $('info').innerHTML = s + (note ? '<p>' + esc(note) + '</p>' : '');
         $('hole').hidden = sel < 0; $('nohole').hidden = sel >= 0; const isLocked = sel === CLUB ? cur.lockClub : sel >= 0 && L[sel];

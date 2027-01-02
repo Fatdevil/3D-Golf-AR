@@ -18,7 +18,7 @@
                 let note = document.createElement('div');
                 note.id = 'sc-lab-note';
                 note.style.cssText = 'color:#c4b5fd; font-size:13px; font-weight:700; margin-bottom:10px; text-align:center; width:100%;';
-                note.textContent = 'Fysiklabb: rundan sparas inte i topplistan.';
+                note.textContent = window.t('pl_res_lab');
                 endBtns.parentNode.insertBefore(note, endBtns);
             }
             return;
@@ -41,6 +41,7 @@
         
         // BUG-L03 FIX: Submit ALL players' results, not just player[0]
         // All players at once: a plate of a collection is left right after, and a player sent last would not make it
+        let lastPosition = 0;   // player 1's place, of this page's result
         const sendPlayer = async function (pi) {
             let pl = players[pi];
             let seat = pl.slot !== undefined ? pl.slot : pi;   // the seat stays the same on every plate of a collection
@@ -75,15 +76,11 @@
                 
                 // Only show leaderboard badge for primary player
                 if (pi === 0 && result.success) {
+                    lastPosition = result.position;
                     console.log('🏆 Result submitted! Position:', result.position);
                     
                     let endBtns = opts.silent ? null : document.getElementById('scorecard-endround-btns');
                     if (endBtns) {
-                        let posText = result.position === 1 ? '🥇 #1' : result.position === 2 ? '🥈 #2' : result.position === 3 ? '🥉 #3' : '#' + result.position;
-                        let badge = document.createElement('div');
-                        badge.style.cssText = 'color:#fde047; font-size:18px; font-weight:900; margin-bottom:10px; text-align:center; width:100%;';
-                        badge.innerHTML = `🏆 Course Record Position: ${posText} <button onclick="showLeaderboard('${courseCode}')" style="background:#38bdf8; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; margin-left:10px;">Se Course Records</button>`;
-                        
                         if (result.handicap && result.handicap.new !== null) {
                             let hcpBadge = document.createElement('div');
                             hcpBadge.style.cssText = 'color:#a78bfa; font-size:15px; font-weight:700; margin-bottom:8px; text-align:center; width:100%;';
@@ -96,7 +93,6 @@
                             hcpBadge.innerHTML = '🏌️ Handicap: ' + prev + ' → ' + curr.toFixed(1) + diffText;
                             endBtns.parentNode.insertBefore(hcpBadge, endBtns);
                         }
-                        endBtns.parentNode.insertBefore(badge, endBtns);
                     }
                 } else if (pi > 0 && result.success) {
                     console.log('🏆 Player', pi + 1, 'result submitted! Position:', result.position);
@@ -106,4 +102,20 @@
             }
         };
         await Promise.all(players.map(function (_, pi) { return sendPlayer(pi); }));
+        let endBtns = opts.silent ? null : document.getElementById('scorecard-endround-btns');
+        if (!endBtns || !lastPosition) return;
+        // (this page's result is the last plate's alone, on a real course one hole: first there is not the course record. A round of every plate has a
+        // place among the course's own rounds; one that was not played from the start has none, and nothing is said)
+        if (collStats) {
+            try {
+                const all = await (await fetch('/api/collections/' + encodeURIComponent(collStats.collection_id) + '/leaderboard')).json(), seat = String(players[0].slot !== undefined ? players[0].slot : 0);
+                lastPosition = (all.leaderboard || []).findIndex(function (r) { return r.round_id === collStats.collection_round_id && String(r.slot) === seat; }) + 1;
+            } catch (e) { lastPosition = 0; }
+            if (!lastPosition) return;
+        }
+        let posText = lastPosition === 1 ? '🥇 #1' : lastPosition === 2 ? '🥈 #2' : lastPosition === 3 ? '🥉 #3' : '#' + lastPosition;
+        let badge = document.createElement('div');
+        badge.style.cssText = 'color:#fde047; font-size:18px; font-weight:900; margin-bottom:10px; text-align:center; width:100%;';
+        badge.innerHTML = `${window.tv('pl_res_pos', { n: posText })}` + (collStats ? '' : ` <button onclick="showLeaderboard('${courseCode}')" style="background:#38bdf8; color:#0f172a; border:none; padding:8px 16px; border-radius:8px; font-weight:bold; cursor:pointer; margin-left:10px;">${window.t('pl_res_see')}</button>`);
+        endBtns.parentNode.insertBefore(badge, endBtns);
     }

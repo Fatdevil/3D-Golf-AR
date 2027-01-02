@@ -290,7 +290,7 @@
         const draw = function () {
             if (!el) return;
             state.lang = (root.getGolfLanguage && root.getGolfLanguage() === 'en') ? 'en' : 'sv';
-            try { state.meters = localStorage.getItem('golfos_units') !== 'yd'; } catch (e) { state.meters = true; }
+            state.meters = root.golfMeters ? root.golfMeters() : true;
             el.innerHTML = view(data, state);
         };
         api.load = async function () {

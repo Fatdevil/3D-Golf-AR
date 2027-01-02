@@ -141,6 +141,22 @@
         if (typeof root.applyGreenPipeline === 'function') root.applyGreenPipeline(hole, false, false);
     }
 
+    // How a green leans (greenData.tiltAngle, the way it rises, and tiltPct): it is built before the tees and mostly has its flag in the middle,
+    // so the builder had no direction for it and every green came out level. It rises towards its back, as seen from where it is played, and
+    // follows the ground it lies on: 1.5-3 m in a hundred. line: the hole's line of play; fall: how the ground rose there before (groundLean)
+    function groundLean(ring) {
+        let x = 0, z = 0; ring.forEach(function (p) { x += p.x / ring.length; z += p.z / ring.length; });
+        return { x: (surfaceY(x + 14, z) - surfaceY(x - 14, z)) / 28, z: (surfaceY(x, z + 14) - surfaceY(x, z - 14)) / 28 };
+    }
+    function leanGreen(gd, line, lean) {
+        if (!gd || !(gd.tiltPct > 0) || !line || line.length < 2) return;
+        const b = line[line.length - 1], a = line[line.length - 2], L = Math.hypot(b.x - a.x, b.z - a.z); if (!(L > 1)) return;
+        const size = Math.hypot(lean.x, lean.z), part = size > 0 ? Math.min(0.4, 0.025 / size) : 0;   // (a steep hillside is levelled for the green, not putted on)
+        const x = 0.018 * (b.x - a.x) / L + lean.x * part, z = 0.018 * (b.z - a.z) / L + lean.z * part;
+        gd.tiltAngle = Math.hypot(x, z) > 0.004 ? Math.atan2(x, z) : Math.atan2(b.x - a.x, b.z - a.z);
+        gd.tiltPct = Math.round(1000 * Math.max(0.015, Math.min(0.03, Math.hypot(x, z)))) / 1000;
+    }
+
     function setAim(hole, a, idx) {
         const y = surfaceY(a.x, a.z);
         hole.aimPoint = { x: a.x, y: y, z: a.z };
@@ -157,7 +173,7 @@
     // surface, lie and look, arcade-surface.js FESCUE); and the map's heath, scrub and grassland on the plate (LandCover dune) is
     // fescue up to 1.5 m from the play. Only the rough is painted over: the semi-rough, the paths and the rest keep theirs.
     // sand: the desert's open sand in its place (wasteColor, played as waste), close together all over
-    function paintLinksFescue(plate, links) {
+    function paintLinksFescue(plate, links, planned) {
         const cfg = root.CURRENT_BIOME_CONFIG || {};
         if (!root.pCtx || !links || !links.fescue) return 0;
         const W = 4096, half = (root.TERRAIN_SIZE || 600) / 2, k = 2048 / half;
@@ -210,9 +226,11 @@
                 const x = (px - 2048) / k;
                 // the course only (not the town's gardens and streets on the plate)
                 const nm = LC && LC.at ? LC.at(x, z) : null;
-                if (nm === 'town' || nm === 'road' || nm === 'building' || nm === 'farm') continue;
-                // the woods' edge, looked up a few metres off: the map's cells are 10 m square, and the fescue ended in steps along them
-                if (LC && LC.at && LC.at(x + (noise(x + 47.7, z + 11.9, 13) - 0.5) * 16 + (noise(x, z + 63.1, 4) - 0.5) * 5, z + (noise(x - 29.5, z + 83.2, 13) - 0.5) * 16 + (noise(x + 17.3, z, 4) - 0.5) * 5) === 'forest') continue;
+                if (nm === 'road' || nm === 'building' || !planned && (nm === 'town' || nm === 'farm')) continue;
+                // the edge of the woods, looked up a few metres off: the map's cells are 5-10 m square, and the fescue ended in steps along them. The
+                // same with the gardens on a course drawn on the map (planned); the fields it lies on it has taken over, they are its rough
+                const by = LC && LC.at ? LC.at(x + (noise(x + 47.7, z + 11.9, 13) - 0.5) * 16 + (noise(x, z + 63.1, 4) - 0.5) * 5, z + (noise(x - 29.5, z + 83.2, 13) - 0.5) * 16 + (noise(x + 17.3, z, 4) - 0.5) * 5) : null;
+                if (by === 'forest' || planned && by === 'town') continue;
                 // the desert is sand all over but for the ragged edge towards the play (and no noise to work out for most of the plate)
                 if (sand && patch === 1 && !ramp[3][mi]) { d[i] = links3[0]; d[i + 1] = links3[1]; d[i + 2] = links3[2]; codes[i >> 2] = fescue; n++; continue; }
                 // the map's heath and scrub: looked up a few metres off (a slow warp), so the edge of its 5 m cells wanders
@@ -286,7 +304,9 @@
         if (!hole) return ['hole'];
         const tryBuild = tryBuilder(failed, h.num);
         if (h.green) {
+            const lean = groundLean(h.green);
             tryBuild('green', null, 'GREEN', h.green, function () { root.executeSplineSmartGreen(); });
+            leanGreen(hole.greenData, h.line, lean);
             try { setFlag(hole, h.flag); } catch (e) { failed.push('flag'); }
         }
         (h.bunkers || []).forEach(function (r, i) { tryBuild('bunker', i, 'BUNKER', r, function () { root.executeSmartBunker(); }); });
@@ -439,7 +459,7 @@
             summary.shore = sh.style || true;
         }
         // a links course: its rough is fescue (after the land cover is set: its heath and scrub too)
-        if (course.links) { try { summary.fescue = paintLinksFescue(plate, course.links); } catch (e) { if (root.console) console.warn('OSM import: the fescue was not painted', e); } }
+        if (course.links) { try { summary.fescue = paintLinksFescue(plate, course.links, !!course.planned); } catch (e) { if (root.console) console.warn('OSM import: the fescue was not painted', e); } }
         if (typeof root.changeHoleTo === 'function') root.changeHoleTo(0);
         // a change for the server and the next-step guide, as a direct save always was; but what is built here is the plate's starting
         // point, not the builder's own work: the edit counter starts from here, so a new course over it does not ask (draft-guard.js)
@@ -488,7 +508,7 @@
         setTimeout(tick, 500);
     }
 
-    root.OsmImport = { buildPlate: buildPlate, load: load, shapeGround: shapeGround, reliefGrid: reliefGrid, _inPoly: inPoly };
+    root.OsmImport = { buildPlate: buildPlate, load: load, shapeGround: shapeGround, reliefGrid: reliefGrid, _inPoly: inPoly, _leanGreen: leanGreen };
     if (root.document) {
         if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', fromUrl); else fromUrl();
     }

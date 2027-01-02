@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
 <script src="/pwa.js"></script>
 <title>Golf Arcade Mode 👾</title>
-<link rel="stylesheet" href="arcade.css?v=76">
+<link rel="stylesheet" href="arcade.css?v=78">
 <link rel="stylesheet" href="round-setup.css?v=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="arcade-painted-depth.js?v=2"></script>   <!-- right after three.js: it changes the fog chunk before anything compiles -->
@@ -22,7 +22,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
 
 <!-- Hämta vår grymma Fysikmotor! -->
-<script src="i18n.js?v=127"></script>
+<script src="i18n.js?v=128"></script>
 <script src="physics.js?v=20"></script>
 <script src="hitbox-fit.js?v=2"></script>
 <script src="tree-stems.js?v=1"></script>
@@ -44,7 +44,7 @@
 <script src="water-core.js?v=7"></script>
 <script src="heightmap-codec.js?v=4"></script>
 <script src="map-attribution.js?v=4"></script>   <!-- the OpenStreetMap credit on a plate built from it -->   <!-- the saved heightmap stored compactly (Float32, base64) -->
-<script src="arcade-swing-engine.js?v=17"></script>
+<script src="arcade-swing-engine.js?v=18"></script>
 <script src="arcade-perlin.js"></script>
 <script src="terrain-auto-paint.js?v=11"></script>
 <script src="terrain-chunks.js?v=13"></script>
@@ -60,7 +60,7 @@
 <script src="arcade-contact-shadows.js?v=1"></script>
 <script src="arcade-painted-ball.js?v=1"></script>
 <script src="arcade-butterflies.js?v=1"></script>
-<script src="arcade-tracer-engine.js?v=1"></script>
+<script src="arcade-tracer-engine.js?v=2"></script>
 <script src="arcade-map-still.js?v=1"></script>
 <script src="arcade-audio-engine.js?v=4"></script>
 <script src="arcade-particle-engine.js?v=4"></script>
@@ -86,15 +86,15 @@
     <div style="position:absolute; bottom:0; left:0; width:100%; height:60px; background:linear-gradient(to top, rgba(0,0,0,0.7), transparent);"></div>
     <!-- Hole info (centered) -->
     <div id="flyover-info" style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; opacity:0; transition:opacity 0.8s ease;">
-        <div id="flyover-hole-num" style="font-family:'Inter',sans-serif; font-size:18px; color:#94a3b8; letter-spacing:6px; text-transform:uppercase; font-weight:600;">HOLE</div>
+        <div id="flyover-hole-num" style="font-family:'Inter',sans-serif; font-size:18px; color:#94a3b8; letter-spacing:6px; text-transform:uppercase; font-weight:600;" data-i18n="pl_hole_up">HÅL</div>
         <div id="flyover-hole-big" style="font-family:'Inter',sans-serif; font-size:96px; color:#ffffff; font-weight:900; line-height:1; text-shadow:0 4px 30px rgba(0,0,0,0.5);">1</div>
         <div style="display:flex; gap:40px; justify-content:center; margin-top:12px;">
             <div>
-                <div style="font-family:'Inter',sans-serif; font-size:11px; color:#64748b; letter-spacing:3px; text-transform:uppercase;">PAR</div>
+                <div style="font-family:'Inter',sans-serif; font-size:11px; color:#64748b; letter-spacing:3px; text-transform:uppercase;" data-i18n="pl_par_up">PAR</div>
                 <div id="flyover-par" style="font-family:'Inter',sans-serif; font-size:32px; color:#fbbf24; font-weight:800;">4</div>
             </div>
             <div>
-                <div style="font-family:'Inter',sans-serif; font-size:11px; color:#64748b; letter-spacing:3px; text-transform:uppercase;">YARDS</div>
+                <div style="font-family:'Inter',sans-serif; font-size:11px; color:#64748b; letter-spacing:3px; text-transform:uppercase;" id="flyover-unit">Meter</div>
                 <div id="flyover-yards" style="font-family:'Inter',sans-serif; font-size:32px; color:#38bdf8; font-weight:800;">380</div>
             </div>
         </div>
@@ -151,72 +151,72 @@
             <button onclick="toggleHamburgerMenu()" style="background:none;border:none;color:#94a3b8;font-size:24px;cursor:pointer;">&times;</button>
         </div>
         
-        <button class="hb-btn" onclick="window.location.href='arcade_hub.html'">← Return to Hub</button>
-        <button class="hb-btn" onclick="toggleHamburgerMenu(); openMatchSettings();">⚙️ Match Settings</button>
+        <button class="hb-btn" onclick="window.location.href='arcade_hub.html'" data-i18n="pl_hub">← Till Hub</button>
+        <button class="hb-btn" onclick="toggleHamburgerMenu(); openMatchSettings();" data-i18n="pl_match_settings">⚙️ Rundans inställningar</button>
         <!-- the flyover from wherever the ball lies to the flag (on the screen only on the tee shot, see "PLAY CLEAN-UP" in arcade.css) -->
-        <button class="hb-btn" id="hb-flyover" onclick="toggleHamburgerMenu(); startFlyover();">🚁 Flyover</button>
+        <button class="hb-btn" id="hb-flyover" onclick="toggleHamburgerMenu(); startFlyover();" data-i18n="pl_flyover">🚁 Överflygning</button>
         <div id="hb-input-mode">
-            <div class="hb-section-title" style="cursor:default;">Slagsätt</div>
+            <div class="hb-section-title" style="cursor:default;" data-i18n="pl_input_mode">Slagsätt</div>
             <div class="hb-input-row">
-                <button class="input-btn" data-input="SWING" onclick="SwingEngine.setInputMode('SWING')" title="Slå med swing-cirkeln (klick eller tryck)">Swing</button>
-                <button class="input-btn" data-input="LM" onclick="SwingEngine.setInputMode('LM')" title="Slag från launch monitor">Launch monitor</button>
-                <button class="input-btn" data-input="NUMBERS" onclick="SwingEngine.setInputMode('NUMBERS')" title="Fysiklabb: skriv in exakta slag för att testa bollfysiken (utvecklarbrytare ?lab=1, bara i testläge och på rangen; räknas aldrig i topplistan)">Fysiklabb</button>
+                <button class="input-btn" data-input="SWING" onclick="SwingEngine.setInputMode('SWING')" title="Slå med svingcirkeln (klick eller tryck)" data-i18n-title="pl_in_swing_tip" data-i18n="pl_in_swing">Sving</button>
+                <button class="input-btn" data-input="LM" onclick="SwingEngine.setInputMode('LM')" title="Slag från launch monitor" data-i18n-title="pl_in_lm_tip" data-i18n="pl_in_lm">Launch monitor</button>
+                <button class="input-btn" data-input="NUMBERS" onclick="SwingEngine.setInputMode('NUMBERS')" title="Fysiklabb: skriv in exakta slag för att testa bollfysiken (utvecklarbrytare ?lab=1, bara i testläge och på rangen; räknas aldrig i topplistan)" data-i18n-title="pl_in_lab_tip" data-i18n="pl_in_lab">Fysiklabb</button>
             </div>
         </div>
         <div id="hb-units">
-            <div class="hb-section-title" style="cursor:default;">Avstånd</div>
+            <div class="hb-section-title" style="cursor:default;" data-i18n="pl_distance">Avstånd</div>
             <div class="hb-input-row" role="group" aria-label="Avståndsenhet" data-i18n-aria="aria_distance_unit">
-                <button class="unit-btn" data-unit="yd" onclick="window.setDistanceUnit(false)">Yards</button>
-                <button class="unit-btn" data-unit="m" onclick="window.setDistanceUnit(true)">Meter</button>
+                <button class="unit-btn" data-unit="yd" onclick="window.setDistanceUnit(false)" data-i18n="pl_yards">Yard</button>
+                <button class="unit-btn" data-unit="m" onclick="window.setDistanceUnit(true)" data-i18n="pl_metres">Meter</button>
             </div>
         </div>
-        <button class="hb-btn" id="hb-scorecard-btn" style="display:none;" onclick="toggleHamburgerMenu(); renderScorecard(); let eB=document.getElementById('scorecard-endround-btns'); if(eB) eB.style.display='none'; let rB=document.getElementById('scorecard-rate'); if(rB) rB.style.display='none'; let cB=document.getElementById('scorecard-footer'); if(cB) cB.style.display='flex'; document.getElementById('scorecard-modal').style.display='flex';">📋 Scorecard</button>
+        <button class="hb-btn" id="hb-scorecard-btn" style="display:none;" onclick="toggleHamburgerMenu(); renderScorecard(); let eB=document.getElementById('scorecard-endround-btns'); if(eB) eB.style.display='none'; let rB=document.getElementById('scorecard-rate'); if(rB) rB.style.display='none'; let cB=document.getElementById('scorecard-footer'); if(cB) cB.style.display='flex'; document.getElementById('scorecard-modal').style.display='flex';" data-i18n="pl_scorecard_menu">📋 Scorekort</button>
         
-        <div class="hb-section-title" onclick="toggleHbSection(this)">Data Tiles (HUD) <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
+        <div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="pl_tiles">Slagdata på skärmen</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
-        <label class="hb-toggle"><span>⚡ Perf. Budget</span><input type="checkbox" id="hb-toggle-perf-hud" onchange="window._perfHudEnabled=this.checked; let ph=document.getElementById('perf-hud'); if(ph) ph.style.display=this.checked?'flex':'none';"></label>
-        
-        <label class="hb-toggle"><span>Total Length</span><input type="checkbox" data-tile="TOTAL_LENGTH" checked></label>
-        <label class="hb-toggle"><span>Carry</span><input type="checkbox" data-tile="CARRY" checked></label>
-        <label class="hb-toggle"><span>Ball Speed</span><input type="checkbox" data-tile="BALL_SPEED" checked></label>
-        <label class="hb-toggle"><span>Club Speed</span><input type="checkbox" data-tile="CLUB_SPEED" checked></label>
-        <label class="hb-toggle"><span>Backspin</span><input type="checkbox" data-tile="BACKSPIN"></label>
-        <label class="hb-toggle"><span>Side Spin</span><input type="checkbox" data-tile="SIDESPIN"></label>
-        <label class="hb-toggle"><span>Launch Angle</span><input type="checkbox" data-tile="LAUNCH_ANGLE"></label>
-        <label class="hb-toggle"><span>Club Path</span><input type="checkbox" data-tile="CLUB_PATH"></label>
-        <label class="hb-toggle"><span>Face To Path</span><input type="checkbox" data-tile="FACE_TO_PATH"></label>
-        <label class="hb-toggle"><span>Offline</span><input type="checkbox" data-tile="OFFLINE"></label>
-        <label class="hb-toggle"><span>Start Line (HLA)</span><input type="checkbox" data-tile="HLA"></label>
-        
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Green Visualization <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
+        <label class="hb-toggle"><span data-i18n="pl_perf">⚡ Prestandamätare</span><input type="checkbox" id="hb-toggle-perf-hud" onchange="window._perfHudEnabled=this.checked; let ph=document.getElementById('perf-hud'); if(ph) ph.style.display=this.checked?'flex':'none';"></label>
+
+        <label class="hb-toggle"><span data-i18n="pl_d_total">Total</span><input type="checkbox" data-tile="TOTAL_LENGTH" checked></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_carry">Carry</span><input type="checkbox" data-tile="CARRY" checked></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_ball">Bollfart</span><input type="checkbox" data-tile="BALL_SPEED" checked></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_club">Klubbfart</span><input type="checkbox" data-tile="CLUB_SPEED" checked></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_back">Backspinn</span><input type="checkbox" data-tile="BACKSPIN"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_side">Sidospinn</span><input type="checkbox" data-tile="SIDESPIN"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_launch">Utgångsvinkel</span><input type="checkbox" data-tile="LAUNCH_ANGLE"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_path">Svingbana</span><input type="checkbox" data-tile="CLUB_PATH"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_face">Blad mot bana</span><input type="checkbox" data-tile="FACE_TO_PATH"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_off">I sidled</span><input type="checkbox" data-tile="OFFLINE"></label>
+        <label class="hb-toggle"><span data-i18n="pl_d_hla">Startriktning</span><input type="checkbox" data-tile="HLA"></label>
+
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="pl_green_view">Hjälp på greenen</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
-        <label class="hb-toggle"><span>🔮 Putt-Read Beads</span><input type="checkbox" id="hb-toggle-beads" checked onchange="window.greenBeadsEnabled=this.checked;"></label>
-        <label class="hb-toggle"><span>📐 Green Grid</span><input type="checkbox" id="hb-toggle-grid" checked onchange="window.greenGridEnabled=this.checked; if(window.greenGridMesh) window.greenGridMesh.visible=this.checked;"></label>
+        <label class="hb-toggle"><span data-i18n="pl_beads">🔮 Rinnande pärlor</span><input type="checkbox" id="hb-toggle-beads" checked onchange="window.greenBeadsEnabled=this.checked;"></label>
+        <label class="hb-toggle"><span data-i18n="pl_grid">📐 Rutnät på greenen</span><input type="checkbox" id="hb-toggle-grid" checked onchange="window.greenGridEnabled=this.checked; if(window.greenGridMesh) window.greenGridMesh.visible=this.checked;"></label>
         
         </div><div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="menu_tracer">Bollspår</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
         <div class="hb-tracers">
-            <button type="button" id="tracer-btn-CLASSIC" class="tracer-btn" onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff;">⚪ Classic</button>
-            <button type="button" id="tracer-btn-NEON_GREEN" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88;">💚 Neon</button>
-            <button type="button" id="tracer-btn-NEON_PINK" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_PINK')" style="background:#4a044e; color:#ff8aff;">💜 Pink</button>
-            <button type="button" id="tracer-btn-FIRE" class="tracer-btn" onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ffa040;">🔥 Fire</button>
-            <button type="button" id="tracer-btn-ICE" class="tracer-btn" onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#7cc4ff;">❄️ Ice</button>
-            <button type="button" id="tracer-btn-RAINBOW" class="tracer-btn" onclick="window.chooseTracerStyle('RAINBOW')" style="background:#1e293b; color:#fff;">🌈 Rainbow</button>
-            <button type="button" id="tracer-btn-PHANTOM" class="tracer-btn" onclick="window.chooseTracerStyle('PHANTOM')" style="background:#1e1b4b; color:#b4b4ec;">👻 Phantom</button>
-            <button type="button" id="tracer-btn-PRO_DOT" class="tracer-btn" onclick="window.chooseTracerStyle('PRO_DOT')" style="background:#1c1917; color:#fbbf24;">📍 Pro Dot</button>
+            <button type="button" id="tracer-btn-CLASSIC" class="tracer-btn" onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff;" data-i18n="pl_tr_classic">⚪ Klassisk</button>
+            <button type="button" id="tracer-btn-NEON_GREEN" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88;" data-i18n="pl_tr_neon">💚 Neon</button>
+            <button type="button" id="tracer-btn-NEON_PINK" class="tracer-btn" onclick="window.chooseTracerStyle('NEON_PINK')" style="background:#4a044e; color:#ff8aff;" data-i18n="pl_tr_pink">💜 Rosa</button>
+            <button type="button" id="tracer-btn-FIRE" class="tracer-btn" onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ffa040;" data-i18n="pl_tr_fire">🔥 Eld</button>
+            <button type="button" id="tracer-btn-ICE" class="tracer-btn" onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#7cc4ff;" data-i18n="pl_tr_ice">❄️ Is</button>
+            <button type="button" id="tracer-btn-RAINBOW" class="tracer-btn" onclick="window.chooseTracerStyle('RAINBOW')" style="background:#1e293b; color:#fff;" data-i18n="pl_tr_rainbow">🌈 Regnbåge</button>
+            <button type="button" id="tracer-btn-PHANTOM" class="tracer-btn" onclick="window.chooseTracerStyle('PHANTOM')" style="background:#1e1b4b; color:#b4b4ec;" data-i18n="pl_tr_phantom">👻 Spöke</button>
+            <button type="button" id="tracer-btn-PRO_DOT" class="tracer-btn" onclick="window.chooseTracerStyle('PRO_DOT')" style="background:#1c1917; color:#fbbf24;" data-i18n="pl_tr_dot">📍 Punkt</button>
         </div>
         
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Audio <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="pl_audio">Ljud och effekter</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
-        <label class="hb-toggle"><span>🔊 Game Sound</span><input type="checkbox" id="hb-toggle-sound" checked onchange="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setEnabled(this.checked); }"></label>
+        <label class="hb-toggle"><span data-i18n="pl_sound">🔊 Spelljud</span><input type="checkbox" id="hb-toggle-sound" checked onchange="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setEnabled(this.checked); }"></label>
         <label class="hb-range"><span data-i18n="menu_volume">Volym</span><input type="range" id="hb-sound-volume" min="0" max="1" step="0.05" value="0.6" oninput="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setVolume(this.value); }"><output id="hb-sound-vol-label" for="hb-sound-volume">60%</output></label>
-        <label class="hb-toggle"><span>🌿 Particles</span><input type="checkbox" id="hb-toggle-particles" checked onchange="if(window.ParticleEngine) window.ParticleEngine.setEnabled(this.checked);"></label>
-        <label class="hb-toggle"><span>🍃 Wind Sway</span><input type="checkbox" id="hb-toggle-windsway" checked onchange="if(window.WindSway) window.WindSway.setEnabled(this.checked);"></label>
+        <label class="hb-toggle"><span data-i18n="pl_particles">🌿 Partiklar</span><input type="checkbox" id="hb-toggle-particles" checked onchange="if(window.ParticleEngine) window.ParticleEngine.setEnabled(this.checked);"></label>
+        <label class="hb-toggle"><span data-i18n="pl_sway">🍃 Träd i vinden</span><input type="checkbox" id="hb-toggle-windsway" checked onchange="if(window.WindSway) window.WindSway.setEnabled(this.checked);"></label>
         
-        </div><div class="hb-section-title" onclick="toggleHbSection(this)">Range Tools <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
+        </div><div class="hb-section-title" onclick="toggleHbSection(this)"><span data-i18n="pl_range_tools">Rangen</span> <span style="transition: transform 0.2s; display: inline-block; transform: rotate(-90deg);">▾</span></div>
 <div class="hb-section-content">
-        <label class="hb-toggle"><span>🎯 Show All Traces</span><input type="checkbox" id="hb-toggle-traces" onchange="window.keepAllTraces=this.checked;"></label>
-        <button class="hb-btn" onclick="window.clearSavedTraces(); toggleHamburgerMenu();">🗑️ Clear All Traces</button>
+        <label class="hb-toggle"><span data-i18n="pl_traces">🎯 Visa alla bollbanor</span><input type="checkbox" id="hb-toggle-traces" onchange="window.keepAllTraces=this.checked;"></label>
+        <button class="hb-btn" onclick="window.clearSavedTraces(); toggleHamburgerMenu();" data-i18n="pl_traces_clear">🗑️ Ta bort alla bollbanor</button>
     </div>
       </div>
 
@@ -227,7 +227,7 @@
     
     <div id="lm-status" style="position:absolute; bottom: 20px; left: 20px; background: rgba(15,23,42,0.9); padding: 8px 14px; border-radius: 20px; font-weight: 600; font-size: 13px; color: #94a3b8; pointer-events:auto; display:flex; align-items:center; gap: 8px; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 5px 15px rgba(0,0,0,0.5); z-index:50;">
        <div id="lm-status-dot" style="width:8px; height:8px; border-radius:50%; background:#ef4444;"></div>
-       <span id="lm-status-text" style="text-transform: uppercase;">LM Frånkopplad</span>
+       <span id="lm-status-text" style="text-transform: uppercase;" data-i18n="pl_lm_off">LM frånkopplad</span>
     </div>
 
     <!-- LIE & CONDITIONS HUD -->
@@ -239,22 +239,22 @@
                     <span id="lie-text" style="color:#fff; font-size:16px; font-weight:800; text-transform:uppercase; letter-spacing:1px;">FAIRWAY</span>
                 </div>
                 <div class="lie-dup" style="display:flex; flex-direction:column; align-items:flex-end;">
-                    <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;">Elevation</div>
+                    <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;" data-i18n="pl_elev">Höjdskillnad</div>
                     <div id="lie-elevation" style="color:#fff; font-size:16px; font-weight:900;">+ 0.0m</div>
                 </div>
             </div>
             <div class="lie-row2" style="display:flex; justify-content:space-between; align-items:center; gap: 25px;">
                 <div class="lie-dup" style="display:flex; flex-direction:column;">
-                    <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;">Target</div>
+                    <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;" data-i18n="pl_target">Till siktet</div>
                     <div id="lie-distance" style="color:#38bdf8; font-size:20px; font-weight:900;">0.0 yds</div>
                 </div>
                 <div class="lie-cost" style="display:flex; gap: 15px;">
                     <div style="display:flex; flex-direction:column; align-items:flex-end;">
-                        <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;">Power</div>
+                        <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;" data-i18n="pl_power">Kraft</div>
                         <div id="lie-power" style="color:#4ade80; font-size:14px; font-weight:800;">100%</div>
                     </div>
                     <div style="display:flex; flex-direction:column; align-items:flex-end;">
-                        <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;">Spin</div>
+                        <div class="lie-lbl" style="color:#94a3b8; font-size:10px; font-weight:700; text-transform:uppercase;" data-i18n="pl_spin">Spinn</div>
                         <div id="lie-spin" style="color:#4ade80; font-size:14px; font-weight:800;">100%</div>
                     </div>
                 </div>
@@ -263,7 +263,7 @@
     </div>
 
 
-    <div id="score-popup">+500 POP!</div>
+    <div id="score-popup"></div>
     
     <!-- GSPRO PLAYER BANNER (Top Left) -->
     <style>
@@ -281,14 +281,14 @@
             <!-- Name & Info Section -->
             <div id="pb-info" style="background:rgba(15,23,42,0.95); padding:10px 20px; border-top-left-radius:8px; border-bottom-left-radius:8px; display:flex; flex-direction:column; justify-content:center; border:1px solid rgba(255,255,255,0.1); border-right:none; min-width:200px;">
                 <div style="color:#fff; font-weight:900; font-size:18px; display:flex; justify-content:space-between; align-items:center;">
-                    <span id="pb-name">Stellan</span>
+                    <span id="pb-name"></span>
                     <!-- Flash Pop-up bredvid namnet (Birdie, Bogey etc) -->
-                    <span id="pb-flash" style="color:#fbbf24; font-size:14px; font-weight:800; opacity:0; transition:opacity 0.3s; padding:2px 8px; background:rgba(255,255,255,0.1); border-radius:4px; margin-left:10px;">BOGEY</span>
+                    <span id="pb-flash" style="color:#fbbf24; font-size:14px; font-weight:800; opacity:0; transition:opacity 0.3s; padding:2px 8px; background:rgba(255,255,255,0.1); border-radius:4px; margin-left:10px;"></span>
                 </div>
                 <div style="display:flex; align-items:center; gap:15px; margin-top:8px;">
-                    <span style="color:#94a3b8; font-size:12px; font-weight:600;"><span id="pb-shot">Shot 1</span></span>
+                    <span style="color:#94a3b8; font-size:12px; font-weight:600;"><span id="pb-shot"></span></span>
                     <span style="color:#e2e8f0; font-size:12px; font-weight:800; display:flex; align-items:center; gap:4px;">
-                        <span id="pb-dist">385.0 YDS</span>
+                        <span id="pb-dist"></span>
                     </span>
                 </div>
             </div>
@@ -303,22 +303,22 @@
     <div id="playing-hud" style="display:none; position:absolute; top:20px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.95); border:2px solid #38bdf8; padding:15px 30px; border-radius:15px; color:#fff; font-weight:900; font-size:24px; pointer-events:auto; text-shadow:0 2px 4px rgba(0,0,0,0.5); z-index:999; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
         <div style="display:flex; align-items:center; gap:20px;">
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;">Hole</span>
+                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;" data-i18n="pl_hole">Hål</span>
                 <span id="hud-play-hole" style="color:#38bdf8;">1</span>
             </div>
             <div style="width:2px; height:30px; background:#475569;"></div>
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;">Par</span>
+                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;" data-i18n="pl_par">Par</span>
                 <span id="hud-play-par" style="color:#fbbf24;">4</span>
             </div>
             <div style="width:2px; height:30px; background:#475569;"></div>
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;">To Pin</span>
+                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;" data-i18n="pl_to_pin">Till flaggan</span>
                 <span style="color:#fff;"><span id="hud-play-dist">385</span><span style="font-size:14px; color:#94a3b8;"> yds</span></span>
             </div>
             <!-- Mulligan/Rehit/Drop buttons moved to play-tools Actions dropdown -->
             <div style="display:flex; flex-direction:column; align-items:center;">
-                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;">Strokes</span>
+                <span style="font-size:12px; color:#94a3b8; text-transform:uppercase;" data-i18n="pl_strokes">Slag</span>
                 <span id="hud-play-strokes" style="color:#f87171;">0</span>
             </div>
         </div>
@@ -326,17 +326,17 @@
     
     <!-- AIM CONTROLS: fine-tune the aim left/right, back to the flag -->
     <div id="aim-controls" style="display:none; pointer-events:auto; position:fixed; left:12px; top:56%; transform:translateY(-50%); z-index:101; flex-direction:column; align-items:center; gap:6px; font-family:'Inter', sans-serif; user-select:none;">
-        <div style="color:#fff; font-size:10px; font-weight:bold; letter-spacing:1px; opacity:0.8;">AIM</div>
+        <div style="color:#fff; font-size:10px; font-weight:bold; letter-spacing:1px; opacity:0.8;" data-i18n="pl_aim">SIKTE</div>
         <div style="display:flex; gap:6px; align-items:center;">
-            <button id="aim-btn-left" onclick="aimNudge(-1)" title="Aim 1° left (Arrow Left, Shift = 5°)" style="width:44px; height:44px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:20px; cursor:pointer;">◀</button>
-            <button id="aim-btn-right" onclick="aimNudge(1)" title="Aim 1° right (Arrow Right, Shift = 5°)" style="width:44px; height:44px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:20px; cursor:pointer;">▶</button>
+            <button id="aim-btn-left" onclick="aimNudge(-1)" title="Sikta 1° åt vänster (vänsterpil, med Skift 5°)" data-i18n-title="pl_aim_left" style="width:44px; height:44px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:20px; cursor:pointer;">◀</button>
+            <button id="aim-btn-right" onclick="aimNudge(1)" title="Sikta 1° åt höger (högerpil, med Skift 5°)" data-i18n-title="pl_aim_right" style="width:44px; height:44px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:20px; cursor:pointer;">▶</button>
         </div>
         <div id="aim-offset" style="color:#fcd34d; font-size:13px; font-weight:900; background:rgba(40,40,40,0.9); border:1px solid #777; border-radius:6px; padding:3px 8px;">0.0°</div>
-        <button id="aim-btn-flag" onclick="aimAtFlag()" title="Aim at the flag (F)" style="height:36px; padding:0 12px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:13px; font-weight:bold; cursor:pointer;">⚑ Flag</button>
+        <button id="aim-btn-flag" onclick="aimAtFlag()" title="Sikta på flaggan (F)" data-i18n-title="pl_aim_flag" style="height:36px; padding:0 12px; background:rgba(40,40,40,0.9); color:#fff; border:1px solid #777; border-radius:8px; font-size:13px; font-weight:bold; cursor:pointer;" data-i18n="pl_flag">⚑ Flagga</button>
     </div>
 
     <!-- shown during a flight: tap (or Space/Enter/Esc) skips it -->
-    <div id="skip-hint" style="display:none; position:fixed; bottom:28px; left:50%; transform:translateX(-50%); z-index:101; pointer-events:none; font-family:'Inter', sans-serif; font-size:12px; font-weight:bold; letter-spacing:1px; color:#fff; background:rgba(40,40,40,0.6); border-radius:14px; padding:6px 14px;">TAP TO SKIP</div>
+    <div id="skip-hint" style="display:none; white-space:nowrap; position:fixed; bottom:28px; left:50%; transform:translateX(-50%); z-index:101; pointer-events:none; font-family:'Inter', sans-serif; font-size:12px; font-weight:bold; letter-spacing:1px; color:#fff; background:rgba(40,40,40,0.6); border-radius:14px; padding:6px 14px;" data-i18n="pl_skip">TRYCK FÖR ATT HOPPA ÖVER</div>
 
     <!-- AIM TARGET BILLBOARD (Växlar mellan skärm och 3D rymd) -->
     <div id="aim-billboard" style="display:none; position:absolute; pointer-events:none; background:rgba(40,40,40,0.9); border:1px solid #777; border-radius:8px; padding:6px 12px; color:#fff; font-family:'Inter', sans-serif; text-align:center; transform:translate(-50%, -100%); z-index:100; box-shadow:0 4px 10px rgba(0,0,0,0.5);">
@@ -357,14 +357,14 @@
     
     <!-- ELEVATION PROFILE (Tour de France style) -->
     <div id="elevation-profile-container" style="display:none; position:absolute; bottom:370px; right:20px; width:220px; height:80px; background:rgba(15,23,42,0.90); border:2px solid rgba(255,255,255,0.2); border-bottom:none; border-radius:8px 8px 0 0; z-index:10; font-family:'Inter',sans-serif; overflow:hidden;">
-        <div style="position:absolute; top:2px; left:8px; color:#94a3b8; font-size:9px; font-weight:bold; text-transform:uppercase; letter-spacing:1px; z-index:2;">Elevation Profile</div>
+        <div style="position:absolute; top:2px; left:8px; color:#94a3b8; font-size:9px; font-weight:bold; text-transform:uppercase; letter-spacing:1px; z-index:2;" data-i18n="pl_profile">Höjdprofil</div>
         <canvas id="elevation-canvas" width="220" height="80" style="width:100%; height:100%;"></canvas>
     </div>
 
     <!-- FLYOVER & GREEN READ PANEL (above minimap in play mode) -->
     <div id="green-read-panel" style="display:none; position:absolute; bottom:375px; right:20px; background:rgba(15,23,42,0.92); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:6px; z-index:11; backdrop-filter:blur(8px); min-width:145px; pointer-events:auto;">
         <div style="display:flex; flex-direction:column; gap:5px;">
-            <button id="game-btn-flyover" onclick="startFlyover()" style="width:100%; background:linear-gradient(135deg, #0d9488, #0891b2); color:#fff; border:none; padding:8px 10px; border-radius:8px; font-weight:800; cursor:pointer; font-size:11px; letter-spacing:0.5px; transition:all 0.2s; text-align:center;">🚁 FLYOVER</button>
+            <button id="game-btn-flyover" onclick="startFlyover()" style="width:100%; background:linear-gradient(135deg, #0d9488, #0891b2); color:#fff; border:none; padding:8px 10px; border-radius:8px; font-weight:800; cursor:pointer; font-size:11px; letter-spacing:0.5px; transition:all 0.2s; text-align:center;" data-i18n="pl_flyover_up">🚁 ÖVERFLYGNING</button>
             <button id="game-btn-slope-toggle" onclick="cycleGreenSlopeMode()" style="width:100%; background:rgba(15,23,42,0.85); color:#94a3b8; border:1px solid #334155; padding:8px 10px; border-radius:8px; font-weight:800; cursor:pointer; font-size:11px; letter-spacing:0.4px; transition:all 0.2s; display:flex; align-items:center; justify-content:center; gap:5px;" title="Växla greenlutning: Av ➔ Gridd & Bollar ➔ Heatmap [L]">
                 <span>⚡</span> <span id="game-slope-btn-label">Lutning: Av</span>
             </button>
@@ -392,7 +392,7 @@
             <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#f87171; box-shadow:0 0 6px rgba(248,113,113,0.8);"></span>
             <span id="slope-legend-severe">&gt; 3.8%</span>
         </div>
-        <div style="display:flex; align-items:center; gap:5px; font-size:10px; font-weight:700; color:#d946ef;" title="Brantare än bollen kan bli liggande på vid den här stimpen">
+        <div style="display:flex; align-items:center; gap:5px; font-size:10px; font-weight:700; color:#d946ef;" title="Brantare än att bollen kan bli liggande med den här greenhastigheten" data-i18n-title="pl_norest">
             <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#d933ff; box-shadow:0 0 6px rgba(217,51,255,0.8);"></span>
             <span id="slope-legend-norest">≥ 7.8%</span>
         </div>
@@ -942,9 +942,9 @@
         };
 
         // The player's distance unit, used everywhere (HUD, minimap, range marks, session panel) and kept on this device
-        try { window.useMeters = localStorage.getItem('golfos_units') === 'm'; } catch (e) { window.useMeters = false; }
+        window.useMeters = window.golfMeters();
         window.syncUnitButtons = function() {
-            let label = window.useMeters ? 'Meter' : 'Yards';
+            let label = window.t(window.useMeters ? 'pl_metres' : 'pl_yards');
             let dd = document.getElementById('btn-unit-toggle');
             if (dd) {
                 let lbl = dd.querySelector('.btn-label');
@@ -957,15 +957,42 @@
         window.setDistanceUnit = function(meters) {
             window.useMeters = !!meters;
             try { localStorage.setItem('golfos_units', window.useMeters ? 'm' : 'yd'); } catch (e) { /* private mode: for this page only */ }
+            showDistanceUnit();
+        };
+        // everything that shows a distance, drawn again in window.useMeters
+        function showDistanceUnit() {
             window.syncUnitButtons();
+            window.syncRoundWords();
             if (typeof window.rebuildRangeMarkers === 'function') window.rebuildRangeMarkers();
             if (window.RangeSession && window.RangeSession.render) window.RangeSession.render();
             if (window.RangePractice && window.RangePractice.render) window.RangePractice.render();
             if (typeof window.updateTopbarHoleDistance === 'function') window.updateTopbarHoleDistance();
             if (window.SwingEngine && window.SwingEngine.updateClubLabels) window.SwingEngine.updateClubLabels();
+        }
+        // The round's words that are put together in code (the rest of the page is data-i18n): the wind's strengths in the player's unit, the shot
+        // tiles, the camera and trail buttons, the club in hand, the player banner
+        window.syncRoundWords = function () {
+            const wind = document.getElementById('ir-wind');
+            if (wind) Array.from(wind.options).forEach(function (o) {
+                const r = (window.RoundSetup ? window.RoundSetup.WIND_MPH[+o.value] : null) || [0, 0], k = window.useMeters ? 0.44704 : 1;
+                o.textContent = window.tv('pl_wind_' + o.value, { r: Math.round(r[0] * k) + '–' + Math.round(r[1] * k) + (window.useMeters ? ' m/s' : ' mph') });
+            });
+            const tiles = {};
+            document.querySelectorAll('#dynamic-hud .dh-val').forEach(function (el) { tiles[el.id] = el.innerText; });
+            if (window.renderDynamicHUD && Object.keys(tiles).length) {
+                window.renderDynamicHUD();
+                Object.keys(tiles).forEach(function (id) { const el = document.getElementById(id); if (el) el.innerText = tiles[id]; });
+            }
+            const cam = document.getElementById('btn-cam-mode');
+            if (cam) cam.innerText = window.t(window._pendingDrop ? 'pl_cam_drop' : window.camFollowMode === 'FREE' ? 'pl_cam_free' : 'pl_cam_auto');
+            const trail = document.getElementById('btn-tracer-fade');
+            if (trail) trail.innerText = window.t('pl_trail_' + String(window.tracerFadeMode || 'FADE').toLowerCase());
+            if (window.SwingEngine && window.SwingEngine.syncWords) window.SwingEngine.syncWords();
+            if (typeof window.updatePlayerBanner === 'function') window.updatePlayerBanner();
+            if (typeof window.syncGreenSlopeUI === 'function') window.syncGreenSlopeUI();
         };
         // the club row's distances: each club's full carry from the physics, in the player's unit (arcade-swing-engine.js)
-        document.addEventListener('DOMContentLoaded', function () { window.syncUnitButtons(); if (window.SwingEngine && window.SwingEngine.updateClubLabels) window.SwingEngine.updateClubLabels(); });
+        document.addEventListener('DOMContentLoaded', function () { window.syncUnitButtons(); window.syncRoundWords(); if (window.SwingEngine && window.SwingEngine.updateClubLabels) window.SwingEngine.updateClubLabels(); });
         document.addEventListener('DOMContentLoaded', function () {
             window.syncTopbarCourseName();
             window.syncViewMenuIndicator();
@@ -977,14 +1004,12 @@
         });
         window.addEventListener('golf_lang_changed', function() {
             window.syncTopbarCourseName();
+            window.useMeters = window.golfMeters();   // a unit that was never chosen follows the language
+            showDistanceUnit();
         });
         // The minimap's words (2026-12): a text from i18n.js with {name} filled in, a number with the language's decimal mark, and a
         // surface's name and colour (the lie's types: FAIRWAY, SEMI-ROUGH, DEEP ROUGH, SAND ...)
-        window.mmText = function (key, vars) {
-            let s = window.t ? window.t(key) : key;
-            if (vars) for (const k in vars) s = s.split('{' + k + '}').join(String(vars[k]));
-            return s;
-        };
+        window.mmText = function (key, vars) { return window.tv ? window.tv(key, vars) : key; };
         window.mmNum = function (v) { const s = (+v).toFixed(1); return window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s; };
         const SURF_KEY = { 'FAIRWAY': 'surf_fairway', 'ROUGH': 'surf_rough', 'SEMI-ROUGH': 'surf_semi', 'DEEP ROUGH': 'surf_deep', 'FESCUE': 'surf_fescue',
             'SAND': 'surf_sand', 'BUNKER': 'surf_sand', 'WASTE': 'surf_waste', 'ROAD': 'surf_road', 'PATH': 'surf_path', 'GREEN': 'surf_green', 'FOREGREEN': 'surf_foregreen', 'TEE': 'surf_tee',
@@ -994,8 +1019,14 @@
             return ({ 'WATER': '#38bdf8', 'SAND': '#fcd34d', 'BUNKER': '#fcd34d', 'WASTE': '#d6b97a', 'ROAD': '#94a3b8', 'PATH': '#d6c7a1', 'DEEP ROUGH': '#166534', 'FESCUE': '#ca8a04', 'ROUGH': '#15803d',
                       'SEMI-ROUGH': '#22c55e', 'OB': '#ef4444', 'GREEN': '#86efac', 'FOREGREEN': '#86efac', 'TEE': '#4ade80' })[type] || '#4ade80';
         };
-        window.formatDistStr = function(meters, dec=1) { return window.useMeters ? (meters).toFixed(dec) + ' m' : (meters * 1.09361).toFixed(dec) + ' yds'; };
-        window.formatDistRaw = function(meters, dec=0) { return window.useMeters ? (meters).toFixed(dec) : (meters * 1.09361).toFixed(dec); };
+        // a distance in the player's unit, with the language's decimal mark: as it stands, and without the unit
+        window.formatDistRaw = function(meters, dec=0) {
+            const s = (window.useMeters ? meters : meters * 1.09361).toFixed(dec);
+            return window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? s.replace('.', ',') : s;
+        };
+        window.formatDistStr = function(meters, dec=1) { return window.formatDistRaw(meters, dec) + (window.useMeters ? ' m' : ' yd'); };
+        // the length of a putt: metres, or feet for a player who measures in yards
+        window.formatPutt = function(meters) { return window.useMeters ? window.formatDistStr(meters, 1) : window.mmNum(meters * 3.28084) + (window.getGolfLanguage && window.getGolfLanguage() === 'sv' ? ' fot' : ' ft'); };
 
         window._chunksEnabled = true;
         window.toggleChunkSystem = function() {
@@ -3642,43 +3673,43 @@
 
         <!-- Bottom Row: Elevation, Slope, Surface & From Tee -->
         <div id="elevation-hud">
-            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;">Elevation</span><span id="elev-height" style="color:#4ade80; font-size:15px; font-weight:900;">0.0m</span></div>
+            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;" data-i18n="pl_h_height">Höjd</span><span id="elev-height" style="color:#4ade80; font-size:15px; font-weight:900;">0.0m</span></div>
             <div style="width:1px; height:22px; background:#475569;"></div>
-            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;">Slope</span><span id="elev-slope" style="color:#fbbf24; font-size:15px; font-weight:900;">0.0°</span></div>
+            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;" data-i18n="pl_h_slope">Lutning</span><span id="elev-slope" style="color:#fbbf24; font-size:15px; font-weight:900;">0.0°</span></div>
             <div style="width:1px; height:22px; background:#475569;"></div>
-            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;">Surface</span><span id="elev-biome" style="color:#38bdf8; font-size:12px; font-weight:800;">DEEP ROUGH</span></div>
+            <div style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;" data-i18n="pl_h_surface">Underlag</span><span id="elev-biome" style="color:#38bdf8; font-size:12px; font-weight:800;">DEEP ROUGH</span></div>
             <div id="elev-dist-divider" style="width:1px; height:22px; background:#475569;"></div>
-            <div id="elev-dist-box" style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;">From Tee</span><span id="elev-tee-dist" style="color:#38bdf8; font-size:15px; font-weight:900;">---m</span></div>
+            <div id="elev-dist-box" style="text-align:center;"><span style="color:#94a3b8; font-size:9px; font-weight:700; text-transform:uppercase; display:block; letter-spacing:0.5px;" data-i18n="pl_h_from_tee">Från tee</span><span id="elev-tee-dist" style="color:#38bdf8; font-size:15px; font-weight:900;">---m</span></div>
         </div>
     </div>
     
     <button id="btn-round-build" onclick="openBuilderForLoadedCourse(true)" style="display:none; position:fixed; right:20px; top:76px; z-index:960; pointer-events:auto; align-items:center; gap:6px; background:rgba(2,132,199,0.92); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 14px; font-size:13px; font-weight:800; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,0.35);">🔨 <span data-i18n="sp_build">Bygg</span></button>
 
     <div class="controls" id="play-controls">
-        <button id="btn-start-round" onclick="startRound()" style="background:#38bdf8; color:#0f172a; padding:12px 30px; font-size:18px; border-radius:8px; font-weight:900; border:none; cursor:pointer;">⛳ START ROUND</button>
+        <button id="btn-start-round" onclick="startRound()" style="background:#38bdf8; color:#0f172a; padding:12px 30px; font-size:18px; border-radius:8px; font-weight:900; border:none; cursor:pointer;" data-i18n="pl_start">⛳ STARTA RUNDAN</button>
         <div id="play-tools" style="display:none; align-items:center; gap:10px;">
             <!-- the physics lab (SwingEngine input mode NUMBERS, behind the ?lab=1 switch): exact typed shots, never a way to play a round -->
             <div id="manual-tools" style="display:flex; align-items:center; gap:10px;">
-                <span class="lab-badge" title="Fysiklabb: exakta slag för att testa bollfysiken, räknas aldrig i topplistan">LABB</span>
-                <label class="mt-field"><span>Fart mph</span><input type="number" id="in-speed" value="130" title="Ball Speed (mph)" style="width:65px;"></label>
-                <label class="mt-field"><span>Utgång °</span><input type="number" id="in-la" value="14" title="Launch Angle (deg)" style="width:60px;"></label>
-                <label class="mt-field"><span>Riktning °</span><input type="number" id="in-hla" value="0" title="Azimuth / HLA (deg)" style="width:60px;"></label>
-                <label class="mt-field"><span>Backspinn rpm</span><input type="number" id="in-backspin" value="2500" title="Backspin (rpm)" style="width:70px;"></label>
-                <label class="mt-field"><span>Sidospinn rpm</span><input type="number" id="in-sidespin" value="0" title="Sidespin (rpm)" style="width:70px;"></label>
-                <button onclick="fireShot()">🔥 SHOOT</button>
+                <span class="lab-badge" title="Fysiklabb: exakta slag för att testa bollfysiken, räknas aldrig i topplistan" data-i18n-title="pl_lab_tip" data-i18n="pl_lab_badge">LABB</span>
+                <label class="mt-field"><span data-i18n="pl_lab_speed">Fart mph</span><input type="number" id="in-speed" value="130" style="width:65px;"></label>
+                <label class="mt-field"><span data-i18n="pl_lab_launch">Utgång °</span><input type="number" id="in-la" value="14" style="width:60px;"></label>
+                <label class="mt-field"><span data-i18n="pl_lab_dir">Riktning °</span><input type="number" id="in-hla" value="0" style="width:60px;"></label>
+                <label class="mt-field"><span data-i18n="pl_lab_back">Backspinn rpm</span><input type="number" id="in-backspin" value="2500" style="width:70px;"></label>
+                <label class="mt-field"><span data-i18n="pl_lab_side">Sidospinn rpm</span><input type="number" id="in-sidespin" value="0" style="width:70px;"></label>
+                <button onclick="fireShot()" data-i18n="pl_shoot">🔥 SLÅ</button>
             </div>
             <input type="hidden" id="in-stimp" value="10.0">
-            <button id="btn-cam-mode" onclick="toggleCamMode()" style="background:#4f46e5; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Camera Mode">🎥 AUTO</button>
-            <button id="btn-flyover" onclick="startFlyover()" style="background:#0d9488; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Hole Flyover">🚁 FLYOVER</button>
-            <button id="btn-tracer-fade" onclick="(function(){let m=window.tracerFadeMode;let next=m==='FADE'?'SOLID':m==='SOLID'?'OFF':'FADE';window.setTracerFadeMode(next)})()" style="background:#0d9488; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Trail Mode: Fade/Solid/Off">╌ FADE</button>
-            <button id="btn-penalty" onclick="takePenaltyDrop()" style="background:#ef4444; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Add Penalty Stroke">🛑 PENALTY</button>
+            <button id="btn-cam-mode" onclick="toggleCamMode()" style="background:#4f46e5; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Kamera: följer spelet eller fri" data-i18n-title="pl_cam" data-i18n="pl_cam_auto">🎥 AUTO</button>
+            <button id="btn-flyover" onclick="startFlyover()" style="background:#0d9488; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" data-i18n="pl_flyover_up">🚁 ÖVERFLYGNING</button>
+            <button id="btn-tracer-fade" onclick="(function(){let m=window.tracerFadeMode;let next=m==='FADE'?'SOLID':m==='SOLID'?'OFF':'FADE';window.setTracerFadeMode(next)})()" style="background:#0d9488; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Bollspåret: tonar bort, ligger kvar eller av" data-i18n-title="pl_trail" data-i18n="pl_trail_fade">╌ TONAR BORT</button>
+            <button id="btn-penalty" onclick="takePenaltyDrop()" style="background:#ef4444; color:#fff; padding:8px 15px; font-weight:bold; border:none; border-radius:6px; cursor:pointer; display:none;" title="Lägg till ett pliktslag" data-i18n-title="pl_penalty_tip" data-i18n="pl_penalty_btn">🛑 PLIKT</button>
             <!-- Actions dropdown (Mulligan/Rehit/Drop) -->
             <div id="actions-menu-container" style="position:relative; display:none;">
-                <button id="btn-actions" onclick="document.getElementById('actions-popup').classList.toggle('open')" style="background:#334155; color:#e2e8f0; padding:8px 14px; font-weight:bold; border:1px solid #475569; border-radius:6px; cursor:pointer; font-size:13px;" title="Shot Actions">⚙️ Actions</button>
-                <div id="actions-popup" style="display:none; position:absolute; bottom:calc(100% + 6px); right:0; background:rgba(15,23,42,0.97); border:1px solid #475569; border-radius:10px; padding:6px; min-width:175px; box-shadow:0 -8px 24px rgba(0,0,0,0.5); z-index:1000;">
-                    <button id="btn-mulligan" onclick="takeMulligan(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Free replay (casual)">↺ MULLIGAN</button>
-                    <button id="btn-rehit" onclick="takeRehit(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Replay with +1 penalty stroke">↩️ REHIT (+1)</button>
-                    <button id="btn-drop" onclick="takePenaltyDrop(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#3b82f6; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; text-align:left;" title="Unplayable ball: replay, back on the line or two club lengths (+1)">🚫 UNPLAYABLE</button>
+                <button id="btn-actions" onclick="document.getElementById('actions-popup').classList.toggle('open')" style="background:#334155; color:#e2e8f0; padding:8px 14px; font-weight:bold; border:1px solid #475569; border-radius:6px; cursor:pointer; font-size:13px;" title="Fler val för slaget" data-i18n-title="pl_actions_tip" aria-label="Fler val för slaget" data-i18n-aria="pl_actions_tip">⚙️<span class="act-word"> <span data-i18n="pl_actions">Alternativ</span></span></button>
+                <div id="actions-popup" style="position:absolute; bottom:calc(100% + 6px); right:0; background:rgba(15,23,42,0.97); border:1px solid #475569; border-radius:10px; padding:6px; min-width:175px; box-shadow:0 -8px 24px rgba(0,0,0,0.5); z-index:1000;">
+                    <button id="btn-mulligan" onclick="takeMulligan(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#ef4444; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Slå om slaget utan plikt" data-i18n-title="pl_mull_tip" data-i18n="pl_mull">↺ OMSLAG</button>
+                    <button id="btn-rehit" onclick="takeRehit(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#f59e0b; color:#0f172a; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; margin-bottom:4px; font-size:12px; text-align:left;" title="Slå om från samma plats med ett pliktslag" data-i18n-title="pl_rehit_tip" data-i18n="pl_rehit">↩️ SLÅ OM (+1)</button>
+                    <button id="btn-drop" onclick="takePenaltyDrop(); document.getElementById('actions-popup').classList.remove('open')" style="display:none; width:100%; background:#3b82f6; color:#fff; border:none; padding:9px 14px; border-radius:6px; font-weight:bold; cursor:pointer; font-size:12px; text-align:left;" title="Ospelbar boll: slå om, droppa bakåt på linjen eller inom två klubblängder (+1)" data-i18n-title="pl_unplay_tip" data-i18n="pl_unplay">🚫 OSPELBAR</button>
                 </div>
             </div>
         </div>
@@ -3691,7 +3722,7 @@
 
     <!-- Info bar: current club + distance to pin -->
     <div id="swing-info">
-        <span class="si-club" id="si-club-name">Driver</span>
+        <span class="si-club" id="si-club-name"></span>
         <span class="si-dist" id="si-dist-label">---</span>
     </div>
 
@@ -3736,8 +3767,8 @@
                 <!-- Phase label -->
                 <text id="swing-phase-label" x="130" y="160"
                     text-anchor="middle" fill="rgba(255,255,255,0.7)"
-                    font-family="Inter,sans-serif" font-size="13" font-weight="700">
-                    TAP TO SET POWER
+                    font-family="Inter,sans-serif" font-size="13" font-weight="700" data-i18n="pl_tap_power">
+                    TRYCK FÖR KRAFT
                 </text>
             </svg>
         </div>
@@ -3746,53 +3777,53 @@
     <!-- Shot shape: intentional draw / straight / fade -->
     <!-- on a phone (window.isPhonePlayLayout) the row is one button with the shape in use: a tap opens the three, a pick folds them -->
     <div id="shape-selector" onclick="if (typeof isPhonePlayLayout === 'function' && isPhonePlayLayout()) { var b = event.target.closest('.shape-btn'); if (b && b.classList.contains('selected') && !this.classList.contains('shapes-open')) { this.classList.add('shapes-open'); event.stopPropagation(); } else if (b) { this.classList.remove('shapes-open'); } }">
-        <button class="shape-btn" data-shape="-1" onclick="SwingEngine.setShotShape(-1)" title="Draw: kurvar åt vänster, kickar vänster på greenen">↶ Draw</button>
-        <button class="shape-btn selected" data-shape="0" onclick="SwingEngine.setShotShape(0)" title="Rak">Rak</button>
-        <button class="shape-btn" data-shape="1" onclick="SwingEngine.setShotShape(1)" title="Fade: kurvar åt höger, kickar höger på greenen">Fade ↷</button>
+        <button class="shape-btn" data-shape="-1" onclick="SwingEngine.setShotShape(-1)" title="Draw: kurvar åt vänster, kickar vänster på greenen" data-i18n-title="pl_draw_tip">↶ Draw</button>
+        <button class="shape-btn selected" data-shape="0" onclick="SwingEngine.setShotShape(0)" data-i18n="pl_straight">Rak</button>
+        <button class="shape-btn" data-shape="1" onclick="SwingEngine.setShotShape(1)" title="Fade: kurvar åt höger, kickar höger på greenen" data-i18n-title="pl_fade_tip">Fade ↷</button>
     </div>
 
     <!-- Club selector swipebar. The buttons sit in .club-row, centred by its auto margins: a row wider than the screen starts at its
          left edge and scrolls (centring the scroll container itself cut the driver off out of reach). On a phone the row is the club in
          hand with a step either side (◀ longer, ▶ shorter, SwingEngine.stepClub); a tap on the club opens the whole row, a pick folds it -->
     <div id="club-selector" onclick="if (document.body.classList.contains('phase-putt') || (typeof isPhonePlayLayout === 'function' && isPhonePlayLayout())) { var b = event.target.closest('.club-btn'); if (b && b.classList.contains('selected') && !this.classList.contains('clubs-open')) { this.classList.add('clubs-open'); event.stopPropagation(); } else if (b) { this.classList.remove('clubs-open'); } }">
-        <button class="club-step" data-step="-1" onclick="SwingEngine.stepClub(-1)" title="Längre klubba" aria-label="Längre klubba">◀</button>
+        <button class="club-step" data-step="-1" onclick="SwingEngine.stepClub(-1)" title="Längre klubba" data-i18n-title="pl_club_longer" aria-label="Längre klubba" data-i18n-aria="pl_club_longer">◀</button>
         <div class="club-row">
         <button class="club-btn selected" data-club="DRIVER"  onclick="SwingEngine.selectClub('DRIVER')">
-            <span class="club-icon">🏌️</span><span>Driver</span><span class="club-dist">220y</span>
+            <span class="club-icon">🏌️</span><span data-i18n="pl_club_DRIVER">Driver</span><span class="club-dist">220y</span>
         </button>
         <button class="club-btn" data-club="W3"    onclick="SwingEngine.selectClub('W3')">
-            <span class="club-icon">🪵</span><span>3 Wood</span><span class="club-dist">200y</span>
+            <span class="club-icon">🪵</span><span data-i18n="pl_club_W3">Trä 3</span><span class="club-dist">200y</span>
         </button>
         <button class="club-btn" data-club="I5"    onclick="SwingEngine.selectClub('I5')">
-            <span class="club-icon">⛳</span><span>5 Iron</span><span class="club-dist">180y</span>
+            <span class="club-icon">⛳</span><span data-i18n="pl_club_I5">Järn 5</span><span class="club-dist">180y</span>
         </button>
         <button class="club-btn" data-club="I7"    onclick="SwingEngine.selectClub('I7')">
-            <span class="club-icon">⛳</span><span>7 Iron</span><span class="club-dist">160y</span>
+            <span class="club-icon">⛳</span><span data-i18n="pl_club_I7">Järn 7</span><span class="club-dist">160y</span>
         </button>
         <button class="club-btn" data-club="I9"    onclick="SwingEngine.selectClub('I9')">
-            <span class="club-icon">⛳</span><span>9 Iron</span><span class="club-dist">140y</span>
+            <span class="club-icon">⛳</span><span data-i18n="pl_club_I9">Järn 9</span><span class="club-dist">140y</span>
         </button>
         <button class="club-btn" data-club="PW"    onclick="SwingEngine.selectClub('PW')">
             <span class="club-icon">🏌️</span><span>PW</span><span class="club-dist">120y</span>
         </button>
         <button class="club-btn" data-club="SW"    onclick="SwingEngine.selectClub('SW')">
-            <span class="club-icon">🏖️</span><span>Sand</span><span class="club-dist">90y</span>
+            <span class="club-icon">🏖️</span><span data-i18n="pl_club_SW">Sand</span><span class="club-dist">90y</span>
         </button>
         <button class="club-btn" data-club="LW"    onclick="SwingEngine.selectClub('LW')">
-            <span class="club-icon">🎯</span><span>Lob</span><span class="club-dist">60y</span>
+            <span class="club-icon">🎯</span><span data-i18n="pl_club_LW">Lob</span><span class="club-dist">60y</span>
         </button>
         <button class="club-btn" data-club="PUTT"  onclick="SwingEngine.selectClub('PUTT')">
-            <span class="club-icon">🥅</span><span>Putter</span><span class="club-dist">---</span>
+            <span class="club-icon">🥅</span><span data-i18n="pl_club_PUTT">Putter</span><span class="club-dist">---</span>
         </button>
         </div>
-        <button class="club-step" data-step="1" onclick="SwingEngine.stepClub(1)" title="Kortare klubba" aria-label="Kortare klubba">▶</button>
+        <button class="club-step" data-step="1" onclick="SwingEngine.stepClub(1)" title="Kortare klubba" data-i18n-title="pl_club_shorter" aria-label="Kortare klubba" data-i18n-aria="pl_club_shorter">▶</button>
     </div>
 
     <!-- Main swing launch button -->
     <button id="swing-launch-btn"
         ontouchstart="handleSwingTap(event)"
-        onclick="if(!('ontouchstart' in window)) SwingEngine.onTap()">
-        🏌️ SWING
+        onclick="if(!('ontouchstart' in window)) SwingEngine.onTap()" data-i18n="pl_swing">
+        🏌️ SVING
     </button>
 
     <!-- Result quality flash -->
@@ -3824,54 +3855,54 @@
     <div id="inround-settings-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; font-family:'Inter', sans-serif;">
         <div style="background:#0f172a; padding:30px; border-radius:20px; border:2px solid #38bdf8; width:500px; text-align:left; box-shadow: 0 10px 40px rgba(56,189,248,0.3); max-height:90vh; overflow-y:auto;">
             <h2 style="color:#fff; margin-top:0; font-weight:900; font-size:24px; border-bottom:1px solid #334155; padding-bottom:15px; display:flex; justify-content:space-between; align-items:center;">
-                <span>⚙️ IN-ROUND <span style="color:#38bdf8;">SETTINGS</span></span>
+                <span data-i18n="pl_ir_title">⚙️ Inställningar under rundan</span>
                 <button onclick="document.getElementById('inround-settings-modal').style.display='none'" style="background:none;border:none;color:#94a3b8;font-size:28px;cursor:pointer;">&times;</button>
             </h2>
             
             <div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; margin-bottom:15px;">
-                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;">🌍 ENVIRONMENT (ändras direkt)</h3>
+                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;" data-i18n="pl_ir_env">🌍 Väder och greener (ändras direkt)</h3>
                 <div style="margin-bottom:12px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;">WIND STRENGTH</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;" data-i18n="pl_ir_wind">Vind</label>
                     <select id="ir-wind" onchange="if(window.matchSettings) window.matchSettings.windStrength=parseInt(this.value);" style="width:100%; padding:8px; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:6px; font-weight:bold;">
-                        <option value="0">Calm (0 mph)</option>
-                        <option value="1">Breezy (5-10 mph)</option>
-                        <option value="2">Gusty (10-18 mph)</option>
-                        <option value="3">Windy (18-25 mph)</option>
-                        <option value="4">Storm (25+ mph)</option>
+                        <option value="0"></option>
+                        <option value="1"></option>
+                        <option value="2"></option>
+                        <option value="3"></option>
+                        <option value="4"></option>
                     </select>
                 </div>
                 <div style="margin-bottom:12px;">
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:flex; justify-content:space-between; margin-bottom:4px;">
-                        <span>GREEN STIMP</span>
+                        <span data-i18n="pl_ir_stimp">Greenhastighet (stimp)</span>
                         <span id="ir-stimp-val" style="color:#4ade80;">10.0</span>
                     </label>
                     <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-bottom:6px;">
-                        <button type="button" onclick="let s=8.5; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;">Mjuk 8.5</button>
-                        <button type="button" onclick="let s=10.0; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#4ade80; border:1px solid rgba(74,222,128,0.4); border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;">Klubb 10</button>
-                        <button type="button" onclick="let s=11.5; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;">Snabb 11.5</button>
-                        <button type="button" onclick="let s=13.0; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;">Tour 13</button>
+                        <button type="button" onclick="let s=8.5; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;" data-i18n="pl_stimp_slow">Långsam 8,5</button>
+                        <button type="button" onclick="let s=10.0; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#4ade80; border:1px solid rgba(74,222,128,0.4); border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;" data-i18n="pl_stimp_normal">Normal 10</button>
+                        <button type="button" onclick="let s=11.5; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;" data-i18n="pl_stimp_fast">Snabb 11,5</button>
+                        <button type="button" onclick="let s=13.0; document.getElementById('ir-stimp').value=s; document.getElementById('ir-stimp-val').innerText=s; if(window.matchSettings){window.matchSettings.greenStimp=s; window.GREEN_STIMP=s;}" style="background:#0f172a; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:4px 0; font-size:9px; font-weight:700; cursor:pointer;" data-i18n="pl_stimp_tour">Tour 13</button>
                     </div>
                     <input type="range" id="ir-stimp" min="6" max="14" step="0.5" value="10" oninput="document.getElementById('ir-stimp-val').innerText=this.value; if(window.matchSettings) { window.matchSettings.greenStimp=parseFloat(this.value); window.GREEN_STIMP=parseFloat(this.value); } if(document.getElementById('in-stimp')) document.getElementById('in-stimp').value=this.value;" style="width:100%; accent-color:#4ade80; cursor:pointer;">
                 </div>
                 <div style="margin-bottom:12px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;">PUTT ASSIST</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;" data-i18n="pl_ir_assist">Putthjälp</label>
                     <select id="ir-putt-assist" onchange="window.setPuttAssist(this.value)" style="width:100%; padding:8px; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:6px; font-weight:bold;">
-                        <option value="FULL">Full (aim line + slope)</option>
-                        <option value="SLOPE">Slope only (no lines)</option>
-                        <option value="OFF">None</option>
+                        <option value="FULL" data-i18n="pl_assist_full">Full (siktlinje och lutning)</option>
+                        <option value="SLOPE" data-i18n="pl_assist_slope">Bara lutning (inga linjer)</option>
+                        <option value="OFF" data-i18n="pl_assist_off">Ingen</option>
                     </select>
                 </div>
                 <div style="margin-bottom:12px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;">GREEN FIRMNESS</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;" data-i18n="pl_ir_firm">Greenhårdhet</label>
                     <select id="ir-firmness" onchange="if(window.matchSettings) window.matchSettings.greenFirmness=this.value;" style="width:100%; padding:8px; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:6px; font-weight:bold;">
-                        <option value="SOFT">Soft (Less Bounce)</option>
-                        <option value="NORMAL" selected>Normal</option>
-                        <option value="FIRM">Firm (More Bounce)</option>
+                        <option value="SOFT" data-i18n="pl_firm_soft">Mjuk (studsar mindre)</option>
+                        <option value="NORMAL" selected data-i18n="pl_firm_normal">Normal</option>
+                        <option value="FIRM" data-i18n="pl_firm_firm">Hård (studsar mer)</option>
                     </select>
                 </div>
                 <div style="margin-bottom:12px;">
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:flex; justify-content:space-between;">
-                        <span>🌡️ TEMPERATURE</span>
+                        <span data-i18n="pl_ir_temp">🌡️ Temperatur</span>
                         <span id="ir-temp-val" style="color:#fff;">15°C</span>
                     </label>
                     <input type="range" id="ir-temperature" min="-5" max="40" step="1" value="15" oninput="document.getElementById('ir-temp-val').innerText = this.value + '°C'; if(window.matchSettings) window.matchSettings.temperatureC = parseInt(this.value);" style="width:100%; accent-color:#ef4444;">
@@ -3879,31 +3910,31 @@
             </div>
 
             <div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; margin-bottom:15px;">
-                <h3 style="color:#fbbf24; margin:0 0 12px 0; font-size:14px;">✨ VISUALS</h3>
+                <h3 style="color:#fbbf24; margin:0 0 12px 0; font-size:14px;" data-i18n="pl_ir_visuals">✨ Utseende</h3>
                 <div style="margin-bottom:10px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;">☀️ TIME OF DAY</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:5px;" data-i18n="pl_ir_time">☀️ Tid på dagen</label>
                     <input type="range" id="ir-time" min="0" max="24" step="0.5" value="12" oninput="if(window.setTimeOfDay) window.setTimeOfDay(parseFloat(this.value));" style="width:100%; accent-color:#fbbf24;">
                 </div>
                 <div>
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:8px;">BALL TRACER</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:block; margin-bottom:8px;" data-i18n="pl_ir_tracer">Bollspår</label>
                     <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:5px;">
-                        <button onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">⚪ Classic</button>
-                        <button onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">💚 Neon</button>
-                        <button onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ff8800; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">🔥 Fire</button>
-                        <button onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#44aaff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;">❄️ Ice</button>
+                        <button onclick="window.chooseTracerStyle('CLASSIC')" style="background:#334155; color:#fff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;" data-i18n="pl_tr_classic">⚪ Klassisk</button>
+                        <button onclick="window.chooseTracerStyle('NEON_GREEN')" style="background:#064e3b; color:#00ff88; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;" data-i18n="pl_tr_neon">💚 Neon</button>
+                        <button onclick="window.chooseTracerStyle('FIRE')" style="background:#451a03; color:#ff8800; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;" data-i18n="pl_tr_fire">🔥 Eld</button>
+                        <button onclick="window.chooseTracerStyle('ICE')" style="background:#0c2d48; color:#44aaff; border:none; padding:6px 4px; border-radius:6px; cursor:pointer; font-size:10px; font-weight:bold;" data-i18n="pl_tr_ice">❄️ Is</button>
                     </div>
                 </div>
             </div>
 
             <div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; margin-bottom:15px;">
-                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;">🔊 SOUND</h3>
+                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;" data-i18n="pl_ir_sound">🔊 Ljud</h3>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;">GAME SOUND</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;" data-i18n="pl_ir_game_sound">Spelljud</label>
                     <input type="checkbox" id="ir-sound-enabled" checked style="width:20px; height:20px; accent-color:#4ade80;" onchange="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setEnabled(this.checked); }">
                 </div>
                 <div>
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:flex; justify-content:space-between;">
-                        <span>VOLUME</span>
+                        <span data-i18n="pl_ir_volume">Volym</span>
                         <span id="ir-sound-vol-label" style="color:#fff;">60%</span>
                     </label>
                     <input type="range" id="ir-sound-volume" min="0" max="1" step="0.05" value="0.6" oninput="if(window.AudioEngine) { window.AudioEngine.init(); window.AudioEngine.setVolume(this.value); }" style="width:100%; accent-color:#4ade80;">
@@ -3911,54 +3942,54 @@
             </div>
 
             <div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; margin-bottom:15px;">
-                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;">🌿 PARTICLES</h3>
+                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;" data-i18n="pl_particles">🌿 Partiklar</h3>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;">PARTICLES</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;" data-i18n="pl_ir_particles">Partiklar</label>
                     <input type="checkbox" id="ir-particles-enabled" checked style="width:20px; height:20px; accent-color:#4ade80;" onchange="if(window.ParticleEngine) window.ParticleEngine.setEnabled(this.checked);">
                 </div>
                 <div>
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:flex; justify-content:space-between;">
-                        <span>INTENSITY</span>
+                        <span data-i18n="pl_ir_amount">Mängd</span>
                         <span id="ir-particle-int-label" style="color:#fff;">60%</span>
                     </label>
                     <input type="range" id="ir-particle-intensity" min="0" max="1" step="0.05" value="0.6" oninput="if(window.ParticleEngine) window.ParticleEngine.setIntensity(this.value);" style="width:100%; accent-color:#4ade80;">
                 </div>
                 <div style="margin-top:10px;">
                     <label style="color:#94a3b8; font-size:12px; font-weight:bold; display:flex; justify-content:space-between;">
-                        <span>SIZE</span>
+                        <span data-i18n="pl_ir_size">Storlek</span>
                         <span id="ir-particle-size-label" style="color:#fff;">1.0×</span>
                     </label>
                     <input type="range" id="ir-particle-size" min="0.2" max="4.0" step="0.1" value="1.0" oninput="if(window.ParticleEngine) window.ParticleEngine.setSize(this.value);" style="width:100%; accent-color:#4ade80;">
                 </div>
                 <div style="margin-top:10px;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;">WEATHER</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;" data-i18n="pl_ir_weather">Väder</label>
                     <select id="ir-weather" onchange="if(window.ParticleEngine) window.ParticleEngine.setWeather(this.value);" style="width:100%; background:#0f172a; color:#38bdf8; border:1px solid #334155; border-radius:6px; padding:6px 8px; font-size:12px; font-weight:bold; cursor:pointer; margin-top:4px;">
-                        <option value="CLEAR">☀️ Clear</option>
-                        <option value="OVERCAST">☁️ Overcast</option>
-                        <option value="DRIZZLE">🌦️ Drizzle</option>
-                        <option value="RAIN">🌧️ Rain</option>
-                        <option value="STORM">⛈️ Storm</option>
-                        <option value="FOG">🌫️ Dense Fog</option>
+                        <option value="CLEAR" data-i18n="pl_wx_clear">☀️ Klart</option>
+                        <option value="OVERCAST" data-i18n="pl_wx_overcast">☁️ Mulet</option>
+                        <option value="DRIZZLE" data-i18n="pl_wx_drizzle">🌦️ Duggregn</option>
+                        <option value="RAIN" data-i18n="pl_wx_rain">🌧️ Regn</option>
+                        <option value="STORM" data-i18n="pl_wx_storm">⛈️ Storm</option>
+                        <option value="FOG" data-i18n="pl_wx_fog">🌫️ Tät dimma</option>
                     </select>
                 </div>
             </div>
             
             <div style="background:#1e293b; padding:15px; border-radius:12px; border:1px solid #334155; margin-bottom:15px;">
-                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;">🍃 WIND SWAY</h3>
+                <h3 style="color:#4ade80; margin:0 0 12px 0; font-size:14px;" data-i18n="pl_sway">🍃 Träd i vinden</h3>
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;">TREE SWAY</label>
+                    <label style="color:#94a3b8; font-size:12px; font-weight:bold;" data-i18n="pl_ir_trees">Träden rör sig</label>
                     <input type="checkbox" id="ir-windsway-enabled" checked style="width:20px; height:20px; accent-color:#4ade80;" onchange="if(window.WindSway) window.WindSway.setEnabled(this.checked);">
                 </div>
-                <div style="color:#64748b; font-size:10px; margin-top:6px;">Driven by physics wind — same wind that affects ball flight.</div>
+                <div style="color:#64748b; font-size:10px; margin-top:6px;" data-i18n="pl_ir_sway_note">Samma vind som påverkar bollen.</div>
             </div>
 
             <div style="background:rgba(239,68,68,0.1); padding:12px; border-radius:10px; border:1px solid rgba(239,68,68,0.3);">
-                <div style="color:#f87171; font-size:12px; font-weight:bold; margin-bottom:4px;">🔒 LÅST UNDER MATCH</div>
-                <div style="color:#94a3b8; font-size:11px;">Gimme Distance, Auto-Putt, Mulligans, Auto Concede och Player Roster kan bara ändras innan matchen startas.</div>
+                <div style="color:#f87171; font-size:12px; font-weight:bold; margin-bottom:4px;" data-i18n="pl_ir_locked">🔒 Låst under rundan</div>
+                <div style="color:#94a3b8; font-size:11px;" data-i18n="pl_ir_locked_note">Skänkta puttar, vem som puttar, omslag, högsta antal slag och spelarna väljer du innan rundan startar.</div>
             </div>
             
             <div style="text-align:center; margin-top:15px;">
-                <button onclick="document.getElementById('inround-settings-modal').style.display='none'" style="background:#38bdf8; color:#0f172a; border:none; padding:12px 40px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(56,189,248,0.4);">✅ DONE</button>
+                <button onclick="document.getElementById('inround-settings-modal').style.display='none'" style="background:#38bdf8; color:#0f172a; border:none; padding:12px 40px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(56,189,248,0.4);" data-i18n="pl_done">✅ Klar</button>
             </div>
         </div>
     </div>
@@ -4061,11 +4092,11 @@
     </div>
     <div id="confirm-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; align-items:center; justify-content:center; pointer-events:auto;">
         <div style="background:#1e293b; padding:30px; border-radius:20px; border:2px solid #ef4444; width:400px; text-align:center; box-shadow: 0 10px 40px rgba(239,68,68,0.3);">
-            <h2 style="color:#fff; margin-top:0; font-weight:900; font-size:24px;">⚠️ CLEAR ALL?</h2>
-            <p style="color:#94a3b8; font-size:16px; margin-bottom:25px;">Are you sure you want to destroy all placed objects? This action cannot be undone!</p>
+            <h2 style="color:#fff; margin-top:0; font-weight:900; font-size:24px;" data-i18n="clr_title">⚠️ RENSA ALLT?</h2>
+            <p style="color:#94a3b8; font-size:16px; margin-bottom:25px;" data-i18n="clr_text">Vill du ta bort alla utplacerade objekt? Det går inte att ångra.</p>
             <div style="display:flex; gap:15px; justify-content:center;">
-                <button onclick="executeClear()" style="background:#ef4444; color:#fff; border:none; padding:12px 25px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; transition:transform 0.1s;">🔥 Nuke it!</button>
-                <button onclick="closeConfirmModal()" style="background:#475569; color:#fff; border:none; padding:12px 25px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; transition:transform 0.1s;">Cancel</button>
+                <button onclick="executeClear()" style="background:#ef4444; color:#fff; border:none; padding:12px 25px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; transition:transform 0.1s;" data-i18n="clr_yes">🔥 Ta bort allt</button>
+                <button onclick="closeConfirmModal()" style="background:#475569; color:#fff; border:none; padding:12px 25px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; transition:transform 0.1s;" data-i18n="cancel">Avbryt</button>
             </div>
         </div>
     </div>
@@ -4182,13 +4213,10 @@
     <!-- PENALTY DECISION MODAL -->
     <div id="penalty-decision-modal" style="display:none; pointer-events:auto; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); backdrop-filter:blur(4px); z-index:9999; align-items:center; justify-content:center; font-family:'Inter',sans-serif;">
         <div style="background:#1e293b; border:2px solid #475569; border-radius:16px; padding:30px; max-width:400px; width:90%; text-align:center;">
-            <div id="penalty-title" style="font-size:22px; font-weight:900; margin-bottom:8px; color:#fff;">💦 WATER HAZARD</div>
-            <div id="penalty-subtitle" style="color:#94a3b8; font-size:13px; margin-bottom:20px;">+1 Penalty Stroke</div>
-            <div id="penalty-buttons" style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
-                <button id="penalty-btn-rehit" onclick="penaltyDecisionRehit()" style="flex:1; min-width:140px; padding:14px; background:#f59e0b; color:#0f172a; border:none; border-radius:10px; font-weight:800; font-size:14px; cursor:pointer;">🔄 REHIT</button>
-                <button id="penalty-btn-drop" onclick="penaltyDecisionDrop()" style="flex:1; min-width:140px; padding:14px; background:#3b82f6; color:#fff; border:none; border-radius:10px; font-weight:800; font-size:14px; cursor:pointer;">📍 LATERAL DROP</button>
-            </div>
-            <div id="penalty-info" style="color:#64748b; font-size:11px; margin-top:14px;">Rehit: from the previous spot | Lateral: within 2 club lengths of where the ball crossed into the water | Back on line: behind that point</div>
+            <div id="penalty-title" style="font-size:22px; font-weight:900; margin-bottom:8px; color:#fff;"></div>
+            <div id="penalty-subtitle" style="color:#94a3b8; font-size:13px; margin-bottom:20px;"></div>
+            <div id="penalty-buttons" style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;"></div>
+            <div id="penalty-info" style="color:#64748b; font-size:11px; margin-top:14px;"></div>
         </div>
     </div>
 
@@ -4196,7 +4224,7 @@
     <div id="scorecard-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.9); z-index:9999; align-items:center; justify-content:center; pointer-events:auto; backdrop-filter:blur(10px);">
         <div style="background:#0f172a; border:2px solid #38bdf8; padding:30px; border-radius:20px; width:700px; box-shadow:0 20px 60px rgba(56,189,248,0.15);">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-                <h2 style="color:#fff; margin:0; font-weight:900; font-size:28px;">⛳ OFFICIAL SCORECARD</h2>
+                <h2 style="color:#fff; margin:0; font-weight:900; font-size:28px;" data-i18n="pl_scorecard">⛳ Scorekort</h2>
                 <button onclick="document.getElementById('scorecard-modal').style.display='none'" style="background:transparent; border:none; color:#94a3b8; font-size:24px; cursor:pointer;">&times;</button>
             </div>
             
@@ -4204,9 +4232,9 @@
                 <table style="width:100%; border-collapse:collapse; color:#fff; text-align:center; font-weight:bold;">
                     <thead style="background:#1e293b; border-bottom:2px solid #38bdf8;">
                         <tr>
-                            <th style="padding:10px;">HOLE</th>
+                            <th style="padding:10px;" data-i18n="pl_hole_up">HÅL</th>
                             <th style="padding:10px;">1</th><th style="padding:10px;">2</th><th style="padding:10px;">3</th><th style="padding:10px;">4</th><th style="padding:10px;">5</th><th style="padding:10px;">6</th><th style="padding:10px;">7</th><th style="padding:10px;">8</th><th style="padding:10px;">9</th>
-                            <th style="padding:10px; color:#fbbf24;">OUT</th>
+                            <th style="padding:10px; color:#fbbf24;" data-i18n="pl_sc_out">UT</th>
                         </tr>
                     </thead>
                     <tbody id="scorecard-tbody">
@@ -4215,13 +4243,13 @@
                 </table>
             </div>
             <div id="scorecard-footer" style="margin-top:20px; text-align:center; display:flex; gap:15px; justify-content:center;">
-                <button onclick="document.getElementById('scorecard-modal').style.display='none'" style="background:#38bdf8; color:#0f172a; border:none; padding:12px 30px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer;">Close Scorecard</button>
+                <button onclick="document.getElementById('scorecard-modal').style.display='none'" style="background:#38bdf8; color:#0f172a; border:none; padding:12px 30px; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer;" data-i18n="pl_sc_close">Stäng scorekortet</button>
             </div>
             <!-- after a round on a published course: the player's stars for it (ratings.js) -->
             <div id="scorecard-rate" style="display:none; margin-top:18px; flex-direction:column; align-items:center; gap:6px; color:#e2e8f0;"></div>
             <div id="scorecard-endround-btns" style="display:none; margin-top:15px; text-align:center; display:flex; gap:15px; justify-content:center;">
-                <button onclick="document.getElementById('scorecard-modal').style.display='none'; playRoundAgain();" style="background:#10b981; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(16,185,129,0.4);">🔄 Play Again</button>
-                <button onclick="window.location.href='arcade_hub.html'" style="background:#6366f1; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(99,102,241,0.4);">🏠 Return to Hub</button>
+                <button onclick="document.getElementById('scorecard-modal').style.display='none'; playRoundAgain();" style="background:#10b981; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(16,185,129,0.4);" data-i18n="pl_sc_again">🔄 Spela igen</button>
+                <button onclick="window.location.href='arcade_hub.html'" style="background:#6366f1; color:#fff; border:none; padding:14px 30px; border-radius:10px; font-weight:900; font-size:16px; cursor:pointer; box-shadow:0 4px 15px rgba(99,102,241,0.4);" data-i18n="pl_sc_hub">🏠 Till Hub</button>
             </div>
         </div>
     </div>
@@ -4312,17 +4340,8 @@
         let html = '';
         
         let labels = {
-            'TOTAL_LENGTH': 'Total',
-            'CARRY': 'Carry',
-            'BALL_SPEED': 'Ball Speed',
-            'CLUB_SPEED': 'Club Speed',
-            'BACKSPIN': 'Backspin',
-            'SIDESPIN': 'Side Spin',
-            'LAUNCH_ANGLE': 'Launch (VLA)',
-            'CLUB_PATH': 'Club Path',
-            'FACE_TO_PATH': 'Face to Path',
-            'OFFLINE': 'Offline',
-            'HLA': 'Start Line (HLA)'
+            'TOTAL_LENGTH': 'pl_d_total', 'CARRY': 'pl_d_carry', 'BALL_SPEED': 'pl_d_ball', 'CLUB_SPEED': 'pl_d_club', 'BACKSPIN': 'pl_d_back', 'SIDESPIN': 'pl_d_side',
+            'LAUNCH_ANGLE': 'pl_d_launch', 'CLUB_PATH': 'pl_d_path', 'FACE_TO_PATH': 'pl_d_face', 'OFFLINE': 'pl_d_off', 'HLA': 'pl_d_hla'
         };
         
         let idMap = {
@@ -4342,15 +4361,15 @@
         prefs.filter(k => labels[k]).forEach(tileKey => {
             let isHighlight = (tileKey === 'TOTAL_LENGTH' || tileKey === 'CARRY');
             html += `<div class="dh-tile">
-                <span class="dh-label">${labels[tileKey]}</span>
+                <span class="dh-label">${window.t(labels[tileKey])}</span>
                 <span class="dh-val ${isHighlight ? 'highlight' : ''}" id="${idMap[tileKey]}">---</span>
             </div>`;
         });
         
         container.innerHTML = html;
         
-        // Synka toggles i menyn
-        document.querySelectorAll('.hb-toggle input').forEach(chk => {
+        // Synka toggles i menyn (bara slagdatans: ljud, partiklar, rutnät ... har egna inställningar)
+        document.querySelectorAll('.hb-toggle input[data-tile]').forEach(chk => {
             chk.checked = prefs.includes(chk.getAttribute('data-tile'));
         });
     };
@@ -4360,10 +4379,10 @@
         window.renderDynamicHUD();
         
         // Lyssna på klick i menyn
-        document.querySelectorAll('.hb-toggle input').forEach(chk => {
+        document.querySelectorAll('.hb-toggle input[data-tile]').forEach(chk => {
             chk.addEventListener('change', () => {
                 let prefs = [];
-                document.querySelectorAll('.hb-toggle input').forEach(c => {
+                document.querySelectorAll('.hb-toggle input[data-tile]').forEach(c => {
                     if (c.checked) prefs.push(c.getAttribute('data-tile'));
                 });
                 ArcadeStorage.setHudPrefs(prefs);
@@ -4450,7 +4469,7 @@
     let currentEditCode = null;
     
 </script>
-<script src="arcade-aim.js?v=2"></script>
+<script src="arcade-aim.js?v=3"></script>
 <script src="arcade-shot-plan.js?v=1"></script>
 <script src="arcade-range-markers.js?v=5"></script>
 <script src="lm-shot-quality.js?v=2"></script>   <!-- what a launch-monitor shot really measured: refused, measured, estimated, missing -->
@@ -4479,8 +4498,8 @@
 <script src="brick-play.js?v=9"></script>   <!-- Klosskrossen on the practice range (?game=bricks) -->
 <script src="arcade-range-template.js?v=2"></script>
 <script src="arcade-flight-cam.js?v=3"></script>
-<script src="arcade-relief.js?v=4"></script>
-<script src="arcade-rules.js?v=5"></script>
+<script src="arcade-relief.js?v=5"></script>
+<script src="arcade-rules.js?v=7"></script>
 <script>
 
     const scene = new THREE.Scene();
@@ -8727,7 +8746,7 @@
             else if(slopeDeg < 5) elS.style.color = '#fbbf24';
             else elS.style.color = '#ef4444';
         }
-        if(elB) elB.textContent = biome;
+        if(elB) elB.textContent = window.surfaceLabel(biome);
         
         let elTeeDist = document.getElementById('elev-tee-dist');
         if(elTeeDist) {
@@ -10854,7 +10873,8 @@
         points += 500;
         
         // Popp-effekt
-        let pop = document.getElementById('score-popup');
+        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+        pop.innerText = '+500';
         pop.style.opacity = '1';
         pop.style.transform = 'translate(-50%, -50%) scale(1)';
     }
@@ -11330,11 +11350,11 @@
 </script>
 <script src="collection-round.js?v=1"></script>
 <script src="arcade-round-config.js?v=4"></script>
-<script src="round-setup.js?v=2"></script>   <!-- the start dialog's form, the same on the phone's own page -->
+<script src="round-setup.js?v=3"></script>   <!-- the start dialog's form, the same on the phone's own page -->
 <script src="arcade-plates.js?v=5"></script>
 <script src="arcade-worlds.js?v=2"></script>   <!-- ready-made worlds: six plates in one landscape, and the land round each (CourseWorlds) -->
 <script src="surround-presets.js?v=2"></script>
-<script src="arcade-load.js?v=71"></script>
+<script src="arcade-load.js?v=72"></script>
 <script>
     
     let isFlying = false;
@@ -11467,10 +11487,10 @@
         return setupView;
     };
     function showSetupSummary() { if (setupView) document.getElementById('setup-summary').textContent = setupView.summary(); }
-    // "Kungsängen Öst, 3 hål, par 12": the whole course when a plate of it is loaded
+    // "Kungsängen Öst, 3 hål, par 12": the whole course when a plate of it is loaded (of one still being built: the holes it has, which its par is of)
     function showSetupCourse() {
         const el = document.getElementById('setup-course-info'), col = window._activeCollection;
-        const name = (col && col.name) || window._loadedCourseName, holes = (col && parseInt(col.type, 10)) || window._loadedCourseHoles, par = (col && col.total_par) || window._loadedCoursePar;
+        const name = (col && col.name) || window._loadedCourseName, holes = (col && Math.min(parseInt(col.type, 10), (col.plates || []).length * (col.plate_holes || 3) || 99)) || window._loadedCourseHoles, par = (col && col.total_par) || window._loadedCoursePar;
         const parts = [];
         if (name) parts.push(name);
         if (holes) parts.push(Number(holes) === 1 ? window.t('rs_hole') : window.mmText('rs_holes', { n: holes }));
@@ -11818,8 +11838,8 @@
         let trck = document.getElementById('ball-tracker');
         if (trck) trck.style.display = 'none';
 
-        let pop = document.getElementById('score-popup');
-        pop.innerText = p.name.toUpperCase() + "'S TURN";
+        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+        pop.innerText = window.tv('pl_turn', { name: p.name.toUpperCase() });
         pop.style.color = "#38bdf8";
         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
         pop.style.opacity = '1';
@@ -11854,8 +11874,8 @@
             p.holedOut = true;
             p.strokes = maxScore - p.penaltyStrokes;
             
-            let pop = document.getElementById('score-popup');
-            pop.innerText = "AUTO CONCEDE (" + maxScore + ")";
+            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+            pop.innerText = window.tv('pl_concede', { n: maxScore });
             pop.style.color = "#ef4444";
             pop.style.opacity = '1';
             setTimeout(() => { pop.style.opacity = '0'; pop.style.color = "#fcd34d"; }, 3000);
@@ -11869,7 +11889,7 @@
             let flash = document.getElementById('pb-flash');
             if(flash) {
                 let diff = total - (hole.par || 4);
-                flash.innerText = logHoleScoreText(total, hole.par || 4);
+                flash.innerText = holeScoreWords(total, hole.par || 4);
                 if(diff < 0) flash.style.color = '#4ade80';
                 else if(diff > 0) flash.style.color = '#f87171';
                 else flash.style.color = '#e2e8f0';
@@ -11952,6 +11972,17 @@
         }
     };
 
+    // What a player stands at from the plates of the course already played (each is a page of its own: on a real course, one hole a plate, the
+    // banner said E all the way round). _collectionScores: read when the plate was loaded (arcade-load.js)
+    function vsParBefore(p, pi) {
+        const seat = p.slot !== undefined ? p.slot : pi; let sum = 0;
+        (window._activeCollection && Array.isArray(window._collectionScores) ? window._collectionScores : []).forEach(a => {
+            if (a.plateIndex === window._activePlateIndex) return;
+            const mine = (a.plateScores || []).find((q, i) => (q.slot !== undefined ? q.slot : i) === seat);
+            ((mine && mine.scores) || []).forEach((v, i) => { if (v > 0) sum += v - ((a.platePars && a.platePars[i]) || 4); });
+        });
+        return sum;
+    }
     window.updatePlayerBanner = function() {
         let hole = courseHoles[playingHoleIndex];
         if(!hole || !window.players) return;
@@ -11959,7 +11990,7 @@
         let p = window.players[window.activePlayerIndex];
         if(!p) return;
 
-        let totalVsPar = p.scoreVsPar.reduce((sum, s) => s !== null ? sum + s : sum, 0);
+        let totalVsPar = p.scoreVsPar.reduce((sum, s) => s !== null ? sum + s : sum, 0) + vsParBefore(p, window.activePlayerIndex);
         
         let totalDisplay = "E";
         if (totalVsPar > 0) totalDisplay = "+" + totalVsPar;
@@ -11969,7 +12000,7 @@
         document.getElementById('pb-score').innerHTML = totalDisplay;
         
         let totalStrokes = p.strokes + p.penaltyStrokes;
-        document.getElementById('pb-shot').innerText = "Shot " + (totalStrokes + 1);
+        document.getElementById('pb-shot').innerText = window.tv('pl_shot_n', { n: totalStrokes + 1 });
         
         if (hole.flag && window.ballMesh && window.ballMesh.visible) {
             let dist = window.ballMesh.position.distanceTo(new THREE.Vector3(hole.flag.x, hole.flag.y, hole.flag.z));
@@ -11977,6 +12008,7 @@
         }
     };
     
+    // what a score on a hole is called: the English name is the sound engine's (AudioEngine.playHoled), the player reads holeScoreWords
     function logHoleScoreText(strokes, par) {
         let diff = strokes - par;
         if(strokes === 1) return "HOLE IN ONE!";
@@ -11987,6 +12019,11 @@
         if(diff === 1) return "BOGEY";
         if(diff === 2) return "DOUBLE BOGEY";
         return diff >= 3 ? "+" + diff : "";
+    }
+    function holeScoreWords(strokes, par) {
+        const name = logHoleScoreText(strokes, par);
+        const key = { 'HOLE IN ONE!': 'ace', 'ALBATROSS': 'albatross', 'EAGLE': 'eagle', 'BIRDIE': 'birdie', 'PAR': 'par', 'BOGEY': 'bogey', 'DOUBLE BOGEY': 'double' }[name];
+        return key ? window.t('pl_s_' + key) : name;
     }
     
     function nextHole() {
@@ -12057,17 +12094,9 @@
                 try { sessionStorage.setItem('collection_roster_' + col.id, JSON.stringify(players.map((p, pi) => ({ name: p.name, tee: p.tee, hcp: p.hcp, slot: p.slot !== undefined ? p.slot : pi })))); } catch (e) {}
 
                 // Show transition popup
-                let pop = document.getElementById('score-popup');
-                const loadingTexts = [
-                    "Promenerar till nästa utslag...",
-                    "Letar efter bollen i ruffen...",
-                    "Kollar vinden...",
-                    "Fyller på kaffetermosen...",
-                    "Knyter skorna...",
-                    "Laddar upp drivern..."
-                ];
-                let rndText = loadingTexts[Math.floor(Math.random() * loadingTexts.length)];
-                pop.innerHTML = `✅ ${(pIdx + 1) * collectionPlateHoles(col)} HÅL SPELADE<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
+                let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+                let rndText = window.t('pl_wait_' + Math.floor(Math.random() * 6));
+                pop.innerHTML = `${window.tv('pl_plate_done', { n: (pIdx + 1) * collectionPlateHoles(col) })}<br><span style="font-size:18px; color:#94a3b8;">${rndText}</span>`;
                 pop.style.opacity = '1';
                 pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
                 
@@ -12107,8 +12136,8 @@
                 }
             }
             
-            let pop = document.getElementById('score-popup');
-            pop.innerText = col ? 'COURSE RECORD SATT! (' + col.name + ')' : 'ROUND COMPLETE!';
+            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+            pop.innerText = window.t('pl_round_done') + (col ? ' ' + col.name : '');
             pop.style.opacity = '1';
             pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
             setTimeout(() => { pop.style.opacity = '0'; }, 3000);
@@ -12207,10 +12236,10 @@
             // Header
             out += `<tr style="color:#94a3b8; font-size:11px;"><td>${rowLabel}</td>`;
             for(let i=startHole; i<endHole; i++) out += `<td>${i+1}</td>`;
-            out += `<td>TOT</td></tr>`;
+            out += `<td>${window.t('pl_sc_tot')}</td></tr>`;
             
             // Pars
-            out += `<tr style="color:#fbbf24; border-bottom:1px solid #334155;"><td>PAR</td>`;
+            out += `<tr style="color:#fbbf24; border-bottom:1px solid #334155;"><td>${window.t('pl_par_up')}</td>`;
             let parTot = 0;
             for(let i=startHole; i<endHole; i++) {
                 let p = globalPars[i];
@@ -12241,7 +12270,7 @@
             }
             // stroke index of these holes
             if (globalSI) {
-                out += `<tr style="color:#64748b; font-size:10px; border-bottom:1px solid #1e293b;"><td>SI</td>`;
+                out += `<tr style="color:#64748b; font-size:10px; border-bottom:1px solid #1e293b;"><td>${window.t('pl_sc_si')}</td>`;
                 for(let i=startHole; i<endHole; i++) out += `<td>${globalSI[i] || '-'}</td>`;
                 out += `<td></td></tr>`;
             }
@@ -12254,7 +12283,7 @@
                 let seat = slotOf(p, pi);
                 let strokes = window.HandicapStrokes.strokesPerHole(p.hcp, globalSI, playedIdx);
                 let netTot = 0, hasNet = false;
-                out += `<tr style="color:#a78bfa; font-size:11px; border-bottom:1px solid #1e293b;"><td style="color:#a78bfa">${esc(p.name || 'P'+(pi+1))} NET</td>`;
+                out += `<tr style="color:#a78bfa; font-size:11px; border-bottom:1px solid #1e293b;"><td style="color:#a78bfa">${window.tv('pl_sc_net', { name: esc(p.name || 'P'+(pi+1)) })}</td>`;
                 for(let i=startHole; i<endHole; i++) {
                     let gross = (globalScores[seat] || [])[i];
                     if (gross !== null && gross !== undefined) {
@@ -12270,11 +12299,11 @@
         }
 
         if (totalHoles === 18) {
-            htmlMode += renderRowGroup(0, 9, "FRONT 9");
+            htmlMode += renderRowGroup(0, 9, window.t('pl_sc_front'));
             htmlMode += `<tr style="height:10px;"></tr>`;
-            htmlMode += renderRowGroup(9, 18, "BACK 9");
+            htmlMode += renderRowGroup(9, 18, window.t('pl_sc_back'));
         } else {
-            htmlMode += renderRowGroup(0, totalHoles, "HOLE");
+            htmlMode += renderRowGroup(0, totalHoles, window.t('pl_hole_up'));
         }
         
         tbody.innerHTML = htmlMode;
@@ -12307,13 +12336,13 @@
         // HEADER ROW: Hole numbers
         let trHeader = `<tr style="color:#94a3b8; font-size:11px;"><td></td>`;
         for(let i=0; i<maxHoles; i++) trHeader += `<td>${i+1}</td>`;
-        trHeader += `<td>TOT</td>`;
+        trHeader += `<td>${window.t('pl_sc_tot')}</td>`;
         trHeader += `</tr>`;
         htmlMode += trHeader;
         
         // PAR ROW
         // BUG-H04 FIX: Only count PAR for playable holes (with tee + flag)
-        let trPar = `<tr style="color:#fbbf24; border-bottom:1px solid #334155;"><td>PAR</td>`;
+        let trPar = `<tr style="color:#fbbf24; border-bottom:1px solid #334155;"><td>${window.t('pl_par_up')}</td>`;
         let parOut = 0, parIn = 0;
         for(let i=0; i<maxHoles; i++) {
             let holeData = courseHoles[i];
@@ -12352,7 +12381,7 @@
         // STROKE INDEX ROW
         let courseStrokeIndex = window._loadedCourseStrokeIndex || null;
         if (courseStrokeIndex) {
-            let trSI = '<tr style="color:#64748b; font-size:10px; border-bottom:1px solid #1e293b;"><td>SI</td>';
+            let trSI = '<tr style="color:#64748b; font-size:10px; border-bottom:1px solid #1e293b;"><td>' + window.t('pl_sc_si') + '</td>';
             for(let i=0; i<maxHoles; i++) trSI += '<td>' + (courseStrokeIndex[i] || '-') + '</td>';
             trSI += '<td></td>';
             trSI += '</tr>';
@@ -12366,7 +12395,7 @@
             
             // Strokes per hole: the playing handicap scaled to the holes played, the remainder on the hardest holes of THIS course (shared with collections)
             let netStrokes = window.HandicapStrokes.strokesPerHole(pl.hcp, courseStrokeIndex, playableIdx);
-            let trNet = '<tr style="color:#a78bfa; font-size:11px; border-bottom:1px solid #1e293b;"><td style="color:#a78bfa">' + (pl.name || 'P'+(pi+1)) + ' NET</td>';
+            let trNet = '<tr style="color:#a78bfa; font-size:11px; border-bottom:1px solid #1e293b;"><td style="color:#a78bfa">' + window.tv('pl_sc_net', { name: pl.name || 'P'+(pi+1) }) + '</td>';
             let netOut = 0, netIn = 0, hasNetOut = false, hasNetIn = false;
             
             for(let i=0; i<maxHoles; i++) {
@@ -12395,7 +12424,7 @@
 
 </script>
 <script src="arcade-handicap.js?v=1"></script>
-<script src="arcade-round-result.js?v=3"></script>
+<script src="arcade-round-result.js?v=5"></script>
 <script>
     
     window.updateTerrainResolution = function(newSegs) {
@@ -12512,7 +12541,7 @@
     };
 
 </script>
-<script src="arcade-leaderboard.js?v=1"></script>
+<script src="arcade-leaderboard.js?v=2"></script>
 <script>
     
     window.camFollowMode = 'AUTO'; 
@@ -12520,11 +12549,11 @@
         let btn = document.getElementById('btn-cam-mode');
         if (window.camFollowMode === 'AUTO') {
             window.camFollowMode = 'FREE';
-            btn.innerText = '🎥 FREE CAM';
+            btn.innerText = window.t('pl_cam_free');
             btn.style.background = '#ec4899'; 
         } else {
             window.camFollowMode = 'AUTO';
-            btn.innerText = '🎥 AUTO';
+            btn.innerText = window.t('pl_cam_auto');
             btn.style.background = '#4f46e5'; 
         }
     };
@@ -12538,9 +12567,7 @@
         let ballPos = window.ballMesh.position;
         let flagPos = new THREE.Vector3(hole.flag.x, hole.flag.y || 0, hole.flag.z);
         
-        // Calculate yardage
         let distMeters = Math.hypot(flagPos.x - ballPos.x, flagPos.z - ballPos.z);
-        let yards = Math.round(distMeters * 1.0936);
         
         // Approach direction (ball → flag)
         let approachDir = new THREE.Vector3(flagPos.x - ballPos.x, 0, flagPos.z - ballPos.z).normalize();
@@ -12652,10 +12679,10 @@
         let info = document.getElementById('flyover-info');
         if (hud) {
             hud.style.display = 'block';
-            document.getElementById('flyover-hole-num').innerText = 'HOLE';
             document.getElementById('flyover-hole-big').innerText = window.holeNumber(playingHoleIndex);
             document.getElementById('flyover-par').innerText = hole.par || 4;
-            document.getElementById('flyover-yards').innerText = yards;
+            document.getElementById('flyover-yards').innerText = window.formatDistRaw(distMeters, 0);
+            document.getElementById('flyover-unit').innerText = window.t(window.useMeters ? 'pl_metres' : 'pl_yards');
             // Fade in info after short delay
             setTimeout(() => { if (info) info.style.opacity = '1'; }, 300);
             // Fade out info during settle phase
@@ -12765,19 +12792,19 @@
             }
         }
         
-        if(document.getElementById('hud-cp')) document.getElementById('hud-cp').innerText = typeof data.clubPathDeg === 'number' ? data.clubPathDeg.toFixed(1) + '°' : '---';
-        if(document.getElementById('hud-ftp')) document.getElementById('hud-ftp').innerText = typeof data.faceToPathDeg === 'number' ? data.faceToPathDeg.toFixed(1) + '°' : '---';
-        if(document.getElementById('hud-aoa')) document.getElementById('hud-aoa').innerText = typeof data.clubAoADeg === 'number' ? data.clubAoADeg.toFixed(1) + '°' : '---';
-        if(document.getElementById('hud-cs')) document.getElementById('hud-cs').innerText = typeof data.clubSpeedMph === 'number' ? data.clubSpeedMph.toFixed(1) + ' mph' : '---';
-        if(document.getElementById('hud-hla')) document.getElementById('hud-hla').innerText = typeof data.azimDeg === 'number' ? data.azimDeg.toFixed(1) + '°' : '---';
-        if(document.getElementById('hud-bs')) document.getElementById('hud-bs').innerText = typeof data.ballSpeedMph === 'number' ? data.ballSpeedMph.toFixed(1) + ' mph' : '---';
-        if(document.getElementById('hud-vla')) document.getElementById('hud-vla').innerText = typeof data.launchAngleDeg === 'number' ? data.launchAngleDeg.toFixed(1) + '°' : '---';
+        if(document.getElementById('hud-cp')) document.getElementById('hud-cp').innerText = typeof data.clubPathDeg === 'number' ? window.mmNum(data.clubPathDeg) + '°' : '---';
+        if(document.getElementById('hud-ftp')) document.getElementById('hud-ftp').innerText = typeof data.faceToPathDeg === 'number' ? window.mmNum(data.faceToPathDeg) + '°' : '---';
+        if(document.getElementById('hud-aoa')) document.getElementById('hud-aoa').innerText = typeof data.clubAoADeg === 'number' ? window.mmNum(data.clubAoADeg) + '°' : '---';
+        if(document.getElementById('hud-cs')) document.getElementById('hud-cs').innerText = typeof data.clubSpeedMph === 'number' ? window.mmNum(data.clubSpeedMph) + ' mph' : '---';
+        if(document.getElementById('hud-hla')) document.getElementById('hud-hla').innerText = typeof data.azimDeg === 'number' ? window.mmNum(data.azimDeg) + '°' : '---';
+        if(document.getElementById('hud-bs')) document.getElementById('hud-bs').innerText = typeof data.ballSpeedMph === 'number' ? window.mmNum(data.ballSpeedMph) + ' mph' : '---';
+        if(document.getElementById('hud-vla')) document.getElementById('hud-vla').innerText = typeof data.launchAngleDeg === 'number' ? window.mmNum(data.launchAngleDeg) + '°' : '---';
         
         let sSpin = (data.totalSpinRpm * Math.sin((data.spinAxisDeg||0) * Math.PI/180)) || 0;
         let bSpin = (data.totalSpinRpm * Math.cos((data.spinAxisDeg||0) * Math.PI/180)) || data.totalSpinRpm;
         if(document.getElementById('hud-ss')) document.getElementById('hud-ss').innerText = sSpin.toFixed(0);
         if(document.getElementById('hud-backspin')) document.getElementById('hud-backspin').innerText = bSpin.toFixed(0);
-        if(document.getElementById('hud-sa')) document.getElementById('hud-sa').innerText = typeof data.spinAxisDeg === 'number' ? data.spinAxisDeg.toFixed(1) + '°' : '---';
+        if(document.getElementById('hud-sa')) document.getElementById('hud-sa').innerText = typeof data.spinAxisDeg === 'number' ? window.mmNum(data.spinAxisDeg) + '°' : '---';
         
         if(document.getElementById('in-speed')) document.getElementById('in-speed').value = (data.ballSpeedMph || 0).toFixed(1);
         if(document.getElementById('in-la')) document.getElementById('in-la').value = (data.launchAngleDeg || 0).toFixed(1);
@@ -13019,7 +13046,7 @@
             launchConfig.ballSpeedMph = cupPace || window.calibratePuttSpeed(launchConfig, data.puttTargetDistM, 22);
             data.ballSpeedMph = launchConfig.ballSpeedMph;
             // the speed panels were filled in before the search: show the speed the ball really gets
-            if (document.getElementById('hud-bs')) document.getElementById('hud-bs').innerText = data.ballSpeedMph.toFixed(1) + ' mph';
+            if (document.getElementById('hud-bs')) document.getElementById('hud-bs').innerText = window.mmNum(data.ballSpeedMph) + ' mph';
             if (document.getElementById('in-speed')) document.getElementById('in-speed').value = data.ballSpeedMph.toFixed(1);
         }
         // BUG-06 FIX: Use actual flag data from courseHoles instead of dead window.pinMesh
@@ -18666,7 +18693,7 @@ window.triggerExplosion = function(x, y, z) {
                     let offText, side = null;
                     if (window.shotAimDir) {
                         side = dX * -window.shotAimDir.z + (-dY) * window.shotAimDir.x;
-                        offText = window.formatDistStr(Math.abs(side)) + (Math.abs(side) < 0.05 ? '' : (side > 0 ? ' R' : ' L'));
+                        offText = window.formatDistStr(Math.abs(side)) + (Math.abs(side) < 0.05 ? '' : ' ' + window.t(side > 0 ? 'pl_side_r' : 'pl_side_l'));
                     } else {
                         offText = window.formatDistStr(Math.abs(dX));
                     }
@@ -18689,7 +18716,7 @@ window.triggerExplosion = function(x, y, z) {
                             let rest = window.ballMesh.position, restSurf = localGetTerrainAt(rest.x, -rest.z);
                             practice = window.RangePractice.score({ x: rest.x, z: rest.z }, !!(restSurf && restSurf.type === 'GREEN'), !!(flightData.metrics && flightData.metrics.holed));
                             if (practice) {
-                                let pPop = document.getElementById('score-popup');
+                                let pPop = document.getElementById('score-popup'); pPop.classList.remove('long');
                                 pPop.innerText = practice.text;
                                 pPop.style.color = practice.holed ? '#fbbf24' : (practice.onGreen ? '#4ade80' : '#f87171');
                                 pPop.style.opacity = '1'; pPop.style.transform = 'translate(-50%, -60%) scale(1.1)';
@@ -18761,8 +18788,9 @@ window.triggerExplosion = function(x, y, z) {
                                 window.ballPos.x = prevLie.x;
                                 window.ballPos.y = prevLie.y;
                                 window.ballPos.z = prevLie.z;
-                                let pop = document.getElementById('score-popup');
-                                pop.innerText = '🔴 OUT OF BOUNDS — Stroke & Distance (+1)';
+                                let pop = document.getElementById('score-popup'); pop.classList.remove('long');
+                                pop.innerText = window.t('pl_ob_done');
+                                pop.classList.add('long');
                                 pop.style.color = '#ef4444';
                                 pop.style.opacity = '1';
                                 pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
@@ -18823,20 +18851,20 @@ window.triggerExplosion = function(x, y, z) {
                                 window.AudioEngine.playHoled(audioScoreText);
                                 setTimeout(() => window.AudioEngine.playApplause(), 400);
                             }
-                            let pop = document.getElementById('score-popup');
+                            let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                             let total = p.strokes + p.penaltyStrokes;
                             let par = hole ? (hole.par || 4) : 4;
-                            let scoreText = logHoleScoreText(total, par);
+                            let scoreText = holeScoreWords(total, par);
                             
                             // Special celebration for chip-in / hole-in-one
                             if (total === 1) {
-                                pop.innerText = '🏆 HOLE IN ONE!';
+                                pop.innerText = '🏆 ' + window.t('pl_s_ace');
                                 pop.style.color = '#fbbf24';
                             } else if (distToPin > 5) {
-                                pop.innerText = '⛳ HOLED FROM ' + window.formatDistStr(distToPin) + '! ' + scoreText;
+                                pop.innerText = window.tv('pl_holed_from', { d: window.formatDistStr(distToPin), s: scoreText });
                                 pop.style.color = '#4ade80';
                             } else {
-                                pop.innerText = '⛳ HOLED! ' + scoreText;
+                                pop.innerText = window.tv('pl_holed', { s: scoreText });
                                 pop.style.color = '#4ade80';
                             }
                             pop.style.opacity = '1';
@@ -18850,7 +18878,7 @@ window.triggerExplosion = function(x, y, z) {
                     // gimme, auto-putt and whose turn: a course's business. On the range the ball is back on the tee already (above) and there is
                     // no flag (the turn change read hole.flag and threw after every range shot, and reset a hand-set aim)
                     if (!rangeHole) setTimeout(() => {
-                        let pop = document.getElementById('score-popup');
+                        let pop = document.getElementById('score-popup'); pop.classList.remove('long');
                         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
 
                         let lieSurface = localGetTerrainAt(window.ballMesh.position.x, -window.ballMesh.position.z);
@@ -18876,7 +18904,7 @@ window.triggerExplosion = function(x, y, z) {
                             p.holedOut = true;
                             // === AUDIO: Gimme sound ===
                             if (window.AudioEngine) window.AudioEngine.playClick();
-                            pop.innerText = `GIMME! (${distFt.toFixed(1)} ft) - 1 Putt`;
+                            pop.innerText = window.tv('pl_gimme', { d: window.formatPutt(distToPin) });
                             pop.style.opacity = '1';
                             window.nextTurnTimeout = setTimeout(() => { pop.style.opacity = '0'; evaluateNextTurn(); }, 1500);
                         } else if (!shouldConcede && (isGreen || (lieSurface && (lieSurface.type === 'FOREGREEN' || lieSurface.type === 'FAIRWAY' || lieSurface.type === 'SEMI-ROUGH') && distToPin < 5.0)) && mode !== 'OFF') {
@@ -18907,7 +18935,7 @@ window.triggerExplosion = function(x, y, z) {
                             p.holedOut = true;
                             // === AUDIO: Auto-putt sound ===
                             if (window.AudioEngine) window.AudioEngine.playClick();
-                            pop.innerText = conceded ? `AUTO CONCEDE (${maxScore})` : `AUTO-PUTT (${distFt.toFixed(1)} ft): ${putts} Putts`;
+                            pop.innerText = conceded ? window.tv('pl_concede', { n: maxScore }) : window.tv(putts === 1 ? 'pl_autoputt_1' : 'pl_autoputt', { d: window.formatPutt(distToPin), n: putts });
                             pop.style.opacity = '1';
                             window.nextTurnTimeout = setTimeout(() => { pop.style.opacity = '0'; evaluateNextTurn(); }, 1500);
                         } else {
@@ -19342,7 +19370,7 @@ window.triggerExplosion = function(x, y, z) {
                     let fit = Math.abs(g.diff) <= 3 ? '<span style="color:#4ade80">' + (sv ? 'rätt längd' : 'right length') + '</span>'
                         : '<span style="color:' + (g.diff < 0 ? '#f87171' : '#fbbf24') + '">≈' + d0(Math.abs(g.diff)) + u + (g.diff < 0 ? (sv ? ' kort' : ' short') : (sv ? ' långt' : ' long')) + '</span>';
                     document.getElementById('aim-bb-fx').innerHTML = (pl ? '<span style="color:' + col(pl.wind) + '">💨 ' + sgn(pl.wind) + '</span> · <span style="color:' + col(pl.terrain) + '">⛰ ' + sgn(pl.terrain) + '</span> · ' : '') +
-                        'plays ' + d0(bagAim.playsLike) + u + ' · ' + fit;
+                        window.tv('pl_aim_plays', { d: d0(bagAim.playsLike) + u }) + ' · ' + fit;
                 } else if (planEl && !rangeAim && window.isPuttingMode) {
                     // --- PUTT READ: break, uphill/downhill and (full putt assist) the aim of the planned line, ball to cup ---
                     let level = window.getPuttAssist ? window.getPuttAssist() : 'FULL';
@@ -19368,14 +19396,16 @@ window.triggerExplosion = function(x, y, z) {
                         let sgn = (m) => (m >= 0 ? '+' : '−') + d0(Math.abs(m));
                         let col = (m) => Math.abs(m) < 0.5 ? '#94a3b8' : (m > 0 ? '#4ade80' : '#f87171');
                         let cl = SwingEngine.CLUB_PROFILES[pl.club];
-                        let power = pl.over ? 'min power, too long' : (!pl.reachable ? (pl.power >= 0.995 ? 'full power' : Math.round(pl.power * 100) + '% power') + ', ' + d0(pl.short) + u + ' short' : Math.round(pl.power * 100) + '% power' + (pl.converged === false ? ', lands ' + d0(Math.abs(pl.off)) + u + (pl.off < 0 ? ' short' : ' long') : ''));
+                        let W = window.tv, pct = W(pl.power >= 0.995 && !pl.reachable ? 'pl_aim_full' : 'pl_aim_power', { p: Math.round(pl.power * 100) });
+                        let power = pl.over ? W('pl_aim_min') : !pl.reachable ? pct + ', ' + W('pl_aim_short', { d: d0(pl.short) + u })
+                            : pct + (pl.converged === false ? ', ' + W(pl.off < 0 ? 'pl_aim_lands_short' : 'pl_aim_lands_long', { d: d0(Math.abs(pl.off)) + u }) : '');
                         planEl.style.display = 'block';
                         planEl.style.opacity = pl.stale ? '0.5' : '1';
-                        document.getElementById('aim-bb-club').innerText = (pl.manual ? '✋ ' : '') + (cl ? cl.name : pl.club) + ' · ' + power;
+                        document.getElementById('aim-bb-club').innerText = (pl.manual ? '✋ ' : '') + (cl ? SwingEngine.clubName(pl.club) : pl.club) + ' · ' + power;
                         document.getElementById('aim-bb-reach').innerText = 'Carry ' + d0(pl.carry) + ' · Total ' + d0(pl.total) + u;
                         let fx = document.getElementById('aim-bb-fx');
-                        let drift = Math.abs(pl.lateral) >= 2 ? ' · ↔ ' + d0(Math.abs(pl.lateral)) + (pl.lateral > 0 ? ' R' : ' L') + ' (aim ' + Math.abs(pl.aimFix).toFixed(1) + '° ' + (pl.aimFix > 0 ? 'R' : 'L') + ')' : '';
-                        fx.innerHTML = '<span style="color:' + col(pl.wind) + '">💨 ' + sgn(pl.wind) + '</span> · <span style="color:' + col(pl.terrain) + '">⛰ ' + sgn(pl.terrain) + '</span> · plays ' + d0(pl.playsLike) + u + drift;
+                        let drift = Math.abs(pl.lateral) >= 2 ? ' · ↔ ' + d0(Math.abs(pl.lateral)) + ' ' + window.t(pl.lateral > 0 ? 'pl_side_r' : 'pl_side_l') + ' ' + window.tv('pl_aim_fix', { a: window.mmNum(Math.abs(pl.aimFix)), s: window.t(pl.aimFix > 0 ? 'pl_side_r' : 'pl_side_l') }) : '';
+                        fx.innerHTML = '<span style="color:' + col(pl.wind) + '">💨 ' + sgn(pl.wind) + '</span> · <span style="color:' + col(pl.terrain) + '">⛰ ' + sgn(pl.terrain) + '</span> · ' + window.tv('pl_aim_plays', { d: d0(pl.playsLike) + u }) + drift;
                     }
                 }
             } else {
@@ -19416,7 +19446,7 @@ window.triggerExplosion = function(x, y, z) {
                     window.currentBallSurface = lType;
                     
                     if (document.getElementById('lie-text')) {
-                        document.getElementById('lie-text').innerText = isTee ? 'TEE' : lType;
+                        document.getElementById('lie-text').innerText = window.surfaceLabel(isTee ? 'TEE' : lType);
                     }
                     
                     let iconCol = '#16a34a'; // Fairway
@@ -19460,7 +19490,7 @@ window.triggerExplosion = function(x, y, z) {
                     
                     let elevDistM = window.aimTarget.y - window.ballMesh.position.y;
                     let sign = elevDistM > 0 ? "+" : (elevDistM < 0 ? "-" : "");
-                    document.getElementById('lie-elevation').innerText = sign + Math.abs(elevDistM).toFixed(1) + "m";
+                    document.getElementById('lie-elevation').innerText = sign + window.formatDistStr(Math.abs(elevDistM), 1);
                 }
             } catch (e) {
                 console.error("[Lie HUD Error]:", e);
@@ -20515,7 +20545,7 @@ window.triggerExplosion = function(x, y, z) {
 <script src="hole-generator.js?v=55"></script>
 <script src="ground-hills.js?v=2"></script>   <!-- hills over the whole plate: the blueprint's "Mark" choice (GroundHills) -->
 <script src="hole-pond.js?v=2"></script>   <!-- a pond beside a hole: the blueprint's 💧 choice (HolePond) -->
-<script src="arcade-osm-import.js?v=17"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
+<script src="arcade-osm-import.js?v=18"></script>   <!-- a real course from OpenStreetMap (data/osm-courses, tools/osm-course): ?osm=<name>&osm_plate=<n> -->
 <script src="perf-tour.js?v=4"></script>
 <script src="collection-build.js?v=16"></script>   <!-- a plate built for a place in a collection: hole numbers, the other plates, publish into the collection -->
 <script src="tee-numbers.js?v=1"></script>   <!-- the hole's number painted on the tee -->

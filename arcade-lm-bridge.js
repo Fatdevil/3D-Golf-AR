@@ -10,7 +10,7 @@
 //  - wanted()     the launch monitor is chosen
 //  Compatibility contract:
 //  - Calls window.triggerRealShot(data) on shot received (a page without it only shows the status)
-//  - Updates DOM: #lm-status-dot (color), #lm-status-text (text). On #lm-status: data-lm="chosen" = shown only when the launch
+//  - Updates DOM: #lm-status-dot (color), #lm-status-text (text, in the page's language where i18n.js is loaded, else Swedish). On #lm-status: data-lm="chosen" = shown only when the launch
 //    monitor is chosen (the hubs), data-lm="toggle" = a button that connects and disconnects (range.html)
 //  - window.lmConnected, and SwingEngine.setBridgeConnected
 //  - Retries after 5s, then slower (60s at most), for as long as the launch monitor is chosen
@@ -27,9 +27,16 @@
     function stored() { try { return window.localStorage.getItem(KEY) === 'LM'; } catch (e) { return false; } }   // private mode or blocked storage
     function byId(id) { return document.getElementById(id); }
 
-    function status(text, color) {
+    // our own words (key in i18n.js, and the Swedish one for a page without it); what the bridge itself says has no key and stays as it came
+    var WORDS = { pl_lm_off: 'LM frånkopplad', pl_lm_wait: 'LM ansluter …', pl_lm_ready: 'LM-brygga redo', pl_lm_down: 'LM-brygga nere' };
+    function say(key, color) { status(window.t ? window.t(key) : WORDS[key], color, key); }
+
+    function status(text, color, key) {
         var dot = byId('lm-status-dot'), txt = byId('lm-status-text'), box = byId('lm-status');
-        if (txt) txt.textContent = text;
+        if (txt) {
+            if (key) txt.setAttribute('data-i18n', key); else txt.removeAttribute('data-i18n');   // a change of language must not put old words back
+            txt.textContent = text;
+        }
         if (dot) dot.style.background = color;
         var kind = box && box.getAttribute ? box.getAttribute('data-lm') : null;
         if (kind === 'chosen') box.style.display = wanted ? 'flex' : 'none';
@@ -42,7 +49,7 @@
     function statusOff() {
         var box = byId('lm-status');
         var toggle = box && box.getAttribute && box.getAttribute('data-lm') === 'toggle';
-        status(toggle ? 'Anslut launch monitor' : 'LM Frånkopplad', toggle ? '#94a3b8' : '#ef4444');
+        if (toggle) status('Anslut launch monitor', '#94a3b8'); else say('pl_lm_off', '#ef4444');
     }
 
     function setConnected(on) {
@@ -63,7 +70,7 @@
         ws = sock;
         sock.onopen = function() {
             retryDelay = FIRST_RETRY;
-            status("LM Brygga Redo", "#eab308");
+            say('pl_lm_ready', "#eab308");
             setConnected(true);
         };
         sock.onmessage = onMessage;
@@ -72,7 +79,7 @@
         };
         sock.onclose = function() {
             ws = null;
-            status("LM Brygga Nere", "#ef4444");
+            say('pl_lm_down', "#ef4444");
             setConnected(false);
             scheduleRetry();
         };
@@ -130,7 +137,7 @@
         wanted = !!on;
         if (!wanted) { disconnect(); return; }
         retryDelay = FIRST_RETRY;
-        if (!ws) { status('LM Ansluter …', '#eab308'); connect(); }
+        if (!ws) { say('pl_lm_wait', '#eab308'); connect(); }
     }
     function choose(on) {
         try { window.localStorage.setItem(KEY, on ? 'LM' : 'SWING'); } catch (e) { /* not kept */ }

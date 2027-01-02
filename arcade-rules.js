@@ -16,9 +16,11 @@
 
     const BALL_REST = 0.0213;   // the ball's centre over the ground when it lies on it (its radius)
 
+    const T = function (key, vars) { return window.tv ? window.tv(key, vars) : key; };   // the texts are in i18n.js (pl_)
     function scorePopup(text, color, ms) {
         let pop = document.getElementById('score-popup');
         if (!pop) return;
+        pop.classList.toggle('long', text.length > 24);   // what to do, not a word to cheer at: small, and above the place the ball is dropped at
         pop.innerText = text; pop.style.color = color; pop.style.opacity = '1';
         pop.style.transform = 'translate(-50%, -60%) scale(1.0)';
         if (ms) setTimeout(() => { pop.style.opacity = '0'; }, ms);
@@ -104,7 +106,7 @@
         ['btn-confirm-drop', 'btn-cancel-drop'].forEach(function (id) { let b = document.getElementById(id); if (b) b.remove(); });
         window.camFollowMode = 'AUTO';
         let btnCam = document.getElementById('btn-cam-mode');
-        if (btnCam) { btnCam.innerText = '🎥 AUTO'; btnCam.style.background = '#4f46e5'; }
+        if (btnCam) { btnCam.innerText = T('pl_cam_auto'); btnCam.style.background = '#4f46e5'; }
     }
     function cancelPendingDrop(keepFor) {
         let d = window._pendingDrop;
@@ -126,7 +128,7 @@
     // opts: { mode: 'lateral' (default) | 'line' | 'e5', mustBeIn, mustBeOutOf, fairwayRef (e5) } as in arcade-relief.js,
     //   penalty: the strokes this drop itself added (given back if the drop is called off), onCancel: what a cancel goes back to
     const DROP_RADIUS = window.ReliefRules.DROP_RADIUS;   // two club lengths, in metres
-    window.startLateralDrop = function(ref, label, doneText, opts) {
+    window.startLateralDrop = function(ref, doneText, opts) {
         opts = opts || {};
         let p = opts.player || activePlayer();
         window._pendingDrop = { player: p, penalty: opts.penalty || 0, onCancel: opts.onCancel || null };
@@ -138,7 +140,7 @@
         window.ballMesh.position.set(ref.x, h, ref.z);
         window.ballLocked = true;   // no shot until the drop is confirmed (evaluateNextTurn > switchTurnTo unlocks)
         window.camFollowMode = 'FREE';
-        if (btnCam) { btnCam.innerText = '🎥 DROP MODE'; btnCam.style.background = '#3b82f6'; }
+        if (btnCam) { btnCam.innerText = T('pl_cam_drop'); btnCam.style.background = '#3b82f6'; }
         let camBack = opts.mode === 'e5' ? 30 : 12;
         camera.position.set(ref.x, h + camBack * 0.7, ref.z + camBack);
         controls.target.set(ref.x, h, ref.z);
@@ -180,11 +182,11 @@
         ['btn-confirm-drop', 'btn-cancel-drop'].forEach(function (id) { let b = document.getElementById(id); if (b) b.remove(); });
         let confirmBtn = document.createElement('button');
         confirmBtn.id = 'btn-confirm-drop';
-        confirmBtn.innerText = '✅ CONFIRM DROP';
+        confirmBtn.innerText = T('pl_drop_confirm');
         confirmBtn.style.cssText = 'background:#10b981; color:#fff; padding:10px 20px; font-weight:900; border:none; border-radius:8px; cursor:pointer; font-size:13px;';
         let cancelBtn = document.createElement('button');
         cancelBtn.id = 'btn-cancel-drop';
-        cancelBtn.innerText = '✖ CANCEL';
+        cancelBtn.innerText = T('pl_cancel');
         cancelBtn.style.cssText = 'background:#475569; color:#fff; padding:10px 16px; font-weight:900; border:none; border-radius:8px; cursor:pointer; font-size:13px;';
         cancelBtn.onclick = function () { cancelPendingDrop(); };
         confirmBtn.onclick = function () {
@@ -194,7 +196,7 @@
                                      mode: opts.mode, mustBeIn: opts.mustBeIn, mustBeOutOf: opts.mustBeOutOf, fairwayRef: opts.fairwayRef,
                                      surfaceAt: surfaceAt });
             if (why) {
-                scorePopup('❌ ' + why, '#ef4444', 2500);
+                scorePopup('❌ ' + T(why.key, why.vars && { d: window.formatDistStr(why.vars.m, 0) }), '#ef4444', 2500);
                 return;
             }
             let dh = groundAt(dropX, dropZ, 0.2) + BALL_REST;
@@ -215,9 +217,9 @@
             window.nextTurnTimeout = setTimeout(() => { document.getElementById('score-popup').style.opacity = '0'; evaluateNextTurn(); }, 1500);
         };
         if (tools) { tools.insertBefore(cancelBtn, tools.firstChild); tools.insertBefore(confirmBtn, tools.firstChild); }
-        let prompt = opts.mode === 'e5' ? '📍 Place the drop between the blue lines, not closer to the hole'
-            : opts.mode === 'line' ? '📍 Place the drop on the blue line behind the ' + (opts.mustBeOutOf ? 'ball, outside the bunker' : opts.mustBeIn ? 'ball, in the bunker' : 'reference point')
-            : (opts.mustBeIn ? '📍 Place the drop inside the blue circle, in the bunker, not closer to the hole' : '📍 Place the drop inside the blue circle, not closer to the hole');
+        let prompt = T(opts.mode === 'e5' ? 'pl_drop_e5'
+            : opts.mode === 'line' ? (opts.mustBeOutOf ? 'pl_drop_line_out' : opts.mustBeIn ? 'pl_drop_line_in' : 'pl_drop_line')
+            : (opts.mustBeIn ? 'pl_drop_in' : 'pl_drop_circle'));
         scorePopup(prompt, '#3b82f6', 0);
     };
 
@@ -252,7 +254,7 @@
             return;
         }
         resumeTurn(idx);
-        scorePopup(text || '↩️ REHIT (+1 Penalty)', '#f59e0b', 2500);
+        scorePopup(text || T('pl_rehit_done'), '#f59e0b', 2500);
     }
 
     // Rehit: for the player who is up (his own last stroke), or for the player who just hit when the hole was finished for that shot
@@ -301,7 +303,7 @@
 
         resumeTurn(lastIdx);
         updateStrokesHud(p);
-        scorePopup('MULLIGAN!', '#ef4444', 2000);
+        scorePopup(T('pl_mull_done'), '#ef4444', 2000);
         let mBtn = document.getElementById('btn-mulligan');
         if (mBtn) mBtn.style.display = 'none';
     };
@@ -322,30 +324,30 @@
         let ref = { x: p.lie.x, z: p.lie.z };
         let inBunker = surfaceAt(ref.x, ref.z) === 'SAND';
         let back = function () { resumeTurn(idx); };   // a cancelled drop: the ball where it lay, the player up again
-        let drop = function (penalty, label, opts) {
+        let drop = function (penalty, opts) {
             return function () {
                 if (window.nextTurnTimeout) clearTimeout(window.nextTurnTimeout);
                 p.penaltyStrokes += penalty;
                 updateStrokesHud(p);
-                window.startLateralDrop(ref, 'PENALTY DROP', '📍 Unplayable (+' + penalty + ') — ' + label, Object.assign({ penalty: penalty, player: p, onCancel: back }, opts));
+                window.startLateralDrop(ref, T('pl_un_done', { n: penalty }), Object.assign({ penalty: penalty, player: p, onCancel: back }, opts));
             };
         };
         let options = [];
-        if (p.prevPos) options.push({ id: 'relief-opt-stroke', label: '🔄 REPLAY (+1)', bg: '#f59e0b', fg: '#0f172a',
-            pick: function () { strokeAndDistance(idx, '🔄 Unplayable — replay from the previous spot (+1)'); } });
+        if (p.prevPos) options.push({ id: 'relief-opt-stroke', label: T('pl_un_replay'), bg: '#f59e0b', fg: '#0f172a',
+            pick: function () { strokeAndDistance(idx, T('pl_un_replay_done')); } });
         if (inBunker) {
-            options.push({ id: 'relief-opt-lateral', label: '📍 2 CLUBS, IN BUNKER (+1)', pick: drop(1, 'in the bunker', { mustBeIn: 'SAND' }) });
-            options.push({ id: 'relief-opt-line', label: '📏 BACK ON LINE, IN BUNKER (+1)', pick: drop(1, 'back on the line', { mode: 'line', mustBeIn: 'SAND' }) });
-            options.push({ id: 'relief-opt-out', label: '⛳ BACK ON LINE, OUT OF BUNKER (+2)', bg: '#7c3aed', pick: drop(2, 'out of the bunker', { mode: 'line', mustBeOutOf: 'SAND' }) });
+            options.push({ id: 'relief-opt-lateral', label: T('pl_un_2_in'), pick: drop(1, { mustBeIn: 'SAND' }) });
+            options.push({ id: 'relief-opt-line', label: T('pl_un_line_in'), pick: drop(1, { mode: 'line', mustBeIn: 'SAND' }) });
+            options.push({ id: 'relief-opt-out', label: T('pl_un_line_out'), bg: '#7c3aed', pick: drop(2, { mode: 'line', mustBeOutOf: 'SAND' }) });
         } else {
-            options.push({ id: 'relief-opt-lateral', label: '📍 2 CLUB LENGTHS (+1)', pick: drop(1, 'play on', {}) });
-            options.push({ id: 'relief-opt-line', label: '📏 BACK ON LINE (+1)', pick: drop(1, 'back on the line', { mode: 'line' }) });
+            options.push({ id: 'relief-opt-lateral', label: T('pl_un_2'), pick: drop(1, {}) });
+            options.push({ id: 'relief-opt-line', label: T('pl_un_line'), pick: drop(1, { mode: 'line' }) });
         }
-        options.push({ id: 'relief-opt-cancel', label: '✖ CANCEL', bg: '#475569', pick: function () {} });
+        options.push({ id: 'relief-opt-cancel', label: T('pl_cancel'), bg: '#475569', pick: function () {} });
         showReliefChoice({
-            title: '🚫 UNPLAYABLE BALL', color: '#fbbf24',
-            subtitle: inBunker ? 'In a bunker: the drops stay in the bunker (+1), or out of it back on the line (+2)' : '+1 penalty stroke',
-            info: 'Replay: from where the last stroke was played | 2 club lengths: not closer to the hole | Back on line: behind the ball, on the line from the hole',
+            title: T('pl_un_title'), color: '#fbbf24',
+            subtitle: T(inBunker ? 'pl_un_sub_bunker' : 'pl_un_sub'),
+            info: T('pl_un_info'),
             options: options
         });
     };
@@ -353,23 +355,22 @@
     // ---------------- water and out of bounds (the shot's landing in arcade.html calls this, the +1 already counted) ----------------
     window.showPenaltyDecision = function(type) {
         let p = penaltyPlayer();
-        let rehit = { id: 'penalty-btn-rehit', label: '🔄 REHIT', bg: '#f59e0b', fg: '#0f172a', pick: function () { window.penaltyDecisionRehit(); } };
+        let rehit = { id: 'penalty-btn-rehit', label: T('pl_w_rehit'), bg: '#f59e0b', fg: '#0f172a', pick: function () { window.penaltyDecisionRehit(); } };
         if (type === 'WATER') {
             showReliefChoice({
-                title: '💦 WATER HAZARD', color: '#38bdf8', subtitle: '+1 Penalty Stroke',
-                info: 'Rehit: from the previous spot | Lateral: within 2 club lengths of where the ball crossed into the water, not closer to the hole | Back on line: behind that point, on the line from the hole',
+                title: T('pl_w_title'), color: '#38bdf8', subtitle: T('pl_w_sub'),
+                info: T('pl_w_info'),
                 options: [rehit,
-                    { id: 'penalty-btn-drop', label: '📍 LATERAL DROP', pick: function () { window.penaltyDecisionDrop(); } },
-                    { id: 'penalty-btn-line', label: '📏 BACK ON LINE', bg: '#0ea5e9', pick: function () { window.penaltyDecisionLine(); } }]
+                    { id: 'penalty-btn-drop', label: T('pl_w_lateral'), pick: function () { window.penaltyDecisionDrop(); } },
+                    { id: 'penalty-btn-line', label: T('pl_w_line'), bg: '#0ea5e9', pick: function () { window.penaltyDecisionLine(); } }]
             });
         } else if (type === 'OB') {
             let e5 = !(window.matchSettings && window.matchSettings.tournamentMode) && !!window._penaltyEntryPoint && !!currentFlag();
             let options = [rehit];
-            if (e5) options.push({ id: 'penalty-btn-e5', label: '⛳ DROP AHEAD (+2)', bg: '#7c3aed', pick: function () { window.penaltyDecisionE5(); } });
+            if (e5) options.push({ id: 'penalty-btn-e5', label: T('pl_ob_ahead'), bg: '#7c3aed', pick: function () { window.penaltyDecisionE5(); } });
             showReliefChoice({
-                title: '🔴 OUT OF BOUNDS', color: '#ef4444', subtitle: 'Stroke & Distance (+1)',
-                info: e5 ? 'Rehit: from the previous spot (+1) | Drop ahead (Local Rule E-5): between where the ball went out and the fairway, not closer to the hole (+2 in all)'
-                         : 'Ball returns to the previous spot with +1 penalty stroke',
+                title: T('pl_ob_title'), color: '#ef4444', subtitle: T('pl_ob_sub'),
+                info: T(e5 ? 'pl_ob_info_e5' : 'pl_ob_info'),
                 options: options
             });
         }
@@ -386,21 +387,21 @@
         window.ballPos.x = prevLie.x;
         window.ballPos.y = prevLie.y;
         window.ballPos.z = prevLie.z;
-        scorePopup('🔄 REHIT from previous (+1)', '#f59e0b', 0);
+        scorePopup(T('pl_rehit_prev'), '#f59e0b', 0);
         window.nextTurnTimeout = setTimeout(() => { document.getElementById('score-popup').style.opacity = '0'; evaluateNextTurn(); }, 2000);
     };
 
-    function penaltyDrop(opts, label, done) {
+    function penaltyDrop(opts, done) {
         hideReliefChoice();
         let entry = window._penaltyEntryPoint;
         if (!entry) { window.penaltyDecisionRehit(); return; }   // nowhere to drop from: stroke and distance
         let type = window._penaltyType || 'WATER';
         let p = penaltyPlayer();
-        window.startLateralDrop({ x: entry.x, z: entry.z }, label, done,
+        window.startLateralDrop({ x: entry.x, z: entry.z }, done,
             Object.assign({ player: p, onCancel: function () { window.showPenaltyDecision(type); } }, opts));
     }
-    window.penaltyDecisionDrop = function() { penaltyDrop({}, 'LATERAL DROP', '📍 Lateral Drop — Play On'); };
-    window.penaltyDecisionLine = function() { penaltyDrop({ mode: 'line' }, 'BACK ON LINE', '📏 Back on the line — Play On'); };
+    window.penaltyDecisionDrop = function() { penaltyDrop({}, T('pl_drop_lateral_done')); };
+    window.penaltyDecisionLine = function() { penaltyDrop({ mode: 'line' }, T('pl_drop_line_done')); };
     // Local Rule E-5: one more penalty stroke (two in all), a drop between where the ball went out and the nearest fairway
     window.penaltyDecisionE5 = function() {
         let entry = window._penaltyEntryPoint, flag = currentFlag();
@@ -409,7 +410,7 @@
         let fw = window.ReliefRules.fairwayReference({ x: entry.x, z: entry.z }, flag, surfaceAt);
         p.penaltyStrokes += 1;
         updateStrokesHud(p);
-        penaltyDrop({ mode: 'e5', fairwayRef: fw, penalty: 1 }, 'E-5 DROP', '⛳ Drop ahead (+2) — Play On');
+        penaltyDrop({ mode: 'e5', fairwayRef: fw, penalty: 1 }, T('pl_drop_e5_done'));
     };
 
     // ---------------- the action buttons (Mulligan, Rehit, Unplayable) ----------------
@@ -428,13 +429,13 @@
             let last = window.players[lastIdx];
             let up = window.players[window.activePlayerIndex];
             // a name on the button when it is not the player who is up
-            let who = function (i) { return multi && i !== window.activePlayerIndex && window.players[i] ? ' — ' + window.players[i].name : ''; };
+            let who = function (i) { return multi && i !== window.activePlayerIndex && window.players[i] ? ': ' + window.players[i].name : ''; };
             if (last && last.prevPos && window.matchSettings && window.matchSettings.mulligans) {
                 showM = true;
-                mBtn.innerText = '↺ MULLIGAN' + who(lastIdx);
+                mBtn.innerText = T('pl_mull') + who(lastIdx);
             }
             let rIdx = dropping ? -1 : rehitIndex();
-            if (rBtn && rIdx >= 0) { showR = true; rBtn.innerText = '↩️ REHIT (+1)' + who(rIdx); }
+            if (rBtn && rIdx >= 0) { showR = true; rBtn.innerText = T('pl_rehit') + who(rIdx); }
             showD = !!dBtn && canDeclareUnplayable(up);
         }
         mBtn.style.display = showM ? 'block' : 'none';

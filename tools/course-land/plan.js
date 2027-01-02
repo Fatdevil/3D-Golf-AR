@@ -44,7 +44,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.coursePlan) {
     }));
     const out = found.map(function (f, i) {
         if (!f.course) { console.log(names[i] + ': no routing without a fault in ' + f.tried + ' tries'); return null; }
-        const c = f.course, ponds = names[i] === 'vatten' ? Route.dig(land, c, 7) : [], d = c.holes.map(function (h, k) { return Route.detail(land, h, c.seed * 100 + k); }), F = Object.assign(Route.facts(land, c), { dug: ponds.length });
+        const c = f.course, ponds = names[i] === 'vatten' ? Route.dig(land, c, 7) : [], d = c.holes.map(function (h, k) { return Route.detail(land, h, c.seed * 100 + k, ponds); }), F = Object.assign(Route.facts(land, c), { dug: ponds.length });
         console.log(names[i] + ': ' + JSON.stringify(F) + ' (tried ' + f.tried + ', rejected ' + f.rejected + ')');
         return { style: names[i], course: c, ponds: ponds, detail: d, facts: F, tried: f.tried, rejected: f.rejected };
     });

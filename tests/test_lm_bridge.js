@@ -16,7 +16,7 @@ function check(name, ok, detail) { console.log((ok ? '  ✅ ' : '  ❌ ') + name
 function page(o) {
   o = o || {};
   const store = Object.assign({}, o.stored), socks = [], timers = [], shots = [];
-  const el = function (attr) { return { style: {}, textContent: '', attr: attr || {}, on: {}, getAttribute(k) { return k in this.attr ? this.attr[k] : null; }, setAttribute(k, v) { this.attr[k] = v; }, addEventListener(k, f) { this.on[k] = f; } }; };
+  const el = function (attr) { return { style: {}, textContent: '', attr: attr || {}, on: {}, getAttribute(k) { return k in this.attr ? this.attr[k] : null; }, setAttribute(k, v) { this.attr[k] = v; }, removeAttribute(k) { delete this.attr[k]; }, addEventListener(k, f) { this.on[k] = f; } }; };
   const els = { 'lm-status': el(o.kind ? { 'data-lm': o.kind } : {}), 'lm-status-dot': el(), 'lm-status-text': el() };
   const win = Object.assign({ triggerRealShot: d => shots.push(d) }, o.win);
   win.localStorage = o.blocked ? null : { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
@@ -62,7 +62,7 @@ console.log('\n2. Chosen before: connects at the start');
   check('no bridge: tries again after 5 s, then slower, 60 s at most', waits[0] === 5000 && waits[1] === 7500 && waits[9] === 60000, waits);
   check('one try at a time', p.waiting().length === 0 && p.socks.length === 11, p.socks.length);
   p.open();
-  check('open: lmConnected and the status', p.win.lmConnected === true && p.els['lm-status-text'].textContent === 'LM Brygga Redo');
+  check('open: lmConnected and the status', p.win.lmConnected === true && p.els['lm-status-text'].textContent === 'LM-brygga redo');
   p.shot();
   check('a shot is played as a launch monitor shot', p.shots.length === 1 && p.shots[0].isLiveData === true && p.shots[0].ballSpeedMph === 100);
   p.drop();
@@ -109,6 +109,10 @@ console.log('\n4. The status');
   check('a shot is played', r.shots.length === 1);
   r.els['lm-status'].on.click();
   check('pressed again: closed and kept', r.last().closed && r.store.golfos_input_mode === 'SWING' && r.els['lm-status-text'].textContent === 'Anslut launch monitor');
+  const e = page({ stored: { golfos_input_mode: 'LM' }, win: { t: k => 'en:' + k } }), txt = e.els['lm-status-text'];
+  check('in the page\'s language, and kept when it changes (data-i18n)', txt.textContent === 'en:pl_lm_wait' && txt.attr['data-i18n'] === 'pl_lm_wait', txt.textContent);
+  e.open(); e.last().onmessage({ data: JSON.stringify({ type: 'status', data: { message: 'Launch Monitor Ansluten', color: '#4ade80' } }) });
+  check('what the bridge itself says stays as it came', txt.textContent === 'Launch Monitor Ansluten' && !('data-i18n' in txt.attr));
   check('the hubs: hidden without the choice', page({ kind: 'chosen' }).els['lm-status'].style.display === 'none');
   check('the hubs: shown with it', page({ kind: 'chosen', stored: { golfos_input_mode: 'LM' } }).els['lm-status'].style.display === 'flex');
 }

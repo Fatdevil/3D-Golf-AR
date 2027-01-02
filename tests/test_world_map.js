@@ -50,6 +50,13 @@ test('a country written after the name', async function () {
     ['Henningsvær, Norge', 'henningsvaer norway', 'Henningsvær, No'].forEach(function (q) { const r = s.search(q, null, 'SE').places[0]; assert(q === 'Henningsvær, No' || (r && r.lat === 68.15), q); });
     assert.equal(s.search('Paris, USA', null, 'SE').places[0].cc, 'US'); assert.equal(s.search('Paris, Frankrike', null, 'SE').places[0].cc, 'FR'); assert.equal(s.search('New York', null, 'SE').places[0].cc, 'US'); assert.equal(s.search('Umeå, Västerbotten', null, 'SE').places[0].name, 'Umeå'); assert(/New Zealand/.test(s.search('New Zealand', null, 'SE').places[0].name)); console.warn = w;
 });
+test('a region written after the name, and coordinates', async function () {
+    const s = P.create({ fetch: async function () { return answer(404); } }), w = console.warn, one = function (q) { const r = s.search(q, null, 'SE').places[0]; return r ? r.name + '/' + r.region + '/' + r.cc : ''; }; console.warn = function () { };
+    one('Augusta, Georgia'); one('Umeå'); await Promise.all(['GE', 'US', 'SE'].map(function (c) { return s.country(c).ready; }));
+    ['Augusta, Georgia', 'Augusta, GA', 'Augusta GA', 'Augusta Georgia', 'Augusta, Georgia, USA'].forEach(function (q) { assert.equal(one(q), 'Augusta/Georgia/US', q); }); assert(/^New York/.test(one('New York'))); assert(/^Umeå/.test(one('Umeå Västerbotten')));
+    [['56.28, -3.74', 56.28, -3.74], ['56.28 -3.74', 56.28, -3.74], ['56.28 N, 3.74 W', 56.28, -3.74], ['56°16\'48"N 3°44\'24"W', 56.28, -3.74], ['33.5S 18.4E', -33.5, 18.4]].forEach(function (t) { const r = s.search(t[0], null, 'SE').places; assert.equal(r.length, 1, t[0]); assert.deepEqual([r[0].lat, r[0].lon, r[0].kind], [t[1], t[2], 'spot']); });
+    ['91, 2', '12', 'Route 66', 'Hole 18 7 x'].forEach(function (q) { assert.equal(P.spot(q), null, q); }); console.warn = w;
+});
 test('five who search in five countries do not throw out each other\'s lists', async function () {
     let asked = 0; const s = P.create({ fetch: async function (u) { asked++; const cc = u.slice(-6, -4); return answer(200, zipOf(cc + '.txt', ['1', 'Lillby', '', '', '1', '1', 'P', 'PPL', cc, '', '', '', '', '', '0', '', '', '', ''].join('\t')), { 'content-length': '900' }); } }), five = ['SE', 'NO', 'JP', 'GR', 'GB'];
     five.forEach(function (c) { s.search('Lillby', null, c); }); await Promise.all(five.map(function (c) { return s.country(c).ready; })); five.forEach(function (c) { const r = s.search('Lillby', null, c); assert(!r.more && r.places.some(function (p) { return p.cc === c; }), c); }); assert.equal(asked, 5);

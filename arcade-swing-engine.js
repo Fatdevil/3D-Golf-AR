@@ -75,6 +75,12 @@ const SwingEngine = (function() {
 
     // State
     let _enabled    = false;
+    // the words are in i18n.js (pl_)
+    const T = function (key) { return window.t ? window.t(key) : key; };
+    function clubName(key) { const k = 'pl_club_' + key, s = T(k); return s !== k ? s : (CLUB_PROFILES[key] || { name: key }).name; }
+    // the language was changed: the club in hand is written again
+    function syncWords() { updateSwingInfoBar(true); }
+
     let _clubKey    = 'DRIVER';
     let _pendingClub = null;    // a suggestion that came in during a swing: applied when the swing is over (the club must not change under the player's hands)
     let _shape = 0;             // avsiktlig kurva: -1 draw, 0 rak, 1 fade
@@ -289,10 +295,10 @@ const SwingEngine = (function() {
         const normArm   = Math.abs(armOffset) / 180;
         const normPower = Math.abs(powerPct - 0.90); // Perfect power ≈ 90%
         const score     = (1 - normArm) * 0.6 + (1 - normPower * 5) * 0.4;
-        if (score > 0.80) return { label: '✨ PERFECT!',  color: '#4ade80' };
-        if (score > 0.55) return { label: '👍 GOOD',      color: '#fbbf24' };
-        if (score > 0.30) return { label: '😬 OK',        color: '#fb923c' };
-        return              { label: '❌ MISS',            color: '#f87171' };
+        if (score > 0.80) return { label: T('pl_q_perfect'),  color: '#4ade80' };
+        if (score > 0.55) return { label: T('pl_q_good'),      color: '#fbbf24' };
+        if (score > 0.30) return { label: T('pl_q_ok'),        color: '#fb923c' };
+        return              { label: T('pl_q_miss'),            color: '#f87171' };
     }
 
     // -----------------------------------------------------------
@@ -340,9 +346,9 @@ const SwingEngine = (function() {
     // -----------------------------------------------------------
     // _setPhaseLabel
     // -----------------------------------------------------------
-    function _setPhaseLabel(txt) {
-        const el = _el('swing-phase-label');
-        if (el) el.textContent = txt;
+    function _setPhaseLabel(key) {
+        const el = _el('swing-phase-label') || _el('swing-label');   // (the phone's own page has the second)
+        if (el) { el.textContent = T(key); el.setAttribute('data-i18n', key); }
     }
 
     // -----------------------------------------------------------
@@ -447,7 +453,7 @@ const SwingEngine = (function() {
             _phase      = 'power';
             _phaseStart = performance.now();
             _el('swing-overlay').classList.add('active');
-            _setPhaseLabel('TAP TO SET POWER');
+            _setPhaseLabel('pl_tap_power');
             _raf = requestAnimationFrame(_rafLoop);
 
         } else if (_phase === 'power') {
@@ -465,7 +471,7 @@ const SwingEngine = (function() {
             _armDeg     = 0;
             const arm   = _el('dir-arm');
             if (arm) arm.classList.add('active');
-            _setPhaseLabel('TAP TO AIM');
+            _setPhaseLabel('pl_tap_aim');
 
             // Update ring to locked state (no more oscillation)
             _updateRing(_powerPct);
@@ -488,7 +494,7 @@ const SwingEngine = (function() {
             // Reset ring for next swing
             _updateRing(0);
             _updateArm(0);
-            _setPhaseLabel('TAP TO SET POWER');
+            _setPhaseLabel('pl_tap_power');
 
             // Build launchData and fire
             const distToHoleM = aimDistanceM();   // (the name is old: it is the distance to the aim point)
@@ -569,7 +575,7 @@ const SwingEngine = (function() {
         const club   = CLUB_PROFILES[_clubKey];
         const nameEl = _el('si-club-name');
         const distEl = _el('si-dist-label');
-        if (nameEl) nameEl.textContent = `${club.icon} ${club.name}`;
+        if (nameEl) nameEl.textContent = club.icon + ' ' + clubName(_clubKey);
 
         if (distEl && window.ballMesh && window.courseHoles && window.playingHoleIndex !== undefined) {
             const h = window.courseHoles[window.playingHoleIndex];
@@ -757,7 +763,7 @@ const SwingEngine = (function() {
     // Public API
     // -----------------------------------------------------------
     return { onTap, selectClub, stepClub, suggestClub, fullCarryM, updateClubLabels, newShot, aimDistanceM, getClub: () => _clubKey, isManualClub: () => _manualClub, enableSwingMode, disableSwingMode,
-             updateSwingInfoBar, autoSelectClub, mapCircleToPhysics, setShotShape, getShotShape: () => _shape, shapeAxisDeg, shapeStartDeg, setInputMode, applyInputMode, setBridgeConnected, acceptsBridgeShots, isLabEnabled, getInputMode: () => _inputMode, CLUB_PROFILES };
+             updateSwingInfoBar, autoSelectClub, mapCircleToPhysics, setShotShape, getShotShape: () => _shape, shapeAxisDeg, shapeStartDeg, setInputMode, applyInputMode, setBridgeConnected, acceptsBridgeShots, isLabEnabled, clubName, syncWords, getInputMode: () => _inputMode, CLUB_PROFILES };
 })();
 
 // Expose for devtools access

@@ -10,7 +10,10 @@
  */
 const fs = require('fs');
 const path = require('path');
-const R = require('../arcade-relief.js');
+const Relief = require('../arcade-relief.js');
+const words = require('./load_i18n.js')({ golf_os_lang: 'en' });
+// checkDrop gives the text's key and its numbers: the checks below read what an English player is shown
+const R = Object.assign({}, Relief, { checkDrop: o => { const no = Relief.checkDrop(o); return no && words.tv(no.key, no.vars && { d: no.vars.m + ' m' }); } });
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 let failed = 0;
 function check(name, ok, detail) {
@@ -25,7 +28,7 @@ console.log('Sidodroppning (vatten, ospelbar)');
 check('en droppning 2 m från bollen, åt sidan, är godkänd', lat({ x: 2, z: 0 }) === null, lat({ x: 2, z: 0 }));
 check('längre bort än två klubblängder (2,5 m) är inte godkänt', /Too far away/.test(lat({ x: 4, z: 0 }) || ''));
 check('närmare hålet än bollen är inte godkänt, inte heller 0,3 m närmare (förut fick man 0,5 m)', /closer to the hole/.test(lat({ x: 0, z: -2 }) || '') && /closer to the hole/.test(lat({ x: 0, z: -0.3 }) || ''));
-check('i vatten eller OB är inte godkänt', /WATER/.test(lat({ x: 1, z: 0 }, { surface: 'WATER' }) || '') && /OB/.test(lat({ x: 1, z: 0 }, { surface: 'OB' }) || ''));
+check('i vatten eller OB är inte godkänt', /in the water/.test(lat({ x: 1, z: 0 }, { surface: 'WATER' }) || '') && /OB/.test(lat({ x: 1, z: 0 }, { surface: 'OB' }) || ''));
 
 console.log('Bakåt på linjen');
 const back = (drop, extra) => R.checkDrop(Object.assign({ ref, flag, drop, surface: 'FAIRWAY', mode: 'line' }, extra || {}));
@@ -51,7 +54,7 @@ check('+2: längre bak än 60 m är inte godkänt', /Too far back/.test(line({ x
 check('+2: på linjen men kvar i bollens bunker är inte godkänt', /outside the bunker/.test(line({ x: 0, z: 3 }, 'SAND', allSand) || '') && /outside the bunker/.test(line({ x: 0, z: 3 }, 'SAND') || ''));
 const bunkerBehind = (x, z) => (z < 3 ? 'SAND' : z < 6 ? 'FAIRWAY' : 'SAND');   // bollens bunker, gräs, en annan bunker längre bak
 check('+2: en annan bunker längre bak på linjen är godkänd (bara bollens egen bunker är förbjuden)', line({ x: 0, z: 8 }, 'SAND', bunkerBehind) === null, line({ x: 0, z: 8 }, 'SAND', bunkerBehind));
-check('+2: i vatten är inte godkänt', /WATER/.test(line({ x: 0, z: 10 }, 'WATER') || ''));
+check('+2: i vatten är inte godkänt', /in the water/.test(line({ x: 0, z: 10 }, 'WATER') || ''));
 check('+2 utan hål (ingen linje) ger ett svar i stället för att krascha', /No line/.test(R.checkDrop({ ref, flag: null, drop: { x: 0, z: 5 }, surface: 'FAIRWAY', mode: 'line' }) || ''));
 
 console.log('Lokalregel E-5 (OB)');
@@ -70,7 +73,7 @@ check('två klubblängder utanför bollens linje: godkänt, fem meter utanför: 
 check('närmare hålet än där bollen gick ut: inte godkänt', /closer to the hole/.test(e5({ x: 20, z: -10 }) || ''));
 check('på andra sidan fairway: inte godkänt', /between the two blue lines/.test(e5({ x: -15, z: 5 }) || ''));
 check('i bunker: inte godkänt (E-5-området ligger i allmänna området)', /bunker/.test(e5({ x: 20, z: 5 }, 'SAND') || '') && e5({ x: 20, z: 5 }, 'WASTE') === null);
-check('på green, i vatten eller OB: inte godkänt', /putting green/.test(e5({ x: 20, z: 5 }, 'GREEN') || '') && /OB/.test(e5({ x: 20, z: 5 }, 'OB') || '') && /WATER/.test(e5({ x: 20, z: 5 }, 'WATER') || ''));
+check('på green, i vatten eller OB: inte godkänt', /putting green/.test(e5({ x: 20, z: 5 }, 'GREEN') || '') && /OB/.test(e5({ x: 20, z: 5 }, 'OB') || '') && /in the water/.test(e5({ x: 20, z: 5 }, 'WATER') || ''));
 
 console.log('OB och vatten avgörs där bollen stannar (physics.js)');
 global.window = global.window || { GREEN_STIMP: 10, matchSettings: {} };
@@ -110,9 +113,9 @@ check('droppen provas mot marken mellan bollen och droppen (samma bunker)', /sur
 check('en bekräftad droppning skriver inte över prevPos (en mulligan efter droppen spelar om slaget varifrån det slogs)', !/prevPos\s*=\s*\{\s*x:\s*dropX/.test(code));
 check('bollen läggs på marken efter en droppning (bollradien, inte 10 cm över)', /BALL_REST = 0\.0213/.test(rules) && !/\+ 0\.1;/.test(code));
 check('ospelbar boll: ett val med Avbryt, plikten räknas först när ett alternativ väljs (inget window.confirm)', !/window\.confirm/.test(code) && /relief-opt-cancel/.test(rules) && /p\.penaltyStrokes \+= penalty/.test(rules));
-check('ospelbar utanför bunker: spela om, två klubblängder, bakåt på linjen (+1)', /relief-opt-stroke/.test(rules) && /2 CLUB LENGTHS \(\+1\)'/.test(rules) && /'📏 BACK ON LINE \(\+1\)', pick: drop\(1, 'back on the line', \{ mode: 'line' \}\)/.test(rules));
+check('ospelbar utanför bunker: spela om, två klubblängder, bakåt på linjen (+1)', /relief-opt-stroke/.test(rules) && /label: T\('pl_un_2'\), pick: drop\(1, \{\}\)/.test(rules) && /2 CLUB LENGTHS \(\+1\)/.test(words.t('pl_un_2')) && /label: T\('pl_un_line'\), pick: drop\(1, \{ mode: 'line' \}\)/.test(rules));
 check('ospelbar i bunker: två klubblängder och bakåt på linjen i bunkern (+1), bakåt på linjen utanför (+2)',
-  /drop\(1, 'in the bunker', \{ mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(1, 'back on the line', \{ mode: 'line', mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(2, 'out of the bunker', \{ mode: 'line', mustBeOutOf: 'SAND' \}\)/.test(rules));
+  /drop\(1, \{ mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(1, \{ mode: 'line', mustBeIn: 'SAND' \}\)/.test(rules) && /drop\(2, \{ mode: 'line', mustBeOutOf: 'SAND' \}\)/.test(rules));
 check('inte ospelbar innan spelaren slagit ut, och inte medan turen avgörs (bollen låst: ett väntande turbyte skulle flytta turen med valet öppet)', /p\.strokes > 0/.test(rules) && /!window\._pendingDrop && !window\.ballLocked;/.test(rules));
 check('en droppning kan avbrytas (knapp), och då går man tillbaka till valet', /btn-cancel-drop/.test(rules) && /onCancel: function \(\) \{ window\.showPenaltyDecision\(type\); \}/.test(rules));
 check('vatten: spela om, sidodroppning och bakåt på linjen', /penalty-btn-rehit/.test(rules) && /penalty-btn-drop/.test(rules) && /penalty-btn-line/.test(rules));

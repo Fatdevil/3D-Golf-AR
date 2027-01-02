@@ -11,7 +11,7 @@ const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const core = require('../osm-course/osm-course-core.js'), cover = require('../osm-course/landcover.js'), dem = require('../osm-course/dem.js'), horizon = require('../osm-course/horizon.js'), bare = require('../osm-course/bare-earth.js');
 const P = require('./plan.js'), Nature = require('./nature.js'), Land = require('./land-core.js'), Route = require('./route-core.js'), G = core.geom;
 const DIR = path.join(__dirname, '..', '..', 'data', 'lands');
-const EDGE = 291, SHORE = 120;   // m from the plate's middle: how far out its water goes (dug to the very edge, the ground outside stood a metre over its bed); points in a shore
+const EDGE = 291, SHORE = 120, PIPE = 6;   // m from the plate's middle: how far out its water goes (dug to the very edge, the ground outside stood a metre over its bed); points in a shore; how far from a green, a tee or a bunker a stream stays open (its middle)
 const gz = function (f) { return zlib.gunzipSync(fs.readFileSync(path.join(DIR, f))).toString('utf8'); };
 
 // how far from the line of play the woods are cleared, d m from the back tee: a narrow opening at the tee, then the fairway with its rough
@@ -77,11 +77,12 @@ function lie(land, x, y, k, e) {
     return { wet: Math.max(part(1 - (land.dWater[k] - 10) / 40), part(-up)), high: part(up), edge: e < 10 ? 1 : part(1 - (e - 10) / 12) };
 }
 // a stream as pools a step down from each other (the builder's water lies level): rings 4.5 m wide, a new one where the ground has fallen 0.4 m
-function pools(land, line, lakes) {
+// dry: rings (greens, tees, bunkers) the stream goes under in a pipe: it stops short of them and comes up again beyond
+function pools(land, line, lakes, dry) {
     const out = [], pts = Route.points([].concat.apply([], line.map(function (p) { return [p.x, p.y]; })), 3); let run = [];
     const end = function () { if (run.length > 2) { const l = [], r = []; run.forEach(function (o) { const nx = -Math.sin(o.a) * 2.25, ny = Math.cos(o.a) * 2.25; l.push({ x: o.x + nx, y: o.y + ny }); r.unshift({ x: o.x - nx, y: o.y - ny }); }); out.push(l.concat(r)); } run = []; };
     pts.forEach(function (o) {
-        const k = land.index(o.x, o.y); if (k < 0 || land.pond[k] || (lakes || []).some(function (r) { return G.inPoly(o, r); })) { end(); return; }
+        const k = land.index(o.x, o.y); if (k < 0 || land.pond[k] || (lakes || []).some(function (r) { return G.inPoly(o, r); }) || (dry || []).some(function (r) { return G.polyDist(o, r) < PIPE; })) { end(); return; }
         const z = land.heightAt(o.x, o.y); if (run.length && (Math.abs(z - run[0].z) > 0.4 || run.length > 22)) { const last = run[run.length - 1]; end(); run.push(last); last.z = z; }
         run.push(Object.assign({ z: z }, o));
     });
@@ -115,11 +116,12 @@ function build(plan, o) {
         w.nodes.forEach(function (id) { const n = map.nodes.get(id); if (!n) return; if (G.inPoly(at(n), ring)) runs.push([]); else runs[runs.length - 1].push(id); });
         return runs.length === 1 ? [w] : runs.filter(function (q) { return q.length > 1; }).map(function (q) { part++; return Object.assign({}, w, { id: part, nodes: q }); });
     }));
-    // a pond too small for the plan to see (land-core.js) that a fairway or green lies over is filled in
-    const shapes = plan.holes.map(function (h, i) { return Route.detail(land, h, 100 + i); }), filled = [];   // 100 + i: drawn as on the trial page
+    const box = function (t) { const c = Math.cos(t.a), s = Math.sin(t.a); return [[-4.5, -3.2], [4.5, -3.2], [4.5, 3.2], [-4.5, 3.2]].map(function (q) { return { x: t.x + q[0] * c - q[1] * s, y: t.y + q[0] * s + q[1] * c }; }); };
+    // a pond too small for the plan to see (land-core.js) that a fairway, a green or a tee lies over is filled in
+    const shapes = plan.holes.map(function (h, i) { return Route.detail(land, h, 100 + i, plan.ponds); }), filled = [];   // 100 + i: drawn as on the trial page
     map.ways = map.ways.filter(function (w) {
         if (w.tags.natural !== 'water') return true; const q = nodesOf(w); if (q.length < 4 || q.some(function (p) { const k = land.index(p.x, p.y); return k < 0 || land.pond[k]; })) return true;
-        const hit = shapes.some(function (d) { return [d.fairway, d.green].some(function (f) { return f.length > 5 && q.some(function (p) { return G.inPoly(p, f); }); }); }); if (hit) filled.push(w.id); return !hit;
+        const hit = shapes.some(function (d) { return [d.fairway, d.green].concat(d.tees.map(box)).some(function (f) { return f.length > 3 && q.some(function (p) { return G.inPoly(p, f); }); }); }); if (hit) filled.push(w.id); return !hit;
     });
     const els = []; map.nodes.forEach(function (n) { els.push({ type: 'node', id: n.id, lat: n.lat, lon: n.lon, tags: n.tags }); });
     const golf = []; let id = 9e11;
@@ -130,11 +132,12 @@ function build(plan, o) {
         put(golf, l, { golf: 'hole', ref: String(i + 1), par: String(h.par) }, false);
         if (d.fairway.length > 5) put(golf, d.fairway, { golf: 'fairway' }, true);
         put(golf, d.green, { golf: 'green' }, true); d.bunkers.forEach(function (b) { put(golf, b, { golf: 'bunker' }, true); });
-        d.tees.forEach(function (t) { const c = Math.cos(t.a), s = Math.sin(t.a), q = function (u, v) { return { x: t.x + u * c - v * s, y: t.y + u * s + v * c }; }; put(golf, [q(-4.5, -3.2), q(4.5, -3.2), q(4.5, 3.2), q(-4.5, 3.2)], { golf: 'tee' }, true); });
+        d.tees.forEach(function (t) { put(golf, box(t), { golf: 'tee' }, true); });
     });
     (plan.ponds || []).forEach(function (p) { put(golf, p.ring, { natural: 'water', water: 'pond' }, true); });
+    const dry = [].concat.apply([], shapes.map(function (d) { return [d.green].concat(d.tees.map(box), d.bunkers); }));
     const lakes = map.ways.filter(function (w) { return w.tags.natural === 'water'; }).map(nodesOf);   // a stream ends where it runs into one
-    map.ways.filter(function (w) { return w.tags.waterway === 'stream' && nodesOf(w).some(function (p) { return G.inPoly(p, ring); }); }).forEach(function (w) { pools(land, nodesOf(w), lakes).forEach(function (r) { put(golf, r, { natural: 'water', water: 'stream' }, true); }); });
+    map.ways.filter(function (w) { return w.tags.waterway === 'stream' && nodesOf(w).some(function (p) { return G.inPoly(p, ring); }); }).forEach(function (w) { pools(land, nodesOf(w), lakes, dry).forEach(function (r) { put(golf, r, { natural: 'water', water: 'stream' }, true); }); });
     // the clubhouse, its long side along the way in from the first tee
     const a = Math.atan2(plan.holes[0].pts[1] - plan.club.y, plan.holes[0].pts[0] - plan.club.x) + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), house = [[-13, -6], [13, -6], [13, 6], [-13, 6]].map(function (q) { return { x: plan.club.x + q[0] * ca - q[1] * sa, y: plan.club.y + q[0] * sa + q[1] * ca }; });
     put(golf, house, { building: 'house', 'building:levels': '1', 'roof:shape': 'gabled', 'roof:height': '3.5', 'building:colour': N.house.wall, 'roof:colour': N.house.roof }, true);
@@ -155,6 +158,7 @@ function build(plan, o) {
     const felled = new Set();
     out.plates.forEach(function (p) {
         if (p.error) return; const f = p.surround.frame, hole = p.holes[0], back = function (t, i) { const q = land.proj.inv(t.x, t.y), m = G.rot(ex.proj.fwd(q.lat, q.lon), f.angle); return { x: m.x + f.ox, z: -(m.y + f.oy), type: t.type, s: t.s, r: t.r + f.angle, i: i }; };
+        const aim = back(shapes[hole.num - 1].aim); hole.aim = { x: +aim.x.toFixed(2), z: +aim.z.toFixed(2) };   // (the converter takes the line's bend)
         // the water nearly out to the plate's edge (the converter stops 20 m short, for its lanes), towards the same lake outside
         p.water = ex.features.water.map(function (w) { return G.clipRect(w.ring.map(function (v) { const m = G.rot(v, f.angle); return { x: m.x + f.ox, y: m.y + f.oy }; }), { x0: -EDGE, x1: EDGE, y0: -EDGE, y1: EDGE }); })
             .filter(function (c) { return c.length >= 3 && Math.abs(G.area(c)) >= 40; }).map(function (c) { return G.simplifyRing(c, SHORE, 0.6).map(function (v) { return { x: +v.x.toFixed(2), z: +(-v.y).toFixed(2) }; }); });

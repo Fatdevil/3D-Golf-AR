@@ -145,7 +145,7 @@
         const z = L.ready.size, h = L.ready.heights, row = function (a, b) { return '<div><dt>' + T(a) + '</dt><dd>' + b + '</dd></div>'; }, ha = function (a, v) { return v >= 0.5 ? row(a, say('wm_ha', { n: num(v) })) : ''; };
         // measured on the ground and close: good; closely or not, from above: the tree tops are in it; far apart: only the large shapes
         const q = h.metres > 60 ? 'none' : h.ground && h.metres <= 20 ? 'yes' : 'rough', text = h.metres > 60 ? 'wm_h_far' : h.ground ? 'wm_h_ground' : 'wm_h_above';
-        return '<p class="say" role="status">' + T('wm_land_ready') + '</p><dl class="facts">' + ha('wm_f_golf', z.usable) + ha('wm_k_water', z.water) + ha('wm_f_steep', z.steep) + ha('wm_f_built', z.built) +
+        return '<p class="say' + (z.usable < Core.NONE ? ' bad' : '') + '" role="status">' + (z.usable < Core.NONE ? say('wm_land_poor', { n: num(z.usable), m: Core.WANT }) : T('wm_land_ready')) + '</p><dl class="facts">' + ha('wm_f_golf', z.usable) + ha('wm_k_water', z.water) + ha('wm_f_steep', z.steep) + ha('wm_f_built', z.built) +
             row('wm_f_quality', '<span class="dot ' + q + '">' + T(q === 'yes' ? 'wm_q_good' : q === 'rough' ? 'wm_q_rough' : 'wm_q_coarse') + '</span><small>' + say(text, { m: num(h.metres), name: esc(h.name) }) + '</small>') + '</dl>';
     }
 
@@ -215,7 +215,7 @@
         relook: function () { look(); draw(); },
         save: function () {
             const list = read(AREAS, []), i = list.findIndex(function (a) { return a.id === S.id; }), c = Core.middle(S.ring), p = S.place, near = p && Math.hypot(p.lat - c[0], Core.wrap(p.lon - c[1]) * Math.cos(c[0] * Math.PI / 180)) < 0.2;
-            let name = i >= 0 ? list[i].name : near ? p.name : T('wm_name_default');
+            let name = i >= 0 ? list[i].name : near && p.kind !== 'spot' ? p.name : T('wm_name_default');
             if (i < 0) { const base = name; for (let n = 2; list.some(function (a) { return a.name === name; }); n++) name = base + ' ' + n; }
             const a = { id: i >= 0 ? S.id : 'a' + Date.now().toString(36), name: name, ring: S.ring };
             if (i >= 0) list[i] = a; else list.unshift(a);
@@ -280,11 +280,11 @@
     map.on('error', function (e) { if (e.sourceId === 'map' && !seen && !S.note) { S.note = T('wm_map_no'); draw(); } });
     window.addEventListener('online', function () { const s = map.getSource('map'); if (s) s.setTiles(s.tiles); });
     // on the way there the map is not looked at: straight to the place, unless it is near
-    const ZOOM = { country: 4.5, region: 6.5, island: 9, mountain: 12, lake: 11, coast: 11, golf: 14.5, town: 13 };
+    const ZOOM = { country: 4.5, region: 6.5, island: 9, mountain: 12, lake: 11, coast: 11, golf: 14.5, spot: 14.5, town: 13 };
     function go(p) { S.held = false; const o = { center: [p.lon, p.lat], zoom: ZOOM[p.kind] || 13 }; if (calm()) map.jumpTo(o); else map.flyTo(Object.assign(o, { maxDuration: 2500 })); }
 
     // ---- the search ----
-    const q = $('q'), hits = $('hits'); let found = [], pick = -1, turn = 0, later = 0;
+    const q = $('q'), hits = $('hits'); let found = [], pick = -1, turn = 0, later = 0, hurry = false;   // hurry: Enter was pressed before there was an answer, the first one that comes is gone to
     const country = ((navigator.language || '').match(/-([A-Z]{2})\b/) || [])[1] || (lang === 'sv' ? 'SE' : ''), names = (function () { try { return new Intl.DisplayNames([lang], { type: 'region' }); } catch (e) { return null; } })();
     const where = function (p) { const k = T('wm_kind_' + p.kind); let c = p.cc; try { c = names && p.cc ? names.of(p.cc) : p.cc; } catch (e) { /* a code nobody knows */ } return [k && k.indexOf('wm_') ? k : '', p.region !== p.name ? p.region.replace(/ (County|Prefecture|Province)$/, '') : '', p.kind === 'country' ? '' : c].filter(Boolean).join(', '); };
     const shut = function () { hits.hidden = true; pick = -1; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
@@ -298,13 +298,14 @@
         const c = map.getCenter(), at = map.getZoom() > 4 ? '&near=' + c.lat.toFixed(2) + ',' + Core.wrap(c.lng).toFixed(2) : '';
         return fetch('/api/world/places?q=' + encodeURIComponent(text) + at + (country ? '&cc=' + country : '')).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (a) {
             if (n !== turn) return;
+            if (hurry && a.places.length) { hurry = false; found = a.places; return choose(found[0]); } if (!a.more) hurry = false;
             const held = found[pick]; found = a.places; pick = held ? found.findIndex(function (p) { return p.lat === held.lat && p.lon === held.lon; }) : -1;
             show(a.more && (again || 0) < 20 ? T('wm_more') : found.length ? '' : T('wm_none'));
             if (a.more && (again || 0) < 20) later = setTimeout(ask, 1200, (again || 0) + 1);   // the country's small places are on their way
         }, function () { if (n === turn) { found = []; show(T('wm_search_failed')); } });
     }
     function choose(p) { turn++; clearTimeout(later); S.place = p; q.value = p.also || p.name; shut(); q.blur(); go(p); }
-    q.addEventListener('input', function () { clearTimeout(later); turn++; later = setTimeout(ask, 180); });
+    q.addEventListener('input', function () { clearTimeout(later); turn++; hurry = false; later = setTimeout(ask, 180); });
     q.addEventListener('focus', function () { if (found.length) show(''); });
     q.addEventListener('keydown', function (e) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (found.length && !hits.hidden) { pick = (pick + (e.key === 'ArrowDown' ? 1 : found.length + (pick < 0 ? 1 : 0) - 1)) % found.length; show(''); } }
@@ -312,7 +313,7 @@
     });
     hits.addEventListener('mousedown', function (e) { e.preventDefault(); });   // (the field keeps its focus until something is chosen)
     hits.addEventListener('click', function (e) { const l = e.target.closest('[data-i]'); if (l) choose(found[+l.dataset.i]); });
-    $('search').addEventListener('submit', function (e) { e.preventDefault(); if (found.length && !hits.hidden) return choose(found[Math.max(0, pick)]); const p = ask(); if (p) p.then(function () { if (found.length) choose(found[0]); }); });
+    $('search').addEventListener('submit', function (e) { e.preventDefault(); if (found.length && !hits.hidden) return choose(found[Math.max(0, pick)]); hurry = true; ask(); });
     document.addEventListener('pointerdown', function (e) { if (!$('search').contains(e.target)) shut(); });
 
     document.title = 'Golf OS — ' + T('wm_title');

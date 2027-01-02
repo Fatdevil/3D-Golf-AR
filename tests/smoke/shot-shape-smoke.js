@@ -7,6 +7,7 @@
 // positive / negative spin axis. Set SHOTS=<dir> to also save screenshots.
 const http = require('http');
 const fs = require('fs');
+const SAY = require('../load_i18n.js')({ golf_os_lang: 'sv' });   // the words a player with nothing chosen sees: Swedish and metres
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -272,7 +273,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     // the lie under the ball and what it takes from the shot: TEE with nothing off on the first shot, and the physics' own figures after
     await page.waitForTimeout(400);
     const lieTee = await page.evaluate(function () { const c = document.getElementById('lie-chip'); return { shown: c.classList.contains('active'), name: document.getElementById('lie-name').textContent, fx: document.getElementById('lie-fx').textContent, vis: getComputedStyle(c).display !== 'none' }; });
-    check('mobile: the lie box shows TEE with nothing off on the first shot of the hole', lieTee.shown && lieTee.vis && lieTee.name === 'TEE' && /100%/.test(lieTee.fx), JSON.stringify(lieTee));
+    check('mobile: the lie box shows TEE with nothing off on the first shot of the hole', lieTee.shown && lieTee.vis && lieTee.name === SAY.t('surf_tee') && /100%/.test(lieTee.fx), JSON.stringify(lieTee));
     const lieSand = await page.evaluate(async function () {
       const p = window.GolfEngine.getActivePlayer(); p.strokes = 1;
       const was = window._terrainTypeAt; window._terrainTypeAt = function () { return 'SAND'; };
@@ -281,7 +282,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       window._terrainTypeAt = was; p.strokes = 0;
       return out;
     });
-    check('mobile: after the first shot, in sand, the box shows SAND and the physics\' own figures (' + lieSand.want.power + ' power, ' + lieSand.want.spin + ' spin)', lieSand.name === 'SAND' && lieSand.fx === 'Kraft ' + lieSand.want.power + ' · Spinn ' + lieSand.want.spin, JSON.stringify(lieSand));
+    check('mobile: after the first shot, in sand, the box shows SAND and the physics\' own figures (' + lieSand.want.power + ' power, ' + lieSand.want.spin + ' spin)', lieSand.name === SAY.t('surf_sand') && lieSand.fx === 'Kraft ' + lieSand.want.power + ' · Spinn ' + lieSand.want.spin, JSON.stringify(lieSand));
     const teeFlag = await page.evaluate(function () {
       const seen = []; const orig = window.GolfPhysics.simulateFlight;
       window.GolfPhysics.simulateFlight = function (input, env) { seen.push(input.isTeeShot); return orig.call(this, input, env); };
@@ -655,28 +656,29 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       });
     };
     let st = await snap();
-    check('hole 1 of 2 is up: par 4, nothing played', st.holeText === 'Hole 1/2' && /^Par 4/.test(st.par) && st.strokes === 0 && st.hole === 0, JSON.stringify(st));
+    const par0 = st.par;
+    check('hole 1 of 2 is up: par 4, nothing played', st.holeText === SAY.tv('pl_hole_n', { n: '1/2' }) && /^Par 4/.test(st.par) && st.strokes === 0 && st.hole === 0, JSON.stringify(st));
 
     await hit({ x: 10, z: 40, terrain: 'FAIRWAY' });
     st = await snap();
     check('a normal shot: one stroke counted once, the ball lies where it stopped, no popup', st.strokes === 1 && st.penalty === 0 && !st.holedOut && Math.abs(st.ball[0] - 10) < 0.5 && Math.abs(st.ball[1] - 40) < 0.5 && st.popup === null && st.score === '1', JSON.stringify(st));
     check('after the stop the camera sits behind the ball, aimed at the hole', Math.abs(st.viewDeg - st.holeDeg) < 0.5, JSON.stringify({ view: st.viewDeg, hole: st.holeDeg }));
-    check('the distance to the pin in the header follows the ball', /\| 1(8\d|9\d)yd$/.test(st.par) || /yd$/.test(st.par) && st.par !== 'Par 4 | 420m', st.par);
+    check('the distance to the pin in the header follows the ball', /^Par 4 \| \d+ m$/.test(st.par) && st.par !== par0, st.par);
 
     await hit({ x: 100, z: -100, holed: true, terrain: 'GREEN' });
     st = await snap();
-    check('holed: the hole is done with 2 strokes on the card, a popup (eagle on a par 4) with Next hole', st.holedOut && st.scores[0] === 2 && st.popup === 'EAGLE' && st.btn === 'Next hole', JSON.stringify(st));
+    check('holed: the hole is done with 2 strokes on the card, a popup (eagle on a par 4) with Next hole', st.holedOut && st.scores[0] === 2 && st.popup === SAY.t('pl_s_eagle') && st.btn === SAY.t('pl_m_next_hole'), JSON.stringify(st));
     await page.click('#popup-btn');
     await page.waitForTimeout(500);
     st = await snap();
-    check('Next hole: hole 2 of 2 is up, par 3, the ball on its tee, strokes back to 0', st.hole === 1 && st.holeText === 'Hole 2/2' && /^Par 3/.test(st.par) && st.strokes === 0 && st.penalty === 0 && !st.holedOut && Math.abs(st.ball[0] - 50) < 0.5 && Math.abs(st.ball[1] - 100) < 0.5 && st.score === '0' && st.popup === null, JSON.stringify(st));
+    check('Next hole: hole 2 of 2 is up, par 3, the ball on its tee, strokes back to 0', st.hole === 1 && st.holeText === SAY.tv('pl_hole_n', { n: '2/2' }) && /^Par 3/.test(st.par) && st.strokes === 0 && st.penalty === 0 && !st.holedOut && Math.abs(st.ball[0] - 50) < 0.5 && Math.abs(st.ball[1] - 100) < 0.5 && st.score === '0' && st.popup === null, JSON.stringify(st));
     check('the new hole is aimed at as well', Math.abs(st.viewDeg - st.holeDeg) < 0.5, JSON.stringify({ view: st.viewDeg, hole: st.holeDeg }));
 
     // water: the ball goes in beyond z = 80, drops where it crossed the line
     await page.evaluate(function () { window._terrainTypeAt = function (x, y) { return -y < 80 ? 'WATER' : 'FAIRWAY'; }; });
     await hit({ x: 50, z: 70, terrain: 'WATER' });
     st = await snap();
-    check('water: a penalty stroke, the ball dropped where it went in (z about 80), a popup', st.penalty === 1 && st.strokes === 1 && !st.holedOut && st.popup === 'WATER!' && Math.abs(st.ball[1] - 80) < 4 && st.score === '2', JSON.stringify(st));
+    check('water: a penalty stroke, the ball dropped where it went in (z about 80), a popup', st.penalty === 1 && st.strokes === 1 && !st.holedOut && st.popup === SAY.t('pl_m_water') && Math.abs(st.ball[1] - 80) < 4 && st.score === '2', JSON.stringify(st));
     await page.click('#popup-btn');
     await page.waitForTimeout(500);
     const dropped = (await snap()).ball;
@@ -684,7 +686,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     // out of bounds: back to where the shot was played from
     await hit({ x: 70, z: 75, terrain: 'OB' });
     st = await snap();
-    check('out of bounds: a penalty stroke, the ball back where the shot was played from', st.penalty === 2 && st.popup === 'OUT OF BOUNDS' && Math.abs(st.ball[0] - dropped[0]) < 0.5 && Math.abs(st.ball[1] - dropped[1]) < 0.5, JSON.stringify({ ball: st.ball, from: dropped, penalty: st.penalty }));
+    check('out of bounds: a penalty stroke, the ball back where the shot was played from', st.penalty === 2 && st.popup === SAY.t('pl_m_ob') && Math.abs(st.ball[0] - dropped[0]) < 0.5 && Math.abs(st.ball[1] - dropped[1]) < 0.5, JSON.stringify({ ball: st.ball, from: dropped, penalty: st.penalty }));
     await page.click('#popup-btn');
     await page.waitForTimeout(500);
 
@@ -692,7 +694,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.evaluate(function () { window._terrainTypeAt = function () { return 'GREEN'; }; });
     await hit({ x: 50, z: 61.5, terrain: 'FAIRWAY' });   // the physics keeps the surface it landed on; the ball rolled onto the green
     st = await snap();
-    check('gimme from the resting surface (landed on fairway, rolled onto the green): the putt is added, the hole done (3 strokes + 1 putt + 2 penalty = 6), the last hole offers Finish round', st.holedOut && st.scores[1] === 6 && st.btn === 'Finish round', JSON.stringify(st));
+    check('gimme from the resting surface (landed on fairway, rolled onto the green): the putt is added, the hole done (3 strokes + 1 putt + 2 penalty = 6), the last hole offers Finish round', st.holedOut && st.scores[1] === 6 && st.btn === SAY.t('pl_m_finish'), JSON.stringify(st));
     RESULT_DELAY = 1500;   // the leaderboard answers slowly: Back to menu must wait for the answer
     await page.click('#popup-btn');
     await page.waitForTimeout(600);
@@ -701,16 +703,16 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       const popup = document.getElementById('popup-result');
       return { title: popup.style.display === 'flex' ? document.getElementById('popup-title').innerText : null, rows: document.querySelectorAll('#popup-desc .sc-table tr').length, text: document.getElementById('popup-desc').innerText.replace(/\s+/g, ' '), btn: document.getElementById('popup-btn').innerText };
     });
-    check('the round is complete: a scorecard with both holes and the total 8 (2 + 6), Back to menu', end.title === 'ROUND COMPLETE' && end.rows === 4 && /Total 8/.test(end.text) && end.btn === 'Back to menu', JSON.stringify(end));
+    check('the round is complete: a scorecard with both holes and the total 8 (2 + 6), Back to menu', end.title === SAY.t('pl_m_done') && end.rows === 4 && end.text.indexOf(SAY.tv('pl_m_total', { n: 8, v: '+1' })) >= 0 && end.btn === SAY.t('pl_m_menu'), JSON.stringify(end));
     // the finished round is filed on the course's leaderboard: scores per hole, the mode the player used, and the answer is shown
-    await page.waitForFunction(function () { return /Saved/.test(document.getElementById('sc-status').textContent); }, null, { timeout: 15000 }).catch(function () {});
+    await page.waitForFunction(function () { return /Sparat/.test(document.getElementById('sc-status').textContent); }, null, { timeout: 15000 }).catch(function () {});
     const lb = await page.evaluate(function () { return document.getElementById('sc-status').textContent; });
     const afterSaving = await page.evaluate(function () { return document.getElementById('popup-btn').disabled; });
     RESULT_DELAY = 0;
-    check('Back to menu waits while the result is being saved, then works', whileSaving.disabled === true && /Saving/.test(whileSaving.status) && afterSaving === false, JSON.stringify({ whileSaving: whileSaving, afterSaving: afterSaving }));
+    check('Back to menu waits while the result is being saved, then works', whileSaving.disabled === true && whileSaving.status === SAY.t('pl_m_saving') && afterSaving === false, JSON.stringify({ whileSaving: whileSaving, afterSaving: afterSaving }));
     const sent = POSTED[POSTED.length - 1];
     check('the round is submitted once to the course leaderboard (scores 2 and 6, total 8, +1, swing meter) and the position and handicap are shown',
-      POSTED.length === 1 && sent.code === 'TESTCOURSE' && JSON.stringify(sent.body.hole_scores) === '[2,6]' && sent.body.total_score === 8 && sent.body.score_vs_par === 1 && sent.body.input_mode === 'SWING_METER' && /Saved/.test(lb) && /#2/.test(lb) && /17\.4/.test(lb),
+      POSTED.length === 1 && sent.code === 'TESTCOURSE' && JSON.stringify(sent.body.hole_scores) === '[2,6]' && sent.body.total_score === 8 && sent.body.score_vs_par === 1 && sent.body.input_mode === 'SWING_METER' && /Sparat/.test(lb) && /Plats 2 /.test(lb) && /17\.4/.test(lb),
       JSON.stringify({ n: POSTED.length, sent: sent, lb: lb }));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
@@ -730,19 +732,19 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     POSTED.length = 0; RESULT_MODE = 'fail';
     let o = await play('PUTTCOURSE');
     let st = await o.page.evaluate(function () { const el = document.getElementById('sc-status'); return { text: el.textContent, retry: !!el.querySelector('button') }; });
-    check('the leaderboard is unreachable: a message and Try again (no silent loss)', /Could not save/.test(st.text) && st.retry && POSTED.length === 1, JSON.stringify({ st: st, n: POSTED.length }));
+    check('the leaderboard is unreachable: a message and Try again (no silent loss)', st.text.indexOf(SAY.t('pl_m_failed')) >= 0 && st.retry && POSTED.length === 1, JSON.stringify({ st: st, n: POSTED.length }));
     RESULT_MODE = 'ok';
     await o.page.click('#sc-status button');
     await o.page.waitForTimeout(800);
     st = await o.page.evaluate(function () { return document.getElementById('sc-status').textContent; });
     check('Try again files the round, named by the same round id as the first try (the server can tell a retry from a new round)',
-      /Saved/.test(st) && POSTED.length === 2 && POSTED[1].body.input_mode === 'SWING_METER' && /^[A-Za-z0-9_-]{8,64}$/.test(POSTED[0].body.stats.round_id) && POSTED[0].body.stats.round_id === POSTED[1].body.stats.round_id, JSON.stringify({ st: st, n: POSTED.length, ids: POSTED.map(function (x) { return x.body.stats; }) }));
+      /Sparat/.test(st) && POSTED.length === 2 && POSTED[1].body.input_mode === 'SWING_METER' && /^[A-Za-z0-9_-]{8,64}$/.test(POSTED[0].body.stats.round_id) && POSTED[0].body.stats.round_id === POSTED[1].body.stats.round_id, JSON.stringify({ st: st, n: POSTED.length, ids: POSTED.map(function (x) { return x.body.stats; }) }));
     await o.ctx.close();
 
     POSTED.length = 0;
     o = await play('PUTTCOURSE', function () { localStorage.setItem('golfos_lab', '1'); SwingEngine.setInputMode('NUMBERS'); });
     st = await o.page.evaluate(function () { return document.getElementById('sc-status').textContent; });
-    check('a round with typed numbers is not filed', POSTED.length === 0 && /typed numbers/.test(st), JSON.stringify({ st: st, n: POSTED.length }));
+    check('a round with typed numbers is not filed', POSTED.length === 0 && st === SAY.t('pl_m_typed'), JSON.stringify({ st: st, n: POSTED.length }));
     await o.ctx.close();
 
     o = await play('PUTTCOURSE', function () { SwingEngine.setInputMode('LM'); });
@@ -780,7 +782,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       sessionStorage.setItem('collection_versions_COL1', JSON.stringify({ PUTTCOURSE: 1, TESTCOURSE: 1 }));
     } });
     const st = await o.page.evaluate(function () { return { title: document.getElementById('popup-title').innerText, hole: document.getElementById('ui-hole').innerText }; });
-    check('a plate already played was published again during the round: COURSE CHANGED and an ordinary course (Hole 1/2)', st.title === 'COURSE CHANGED' && st.hole === 'Hole 1/2', JSON.stringify(st));
+    check('a plate already played was published again during the round: COURSE CHANGED and an ordinary course (Hole 1/2)', st.title === SAY.t('pl_m_changed') && st.hole === SAY.tv('pl_hole_n', { n: '1/2' }), JSON.stringify(st));
     await o.ctx.close();
     COLLECTION.plate_versions = { PUTTCOURSE: 1, TESTCOURSE: 1 };
   }
@@ -790,7 +792,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     POSTED.length = 0;
     const o = await open('/arcade_mobile.html?course=TESTCOURSE&collection=colfail&plate=1', { width: 390, height: 844 });
     const st = await o.page.evaluate(function () { const pop = document.getElementById('popup-result'); return { title: document.getElementById('popup-title').innerText, btn: document.getElementById('popup-btn').innerText, shown: getComputedStyle(pop).display === 'flex', started: typeof window.triggerRealShot === 'function' }; });
-    check('a collection that cannot be loaded stops the page with COULD NOT LOAD and Try again (the game does not start as an ordinary course)', st.title === 'COULD NOT LOAD' && st.btn === 'Try again' && st.shown && !st.started, JSON.stringify(st));
+    check('a collection that cannot be loaded stops the page with COULD NOT LOAD and Try again (the game does not start as an ordinary course)', st.title === SAY.t('pl_err_title') && st.btn === SAY.t('pl_retry') && st.shown && !st.started, JSON.stringify(st));
     await o.ctx.close();
   }
 
@@ -804,12 +806,12 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     } });
     const page = o.page;
     const st = await page.evaluate(function () { return { title: document.getElementById('popup-title').innerText, hole: document.getElementById('ui-hole').innerText }; });
-    check('a plate was taken out of the collection during the round: the player is told (COURSE CHANGED) and the page is an ordinary course (Hole 1/2, no collection)', st.title === 'COURSE CHANGED' && st.hole === 'Hole 1/2', JSON.stringify(st));
+    check('a plate was taken out of the collection during the round: the player is told (COURSE CHANGED) and the page is an ordinary course (Hole 1/2, no collection)', st.title === SAY.t('pl_m_changed') && st.hole === SAY.tv('pl_hole_n', { n: '1/2' }), JSON.stringify(st));
     await page.evaluate(function () {
       const pl = window.GolfEngine.getState().players[0]; pl.strokes = 1; pl.scores = [3, 3]; pl.totalScore = 6;
       window.dispatchEvent(new CustomEvent('GolfEvent_RoundCompleted', { detail: { scorecard: GolfEngine.scorecard(pl), scorecards: [Object.assign({ player: pl }, GolfEngine.scorecard(pl))] } }));
     });
-    await page.waitForFunction(function () { return /Saved/.test((document.getElementById('sc-status') || {}).textContent || ''); }, null, { timeout: 15000 }).catch(function () {});
+    await page.waitForFunction(function () { return /Sparat/.test((document.getElementById('sc-status') || {}).textContent || ''); }, null, { timeout: 15000 }).catch(function () {});
     check('and its result is filed as an ordinary round (no collection in the stats)', POSTED.length === 1 && POSTED[0].code === 'TESTCOURSE' && POSTED[0].body.stats.collection_id === undefined && POSTED[0].body.stats.plate_index === undefined, JSON.stringify(POSTED.map(function (x) { return x.body.stats; })));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
@@ -824,7 +826,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     } });
     const page = o.page;
     const head0 = await page.evaluate(function () { return { hole: document.getElementById('ui-hole').innerText, stored: sessionStorage.getItem('collection_plates_COL1') }; });
-    check('collection plate 1: the header counts the holes of the whole course (Hole 1/6) and the plate order is kept for the round (under the collection\'s own id)', head0.hole === 'Hole 1/6' && JSON.parse(head0.stored).map(function (x) { return x.plate_code; }).join() === 'PUTTCOURSE,TESTCOURSE', JSON.stringify(head0));
+    check('collection plate 1: the header counts the holes of the whole course (Hole 1/6) and the plate order is kept for the round (under the collection\'s own id)', head0.hole === SAY.tv('pl_hole_n', { n: '1/6' }) && JSON.parse(head0.stored).map(function (x) { return x.plate_code; }).join() === 'PUTTCOURSE,TESTCOURSE', JSON.stringify(head0));
     COLLECTION.plates = [COLLECTION.plates[1], COLLECTION.plates[0]];   // the collection is edited meanwhile: the round goes on in the order it started with
     const finish = function (scores) {
       return page.evaluate(function (sc) {
@@ -836,10 +838,10 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     };
     RESULT_MODE = 'fail';   // the leaderboard cannot be reached: the plate is not left behind
     await finish([[5], [2]]);   // Sam (seat 1) 5, Sam (seat 2) 2
-    await page.waitForFunction(function () { return document.getElementById('popup-title').innerText === 'COULD NOT SAVE'; }, null, { timeout: 15000 }).catch(function () {});
+    await page.waitForFunction(function (title) { return document.getElementById('popup-title').innerText === title; }, SAY.t('pl_m_nosave'), { timeout: 15000 }).catch(function () {});
     const failed = await page.evaluate(function () { return { title: document.getElementById('popup-title').innerText, btn: document.getElementById('popup-btn').innerText, skip: !!document.getElementById('plate-skip'), url: location.search, disabled: document.getElementById('popup-btn').disabled }; });
     await page.waitForTimeout(3000);
-    check('a plate that could not be filed is not left behind: the page stays, with Try again and Continue without saving', failed.title === 'COULD NOT SAVE' && failed.btn === 'Try again' && failed.skip && /plate=0/.test(failed.url) && failed.disabled === false && /plate=0/.test(page.url()) && POSTED.length === 2, JSON.stringify({ failed: failed, n: POSTED.length, url: page.url() }));
+    check('a plate that could not be filed is not left behind: the page stays, with Try again and Continue without saving', failed.title === SAY.t('pl_m_nosave') && failed.btn === SAY.t('pl_retry') && failed.skip && /plate=0/.test(failed.url) && failed.disabled === false && /plate=0/.test(page.url()) && POSTED.length === 2, JSON.stringify({ failed: failed, n: POSTED.length, url: page.url() }));
     RESULT_MODE = 'ok';
     await page.click('#popup-btn');
     await page.waitForURL(/plate=1/, { timeout: 15000 }).catch(function () {});
@@ -855,13 +857,13 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       JSON.stringify(p0b.body));
     await page.waitForTimeout(6000);
     const head1 = await page.evaluate(function () { return { hole: document.getElementById('ui-hole').innerText, names: window.GolfEngine.getState().players.map(function (x) { return x.name; }), scores: sessionStorage.getItem('collection_scores_COL1') }; });
-    check('plate 2: the header goes on from hole 4 (Hole 4/6) with the same players, and the first plate\'s scores were kept', head1.hole === 'Hole 4/6' && head1.names.join() === 'Sam,Sam' && JSON.parse(head1.scores)[0].plateScores.length === 2, JSON.stringify(head1));
+    check('plate 2: the header goes on from hole 4 (Hole 4/6) with the same players, and the first plate\'s scores were kept', head1.hole === SAY.tv('pl_hole_n', { n: '4/6' }) && head1.names.join() === 'Sam,Sam' && JSON.parse(head1.scores)[0].plateScores.length === 2, JSON.stringify(head1));
     await finish([[2, 2], [3, 3]]);   // seat 1: 5 + 4 = 9, seat 2: 2 + 6 = 8: seat 2 wins the course although it lost the last plate
-    await page.waitForFunction(function () { return /Saved/.test((document.getElementById('sc-status') || {}).textContent || ''); }, null, { timeout: 15000 }).catch(function () {});
+    await page.waitForFunction(function () { return /Sparat/.test((document.getElementById('sc-status') || {}).textContent || ''); }, null, { timeout: 15000 }).catch(function () {});
     const card = await page.evaluate(function () { return { text: document.getElementById('popup-desc').innerText.replace(/\s+/g, ' '), holes: Array.from(document.querySelectorAll('#popup-desc .sc-table tr')).map(function (r) { return r.cells[0].innerText; }).join(), allRow: Array.from(document.querySelectorAll('#popup-desc .sc-table tr.sc-total:last-child td')).map(function (c) { return c.innerText; }).join(), left: ['collection_scores_COL1', 'collection_round_COL1', 'collection_roster_COL1', 'collection_plates_COL1'].filter(function (k) { return sessionStorage.getItem(k) !== null; }) }; });
     const p1 = seatOf(POSTED.slice(4), 0);
     check('the last plate is filed with the same round token as plate 1 (plate 1, seat 0 and seat 1), the card numbers the holes 4 and 5 and adds up the whole round, and the round\'s state is cleared',
-      POSTED.length === 6 && p1.code === 'TESTCOURSE' && /-p1-1$/.test(seatOf(POSTED.slice(4), 1).body.stats.round_id) && p1.body.stats.plate_index === 1 && p1.body.stats.collection_round_id === p0.body.stats.collection_round_id && /-p1-0$/.test(p1.body.stats.round_id) && card.holes === 'Hole,4,5,Total,All 5' && card.allRow === 'All 5,,9,8' && /Sam wins with 8/.test(card.text) && card.left.length === 0,
+      POSTED.length === 6 && p1.code === 'TESTCOURSE' && /-p1-1$/.test(seatOf(POSTED.slice(4), 1).body.stats.round_id) && p1.body.stats.plate_index === 1 && p1.body.stats.collection_round_id === p0.body.stats.collection_round_id && /-p1-0$/.test(p1.body.stats.round_id) && card.holes === 'Hål,4,5,Total,Alla 5' && card.allRow === 'Alla 5,,9,8' && card.text.indexOf(SAY.tv('pl_m_wins', { name: 'Sam', n: 8 })) >= 0 && card.left.length === 0,
       JSON.stringify({ n: POSTED.length, stats: p1.body.stats, card: card }));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
@@ -901,10 +903,10 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       });
     };
     let w = await who();
-    check('two players: Anna tees off first (the name in the header and the banner)', w.active === 'Anna' && w.name === 'Anna' && /Anna tees off/.test(w.toast), JSON.stringify(w));
+    check('two players: Anna tees off first (the name in the header and the banner)', w.active === 'Anna' && w.name === 'Anna' && w.toast === SAY.tv('pl_m_tees', { name: 'Anna' }), JSON.stringify(w));
     await hit({ x: 10, z: 40 });
     w = await who();
-    check('Anna hit to (10, 40): Bo is on the tee and plays next, the camera behind his ball, Anna\'s ball waits as a marker', w.active === 'Bo <b>x</b>' && w.name === 'Bo <b>x</b>' && Math.abs(w.ball[0]) < 0.5 && Math.abs(w.ball[1] - 150) < 0.5 && w.shown[0] && Math.abs(w.shown[0][0] - 10) < 0.5 && w.shown[1] === null && w.aimed && /Bo <b>x<\/b> tees off/.test(w.toast), JSON.stringify(w));
+    check('Anna hit to (10, 40): Bo is on the tee and plays next, the camera behind his ball, Anna\'s ball waits as a marker', w.active === 'Bo <b>x</b>' && w.name === 'Bo <b>x</b>' && Math.abs(w.ball[0]) < 0.5 && Math.abs(w.ball[1] - 150) < 0.5 && w.shown[0] && Math.abs(w.shown[0][0] - 10) < 0.5 && w.shown[1] === null && w.aimed && w.toast === SAY.tv('pl_m_tees', { name: 'Bo <b>x</b>' }), JSON.stringify(w));
     await hit({ x: 90, z: -90 });
     w = await who();
     check('Bo hit close (14 m): Anna is farther from the flag and plays, from where she lies', w.active === 'Anna' && Math.abs(w.ball[0] - 10) < 0.5 && Math.abs(w.ball[1] - 40) < 0.5 && w.shown[1] && Math.abs(w.shown[1][0] - 90) < 0.5, JSON.stringify(w));
@@ -916,24 +918,24 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     check('Anna hit to 7 m: now Bo is farther and plays', w.active === 'Bo <b>x</b>' && Math.abs(w.ball[0] - 90) < 0.5, JSON.stringify(w));
     await hit({ x: 100, z: -100, holed: true, terrain: 'GREEN' });
     w = await who();
-    check('Bo holed out (2 strokes): a popup for Bo with Next player', /Bo <b>x<\/b>/.test(await page.evaluate(function () { return document.getElementById('popup-desc').textContent; })) && w.btn === 'Next player', JSON.stringify(w));
+    check('Bo holed out (2 strokes): a popup for Bo with Next player', /Bo <b>x<\/b>/.test(await page.evaluate(function () { return document.getElementById('popup-desc').textContent; })) && w.btn === SAY.t('pl_m_next_player'), JSON.stringify(w));
     await page.click('#popup-btn');
     await page.waitForTimeout(500);
     w = await who();
     check('Next player: Anna, the only one left on the hole, plays from 7 m', w.active === 'Anna' && Math.abs(w.ball[0] - 95) < 0.5 && w.popup === null, JSON.stringify(w));
     await hit({ x: 100, z: -100, holed: true, terrain: 'GREEN' });
     w = await who();
-    check('Anna holed out (4 strokes): everyone is done, the popup offers Next hole', w.btn === 'Next hole', JSON.stringify(w));
+    check('Anna holed out (4 strokes): everyone is done, the popup offers Next hole', w.btn === SAY.t('pl_m_next_hole'), JSON.stringify(w));
     await page.click('#popup-btn');
     await page.waitForTimeout(600);
     w = await who();
-    check('hole 2: the honour goes to Bo (2 against 4): he tees off, both players are on the tee', w.active === 'Bo <b>x</b>' && /tees off/.test(w.toast) && Math.abs(w.ball[0] - 50) < 0.5 && Math.abs(w.ball[1] - 100) < 0.5, JSON.stringify(w));
+    check('hole 2: the honour goes to Bo (2 against 4): he tees off, both players are on the tee', w.active === 'Bo <b>x</b>' && w.toast === SAY.tv('pl_m_tees', { name: 'Bo <b>x</b>' }) && Math.abs(w.ball[0] - 50) < 0.5 && Math.abs(w.ball[1] - 100) < 0.5, JSON.stringify(w));
     await hit({ x: 50, z: 60, holed: true, terrain: 'GREEN' });
     await page.click('#popup-btn');
     await page.waitForTimeout(500);
     await hit({ x: 50, z: 60, holed: true, terrain: 'GREEN' });
     w = await who();
-    check('both holed out on the last hole (1 stroke each): Finish round', w.btn === 'Finish round', JSON.stringify(w));
+    check('both holed out on the last hole (1 stroke each): Finish round', w.btn === SAY.t('pl_m_finish'), JSON.stringify(w));
     await page.click('#popup-btn');
     await page.waitForTimeout(1500);
     const fin = await page.evaluate(function () {
@@ -941,7 +943,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       return { title: document.getElementById('popup-title').innerText, text: d.textContent.replace(/\s+/g, ' '), heads: Array.prototype.map.call(d.querySelectorAll('th'), function (t) { return t.textContent; }), bold: d.querySelectorAll('b').length, rows: d.querySelectorAll('tr').length, totals: Array.prototype.map.call(d.querySelectorAll('tr.sc-total td'), function (t) { return t.textContent; }).join(',') };
     });
     check('round complete: one scorecard with both players (Anna 5, Bo 3), the name shown as text, the winner named',
-      fin.title === 'ROUND COMPLETE' && fin.heads.join('|') === 'Hole|Par|Anna|Bo <b>x</b>' && fin.bold === 0 && fin.rows === 4 && fin.totals === 'Total,7,5,3' && /Bo <b>x<\/b> wins with 3 \(-4\)/.test(fin.text), JSON.stringify(fin));
+      fin.title === SAY.t('pl_m_done') && fin.heads.join('|') === 'Hål|Par|Anna|Bo <b>x</b>' && fin.bold === 0 && fin.rows === 4 && fin.totals === 'Total,7,5,3' && fin.text.indexOf(SAY.tv('pl_m_wins', { name: 'Bo <b>x</b>', n: '3 (-4)' })) >= 0, JSON.stringify(fin));
     const anna = POSTED.find(function (x) { return x.body.stats.player_slot === 0; }), bo = POSTED.find(function (x) { return x.body.stats.player_slot === 1; });
     check('both players are filed on the leaderboard, each in their seat: Anna (seat 0) 4 + 1 = 5, Bo (seat 1) 2 + 1 = 3, with their own round ids',
       POSTED.length === 2 && !!anna && !!bo && anna.body.total_score === 5 && JSON.stringify(anna.body.hole_scores) === '[4,1]' && bo.body.total_score === 3 && JSON.stringify(bo.body.hole_scores) === '[2,1]' && bo.body.player_name === 'Bo <b>x</b>' && anna.body.stats.round_id !== bo.body.stats.round_id,
@@ -1131,7 +1133,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     await page.click('.player-info');
     await page.waitForTimeout(400);
     const card = await page.evaluate(function () { return { title: document.getElementById('popup-title').innerText, rows: document.querySelectorAll('#popup-desc .sc-table tr').length }; });
-    check('tapping the score opens the scorecard (one hole)', card.title === 'SCORECARD' && card.rows === 3, JSON.stringify(card));
+    check('tapping the score opens the scorecard (one hole)', card.title === SAY.t('pl_m_card') && card.rows === 3, JSON.stringify(card));
     {
       // an 18 hole course whose first par is markup: no markup runs, and the card scrolls inside a short viewport
       const l = await open('/arcade_mobile.html?course=LONGCOURSE', { width: 844, height: 390 });
@@ -1153,7 +1155,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       const popup = document.getElementById('popup-result');
       return { holedOut: GolfEngine.getActivePlayer().holedOut, strokes: GolfEngine.getActivePlayer().strokes, title: popup.style.display === 'flex' ? document.getElementById('popup-title').innerText : null, btn: document.getElementById('popup-btn').innerText };
     });
-    check('a real 3 m putt on the real physics drops: the cup is wired to the physics (before, a ball could never be holed)', holed.holedOut && holed.strokes === 1 && holed.title === 'HOLE IN ONE!' && holed.btn === 'Finish round', JSON.stringify(holed));
+    check('a real 3 m putt on the real physics drops: the cup is wired to the physics (before, a ball could never be holed)', holed.holedOut && holed.strokes === 1 && holed.title === SAY.t('pl_s_ace') && holed.btn === SAY.t('pl_m_finish'), JSON.stringify(holed));
     check('no page errors', o.errors.length === 0, o.errors.join(' | '));
     await o.ctx.close();
   }
@@ -1221,7 +1223,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
     check('picking a course again drops the collection', backToCourse.code === 'TESTCOURSE' && backToCourse.col === null, JSON.stringify(backToCourse));
     // the picture, the length, and the number of holes: a course that is not in the list any more is not chosen either
     const real = await page.evaluate(function () { const c = document.querySelector('[data-course="REALCOURSE"]'), i = c.querySelector('img'); return { img: !!i && i.naturalWidth > 0, text: c.innerText.replace(/\s+/g, ' '), col: document.querySelector('[data-collection="COL1"]').innerText.replace(/\s+/g, ' ') }; });
-    check('a course shows its picture and how long it is, a whole course too when it has been picked', real.img && /1 hål, par 4, 328 yd/.test(real.text) && /766–997 yd/.test(real.col), JSON.stringify(real));
+    check('a course shows its picture and how long it is, a whole course too when it has been picked', real.img && /1 hål, par 4, 300 m/.test(real.text) && /700–912 m/.test(real.col), JSON.stringify(real));
     await page.click('[data-holes="6"]');
     await page.waitForFunction(function () { return document.querySelectorAll('.course-card').length === 1; }, null, { timeout: 10000 });
     const six = await page.evaluate(function () { return { name: document.querySelector('.course-name').textContent, code: matchState.courseCode, disabled: document.getElementById('main-action-btn').disabled }; });
@@ -1426,7 +1428,7 @@ const LUCIDE_STUB = 'window.lucide = { createIcons: function () {} };';
       style('relaxed'); out.push(now(), most());
       return out;
     });
-    check('the three styles say what they mean, a tournament allows 12 ft at most and no mulligans, and relaxed comes back as it was left', tour[0] === 'standard/15/OFF/true' && /15 fot/.test(tour[1]) && tour[2] === 'tournament/4/OFF/false' && tour[3] === 12 && tour[4] === true && /4 fot/.test(tour[5]) && /Inga omslag/.test(tour[5]) &&
+    check('the three styles say what they mean, a tournament allows 12 ft at most and no mulligans, and relaxed comes back as it was left', tour[0] === 'standard/15/OFF/true' && /4,6 m/.test(tour[1]) && tour[2] === 'tournament/4/OFF/false' && tour[3] === 12 && tour[4] === true && /1,2 m/.test(tour[5]) && /Inga omslag/.test(tour[5]) &&
       tour[6] === 'standard/10/TOUR_PRO/true' && tour[7] === false && tour[8] === 'standard/15/OFF/true' && tour[9] === 20, JSON.stringify(tour));
 
     // the in-round settings show what the round was started with

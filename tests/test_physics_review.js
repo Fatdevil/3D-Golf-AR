@@ -72,7 +72,7 @@ check('förslaget: halvvägs mellan två klubbors carry tar den kortare över', 
 check('180 m: 5-järn (carry ca 193 m), inte 3-trä som förut (234 m)', SE.autoSelectClub(180) === 'I5', SE.autoSelectClub(180));
 check('300 m: driver; 5 m: putter', SE.autoSelectClub(300) === 'DRIVER' && SE.autoSelectClub(5) === 'PUTT');
 const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'arcade.html'), 'utf8');
-check('arcade.html sätter knapparnas längder vid start och när enheten byts', /window\.SwingEngine\.updateClubLabels\(\);\s*\};\s*\/\/ the club row's distances/.test(html) && /DOMContentLoaded', function \(\) \{ window\.syncUnitButtons\(\); if \(window\.SwingEngine && window\.SwingEngine\.updateClubLabels\) window\.SwingEngine\.updateClubLabels\(\); \}/.test(html));
+check('arcade.html sätter knapparnas längder vid start och när enheten byts', /window\.SwingEngine\.updateClubLabels\(\);\s*\}\s*\/\/ The round's words/.test(html) && /golfos_units', window\.useMeters \? 'm' : 'yd'\); \} catch \(e\) \{[^}]*\}\s*showDistanceUnit\(\);/.test(html) && /DOMContentLoaded', function \(\) \{ window\.syncUnitButtons\(\); window\.syncRoundWords\(\); if \(window\.SwingEngine && window\.SwingEngine\.updateClubLabels\) window\.SwingEngine\.updateClubLabels\(\); \}/.test(html));
 
 quiet('\n6. Omvänd Magnus utan hopp');
 {

@@ -123,6 +123,14 @@ async function holeOut(page) {
         check('a shot off the tee flies', m > 80, m + ' m');
         await page.waitForTimeout(3000);
         await shot(page, 'after');
+        // mulligan, rehit and unplayable: SWING covered the button that opens them, and it opened nothing
+        await page.waitForFunction(function () { return playState === 'ROUND_IDLE' && document.getElementById('btn-actions').offsetParent; }, null, { timeout: T });
+        const over = function (id) { return page.evaluate(function (id) { const e = document.getElementById(id), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && !!t && e.contains(t); }, id); };
+        const open = await over('btn-actions'); await page.evaluate(function () { document.getElementById('btn-actions').click(); }); await page.waitForTimeout(400);
+        check('after a shot the mulligan can be taken: nothing lies over its button, and the menu opens', open && await over('btn-mulligan'), { open: open });
+        await page.evaluate(function () { document.getElementById('btn-actions').click(); startLateralDrop({ x: ballMesh.position.x, z: ballMesh.position.z }, 'T', {}); }); await page.waitForTimeout(400);
+        check('a drop can be confirmed and called off', await over('btn-confirm-drop') && await over('btn-cancel-drop'));
+        await page.evaluate(function () { cancelPendingDrop(); });
       } catch (e) { check('a single course: ran without an exception', false, e.message.split('\n')[0]); }
       check('a single course: no page errors', B.errors.length === 0, B.errors.slice(0, 3));
       await B.browser.close();
@@ -144,8 +152,9 @@ async function holeOut(page) {
         }
         await page.waitForURL(/\/arcade\.html\?.*course=PLATE2.*plate=1/, { timeout: T, waitUntil: 'commit' });
         await page.waitForFunction(inRound, null, { timeout: T });
-        const r = await page.evaluate(function () { return { players: players.map(function (p) { return p.name; }).join(), putt: matchSettings.autoPutt, dialog: getComputedStyle(document.getElementById('settings-modal')).display, before: JSON.parse(sessionStorage.getItem('collection_scores_COLMINE') || '[]').length }; });
+        const r = await page.evaluate(function () { return { players: players.map(function (p) { return p.name; }).join(), putt: matchSettings.autoPutt, dialog: getComputedStyle(document.getElementById('settings-modal')).display, before: JSON.parse(sessionStorage.getItem('collection_scores_COLMINE') || '[]').length, sum: JSON.parse(sessionStorage.getItem('collection_scores_COLMINE') || '[]').reduce(function (n, a) { return n + a.plateScores[0].scores.reduce(function (m, v, i) { return v > 0 ? m + v - a.platePars[i] : m; }, 0); }, 0), banner: document.getElementById('pb-score').innerText }; });
         check('a course of several plates goes on to the next one in the full player, with its player, rules and scores', r.players === 'Anna' && r.putt === 'TOUR_PRO' && r.dialog === 'none' && r.before === 1, r);
+        check('and the banner goes on from the score of the plates before', r.sum !== 0 && parseInt(r.banner, 10) === r.sum, r);
       } catch (e) { check('a collection: ran without an exception', false, e.message.split('\n')[0]); }
       check('a collection: no page errors', B.errors.length === 0, B.errors.slice(0, 3));
       await B.browser.close();

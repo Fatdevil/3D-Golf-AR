@@ -111,6 +111,8 @@
         const from = Math.abs(lat || 0);
         if (/^A/.test(c) || /^C[fw]a/.test(c) && from < 30.5) return 'tropikerna';
         if (/^C[fw]/.test(c) && from < 59 || /^D[fw]a/.test(c) || /^Dfb/.test(c) && from < 50) return 'lovskog';
+        // out at sea, farther from land than the climate is known (small atolls): by how far north or south it is
+        if (!c && lat != null) return from < 27 ? 'tropikerna' : from < 40 ? 'medelhavet' : from < 55 ? 'lovskog' : 'norden';
         return 'norden';
     }
     const get = function (name) { return NATURES[name] || NATURES.norden; };

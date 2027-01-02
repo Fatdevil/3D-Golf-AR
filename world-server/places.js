@@ -45,17 +45,24 @@ function small(line) {
     return lineOf([c[1], '', c[4], c[5], c[8], c[10], kind, kind === 'P' ? weightOf(+c[14] || 0) : 0]);
 }
 
+// "56.28, -3.74", "56.28 N 3.74 W" or 56°16'48"N 3°44'24"W, as maps give them: { lat, lon }, or null
+function spot(q) {
+    const one = '([-+\u2212]?\\d{1,3}(?:\\.\\d+)?)\\s*(?:°|º)?\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*[\'′’]\\s*(?:(\\d{1,2}(?:\\.\\d+)?)\\s*(?:"|″|”|\'\')\\s*)?)?', m = new RegExp('^\\s*' + one + '([NS])?\\s*[,; ]\\s*' + one + '([EWÖV])?\\s*$', 'i').exec(q); if (!m) return null;
+    const v = function (a, b, c, side) { const neg = /^[-\u2212]/.test(a), d = Math.abs(+a.replace('\u2212', '-')) + (+b || 0) / 60 + (+c || 0) / 3600; return neg || /[SWV]/i.test(side || '') ? -d : d; }, lat = v(m[1], m[2], m[3], m[4]), lon = v(m[5], m[6], m[7], m[8]);
+    return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat: +lat.toFixed(5), lon: +lon.toFixed(5) } : null;
+}
+
 function create(o) {
     o = o || {};
     const get = o.fetch || fetch, file = o.file || path.join(__dirname, '..', 'data', 'world', 'places.tsv.gz'), countries = new Map();
-    let world = null, regions = null, towns = null, lands = null;
+    let world = null, regions = null, towns = null, lands = null, parts = null;   // lands: a country's names -> its code; parts: a region's names -> [country.region]
     function load() {
         if (world) return world;
         const lines = zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').split('\n').filter(Boolean);
-        regions = new Map(); towns = []; lands = new Map();
+        regions = new Map(); towns = []; lands = new Map(); parts = new Map();
         world = '\n' + lines.map(function (l) {
             const c = l.split('\t');
-            if (c[6] === 'ADM1') regions.set(c[4] + '.' + c[5], c[0]); else if (/^(PCL.|TERR)$/.test(c[6])) [c[0]].concat(c[1].split('|')).forEach(function (n) { const k = plain(n); if (k && !lands.has(k)) lands.set(k, c[4]); });
+            if (c[6] === 'ADM1') { regions.set(c[4] + '.' + c[5], c[0]); new Set([c[0]].concat(c[1].split('|'), c[4] === 'US' ? c[5] : []).map(plain)).forEach(function (k) { if (k) parts.set(k, (parts.get(k) || []).concat(c[4] + '.' + c[5])); }); } else if (/^(PCL.|TERR)$/.test(c[6])) [c[0]].concat(c[1].split('|')).forEach(function (n) { const k = plain(n); if (k && !lands.has(k)) lands.set(k, c[4]); });
             else if (c[6] === 'P') towns.push({ lat: +c[2], lon: +c[3], cc: c[4] });
             return lineOf(c);
         }).join('\n') + '\n';
@@ -86,19 +93,31 @@ function create(o) {
     // { places: [...], more: true while a country's small places are still on their way }
     // near: [lat, lon] of the map being looked at; cc: the player's own country
     function search(q, near, cc) {
-        load();
-        // "Henningsvær, Norge" or "Henningsvær Norge": a place in that country, small ones too. After a comma that is no country: only what is before it
-        let key = plain(q), only = null; const found = [], words = key.split(' '), comma = q.indexOf(',');
-        if (comma > 0) { only = lands.get(plain(q.slice(comma + 1))) || null; key = plain(q.slice(0, comma)); }
-        else for (let n = 1; n < words.length && !only; n++) { only = lands.get(words.slice(n).join(' ')) || null; if (only) key = words.slice(0, n).join(' '); }
-        if (only) { cc = only; near = null; }
+        load(); const at = spot(q); if (at) return { places: [{ name: at.lat + ', ' + at.lon, also: '', region: '', cc: countryAt([at.lat, at.lon]) || '', kind: 'spot', lat: at.lat, lon: at.lon }], more: false };
+        // "Henningsvær, Norge" or "Henningsvær Norge": a place in that country, small ones too; "Gleneagles, Scotland" or "Augusta, GA": one in that
+        // region. What stands after a comma and is neither is left out. The first way to read it that finds something is the one
+        const key = plain(q), words = key.split(' '), comma = q.indexOf(','), ways = [], inLand = function (k, land) { const c = lands.get(land); if (k && c) ways.push([k, c, null]); }, inPart = function (k, part) { (k && parts.get(part) || []).slice(0, 3).forEach(function (r) { ways.push([k, r.slice(0, 2), r]); }); };
+        if (comma > 0) { const k = plain(q.slice(0, comma)), rest = q.slice(comma + 1).split(',').map(plain).filter(Boolean); [rest.join(' ')].concat(rest).forEach(function (w) { inLand(k, w); }); rest.forEach(function (w) { inPart(k, w); }); ways.push([k, null, null]); }
+        else {
+            for (let n = 1; n < words.length; n++) inLand(words.slice(0, n).join(' '), words.slice(n).join(' '));
+            ways.push([key, null, null]); for (let n = 1; n < words.length; n++) inPart(words.slice(0, n).join(' '), words.slice(n).join(' '));
+        }
+        // ("Augusta GA" is also how another name of Hamburg begins: a place that has just the name asked for, in the region asked for, comes before one that only begins so)
+        const named = function (r, k) { return r.places.length && [r.places[0].name, r.places[0].also].some(function (n) { return n && plain(n) === k; }); };
+        if (comma <= 0 && ways.some(function (w) { return w[2]; })) { const r = seek(key, null, null, near, cc); if (!named(r, key)) for (let i = 0; i < ways.length; i++) if (ways[i][2]) { const a = seek(ways[i][0], ways[i][1], ways[i][2], near, cc); if (named(a, ways[i][0])) return a; } }
+        let first = null; for (let i = 0; i < ways.length; i++) { const r = seek(ways[i][0], ways[i][1], ways[i][2], near, cc); if (r.places.length || r.more) return r; first = first || r; }
+        return first || { places: [], more: false };
+    }
+    // the places called key: only: a country, part: a region of it, to keep to
+    function seek(key, only, part, near, cc) {
+        const found = []; if (only) { cc = only; near = null; }
         if (!key) return { places: [], more: false };
         // every place of a list with a name that begins with what was asked, or has a word that does
         const look = function (list, mark, base) {
             for (let i = list.indexOf(mark + key), n = 0; i >= 0 && n < 4000; n++) {
                 const a = list.lastIndexOf('\n', i) + 1, z = list.indexOf('\n', i), tab = list.indexOf('\t', a);
                 const p = i < tab ? parse(list.slice(a, z)) : null;
-                if (p && (!only || p.cc === only)) {
+                if (p && (!only || p.cc === only) && (!part || p.cc + '.' + p.region === part)) {
                     const whole = list[i + 1 + key.length] === '|', own = i === a;   // own: the name itself, not another it has
                     found.push({ p: p, also: own || mark === ' ' ? '' : key, s: base + (whole && mark === '|' ? (own ? 7 : 6) : own ? 3 : 0) + p.weight + (p.cc === cc ? 1 : 0) + (near ? Math.max(0, 2.5 - far(p, near) / 200) : 0) });
                 }
@@ -122,4 +141,4 @@ function create(o) {
     }
     return { search: search, countryAt: countryAt, country: country, load: load };
 }
-module.exports = { create: create, plain: plain, eachLine: eachLine, weightOf: weightOf, KIND: KIND };
+module.exports = { create: create, spot: spot, plain: plain, eachLine: eachLine, weightOf: weightOf, KIND: KIND };
