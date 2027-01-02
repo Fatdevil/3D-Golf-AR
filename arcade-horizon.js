@@ -9,7 +9,10 @@
  * inner edge to the real heights ~0.9 km further out, and lies under the surroundings' plane inside the land cover's square (the plane
  * stops at its edge: surroundMat horizonR), so ground lower than the plate (a coast below a hill course) is seen too.
  *
- * The air: the plate's fog would hide all of it (it is thick from ~1.1 km), so the ring has a haze of its own: as thick as the fog
+ * The air round a real course is the same for the ground, the trees and the hills: the fog's long view (arcade-painted-depth.js). Round a
+ * land made here (cur.made) the ring has a haze of its own, as below.
+ *
+ * The made land's air: the plate's fog would hide all of it (it is thick from ~1.1 km), so the ring has a haze of its own: as thick as the fog
  * where it lies at the plate's level, thinner where it rises (or falls) away from it, so the hills stand pale and blue in the distance
  * over a ground that melts into the fog.
  *
@@ -23,7 +26,7 @@
     const SQUARE = 1150;       // m: half the square the plane keeps (the land cover's grid is 1200, faded over its last 150 m)
     const SQUARE_FREE = 1200;  // m: half the square of the ground round a plate whose edge is free (arcade-surround-ground.js)
 
-    let cur = null, mesh = null, mat = null;
+    let cur = null, mesh = null, mat = null, matReal = null;
 
     function b64ToInt16(b64) {
         const bin = root.atob(b64), u8 = new Uint8Array(bin.length);
@@ -61,9 +64,24 @@
         };
     }
 
+    // painted as the rest (the toon light)
+    function toon(shader) {
+        if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
+        root.toonUniforms(shader, null);
+        shader.uniforms.uKeepColors = { value: 1.0 };
+        shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
+    }
     function material() {
-        if (mat) return mat;
         const THREE = root.THREE;
+        if (!cur || !cur.made) {
+            if (matReal) return matReal;
+            matReal = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+            matReal.name = 'map_horizon';
+            matReal.onBeforeCompile = toon;
+            matReal.customProgramCacheKey = function () { return 'painted-map-horizon-real'; };
+            return matReal;
+        }
+        if (mat) return mat;
         mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, fog: false });
         mat.name = 'map_horizon';
         mat.userData.haze = { uHzColor: { value: new THREE.Color(0xc8d6e5) }, uHzNear: { value: 200 }, uHzFar: { value: 1800 } };
@@ -80,10 +98,7 @@
             ].join('\n');
             shader.fragmentShader = 'uniform vec3 uHzColor;\nuniform float uHzNear;\nuniform float uHzFar;\nvarying float vHzRel;\nvarying vec3 vHzWorld;\n' +
                 shader.fragmentShader.replace('#include <fog_fragment>', haze);
-            if (typeof root.toonUniforms !== 'function' || !root.TOON_PARS_GLSL || !root.TOON_LIGHT_GLSL) return;
-            root.toonUniforms(shader, null);
-            shader.uniforms.uKeepColors = { value: 1.0 };
-            shader.fragmentShader = root.TOON_PARS_GLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>', root.TOON_LIGHT_GLSL);
+            toon(shader);
         };
         mat.customProgramCacheKey = function () { return 'painted-map-horizon'; };
         return mat;
@@ -107,20 +122,36 @@
     function square(c) { return c.free ? SQUARE_FREE : SQUARE; }
     // made: the ring round a land made here (arcade-surround-land.js; h: metres over its sea). Its points inside the square are drawn out to
     // the square's edge and lie there on the ground that ends there, so no ditch opens between the two
+    // (the same round a real course whose ground runs on round it, c.free: the ring used to dive 80 m under the ground inside the square, so a
+    // ditch ran all the way round it, where the sky showed through and the hills beyond stood with a jagged foot)
     function onEdge(c, i, sq) {
         const t = i * 2 * Math.PI / c.na, m = Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))), x = Math.cos(t) / m * (sq - 6), z = Math.sin(t) / m * (sq - 6);
         const y = root.SurroundGround.heightAt(x, z);
+        if (!c.made) return [x, y - 0.3, z, y, root.LandCover && root.LandCover.at && root.LandCover.at(x, z) === 'sea' ? 1 : 0, y / (c.scale || 1) + c.zero];
         return [x, y - 0.6, z, Math.max(50, y), y <= root.SurroundGround.get().seaY + 0.01 ? 1 : 0, y + c.zero];
     }
+    // a broken height in the elevation tiles: one point more than SPIKE m over every point round it (a black pyramid on the skyline by Sydney,
+    // 411 m in a land of 40); it gets the height of its highest neighbour
+    const SPIKE = 120;
+    function despike(v, c) {
+        const at = function (j, i) { return v[j * c.na + (i + c.na) % c.na]; }, lim = SPIKE * c.unit;
+        for (let j = 0; j < c.nr; j++) for (let i = 0; i < c.na; i++) {
+            let m = -Infinity;
+            for (let a = Math.max(0, j - 1); a <= Math.min(c.nr - 1, j + 1); a++) for (let b = -1; b <= 1; b++) if (a !== j || b) m = Math.max(m, at(a, i + b));
+            if (at(j, i) > m + lim) v[j * c.na + i] = m;
+        }
+        return v;
+    }
+    function joined(c) { return (c.made || c.free) && !!root.SurroundGround && root.SurroundGround.active(); }
     function vertices(c) {
-        const v = c.made ? c.h : b64ToInt16(c.h), out = [], sq = square(c);
+        const v = c.made ? c.h : despike(b64ToInt16(c.h), c), edge = joined(c), out = [], sq = square(c);
         for (let j = 0; j < c.nr; j++) {
             const r = radius(c, j), lift = c.free ? 1 : smooth(c.r0, c.r0 + LIFT, r);
             for (let i = 0; i < c.na; i++) {
                 const t = i * 2 * Math.PI / c.na, x = r * Math.cos(t), z = r * Math.sin(t);
                 const h = v[j * c.na + i] / (c.unit || 1), sea = h <= SEA;
                 const rel = ((sea ? 0 : h) - c.zero) * c.scale;
-                if (c.made && Math.max(Math.abs(x), Math.abs(z)) < sq + 40 && root.SurroundGround && root.SurroundGround.active()) { out.push(onEdge(c, i, sq)); continue; }
+                if (edge && Math.max(Math.abs(x), Math.abs(z)) < sq + 40) { out.push(onEdge(c, i, sq)); continue; }
                 let y = (sea && c.made ? rel - 0.3 : rel) * lift;
                 if (Math.max(Math.abs(x), Math.abs(z)) < sq) y = c.free ? rel - 80 : HIDE;   // under the plane or the ground round the plate, which is the ground there
                 // (the haze takes low ground whole, into the sky: an island far out stood on a strip of sky)
@@ -159,12 +190,17 @@
             face(b, d, c);
         }
         if (!pos.length) return 0;
+        // the joint's skirt: the ground's edge bends every 20 m, the ring's only where its angles meet it, so a slit could open between them
+        if (cur.free && joined(cur)) for (let i = 0; i < na; i++) {
+            const a = onEdge(cur, i, square(cur)), b = onEdge(cur, (i + 1) % na, square(cur)), down = function (p) { const q = p.slice(); q[1] -= 40; return q; };
+            face(a, down(a), b); face(b, down(a), down(b));
+        }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         g.setAttribute('hzRel', new THREE.Float32BufferAttribute(rel, 1));
         g.computeVertexNormals();
-        if (cur.made) {   // painted hills, not facets: each face leans half as much
+        if (cur.made || cur.free) {   // painted hills, not facets: each face leans half as much
             const n = g.attributes.normal;
             for (let i = 0; i < n.count; i++) { const x = n.getX(i) * 0.4, y = n.getY(i) * 0.4 + 0.6, z = n.getZ(i) * 0.4, l = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); }
         }
@@ -175,9 +211,9 @@
         mesh.frustumCulled = false;
         mesh.castShadow = false; mesh.receiveShadow = false;
         mesh.raycast = function () {};   // not picked by the builder's tools
-        mesh.onBeforeRender = function (renderer, sc) {
+        if (cur.made) mesh.onBeforeRender = function (renderer, sc) {
             const hz = mat.userData.haze, fog = sc && sc.fog;
-            if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = fog.far; }
+            if (fog) { hz.uHzColor.value.copy(fog.color); hz.uHzNear.value = fog.near; hz.uHzFar.value = Math.abs(fog.far); }   // (the far is negative while the painted depth draws: arcade-painted-depth.js)
         };
         scene.add(mesh);
         setPlane(cur.made ? 0 : square(cur));

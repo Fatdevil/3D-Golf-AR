@@ -89,6 +89,23 @@ check('a new biome paints it again', /window\.MapHorizon\.refresh\(\)/.test(html
     for (let k = 0; k < pos.count; k++) if (pos.getZ(k) < -8000 && Math.abs(pos.getX(k)) < 300 && Math.abs(col.getX(k) - sea.r) < 0.05 && Math.abs(col.getZ(k) - sea.b) < 0.05) seaNorth = true;
     check('the sea in the north in the biome\'s sea colour, at the sea\'s level (10 m under the plate)', seaNorth);
     check('what is kept is checked: a broken ring is refused', !MH.clean({ na: 3, nr: 2, r0: 1, r1: 2, unit: 4, zero: 0, h: 'AAAA' }) && !MH.clean({ na: HZ.NA, nr: HZ.NR, r0: 1100, r1: 9500, unit: 4, zero: 0, h: 'AAAA' }) && !!MH.clean(ring));
+    // a course whose ground runs on round the plate (c.free): the ring starts on that ground's edge, no ditch round it
+    const land = function (x, z) { return 20 + x * 0.02; };
+    win.SurroundGround = { active: function () { return true; }, heightAt: land, get: function () { return {}; } };
+    MH.set(Object.assign({}, ring, { free: true }));
+    const E = 1200, fp = MH.mesh().geometry.attributes.position; let low = Infinity, touch = 0, off = 0;
+    for (let k = 0; k < fp.count; k++) {
+        const x = fp.getX(k), y = fp.getY(k), z = fp.getZ(k), d = Math.max(Math.abs(x), Math.abs(z));
+        low = Math.min(low, y);
+        if (Math.abs(d - (E - 6)) < 0.01) { if (Math.abs(y - land(x, z)) < 0.5) touch++; else if (Math.abs(y - land(x, z) + 40) > 0.5) off++; } else if (d < E) off++;
+    }
+    check('fri mark: ringen börjar på markens kant runt om (och en kjol 40 m ned under den), inget annat innanför', touch > 500 && off === 0, touch + ' ' + off);
+    check('ingenting 80 m under marken längre', low > -45, low);
+    // one broken height far above all round it is not a mountain; a real top is
+    const bad = i16(ring.h).slice(), at2 = 20 * HZ.NA + 90; bad[at2] = 400 * HZ.UNIT; const top2 = 12 * HZ.NA + 90; bad[top2] = 90 * HZ.UNIT;
+    const V = MH._vertices(MH.clean(Object.assign({}, ring, { h: Buffer.from(bad.buffer).toString('base64') })));
+    check('en trasig höjdpunkt (390 m över allt runt om) blir ingen pyramid, en vanlig topp står kvar', V[at2][5] < 20 && V[top2][5] === 90, V[at2][5] + ' ' + V[top2][5]);
+    win.SurroundGround = undefined;
     MH.set(null);
     check('cleared: no mesh, the plane whole again', !MH.mesh() && scene.children.length === 0 && surroundMat.userData.horizonR.value === 0 && win._mapHorizon === undefined);
 })();
