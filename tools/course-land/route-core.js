@@ -11,6 +11,8 @@
     const LEN = { 3: [115, 195], 4: [290, 420], 5: [440, 530] };   // m, back tee to green
     const WALK = 90, WALK_MAX = 140, CLUB = 130, CLUB_MAX = 190;      // m from a green to the next tee; from the clubhouse to the tees 1 and 10 and the greens 9 and 18
     const CARRY = 150, FORWARD = 0.72;                                // m of water carried from the back tee at most; the front tee, as a share of the hole's length
+    const CLUB_HOUSE = 24, CLUB_ROAD = 16, CLUB_PLAY = 24, CLUB_WET = 10, GREEN_ROAD = 16, TEE_ROAD = 7;   // m the clubhouse (26 x 12 m, from its middle) keeps from other houses, roads, the line of play and water; a green's and a tee's middle from a road
+    const DRIVE = 205;                                                // m from the middle tee to where its shot is aimed
     const STEEP = 0.18, CLIMB = 24, FALL = 26;                                  // the lean of a landing or a green at most (levelled when built); m from the tee up to the green, and down to a landing or the green
     // how the three proposals differ (weights on the wishes, and the length aimed at as a share of what the land holds)
     const STYLES = {
@@ -89,7 +91,7 @@
                 bad += 1.5 * short(land.dBuilding[i], r < 20 ? 30 : 50);
                 if (land.dPond[i] < 38) waterNear++;
             }
-            const dry = function (x, y, need) { return short(at(land.dPond, x, y, 0), need) + short(at(land.dWater, x, y, 0), 8) * 0.5; };
+            const dry = function (x, y, need) { return short(at(land.dPond, x, y, 0), need) + short(at(land.dWater, x, y, 0), need * 0.8) * 0.7; };   // (dWater: streams too; one under a green or a tee has to be put in a pipe)
             bad += 2 * dry(p[0], p[1], 12) + 2.5 * dry(p[p.length - 2], p[p.length - 1], 20);
             for (let i = 2; i < p.length - 2; i += 2) bad += 2.5 * dry(p[i], p[i + 1], 24) + 1.2 * short(at(land.dRoad, p[i], p[i + 1], 0), 26);
             bad += 1.2 * short(at(land.dRoad, p[p.length - 2], p[p.length - 1], 0), 30) + 1.2 * short(at(land.dRoad, p[0], p[1], 0), 18);
@@ -171,7 +173,7 @@
             want += f.over * 0.8 + f.wet * 1.5; bad += f.out * 4;
             const c = land.index(club.x, club.y);
             if (c < 0) bad += 5; else {
-                bad += 2 * short(land.dEdge[c], 20) + 2 * short(land.dPond[c], 25) + 2 * short(land.dWater[c], 20) + 2 * short(land.dRoad[c], 15);
+                bad += 2 * short(land.dEdge[c], 20) + 2 * short(land.dPond[c], 25) + 2 * short(land.dWater[c], 20) + 2 * short(land.dRoad[c], CLUB_ROAD + 4) + 2 * short(land.dBuilding[c], CLUB_HOUSE + 6);
                 want += Math.max(0, land.dDrive[c] - 90) / 60;                       // a road to it
                 for (let i = 0; i < N; i++) { const s = holes[i].s; for (let k = 0; k < s.length; k += 3) { const d = hyp(s[k] - club.x, s[k + 1] - club.y), need = s[k + 2] + 24; if (d < need) bad += (need - d) / need; } }
             }
@@ -333,8 +335,9 @@
             const p = h.pts, q = pts[i], L = q[q.length - 1].d, n = i + 1, R = LEN[h.par];
             if (L < R[0] - 6 || L > R[1] + 6) say(n, 'length', L);
             const edge = Math.min.apply(null, q.map(function (o) { return at(land.dEdge, o.x, o.y) - (o.d < 40 ? 0 : 6); })); if (edge < 7) say(n, 'boundary', edge);
+            if (at(land.dRoad, p[p.length - 2], p[p.length - 1]) < GREEN_ROAD) say(n, 'green by a road', at(land.dRoad, p[p.length - 2], p[p.length - 1])); if (at(land.dRoad, p[0], p[1]) < TEE_ROAD) say(n, 'tee on a road', at(land.dRoad, p[0], p[1]));
             const house = Math.min.apply(null, q.map(function (o) { return at(land.dBuilding, o.x, o.y); })); if (house < 22) say(n, 'house', house);
-            for (let k = 0; k < p.length; k += 2) { const w = at(land.dPond, p[k], p[k + 1]); if (w < 7) say(n, k === 0 ? 'tee in water' : (k === p.length - 2 ? 'green in water' : 'landing in water'), w); }
+            for (let k = 0; k < p.length; k += 2) { const w = at(land.dPond, p[k], p[k + 1]); if (w < (k === p.length - 2 ? 13 : 7)) say(n, k === 0 ? 'tee in water' : (k === p.length - 2 ? 'green in water' : 'landing in water'), w); }
             for (let k = 2; k < p.length; k += 2) { const t = tilt(land, p[k], p[k + 1]); if (t > STEEP + 0.03) say(n, k === p.length - 2 ? 'steep green' : 'steep landing', t * 100); }
             const up = land.heightAt(p[p.length - 2], p[p.length - 1]) - land.heightAt(p[0], p[1]); if (up > CLIMB + 2) say(n, 'climb', up); const down = land.heightAt(p[0], p[1]) - Math.min(land.heightAt(p[2], p[3]), land.heightAt(p[p.length - 2], p[p.length - 1])); if (down > FALL + 2) say(n, 'fall', down);
             // from each place the ball is played from to the far side of the water before the next
@@ -348,11 +351,21 @@
             if (d > WALK_MAX + 12) say(n, 'walk to the tee', d, i % 9 ? i : 0);
             if (i % 9 === 8) { const e = hyp(p[p.length - 2] - c.x, p[p.length - 1] - c.y); if (e > CLUB_MAX + 12) say(n, 'green far from the clubhouse', e); }
         });
-        return bad;
+        return bad.concat(clubFaults(land, course, pts));
+    }
+    // what is wrong with where the clubhouse stands: [] or one fault, of hole 0 (a hole played too close to it is named as other)
+    function clubFaults(land, course, lines) {
+        const c = course.club, k = c ? land.index(c.x, c.y) : -1, out = function (rule, value, other) { const o = { hole: 0, rule: rule, value: Math.round(value) }; if (other) o.other = other; return [o]; }; if (!c) return [];
+        if (k < 0 || !land.inside[k]) return out('clubhouse outside', 0); if (land.dWater[k] < CLUB_WET) return out('clubhouse in water', land.dWater[k]);
+        if (land.dBuilding[k] < CLUB_HOUSE - 4) return out('clubhouse on a house', land.dBuilding[k]); if (land.dRoad[k] < CLUB_ROAD - 4) return out('clubhouse on a road', land.dRoad[k]);
+        let d = CLUB_PLAY, no = 0; (lines || course.holes.map(function (h) { return points(h.pts, 5); })).forEach(function (q, i) { q.forEach(function (o) { const e = hyp(o.x - c.x, o.y - c.y); if (e < d) { d = e; no = i + 1; } }); });
+        return no ? out('clubhouse in play', d, no) : [];
     }
 
-    // what is drawn of a hole: its fairway, green, tees (back, middle, front), landing places and bunkers; seed: the same course the same drawing
-    function detail(land, hole, seed) {
+    const inRing = function (p, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > p.y !== r[j].y > p.y && p.x < (r[j].x - r[i].x) * (p.y - r[i].y) / (r[j].y - r[i].y) + r[i].x) c = !c; return c; };
+    // what is drawn of a hole: its fairway, green, tees (back, middle, front), landing places and bunkers; seed: the same course the same drawing.
+    // ponds: those dug on the course (dig); a bunker under one of them, or in a stream, is left out
+    function detail(land, hole, seed, ponds) {
         const rng = rng32(seed), raw = hole.pts, P = [raw[0], raw[1]];
         // the corners rounded
         for (let i = 2; i < raw.length - 2; i += 2) {
@@ -362,7 +375,8 @@
         }
         P.push(raw[raw.length - 2], raw[raw.length - 1]);
         const q = points(P, 9), L = q[q.length - 1].d, left = [], right = [], f1 = rng() * 6, f2 = rng() * 6, from = hole.par === 3 ? L - 34 : Math.min(125, L * 0.36), to = L - 15;
-        q.forEach(function (o) {
+        // (a par 3 has only a short apron before its green: in steps of 9 m it was two points a side, which is no shape, and it was never built)
+        (hole.par === 3 ? points(P, 5) : q).forEach(function (o) {
             if (o.d < from || o.d > to) return;
             const end = Math.min(1, (o.d - from) / 26, (to - o.d) / 14 + 0.45), w = (hole.par === 3 ? 9 : 15.5) * Math.sqrt(Math.max(0.12, end)), nx = -Math.sin(o.a), ny = Math.cos(o.a);
             const l = w + 3 * Math.sin(o.d / 31 + f1), r = w + 3 * Math.sin(o.d / 37 + f2);
@@ -371,7 +385,18 @@
         const blob = function (x, y, rx, ry, a, n, rough) { const g1 = rng() * 6, o = []; for (let k = 0; k < n; k++) { const t = 6.2832 * k / n, m = 1 + rough * Math.sin(2 * t + g1) + rough * 0.6 * Math.sin(3 * t + 2 * g1), u = Math.cos(t) * rx * m, v = Math.sin(t) * ry * m; o.push({ x: x + u * Math.cos(a) - v * Math.sin(a), y: y + u * Math.sin(a) + v * Math.cos(a) }); } return o; };
         const e = q[q.length - 1], landings = []; for (let i = 2; i < raw.length - 2; i += 2) landings.push({ x: raw[i], y: raw[i + 1] });
         const tee = function (d) { let b = q[0]; q.forEach(function (o) { if (Math.abs(o.d - d) < Math.abs(b.d - d)) b = o; }); return b; };
-        const tees = [0, 0.14, 1 - FORWARD].map(function (s) { return tee(s * L); }).filter(function (o) { return land.at(land.dPond, o.x, o.y, 0) > 4; }).map(function (o) { return { x: o.x, y: o.y, a: o.a }; });
+        // (a front tee on the shore of a pond, 9 m long and measured at its middle, stood with an end in the water: it is moved along the line to dry ground)
+        const shore = function (o) { return land.at(land.dPond, o.x, o.y, 0); }, ashore = function (d) { for (let k = 0; k <= 3; k++) for (let s = 1; s >= -1; s -= 2) { const o = tee(d + s * k * 9); if (o.d > 12 && shore(o) > 9) return o; } return null; };
+        const tees = [q[0], ashore(0.14 * L), ashore((1 - FORWARD) * L)].filter(function (o, i) { return o && (i || shore(o) > 4); }).map(function (o) { return { x: o.x, y: o.y, a: o.a }; });
+        // where the tee shot is aimed: DRIVE m down the line from the middle tee, which most play from. (At the bend, which is measured from the back tee,
+        // it lay some 150 m from the middle one: a short iron off the tee.) Nearer where the straight way there leaves the fairway's side, or ends in water
+        const from2 = tees[1] || tees[0] || q[0], aside = function (x, y) { let d = 1e9; q.forEach(function (o) { d = Math.min(d, hyp(o.x - x, o.y - y)); }); return d; };
+        let aim = hole.par === 3 ? { x: q[q.length - 1].x, y: q[q.length - 1].y } : null;
+        for (let i = q.length - 1, d0 = aim ? 0 : hyp(from2.x - q[0].x, from2.y - q[0].y); i > 0 && !aim; i--) {
+            const o = q[i]; if (o.d > d0 + DRIVE || o.d > L - 60) continue; if (o.d < d0 + 110) break; if (shore(o) < 16) continue;
+            let out = 0; for (let t = 0.3; t < 1; t += 0.1) out = Math.max(out, aside(from2.x + (o.x - from2.x) * t, from2.y + (o.y - from2.y) * t)); if (out < 13) aim = { x: o.x, y: o.y };
+        }
+        if (!aim) aim = { x: raw[2], y: raw[3] };
         const bunkers = [], add = function (x, y, a, r) { if (land.at(land.dPond, x, y, 0) > r + 4 && land.at(land.dRoad, x, y, 0) > 12) bunkers.push(blob(x, y, r * 1.35, r * 0.85, a, 14, 0.16)); };
         landings.forEach(function (c, i) {
             if (i === 1 && rng() < 0.4) return;
@@ -381,7 +406,18 @@
         });
         const n = 2 + Math.floor(rng() * 2), s0 = rng() < 0.5 ? 1 : -1;
         for (let k = 0; k < n; k++) { const t = e.a + Math.PI + (k === 0 ? 0.9 * s0 : (k === 1 ? -1.5 * s0 : 2.6 * s0)); add(e.x + Math.cos(t) * 21, e.y + Math.sin(t) * 21, t + 1.57, 5.5); }
-        return { fairway: left.concat(right.reverse()), green: blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07), tees: tees, landings: landings, bunkers: bunkers, line: P };
+        const wet = function (v, r) { return inRing(v, r) || r.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < 2; }); }, dry = bunkers.filter(function (b) {
+            const m = b.reduce(function (a, v) { return { x: a.x + v.x / b.length, y: a.y + v.y / b.length }; }, { x: 0, y: 0 }); if (land.at(land.dWater, m.x, m.y, 99) < 7) return false;
+            return !(ponds || []).some(function (w) { return inRing(m, w.ring) || b.some(function (v) { return wet(v, w.ring); }) || w.ring.some(function (v) { return inRing(v, b); }); });
+        });
+        const green = blob(e.x, e.y, 14 + rng() * 3, 10.5 + rng() * 2.5, e.a + (rng() - 0.5) * 1.6, 28, 0.07);
+        // a bunker that reaches in over the green is moved out from it, until there is a metre between them
+        dry.forEach(function (b) {
+            const m = b.reduce(function (a, v) { return { x: a.x + v.x / b.length, y: a.y + v.y / b.length }; }, { x: -e.x, y: -e.y }), D = hyp(m.x, m.y) || 1; if (D > 40) return;
+            const near = function () { return b.some(function (v) { return inRing(v, green) || green.some(function (q) { return hyp(q.x - v.x, q.y - v.y) < 1.5; }); }) || green.some(function (q) { return inRing(q, b); }); };
+            for (let k = 0; k < 8 && near(); k++) b.forEach(function (v) { v.x += m.x / D; v.y += m.y / D; });
+        });
+        return { fairway: left.concat(right.reverse()), green: green, tees: tees, landings: landings, bunkers: dry, aim: aim, line: P };
     }
     // ponds to dig where the ground has little water of its own (the water style only): beside a landing or a green, clear of every line of play.
     // want: holes with water aimed at; keep: ponds that are there already (a locked hole's) and stay while they are clear. Returns [{ x, y, r, hole, ring }]
@@ -420,7 +456,7 @@
     function best(land, style, o) {
         let win = null, rejected = 0, i = 0, near = null, least = 1e9;
         // what the locked holes do wrong between themselves is not the planner's fault
-        const L = o.locked || [], mine = function (x) { return !L[x.hole - 1] || x.other && !L[x.other - 1]; };
+        const L = o.locked || [], mine = function (x) { return x.hole === 0 ? !o.lockClub : !L[x.hole - 1] || x.other && !L[x.other - 1]; };
         for (; i < o.starts && !(o.enough && i - rejected >= o.enough); i++) { const seed = (o.seed || 1) * 1000 + (o.first || 0) + i; let c = create(land, style, seed).run(o.steps, o), wrong = check(land, c).filter(mine).length;
             for (let m = 0; wrong && m < (o.mend || 0); m++) { const d = create(land, style, seed + 500 + m).run(o.steps / 2, { from: c, locked: o.locked, lockClub: o.lockClub, heat: 0.3 - 0.12 * m }), w = check(land, d).filter(mine).length; if (w <= wrong) { c = d; wrong = w; } }
             if (wrong) { rejected++; if (wrong < least || wrong === least && score(c) < score(near)) { least = wrong; near = c; } continue; } if (!win || score(c) < score(win)) win = c; }
@@ -445,7 +481,7 @@
     // the figures of a course given by its lines alone ({ club, holes: [{ par, pts }] })
     function measure(land, course, style) { const c = create(land, style || 'natur', 1, course.holes.length); c.restore({ club: course.club, holes: course.holes.map(function (h) { return { par: h.par, p: h.pts }; }) }); return c.result(); }
 
-    const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
+    const api = { refit: refit, repar: repar, measure: measure, ends: ends, points: points, dig: dig, check: check, clubFaults: clubFaults, detail: detail, facts: facts, best: best, score: score, STYLES: STYLES, LEN: LEN, FORWARD: FORWARD, CARRY: CARRY, WALK_MAX: WALK_MAX, CLUB_MAX: CLUB_MAX, create: create, rng32: rng32 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CourseRoute = api;
 })(typeof window !== 'undefined' ? window : globalThis);

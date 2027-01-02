@@ -44,11 +44,15 @@ check('no tree in water or on a green, a tee or a road', P.every(p => { const r 
 
 // what the new course moves
 check('no old golf hole, path or track is left inside the course', P.every(p => p.roads.every(o => !/GRAVEL|FOOT|CART/.test(o.kind) || o.line.slice(1, -1).every(v => !G.inPoly(back(p, v), land.ring)))));
-check('small ponds under a fairway are filled in, the lakes are left', C.planned.filled === 3 && P.some(p => p.water.some(r => Math.abs(G.area(r.map(v => ({ x: v.x, y: v.z })))) > 5000)), C.planned);
+check('small ponds under a fairway are filled in, the lakes are left', C.planned.filled === 4 && P.some(p => p.water.some(r => Math.abs(G.area(r.map(v => ({ x: v.x, y: v.z })))) > 5000)), C.planned);
 check('water goes on to 9 m from the plate\'s edge where it goes on outside', P.some(p => p.water.some(r => r.some(v => Math.max(Math.abs(v.x), Math.abs(v.z)) > 290))));
 const line = [{ x: -60, y: 283 }, { x: -200, y: 330 }], pools = Plates.pools(land, line);
 const mid = pools => pools.map(r => G.centroid(r)), lake = [{ x: -120, y: 250 }, { x: -90, y: 250 }, { x: -90, y: 350 }, { x: -120, y: 350 }];
 check('a stream ends where it runs into a pond', Plates.pools(land, line, [lake]).every(r => r.every(p => p.x < -117 || p.x > -93)) && mid(Plates.pools(land, line, [lake])).some(c => c.x < -120));
+const island = [{ x: -60, y: 290 }, { x: -30, y: 290 }, { x: -30, y: 310 }, { x: -60, y: 310 }], piped = Plates.pools(land, [{ x: -160, y: 300 }, { x: 20, y: 300 }], [], [island]), open = Plates.pools(land, [{ x: -160, y: 300 }, { x: 20, y: 300 }], []);
+check('a stream goes under a green in a pipe: open on both sides of it, never nearer than 3 m', piped.every(r => r.every(p => G.polyDist(p, island) > 3)) && mid(piped).some(c => c.x < -66) && mid(piped).some(c => c.x > -24) && open.some(r => r.some(p => G.polyDist(p, island) === 0)));
+const ring2 = r => r.map(v => ({ x: v.x, y: v.z })), inWater = []; P.forEach(p => { const w = p.water.map(ring2), h = p.holes[0]; [['green', [h.green]], ['tee', h.tees], ['bunker', h.bunkers]].forEach(k => k[1].forEach(s => { const q = ring2(s); if (w.some(r => q.some(v => G.inPoly(v, r)) || r.some(v => G.inPoly(v, q)))) inWater.push(h.num + ' ' + k[0]); })); });
+check('no green, tee or bunker of a hole has water in it', !inWater.length, inWater);
 check('a stream is laid as level pools', pools.length > 1 && pools.every(r => r.length >= 6 && G.bbox(r).x1 - G.bbox(r).x0 < 90), pools.length);
 
 // the kept file

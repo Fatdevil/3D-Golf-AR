@@ -13,14 +13,14 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
     const found = process.env.CHROMIUM_PATH || ['chrome-linux64', 'chrome-linux'].map(function (d) { return '/opt/pw-browsers/chromium/' + d + '/chrome'; }).find(fs.existsSync);
     const browser = await chromium.launch({ executablePath: found, args: ['--no-sandbox'] });
     async function run(kind) {
-        const app = express(), got = { body: null, collection: null }, plates = []; let away = false, builds = 0; app.use(express.json());
+        const app = express(), got = { body: null, collection: null }, plates = []; let away = false, builds = 0, made = 0, noCard = false; app.use(express.json());
         app.use('/api', function (q, r, next) { if (away) return r.status(502).json({}); next(); });
         const courses = { begin: async function (b) { const c = Plan.read(b); got.body = c; builds++; return { id: c.id, waiting: false }; }, look: async function (id) { return { id: id, entry: { id: id, plates: MINE.map(function (h, i) { return { plate: i + 1, holes: [i + 1], error: null }; }) } }; }, file: async function () { return null; } };
         require('../../world-server').mount(app, { tiles: {}, places: {}, ground: {}, land: { ask: function () { return { land: ANSWER }; } }, courses: courses });
         // as the real server does for a device that has an account (server.js checkDevice): the id alone is not enough
         app.use('/api/collections', function (q, r, next) { if (!q.headers['x-user-id'] || !/^[0-9a-f]{64}$/.test(q.headers['x-user-token'] || '')) return r.status(401).json({ error: 'not this device' }); next(); });
-        app.post('/api/collections', function (q, r) { got.collection = q.body; r.json({ success: true, id: 'COL1' }); });
-        app.get('/api/collections/COL1/card', function (q, r) { r.json({ id: 'COL1', name: 'Norrmjöle', plateHoles: 1, room: 18, filled: plates.length, plates: Array.from({ length: 18 }, function (v, i) { return plates[i] ? { code: plates[i] } : null; }), total: { par: 70 } }); });
+        app.post('/api/collections', function (q, r) { got.collection = q.body; made++; r.json({ success: true, id: 'COL1' }); });
+        app.get('/api/collections/COL1/card', function (q, r) { if (noCard) return r.status(502).json({}); r.json({ id: 'COL1', name: 'Norrmjöle', plateHoles: 1, room: 18, filled: plates.length, plates: Array.from({ length: 18 }, function (v, i) { return plates[i] ? { code: plates[i] } : null; }), total: { par: 70 } }); });
         app.get('/arcade.html', function (q, r) { r.send('<title>the builder</title>'); });
         app.use(express.static(ROOT));
         const srv = await new Promise(function (ok) { const s = app.listen(0, '127.0.0.1', function () { ok(s); }); }), url = 'http://127.0.0.1:' + srv.address().port + '/course_plan.html';
@@ -84,6 +84,10 @@ let bad = 0; const check = function (name, ok, detail) { console.log((ok ? '  pa
         // stopped after seven
         for (let i = 0; i < 7; i++) plates.push('CODE' + i); await page.goto(url + '?area=a1'); await page.waitForFunction(function () { return /7 av 18/.test(document.getElementById('info').innerText); }); await page.click('#build'); await Promise.all([page.waitForURL(/arcade\.html/), page.click('#ask-yes')]);
         say('goes on with hole 8 in the same course', /osm_plate=8&/.test(page.url()) && /slot=7/.test(page.url()) && /collection=COL1/.test(page.url()), page.url());
+        // another name on the land since, and the card of the built holes not to be had just when the page opens: still hole 8 of the same course (it began anew with hole 1)
+        noCard = true; await page.goto(url + '?area=a1'); await page.waitForSelector('#h1'); await page.evaluate(function () { const a = JSON.parse(localStorage.getItem('golf_areas')); a[0].name = 'Ett annat namn'; localStorage.setItem('golf_areas', JSON.stringify(a)); }); await page.reload(); await page.waitForSelector('#build'); await page.click('#build');
+        await page.click('#ask-yes'); await page.waitForFunction(function () { return /gick inte att förbereda/.test(document.getElementById('does').innerText); }); noCard = false; await Promise.all([page.waitForURL(/arcade\.html/), page.click('#ask-yes')]);
+        say('also with another name on the land, and when the card came late', /osm_plate=8&/.test(page.url()) && /slot=7/.test(page.url()) && /collection=COL1/.test(page.url()) && made === 1, [page.url(), made]);
         for (let i = 7; i < 18; i++) plates.push('CODE' + i); await page.evaluate(function () { const o = JSON.parse(sessionStorage.getItem('osm_batch')); o.warnings = ['hål 3: bunker']; o.done = true; sessionStorage.setItem('osm_batch', JSON.stringify(o)); });
         await page.goto(url + '?area=a1&batch_done=' + got.body.id); await page.waitForSelector('#play'); s = await S(); say('finished: played from here, and told what could not be built', /course=CODE0&collection=COL1/.test(await page.getAttribute('#play', 'href')) && /hål 3: bunker/.test(s.info), s.info); await shot('built');
         // built when the place had another nature than it is given now: it keeps the one it was built with

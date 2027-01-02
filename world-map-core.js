@@ -70,6 +70,6 @@
     // an area as text, as the planner's lands are written
     function asText(area) { return JSON.stringify({ format: 'golf-area/1', name: area.name, ring: area.ring.map(function (p) { return [+p[0].toFixed(6), +p[1].toFixed(6)]; }) }); }
 
-    const api = { hectares: hectares, crosses: crosses, tidy: tidy, readyMade: readyMade, resize: resize, moved: moved, middle: middle, roundness: roundness, verdict: verdict, asText: asText, wrap: wrap, WANT: WANT, MOST: MOST, MAX_CORNERS: MAX_CORNERS };
+    const api = { hectares: hectares, crosses: crosses, tidy: tidy, readyMade: readyMade, resize: resize, moved: moved, middle: middle, roundness: roundness, verdict: verdict, asText: asText, wrap: wrap, NONE: NONE, WANT: WANT, MOST: MOST, MAX_CORNERS: MAX_CORNERS };
     if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WorldMapCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

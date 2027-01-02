@@ -2,7 +2,7 @@
 //   { name, ring: [[lat, lon], ...], nature (tools/course-land/nature.js; left out: that of the place), plan: { style, club: { x, y }, holes: 18 of { par, pts: [x, y, x, y, ...] }, ponds: [{ x, y, r, hole, ring: [{ x, y }] }] } }   (metres from the middle of the land)
 'use strict';
 const crypto = require('crypto'), Nature = require('../tools/course-land/nature.js'), natureOf = require('./nature-of');
-const FORMAT = 1, FAR = 4000;   // FORMAT: raise it when the same drawing should be built anew (plates.js makes something else of it); FAR: m from the middle, more than any land holds
+const FORMAT = 2, FAR = 4000;   // FORMAT: raise it when the same drawing should be built anew (plates.js makes something else of it); FAR: m from the middle, more than any land holds
 const num = function (v) { return typeof v === 'number' && isFinite(v) && Math.abs(v) <= FAR ? Math.round(v * 100) / 100 : NaN; };
 const wrong = function (what) { return Object.assign(new Error(what), { status: 400 }); };
 

@@ -37,6 +37,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 #panel p { margin: 0; color: var(--soft); max-width: 56ch; }
 #panel .size { font-size: 34px; font-variant-numeric: tabular-nums; }
 #panel .say { color: var(--ink); }
+#panel .say.bad { color: var(--red); }
 #panel.no .say, #panel.crossed .say, #panel.most .say, #panel.poor .say { color: var(--red); }
 #panel.short .say, #panel.thin .say, #panel.big .say { color: var(--sand); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }

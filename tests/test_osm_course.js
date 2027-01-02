@@ -321,5 +321,12 @@ check('the course list has the Old Course with its 18 plates of one hole', idx.s
 check('the page starts a run that builds and publishes the rest (osm-batch.js on each plate\'s page, from the first empty place)', /sessionStorage\.setItem\('osm_batch'/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')) && /startBatch\(c, col, filled\)/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')) && /&osm_batch=1/.test(fs.readFileSync(path.join(__dirname, '..', 'osm-batch.js'), 'utf8')));
 check('the page makes a real course\'s collection with its holes a plate (plate_holes)', /plate_holes: per\(c\)/.test(fs.readFileSync(path.join(__dirname, '..', 'osm_courses.html'), 'utf8')));
 
+// the green's lean (arcade-osm-import.js): every green came out level, built before the tees with its flag in the middle
+{ const w = { document: { readyState: 'complete', addEventListener: function () { } }, location: { search: '' } }; require('vm').runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'arcade-osm-import.js'), 'utf8'), { window: w, console: console, URLSearchParams: URLSearchParams, setTimeout: setTimeout, setInterval: setInterval });
+  const lean = function (line, fall, gd) { const g = Object.assign({ tiltPct: 0.02 }, gd); w.OsmImport._leanGreen(g, line, fall); return g; }, south = [{ x: 0, z: -300 }, { x: 0, z: 0 }], deg = function (a) { return Math.round(a * 180 / Math.PI); };
+  const level = lean(south, { x: 0, z: 0 }), side = lean(south, { x: 0.03, z: 0 }), steep = lean(south, { x: 0.3, z: 0 }), down = lean(south, { x: 0, z: -0.045 }), east = lean([{ x: 0, z: 0 }, { x: 0, z: -200 }, { x: 150, z: -200 }], { x: 0, z: 0 });
+  check('a green on level ground rises to its back, seen from where it is played', deg(level.tiltAngle) === 0 && level.tiltPct === 0.018 && deg(east.tiltAngle) === 90, JSON.stringify([level, east]));
+  check('one on a slope follows it a part of the way, 3 in a hundred at most', deg(side.tiltAngle) > 20 && deg(side.tiltAngle) < 60 && steep.tiltPct === 0.03 && side.tiltPct <= 0.03, JSON.stringify([side, steep]));
+  check('where the two take out each other it still has a fall', down.tiltPct >= 0.015 && isFinite(down.tiltAngle), JSON.stringify(down)); check('a green set level in the builder stays level', lean(south, { x: 0, z: 0 }, { tiltPct: 0 }).tiltAngle === undefined); }
 console.log(bad ? '\n' + bad + ' check(s) failed' : '\nAll OSM course checks passed');
 process.exit(bad ? 1 : 0);
