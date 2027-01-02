@@ -161,7 +161,7 @@
 
     function colourOf(key, def) {
         const cfg = root.CURRENT_BIOME_CONFIG || {};
-        const c = new THREE.Color(key && cfg[key] ? cfg[key] : def);
+        const c = new THREE.Color(key && cfg[key] ? (key === 'wasteColor' && root.ColourPlan ? root.ColourPlan.look(key, cfg[key]) : cfg[key]) : def);   // (the desert's sand flies up in the colour it lies in)
         return c;
     }
     function rnd(a, b) { return a + Math.random() * (b - a); }

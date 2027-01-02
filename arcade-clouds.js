@@ -10,6 +10,7 @@
 //  WEATHER (2026-12): the weather (ParticleEngine.setWeather -> window.ACTIVE_WEATHER) picks the kinds, how many, how big, how
 //  high and how grey: a clear day a few big towering cumulus, overcast a grey lumpy cover, rain low heavy cloud with rain shafts,
 //  a storm a thunderhead or two with an anvil, fog only a faint few. Still one draw, painted at start, the same toon tones.
+//  EACH NATURE'S OWN SKY (arcade-nature-air.js): a clear day over a course with a nature has that nature's clouds (its veils, towers or none).
 //  Off with ?clouds=0 or localStorage golf_clouds = '0'.
 // ================================================================
 (function (root) {
@@ -213,10 +214,15 @@
         });
     }
 
+    // the clouds of the course's nature, on a clear day (the other weathers cover every sky alike); null: the world's
+    function natureClouds(wx) { const a = wx === 'CLEAR' && root.NatureAir && root.NatureAir.active(); return a ? a.clouds : null; }
+    function keyOf(w, wx) { return w + '|' + wx + '|' + (natureClouds(wx) ? root.NatureAir.name() : ''); }
+
     function build(scene, w, wx) {
         if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
-        world = w + '|' + wx;
-        const conf = PER_WORLD[w] || PER_WORLD.GLOBAL, W = WEATHER[wx];
+        world = keyOf(w, wx);
+        const N = natureClouds(wx), conf = N ? [N.n, N.flat, 0, N.op] : PER_WORLD[w] || PER_WORLD.GLOBAL, W = N ? Object.assign({}, WEATHER[wx], { kinds: N.kinds, size: N.size, y: N.y, cover: N.cover }) : WEATHER[wx];
+        const near = N ? N.near : 1100, name = N ? root.NatureAir.name() : '';
         const n = conf[0] ? Math.max(1, Math.round(conf[0] * W.n)) + W.anvils : 0;
         U.uDark.value = Math.min(0.6, conf[2] + W.dark);
         U.uGrey.value = W.grey;
@@ -224,7 +230,7 @@
         cover = n ? W.cover : 0;
         if (!n || off()) { if (off()) cover = 0; return; }
         if (!U.uMap.value) U.uMap.value = paintAtlas();
-        const r = rng(1234 + w.length * 97 + w.charCodeAt(0) + wx.charCodeAt(0) * 13);
+        const r = rng(1234 + w.length * 97 + w.charCodeAt(0) + wx.charCodeAt(0) * 13 + (N ? name.charCodeAt(0) * 7919 + name.length * 131 : 0));
         const squash = conf[1] / 0.46;   // the world's flatness (winter flatter)
         const wsum = W.kinds.reduce(function (s, k) { return s + k[1]; }, 0);
         function pick() { let x = r() * wsum; for (let i = 0; i < W.kinds.length; i++) { x -= W.kinds[i][1]; if (x <= 0) return W.kinds[i][0]; } return W.kinds[0][0]; }
@@ -233,7 +239,7 @@
             const anvil = i < W.anvils;
             const tile = anvil ? 4 : pick();
             const ang = anvil ? (i / W.anvils + r() * 0.15) * Math.PI * 2 : r() * Math.PI * 2;
-            const dist = anvil ? 1700 + r() * 1200 : 1100 + Math.sqrt(r()) * 3500;   // more of them far off, low over the horizon
+            const dist = anvil ? 1700 + r() * 1200 : near + Math.sqrt(r()) * (4600 - near);   // more of them far off, low over the horizon
             // the card spans the whole tile: a sheet or a bank is drawn wide, a tower and a thunderhead big, a puff small
             const kindW = tile === 4 ? 3000 : (tile === 2 ? 1500 : (tile === 5 || tile === 3 || tile === 7 ? 1500 : (tile === 6 ? 900 : 1100)));
             const width = kindW * (0.7 + 0.6 * r()) * W.size * (dist / 3000 * 0.5 + 0.75);
@@ -270,7 +276,7 @@
         const scene = root.G && root.G.scene;
         if (!scene || typeof THREE === 'undefined') return false;
         const w = String(root.ACTIVE_BIOME || 'GLOBAL'), wx = weatherKey();
-        if (w + '|' + wx !== world) build(scene, w, wx);
+        if (keyOf(w, wx) !== world) build(scene, w, wx);
         return true;
     }
 
