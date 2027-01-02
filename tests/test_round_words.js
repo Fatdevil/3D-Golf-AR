@@ -41,5 +41,6 @@ const D = new Function('window', arcade.slice(arcade.indexOf('        window.mmT
 const shown = function (stored) { const w = load(stored); w.useMeters = w.golfMeters(); D(w); return [w.formatDistStr(100, 0), w.formatDistStr(2.5), w.formatPutt(2)].join(' | '); };
 check('a distance and a putt in Swedish', shown({ golf_os_lang: 'sv' }) === '100 m | 2,5 m | 2,0 m', shown({ golf_os_lang: 'sv' }));
 check('and in English', shown({ golf_os_lang: 'en' }) === '109 yd | 2.7 yd | 6.6 ft', shown({ golf_os_lang: 'en' }));
+check('a change of language or unit leaves the menu\'s other switches (sound, particles, grid ...) as they were', /\.hb-toggle input\[data-tile\]/.test(arcade) && !/\.hb-toggle input'/.test(arcade));
 console.log(failed ? '\n' + failed + ' failed' : '\nAll passed');
 process.exit(failed ? 1 : 0);

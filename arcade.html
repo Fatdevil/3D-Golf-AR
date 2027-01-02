@@ -4367,8 +4367,8 @@
         
         container.innerHTML = html;
         
-        // Synka toggles i menyn
-        document.querySelectorAll('.hb-toggle input').forEach(chk => {
+        // Synka toggles i menyn (bara slagdatans: ljud, partiklar, rutnät ... har egna inställningar)
+        document.querySelectorAll('.hb-toggle input[data-tile]').forEach(chk => {
             chk.checked = prefs.includes(chk.getAttribute('data-tile'));
         });
     };
@@ -4378,10 +4378,10 @@
         window.renderDynamicHUD();
         
         // Lyssna på klick i menyn
-        document.querySelectorAll('.hb-toggle input').forEach(chk => {
+        document.querySelectorAll('.hb-toggle input[data-tile]').forEach(chk => {
             chk.addEventListener('change', () => {
                 let prefs = [];
-                document.querySelectorAll('.hb-toggle input').forEach(c => {
+                document.querySelectorAll('.hb-toggle input[data-tile]').forEach(c => {
                     if (c.checked) prefs.push(c.getAttribute('data-tile'));
                 });
                 ArcadeStorage.setHudPrefs(prefs);
