@@ -113,6 +113,13 @@
         toon_moss_oak: ['toon_oak', 'toon_lush', 'toon_umbrella'],
         toon_palo_verde: ['toon_umbrella'],
         toon_yucca: ['toon_palo_verde', 'toon_umbrella'],
+        toon_eucalyptus: ['toon_olive', 'toon_umbrella'],
+        toon_acacia: ['toon_umbrella', 'toon_palo_verde'],
+        toon_tree_fern: ['toon_lush', 'toon_beech'],
+        toon_cabbage_tree: ['toon_beech', 'toon_leaf_dense'],
+        toon_aspen: ['toon_spruce', 'toon_birch', 'toon_tall_pine'],
+        toon_cedar: ['toon_pine', 'toon_lush', 'toon_spruce_c'],
+        toon_larch: ['toon_spruce', 'toon_pine', 'toon_birch'],
         hybrid_birch: ['hybrid_pine', 'hybrid_oak'], hybrid_pine: ['hybrid_birch', 'hybrid_oak'], hybrid_oak: ['hybrid_birch', 'hybrid_pine']
     };
     const KIN_LEAF = { toon: ['toon_lush', 'toon_lush_b', 'toon_leaf_dense'], real: ['hybrid_oak', 'hybrid_birch'] };

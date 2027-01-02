@@ -62,7 +62,9 @@
         toon_lush_b: [0.92, 1.47, 0.67],
         toon_lush_c: [0.92, 1.47, 0.67],
         toon_spruce_b: [0.72, 1.22, 0.73],
-        toon_spruce_c: [0.72, 1.22, 0.73]
+        toon_spruce_c: [0.72, 1.22, 0.73],
+        toon_larch: [0.64, 0.97, 0.42],   // (painted light: brought down, a softer and yellower green than the spruce)
+        toon_aspen: [0.80, 1.24, 0.50]
     };
     const CROWN_FLAT = 0.82;   // the spread of light and dark in a crown, 1 as painted
 
