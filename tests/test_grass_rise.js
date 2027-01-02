@@ -28,9 +28,16 @@ check('the distances: within 0.6 cell of the true ones, 0 on the grass itself', 
 check('... never past their reach, also where the window hangs outside the map', outside);
 check('the reach covers both rises', G.RISE_CELLS * 600 / 1024 >= Math.max(G.RISE_TALL, G.RISE_ROUGH - 0.6) + 0.6);
 check('the rise is even: 0 at the border, 1 inside, never back', (function () { let last = -1; for (let m = -1; m < 8; m += 0.05) { const v = G.rise(m, G.RISE_TALL); if (v < last || v < 0 || v > 1) return false; last = v; } return G.rise(0, 4) === 0 && G.rise(4, 4) === 1; })());
-check('the deep rough starts lower than it stands, higher than the rough\'s own row', 0.62 * G.RISE_FROM < 0.62 * 0.8 && 0.62 * G.RISE_FROM > 0.32);
+check('the deep rough starts lower than it stands, higher than the rough\'s own row', 0.62 * G.RISE_FROM < 0.62 * 0.8 && 0.62 * G.RISE_FROM > 0.38 * +/const LIP_HEIGHT = ([\d.]+)/.exec(s)[1]);
 check('no tuft on the sand (a cell on the bunker\'s edge is part sand)', /SM\.typeAt\(Math\.floor\(\(wx \+ half\) \* toPx\), Math\.floor\(\(wz \+ half\) \* toPx\)\) === 'SAND'\) continue;/.test(s));
 
+{
+  const R = new Function(cut('const ROUGH_NEAR', '    const FILL_HEIGHT') + '; return roughShare;')();
+  let even = true; for (let d = 0, v = 1; d < 60; d += 0.5) { const w = R(d, 45); if (w > v || w < 0.25 - 1e-9) even = false; v = w; }
+  check('the rough thins out with the distance, evenly: all near, a quarter at the end of the reach', R(0, 45) === 1 && R(20, 45) === 1 && Math.abs(R(45, 45) - 0.25) < 1e-9 && R(90, 45) >= 0.25 && even);
+  const g = cut('const order = [0, 1, 2]', 'geo.instanceCount = count;');
+  check('... every list of the tufts is put in the same order, the ones that go first last', ['iBase', 'iParam', 'iClass', 'iTint', 'iNorm'].every(function (k) { return new RegExp("'" + k + "', new THREE.InstancedBufferAttribute\\(sorted\\(").test(g); }));
+}
 const lg = html.slice(html.indexOf("// THE LONG GRASS'S BORDER"), html.indexOf('float gType = sType > 6.5'));
 check('the ragged border: only between rough, deep rough and fescue, never from sand, not on the map or the moon',
   /uMapMode < 0\.5 && uMoonGround < 0\.5 && \(sType == 0\.0 \|\| sType == 1\.0 \|\| sType == 6\.0\)/.test(lg) && /lgK\.x < 0\.01 && \(lgT == 0\.0 \|\| lgT == 1\.0 \|\| lgT == 6\.0\)/.test(lg));

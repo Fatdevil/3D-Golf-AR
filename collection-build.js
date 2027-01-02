@@ -309,7 +309,10 @@
         }
         // the horizon and the trees around the plate: not when a mood or a surrounding was picked for this plate (that decides what meets
         // the eye, its mountains too: the earlier plate's would stand on top of them)
-        const picked = !!(query().get('mood') || query().get('surround'));
+        // nor when either plate lies in a ready-made world (arcade-worlds.js): its land is seen from that plate's place in it
+        const CW = root.CourseWorlds, srcWorld = CW ? CW.clean((firstOf(holes, 'surroundConfig') || {}).land) : null;
+        const inWorld = !!(srcWorld || (CW && CW.here()));
+        const picked = !!(query().get('mood') || query().get('surround')) || inWorld;
         if (!picked) {
             const cfg = firstOf(holes, 'surroundConfig'), veg = firstOf(holes, 'surroundVeg');
             root.courseHoles.forEach(function (h) {
@@ -320,7 +323,8 @@
             if ((cfg || veg) && typeof root.restoreSurrounding === 'function') root.restoreSurrounding();
         }
         // the ground: what the earlier plate is mostly made of (the fescue of a links course), so the two are one course and match the land
-        // round them. A plate from Admin has its own ground, and so has a plate in another world
+        // round them. A plate from Admin has its own ground, and so has a plate in another world. When either lies in a ready-made world the
+        // plate keeps its own kind of ground, but in the season that came along: snow under a winter sky, not a green cliff
         if (fresh && root._plateStart && root.Ground && root.Ground.become) {
             const to = startGround(src, theme, picked), from = root._plateStart;
             if (to !== from && root.Ground.become(from, to)) { before.ground = from; root._plateStart = to; took.ground = true; groundIsNew(); }
@@ -336,7 +340,7 @@
             if (root.syncGrassExtraUI) root.syncGrassExtraUI();
         }
         // the mountains belong to the horizon and come with it; other figures (a boat, a village) only when asked for
-        const isRange = function (t) { return !!((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange; }, all = outside(trees), figures = all.filter(function (t) { return !isRange(t); });
+        const isRange = function (t) { return !!((root.ASSET_REGISTRY || {})[t.type] || {}).backdropRange; }, all = inWorld ? [] : outside(trees), figures = all.filter(function (t) { return !isRange(t); });
         const BD = root.Backdrop, ranges = took.horizon ? all.filter(isRange) : [];
         if (took.horizon && BD && BD.takeOverRanges) {
             before.ranges = BD.rangesOn(null).map(function (o) { return Object.assign({}, o); });
@@ -471,10 +475,11 @@
         let next = null;
         if (c.plates[at + 1]) next = edit(at + 1);
         else if (at + 1 < c.room && at + 1 === c.filled && inCollection) {
+            const here = root.CourseWorlds && root.CourseWorlds.here(), after = here ? '&after=' + here.world.id + '-' + here.plate.n : '';   // a ready-made world: the page suggests its next plate
             const world = c.plates[at] && c.plates[at].world;   // the world of this plate: the new one takes over its surroundings
             // a real course: the next plate of it is built straight away
             if (ctx.osm) next = { slot: at + 1, kind: 'build', url: osmLink(ctx.osm, at + 2, ctx.id, at + 1) };
-            else next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') };
+            else next = { slot: at + 1, kind: 'build', url: 'new_course.html?collection=' + encodeURIComponent(ctx.id) + '&slot=' + (at + 1) + (world ? '&world=' + world : '') + after };
         } else if (at + 1 < c.room && !inCollection) next = { slot: at + 1, kind: 'publish_first' };
         return { prev: prev, next: next, inCollection: inCollection };
     }

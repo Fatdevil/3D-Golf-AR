@@ -324,6 +324,8 @@
             // and the fog take the mist's colour, so the sky meets the misted ground without an edge
             let mist = window.mistLevel(hour, { moon: moon, weather: window.ACTIVE_WEATHER, world: window.ACTIVE_BIOME, morningOn: morningMistOn });
             window._mistAmt = mist.amt;
+            // how much of the fog a made land keeps (arcade-painted-depth.js): little by day, half in the morning mist, all of it in thick fog
+            if (window.FogAir) window.FogAir.y = mist.dense ? 1 : Math.max(0.6 * mist.amt, fogMult > 1 ? 1 - 1 / fogMult : 0);
             if (mist.amt > 0) {
                 let m = mist.amt, fc = [scene.fog.color.r * 255, scene.fog.color.g * 255, scene.fog.color.b * 255];
                 let day = sunStrength(p);

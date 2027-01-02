@@ -95,6 +95,14 @@ check('the belt of trees grows where the map has woods (the side\'s own setting 
   win.window = win;
   vm.runInNewContext(read('arcade-landcover.js'), win);
   const L = win.LandCover;
+  // winter: the land follows what the plate has most of: snow (a plate begun in winter) or green rough (its winter came later)
+  const plate = function (fn) { win.SurfaceMap = { SIZE: 4096, typeAt: fn }; };
+  plate(function () { return 'DEEP ROUGH'; });
+  const summer = L.snowy(); win.ACTIVE_BIOME = 'WINTER';
+  const white = L.snowy(); plate(function (x) { return x < 3000 ? 'ROUGH' : 'DEEP ROUGH'; });
+  const green = L.snowy(); plate(function () { return 'FESCUE'; });
+  check('snow round the plate: only in winter, and only when its own rough is snow', !summer && white && !green && L.snowy(), [summer, white, green, L.snowy()].join());
+  delete win.ACTIVE_BIOME; delete win.SurfaceMap;
   const s = L.set(oc.plates[0].surround, false);
   check('the page reads a plate\'s grid', !!s && L.active() && win._landCover === s);
   const rect = win.surroundMat.userData.landRect.value;

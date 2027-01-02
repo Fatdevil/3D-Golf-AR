@@ -1,6 +1,6 @@
 // terrain-chunks.js: ground without a green is drawn with a point every third metre, and with every point only where it bends (a bunker, a
 // bank, a sharp hill), so the drawn ground is nowhere more than 2 cm from the master's, which the ball knows. No gaps between the two, a
-// green keeps every point, and ground that is shaped gets its points while it is shaped.
+// green keeps every point, and ground that is shaped gets its points while it is shaped. Far from the camera, the ball and the flag it is thinner.
 const path = require('path'), fs = require('fs'), vm = require('vm');
 let failed = 0;
 function check(name, ok, detail) { if (!ok) failed++; console.log((ok ? '  ✅ ' : '  ❌ ') + name + (detail === undefined ? '' : '  ' + detail)); }
@@ -73,7 +73,11 @@ for (const [name, T] of plates) {
     s.fineCells + ' cells of ' + 63 * 625);
   const bad = T.chunks.map(whole).filter(function (o) { return o.gaps || o.down || o.skirt || Math.abs(o.area - 5625) > 0.5; });
   check(name + ': no gaps, nothing upside down, a skirt under every edge', !bad.length, JSON.stringify(bad.slice(0, 2)));
-  check(name + ': the green keeps every point', at(T, 6, 6).isGreen && at(T, 6, 6).gridTris === 11250);
+  {
+    const g = at(T, 6, 6), full = [], n = 25;   // the green is 12 m round 487, 487: every point of it, and of what touches it; the rest of the piece as other ground
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = 450 + i * 3 + 1.5, z = 450 + j * 3 + 1.5; if (Math.hypot(x - 487, z - 487) < 12 && !g.fine[j * n + i]) full.push([i, j]); }
+    check(name + ': the green has every point, the ground beside it only where it bends', g.isGreen && !full.length && fineOf(g) > 40 && fineOf(g) < 90, fineOf(g) + ' of 625 cells');
+  }
   check(name + ': all 64 chunks are in the scene, once', T.scene.children.length === 64 && T.chunks.every(function (c) { return c.mesh.parent === T.scene; }));
 }
 // ridges along the cells' diagonals, where the two triangles of a cell meet: a cell beside a bunker's, drawn as a fan to reach its neighbour's
@@ -101,11 +105,40 @@ check('a phone and a computer draw the same ground up close', plates[0][1].getSt
   T.syncDirty(); check('shaping: it keeps them after', fineOf(one()) === n1);
   dig(0); T.syncDirtyPositions(); check('shaping: points go only when the hand lets go', fineOf(one()) === n1);
   T.syncDirty(); check('shaping: even again, and thin again', fineOf(one()) === 0 && one().gridTris === 1250 && T.scene.children.length === 64);
-  // far away in the builder: as thin as before
-  const far = at(T, 0, 0); T._lodCheckFrame = 29; T.updateDistanceLOD({ position: { x: 290, z: 290 } });
-  check('distance: a far chunk is as thin as before, and whole', far.lodTier === 2 && far.gridTris === 9 * 9 * 2 && !whole(far).gaps, far.gridTris);
-  T._lodCheckFrame = 29; T.updateDistanceLOD({ position: { x: -262, z: -262 } });
-  check('distance: near again it follows its ground', far.lodTier === 0 && far.gridTris === 1250, far.gridTris);
+  // the distance: thin far off, all its points near the camera, the ball or the flag
+  const look = function (x, z, focus) { for (let i = 0; i < 160; i++) T.updateDistanceLOD({ position: { x: x, z: z } }, function () { return focus || []; }); };
+  const far = at(T, 0, 0), sum = function () { return T.getStats().totalTris; }, all = sum();
+  look(290, 290);
+  check('distance: far ground is much thinner, nowhere off by half a metre, and whole', far.lodTier === 2 && far.gridTris < 700 && off(T, far) < 0.5 && !whole(far).gaps && !whole(far).down, far.gridTris + ' triangles, ' + off(T, far).toFixed(2) + ' m');
+  check('distance: the whole plate is thinner from its corner', sum() < all * 0.7, all + ' -> ' + sum());
+  check('distance: the near ground is not', at(T, 7, 7).lodTier === 0 && off(T, at(T, 7, 7)) <= 0.0201);
+  look(290, 290, [[-262, -262]]);
+  check('distance: with the ball there it follows its ground', far.lodTier === 0 && far.gridTris === 1250, far.gridTris);
+  look(-262, -262); look(290, 290);
+  win.isBallFlying = function () { return true; }; look(-262, -262);
+  check('distance: ball in the air: ground that is needed gets its points', far.lodTier === 0);
+  look(290, 290); check('distance: ball in the air: no piece is made thinner', far.lodTier === 0);
+  win.isBallFlying = null; look(290, 290); check('distance: when it lies still again', far.lodTier === 2);
+  // one piece at a time
+  look(-262, -262); let most = 0; const T2 = T._refit; let n = 0; T._refit = function (c) { const o = T2.call(T, c); if (o) n++; return o; };
+  for (let i = 0; i < 160; i++) { n = 0; T.updateDistanceLOD({ position: { x: 290, z: 290 } }); most = Math.max(most, n); }
+  T._refit = T2; check('distance: at most one piece is made anew in a picture', most === 1, most);
+}
+{
+  // a cliff: a drop of 30 m in 3 m, across the plate. Far off it keeps its shape
+  const T = plate(function (x) { return x < 151 ? 30 : x > 154 ? 0 : 30 - (x - 151) * 10; }, 350);
+  for (let i = 0; i < 160; i++) T.updateDistanceLOD({ position: { x: 290, z: 290 } });
+  const w = Math.max.apply(null, T.chunks.map(function (c) { return off(T, c); }));
+  check('a cliff far off keeps its shape', at(T, 2, 0).lodTier === 2 && w <= 0.81, w.toFixed(2) + ' m');
+}
+{
+  // ground folded across its cells (ridges and gullies on the slant, 20 and more degrees) beside rough patches: a cell beside a denser one keeps
+  // its fold, near and far
+  const T = plate(function (x, z) { const k = Math.floor((x + z) / 15), f = (x + z) / 15 - k, r = (k % 2 ? 1 - f : f) * 5; return r + (Math.floor(x / 45) % 2 && Math.floor(z / 45) % 2 && (x * 7 + z * 3) % 5 === 0 ? 0.5 : 0); }, 350);
+  const worst = function () { return Math.max.apply(null, T.chunks.map(function (c) { return off(T, c); })); };
+  const near = worst(); for (let i = 0; i < 160; i++) T.updateDistanceLOD({ position: { x: 290, z: 290 } });
+  const bad = T.chunks.map(whole).filter(function (o) { return o.gaps || o.down || o.skirt || Math.abs(o.area - 5625) > 0.5; });
+  check('folded ground beside dense ground keeps its fold, near and far', near <= 0.0401 && worst() <= 0.81 && !bad.length, near.toFixed(2) + ' m near, ' + worst().toFixed(2) + ' m far');
 }
 {
   // a plate of another size (a chunk of 50 is not a whole number of three metres)

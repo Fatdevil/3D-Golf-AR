@@ -138,6 +138,18 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
         return out;
       });
       check('a look at Omgivning while a new course is being suggested: the plan before it can still be brought back', away.every(function (a) { return a.searching && a.can && a.back; }) && !away[0].still, JSON.stringify(away));
+      // closed in the middle of the first search and opened again at once: that search is over, and the new one gives hole 1 its spot
+      const again = await page.evaluate(async function () {
+        const out = [];
+        for (let k = 0; k < 6; k++) {
+          HoleBlueprint.close(false, false); openHoleBlueprint(); const was = __S().findToken;
+          HoleBlueprint.close(false, true, true); openHoleBlueprint(); const s = __S(), other = s.findToken !== was;
+          for (let i = 0; i < 1200 && !(s.sketches.length > 1 || !s.busy); i++) await new Promise(function (r) { setTimeout(r, 50); });
+          out.push([other, !!(s.sketches[0].ev && s.sketches[0].ev.ok)]);
+        }
+        await __rest(); return out;
+      });
+      check('closed while it searches and opened again: hole 1 still gets a spot', again.every(function (a) { return a[0] && a[1]; }), JSON.stringify(again));
       check('the steps are still there after a look at Omgivning', tabs.n > 0 && tabs.m === tabs.n && tabs.same && tabs.moved, JSON.stringify(tabs));
     }),
     () => game(srv, 'phone', { width: 390, height: 844 }, async function (page) {
@@ -163,14 +175,14 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
     () => game(srv, 'hills', { width: 390, height: 844 }, async function (page) {
       await shot(page, 'hills');
       const rise = await page.evaluate(function () {
-        const s = __S(), row = s.dom.card.querySelectorAll('tr')[4], shown = Array.from(row.children).slice(1, 1 + s.sketches.length).map(function (c) { return c.textContent; });
+        const s = __S(), row = s.dom.card.querySelectorAll('tr')[3], shown = Array.from(row.children).slice(1, 1 + s.sketches.length).map(function (c) { return c.textContent; });
         const y = function (p) { return localGetTerrainAt(p.x, -p.z).z; };
         return { shown: shown, near: s.sketches.map(function (k) { return y(k.ev.world.greenCenter) - y(k.origin); }), label: row.children[0].textContent };
       });
       check('the scorecard says how much each hole rises from tee to green', /Höjd|Rise/.test(rise.label) && rise.shown.length === 3 && rise.shown.every(function (t, i) { return /^(0|[+−]\d+)$/.test(t) && Math.abs(Number(t.replace('−', '-')) - rise.near[i]) <= 1.6; }), JSON.stringify(rise));
       // raise the ground under the green: the number follows
       const up = await page.evaluate(function () {
-        const s = __S(), g = s.sketches[0].ev.world.greenCenter, was = s.baseEnv.heightAt, read = function () { return Number(s.dom.card.querySelectorAll('tr')[4].children[1].textContent.replace('−', '-')); };
+        const s = __S(), g = s.sketches[0].ev.world.greenCenter, was = s.baseEnv.heightAt, read = function () { return Number(s.dom.card.querySelectorAll('tr')[3].children[1].textContent.replace('−', '-')); };
         const a = read(); s.baseEnv.heightAt = function (x, z) { return was(x, z) + (Math.hypot(x - g.x, z - g.z) < 40 ? 7 : 0); }; HoleBlueprint.evaluate(0); const b = read(); s.baseEnv.heightAt = was; HoleBlueprint.evaluate(0); return [a, b];
       });
       check('and follows the ground', up[1] - up[0] === 7, JSON.stringify(up));
@@ -198,7 +210,7 @@ const shot = function (page, n) { return SHOTS ? page.screenshot({ path: SHOTS +
       }, others); };
       const signs = await signsWith([[[-90, -60], [90, -60]], [[90, 60], [-90, 60]]]);
       check('the signs at the edges step aside for a hole\'s number and flag', !signs.bad.length && signs.shown === 32 && signs.moved >= 4, JSON.stringify(signs));
-      const full = await signsWith([[[-98, 242], [101, 268]], [[240, 224], [100, -93]]]);
+      const full = await signsWith([[[60, 268], [120, 268]], [[180, 268], [100, -93]]]);
       check('a side with no free place shows no sign, and only that side', !full.bad.length && full.shown === 24 && full.hidden.S === 8, JSON.stringify(full));
       await shot(page, 'signs');
     }, 'hills')

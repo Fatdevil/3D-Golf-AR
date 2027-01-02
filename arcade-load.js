@@ -151,6 +151,14 @@ window.plateEdgePartWet = function (side) {
         }
     }
 
+    // The land round a plate of a ready-made world (arcade-worlds.js), put on the course: the recipe, on every hole
+    window.startWorldPlate = function (template) {
+        const CW = window.CourseWorlds, p = CW.parse(template);
+        window.setSurround(CW.sides(p.plate), p.world.id, CW.recipe(template));
+        if (window.SurroundVeg) window.SurroundVeg.setSides({ N: 'AUTO', E: 'AUTO', S: 'AUTO', W: 'AUTO' });
+        window._surroundTouched = true;
+    };
+
     // Returns, for a plate saved in Admin, what it was built in: { biome, surround, veg } (each null when it has none); null for a built-in one
     window.applyStarterTemplate = async function(template, biome) {
         console.log(`🚀 Applying Starter Template: ${template} with Biome: ${biome}`);
@@ -162,7 +170,7 @@ window.plateEdgePartWet = function (side) {
 
         // Try to fetch custom cloud starter plate
         try {
-            const res = await fetch(`/api/starter-plates/${template}`);
+            const res = window.CourseWorlds && window.CourseWorlds.parse(template) ? { ok: false } : await fetch(`/api/starter-plates/${template}`);   // (a world's plate is made here)
             if (res.ok) {
                 const plate = await res.json();
                 if (plate && plate.course_data) {
@@ -909,9 +917,13 @@ window.plateEdgePartWet = function (side) {
             // picked on the new-course page, else the one that belongs to the mood. Without either a plate from Admin has its own, and any
             // other plate starts on its own ground all round (plateStartKey): a desert plate in waste, a winter one in snow.
             const mood = params.get('mood'), SP = window.SurroundPresets;
-            const presetId = !practice && SP ? (SP.get(params.get('surround')) ? params.get('surround') : (SP.MOOD[mood] || null)) : null;
+            // a plate of a ready-made world (arcade-worlds.js) brings the world's own land; nothing is picked beside it
+            const ofWorld = !practice && window.CourseWorlds && window.CourseWorlds.plate(template) ? window.CourseWorlds.parse(template) : null;
+            const presetId = !practice && !ofWorld && SP ? (SP.get(params.get('surround')) ? params.get('surround') : (SP.MOOD[mood] || null)) : null;
             if (!practice && typeof window.updateSurroundColors === 'function') {
-                if (presetId) {
+                if (ofWorld) {
+                    window.startWorldPlate(template);
+                } else if (presetId) {
                     const plan = SP.plan(presetId, { biome: biome });
                     window.setSurround(plan.sides, presetId, plan.land);
                     if (window.SurroundVeg) window.SurroundVeg.setSides(plan.veg);
@@ -1564,6 +1576,7 @@ window.plateEdgePartWet = function (side) {
                         let wImg = new Image();
                         wImg.onload = () => {
                             if (typeof wCtx !== 'undefined') wCtx.drawImage(wImg, 0, 0, wCtx.canvas.width, wCtx.canvas.height);   // saved at 4096 before 2026-12
+                            if (window.waterMesh) window.waterMesh.visible = true;   // (rebuildWaterMask hides it where no height is wet)
                             if (typeof waterTex !== 'undefined') waterTex.needsUpdate = true;
                         };
                         wImg.src = arr.terrain_watermask;

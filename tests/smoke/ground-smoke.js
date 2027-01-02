@@ -27,8 +27,10 @@ const HELP = `
     return u + v <= 1 ? h(0, 0) + u * (h(1, 0) - h(0, 0)) + v * (h(0, 1) - h(0, 0)) : h(1, 1) + (1 - u) * (h(0, 1) - h(1, 1)) + (1 - v) * (h(1, 0) - h(1, 1));
   };
   // a point every 2.9 m over the plate. worst: the drawn ground against the one with every point; by surface: against the ground the ball knows,
-  // how many are off by more than 2 cm and the most
-  window.__ground = function () {
+  // how many are off by more than 2 cm and the most. Every piece as it is
+  // drawn when the player is there (the game does that by itself round the camera, the ball and the flag); asDrawn: as it is just now
+  window.__ground = function (asDrawn) {
+    if (!asDrawn) _terrainChunks.chunks.forEach(function (c) { c.lodTier = 0; _terrainChunks._refit(c); });
     const by = {}; let worst = 0;
     for (let z = -295; z < 295; z += 2.9) for (let x = -295; x < 295; x += 2.9) {
       const d = __drawn(x, z), e = Math.abs(d - getTerrainHeight(x, z)), k = SurfaceMap.typeAt(Math.floor((x + 300) / 600 * 4096), Math.floor((z + 300) / 600 * 4096));
@@ -76,6 +78,17 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     const g = await page.evaluate(function () { return __ground(); });
     check('the ground is thin: a fifth of a point every metre', g.tris < 200000 && g.greens < 20 && g.fine > 100, { tris: g.tris, greens: g.greens, fine: g.fine });
     check('no hole in it, and nowhere far from the ground with every point', g.worst < 4.5, g.worst + ' cm');
+    // the levels settle one piece every other frame: the frames are run here one after another, not drawn (drawn, they took 37 s of a minute on one of
+    // CI's machines and more than the minute on another)
+    const settled = await page.evaluate(function () {
+      const T = _terrainChunks, done = function () { return T.chunks.every(function (c) { return c.want === c.lodTier; }) && T.chunks.some(function (c) { return c.lodTier; }); };
+      let n = 0; while (n < 2000 && (n < 40 || !done())) { T.updateDistanceLOD(camera, groundNear); n++; }
+      return { frames: n, done: done() };
+    });
+    check('the ground far off is thinned within a few seconds of frames', settled.done && settled.frames < 400, settled);
+    const f = await page.evaluate(function () { const t = _terrainChunks, b = ballMesh.position, at = function (p) { return t.chunks.find(function (c) { return p.x + 300 >= c.gxStart && p.x + 300 <= c.gxEnd && p.z + 300 >= c.gzStart && p.z + 300 <= c.gzEnd; }).lodTier; };
+      return Object.assign(__ground(true), { ball: at(b), flag: at(courseHoles[playingHoleIndex].flag) }); });
+    check('seen from the tee it is thinner far off, still without a hole, and not by the ball or the flag', f.tris < g.tris && f.worst < 90 && f.ball === 0 && f.flag === 0, { tris: [g.tris, f.tris], worst: f.worst + ' cm', ball: f.ball, flag: f.flag });
     check('the sand, the tees, the fairways and the greens are drawn where the ball lies', ['SAND', 'TEE', 'FAIRWAY', 'GREEN'].every(function (k) { return g.by[k] && g.by[k].off <= g.by[k].n * 0.02; }), g.by);
     await shot(page, 'tee');
 
@@ -175,8 +188,8 @@ const shot = function (page, name) { return SHOTS ? page.screenshot({ path: SHOT
     // its heights have a point every 1.5 m, so even the whole grid is a little off in the sand: the thin ground is held against that
     const m = await page.evaluate(function () {
       const t = _terrainChunks, o = { thin: __ground(), whole: t.masterMesh.visible, inScene: t.chunks.every(function (c) { return !!c.mesh.parent; }) };
-      const has = t._hasGreen; t._hasGreen = function () { return true; }; t._buildChunks(); t.setEnabled(true);
-      o.full = __ground(); t._hasGreen = has; t._buildChunks(); t.setEnabled(true); return o;
+      const has = t._greenCells; t._greenCells = function (c) { return new Uint8Array(Math.pow(t._cellsOf(c, { cell: 3 }), 2)).fill(1); }; t._buildChunks(); t.setEnabled(true);
+      o.full = __ground(); t._greenCells = has; t._buildChunks(); t.setEnabled(true); return o;
     });
     // (its cells are 4.5 m, so gentle hills need all their points more often there: 83 000-172 000 triangles on fifteen random courses, of 320 000)
     check('arcade_mobile.html: thin too, and its greens known', m.thin.tris < 220000 && m.full.tris === 320000 && m.thin.greens < 20 && !m.whole && m.inScene, { tris: m.thin.tris, greens: m.thin.greens });

@@ -827,6 +827,7 @@
                     }
                 }
 
+                if (groundPieces) groundPieces.updateDistanceLOD(camera, () => [[ball.position.x, ball.position.z]]);   // thinner far off, a piece at a time
                 renderer.render(scene, camera);
             }
             animate();
