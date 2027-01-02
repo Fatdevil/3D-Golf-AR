@@ -118,10 +118,10 @@ function build(plan, o) {
     }));
     const box = function (t) { const c = Math.cos(t.a), s = Math.sin(t.a); return [[-4.5, -3.2], [4.5, -3.2], [4.5, 3.2], [-4.5, 3.2]].map(function (q) { return { x: t.x + q[0] * c - q[1] * s, y: t.y + q[0] * s + q[1] * c }; }); };
     // a pond too small for the plan to see (land-core.js) that a fairway, a green or a tee lies over is filled in
-    const shapes = plan.holes.map(function (h, i) { return Route.detail(land, h, 100 + i, plan.ponds); }), filled = [];   // 100 + i: drawn as on the trial page
+    const shapes = plan.holes.map(function (h, i) { return Route.drawn(land, h, i, { seed: plan.seed, ponds: plan.ponds, golf: N.golf }); }), filled = [];   // as the planning page draws them
     map.ways = map.ways.filter(function (w) {
         if (w.tags.natural !== 'water') return true; const q = nodesOf(w); if (q.length < 4 || q.some(function (p) { const k = land.index(p.x, p.y); return k < 0 || land.pond[k]; })) return true;
-        const hit = shapes.some(function (d) { return [d.fairway, d.green].concat(d.tees.map(box)).some(function (f) { return f.length > 3 && q.some(function (p) { return G.inPoly(p, f); }); }); }); if (hit) filled.push(w.id); return !hit;
+        const hit = shapes.some(function (d) { return [d.fairway, d.green].concat(d.tees.map(box), plan.seed ? d.bunkers : []).some(function (f) { return f.length > 3 && q.some(function (p) { return G.inPoly(p, f); }); }); }); if (hit) filled.push(w.id); return !hit;
     });
     const els = []; map.nodes.forEach(function (n) { els.push({ type: 'node', id: n.id, lat: n.lat, lon: n.lon, tags: n.tags }); });
     const golf = []; let id = 9e11;
@@ -177,6 +177,7 @@ function build(plan, o) {
     out.plates.forEach(function (p) { if (!p.error && p.surround && p.surround.relief) softGround(p.surround.relief); });
     if (o.holes) out.plates = out.plates.filter(function (p) { return o.holes.indexOf(p.plate) >= 0; });
     if (N.look) { out.look = { biome: N.look.biome, grass: N.look.grass }; if (N.look.south) out.look.south = true; if (N.look.links) out.links = N.look.links; if (varies(N)) out.look.round = Object.assign({ kinds: N.trees.filter(function (k) { return k[0] !== 'toon_snag'; }).sort(function (a, b) { return b[1] - a[1]; }).map(function (k) { return k[0]; }), sizes: sizes(N) }, N.round); }
+    if (plan.seed) out.mow = N.golf.mow;
     out.planned = { land: plan.land, faults: bad.length, filled: filled.length }; if (up) out.planned.lift = up; if (N.look) out.planned.nature = plan.nature;
     return { course: out, trees: all, clear: clear, land: land, shapes: shapes };
 }

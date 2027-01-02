@@ -1,5 +1,5 @@
 // A course drawn on the map, as the page sends it to be built: read strictly, for it goes on to the planner's sums and into the map.
-//   { name, ring: [[lat, lon], ...], nature (tools/course-land/nature.js; left out: that of the place), plan: { style, club: { x, y }, holes: 18 of { par, pts: [x, y, x, y, ...] }, ponds: [{ x, y, r, hole, ring: [{ x, y }] }] } }   (metres from the middle of the land)
+//   { name, ring: [[lat, lon], ...], nature (tools/course-land/nature.js; left out: that of the place), plan: { style, seed (a whole number: how its greens, bunkers and fairways are drawn, route-core.js drawn; left out by a page from before there were any), club: { x, y }, holes: 18 of { par, pts: [x, y, x, y, ...] }, ponds: [{ x, y, r, hole, ring: [{ x, y }] }] } }   (metres from the middle of the land)
 'use strict';
 const crypto = require('crypto'), Nature = require('../tools/course-land/nature.js'), natureOf = require('./nature-of');
 const FORMAT = 2, FAR = 4000;   // FORMAT: raise it when the same drawing should be built anew (plates.js makes something else of it); FAR: m from the middle, more than any land holds
@@ -27,6 +27,7 @@ function read(body) {
     }); if (ponds.length > 18) throw wrong('Too many ponds');
     const plan = { land: null, style: ['natur', 'vatten', 'langd'].indexOf(p.style) < 0 ? 'natur' : p.style, club: club, holes: holes, ponds: ponds }, out = { name: name, ring: ring, plan: plan };
     // (the north's is not written down: it was there before the others, and its courses keep their names)
+    if (Number.isInteger(p.seed) && p.seed > 0 && p.seed <= 0x7fffffff) plan.seed = p.seed;
     const nature = Nature.NAMES.indexOf(b.nature) >= 0 ? b.nature : natureOf.ofRing(ring); if (nature !== 'norden') plan.nature = nature;
     out.id = 'w-' + crypto.createHash('sha256').update(JSON.stringify([FORMAT, out])).digest('hex').slice(0, 24);
     return out;

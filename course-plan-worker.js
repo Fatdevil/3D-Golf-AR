@@ -1,6 +1,6 @@
 // Plans 18 holes in a thread of its own (course-plan.js): gets the land once, then one start at a time.
 /* global importScripts */
-importScripts('/lib/land-core.js?v=1', '/lib/route-core.js?v=2');
+importScripts('/lib/land-core.js?v=1', '/lib/route-core.js?v=3');
 let land = null;
 self.onmessage = function (e) {
     const m = e.data;
